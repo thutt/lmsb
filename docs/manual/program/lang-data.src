@@ -1,0 +1,769 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the program: the data files of the languages.
+.doc The language data files
+.h1 The language data files [prog-lang-data]
+.ix Language data file
+.ix NAME.lang
+.ix Directive
+.ix Scanner
+A language data file {c:NAME.lang} holds the facts that lmsb uses about
+one language: the names and the extensions of its files, the tab stops, the
+comments, strings and brackets, the keywords, the rules of the indent, the
+templates and the rules of the routine list.  lmsb has no code of its own
+for any language; a person adds a language, or changes one, by writing a data
+file.  {x:prog-languages} describes what a language does for the person, and
+{x:prog-routines-data} the file of the routine rules.
+
+.h2 Where the files are [prog-lang-data-place]
+The files are {c:lang/NAME.lang} in the directories of the macro path
+(see {n:prog-macro-files-path}).  lmsb reads every file whose name ends in
+{c:.lang} in each directory, once, when it first needs a language.  Within a
+directory the files are read in the order of their names, and the directories
+in the order of the path.  When two files give the same language name, the
+first one read wins, so a file of that name in a directory that stands before
+the others replaces a language.  Of two languages that name the same
+extension, file name or pattern, the one read first wins.
+
+The line {c:language NAME} of the file must give the file name without
+{c:.lang}.  A file is read up to 200000 bytes.
+
+A file with an error is not used at all: the language is missing, and lmsb
+gives no message for it.  The messages of a bad line are in
+{x:prog-lang-data-errors}.
+
+.h2 The form of the file [prog-lang-data-form]
+A file is lines.  A line that is empty, or whose first character that is not a
+blank is {c:#}, is a comment.  Every other line is a directive: a word and its
+arguments, separated by blanks and tabs.  A line has at most 160 words.
+
+An argument that holds blanks, is empty, or has a character that the format uses
+is written in double quotes.  The escapes in quotes are {c:\\} (a backslash),
+{c:\"} (a quote), {c:\n}, {c:\t} and {c:\xHH} (one or two hexadecimal digits,
+not zero).  Text cannot follow a closing quote without a blank, and a quote
+cannot stand in the middle of a word that has no quotes.  The data is ASCII.
+
+.table 24 36
+Limit | Value
+A mark | At most 11 bytes: the marks of comments, strings, regions and
+ tags.  A mark is ASCII.
+A word | At most 23 bytes: a keyword, an abbreviation or any other word of a
+ list.
+A name of a language | At most 31 bytes.
+A line | At most 160 words.
+.end
+The directives that stand more than once add to what the earlier ones gave:
+{c:keywords}, {c:line-comment}, {c:extensions} and the other lists,
+{c:string}, {c:character}, {c:block-comment}, {c:bracket}, {c:block},
+{c:suffix}, {c:align-with}, {c:middle} and {c:template}.  The other directives
+replace the earlier value.  The shipped files put the line {c:language} first.
+
+.code
+# A small language.
+language zzz
+title "Test language"
+extensions zzz zz
+tabs 3
+line-comment "//"
+string "\"" "\"" escape "\\"
+keywords if else while
+bracket { } block
+.end
+
+.h2 Names and files [prog-lang-data-names]
+.table 26 34
+Directive | Meaning
+{c:language NAME} | The name of the language: one word of at most 31 bytes.
+ It must be the file name without {c:.lang}.
+{c:title "TEXT"} | The name for people, which the primitive {c:language_setting}
+ reports for the key {c:title}.
+{c:extensions EXT...} | The extensions of the files of the language, without the
+ dot.  The case is ignored.
+{c:filenames NAME...} | Whole file names, the last part of the path, such as
+ {c:README} or {c:.bashrc}.  The case is ignored.
+{c:aliases NAME...} | Other names of the language, used in a modeline, in
+ {c:lang::ext::EXTENSION}, in {c:lang::file::NAME} and by the command that
+ chooses a language.  The case is ignored.
+{c:patterns GLOB...} | Globs of a file name ({c:*}, {c:?}, {c:[set]}) for names
+ that an extension does not tell: {c:.bash_*}, {c:PKGBUILD}, {c:*.h.in}.  A glob
+ with a slash is matched against the whole path.  Of two globs that match, the
+ one with the most bytes that are not wild wins.
+{c:interpreters NAME...} | The program on the first line {c:#!/path/prog} or
+ {c:#!/usr/bin/env prog}.  A version at the end of the name is cut off:
+ {c:python3.11} is {c:python}.  Used when no name rule found a language.
+{c:case-sensitive true|false} | Whether the words of the language (keywords,
+ abbreviations of templates, words of the indent rules) are compared with
+ case.  Default {c:true}.  The extensions and file names never are.
+.end
+The rules that choose the language of a file, and their order, are in
+{x:prog-languages-choice}.
+
+.h2 Tab stops and white space [prog-lang-data-tabs]
+.table 26 34
+Directive | Meaning
+{c:tabs N} | The tab stops are every N columns, N from 1 to 32.  Default 4.
+ The smart indent goes in steps of the tab stops, so this is also the step.
+{c:tab-columns C1 C2 ...} | Tab stops by column, counted from 1, at least two,
+ rising.  After the last the stops go on at the distance of the last two.
+ Replaces {c:tabs}.  Used by {c:cobol} and {c:fortran}.
+{c:indent-width N} | The step of the smart indent, from 1 to 32, when it is not
+ the tab interval: with {c:tabs 8} and {c:indent-width 2} a level is two
+ columns.  Default: the tab interval.
+{c:use-tabs true|false} | Whether the white space that lmsb makes (indent,
+ slide) uses tab characters as far as the tab stops go, and then spaces.
+ Default {c:false}.
+{c:indent-mode none|regular|smart} | {c:none}: lmsb never changes an indent.
+ {c:regular}: a new line takes the indent of the line above that is not blank.
+ {c:smart}: the rules below.  Default {c:regular}.
+{c:trim-on-save true|false} | Whether the blanks at the ends of the lines are
+ removed when the file is written; a line that ends inside a string is left
+ alone.  Default {c:false}.
+{c:word-chars "CHARS"} | Bytes that are a part of a word besides letters,
+ digits, the underscore and the bytes above 127: {c:$} in JavaScript, {c:-} in
+ COBOL.
+{c:hook COMMAND} | A command of the macro language ({c:MODULE::NAME}) that runs
+ when a file of the language is set up, after its parameters, with one
+ argument, the event: {c:first}, {c:new}, {c:existing} or {c:reapply}.
+.end
+The parameters {c:tabs}, {c:indent-width}, {c:use-tabs}, {c:indent-mode},
+{c:trim-on-save}, {c:word-chars}, {c:hook} and the seven indent numbers
+(see {n:prog-lang-data-numbers}) can be replaced for a person by the setting
+{c:lang::NAME::PARAMETER} (see {n:prog-settings-languages}), which wins over the
+file.  The tab stops go to the buffer when a language is chosen for it.
+
+.h2 The indent numbers [prog-lang-data-numbers]
+Seven directives take {c:true} or {c:false}; the default of each is
+{c:false}.  They act on the languages that have braces ({c:c}) or the words
+of a body ({c:pascal}, {c:lazarus}, {c:modula2}).
+.table 26 34
+Directive | Meaning
+{c:indent-open-brace} | An opening brace alone on its line is one level more
+ than the statement above it.
+{c:indent-close-brace} | The same for the closing brace; with the opening brace
+ at the end of a line only this number shows.
+{c:indent-function-braces} | The braces that are not inside other braces are
+ treated like any other brace and are one level in, when this number and the
+ two above are all true; otherwise they stay in the column of the heading.
+{c:indent-begin-end} | A {c:begin} that is the body of a control statement is
+ one level more than the statement, with its contents and its {c:end}.
+{c:indent-block-contents} | The statements of a {c:begin} block are one level
+ more than the {c:begin}.
+{c:indent-block-end} | The {c:end} of a block is one level more than its
+ opener, with the contents.  The {c:end} of a {c:begin} is always level with it.
+{c:indent-declarations} | The declarations after {c:program}, {c:unit} or
+ {c:MODULE} (var, const, type, label, uses, procedure, function) are one level
+ in.
+.end
+{c:c.lang} gives {c:true} to {c:indent-open-brace} and {c:indent-close-brace}
+and {c:false} to {c:indent-function-braces}.  {c:pascal.lang} and
+{c:lazarus.lang} give {c:true} to {c:indent-begin-end}, {c:false} to
+{c:indent-block-contents} and {c:indent-block-end}, and {c:true} to
+{c:indent-declarations}.  {c:modula2.lang} gives {c:true} to
+{c:indent-block-contents} and {c:false} to {c:indent-block-end} and
+{c:indent-declarations}.  A language that does not use a number ignores it.
+{x:prog-languages-indent} has the effects with examples.
+
+.h2 Comments and strings [prog-lang-data-scan]
+These directives tell the scanner, which gives each byte of a line a role:
+normal, comment, string, character, keyword, number or directive.  The roles
+choose the colors (see {n:prog-scheme-files-roles}).
+.table 26 34
+Directive | Meaning
+{c:line-comment MARK...} | A comment that runs to the end of the line.  The
+ first mark is the one that the comment command writes.  A mark that starts or
+ ends with a letter ({c:REM}) must not stand in a longer word.  It does not fit
+ where a region with a longer opening mark stands.
+{c:comment-start true|false} | {c:true}: a line comment mark fits only where a
+ command starts: at the start of the line or after {c:&}, {c:|} or {c:(},
+ with blanks and {c:@} before it.  In a language that is not case sensitive
+ the case of the mark is ignored.  Default {c:false}.
+{c:comment-not-in-word true|false} | {c:true}: a line comment mark that follows
+ a byte of a word is a part of the word.  Default {c:false}.
+{c:block-comment OPEN CLOSE [nested] [directive] [column1] [keep]} | A comment
+ from OPEN to CLOSE over lines.  {c:nested}: comments inside count.
+ {c:directive}: the role of all of it is directive, not comment; when several
+ OPEN fit at one place the longest wins.  {c:column1}: both marks fit only at
+ the start of a line, and the indent and the slide leave the lines alone.
+ {c:keep}: the indent leaves the lines inside alone.  A CLOSE that no text has
+ ({c:"\x01"}) makes the rest of the file a comment.  A line takes at most two
+ of the options.
+{c:comment-block true|false} | Whether the comment command comments lines out
+ as a block: the opening mark on a line above the lines and the closing mark
+ on a line below them.  {c:c.lang} says {c:true}; the other languages use line
+ marks.  A language with no comment form does nothing.
+{c:string OPEN CLOSE [options]} | A string.  The options are given below.
+{c:character OPEN CLOSE [escape C] [max N] [tick]} | A character constant: the
+ quote, then one character or an escape sequence of at most N bytes, then the
+ closing mark.  Anything else is no character: the quote of a lifetime stays
+ plain.  {c:tick}: the quote is no character when the byte before it is a
+ letter, a digit, an underscore or a closing parenthesis (the tick of an
+ attribute).
+{c:region OPEN CLOSE [nest B] [attribute]} | A region of the role directive
+ from OPEN to the first CLOSE that is not in a string, over lines.  With
+ {c:nest B} the byte B inside makes CLOSE needed once more.  {c:attribute}:
+ the region counts for the colors only; it opens where a name follows OPEN, at
+ the start of a line, after another such region, {c:(} or {c:,}.
+{c:preprocessor C} | A line whose first byte that is not blank is C is a
+ directive: the whole line has the role directive, and comments and strings in
+ it keep their own role.
+{c:continuation C} | A line that ends in C goes on in the next line: the
+ directive, the line comment and the statement.  C is a backslash for {c:c}
+ and {c:shell}.
+{c:directive-indented WORD...} | Directives of {c:preprocessor} that are
+ | indented
+ as the code around them.
+{c:directive-line WORD...} | A line that starts with one of the words is a
+ directive: all of it has the role directive, and so have the lines that the
+ continuation byte adds to it.  The first line is indented as code.  A line
+ comment does not go on in such a language.
+{c:line-string MARK} | A line that starts with MARK is a string to its end.
+ The statement goes on past it.
+.end
+The options of {c:string OPEN CLOSE}, in any order, are these.
+.table 26 34
+Option | Meaning
+{c:escape C} | The byte that takes away the special meaning of the next byte.
+ An escape at the end of a line makes the string go on in the next line.
+{c:multiline} | The string goes on over lines until it is closed.  A string
+ that is not closed ends at the end of its line unless it is multiline.
+{c:raw} | No escapes.
+{c:wrapped} | When an escape at the end of a line made the string go on, an
+ escape that is the first byte of the next line, after blanks, takes
+ nothing away.
+{c:verbatim} | OPEN fits only when nothing but blanks follows it in the line,
+ | and
+ CLOSE only when nothing but blanks stands before it.  The string is multiline
+ and raw.
+{c:doubled} | CLOSE written twice is a part of the string.
+{c:repeat} | OPEN may go on with more of its last byte, and CLOSE needs as many
+ more.
+{c:dashes} | Any number of {c:-} may stand before the last byte of OPEN and the
+ same number after the first byte of CLOSE.
+{c:regex} | A pattern between slashes that opens only where no value stands
+ before it, with no blank after the first mark or before the second, closed
+ in the same line.
+{c:interpolate B} | A variable that starts with the byte B has the role of code
+ inside the string.
+{c:subexpression MARK} | From MARK stands code, up to the bracket that closes
+ | the
+ one that MARK ends in.  The code may hold quoted texts.
+{c:format C} | The byte C that stands in no bracket of the hole, once and not
+ twice, ends the code.
+{c:variables} | See {c:quote-variables}.
+.end
+The longest OPEN that fits wins.  A mark that starts with a letter ({c:r"})
+must not stand in a longer word.  The option {c:tick} and {c:max N} belong to
+{c:character} only.
+
+.h2 Numbers and words [prog-lang-data-words]
+.table 26 34
+Directive | Meaning
+{c:keywords WORD...} | The words that have the role keyword.
+{c:number-prefix BYTES} | Bytes that start a number, up to 7.  The byte {c:$} is
+ followed by a hexadecimal digit and any other byte by a decimal digit, as in
+ Pascal with {c:$}, {c:%} and {c:&}.  The byte does not stand in a word.
+{c:number-chars BYTES} | Bytes besides letters and digits that go on a number,
+ up to 7: the {c:#} of the based numbers of Ada ({c:16#FF#}).
+{c:exponent-letters LETTERS} | The letters after which a sign goes on a number
+ ({c:1.5E-3}).  Default {c:e} and {c:p}, in any case.
+{c:number-break BYTES} | Word bytes that end a number and are signs of their
+ own before a digit when no name stands before them.
+{c:based-number P BASES SIGNS FILL} | The unsized numbers of Verilog: the byte
+ P, a sign letter of SIGNS or none, a letter of BASES and a digit, or P and one
+ letter of FILL alone.
+{c:character-code BYTES} | Marks of character codes, one or two bytes: {c:#}
+ is followed by decimal digits or {c:$} and hexadecimal digits ({c:#13},
+ {c:#$0D}); {c:^} by one letter only when it follows a string or another
+ code with no blank.  The role is character.
+{c:escape-char BYTES} | One of these bytes, outside strings and comments,
+ takes the next byte away: both have the role character.
+{c:sigil BYTES} | One of these bytes takes the punctuation byte after it, so
+ that it is no comment, quote or pattern ({c:$#}, {c:$"} in Perl).
+{c:member-marks TOKEN...} | After these a word is a name and no keyword
+ ({c:->}, {c:::} in PHP).
+{c:name-after WORD...} | After these words the word is a name, unless another
+ word follows it ({c:function list}, but {c:const int N}).
+{c:fields HEAD TAIL} | A language of lines of two fields: in a line that does
+ not begin with a line comment mark, the first word has the role HEAD and the
+ rest of the line the role TAIL.  The roles are {c:normal}, {c:comment},
+ {c:string}, {c:character}, {c:keyword}, {c:number} and {c:directive}.
+{c:cells KEY COMMAND TEXT TITLE} | A language of lines of cells: a line is cut
+ into cells at the tabs and at runs of two or more blanks.  A cell that begins
+ with {c:<} is a key: its first word has the role KEY and the rest of the cell
+ the role COMMAND.  The cell after a key with no rest has the role COMMAND.
+ Every other cell has the role TEXT when the line has a key, and TITLE when it
+ has none.  It replaces {c:fields}.  Used by {c:keys}.
+.end
+A number is a word that starts with a digit, or a point and a digit, with
+letters, digits, points and the sign of an exponent.  A word of the list
+{c:keywords} is a keyword, in any case when the language is not case
+sensitive.  The scanner does not start a number at a point that follows a
+point (the range {c:1..5}).
+
+.h2 Here documents, quoting operators and embedded code [prog-lang-data-special]
+These directives serve the languages of Perl, PHP, PowerShell and HTML.
+.table 26 34
+Directive | Meaning
+{c:heredoc MARK [indented B] [follow] [interpolate] [quoted] [queue]} | A
+ here document starts at MARK ({c:<<<}) followed by a word, which may be in
+ quotes.  The lines after that line have the role string up to the line that
+ is the word alone.  {c:indented B}: the byte B between MARK and the word lets
+ that line be indented.  {c:follow}: it may always be indented, code may
+ follow the word, and blanks may stand after MARK.  {c:interpolate}: the
+ variables in a document whose word is not in single quotes have the role of
+ code.  {c:quoted}: a word in quotes may hold any byte.  {c:queue}: the
+ documents that start on one line follow each other, up to four.
+{c:text-block OPEN CLOSE [last B] [fields BYTES]} | A block of text that a line
+ starting with the word OPEN begins: with {c:last B}, a line that ends in B;
+ else a line with nothing but a redirection after the word.  It ends at a line
+ that starts with CLOSE.  The lines have the role string.  With {c:fields}, a
+ line that holds one of BYTES is followed by a line of values.
+{c:embedded CLOSE OPEN...} | The code stands between one of the tags OPEN (case
+ ignored) and CLOSE; the text outside has the role normal, and nothing else of
+ the scanner applies to it.  A text starts outside.  The tags have the role
+ directive, and CLOSE also ends a line comment.
+{c:embedded-not MARK...} | Marks that are no opening tag although a tag of
+ {c:embedded} fits.
+{c:outer-language NAME} | With {c:embedded}: the text outside the tags is
+ | colored
+ by the language NAME.  When NAME is a markup language, the elements and the
+ brackets of the code nest in each other for the indent.
+{c:quote-words WORD...} | Operators that quote one part ({c:m q qq qr qw qx}):
+ | the
+ word, a delimiter directly after it, and the closing delimiter.  All of it
+ has the role string when it is closed in the line.
+{c:quote-pairs WORD...} | The same with two parts: {c:s{{x}}{{y}}}, {c:tr/x/y/}.
+{c:quote-literal WORD...} | Operators that do not interpolate; the delimiter
+ {c:'} never does.
+{c:quote-patterns WORD...} | Operators whose text is a pattern.
+{c:quote-list WORD...} | Operators that make a list of words ({c:qw}): its
+ lines go one step in.
+{c:quote-names WORD...} | After these words a quoting word is a name.
+{c:quote-multiline true|false} | A quoting operator that is not closed in its
+ line goes on.  Default {c:false}.
+{c:regex-words WORD...} | The slash starts a pattern at the start of a line,
+ after one of {c:(}, {c:,}, {c:=}, {c:~}, {c:!}, {c:{{}, {c:;}, {c:&}, {c:|},
+ {c:?} and {c::}, or after one of these words; elsewhere it divides.
+{c:regex-after-word true|false} | The slash after a bare word, with a blank
+ | before
+ it and none after it, starts a pattern.
+{c:once-pattern B WORD...} | The byte B starts a pattern where a value cannot
+ stand before it, and is a delimiter of the operators WORD.
+{c:key-mark MARK} | A word before MARK, or alone in the braces of a subscript,
+ is the name of a key: no keyword and no operator.
+{c:quote-variables SIGILS ROLE} | The variables that start with one of SIGILS in
+ a string, pattern or here document that interpolates have the role ROLE.
+{c:dos-variables C ROLE [D]} | {c:%NAME%}, {c:%1}, {c:%*}, {c:%~dp0}, {c:%%i}
+ have the role ROLE, in strings too; so has {c:!NAME!} when D is {c:!}.  C is
+ {c:%}.
+.end
+
+.h2 The batch language [prog-lang-data-batch]
+These directives serve the language {c:batch} (batch files of the command
+interpreters of Windows and 4NT).
+.table 26 34
+Directive | Meaning
+{c:command-after WORD FIRST...} | With {c:comment-start}: a command starts after
+ WORD when the line starts with one of FIRST, or when {c:)} stands before WORD.
+{c:command-separator MARK...} | A command also starts after MARK ({c:%+}).
+{c:jp4nt-separator BYTE} | The command separator of 4NT ({c:^}), used only when
+ the parameter {c:jp4nt} is {c:true}; the byte is then no escape and does not
+ continue a line.  The default is {c:false}.
+{c:condition-words WORD...} | A command starts after the condition of the word
+ ({c:if}).
+{c:condition-prefix WORD...} | Words that may begin the condition ({c:not}) and
+ options with {c:/}.
+{c:condition-unary WORD...} | Words of a condition with one operand
+ ({c:exist x}).
+{c:condition-binary WORD...} | Words of a condition with two operands, besides
+ {c:==}.
+{c:label-words WORD...} | The word after {c:goto} or {c:gosub} is a label (role
+ directive).
+{c:label-colon-words WORD...} | The word after {c:call} is a label only with a
+ colon.
+{c:text-command WORD ARG...} | The arguments of WORD ({c:echo}) are text: no
+ keywords, numbers or comments, and {c:(} opens no block; the ARGs
+ ({c:on off}) stay keywords.
+{c:escape-mark TEXT...} | An escape of several bytes.
+{c:setting-command WORD S E} | The options {c:/S} and {c:/E} of WORD
+ | ({c:setdos}) set
+ the command separator and the escape byte for the lines that follow.
+{c:setting-parameter P} | With {c:setting-command}: the option {c:/P} sets the
+ | byte
+ of the all-parameters variable.
+{c:setting-off X V S Q E} | With {c:setting-command}: {c:/X-N} switches off,
+ {c:+N} switches on and {c:0} all on; V, S, Q and E are the digits N that
+ mean the variables, the command separator, the quotes and the escape.
+{c:label-lines true|false} | A line {c:NAME:} ends a statement.
+.end
+
+.h2 Brackets, blocks and tags [prog-lang-data-brackets]
+Only brackets, words of {c:block} and tags are counted; a bracket in a string,
+a character or a comment never is.
+.table 26 34
+Directive | Meaning
+{c:bracket OPEN CLOSE [block]} | A pair of bracket bytes.  A pair with
+ {c:block} indents what it holds by one step (braces); the others align
+ (parentheses, square brackets).  The bracket matcher knows the pairs declared
+ here; the angle pair only when the language declares it.
+{c:block OPEN CLOSE} | A pair of words that holds a block: {c:begin} and
+ | {c:end},
+ {c:if} and {c:fi}.  The words count as brackets of a pair with {c:block} for
+ the indent.  Pairs may share the closing word: in a line it closes the
+ innermost opener of that line that has the word.
+{c:suffix WORD FOLLOW...} | After the closing word WORD, one of the words FOLLOW
+ belongs to it and is not counted ({c:end if}, {c:end loop}).
+{c:markup true|false} | A markup language: {c:<name} opens an element, {c:</}
+ closes one, a tag that ends in {c:/>} or whose name is in {c:void-elements}
+ has no body.  Declare the comment {c:<!--} and the quote for it.
+{c:void-elements NAME...} | The elements that have no closing tag.
+{c:block-end WORD OPENER...} | A line that starts with WORD takes the indent of
+ the line that starts with an OPENER, ends in a token of {c:indent-after-end}
+ and has no WORD of its own ({c:endswitch}).
+{c:hanging-block BRACKET...} | The bracket holds a block, as one declared
+ {c:block} does, when it ends its line.
+.end
+
+.h2 The rules of the smart indent [prog-lang-data-indent]
+These apply to {c:indent-mode smart}.  A step is the distance to the next tab
+stop.  A statement is a line, or the chain of lines of which each goes on in
+the next: it is inside an open parenthesis, ends in the continuation byte, or
+(with {c:continuation-indent}) does not end in a statement terminator.  A line
+that goes on by an operator ({c:continue-after}, {c:continue-before}) is one
+step in in every language with braces; {c:continuation-indent} adds the
+statements that end in no operator.
+.table 26 34
+Directive | Meaning
+{c:control-words WORD...} | Words ({c:if}, {c:else}, {c:for}, {c:while}, {c:do})
+ that make a line whose body is the next statement when the line has no braces
+ and does not end in a terminator.  The body is one step in; the statement
+ after it goes back.
+{c:statement-end TOKEN...} | The tokens that end a statement when they are the
+ last on a line: {c:;}, {c:{{}, {c:}}}, {c:,} and {c::}.
+{c:continuation-indent true|false|top} | A statement that is not ended, inside a
+ block, goes on one step in.  It is not used at the top level, where a return
+ type may stand alone on a line; {c:top} uses it there too.
+{c:indent-after-end TOKEN...} | A line that ends in one of these (a colon in
+ {c:python}, {c:THEN} in BASIC) indents the next line.
+{c:indent-after-start WORD...} | A line that starts with one of these
+ ({c:case}, {c:default}) indents the next line.
+{c:dedent-after-start WORD...} | A line that starts with one of these
+ ({c:return}, {c:break}, {c:pass}) puts the next line one step out.
+{c:outdent-words WORD...} | A line that starts with one of these goes one step
+ out of the indent it would have ({c:else}, {c:elif}).
+{c:align-with WORD OPENER...} | A line that starts with WORD takes the indent of
+ the nearest line above, at the same level of brackets, that starts with one of
+ the OPENERs: {c:align-with else if else}.  No such line: the indent stays.
+{c:align-also WORD OPENER...} | More openers for the {c:align-with WORD} above.
+{c:align-first WORD...} | A line that starts with WORD and finds no partner of
+ its {c:align-with} above stands one step in from the statement above (the
+ {c:require} of the first routine of an Eiffel class).
+{c:align-skip-closed WORD...} | For {c:align-with WORD}: each WORD block that is
+ closed on the way up takes one opener, and an opener that only declares is
+ passed.
+{c:align-declaration END WORD...} | An opener that starts with one of the WORDs
+ only declares when {c:;} comes before END.
+{c:middle WORD OPENER...} | A line that starts with WORD ({c:else}, {c:elif})
+ takes the indent of the line that opened the block it is in, if that block
+ was opened by a word of the OPENERs.
+{c:block-match WORD OPENER...} | Like {c:align-with}, for blocks that the indent
+ makes (Python): the line goes to the indent of the nearest line above, with
+ less indent than the line before it, that starts with an OPENER.
+{c:electric TEXT...} | Typing one of these bytes gives the line its indent, if
+ | its
+ indent depends on its text.  The keys are {c:}}}, {c:)}, {c:]}, {c::} and
+ {c:{{}.
+{c:indent-after-unmatched WORD...} | A closing bracket that may stand alone: a
+ line that ends in one that opens nothing makes the next line one step in.
+ The bracket check does not call such a bracket wrong.
+{c:labels true|false} | A line may start with a label {c:name :} that the rules
+ look past.  Default {c:false}.
+.end
+
+.h2 Conditions on block words [prog-lang-data-conditions]
+These say where a word of {c:block} opens nothing, or does more.  Before and
+after mean on the same line; after looks back to the last {c:;} or bracket.
+.table 26 34
+Directive | Meaning
+{c:opens-not-after WORD PREV...} | No opener after one of PREV
+ | ({c:extern function}).
+{c:opens-not-before WORD NEXT...} | No opener when one of NEXT follows.
+{c:opens-only-with WORD NEXT...} | An opener only when one of NEXT follows
+ ({c:entity e is}).
+{c:opens-only-in WORD OUTER...} | An opener only directly inside a block opened
+ by one of OUTER.
+{c:opens-not-in-brackets WORD...} | No opener inside ( ) [ ] {{ }}.
+{c:opens-section WORD OUTER...} | The word at the start of a line, directly
+ inside a block of OUTER, starts a part of that block and opens nothing.
+{c:closes-with WORD NEXT...} | The word closes the block opened by NEXT when
+ | NEXT
+ follows it.
+{c:nested-blocks WORD...} | A line that starts with one of these openers after
+ an unfinished line is indented.
+{c:level-with WORD OPENER...} | A line that starts with WORD, directly in a
+ | block
+ whose statement holds one of the OPENER words, stands level with that
+ statement.
+.end
+
+.h2 Statements over lines [prog-lang-data-lines]
+.table 26 34
+Directive | Meaning
+{c:header-body WORD...} | The header of a block opened by one of these may go
+ over lines; the body is one step in from the line of the word.
+{c:header WORD END...} | A statement that starts with WORD goes on until a line
+ has one of END, ends in {c:;} or opens a block.  Its lines are one step in.
+{c:goes-on TOKEN...} | A line that ends in one of these goes on in the next,
+ outside brackets: the second line is one step in and later ones keep its
+ column.
+{c:goes-on-with TOKEN OTHER...} | The same, for a line that also holds one of
+ OTHER.
+{c:comma-level WORD...} | Directly inside a block of one of these a comma does
+ not make the statement go on (case labels).
+{c:clause-words WORD...} | A line that starts with one of these belongs to the
+ unfinished statement above it: one step in from it.
+{c:opens-part WORD...} | A statement that starts with one of these and does not
+ end in {c:;} has its next line one step in.
+{c:body-chain WORD...} | A statement that starts with one of these ({c:else}) is
+ followed up to its partner when the indent after a control line without a
+ block is worked out.
+{c:continue-after TOKEN...} | A line whose last token is one of these goes on in
+ the next line, one step in.
+{c:continue-after-value TOKEN...} | The same, but only after a value: a number,
+ | a
+ variable, a quoted text or a closing bracket.
+{c:continue-before TOKEN...} | A line that starts with one of these goes on the
+ line above, one step in.
+{c:continue-aligned TOKEN...} | Of these tokens, those that inside parentheses
+ line up as the other lines do ({c:&&}, {c:||}).
+{c:continue-not-after TOKEN...} | A line that starts with an operator of
+ {c:continue-before} goes on nothing when the line above ends in one of these.
+{c:continue-level-after TOKEN...} | A line with such an operator after a line
+ | that
+ starts with one of these stays level with it.
+{c:continue-width N TOKEN...} | A continuation by one of these operators is N
+ columns in, not one step.
+{c:list-after TOKEN...} | A line that starts with one of these and ends in a
+ | comma
+ goes on: the next lines are one step in from it.
+{c:string-statements true|false} | A statement goes on past the end of a string
+ | of
+ several lines that a line of it opens.
+{c:control-bare true|false} | For languages with no statement end: a line has
+ | its
+ body on the next line only when it ends in a word of {c:control-words} or in
+ the {c:)} of a list that one of them precedes.
+{c:control-anywhere true|false} | A line that ends in the {c:)} of the list of a
+ control word, wherever that stands, has its value one step in.
+{c:control-in-brackets true|false} | Such a line inside parentheses or brackets
+ puts its body one step in.
+{c:modifier-words WORD...} | A line that starts with one of these and ends in
+ | {c:;}
+ without opening a block is one step in when the line before ends in a
+ {c:}}} of its own or in a comma.
+{c:chain-words WORD...} | A line that starts with one of these and ends in
+ | {c:}}}
+ goes on with the statement before it.
+.end
+How a new line gets its indent: the line above that holds code (not a blank
+line, a comment or a directive) is P.  When P leaves a bracket open, a block
+bracket indents by one step from the start of the statement of P, and another
+bracket aligns the next line under the first thing after the bracket, or one
+step in when the bracket ends the line.  Otherwise the rules above are used on
+P.  Then the new line itself may move: a line that starts with a closing
+bracket, closing word or tag takes the indent of the line that opened it;
+{c:outdent-words}, {c:align-with} and {c:middle} apply.  A line after a comment
+line takes the indent of the comment; a line in a block comment takes the
+indent of the line above; a line in a string is not changed; a directive goes
+to the first column.  The {c:Enter} key makes the new line, gives it its indent
+and cleans the white space of a line that was left blank.
+
+.h2 Templates [prog-lang-data-templates]
+.table 26 34
+Directive | Meaning
+{c:template-keys KEY...} | The keys that expand a template: {c:tab}, {c:space}.
+ The shipped files say {c:tab}.
+{c:template NAME} | A template named NAME, which is the abbreviation.  The lines
+ that follow start with a bar and give its text; the line {c:end} ends the
+ template.
+.end
+A line of a template is {c:|}, any number of {c:>}, one optional blank and the
+text.  Each {c:>} is one step of indent, from the indent of the line where the
+abbreviation stands.  In the text {c:\c} is the place of the cursor (the end of
+the last line when there is none) and {c:\\} is a backslash.  A line of the
+text with nothing but steps keeps its white space, so that the cursor can go
+there; an empty line has none.  A template has at most 24 lines.  Inside a
+template only lines with a bar, comments, blank lines and {c:end} are allowed.
+.code
+template iff
+| if (\c) {
+|> body
+| }
+end
+.end
+A template is expanded when the line holds only the abbreviation, after its
+indent, before the cursor and nothing after it.  The abbreviation is compared
+with the case of the language.  The text goes in place of it with the indent of
+the line.  {x:prog-languages-templates} describes the keys.
+
+.h2 Fixed form languages [prog-lang-data-fixed]
+These serve the languages {c:cobol} and {c:fortran}.
+.table 26 34
+Directive | Meaning
+{c:code-column N} | The column, counted from 1, where indent level zero is: 8
+ for COBOL, 7 for FORTRAN.  The indent never goes below it.
+{c:sequence-end N} | The columns 1 to N are not text: the sequence numbers of
+ COBOL, the label and the continuation of FORTRAN.  The scanner and the indent
+ skip them.
+{c:text-end N} | Nothing after the column N counts (72): it has the role
+ | comment.
+{c:comment-column N "CHARS"} | A line that has one of CHARS in the column N is a
+ comment line, and all of it has the role comment.
+.end
+
+.h2 The routine words [prog-lang-data-routines]
+The list of routines is found by the rules of a {c:NAME.routines} file (see
+{n:prog-routines-data}) when the language has one.  Otherwise it is found by
+these directives.
+.table 26 34
+Directive | Meaning
+{c:routine-words WORD...} | A word after which the name of a routine follows
+ ({c:fn}, {c:def}, {c:function}, {c:procedure}, {c:sub}).  A parenthesized list
+ before the name is skipped.
+{c:routine-c true|false} | Also a routine: a name followed by a parenthesized
+ | list
+ and then {c:{{}, with no {c:;} between, at the depth of braces that
+ {c:routine-depth} gives.  A language where parentheses are not brackets takes
+ only an empty list: {c:name() {{}.
+{c:routine-depth MIN MAX} | The depth of braces: 0 and 0 for C, 1 and 1 for
+ Java.  MAX must not be below MIN.
+{c:routine-exclude WORD...} | Names that are never routines ({c:if}, {c:while}),
+ or, without {c:routine-c}, words after which no routine is taken.
+{c:routine-scope true|false} | The name may be {c:Class::method} or {c:~Class}.
+{c:routine-receiver true|false} | {c:false}: a parenthesized list after a word
+ | of
+ {c:routine-words} is not skipped.  Default {c:true}.
+{c:routine-not-after WORD...} | With {c:routine-c}: no routine is taken after
+ | one
+ of these words or bytes.
+{c:routine-skip BYTES} | Bytes that may stand between a word of
+ {c:routine-words} and the name ({c:function &list}).
+{c:declare-words WORD...} | The words that start a declaration section ({c:var},
+ {c:const}, {c:type}): the lines after the header are indented by
+ {c:indent-declarations}.
+{c:header-words WORD...} | The words of the header of a unit ({c:program},
+ {c:unit}, {c:MODULE}).
+{c:begin-words WORD...} | The word that opens the body of a routine or of the
+ program ({c:begin}).
+.end
+
+.h2 The messages of a bad file [prog-lang-data-errors]
+A file that has an error is not used and lmsb says nothing about it.  The
+text of the error is "line N: PROBLEM", where N is the line of the file.  The
+problems are these.
+.table 36 24
+Problem | Case
+"too many words on the line" | More than 160 words.
+"a quote is not closed" | A word in quotes with no end.
+"a quote inside a word" | A quote in a word without quotes.
+"text follows a quoted word" | Text after the closing quote.
+"unknown escape in a quoted word" | An escape that is not listed.
+"bad \x escape" | {c:\x} with no digit or {c:\x00}.
+"unknown directive or wrong
+ arguments: NAME" | A directive that does not
+ | exist, or with the wrong
+ | number of arguments.
+"NAME needs at least one word" | A list directive with
+ | no word.
+"expected true or false, not "WORD"" | A boolean with another
+ | word.
+"expected a number, not "WORD"" | A number that is not
+ | one.
+"tabs must be from 1 to 32, not N" | {c:tabs} out of range.
+"indent-width must be from 1 to 32, not
+ N" | {c:indent-width} out of
+ | range.
+"unknown indent mode "WORD"" | {c:indent-mode} with
+ | another word.
+"bad length of the mark "MARK"" | A mark that is empty or
+ | longer than 11 bytes.
+"the mark "MARK" is not plain ASCII" | A mark with a byte above
+ | 127.
+"bad length of the word "WORD"" | A word that is empty or
+ | longer than 23 bytes.
+"unknown option "WORD"" | A bad option of
+ | {c:string}, {c:character},
+ | {c:heredoc} or
+ | {c:text-block}.
+"unknown role "WORD"" | A role that is not one
+ | of the seven.
+"tab-columns needs at least two
+ columns" | {c:tab-columns} with one
+ | column.
+"tab columns must rise from one:
+ "N"" | Columns that do not rise.
+"too many lines in the template NAME" | More than 24 lines.
+"the template NAME has no end" | A template without
+ | {c:end}.
+"the data has no language line" | A file with no
+ | {c:language} line.
+"routine-depth: the maximum is below the
+ minimum" | {c:routine-depth} with
+ | MAX under MIN.
+"the language name is not the file name" | The name of the
+ | {c:language} line is
+ | another.
+.end
+A line of a template that has no bar and is not a comment, a blank line or
+{c:end} gives the problem that the next line shows.
+.code
+line N: only | lines and end can stand in a template
+.end
+
+
+.h2 Example [prog-lang-data-example]
+A language for files {c:.zzz}.  Put it in {c:lang/zzz.lang} of a directory of
+the macro path.
+.code
+# The language zzz.
+language zzz
+title "Test language"
+extensions zzz zz
+filenames ZZFILE
+aliases zed
+tabs 3
+indent-mode smart
+line-comment "//"
+block-comment "/*" "*/"
+string "\"" "\"" escape "\\"
+keywords if else while
+bracket ( )
+bracket { } block
+electric }
+template-keys tab
+template iff
+| if (\c) {
+|> body
+| }
+end
+.end
+A file {c:t.zzz} then has the language {c:zzz}: {k:Shift-F7} shows
+"zzz (extension), tabs 3, indent 3, smart".
+
+.h2 Related [prog-lang-data-related]
+{x:prog-languages} describes the languages, {x:prog-routines-data} the routine
+rules, {x:prog-settings-languages} the settings that change the parameters,
+and {x:prog-scheme-files-roles} the colors of the roles.

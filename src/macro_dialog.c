@@ -1,0 +1,1273 @@
+/*
+ * Copyright (c) 2026 Logic Magicians Software
+ *
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#define _POSIX_C_SOURCE 200809L
+
+#include "macro_dialog.h"
+
+#include "bufferlist.h"
+#include "config.h"
+#include "dialog.h"
+#include "macro_config.h"
+#include "macro_edit.h"
+#include "macro_ui.h"
+#include "menu.h"
+#include "picklist.h"
+#include "conv.h"
+
+#include <inttypes.h>
+#include <limits.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+#define DEFAULT_COLUMNS 80
+#define DEFAULT_ROWS 24
+#define MESSAGE_LEVEL_ALL 3
+#define PAUSE_CHOICES " \r\n"
+
+
+void
+macro_dialog_init(struct macro_dialog *state, struct layer_host *host)
+{
+    memset(state, 0, sizeof *state);
+    state->host = host;
+    history_init(&state->history, HISTORY_LIMIT);
+    state->msg_level = MESSAGE_LEVEL_ALL;
+}
+
+
+static void
+names_clear(struct macro_dialog *state)
+{
+    size_t i;
+
+    for (i = 0; i < state->name_count; i++) {
+        free(state->names[i]);
+    }
+    free(state->names);
+    state->names = NULL;
+    state->name_count = 0;
+}
+
+
+void
+macro_dialog_free(struct macro_dialog *state)
+{
+    int i;
+
+    for (i = 0; i < MACRO_DIALOG_MAX; i++) {
+        dialog_free(state->dialogs[i]);
+        state->dialogs[i] = NULL;
+    }
+    names_clear(state);
+    history_free(&state->history);
+}
+
+
+void
+macro_dialog_install(struct macro_editor *editor, struct macro_dialog *state)
+{
+    editor->dialogs = state;
+    editor->hook_context = state;
+    editor->ask = macro_dialog_ask;
+    editor->prompt = macro_dialog_prompt;
+}
+
+
+static void
+screen_size(const struct macro_dialog *state, int *columns, int *rows)
+{
+    *columns = DEFAULT_COLUMNS;
+    *rows = DEFAULT_ROWS;
+    if (state->host != NULL) {
+        layer_host_size(state->host, columns, rows);
+    }
+}
+
+
+int
+macro_dialog_ask(void *context, const char *question, const char *choices)
+{
+    struct macro_dialog *state = context;
+    struct prompt_widget *widget;
+    int columns;
+    int rows;
+    int answer;
+
+    if (state == NULL || state->host == NULL) {
+        return 0;
+    }
+    screen_size(state, &columns, &rows);
+    widget = prompt_widget_choice(question, choices, columns, rows);
+    if (widget == NULL) {
+        return 0;
+    }
+    if (layer_host_run(state->host, prompt_widget_layer(widget)) != 0) {
+        prompt_widget_free(widget);
+
+        return 0;
+    }
+    answer = prompt_widget_state(widget) == PROMPT_DONE ?
+        prompt_widget_answer(widget) : 0;
+    prompt_widget_free(widget);
+
+    return answer;
+}
+
+
+/* Run a line prompt.  Returns zero if the person gave a line (it is in the
+ * session), and nonzero if not. */
+static int
+run_line(struct macro_dialog *state, struct prompt_session *session,
+         const char *question)
+{
+    struct prompt_widget *widget;
+    int columns;
+    int rows;
+    int rc = 1;
+
+    if (state->host == NULL) {
+        return 1;
+    }
+    screen_size(state, &columns, &rows);
+    widget = prompt_widget_line(session, question, columns, rows);
+    if (widget == NULL) {
+        return 1;
+    }
+    if (layer_host_run(state->host, prompt_widget_layer(widget)) == 0 &&
+        prompt_widget_state(widget) == PROMPT_DONE) {
+        rc = 0;
+    }
+    prompt_widget_free(widget);
+
+    return rc;
+}
+
+
+/* The name of the history of a prompt: its text without the colon and the
+ * blanks at the end. */
+static void
+kind_of(const char *prompt, char *kind, size_t size)
+{
+    size_t length;
+
+    snprintf(kind, size, "%s", prompt);
+    length = strlen(kind);
+    while (length > 0 && (kind[length - 1] == ' ' || kind[length - 1] == ':')) {
+        length--;
+        kind[length] = '\0';
+    }
+}
+
+
+/* Whether the text has the word in it, in any case. */
+static int
+has_word(const char *text, const char *word)
+{
+    size_t length = strlen(text);
+    size_t size = strlen(word);
+    size_t i;
+
+    for (i = 0; i + size <= length; i++) {
+        size_t j = 0;
+
+        while (j < size && (text[i + j] | 0x20) == word[j]) {
+            j++;
+        }
+        if (j == size) {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+
+/* What a prompt asks for: a directory if the word "directory" is in it, a
+ * file if the word "file" is. */
+static enum prompt_completion
+completion_of_prompt(const char *prompt)
+{
+    if (has_word(prompt, "directory") != 0) {
+        return PROMPT_COMPLETE_DIRS;
+    }
+    if (has_word(prompt, "file") != 0) {
+        return PROMPT_COMPLETE_FILES;
+    }
+
+    return PROMPT_COMPLETE_NONE;
+}
+
+
+/* Whether the case of the letters of names is ignored (the key
+ * prompt::ignore_case of the configuration). */
+static int
+ignores_case(void)
+{
+    const struct session_env *env = macro_config_attached();
+
+    return env != NULL && config_bool(&env->config, "prompt::ignore_case", 0);
+}
+
+
+/* Start a session for a prompt which asks for a file or a directory.  An
+ * empty initial text becomes the current directory with a slash (a default
+ * which the first key may replace, see prompt_session_default_text). */
+static void
+start_path_session(struct prompt_session *session, const char *initial,
+                   struct history *history, const char *kind,
+                   enum prompt_completion completion, int with_default)
+{
+    char directory[PROMPT_MAX];
+    char start[PROMPT_MAX];
+    int is_default = 0;
+
+    snprintf(start, sizeof start, "%s", initial);
+    if (initial[0] == '\0' && with_default != 0 &&
+        completion != PROMPT_COMPLETE_NONE &&
+        completion != PROMPT_COMPLETE_NAMES &&
+        getcwd(directory, sizeof directory) != NULL &&
+        strlen(directory) + 2 < sizeof directory) {
+        size_t length = strlen(directory);
+
+        memcpy(start, directory, length + 1);
+        if (strcmp(directory, "/") != 0) {
+            start[length] = '/';
+            start[length + 1] = '\0';
+        }
+        is_default = 1;
+    }
+    prompt_session_start(session, start, history, kind, completion, NULL, 0);
+    session->ignore_case = ignores_case();
+    if (is_default != 0) {
+        prompt_session_default_text(session);
+    }
+}
+
+
+int
+macro_dialog_prompt(void *context, const char *prompt, const char *initial,
+                    char *answer, size_t size)
+{
+    struct macro_dialog *state = context;
+    struct prompt_session session;
+    char kind[HISTORY_NAME * 4];
+    int rc;
+
+    if (state == NULL) {
+        return 1;
+    }
+    kind_of(prompt, kind, sizeof kind);
+    start_path_session(&session, initial, &state->history, kind,
+                       completion_of_prompt(prompt), 1);
+    rc = run_line(state, &session, prompt);
+    if (rc == 0) {
+        snprintf(answer, size, "%s", session.line.text);
+    }
+    prompt_session_free(&session);
+
+    return rc;
+}
+
+
+int
+macro_dialog_message(struct macro_dialog *state, int is_error,
+                     const char *text)
+{
+    char question[PROMPT_MESSAGE + 32];
+
+    if (state == NULL) {
+        return 0;
+    }
+    if (state->msg_level == 0 && is_error == 0) {
+        return 1;
+    }
+    snprintf(state->last_message, sizeof state->last_message, "%s", text);
+    if (is_error != 0 && state->pause_on_error != 0) {
+        snprintf(question, sizeof question, "%s -- press a key", text);
+        macro_dialog_ask(state, question, PAUSE_CHOICES);
+    }
+
+    return 0;
+}
+
+
+/* The primitives. */
+
+static struct macro_dialog *
+state_of(struct macro_call *call)
+{
+    struct macro_editor *editor = macro_call_user(call);
+
+    if (editor == NULL || editor->dialogs == NULL) {
+        macro_fail(call, "There is no dialog support in this editor.");
+
+        return NULL;
+    }
+
+    return editor->dialogs;
+}
+
+
+/* The dialog of the handle (counting from 1), or NULL after an error. */
+static struct dialog *
+dialog_of(struct macro_call *call, struct macro_dialog *state, int64_t handle)
+{
+    int i;
+
+    for (i = 0; i < MACRO_DIALOG_MAX; i++) {
+        if (i + 1 == handle && state->dialogs[i] != NULL) {
+            return state->dialogs[i];
+        }
+    }
+    macro_fail(call, "There is no dialog with the handle %" PRId64 ".",
+               handle);
+
+    return NULL;
+}
+
+
+static int
+prim_dialog_create(struct macro_call *call)
+{
+    struct macro_dialog *state = state_of(call);
+    struct dialog *dialog;
+    char error[256];
+    int i;
+
+    if (state == NULL) {
+        return 1;
+    }
+    for (i = 0; i < MACRO_DIALOG_MAX; i++) {
+        if (state->dialogs[i] == NULL) {
+            break;
+        }
+    }
+    if (i == MACRO_DIALOG_MAX) {
+        return macro_fail(call, "Too many dialogs are open; use "
+                          "dialog_free.");
+    }
+    if (dialog_parse(macro_arg_string(call, 0), &dialog, error,
+                     sizeof error) != 0) {
+        return macro_fail(call, "Dialog description: %s", error);
+    }
+    state->dialogs[i] = dialog;
+
+    return macro_return_int(call, i + 1);
+}
+
+
+/* dialog_focus (handle, out name): the name of the control which has the
+ * focus, or which had it when the dialog ended. */
+static int
+prim_dialog_focus(struct macro_call *call)
+{
+    struct macro_dialog *state = state_of(call);
+    struct dialog *dialog;
+    char name[DIALOG_LABEL];
+
+    if (state == NULL) {
+        return 1;
+    }
+    dialog = dialog_of(call, state, macro_arg_int(call, 0));
+    if (dialog == NULL) {
+        return 1;
+    }
+    dialog_focus_name(dialog, name, sizeof name);
+    if (macro_out_string(call, 1, name) != 0) {
+        return 1;
+    }
+
+    return macro_return_int(call, 1);
+}
+
+
+/* dialog_set_focus (handle, name): the control which has the focus when the
+ * dialog runs next (or now, if it is open).  Returns 1, or 0 if there is no
+ * such control or it cannot have the focus. */
+static int
+prim_dialog_set_focus(struct macro_call *call)
+{
+    struct macro_dialog *state = state_of(call);
+    struct dialog *dialog;
+
+    if (state == NULL) {
+        return 1;
+    }
+    dialog = dialog_of(call, state, macro_arg_int(call, 0));
+    if (dialog == NULL) {
+        return 1;
+    }
+
+    return macro_return_int(call, dialog_set_focus(
+                                dialog, macro_arg_string(call, 1)) == 0);
+}
+
+
+/* Run a layer to its end; the dialog or the menu has the result. */
+static int
+prim_dialog_run(struct macro_call *call)
+{
+    struct macro_dialog *state = state_of(call);
+    struct dialog *dialog;
+    struct layer *layer;
+    int columns;
+    int rows;
+
+    if (state == NULL) {
+        return 1;
+    }
+    dialog = dialog_of(call, state, macro_arg_int(call, 0));
+    if (dialog == NULL) {
+        return 1;
+    }
+    if (state->host == NULL) {
+        macro_call_message(call, 1, "There is no display for the dialog.");
+        if (macro_out_string(call, 1, "") != 0) {
+            return 1;
+        }
+
+        return macro_return_int(call, 0);
+    }
+    screen_size(state, &columns, &rows);
+    layer = dialog_open(dialog, columns, rows);
+    if (layer == NULL) {
+        return macro_fail(call, "Out of memory.");
+    }
+    layer_host_run(state->host, layer);
+    if (macro_out_string(call, 1, dialog_button(dialog)) != 0) {
+        return 1;
+    }
+
+    return macro_return_int(call, dialog_done(dialog) != 0 &&
+                            dialog_accepted(dialog) != 0);
+}
+
+
+static int
+prim_dialog_get(struct macro_call *call)
+{
+    struct macro_dialog *state = state_of(call);
+    struct dialog *dialog;
+    char text[PROMPT_MAX];
+
+    if (state == NULL) {
+        return 1;
+    }
+    dialog = dialog_of(call, state, macro_arg_int(call, 0));
+    if (dialog == NULL) {
+        return 1;
+    }
+    if (dialog_get_text(dialog, macro_arg_string(call, 1), text,
+                        sizeof text) != 0) {
+        return macro_fail(call, "The dialog has no field %s with a value.",
+                          macro_arg_string(call, 1));
+    }
+    if (macro_out_string(call, 2, text) != 0) {
+        return 1;
+    }
+
+    return macro_return_int(call, 1);
+}
+
+
+static int
+prim_dialog_get_int(struct macro_call *call)
+{
+    struct macro_dialog *state = state_of(call);
+    struct dialog *dialog;
+    int64_t value;
+
+    if (state == NULL) {
+        return 1;
+    }
+    dialog = dialog_of(call, state, macro_arg_int(call, 0));
+    if (dialog == NULL) {
+        return 1;
+    }
+    if (dialog_get_int(dialog, macro_arg_string(call, 1), &value) != 0) {
+        return macro_fail(call, "The dialog has no field %s with a value.",
+                          macro_arg_string(call, 1));
+    }
+
+    return macro_return_int(call, value);
+}
+
+
+/* Set a field.  Returns 1 if it was set, and 0 if the value does not suit
+ * the field (a list field takes only one of its items, an integer field
+ * only a number); a field which does not exist is an error. */
+static int
+prim_dialog_set(struct macro_call *call)
+{
+    struct macro_dialog *state = state_of(call);
+    struct dialog *dialog;
+    char probe[PROMPT_MAX];
+    const char *name = macro_arg_string(call, 1);
+
+    if (state == NULL) {
+        return 1;
+    }
+    dialog = dialog_of(call, state, macro_arg_int(call, 0));
+    if (dialog == NULL) {
+        return 1;
+    }
+    if (dialog_get_text(dialog, name, probe, sizeof probe) != 0) {
+        return macro_fail(call, "The dialog has no field %s with a value.",
+                          name);
+    }
+
+    return macro_return_int(call, dialog_set_text(dialog, name,
+                                                  macro_arg_string(call, 2))
+                            == 0);
+}
+
+
+static int
+prim_dialog_set_int(struct macro_call *call)
+{
+    struct macro_dialog *state = state_of(call);
+    struct dialog *dialog;
+    char probe[PROMPT_MAX];
+    const char *name = macro_arg_string(call, 1);
+
+    if (state == NULL) {
+        return 1;
+    }
+    dialog = dialog_of(call, state, macro_arg_int(call, 0));
+    if (dialog == NULL) {
+        return 1;
+    }
+    if (dialog_get_text(dialog, name, probe, sizeof probe) != 0) {
+        return macro_fail(call, "The dialog has no field %s with a value.",
+                          name);
+    }
+
+    return macro_return_int(call, dialog_set_int(dialog, name,
+                                                 macro_arg_int(call, 2))
+                            == 0);
+}
+
+
+/* The strings of a list (an int is written as a number), as an array which
+ * the caller frees with free_strings.  Returns nonzero after an error. */
+static int
+list_strings(struct macro_call *call, const struct macro_list *list,
+             char ***strings)
+{
+    size_t i;
+    char **items = calloc(list->count + 1, sizeof *items);
+
+    *strings = NULL;
+    if (items == NULL) {
+        macro_fail(call, "Out of memory.");
+
+        return 1;
+    }
+    for (i = 0; i < list->count; i++) {
+        const struct macro_value *item = &list->items[i];
+        char number[32];
+        const char *text = item->s;
+
+        if (item->type == MACRO_INT) {
+            snprintf(number, sizeof number, "%" PRId64, item->i);
+            text = number;
+        }
+        items[i] = malloc(strlen(text) + 1);
+        if (items[i] == NULL) {
+            size_t j;
+
+            for (j = 0; j < i; j++) {
+                free(items[j]);
+            }
+            free(items);
+
+            macro_fail(call, "Out of memory.");
+
+            return 1;
+        }
+        strcpy(items[i], text);
+    }
+    *strings = items;
+
+    return 0;
+}
+
+
+static void
+free_strings(char **strings, size_t count)
+{
+    size_t i;
+
+    if (strings == NULL) {
+        return;
+    }
+    for (i = 0; i < count; i++) {
+        free(strings[i]);
+    }
+    free(strings);
+}
+
+
+static int
+prim_dialog_set_items(struct macro_call *call)
+{
+    struct macro_dialog *state = state_of(call);
+    struct dialog *dialog;
+    const struct macro_list *list = macro_arg_list(call, 2);
+    char **strings;
+    int rc;
+
+    if (state == NULL) {
+        return 1;
+    }
+    dialog = dialog_of(call, state, macro_arg_int(call, 0));
+    if (dialog == NULL || list_strings(call, list, &strings) != 0) {
+        return 1;
+    }
+    rc = dialog_set_items(dialog, macro_arg_string(call, 1), strings,
+                          list->count);
+    free_strings(strings, list->count);
+    if (rc != 0) {
+        return macro_fail(call, "The field %s has no items to set.",
+                          macro_arg_string(call, 1));
+    }
+
+    return macro_return_int(call, 1);
+}
+
+
+static int
+prim_dialog_free(struct macro_call *call)
+{
+    struct macro_dialog *state = state_of(call);
+    struct dialog *dialog;
+    int64_t handle = macro_arg_int(call, 0);
+
+    if (state == NULL) {
+        return 1;
+    }
+    dialog = dialog_of(call, state, handle);
+    if (dialog == NULL) {
+        return 1;
+    }
+    dialog_free(dialog);
+    state->dialogs[handle - 1] = NULL;
+
+    return macro_return_int(call, 1);
+}
+
+
+/* A string of the strings of the list (all are strings) joined with line
+ * breaks. */
+static char *
+join_lines(const struct macro_list *list)
+{
+    size_t total = 1;
+    size_t i;
+    char *text;
+    size_t used = 0;
+
+    for (i = 0; i < list->count; i++) {
+        total += strlen(list->items[i].s) + 1;
+    }
+    text = malloc(total);
+    if (text == NULL) {
+        return NULL;
+    }
+    for (i = 0; i < list->count; i++) {
+        size_t length = strlen(list->items[i].s);
+
+        memcpy(text + used, list->items[i].s, length);
+        used += length;
+        text[used] = '\n';
+        used++;
+    }
+    text[used] = '\0';
+
+    return text;
+}
+
+
+static int
+prim_menu_run(struct macro_call *call)
+{
+    struct macro_dialog *state = state_of(call);
+    const struct macro_list *list = macro_arg_list(call, 1);
+    struct menu_def def;
+    struct menu *menu;
+    char error[256];
+    char *text;
+    int columns;
+    int rows;
+    int result = 0;
+    size_t i;
+
+    if (state == NULL) {
+        return 1;
+    }
+    for (i = 0; i < list->count; i++) {
+        if (list->items[i].type != MACRO_STRING) {
+            return macro_fail(call, "The entries of a menu are strings.");
+        }
+    }
+    text = join_lines(list);
+    if (text == NULL) {
+        return macro_fail(call, "Out of memory.");
+    }
+    if (menu_parse(text, &def, error, sizeof error) != 0) {
+        free(text);
+
+        return macro_fail(call, "Menu entries: %s", error);
+    }
+    free(text);
+    if (state->host != NULL) {
+        screen_size(state, &columns, &rows);
+        menu = menu_new(&def, macro_arg_string(call, 0), columns, rows, -1,
+                        -1);
+        if (menu != NULL) {
+            layer_host_run(state->host, menu_layer(menu));
+            result = menu_result(menu);
+            menu_free(menu);
+        }
+    }
+    menu_def_free(&def);
+
+    return macro_return_int(call, result);
+}
+
+
+/* Write the text in double quotes, with a backslash before a quote or a
+ * backslash, and cut it to fit. */
+static void
+quote(const char *text, char *out, size_t size)
+{
+    size_t used = 0;
+    size_t i;
+
+    for (i = 0; text[i] != '\0' && used + 3 < size && i < 100; i++) {
+        if (text[i] == '"' || text[i] == '\\') {
+            out[used] = '\\';
+            used++;
+        }
+        if (text[i] != '\n') {
+            out[used] = text[i];
+            used++;
+        }
+    }
+    out[used] = '\0';
+}
+
+
+/* A dialog with a list box and the buttons OK and Cancel. */
+static int
+prim_choice_list(struct macro_call *call)
+{
+    struct macro_dialog *state = state_of(call);
+    const struct macro_list *list = macro_arg_list(call, 1);
+    struct dialog *dialog;
+    char **strings;
+    char title[256];
+    char text[1024];
+    char error[256];
+    int columns;
+    int rows;
+    int list_width = 8;
+    int list_height;
+    int width;
+    int64_t result = 0;
+    size_t i;
+
+    if (state == NULL || list_strings(call, list, &strings) != 0) {
+        return 1;
+    }
+    screen_size(state, &columns, &rows);
+    for (i = 0; i < list->count; i++) {
+        int w = layer_text_width(strings[i]) + 2;
+
+        if (w > list_width) {
+            list_width = w;
+        }
+    }
+    if (list_width > columns - 12) {
+        list_width = columns - 12;
+    }
+    list_height = 0;
+    for (i = 0; i < list->count && list_height < rows - 10; i++) {
+        list_height++;
+    }
+    if (list_height < 3) {
+        list_height = 3;
+    }
+    width = list_width;
+    if (width < 18) {
+        width = 18;
+    }
+    quote(macro_arg_string(call, 0), title, sizeof title);
+    snprintf(text, sizeof text,
+             "dialog %d %d \"%s\"\n"
+             "list items 0 0 %d %d\n"
+             "button ok %d %d \"OK\" default\n"
+             "button cancel %d %d \"Cancel\" cancel\n",
+             width, list_height + 2, title, width, list_height,
+             (width - 18) / 2, list_height + 1,
+             (width - 18) / 2 + 8, list_height + 1);
+    if (dialog_parse(text, &dialog, error, sizeof error) != 0) {
+        free_strings(strings, list->count);
+
+        return macro_fail(call, "Choice list: %s", error);
+    }
+    dialog_set_items(dialog, "items", strings, list->count);
+    free_strings(strings, list->count);
+    if (macro_arg_int(call, 2) > 0) {
+        dialog_set_int(dialog, "items", macro_arg_int(call, 2));
+    }
+    if (state->host != NULL) {
+        struct layer *layer = dialog_open(dialog, columns, rows);
+
+        if (layer != NULL) {
+            layer_host_run(state->host, layer);
+            if (dialog_done(dialog) != 0 && dialog_accepted(dialog) != 0) {
+                dialog_get_int(dialog, "items", &result);
+            }
+        }
+    }
+    dialog_free(dialog);
+
+    return macro_return_int(call, result);
+}
+
+
+/* The buffers of the editor for a buffer prompt: the name, the path of the
+ * file, the place in the order of use and whether it is the current one.
+ * Returns the array (free it), or NULL when there is no memory; "count" is
+ * zero when there are no buffers. */
+static struct complete_buffer *
+buffers_of(struct macro_call *call, size_t *count)
+{
+    struct macro_editor *editor = macro_call_user(call);
+    struct bufent *order[BUFFERLIST_MAX];
+    struct complete_buffer *buffers;
+    size_t found = 0;
+    size_t i;
+
+    *count = 0;
+    if (editor != NULL && editor->buffers != NULL) {
+        found = bufferlist_order(editor->buffers, order, BUFFERLIST_MAX);
+    }
+    buffers = calloc(found + 1, sizeof *buffers);
+    if (buffers == NULL) {
+        return NULL;
+    }
+    for (i = 0; i < found; i++) {
+        buffers[i].name = order[i]->name;
+        buffers[i].path = bufferlist_file(editor->buffers, order[i])->path;
+        buffers[i].order = i;
+        buffers[i].current = order[i] == editor->buffers->active;
+    }
+    *count = found;
+
+    return buffers;
+}
+
+
+/*
+ * choice_filter (title, items, first): a list of the items with a filter
+ * line.  The letters typed narrow the list to the items which contain them
+ * (case does not matter), Backspace widens it, Up and Down choose, Enter
+ * takes the chosen item and Esc gives up.  Returns the place of the item
+ * chosen in the list given, counting from 1, or 0.
+ */
+static int
+prim_choice_filter(struct macro_call *call)
+{
+    struct macro_dialog *state = state_of(call);
+    const struct macro_list *list = macro_arg_list(call, 1);
+    struct picklist *pick;
+    char **strings;
+    int columns;
+    int rows;
+    int64_t result = 0;
+
+    if (state == NULL || list_strings(call, list, &strings) != 0) {
+        return 1;
+    }
+    if (state->host != NULL) {
+        screen_size(state, &columns, &rows);
+        pick = picklist_new(macro_arg_string(call, 0), strings, list->count,
+                            conv_size(macro_arg_int(call, 2)), columns, rows);
+        if (pick != NULL) {
+            if (layer_host_run(state->host, picklist_layer(pick)) == 0) {
+                result = conv_i64(picklist_result(pick));
+            }
+            picklist_free(pick);
+        }
+    }
+    free_strings(strings, list->count);
+
+    return macro_return_int(call, result);
+}
+
+
+/*
+ * choice_filter_delete (title, items, first, filter, out filter_now): like
+ * choice_filter, but the list starts with the filter given, and Del or
+ * Ctrl-minus end it with a request to delete the chosen item.  Returns the
+ * place of the item chosen with Enter, from 1; the place with a minus sign
+ * for an item to delete; or 0.  "filter_now" gets the filter at the end.
+ */
+static int
+prim_choice_filter_delete(struct macro_call *call)
+{
+    struct macro_dialog *state = state_of(call);
+    const struct macro_list *list = macro_arg_list(call, 1);
+    struct picklist *pick;
+    char filter[PICKLIST_FILTER];
+    char **strings;
+    int columns;
+    int rows;
+    int64_t result = 0;
+
+    if (state == NULL || list_strings(call, list, &strings) != 0) {
+        return 1;
+    }
+    snprintf(filter, sizeof filter, "%s", macro_arg_string(call, 3));
+    if (state->host != NULL) {
+        screen_size(state, &columns, &rows);
+        pick = picklist_new(macro_arg_string(call, 0), strings, list->count,
+                            0, columns, rows);
+        if (pick != NULL) {
+            picklist_allow_delete(pick);
+            picklist_restore(pick, filter,
+                             conv_size(macro_arg_int(call, 2)));
+            if (layer_host_run(state->host, picklist_layer(pick)) == 0) {
+                result = conv_i64(picklist_result(pick));
+                if (picklist_deleting(pick) != 0) {
+                    result = -result;
+                }
+            }
+            snprintf(filter, sizeof filter, "%s", picklist_filter(pick));
+            picklist_free(pick);
+        }
+    }
+    free_strings(strings, list->count);
+    if (macro_out_string(call, 4, filter) != 0) {
+        return 1;
+    }
+
+    return macro_return_int(call, result);
+}
+
+
+/*
+ * prompt_read (question, history, completion, initial, answer).  The
+ * completion is "none", "file", "relative" (like "file", but the line does
+ * not start with the current directory: for a name which is relative to
+ * something else), "dir" (directories only), "name" (the names
+ * of prompt_names) or "buffer" (the names of the open buffers, with the live
+ * list of prompt_session_buffers).  A question which has the word
+ * "directory" in it asks for directories even when the completion is "file".
+ */
+static int
+prim_prompt_read(struct macro_call *call)
+{
+    struct macro_dialog *state = state_of(call);
+    const char *completion = macro_arg_string(call, 2);
+    enum prompt_completion kind = PROMPT_COMPLETE_NONE;
+    struct prompt_session session;
+    struct complete_buffer *buffers = NULL;
+    size_t buffer_count = 0;
+    char **engine_names = NULL;
+    size_t engine_count = 0;
+    int with_default = 1;
+    int rc;
+
+    if (state == NULL) {
+        return 1;
+    }
+    if (strcmp(completion, "relative") == 0) {
+        kind = completion_of_prompt(macro_arg_string(call, 0)) ==
+            PROMPT_COMPLETE_DIRS ? PROMPT_COMPLETE_DIRS : PROMPT_COMPLETE_FILES;
+        with_default = 0;
+    } else if (strcmp(completion, "file") == 0) {
+        kind = completion_of_prompt(macro_arg_string(call, 0)) ==
+            PROMPT_COMPLETE_DIRS ? PROMPT_COMPLETE_DIRS : PROMPT_COMPLETE_FILES;
+    } else if (strcmp(completion, "dir") == 0) {
+        kind = PROMPT_COMPLETE_DIRS;
+    } else if (strcmp(completion, "name") == 0) {
+        kind = PROMPT_COMPLETE_NAMES;
+    } else if (strcmp(completion, "buffer") == 0) {
+        kind = PROMPT_COMPLETE_BUFFERS;
+    } else if (strcmp(completion, "none") != 0) {
+        return macro_fail(call, "The completion %s is not known (none, file, "
+                          "dir, relative, name or buffer).", completion);
+    }
+    if (kind == PROMPT_COMPLETE_NAMES && state->name_count == 0 &&
+        macro_ui_call_names(call, &engine_names, &engine_count) != 0) {
+        return macro_fail(call, "Out of memory.");
+    }
+    if (kind == PROMPT_COMPLETE_BUFFERS) {
+        buffers = buffers_of(call, &buffer_count);
+        if (buffers == NULL) {
+            return macro_fail(call, "Out of memory.");
+        }
+        prompt_session_start(&session, macro_arg_string(call, 3),
+                             &state->history, macro_arg_string(call, 1),
+                             PROMPT_COMPLETE_NONE, NULL, 0);
+        if (prompt_session_buffers(&session, buffers, buffer_count) != 0) {
+            prompt_session_free(&session);
+            free(buffers);
+
+            return macro_fail(call, "Out of memory.");
+        }
+    } else if (kind == PROMPT_COMPLETE_FILES ||
+               kind == PROMPT_COMPLETE_DIRS) {
+        start_path_session(&session, macro_arg_string(call, 3),
+                           &state->history, macro_arg_string(call, 1), kind,
+                           with_default);
+    } else {
+        prompt_session_start(&session, macro_arg_string(call, 3),
+                             &state->history, macro_arg_string(call, 1), kind,
+                             engine_names != NULL ? engine_names :
+                             state->names,
+                             engine_names != NULL ? engine_count :
+                             state->name_count);
+    }
+    rc = run_line(state, &session, macro_arg_string(call, 0));
+    if (rc == 0 && macro_out_string(call, 4, session.line.text) != 0) {
+        prompt_session_free(&session);
+        macro_ui_free_names(engine_names, engine_count);
+        free(buffers);
+
+        return 1;
+    }
+    prompt_session_free(&session);
+    macro_ui_free_names(engine_names, engine_count);
+    free(buffers);
+
+    return macro_return_int(call, rc == 0);
+}
+
+
+static int
+prim_ask_key(struct macro_call *call)
+{
+    struct macro_dialog *state = state_of(call);
+
+    if (state == NULL) {
+        return 1;
+    }
+
+    return macro_return_int(call, macro_dialog_ask(state,
+                                                   macro_arg_string(call, 0),
+                                                   macro_arg_string(call, 1)));
+}
+
+
+static int
+prim_prompt_names(struct macro_call *call)
+{
+    struct macro_dialog *state = state_of(call);
+    const struct macro_list *list = macro_arg_list(call, 0);
+    char **strings;
+
+    if (state == NULL || list_strings(call, list, &strings) != 0) {
+        return 1;
+    }
+    names_clear(state);
+    state->names = strings;
+    state->name_count = list->count;
+
+    return macro_return_int(call, 1);
+}
+
+
+static int
+prim_history_add(struct macro_call *call)
+{
+    struct macro_dialog *state = state_of(call);
+
+    if (state == NULL) {
+        return 1;
+    }
+
+    return macro_return_int(call, history_add(&state->history,
+                                              macro_arg_string(call, 0),
+                                              macro_arg_string(call, 1)) == 0);
+}
+
+
+static int
+prim_history_count(struct macro_call *call)
+{
+    struct macro_dialog *state = state_of(call);
+    size_t count;
+    int64_t number = 0;
+
+    if (state == NULL) {
+        return 1;
+    }
+    count = history_count(&state->history, macro_arg_string(call, 0));
+    while (count > 0) {
+        number++;
+        count--;
+    }
+
+    return macro_return_int(call, number);
+}
+
+
+/* The primitive history_get (kind, number, text) gives the line of the kind,
+ * from 1 for the oldest.  It returns 1 if there is such a line. */
+static int
+prim_history_get(struct macro_call *call)
+{
+    struct macro_dialog *state = state_of(call);
+    const char *kind = macro_arg_string(call, 0);
+    int64_t number = macro_arg_int(call, 1);
+    const char *line = NULL;
+    int64_t position = 1;
+    size_t count;
+    size_t i;
+
+    if (state == NULL) {
+        return 1;
+    }
+    count = history_count(&state->history, kind);
+    for (i = 0; i < count; i++) {
+        if (position == number) {
+            line = history_entry(&state->history, kind, i);
+        }
+        position++;
+    }
+    if (line == NULL) {
+        return macro_return_int(call, 0);
+    }
+    if (macro_out_string(call, 2, line) != 0) {
+        return 1;
+    }
+
+    return macro_return_int(call, 1);
+}
+
+
+static int
+prim_inq_message(struct macro_call *call)
+{
+    struct macro_dialog *state = state_of(call);
+
+    if (state == NULL) {
+        return 1;
+    }
+    if (macro_out_string(call, 0, state->last_message) != 0) {
+        return 1;
+    }
+
+    return macro_return_int(call, state->last_message[0] != '\0');
+}
+
+
+static int
+prim_inq_msg_level(struct macro_call *call)
+{
+    struct macro_dialog *state = state_of(call);
+
+    if (state == NULL) {
+        return 1;
+    }
+
+    return macro_return_int(call, state->msg_level);
+}
+
+
+static int
+prim_set_msg_level(struct macro_call *call)
+{
+    struct macro_dialog *state = state_of(call);
+    int64_t old;
+    int64_t level = macro_arg_int(call, 0);
+
+    if (state == NULL) {
+        return 1;
+    }
+    if (level < 0 || level > MESSAGE_LEVEL_ALL) {
+        return macro_fail(call, "The message level is from 0 to %d.",
+                          MESSAGE_LEVEL_ALL);
+    }
+    old = state->msg_level;
+    state->msg_level = 0;
+    while (level > 0) {
+        state->msg_level++;
+        level--;
+    }
+
+    return macro_return_int(call, old);
+}
+
+
+static int
+prim_pause_on_error(struct macro_call *call)
+{
+    struct macro_dialog *state = state_of(call);
+    int old;
+
+    if (state == NULL) {
+        return 1;
+    }
+    old = state->pause_on_error;
+    state->pause_on_error = macro_arg_int(call, 0) != 0;
+
+    return macro_return_int(call, old);
+}
+
+
+static const struct macro_primitive primitives[] = {
+    { "dialog_create", "s", prim_dialog_create },
+    { "dialog_run", "iS", prim_dialog_run },
+    { "dialog_get", "isS", prim_dialog_get },
+    { "dialog_get_int", "is", prim_dialog_get_int },
+    { "dialog_set", "iss", prim_dialog_set },
+    { "dialog_set_int", "isi", prim_dialog_set_int },
+    { "dialog_set_items", "isl", prim_dialog_set_items },
+    { "dialog_focus", "iS", prim_dialog_focus },
+    { "dialog_set_focus", "is", prim_dialog_set_focus },
+    { "dialog_free", "i", prim_dialog_free },
+    { "menu_run", "sl", prim_menu_run },
+    { "choice_list", "sli", prim_choice_list },
+    { "choice_filter", "sli", prim_choice_filter },
+    { "choice_filter_delete", "slisS", prim_choice_filter_delete },
+    { "prompt_read", "ssssS", prim_prompt_read },
+    { "ask_key", "ss", prim_ask_key },
+    { "prompt_names", "l", prim_prompt_names },
+    { "history_add", "ss", prim_history_add },
+    { "history_count", "s", prim_history_count },
+    { "history_get", "siS", prim_history_get },
+    { "inq_message", "S", prim_inq_message },
+    { "inq_msg_level", "", prim_inq_msg_level },
+    { "set_msg_level", "i", prim_set_msg_level },
+    { "pause_on_error", "i", prim_pause_on_error }
+};
+
+
+int
+macro_dialog_register(struct macro_engine *engine)
+{
+    return macro_register_primitives(engine, primitives,
+                                     sizeof primitives / sizeof primitives[0]);
+}

@@ -1,0 +1,116 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module buffers.
+.doc The buffers module
+.h1 The buffers module [mac-buffers]
+.ix buffers module
+.ix Buffer list
+.ix Switching buffers
+.ix Deleting a buffer
+The module {c:buffers} shows the list of the open buffers, switches to a
+buffer by its name, steps to the next or the previous buffer and deletes
+buffers.  The buffers are kept in the order of use: the buffer that the
+current window shows is the first, the buffer used before it is the second.
+
+.h2 Commands [mac-buffers-commands]
+.table 22 16 22
+Command | Key | What it does
+{c:buffers::list_key} | {k:Alt-B} | Show the list of the buffers and show
+ | | the one that is chosen.
+{c:buffers::switch_key} | {k:Ctrl-B} | Ask for the name of a buffer and show
+ | | it.
+{c:buffers::next_key} | {k:Alt-N} | Show the next buffer.
+{c:buffers::prev_key} | {k:Alt-minus} | Show the previous buffer.
+{c:buffers::delete_key} | {k:Ctrl-minus} | Delete the current buffer.
+.end
+
+.h3 buffers::list_key [mac-buffers-list-key]
+The command opens the dialog "Buffers   (Del deletes)" with one line for
+each buffer.  The current buffer is the first line.  A line holds the name of
+the buffer, then " *" when the buffer has changes that are not written, " %"
+when it is read only, " (scratch)" for a scratch buffer, and the file of the
+buffer after three blanks.
+
+Letters that are typed narrow the list to the buffers whose line contains
+them.  {k:Enter} shows the chosen buffer in the current window.  {k:Esc}
+closes the dialog and changes nothing.  {k:Del} or {k:Ctrl-minus} delete the
+chosen buffer; when the buffer has changes, the command asks before it
+deletes it.  After a deletion the message "Buffer deleted." is shown, and the
+list comes back with the same filter and the same place.
+
+.h3 buffers::switch_key [mac-buffers-switch-key]
+The command asks "Buffer: " in the prompt of the status row.  The prompt
+completes over the names of the open buffers, and the best matches are shown
+under the line while the name is typed.  {k:Enter} shows the buffer of that
+name in the current window.
+.table 26 34
+Answer | What happens
+The name of a buffer | The buffer is shown.
+An empty answer | The buffer used before this one is shown, so
+ | that the key goes back and forth between
+ | two buffers.  With one buffer only, the
+ | message "There is no other buffer." is
+ | shown.
+The name of a file which exists | The prompt "Open NAME? (y/n)" is shown;
+ | with y the file is opened in a buffer.
+Any other name | The prompt "Create NAME? (y/n)" is shown;
+ | with y an empty buffer of that name is
+ | made and shown.
+{k:Esc} | The message "Cancelled." is shown.
+.end
+
+.h3 buffers::next_key and buffers::prev_key [mac-buffers-step]
+The commands show the next and the previous buffer of the list in the
+current window.
+
+.h3 buffers::delete_key [mac-buffers-delete-key]
+The command deletes the current buffer and shows the message "Buffer
+deleted.".  When the buffer has changes, this prompt is shown first:
+.code
+Buffer NAME has changes.  Write them? (y/n/Esc)
+.end
+The answer y writes the file and deletes the buffer, n deletes the buffer
+without writing, and {k:Esc} keeps the buffer and shows the message
+"Cancelled." as an error.  When the last buffer is deleted, an empty
+buffer named untitled takes its place.
+
+.h2 Settings [mac-buffers-settings]
+The module reads no setting.
+
+.h2 Messages [mac-buffers-messages]
+.table 28 32
+Message | When it appears
+"Buffer deleted." | A buffer was deleted by {k:Del} in the list or by
+ | {k:Ctrl-minus}.
+"Cancelled." | The prompt of {c:buffers::switch_key} was ended with
+ | {k:Esc}, or the deletion of a buffer with changes was
+ | answered with {k:Esc}.
+"There is no other buffer." | {c:buffers::switch_key} was answered with an
+ | empty name and only one buffer is open.
+.end
+
+.h2 Example [mac-buffers-example]
+Switch between two files and delete one.
+.code
+   Alt-E            open a second file
+   Ctrl-B Enter     back to the first file
+   Ctrl-B Enter     to the second file again
+   Alt-B            the list; type "ma" to narrow it; Del deletes
+.end
+
+.h2 Related [mac-buffers-related]
+{x:mac-windows} describes the windows that show the buffers.
+{x:mac-history} lists the files that were opened before.

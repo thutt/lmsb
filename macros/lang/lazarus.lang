@@ -1,0 +1,166 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# Lazarus and Free Pascal (modes fpc, objfpc and delphi).  The comments are
+# the line comment, braces and parenthesis-star; the two kinds do not nest
+# with each other, and one which starts with a dollar sign ({$IFDEF X}) is a
+# compiler directive and has the role of a directive.  A string is in single
+# quotes with a doubled quote inside; the character codes #13 and #$0D and
+# the control characters ^A which follow a string are characters.  The
+# numbers have the prefixes $ (hex), % (binary) and & (octal).  The forms
+# of the designer (lfm, lrs) are left as plain text.  This language has the
+# extensions pas, pp and inc, which pascal.lang does not claim, as the data
+# cannot tell by the text of a file which of the two dialects it holds.
+
+language lazarus
+title "Lazarus Pascal"
+extensions lpr lpk pas pp inc
+case-sensitive false
+tabs 2
+use-tabs false
+indent-mode smart
+
+# The registry: other names, file name globs, interpreters and the package
+# parameters (docs/LANGUAGE-DESIGN.txt).
+aliases freepascal fpc delphi objfpc objectpascal lazarus-pascal
+trim-on-save true
+# The indent numbers of the original (pas:s 1 0 1, docs/LANGUAGE-DATA.txt).
+indent-begin-end true
+indent-block-contents false
+indent-block-end false
+indent-declarations true
+
+line-comment //
+block-comment {$ } directive
+block-comment (*$ *) directive
+block-comment { }
+block-comment (* *)
+string "'" "'"
+character-code #^
+number-prefix $%&
+
+keywords absolute and array as asm begin case class const constructor
+keywords destructor dispinterface div do downto else end except exports file
+keywords finalization finally for function generic goto if implementation in
+keywords inherited initialization inline interface is label library mod nil
+keywords not object of on operator or out packed procedure program property
+keywords raise record reintroduce repeat resourcestring self set shl shr
+keywords specialize specialization string then threadvar to try type unit
+keywords until uses var while with xor
+keywords abstract override virtual overload published public private
+keywords protected strict forward external cdecl stdcall register safecall
+keywords default read write deprecated
+keywords true false integer cardinal int64 qword byte word longint shortint
+keywords smallint longword boolean char widechar ansichar pchar real single
+keywords double extended currency pointer variant
+
+bracket ( )
+bracket [ ]
+block begin end
+block case end
+block record end
+block try end
+block asm end
+block repeat until
+
+control-words if else for while with do on
+statement-end ;
+indent-after-start var const type label uses
+align-with else if else
+align-with begin var const type label uses procedure function constructor
+align-with begin destructor program
+
+# A declaration section ends at the next section word, routine or begin:
+# these words line up with the nearest one above, at the same level, so that
+# the sections and the routines of a unit stand level and no staircase
+# grows (docs/LANGUAGE-DATA.txt).  The body of a routine is one level in from
+# its heading (indent-declarations).
+align-with var var const type label uses procedure function constructor destructor
+align-with const var const type label uses procedure function constructor destructor
+align-with type var const type label uses procedure function constructor destructor
+align-with label var const type label uses procedure function constructor destructor
+align-with uses var const type label uses procedure function constructor destructor
+align-with procedure var const type label uses procedure function constructor destructor
+align-with function var const type label uses procedure function constructor destructor
+align-with constructor var const type label uses procedure function constructor destructor
+align-with destructor var const type label uses procedure function constructor destructor
+electric )
+
+routine-words procedure function constructor destructor
+
+# The words of the indent numbers (indent-begin-end and the others).
+declare-words var const type label uses
+header-words program unit library
+begin-words begin
+
+template-keys tab
+
+template b
+    | BEGIN
+    |> \c
+    | END;
+end
+
+template i
+    | IF \c THEN
+    |>
+end
+
+template ie
+    | IF \c THEN
+    |>
+    | ELSE
+    |>
+end
+
+template wh
+    | WHILE \c DO
+    | BEGIN
+    |>
+    | END;
+end
+
+template for
+    | FOR \c := TO DO
+    | BEGIN
+    |>
+    | END;
+end
+
+template cas
+    | CASE \c OF
+    |>
+    | END;
+end
+
+template rep
+    | REPEAT
+    |>
+    | UNTIL \c;
+end
+
+template pro
+    | PROCEDURE \c;
+    | BEGIN
+    |>
+    | END;
+end
+
+template fun
+    | FUNCTION \c: ;
+    | BEGIN
+    |>
+    | END;
+end

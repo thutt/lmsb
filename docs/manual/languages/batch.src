@@ -1,0 +1,252 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the language batch.
+.doc The language Batch and 4NT
+.h1 The language Batch and 4NT [lang-batch]
+.ix Batch
+.ix 4NT
+.ix batch language
+.ix cmd.exe
+The language {c:batch} is the set of rules for batch files of the command
+interpreter cmd.exe and for the batch files of 4NT (also TCC): commands,
+labels, variables with percent signs, and the blocks made by parentheses and
+by the words of 4NT.
+
+.h2 How the language is chosen [lang-batch-choice]
+.table 22 38
+Rule | Value
+Extensions | {c:bat}, {c:cmd}, {c:btm}
+Names and patterns | none
+First line | none
+Names of the language | {c:batch}, {c:bat}, {c:cmd}, {c:dosbatch}, {c:4nt}
+Case of words | The words do not differ in case.
+.end
+The first of these rules that names a language decides: a modeline, the
+configuration ({c:lang::file::NAME}, then {c:lang::ext::EXTENSION}), the
+whole file name, a pattern, the extension.  A modeline is
+{c:-*- mode: batch -*-}, {c:vim: ft=dosbatch} or {c:lmsb: language=4nt} in the
+first or the last five lines; the names in the table are the names that a
+modeline may give.  The language names no program of a first line.
+{k:Shift-F7} shows the rule that found the language; {x:mac-startup} and
+{x:prog-languages} describe the rules.
+
+.h2 Tab stops and indent [lang-batch-indent]
+.table 20 12 28
+Parameter | Default | Setting
+Tab stops | 4 | {c:lang::batch::tabs}
+Tabs in the indent | false | {c:lang::batch::use-tabs}
+Indent mode | smart | {c:lang::batch::indent-mode}
+Indent step | 4 | {c:lang::batch::indent-width}
+Blanks at the end of a line are removed on save | false |
+ {c:lang::batch::trim-on-save}
+Caret as command separator of 4NT | false | {c:lang::batch::jp4nt}
+.end
+The indent step is the tab interval when {c:indent-width} is not set.
+The blanks at the end of a line stay on save because they may be part of a
+value ({c:set X=a }).  {k:Shift-F7} shows the values in force, for example
+"batch (extension), tabs 4, indent 4, smart".  The language has no
+indent numbers.
+
+The setting {c:lang::batch::jp4nt} chooses the rules for the caret ({c:^}).
+With the value {c:false} the caret is the escape character of cmd.exe: it takes
+away the meaning of the next character, and at the end of a line it goes on
+with the next line, which is one step in.  With the value {c:true} the caret
+is the command separator of 4NT: a command starts after it (so
+{c:rem} after it is a comment), it escapes nothing and it does not go on with
+the next line.  The up arrow (U+2191) is the escape character of 4NT in both
+cases.  A {c:setdos} line in the file with the options {c:/c} (the separator),
+{c:/e} (the escape character), {c:/p} and {c:/x} changes the characters for the
+lines that follow; what is set outside the file is not known.
+
+The rules of the smart indent for batch files are these.
+.table 26 34
+Case | The new line or the line typed
+A line ends in {c:(} | The lines the parentheses hold are one step in from
+ the line that holds the opening parenthesis.
+A line starts with {c:)} | It takes the indent of the line that opened the
+ block.
+A line starts with {c:else} or {c:elseiff} | It lines up with the {c:iff} that
+ opened the block, and the next line is one step in.
+A line starts with {c:endiff} or {c:endswitch} | It lines up with the
+ {c:iff} or {c:switch}.
+A line starts with {c:case} or {c:default} | It lines up with the other
+ {c:case} and {c:default} lines of its {c:switch}, and the next line is one
+ step in.
+A line starts with {c:do} | The next line is one step in.
+A line starts with {c:enddo} | It is one step out.
+A line starts with a colon (a label) | It goes to the first column, as do
+ the name after {c:goto}, {c:gosub} and {c:call}.
+A line ends in {c:^} and {c:jp4nt} is {c:false} | The next line is one step
+ in.
+A line is in a {c:text} block | It is not changed.
+.end
+The words {c:iff} and {c:endiff}, and {c:switch} and {c:endswitch}, are pairs;
+the contents of a {c:switch} are one step in from the word.  The word {c:do}
+of a {c:for} line does not start a block, because the line starts with
+{c:for}.  The example types the lines without indent.
+.code
+   if exist x (
+       echo a
+   ) else (
+       echo b
+   )
+   iff 1 == 1 then
+       echo c
+   elseiff 2 == 2 then
+       echo d
+   else
+       echo e
+   endiff
+   switch %1
+       case a
+           echo a
+       default
+           echo z
+   endswitch
+   do 3
+       echo x
+   enddo
+   echo a ^
+       continued
+   :end
+.end
+
+.h2 Comments, strings and brackets [lang-batch-marks]
+A comment starts with {c:REM} or {c:::} where a command starts: at the start
+of a line, after blanks and {c:@}, and after {c:&}, {c:|} or {c:(}; the case
+of {c:REM} does not matter, and {c:echo remark} holds no comment.  With the
+value {c:true} of {c:jp4nt} a command also starts after the caret.  The
+comment runs to the end of the line.  The marks {c:"} and the backquote start
+strings that end at the end of their line; they have no escape character.  A
+line that starts with a colon is a label and has the role directive, as do the
+variables {c:%NAME%}, {c:%1}, {c:%*}, {c:%~dp0}, {c:%%i} and {c:!NAME!}, in
+strings too.  The arguments of {c:echo} and of {c:title} are text, and a
+{c:text} block (up to {c:endtext}) is text: they have no keyword, number or
+comment, and a parenthesis in them opens no block.  The brackets {c:( )} and
+{c:[ ]} match; {c:( )} also makes a block.  The key {k:)} is electric: a line
+that starts with it is indented as the closing parenthesis when the key is
+typed; the language lists no other electric key.
+
+.h2 Words and colors [lang-batch-words]
+The words do not differ in case.  The keywords are the commands and the words
+of the command interpreter ({c:echo}, {c:set}, {c:if}, {c:for}, {c:goto},
+{c:call}, {c:exist}, {c:errorlevel} and the others) and the words of 4NT
+({c:iff}, {c:endiff}, {c:switch}, {c:case}, {c:do}, {c:enddo}, {c:setdos} and
+the others).  Numbers and strings have their own roles, and so do comments.
+The role directive belongs to the labels, to the names after {c:goto},
+{c:gosub} and {c:call :}, and to the variables.  The escape character with the
+character that it takes away has the role character.  The list of the words is
+the data file {c:macros/lang/batch.lang}; the colors follow the color scheme
+of the person, as {x:mac-highlight} says.
+
+.h2 Templates [lang-batch-templates]
+The abbreviations do not differ in case: {c:I} and {c:i} give the same
+text.  Each is typed on a line of its own and expanded with {k:Tab}.  The text
+takes the indent of the line.  The sign {c:|} in the text marks the place of
+the cursor, and a line that is shown empty holds only the indent of its place;
+the file keeps that indent, since {c:trim-on-save} is {c:false}.
+.code
+   i      if | (
+          (body, one step in)
+          )
+   ie     if | (
+          (body)
+          ) else (
+          (body)
+          )
+   f      for %%i in (|) do (
+          (body)
+          )
+   iff    iff | then
+          (body)
+          endiff
+   do     do |
+          (body)
+          enddo
+   sw     switch |
+              case
+                  (body, two steps in)
+              default
+                  (body)
+          endswitch
+   off    @echo off
+          setlocal
+          |
+.end
+In the lines above, "(body)" stands for the empty line of one step in.  A line
+that holds an abbreviation and more text is not expanded: {k:Tab} types a tab.
+
+.h2 The routine list [lang-batch-routines]
+{k:Ctrl-G} lists the labels.  All entries have the kind {c:label}.  A line that
+starts (after blanks) with a colon and a name gives an entry; the name is made
+of letters, digits and the characters {c:_}, {c:$}, {c:#}, {c:.} and {c:-},
+and the case does not matter.  A line that starts with {c:::} is a comment and
+gives no entry, and neither do {c:goto :start}, {c:call :sub} and
+{c:REM :fake}.  For example, a file with the lines {c::start} and
+{c:  :Indented-1} as its second and third line shows
+.code
+   label      start  (line 2)
+   label      Indented-1  (line 3)
+.end
+{x:mac-routines} describes the list.
+
+.h2 Keys [lang-batch-keys]
+.table 22 38
+Key | What it does
+{k:Enter} | Break the line and indent the new line by the rules of
+ batch files above.
+{k:)} | Type the parenthesis and put its line in the place of the closing
+ parenthesis.
+{k:Tab} | Expand the abbreviation before the cursor; with a block
+ marked, slide it in; else insert blanks up to the next tab stop ({c:use-tabs}
+ is false).
+{k:Shift-Tab} | Slide the marked lines, or the cursor line, out by one tab
+ stop (4 columns).
+{k:Ctrl-/} | Put {c:REM } before the marked lines, or the cursor line, in the
+ column of the least indent.
+{k:Ctrl-\} | Take {c:REM} or {c:::} and one blank away from the start of the
+ marked lines.
+{k:Ctrl-]} | Go to the matching bracket ({n:mac-brace}).
+{k:Ctrl-[} | Go to the first bracket with no partner ({n:mac-brace}).
+{k:Shift-F3} | Give the marked lines, or the cursor line, the indent of the
+ rules above.
+{k:Shift-F4} | Insert the scrap and indent the inserted lines.
+{k:Ctrl-G} | List the labels and go to the one chosen.
+{k:Ctrl-PgDn} | Go to the next label below the cursor.
+{k:Ctrl-PgUp} | Go to the previous label above the cursor.
+{k:Shift-F7} | Show the language of the buffer and its main parameters.
+{k:Ctrl-F3} | Choose the language of the buffer by its name.
+{k:Ctrl-F4} | Give the buffer the tab stops of its language again.
+.end
+
+.h2 Settings [lang-batch-settings]
+The keys {c:lang::batch::tabs} (1 to 32, default 4),
+{c:lang::batch::indent-width} (1 to 32 or {c:tabs}, default 4),
+{c:lang::batch::use-tabs} (default {c:false}),
+{c:lang::batch::indent-mode} ({c:none}, {c:regular} or {c:smart}, default
+{c:smart}), {c:lang::batch::trim-on-save} (default {c:false}),
+{c:lang::batch::word-chars}, {c:lang::batch::hook} and
+{c:lang::batch::jp4nt} ({c:true} or {c:false}, default {c:false}) replace the
+values of the data file {c:macros/lang/batch.lang}.  The key {c:jp4nt} is
+read by this language only.  The key {c:tabs::EXTENSION} changes the tab stops
+of the files with that extension after them.
+
+.h2 Related [lang-batch-related]
+{x:mac-indent} describes the indent keys, {x:mac-template} the templates,
+{x:mac-routines} the routine list, {x:mac-brace} the bracket keys,
+{x:mac-highlight} the colors and {x:mac-startup} the keys that show and choose
+the language.  {x:prog-languages} describes the languages in general and
+{x:lang-powershell} another language of scripts for Windows.

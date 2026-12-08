@@ -1,0 +1,1064 @@
+Copyright (c) 2026 Logic Magicians Software
+
+lmsb is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option)
+any later version.
+
+lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+details.
+
+You should have received a copy of the GNU General Public License along
+with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+THE MACRO LANGUAGE GUIDE
+========================
+
+This is a tutorial for the macro language of lmsb: from the first macro to
+modules, key maps, dialogs, the language data files, color schemes, commands
+which search, errors and tests.  It is for a person who can program in C or a
+similar language.  The Macro Language Reference (MACRO-REFERENCE.txt) is the
+place to look up a primitive; this guide shows how the parts fit together.
+
+Every example in this guide is a real file.  The test tests/test_guide.c takes
+the examples out of this text (scripts/guide_extract.py), loads each module
+into an editor and, where the example has an "expect" part, runs it and
+checks what it says, so the guide cannot go stale: when the language
+changes and an example no longer works, the test fails.  An example is shown
+as the name of the file in square brackets and the text of the file, indented.
+The part with the extension expect says what the test does (chapter 15).
+
+Contents
+
+   1  Before you start
+   2  The first macro
+   3  Values and variables
+   4  Decisions and loops
+   5  Macros with arguments and results
+   6  Working on the text
+   7  A complete command
+   8  Modules, names and loading
+   9  Keys and key maps
+  10  Messages, dialogs and prompts
+  11  The language data files
+  12  Color schemes
+  13  A command which searches
+  14  Errors
+  15  Testing a macro
+  16  Where to go next
+
+1  Before you start
+===================
+
+lmsb is a text editor which follows BRIEF.  Almost everything it does with the
+text is done by a macro: a key is given a macro, and the macro calls
+primitives (insert, up, delete_line and so on), which are functions inside the
+program.  You add to the editor by writing macros in a file, giving a key to
+a macro, and putting the file where the editor looks for it.
+
+A macro file is NAME.cb and holds one module, "module NAME { ... }", with the
+same name as the file.  The editor looks for macro files in the macro path:
+the directories of the variable LMSB_MACRO_PATH (or the configuration key
+macro::path), then the directory macros beside the program.  A directory of your
+own at the front of the path is the place for your files; so are the examples
+of this guide.
+
+There is no key which runs a macro by typing its name.  A macro runs when a
+key which is assigned to it is pressed, so you give your macro a key: with the
+key editor (Shift-F9: Add a key, press the key, type "NAME::macro"), or in
+the key file of the person (Shift-F9 writes it), or in the macro itself
+(chapter 9).  Two tools help while you write.  lmsbcb NAME.cb loads a file and
+prints its errors as FILE:LINE:COLUMN: message, without a display.  The
+messages of a macro (message and error) show in the status row at the bottom.
+
+The language is C style but small: no for and no continue, no optional
+arguments, no conversions between numbers and text, and no global variables
+(a module may have variables of its own).  Numbers are 64 bit integers.  Lines
+and columns count from ONE, and so do the characters of a string and the
+items of a list.  The next chapters show all of it in use.
+
+2  The first macro
+==================
+
+A macro is written with the type of its result, its name, its arguments in
+parentheses and a body in braces.  This module has two macros.  greeting gives
+a string; say shows it as a message and types it into the buffer at the
+cursor.  Everything after // on a line, and everything between /* and */, is a
+comment.
+
+  [guide_hello.cb]
+      module guide_hello {
+          // Give a text; "+" joins strings.
+          string greeting(void)
+          {
+              return "Hello, " + "world";
+          }
+
+          // Show the greeting in the status row and type it in the buffer.
+          void say(void)
+          {
+              message("%s!", greeting());
+              insert("%s!\n", greeting());
+          }
+      }
+
+  [guide_hello.expect]
+      run guide_hello::greeting
+      result "Hello, world"
+      buffer
+      run guide_hello::say
+      message Hello, world!
+      buffer-is Hello, world!\n
+
+message and insert take a format as printf does: %d for a number, %s for a
+string.  A macro is called by its full name, module::macro; inside its own
+module the plain name is enough, as greeting is called in say.  A macro with
+the type void gives nothing and cannot be used as a value.
+
+To give the macro a key, add this line to your key file or put it in an _init
+macro (chapter 9):
+
+    assign_to_key("<Alt-g>", "guide_hello::say");
+
+3  Values and variables
+=======================
+
+There are three kinds of value: int (64 bit, wraps round), string (bytes) and
+list (a row of ints and strings).  A variable is declared with its type; the
+ones you do not set are 0, "" and an empty list.  There is no conversion: the
+primitive atoi makes a number of text, and sprintf makes text of a number.  A
+comparison of a string with an int is an error.
+
+  [guide_values.cb]
+      module guide_values {
+          // Integers: the usual operators, hexadecimal and character constants.
+          int numbers(void)
+          {
+              int a = 6;
+              int y = 0x10;
+
+              a += 'A' - 64;
+              return a * y + (y >> 2) % 3;
+          }
+
+          // Strings: positions count from ONE.
+          string words(void)
+          {
+              string s = "lmsb editor";
+              string head;
+
+              head = substr(s, 1, 4);
+              return upper(head) + "|" + substr(s, index(s, " ") + 1, 100);
+          }
+
+          // Text from a number and a number from text.
+          string conversions(void)
+          {
+              string text;
+
+              sprintf(text, "%d-%s-%03d", 42, "x", atoi("7", 10));
+              return text;
+          }
+
+          // Lists hold ints and strings, counted from ONE.
+          string lists(void)
+          {
+              list items = [3, "two"];
+              string text;
+
+              list_append(items, 1);
+              items += ["end"];
+              sprintf(text, "%d %s %d", list_count(items), list_get(items, 2),
+                      list_find(items, "end"));
+              return text;
+          }
+      }
+
+  [guide_values.expect]
+      run guide_values::numbers
+      result 113
+      run guide_values::words
+      result "LMSB|editor"
+      run guide_values::conversions
+      result "42-x-007"
+      run guide_values::lists
+      result "4 two 4"
+
+A variable is local to the macro in which it is declared, or, declared in
+the module outside the macros, belongs to the module and keeps its value
+between calls (chapter 8).  A declaration may give a first value, as in
+"int a = 6;".  A "static" variable or macro is private to its module.
+
+4  Decisions and loops
+=======================
+
+The conditions of if, while and do are ints: write "if (n != 0)" and "if
+(s != \"\")", not "if (n)".  There are while, do ... while, and loop, which
+repeats until a break; there is no for and no continue.  A switch works on an
+int or a string, and every case ends at the next case: there is no falling
+through.
+
+  [guide_flow.cb]
+      module guide_flow {
+          // Sum of the numbers from 1 up to n, with while.
+          int sum(int n)
+          {
+              int total = 0;
+              int i = 1;
+
+              while (i <= n) {
+                  total += i;
+                  i++;
+              }
+              return total;
+          }
+
+          // The same with do ... while; the body runs at least once.
+          int sum_do(int n)
+          {
+              int total = 0;
+              int i = 0;
+
+              do {
+                  i++;
+                  total += i;
+              } while (i < n);
+              return total;
+          }
+
+          // loop runs until break; this finds the first power of two over n.
+          int power_over(int n)
+          {
+              int p = 1;
+
+              loop {
+                  if (p > n) {
+                      break;
+                  }
+                  p = p * 2;
+              }
+              return p;
+          }
+
+          // switch on a string, with a default.
+          int code(string name)
+          {
+              switch (name) {
+              case "red":
+                  return 1;
+              case "green":
+                  return 2;
+              default:
+                  return 0;
+              }
+          }
+      }
+
+  [guide_flow.expect]
+      run guide_flow::sum 10
+      result 55
+      run guide_flow::sum_do 1
+      result 1
+      run guide_flow::power_over 100
+      result 128
+      run guide_flow::code "green"
+      result 2
+      run guide_flow::code "blue"
+      result 0
+
+Strings are compared with == and < by their bytes.  && and || stop as soon as
+the answer is known, so the right side may be something which only makes sense
+when the left is true, such as an index in range.
+
+5  Macros with arguments and results
+====================================
+
+Every argument is given in a call, also to primitives: there are no optional
+arguments.  A macro returns its value with "return value;".  A macro which
+takes a variable number of arguments declares "..." and reads them with
+get_parm (the first is number 0); put_parm sets an argument, and through
+it the variable which the caller gave.  That is also how a macro gives back
+more than one value: the primitives which fill a variable do the same.
+
+  [guide_args.cb]
+      module guide_args {
+          // A result and a changed argument: swap two strings of the caller.
+          void swap(string a, string y)
+          {
+              string old = a;
+
+              put_parm(0, y);
+              put_parm(1, old);
+          }
+
+          int use_swap(void)
+          {
+              string x = "one";
+              string y = "two";
+
+              swap(x, y);
+              return x == "two" && y == "one";
+          }
+
+          // Any number of arguments: the sum of the ints which are given.
+          int total(...)
+          {
+              int n = 0;
+              int sum = 0;
+              int value;
+
+              while (get_parm(n, value)) {
+                  sum += value;
+                  n++;
+              }
+              return sum;
+          }
+
+          int use_total(void)
+          {
+              return total() * 1000 + total(1, 2, 3) * 10 + total(5);
+          }
+      }
+
+  [guide_args.expect]
+      run guide_args::use_swap
+      result 1
+      run guide_args::use_total
+      result 65
+
+A macro may be called before it is defined in its file.  A macro called
+with the wrong number or types of arguments is an error of the macro, with the
+file, line and column (chapter 14).
+
+6  Working on the text
+======================
+
+The primitives which edit act on the current buffer and the cursor.  A
+position is a line and a column, both from 1.  insert types text at the
+cursor; read gives the text from the cursor to the end of the line; up, down,
+left and right move and tell if they could (1) or not (0); move_abs goes to a
+place; delete_char, delete_line and delete_to_eol remove text; beginning_of_line
+and top_of_buffer go home.  inq_position gives the place of the cursor in two
+variables.
+
+  [guide_text.cb]
+      module guide_text {
+          // The text of the current line, without its line end.
+          string line_text(void)
+          {
+              int line;
+              int column;
+              string text;
+
+              inq_position(line, column);
+              move_abs(line, 1);
+              text = read(10000);
+              move_abs(line, column);
+              if (strlen(text) > 0 && substr(text, strlen(text), 1) == "\n") {
+                  text = substr(text, 1, strlen(text) - 1);
+              }
+              return text;
+          }
+
+          // Put a line in front of the line of the cursor.
+          void open_above(string text)
+          {
+              beginning_of_line();
+              insert("%s\n", text);
+              up();
+          }
+
+          // Count the lines of the buffer by walking down.
+          int count_lines(void)
+          {
+              int n = 1;
+
+              top_of_buffer();
+              while (down()) {
+                  n++;
+              }
+              return n;
+          }
+
+          // Cut the line at the cursor off and keep it on the next line.
+          void split_here(void)
+          {
+              string rest;
+
+              rest = read(10000);
+              delete_to_eol();
+              insert("\n%s", rest);
+          }
+      }
+
+  [guide_text.expect]
+      buffer one\ntwo\nthree\n
+      run guide_text::open_above "zero"
+      run guide_text::line_text
+      result "zero"
+      buffer-is zero\none\ntwo\nthree\n
+      run guide_text::count_lines
+      result 5
+      buffer abcdef
+      run move_abs 1 4
+      run guide_text::split_here
+      buffer-is abc\ndef
+
+The position of the cursor is kept for you: line_text moves the cursor to read
+the whole line and moves it back.  Whenever a macro moves the cursor for its
+own purpose it is polite to put it back, as the editor's own macros do.
+
+7  A complete command
+=====================
+
+A command is a macro which a key runs.  This one comments out the lines of a
+marked block, or the current line when nothing is marked, with the comment
+mark of the language of the buffer (language_setting gives it).  It shows
+the marked block, a loop over lines, a message with a count and a macro that
+never leaves the cursor in a strange place.
+
+  [guide_comment.cb]
+      module guide_comment {
+          // The line comment mark of the language, or "#" if it has none.
+          static string mark(void)
+          {
+              string text;
+
+              text = language_setting("", "comment");
+              if (text == "") {
+                  return "#";
+              }
+              return text;
+          }
+
+          // Put the mark and a blank in front of the lines first to last.
+          static int prefix_lines(int first, int last, string text)
+          {
+              int line = first;
+
+              while (line <= last) {
+                  move_abs(line, 1);
+                  insert("%s ", text);
+                  line++;
+              }
+              return last - first + 1;
+          }
+
+          // The command: the marked lines, else the line of the cursor.
+          void comment_out(void)
+          {
+              int first_line;
+              int first_column;
+              int last_line;
+              int last_column;
+              int line;
+              int column;
+              int count;
+
+              inq_position(line, column);
+              if (inq_marked(first_line, first_column, last_line,
+                             last_column)) {
+                  raise_anchor();
+              } else {
+                  first_line = line;
+                  last_line = line;
+              }
+              count = prefix_lines(first_line, last_line, mark());
+              move_abs(line, column);
+              message("%d lines commented.", count);
+          }
+      }
+
+  [guide_comment.expect]
+      buffer int a;\nint y;\n
+      run set_language "c"
+      run guide_comment::comment_out
+      message 1 lines commented.
+      buffer-is // int a;\nint y;\n
+
+Both macros called from comment_out are "static": other modules cannot call
+them, which keeps the module free to change them.  inq_marked fills four
+variables and returns 1 if a block is marked; the example works on a block or
+on one line with the same loop.
+
+8  Modules, names and loading
+=============================
+
+A module is one file and the name of the file is the name of the module.  A
+macro of another module is called with its full name, module::macro, and the
+module is loaded the first time one of its macros is called.  The macros and
+the variables of a module are public unless they are "static".  A variable
+declared in the module, outside the macros, keeps its value while the module
+stays loaded.  _init runs after the module is loaded and _final when it is
+unloaded.
+
+  [guide_counter.cb]
+      module guide_counter {
+          // Kept between calls, and private to the module.
+          static int calls;
+
+          // A variable which is public: another module reads it as
+          // guide_counter::last.
+          string last;
+
+          void _init(void)
+          {
+              calls = 100;
+          }
+
+          int next(string who)
+          {
+              calls++;
+              last = who;
+              return calls;
+          }
+      }
+
+  [guide_client.cb]
+      module guide_client {
+          // The first call loads guide_counter, which runs its _init.
+          string twice(void)
+          {
+              int a;
+              int y;
+              string text;
+
+              a = guide_counter::next("first");
+              y = guide_counter::next("second");
+              sprintf(text, "%d %d %s", a, y, guide_counter::last);
+              return text;
+          }
+
+          // A static variable cannot be reached from outside.
+          int peek(void)
+          {
+              return guide_counter::calls;
+          }
+      }
+
+  [guide_client.expect]
+      run guide_client::twice
+      result "101 102 second"
+      run guide_client::peek
+      error guide_client.cb:18:16: variable 'guide_counter::calls' is static: it
+        is private to module 'guide_counter' (in guide_client::peek)
+
+A file which should be loaded only when it is needed can be given a stub with
+autoload ("file.cb", "module::macro"): the first call of the macro loads the
+file.  A file is loaded at once with load_macro ("file.cb").  The start-up
+file of lmsb loads the key table; the program then loads user.cb and
+the key file of the person.  When a
+module is changed while the editor runs, unload it with macro_unload (the
+key editor does) and call it again.
+
+9  Keys and key maps
+====================
+
+A key is a name in angle brackets, as the key table writes it: <Alt-w>,
+<Shift-Ctrl-Left>, <F5>, <a>.  The modifiers are in the order Shift, Ctrl,
+Alt.  Key (Ctrl-F9) shows the name of a key you press.  assign_to_key gives a
+key a command: a primitive by its name, or a macro by its full name, with
+its arguments after it.
+
+  [guide_keys.cb]
+      module guide_keys {
+          // Keys of your own, assigned when the module is loaded.
+          void _init(void)
+          {
+              assign_to_key("<Alt-g>", "guide_hello::say");
+              assign_to_key("<Ctrl-g>", "drop_bookmark 7");
+          }
+
+          // The command which a key runs now, "" if none.
+          string who_runs(string key)
+          {
+              return inq_assignment(key);
+          }
+      }
+
+  [guide_keys.expect]
+      run guide_keys::who_runs "<Alt-g>"
+      result "guide_hello::say"
+      run guide_keys::who_runs "<Ctrl-g>"
+      result "drop_bookmark 7"
+
+The keys of the editor are data, not code: a key table is a file
+keytables/NAME.keys of the macro path, one key and command on each line, and
+the style of keys is loaded with keys::style ("NAME") or load_key_table.  This
+is a small table, and a macro which loads it.
+
+  [guide_style.keys]
+      # Lines which start with a number sign are comments.
+      <Ctrl-1> guide_hello::say
+      <Ctrl-2> down
+      <Ctrl-3> up
+
+  [guide_styled.cb]
+      module guide_styled {
+          // Load the table; the number of wrong lines is 0.
+          int load(void)
+          {
+              return keys::style("guide_style");
+          }
+
+          string ctrl_one(void)
+          {
+              return inq_assignment("<Ctrl-1>");
+          }
+      }
+
+  [guide_styled.expect]
+      run guide_styled::ctrl_one
+      result ""
+      run guide_styled::load
+      result 0
+      run guide_styled::ctrl_one
+      result "guide_hello::say"
+
+Key maps.  The keys live in maps: the global map (number 1), maps which are
+pushed on a stack above it, a local map for a kind of file, and a map for one
+buffer (set_buffer_keyboard).  A key is looked up in the maps in that order, so
+a map of your own can take over some keys without changing the others.  This is
+how the key bindings list, the directory editor and the help of lmsb make
+their buffers behave: their buffer has a map of its own, in which Enter or q
+mean something else.
+
+  [guide_maps.cb]
+      module guide_maps {
+          static int map;
+
+          // A buffer which has its own meaning for the key q.
+          int quiet_buffer(void)
+          {
+              int id;
+
+              id = create_buffer("quiet", "", 1);
+              set_buffer(id);
+              map = new_keyboard();
+              keyboard_push(map);
+              assign_to_key("<q>", "guide_maps::bye");
+              keyboard_pop(0);
+              set_buffer_keyboard(map);
+              return id;
+          }
+
+          void bye(void)
+          {
+              message("Bye.");
+          }
+
+          // Whether the current buffer has a map of its own.
+          int has_map(void)
+          {
+              return inq_buffer_keyboard() != 0;
+          }
+      }
+
+  [guide_maps.expect]
+      run guide_maps::has_map
+      result 0
+      run guide_maps::quiet_buffer
+      run guide_maps::has_map
+      result 1
+      key <q>
+      message Bye.
+
+Several keys in a row make a sequence: assign_to_key ("<Ctrl-x><s>", ...) runs
+after both keys.  A key which has no command and makes text types the text
+(through lmsb::_invalid_key).  The key editor, Shift-F9, changes keys while the
+editor runs and writes them to the key file of the person.
+
+10  Messages, dialogs and prompts
+================================
+
+message writes a line in the status row; error writes one as an error (and
+the status row shows it as one).  inq_message gives the last message.  To
+ask the person something there are the macros of the module dialog and of
+the module prompt:
+
+  dialog::message_box (title, text)       A box with a line and the button OK.
+  dialog::confirm (title, text)           Yes or No: 1 for Yes.
+  dialog::ask_string (title, label, initial, answer)
+                                          A line of text; 1 for OK, and the
+                                          text is put in the last argument.
+  dialog::pick (title, list)              A choice from a list: its number
+                                          from 1, or 0 for Esc.
+  dialog::pick_filter (title, list)       The same with a line for a filter.
+  prompt::line, prompt::file, prompt::command, prompt::yes_no
+                                          A question on the command line, with
+                                          history and completion.
+
+A dialog of your own is made with dialog_create from a description (a line
+for each part: text, edit, check, radio, list, button), run with dialog_run,
+read with dialog_get and thrown away with dialog_free; docs/DIALOG-DESIGN.txt
+has the format.  A dialog needs a display: a macro which runs without one (in
+a test, with lmsbcb) gets the error "There is no dialog support in this
+editor.".  Keep what is to be tested out of the dialog macros, as this example
+does: the part which decides is one macro, and the part which asks is another.
+
+  [guide_ask.cb]
+      module guide_ask {
+          // The part which decides: the file name with the extension in place.
+          string with_extension(string name, string extension)
+          {
+              int dot;
+
+              dot = rindex(name, ".");
+              if (dot > 0) {
+                  name = substr(name, 1, dot - 1);
+              }
+              return name + "." + extension;
+          }
+
+          // The part which asks; it runs with a display only.
+          void new_name(void)
+          {
+              string answer;
+
+              if (dialog::ask_string("Rename", "Extension:", "txt", answer)) {
+                  message("%s", with_extension("notes.md", answer));
+              } else {
+                  error("Cancelled.");
+              }
+          }
+      }
+
+  [guide_ask.expect]
+      run guide_ask::with_extension "notes.old" "txt"
+      result "notes.txt"
+      run guide_ask::with_extension "plain" "c"
+      result "plain.c"
+
+11  The language data files
+==========================
+
+How lmsb treats a language is data, not code: a file macros/lang/NAME.lang
+(found in the directory lang of every directory of the macro path) tells the
+comments, strings and keywords for the colors, the indent rules, the
+brackets which match, the templates of the Tab key and the routines.  The
+first line which is not a comment is "language NAME".  Every other line is a
+directive and its arguments; docs/LANGUAGE-DATA.txt describes them all.  A
+file with an error is refused with a message that gives its line; the other
+files are read anyway.  A small language:
+
+  [guide_toy.lang]
+      # A small language for the guide: comments start with a semicolon.
+      language guide_toy
+      title "Toy language"
+      extensions toy
+      case-sensitive false
+      tabs 2
+      indent-mode regular
+
+      line-comment ";"
+      string "\"" "\"" escape "\\"
+      keywords let print end
+
+  [guide_langs.cb]
+      module guide_langs {
+          // Choose the language of the buffer and ask what the data says.
+          string toy(void)
+          {
+              string text;
+
+              if (!set_language("guide_toy")) {
+                  return "unknown";
+              }
+              sprintf(text, "%s|%s|%s", inq_language(),
+                      language_setting("guide_toy", "title"),
+                      language_setting("guide_toy", "comment"));
+              return text;
+          }
+      }
+
+  [guide_langs.expect]
+      run guide_langs::toy
+      result "guide_toy|Toy language|;"
+      run set_language "nonesuch"
+      result 0
+
+A file which a person puts in a directory in front of the others replaces the
+language of the same name, so a language can be changed without changing the
+program.  The files of the language are read at the start; lmsb lists the
+languages it knows with language_names.
+
+12  Color schemes
+================
+
+A color scheme is a file NAME.scheme in the directory schemes of the macro
+path: "role = foreground on background" lines, in the format of
+docs/CONFIG-FORMAT.txt, which gives a color to every role (text, cursor,
+status, block, comment, keyword and so on).  color_scheme ("NAME") uses it, and
+the menu of Ctrl-F11 lists the schemes.
+
+  [guide_pink.scheme]
+      # A scheme for the guide: dark text on a light background.
+      name = guide_pink
+
+      text = #301020 on #ffe8f0
+      cursor = #ffe8f0 on #301020
+      status = #ffffff on #a03060
+      comment = #806070 on #ffe8f0
+      keyword = #a03060 on #ffe8f0 bold
+
+  [guide_colors.cb]
+      module guide_colors {
+          // Use the scheme and say which one is in use.
+          string use(void)
+          {
+              string name;
+
+              if (!color_scheme("guide_pink")) {
+                  return "no such scheme";
+              }
+              color_scheme_name(name);
+              return name;
+          }
+      }
+
+  [guide_colors.expect]
+      session
+      run guide_colors::use
+      result "guide_pink"
+
+A role the scheme does not name keeps the color of the default scheme.  The
+command Color (Ctrl-F10) changes single roles and keeps them in the
+configuration file, after the scheme.
+
+13  A command which searches
+===========================
+
+The search primitives find text in the buffer: search_fwd (pattern, regexp,
+case, length, block) moves the cursor to the next match and returns the
+length of the match, or 0 if there is none; length is a variable which
+receives the length too; regexp is 0 for plain text, 1 for the syntax of the
+original editor, 2 for POSIX; case is 1 if upper and lower case differ; block
+is 1 to stay inside the marked block.  translate replaces text.  A search
+which finds nothing is not an error: the macro looks at the result.
+
+  [guide_count.cb]
+      module guide_count {
+          // How many times the word occurs from the cursor to the end.  If
+          // the search is set to go round the end of the buffer, a match
+          // which is not after the one before says that it has gone round.
+          int occurrences(string word)
+          {
+              int length;
+              int n = 0;
+              int line;
+              int column;
+              int old_line = 0;
+              int old_column = 0;
+
+              while (search_fwd(word, 0, 0, length, 0)) {
+                  inq_position(line, column);
+                  if (line < old_line ||
+                      (line == old_line && column <= old_column)) {
+                      break;
+                  }
+                  old_line = line;
+                  old_column = column;
+                  n++;
+                  right();
+              }
+              return n;
+          }
+
+          // The same from the top, leaving the cursor where it was.
+          int count_all(string word)
+          {
+              int line;
+              int column;
+              int n;
+
+              inq_position(line, column);
+              top_of_buffer();
+              n = occurrences(word);
+              move_abs(line, column);
+              return n;
+          }
+
+          // Change every "old" to "new" in the buffer; the number of changes.
+          int replace_all(string old, string replacement)
+          {
+              top_of_buffer();
+              return translate(old, replacement, 0, 1, 1, 0, 1);
+          }
+      }
+
+  [guide_count.expect]
+      buffer the cat and the hat\nThe end\n
+      run guide_count::count_all "the"
+      result 3
+      run guide_count::replace_all "the" "a"
+      result 2
+      buffer-is a cat and a hat\nThe end\n
+      run guide_count::count_all "zebra"
+      result 0
+
+Two things to know.  A search starts at or after the cursor, so after a match
+the macro moves one character on (right) or it finds the same place again.
+And a translate which is given a pattern the syntax does not accept does not
+stop the macro: it returns 0 and writes a message; inq_search_status says what
+happened (1 not found, 2 bad pattern, 3 too many steps, 4 no block marked).
+
+14  Errors
+=========
+
+There are two kinds of failure.  A thing which goes wrong for the person (a
+search which finds nothing, a file which cannot be read, Esc in a dialog)
+is not an error of the macro: the primitive returns 0 and usually writes a
+message, and the macro looks at the result and decides.  A mistake of the macro
+(an argument out of range, a division by zero, a call with the wrong types)
+is an error of the macro: it ends at once, every macro which called it ends
+too, and the message is shown with the file, the line and the column, and the
+macro: FILE:LINE:COLUMN: text (in module::macro).  Nothing catches an error;
+write the macro so that it checks before it goes wrong.
+
+  [guide_errors.cb]
+      module guide_errors {
+          // A failure of the person: the primitive says 0, the macro decides.
+          int found_or_say(string word)
+          {
+              int length;
+
+              if (search_fwd(word, 0, 1, length, 0) == 0) {
+                  error("%s was not found.", word);
+                  return 0;
+              }
+              return 1;
+          }
+
+          // A mistake of the macro: this ends it.
+          int divide(int a, int y)
+          {
+              return a / y;
+          }
+
+          // The same, checked first.
+          int safe_divide(int a, int y)
+          {
+              if (y == 0) {
+                  error("Cannot divide by zero.");
+                  return 0;
+              }
+              return a / y;
+          }
+      }
+
+  [guide_errors.expect]
+      buffer alpha beta\n
+      run guide_errors::found_or_say "beta"
+      result 1
+      run guide_errors::found_or_say "gamma"
+      result 0
+      error-message gamma was not found.
+      run guide_errors::safe_divide 7 0
+      result 0
+      error-message Cannot divide by zero.
+      run guide_errors::divide 7 2
+      result 3
+      run guide_errors::divide 7 0
+      error guide_errors.cb:17:18: division by zero (in guide_errors::divide)
+
+Read an error message from the left: the file, the line and the column tell
+where; the text says what; and the name in parentheses is the macro that was
+running.  The reference, part 10, lists the messages.  A macro file which does
+not load (a missing brace, a name which is not defined) is refused as a whole,
+and nothing of it is loaded; lmsbcb FILE.cb shows the first error without
+starting the editor.
+
+15  Testing a macro
+==================
+
+A macro can be tested without the keyboard: load the module, run a macro,
+and look at what it returned, at the messages and at the buffer.  lmsb tests
+its own macros and the examples of this guide that way, with a text file
+beside each module.  For the module NAME.cb the file NAME.expect says what to
+do, one directive on each line (a line which starts with two blanks goes on
+with the line before; an empty line and a line which starts with # do
+nothing):
+
+    session            use a session of its own: configuration, state and
+                       colors, with their files in the directory of the test
+    buffer TEXT        set the text of the buffer
+    run COMMAND        run a command: a macro by its full name, then its
+                       arguments separated by blanks
+    key NAME           run the command of a key, as the editor would
+    result VALUE       the last run returned the value: 12, "text", [1, "a"]
+                       or void
+    error TEXT         the last run failed with exactly this message
+    message TEXT       the last message was this one
+    error-message TEXT   the last message was this one, and an error
+    buffer-is TEXT     the text of the buffer is now this
+    load-error TEXT    loading NAME.cb fails with exactly this message
+
+In the text, \n is a line end, \t a tab, \s a blank (for one at the end of
+a line), \\ a backslash, \" a quote and @TMP@ the directory of the test.  The
+test never depends on the clock and never waits.
+
+This is the whole of the harness for this guide: tests/test_guide.c extracts the
+examples with scripts/guide_extract.py, starts an editor with the real start-up
+file for each module (so that the macros of the library are there, and the
+language and key files of the examples, which are put in the directory the
+extraction made), loads the module and runs the directives.  An example with
+no expect part is only loaded, which proves that it compiles.  To test your
+own module the same way, write the pair of files as the examples of the
+reference are (tests/reference, run by tests/test_reference.c, and the format
+is in the reference, part 11.2), or copy test_guide.c for a directory of your
+own.
+
+  [guide_tested.cb]
+      module guide_tested {
+          // Reverse a string: the macro to be tested.
+          string reversed(string s)
+          {
+              string out = "";
+              int i = strlen(s);
+
+              while (i >= 1) {
+                  out += substr(s, i, 1);
+                  i--;
+              }
+              return out;
+          }
+      }
+
+  [guide_tested.expect]
+      run guide_tested::reversed "abc"
+      result "cba"
+      run guide_tested::reversed ""
+      result ""
+      run guide_tested::reversed "a y"
+      result "y a"
+
+Test the odd cases: the empty string, the first and the last position, a
+buffer with one line and none, an argument out of range.  A test is a few lines
+and runs in a blink; the habit pays for itself the first time you change a
+macro and a test tells you what you broke.  Run the tests of lmsb with
+
+    cd editor; source scripts/setup -o /tmp/lmsb-build; lmsb-build test
+
+and read the lines which name a file and say what they wanted.
+
+16  Where to go next
+===================
+
+  MACRO-REFERENCE.txt     Every primitive, every rule, the errors and limits,
+                          with examples which are tested.
+  MACRO-DESIGN.txt        Why the language is as it is.
+  MACRO-PRIMITIVES.txt    The state of each primitive.
+  PROGRAM-REFERENCE.txt   The keys, the configuration and the files of lmsb.
+  LANGUAGE-DATA.txt       The format of the language files in full.
+  CONFIG-FORMAT.txt       The configuration file and the color schemes.
+  DIALOG-DESIGN.txt       The description of a dialog.
+  HELP-DESIGN.txt         The help system: the topics are data files too.
+  macros/*.cb             The editor itself: dired.cb, help.cb, keys.cb and
+                          the others are real modules, written on the same
+                          primitives you have used here.
+
+The help of the editor has a topic for every primitive (the key Shift-Ctrl-F2
+asks for the topic of the command which ran last, and Shift-Ctrl-F3 lists all
+of them), so the reference is at hand while you write.

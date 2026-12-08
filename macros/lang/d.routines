@@ -1,0 +1,47 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The symbol list rules of D: the constructors (first, so that "static this"
+# is one), the functions (a line with a return type and a name, or with an
+# attribute and a name, which has no ";" before its first "{"), the types
+# (class, struct, union, interface, enum and template) and the unit tests.  A
+# type is a basic type, a name which starts with a capital letter, a template
+# instance (Tuple!(int)), a qualified type (immutable(char)) or any name with
+# [] or * after it.
+
+rule ctor ^\s*(?:(?:public|private|protected|package|export|static|final| \
+    abstract|override|synchronized|pure|nothrow|shared|immutable|const| \
+    inout|ref|auto|__gshared|extern(?:\([^)]*\))?|deprecated(?:\([^)]*\)) \
+    ?|align(?:\([^)]*\))?|@\w+(?:\([^)]*\))?)\s+)*(~?this) \
+    \s*\([^;{]*(?:\{.*)?$
+rule fn ^\s*(?:(?:(?:public|private|protected|package|export|static|final| \
+    abstract|override|synchronized|pure|nothrow|shared|immutable|const| \
+    inout|ref|auto|__gshared|extern(?:\([^)]*\))?|deprecated(?:\([^)]*\)) \
+    ?|align(?:\([^)]*\))?|@\w+(?:\([^)]*\))?)\s+)+(?:(?:(?:void|bool|byte| \
+    ubyte|short|ushort|int|uint|long|ulong|float|double|real|char|wchar| \
+    dchar|auto|string|wstring|dstring|size_t|ptrdiff_t|[A-Z]\w*(?:\.\w+)*| \
+    \w+!(?:\([^()]*\)|\w+)|(?:immutable|const|inout|shared)\([^()]*\)) \
+    (?:\[[^\]]*\]|\*)*|\w+(?:\[[^\]]*\]|\*)+)\s+)?|(?:(?:void|bool|byte| \
+    ubyte|short|ushort|int|uint|long|ulong|float|double|real|char|wchar| \
+    dchar|auto|string|wstring|dstring|size_t|ptrdiff_t|[A-Z]\w*(?:\.\w+)*| \
+    \w+!(?:\([^()]*\)|\w+)|(?:immutable|const|inout|shared)\([^()]*\)) \
+    (?:\[[^\]]*\]|\*)*|\w+(?:\[[^\]]*\]|\*)+)\s+)(\w+)\s*(?:\([^()]*\)\s*) \
+    ?\([^;{]*(?:\{.*)?$
+rule type ^\s*(?:(?:(?:public|private|protected|package|export|static| \
+    final|abstract|override|synchronized|pure|nothrow|shared|immutable| \
+    const|inout|ref|auto|__gshared|extern(?:\([^)]*\))?|deprecated(?:\([^) \
+    ]*\))?|align(?:\([^)]*\))?|@\w+(?:\([^)]*\))?)|mixin)\s+)*(?:class| \
+    struct|union|interface|enum|template)\s+(\w+)\s*(?:[:{(]|//|/\*|$)
+rule test ^\s*(unittest)\b

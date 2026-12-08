@@ -1,0 +1,116 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The help of the language data files (macros/lang/NAME.lang).
+
+%topic Language files
+%title The data files which describe a language
+%alias language
+%alias lang
+%alias language data
+%alias .lang
+One plain text file for each language, macros/lang/NAME.lang, tells the
+editor everything it knows about the language: how to find its comments and
+strings (for the colors), how to indent, which brackets match, the templates
+of the Tab key and the list of routines.  There is no code for a language.
+
+The first line of the file which is not a comment is "language NAME", the
+same name as the file.  A line which is empty or starts with # is a comment.
+Every other line is a directive and its arguments, separated by blanks; an
+argument with blanks is in double quotes.  A file with an error is refused
+with a message that gives its line number; the other files are read anyway.
+
+Files are looked for in the directory lang of every directory of the macro
+path, and the first one found wins, so a person can change a language by
+putting a file of that name in a directory in front of the others.
+
+The directives are in groups:
+  [[Language names and tabs]]
+  [[Language comments and strings]]
+  [[Language indent and brackets]]
+  [[Language templates and routines]]
+
+The full description is docs/LANGUAGE-DATA.txt.
+%see Language names and tabs
+%see Language comments and strings
+%see Language indent and brackets
+%see Language templates and routines
+
+%topic Language names and tabs
+%title language, title, extensions, filenames, tabs
+%group Language files
+  language NAME        The name; this line comes first.
+  title "TEXT"         A name for people.
+  extensions EXT...    File extensions, without the dot.
+  filenames NAME...    Whole file names such as README.
+  case-sensitive true|false  Whether the words of the language have case.
+  tabs N               Tab stops every N columns, 1 to 32.
+  tab-columns C1 C2... Tab stops by column.
+  use-tabs true|false  Whether indent and slide make tab characters.
+  indent-mode none|regular|smart  How a new line is indented.
+%see Language files
+
+%topic Language comments and strings
+%title line-comment, block-comment, string, character, keywords
+%group Language files
+The scan which gives the role of every byte of a line (comment, string,
+keyword, number and so on) is made from these directives:
+
+  line-comment MARK...      A comment to the end of the line.
+  block-comment OPEN CLOSE  A comment over lines; "nested" and "directive"
+                            may follow.
+  string OPEN CLOSE         A string; "escape C", "multiline", "raw",
+                            "wrapped" and "verbatim" may follow.
+  character OPEN CLOSE      A character constant.
+  keywords WORD...          Words which have the role keyword; the directive
+                            may stand more than once.
+  region, preprocessor, continuation, number-prefix, number-chars,
+  exponent-letters, word-chars, fields, cells
+                            More of the scan; see docs/LANGUAGE-DATA.txt.
+%see Language files
+
+%topic Language indent and brackets
+%title bracket, block, indent rules, electric keys, comment-block
+%group Language files
+  bracket OPEN CLOSE        A pair of brackets which match (Ctrl-]).
+  block START END           Words which open and close a block.
+  control-words, statement-end, continuation-indent, indent-after-end,
+  indent-after-start, dedent-after-start, outdent-words, align-with,
+  middle, electric
+                            The rules of smart indent.
+  indent-open-brace, indent-close-brace, indent-function-braces,
+  indent-begin-end, indent-block-contents, indent-block-end,
+  indent-declarations
+                            The indent numbers of the original, each true or
+                            false: where an own-line brace, BEGIN and END and
+                            the declarations go (C, Pascal, Lazarus,
+                            Modula-2).  Also the configuration keys
+                            lang::LANGUAGE::NUMBER.
+  declare-words, header-words, begin-words
+                            The words which the last four of them go by.
+  comment-block true|false  Whether Ctrl-/ may comment a block.
+The rules are used by the Enter key, the closing keys such as } and the
+slide keys.
+%see Language files
+
+%topic Language templates and routines
+%title template, template-keys, routine words
+%group Language files
+  template WORD ... end     A template: the word, typed and then Tab or
+                            space, is replaced by its text.
+  template-keys             The keys which expand templates.
+  routine-words, routine-c, routine-depth, routine-exclude, routine-scope
+                            How the list of routines of a file is found.
+%see Language files

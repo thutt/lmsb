@@ -1,0 +1,62 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module term_demo {
+    // With no terminal every primitive says so and nothing is sent.
+    string none(void)
+    {
+        string title, text;
+        list ids;
+        int status;
+
+        sprintf(text, "%d %d %d %d %d %d %d", term_list(ids), term_id(),
+                term_state(1, status), term_send(1, "x"),
+                term_paste(1, "x"), term_close(1), term_title(1, title));
+        return text;
+    }
+
+    // A program which is not there is a reason, and no terminal.
+    string missing(void)
+    {
+        string reason, text;
+        int id;
+
+        id = term_open("lmsb-no-such-program --flag", "", reason);
+        sprintf(text, "%d %s", id, reason);
+        return text;
+    }
+
+    // What the window and the buffer say about a terminal which is not
+    // there.
+    string state(void)
+    {
+        string text, screen;
+
+        sprintf(text, "%d %d %d %d %d %d", term_live(1),
+                term_scrollback(1, 1), term_copy(1, 1),
+                term_text(1, 1, screen), term_paste_marked(1),
+                term_set_prefix(""));
+        return text;
+    }
+
+    // The prefix key of the terminal windows can be named again.
+    string prefix(void)
+    {
+        string text;
+
+        sprintf(text, "%d", term_set_prefix("Ctrl-bracketright"));
+        return text;
+    }
+}

@@ -1,0 +1,111 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+
+# R.  A dot is a part of a name (is.null, ..1).  The strings in quotes and
+# the names in backquotes go over lines, and the raw strings r"(...)",
+# r"[...]" and r"{...}" (also with R and with single quotes, but without
+# dashes) take no escapes.  The indent follows the brackets only: a line
+# which ends in an operator (<-, +, |>, %>%) does not indent the next one,
+# because the data cannot stop the steps from adding up along a chain.
+
+language r
+title "R"
+extensions r
+filenames .Rprofile Rprofile.site
+case-sensitive true
+tabs 2
+use-tabs false
+indent-mode smart
+
+# The registry: other names, file name globs, interpreters and the package
+# parameters (docs/LANGUAGE-DESIGN.txt).
+aliases rscript rlang
+interpreters Rscript littler
+trim-on-save true
+
+word-chars "."
+line-comment "#"
+string "\"" "\"" escape "\\" multiline
+string "'" "'" escape "\\" multiline
+string "`" "`" escape "\\" multiline
+# Raw strings, with any number of dashes: r"---(x)---".
+string "r\"(" ")\"" multiline raw dashes
+string "r\"[" "]\"" multiline raw dashes
+string "r\"{" "}\"" multiline raw dashes
+string "R\"(" ")\"" multiline raw dashes
+string "R\"[" "]\"" multiline raw dashes
+string "R\"{" "}\"" multiline raw dashes
+string "r'(" ")'" multiline raw dashes
+string "r'[" "]'" multiline raw dashes
+string "r'{" "}'" multiline raw dashes
+string "R'(" ")'" multiline raw dashes
+string "R'[" "]'" multiline raw dashes
+string "R'{" "}'" multiline raw dashes
+keywords if else repeat while function for in next break return library
+keywords require source TRUE FALSE NULL Inf NaN NA NA_integer_ NA_real_
+keywords NA_complex_ NA_character_
+
+bracket ( )
+bracket [ ]
+bracket { } block
+
+electric { } ) ]
+
+# A line which ends in an operator goes on, and so does a control line whose
+# body has no braces: one which ends in its condition, "else" or "repeat".
+control-words if else for while repeat function
+control-bare true
+continue-after <- <<- = -> + - * / ^ |> %>% %<>% %T>% %+% %in% %% && || & |
+continue-after ~ == != <= >= < > := $ %/% %o% %*%
+align-with else if else
+
+template-keys tab
+
+template if
+    | if (\c) {
+    |>
+    | }
+end
+
+template ife
+    | if (\c) {
+    |>
+    | } else {
+    |>
+    | }
+end
+
+template for
+    | for (\c in ) {
+    |>
+    | }
+end
+
+template wh
+    | while (\c) {
+    |>
+    | }
+end
+
+template rep
+    | repeat {
+    |> \c
+    | }
+end
+
+template fun
+    | \c <- function() {
+    |>
+    | }
+end

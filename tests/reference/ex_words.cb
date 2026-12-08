@@ -1,0 +1,55 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module ex_words {
+    int total;      // The words counted so far, over all calls.
+
+    // The number of words in a text: pieces between blanks which are not
+    // empty.
+    int words(string text)
+    {
+        list pieces = list_split(trim(ltrim(text)), " ");
+        int count = 0;
+        int i = 1;
+
+        while (i <= list_count(pieces)) {
+            if (list_get(pieces, i) != "") {
+                count++;
+            }
+            i++;
+        }
+        return count;
+    }
+
+    // Count the words of the whole buffer.
+    int count_buffer(void)
+    {
+        int line = 1;
+        int where, column;
+
+        total = 0;
+        loop {
+            move_abs(line, 1);
+            inq_position(where, column);
+            if (where != line) {
+                break;
+            }
+            total += words(read(1000000));
+            line++;
+        }
+        message("%d words", total);
+        return total;
+    }
+}

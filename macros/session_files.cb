@@ -1,0 +1,52 @@
+/* Copyright (c) 2026 Logic Magicians Software */
+/*
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+
+/*
+ * The write block key.  Shift-Alt-W writes the marked block to a file of its
+ * own, whose name is asked for (write_block: a file which exists is never
+ * overwritten, and the block is unmarked); Alt-W stays the write of the
+ * buffer.  The primitives are write_buffer and write_block (src/macro_files.c,
+ * src/macro_marks.c).  The key is in keytables/default.keys.
+ */
+
+module session_files {
+    /* Shift-Alt-W: write the marked block to a file, asking for its name.
+     * Returns 1 if the block was written, else 0 (with no block marked the
+     * message says so and nothing is asked). */
+    int write_key(void)
+    {
+        int first_line;
+        int first_column;
+        int last_line;
+        int last_column;
+        string name;
+
+        if (!inq_marked(first_line, first_column, last_line, last_column)) {
+            message("No block is marked.");
+
+            return 0;
+        }
+        if (!prompt_read("Write block to file: ", "file", "relative", "",
+                         name) || name == "") {
+            message("Cancelled.");
+
+            return 0;
+        }
+
+        return write_block(name);
+    }
+}

@@ -1,0 +1,742 @@
+/* Copyright (c) 2026 Logic Magicians Software */
+/*
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * The key editor.  It shows the assignments of the global map, lets the
+ * person add a key, change the command of a key, take a key away, or go back
+ * to the key of the system table.  Every change works at once and is saved in
+ * the key file of the user, which is read after the system table the next
+ * time the editor starts.  A key is read by key::capture, so any key which
+ * the program gets can be assigned.
+ */
+
+module keys {
+    /* The global map. */
+    static int global_map(void)
+    {
+        return 1;
+    }
+
+
+    /* The first word of a command, which names a macro or a primitive. */
+    static string command_name(string command)
+    {
+        int blank;
+
+        blank = index(command, " ");
+        if (blank == 0) {
+            return command;
+        }
+
+        return substr(command, 1, blank - 1);
+    }
+
+
+    /* Ask for a command for a key.  Returns 1 and puts the command into the
+     * last argument if it is good, else 0. */
+    static int ask_command(string key, string initial, string command)
+    {
+        string answer;
+
+        if (!dialog::ask_selected("Command", "Command of " + key + ":",
+                                  initial, answer)) {
+            return 0;
+        }
+        if (answer == "" || !inq_macro(command_name(answer))) {
+            dialog::message_box("Command", "There is no command "
+                                + command_name(answer) + ".");
+
+            return 0;
+        }
+        put_parm(2, answer);
+
+        return 1;
+    }
+
+
+    /* The key of an assignment "<key> command". */
+    static string key_of(string assignment)
+    {
+        return substr(assignment, 1, index(assignment, " ") - 1);
+    }
+
+
+    /* The command of an assignment "<key> command". */
+    static string command_of(string assignment)
+    {
+        int blank;
+
+        blank = index(assignment, " ");
+
+        return substr(assignment, blank + 1, strlen(assignment) - blank);
+    }
+
+
+    /* Add a key: ask for the key, then for its command. */
+    static void add_key(void)
+    {
+        string key;
+        string command;
+
+        if (key::capture(key) && ask_command(key, "", command)) {
+            if (save_user_key(key, command)) {
+                message("%s now runs %s.", key, command);
+            }
+        }
+    }
+
+
+    /* The menu of one assignment. */
+    static void change_key(string assignment)
+    {
+        list actions;
+        string key;
+        string command;
+        int chosen;
+
+        key = key_of(assignment);
+        list_append(actions, "Change the command");
+        list_append(actions, "Take the key away");
+        list_append(actions, "Back to the system table");
+        chosen = dialog::pick("Key " + key, actions);
+        if (chosen == 1) {
+            if (ask_command(key, command_of(assignment), command)) {
+                save_user_key(key, command);
+            }
+        } else if (chosen == 2) {
+            remove_user_key(key);
+        } else if (chosen == 3) {
+            reset_user_key(key);
+            message("%s is the system key again at the next start.", key);
+        }
+    }
+
+
+    /*
+     * Load a style of keys, a table keytables/NAME.keys of the macro path,
+     * on top of the keys which are assigned.  Returns the number of lines
+     * of the table which were wrong (the first is shown as a message).
+     */
+    int style(string name)
+    {
+        return load_key_table("keytables/" + name + ".keys");
+    }
+
+
+    /* The command of the key editor: list the keys until the person leaves. */
+    void edit(void)
+    {
+        list assignments;
+        list items;
+        int count;
+        int chosen;
+        int at;
+
+        loop {
+            count = keyboard_assignments(global_map(), assignments);
+            /* A list of one item, which is the entry to add a key. */
+            items = list_split("Add a key...", "\n");
+            at = 1;
+            while (at <= count) {
+                list_append(items, list_get(assignments, at));
+                at = at + 1;
+            }
+            chosen = dialog::pick("Keys", items);
+            if (chosen == 0) {
+                break;
+            }
+            if (chosen == 1) {
+                add_key();
+            } else {
+                change_key(list_get(items, chosen));
+            }
+        }
+    }
+
+    /* The groups of the list of key bindings, in the order they are shown. */
+    static list group_titles(void)
+    {
+        list titles;
+
+        list_append(titles, "Cursor movement");
+        list_append(titles, "Editing");
+        list_append(titles, "Search and replace");
+        list_append(titles, "Windows and buffers");
+        list_append(titles, "Files");
+        list_append(titles, "Marks and bookmarks");
+        list_append(titles, "Macros and keystroke macros");
+        list_append(titles, "Colors and fonts");
+        list_append(titles, "Build and errors");
+        list_append(titles, "Other");
+
+        return titles;
+    }
+
+
+    /* Whether the text starts with the prefix. */
+    static int starts_with(string text, string prefix)
+    {
+        return substr(text, 1, strlen(prefix)) == prefix;
+    }
+
+
+    /* The group of a command which the help file does not know, from the
+     * module of the command. */
+    static string fallback_group(string command)
+    {
+        if (starts_with(command, "search::")) {
+            return "Search and replace";
+        }
+        if (starts_with(command, "windows::") ||
+            starts_with(command, "buffers::")) {
+            return "Windows and buffers";
+        }
+        if (starts_with(command, "bookmarks::")) {
+            return "Marks and bookmarks";
+        }
+        if (starts_with(command, "keys::") || starts_with(command, "key::")) {
+            return "Macros and keystroke macros";
+        }
+        if (starts_with(command, "colorcmd::") ||
+            starts_with(command, "colors::") ||
+            starts_with(command, "font::") ||
+            starts_with(command, "highlight::")) {
+            return "Colors and fonts";
+        }
+        if (starts_with(command, "errors::") ||
+            starts_with(command, "compile::")) {
+            return "Build and errors";
+        }
+
+        return "Other";
+    }
+
+
+    /*
+     * The text cut to the width.  A text which is longer ends in a tilde,
+     * which is the mark of a cut.
+     */
+    static string cut(string text, int width)
+    {
+        if (strlen(text) > width) {
+            return substr(text, 1, width - 1) + "~";
+        }
+
+        return text;
+    }
+
+
+    /* The text cut or filled with blanks to exactly the width. */
+    static string pad(string text, int width)
+    {
+        string format;
+        string result;
+
+        sprintf(format, "%%-%ds", width);
+        sprintf(result, format, cut(text, width));
+
+        return result;
+    }
+
+
+    /* The smaller of two numbers. */
+    static int smaller(int a, int b)
+    {
+        if (a < b) {
+            return a;
+        }
+
+        return b;
+    }
+
+
+    /* The heading line, which the language keys shows as a comment.  It
+     * names the key of the other form of the list. */
+    static string heading(int count, int full)
+    {
+        string text;
+
+        if (full) {
+            sprintf(text, "Key bindings: %d keys.  Shift-F1 shows only the "
+                    + "keys and what they do.", count);
+        } else {
+            sprintf(text, "Key bindings: %d keys.  Shift-Ctrl-F1 adds the "
+                    + "commands.", count);
+        }
+
+        return text;
+    }
+
+
+    /* The character of a punctuation key name, "" if the key has none. */
+    static string punctuation(string name)
+    {
+        if (name == "bracketleft") {
+            return "[";
+        }
+        if (name == "bracketright") {
+            return "]";
+        }
+        if (name == "comma") {
+            return ",";
+        }
+        if (name == "period") {
+            return ".";
+        }
+        if (name == "slash") {
+            return "/";
+        }
+        if (name == "backslash") {
+            return "\\";
+        }
+        if (name == "semicolon") {
+            return ";";
+        }
+        if (name == "apostrophe") {
+            return "'";
+        }
+        if (name == "equal") {
+            return "=";
+        }
+        if (name == "grave") {
+            return "`";
+        }
+
+        return "";
+    }
+
+
+    /*
+     * The key as the list shows it.  A punctuation key which has at least
+     * one modifier is shown with its character: <Ctrl-bracketright> is
+     * <Ctrl-]> and <Alt-comma> is <Alt-,>.  The key minus keeps its name,
+     * because <Alt--> is hard to read, and so do the keys without a
+     * modifier, the keys of the keypad and every other key.  The key table
+     * is not changed.
+     */
+    static string short_key(string key)
+    {
+        string rest;
+        string prefix;
+        string character;
+        int more;
+
+        if (strlen(key) < 3) {
+            return key;
+        }
+        rest = substr(key, 2, strlen(key) - 2);
+        prefix = "";
+        more = 1;
+        while (more) {
+            more = 0;
+            if (starts_with(rest, "Shift-")) {
+                prefix = prefix + "Shift-";
+                rest = substr(rest, 7, strlen(rest) - 6);
+                more = 1;
+            } else if (starts_with(rest, "Ctrl-")) {
+                prefix = prefix + "Ctrl-";
+                rest = substr(rest, 6, strlen(rest) - 5);
+                more = 1;
+            } else if (starts_with(rest, "Alt-")) {
+                prefix = prefix + "Alt-";
+                rest = substr(rest, 5, strlen(rest) - 4);
+                more = 1;
+            }
+        }
+        character = punctuation(rest);
+        if (prefix == "" || character == "") {
+            return key;
+        }
+
+        return "<" + prefix + character + ">";
+    }
+
+
+    /* The line of the help file of the command: for the command as it is
+     * assigned, or else for its name alone.  "" if there is none. */
+    static string help_line(list help, string command)
+    {
+        int count;
+        int i;
+        string name;
+
+        count = list_count(help);
+        name = command_name(command);
+        i = 1;
+        while (i <= count) {
+            if (starts_with(list_get(help, i), command + "|")) {
+                return list_get(help, i);
+            }
+            i++;
+        }
+        i = 1;
+        while (i <= count) {
+            if (starts_with(list_get(help, i), name + "|")) {
+                return list_get(help, i);
+            }
+            i++;
+        }
+
+        return "";
+    }
+
+
+    /* Field n (from 1) of a line whose fields are separated by bars. */
+    static string field(string line, int n)
+    {
+        list parts;
+
+        parts = list_split(line, "|");
+        if (n > list_count(parts)) {
+            return "";
+        }
+
+        return list_get(parts, n);
+    }
+
+
+    /* The two lists, one after the other. */
+    static list joined(list first, list second)
+    {
+        list result;
+        int i;
+
+        i = 1;
+        while (i <= list_count(first)) {
+            list_append(result, list_get(first, i));
+            i++;
+        }
+        i = 1;
+        while (i <= list_count(second)) {
+            list_append(result, list_get(second, i));
+            i++;
+        }
+
+        return result;
+    }
+
+
+    /*
+     * The line of one binding.  The short form is the key and the
+     * description (the command where there is no description); the full
+     * form is the key, the command and the description.  The key is never
+     * cut.  A column which has no room (a width of 0 or less) is left out,
+     * and a line never ends in blanks.
+     */
+    static string binding_line(string key, string command, string text,
+                               int full, int key_width, int command_width,
+                               int text_width)
+    {
+        if (!full) {
+            if (text == "") {
+                text = command;
+            }
+            if (text_width <= 0) {
+                return key;
+            }
+
+            return pad(key, key_width) + "  " + cut(text, text_width);
+        }
+        if (command_width <= 0) {
+            return key;
+        }
+        if (text == "" || text_width <= 0) {
+            return pad(key, key_width) + "  " + cut(command, command_width);
+        }
+
+        return pad(key, key_width) + "  " + pad(command, command_width)
+            + "  " + cut(text, text_width);
+    }
+
+
+    /*
+     * The lines of one group: its title, one line for each of its bindings
+     * and an empty line.  A group which has no binding gives no line.  A
+     * row is "key|command|description".
+     */
+    static list group_lines(list rows, list row_groups, string title,
+                            int full, int key_width, int command_width,
+                            int text_width)
+    {
+        list out;
+        int count;
+        int i;
+
+        count = list_count(rows);
+        i = 1;
+        while (i <= count) {
+            if (list_get(row_groups, i) == title) {
+                string row;
+
+                if (list_count(out) == 0) {
+                    list_append(out, title);
+                }
+                row = list_get(rows, i);
+                list_append(out, binding_line(field(row, 1), field(row, 2),
+                                              field(row, 3), full,
+                                              key_width, command_width,
+                                              text_width));
+            }
+            i++;
+        }
+        if (list_count(out) > 0) {
+            list_append(out, "");
+        }
+
+        return out;
+    }
+
+
+    /*
+     * The lines of the list of key bindings.  "assignments" are the strings
+     * "<key> command" (keyboard_assignments), "help" the lines of the help
+     * file ("command|group|description", see keytables/default.help), and
+     * "width" the columns of the window.  "full" is 0 for the short form
+     * (Shift-F1) and 1 for the full form (Shift-Ctrl-F1).  Returns the
+     * lines, without line ends: a heading, then the groups, each with a
+     * title line and one line for each binding, in the order of the key
+     * names.  The short form has two columns, the key and the description
+     * (the command, if the help file has no description); the full form has
+     * three, the key, the command and the description.
+     *
+     * The key column is as wide as the longest key shown (see short_key)
+     * and a key is never cut.  The other columns give way: what is longer
+     * than its column ends in a tilde.  The description keeps at least 12
+     * columns while the key column and 12 fit the window; if they do not
+     * fit, the description is left out and the line is the key alone.  In
+     * the full form the command column is the longest command (at most 36)
+     * or what is left when the description has its 12 columns, and a window
+     * which is too narrow for a command of 4 columns has the key alone.  A
+     * description is at most 39 columns in the full form.  A window of at
+     * least 160 columns shows the groups in two columns, else there is one.
+     */
+    list layout(list assignments, list help, int width, int full)
+    {
+        list out;
+        list titles;
+        list rows;
+        list row_groups;
+        list sorted;
+        list left;
+        list right;
+        int count;
+        int i;
+        int j;
+        int key_width;
+        int command_width;
+        int text_width;
+        int room;
+        int cell;
+        int two_columns;
+        int total;
+        int used;
+
+        titles = group_titles();
+        count = list_count(assignments);
+
+        /* Insertion sort of the assignments, by their key names. */
+        i = 1;
+        while (i <= count) {
+            string item;
+
+            item = list_get(assignments, i);
+            j = list_count(sorted);
+            while (j >= 1 && list_get(sorted, j) > item) {
+                j--;
+            }
+            list_insert(sorted, j + 1, item);
+            i++;
+        }
+
+        key_width = 3;
+        command_width = 7;
+        i = 1;
+        while (i <= count) {
+            string key;
+            string command;
+            string group;
+            string line;
+
+            key = key_of(list_get(sorted, i));
+            command = command_of(list_get(sorted, i));
+            line = help_line(help, command);
+            group = field(line, 2);
+            if (list_find(titles, group) == 0) {
+                group = fallback_group(command);
+            }
+            key = short_key(key);
+            if (strlen(key) > key_width) {
+                key_width = strlen(key);
+            }
+            if (strlen(command) > command_width) {
+                command_width = strlen(command);
+            }
+            list_append(rows, key + "|" + command + "|" + field(line, 3));
+            list_append(row_groups, group);
+            i++;
+        }
+        command_width = smaller(command_width, 36);
+
+        two_columns = width >= 160;
+        cell = width;
+        if (two_columns) {
+            cell = (width - 2) / 2;
+        }
+
+        /* The widths of the columns which give way to the key column. */
+        if (full) {
+            room = cell - key_width - 4;
+            text_width = smaller(room - command_width, 39);
+            if (text_width < 12) {
+                text_width = 12;
+                command_width = room - 12;
+            }
+            if (command_width < 4) {
+                command_width = smaller(cell - key_width - 2, 36);
+                text_width = 0;
+                if (command_width < 4) {
+                    command_width = 0;
+                }
+            }
+        } else {
+            command_width = 0;
+            text_width = cell - key_width - 2;
+            if (text_width < 12) {
+                text_width = 0;
+            }
+        }
+
+        list_append(out, cut(heading(count, full), width));
+        list_append(out, "");
+
+        /* The lines of every group, left and right. */
+        total = 0;
+        i = 1;
+        while (i <= list_count(titles)) {
+            total = total + list_count(group_lines(rows, row_groups,
+                                                   list_get(titles, i), full,
+                                                   key_width, command_width,
+                                                   text_width));
+            i++;
+        }
+        used = 0;
+        i = 1;
+        while (i <= list_count(titles)) {
+            list piece;
+
+            piece = group_lines(rows, row_groups, list_get(titles, i), full,
+                                key_width, command_width, text_width);
+            if (!two_columns || used * 2 < total) {
+                left = joined(left, piece);
+            } else {
+                right = joined(right, piece);
+            }
+            used = used + list_count(piece);
+            i++;
+        }
+        i = 1;
+        while (i <= list_count(left) || i <= list_count(right)) {
+            string a;
+            string b;
+
+            a = "";
+            b = "";
+            if (i <= list_count(left)) {
+                a = list_get(left, i);
+            }
+            if (i <= list_count(right)) {
+                b = list_get(right, i);
+            }
+            if (b == "") {
+                list_append(out, a);
+            } else {
+                list_append(out, pad(a, cell) + "  " + b);
+            }
+            i++;
+        }
+
+        return out;
+    }
+
+    /*
+     * Show the key bindings in a buffer of its own, named "Key bindings",
+     * which is made again at every call so that it shows what is assigned
+     * now (also what the user's key file and the macros changed).  The
+     * short form (full is 0) shows the key and the description of what it
+     * does, the full form (full is 1) the key, the command and the
+     * description; both are the same buffer, with the same name, and a
+     * call in the other form replaces the buffer which is shown, with the
+     * cursor at the top.  The list is laid out by layout above.  The buffer
+     * is a scratch buffer which is not tied to a file, and it is read only,
+     * so that it is a normal buffer in every way but its text cannot be
+     * changed; leaving does not ask to save it.  It has the language
+     * "keys", so that syntax highlighting draws the key, the command, the
+     * description and the group titles in different roles (macros/lang/
+     * keys.lang): in the short form the description is in the role of the
+     * command, because the language takes the cell after the key for it.
+     */
+    static void show_bindings(int full)
+    {
+        list assignments;
+        list help;
+        list lines;
+        int count;
+        int id;
+        int i;
+        int width;
+        int height;
+
+        id = find_buffer("Key bindings");
+        if (id != 0) {
+            set_buffer(id);
+            set_read_only(0);
+            delete_curr_buffer();
+        }
+        id = create_buffer("Key bindings", "", 1);
+        if (id == 0) {
+            error("There is no room for a buffer of the key bindings.");
+            return;
+        }
+        set_buffer(id);
+        set_language("keys");
+        count = keyboard_assignments(global_map(), assignments);
+        read_data_file("keytables/default.help", help);
+        inq_window_size(width, height);
+        lines = layout(assignments, help, width, full);
+        i = 1;
+        while (i <= list_count(lines)) {
+            insert("%s\n", list_get(lines, i));
+            i++;
+        }
+        top_of_buffer();
+        set_read_only(1);
+        message("The key bindings.");
+    }
+
+
+    /* Shift-F1: the key bindings, the key and what it does. */
+    void bindings(void)
+    {
+        show_bindings(0);
+    }
+
+
+    /* Shift-Ctrl-F1: the key bindings, with the command of each key. */
+    void bindings_full(void)
+    {
+        show_bindings(1);
+    }
+}

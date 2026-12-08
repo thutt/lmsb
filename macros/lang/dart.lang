@@ -1,0 +1,146 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# Dart.  Block comments nest.  Strings have either quote, three of them go
+# over lines, and an r before the quote makes a string raw.  The holes ${ }
+# of a string are a part of the string.  The $ is part of a word.  A step is
+# two columns, as the formatter of Dart writes it.
+
+language dart
+title "Dart"
+extensions dart
+case-sensitive true
+tabs 2
+use-tabs false
+indent-mode smart
+
+# The registry: other names, file name globs, interpreters and the package
+# parameters (docs/LANGUAGE-DESIGN.txt).
+interpreters dart
+trim-on-save true
+
+line-comment //
+block-comment /* */ nested
+string "\"" "\"" escape "\\" subexpression ${
+string "'" "'" escape "\\" subexpression ${
+string "\"\"\"" "\"\"\"" escape "\\" multiline subexpression ${
+string "'''" "'''" escape "\\" multiline subexpression ${
+string "r\"" "\"" raw
+string "r'" "'" raw
+string "r\"\"\"" "\"\"\"" raw multiline
+string "r'''" "'''" raw multiline
+word-chars "$"
+keywords abstract as assert async await base break case catch class const
+keywords continue covariant default deferred do dynamic else enum export
+keywords extends extension external factory false final finally for Function
+keywords get hide if implements import in interface is late library mixin
+keywords new null of on operator part required rethrow return sealed set
+keywords show static super switch sync this throw true try typedef var void
+keywords when while with yield
+
+bracket ( )
+bracket [ ]
+bracket { } block
+
+control-words if else for while do
+statement-end ; { } ,
+indent-after-start case default
+align-with case case default
+align-with default case default
+align-with else if else
+electric { } ) ] :
+
+# Lines which go on: an operator at the end of one or the start of the next.
+continue-after = => && || + - * / % ?? ??= += -= *= /= == !=
+continue-before .. ?.. . ?. && || ?? + ? : =>
+continue-not-after , ( [ { ;
+continue-level-after }
+continue-aligned && ||
+# A statement goes on past the end of a string of several lines.
+string-statements true
+# Dart format: a continuation is four columns, a cascade ("..") one step.
+continue-width 4 = => && || + - * / % ?? ??= . ?. ? : == != += -= *= /=
+# The initializers after ":" line up one step further in.
+list-after :
+# "[ for (x in y)" with the element on the next line.
+control-in-brackets true
+
+routine-c true
+routine-depth 0 1
+routine-exclude if for while switch return catch else do assert super this
+routine-exclude throw new await case when Function
+
+template-keys tab
+
+template i
+    | if (\c) {
+    |>
+    | }
+end
+
+template ie
+    | if (\c) {
+    |>
+    | } else {
+    |>
+    | }
+end
+
+template f
+    | for (\c; ; ) {
+    |>
+    | }
+end
+
+template fin
+    | for (final \c in ) {
+    |>
+    | }
+end
+
+template w
+    | while (\c) {
+    |>
+    | }
+end
+
+template try
+    | try {
+    |>
+    | } catch (\c) {
+    |>
+    | }
+end
+
+template sw
+    | switch (\c) {
+    |> case :
+    |>> break;
+    |> default:
+    |>> break;
+    | }
+end
+
+template cl
+    | class \c {
+    |>
+    | }
+end
+
+template main
+    | void main() {
+    |> \c
+    | }
+end

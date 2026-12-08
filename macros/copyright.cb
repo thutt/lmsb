@@ -1,0 +1,241 @@
+/* Copyright (c) 2026 Logic Magicians Software */
+/*
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+
+/*
+ * COPYRITE, the sample macro of the extension mechanism.  It puts the license
+ * notice of the project at the top of the buffer when the notice is not
+ * there: the Logic Magicians copyright line first, then the notice of the GNU
+ * General Public License version 3, in the form of a comment which suits the
+ * type of the file.
+ *
+ * What it shows.  A module is a file with the name of the module.  A macro
+ * which a person runs (here add) is public and has a comment which says what
+ * it does; the parts it is made of are static, so that the names which other
+ * modules can use stay few; a macro which only gives a value (style_of and
+ * notice_text) is public as well, so that a test, or another module, can use
+ * it.  A key is not assigned in the module: the person gives the command a
+ * key in the key table of the user (the line "<Alt-F11> copyright::add" in
+ * the user's table, see docs/KEY-DESIGN.txt), or runs it by name.
+ *
+ * The styles.  "c" is a block comment (C, C++, Java, JavaScript, CSS, Go,
+ * Rust and the macro files of lmsb), "hash" a comment of lines which start with
+ * a hash (shell, Python, Perl, Ruby, makefiles, configuration and key
+ * tables), "plain" lines as they are (text, and every type which is not
+ * known).  A file which starts with a line "#!" gets the notice after that
+ * line, in the hash style.
+ *
+ * The notice is there when one of the first forty lines holds the words
+ * "Logic Magicians Software".  A file with a notice of another owner gets one
+ * more, by this rule; the macro does not read the license.
+ */
+
+module copyright {
+    /* The words which tell that the notice is there. */
+    static string owner_words(void)
+    {
+        return "Logic Magicians Software";
+    }
+
+
+    /* The notice, as plain lines separated by line ends (none at the end). */
+    static string body(void)
+    {
+        string text;
+
+        text = "Copyright (c) 2026 " + owner_words() + "\n";
+        text += "\n";
+        text += "lmsb is free software: you can redistribute it and/or ";
+        text += "modify it under\nthe terms of the GNU General Public ";
+        text += "License as published by the Free\nSoftware Foundation, ";
+        text += "either version 3 of the License, or (at your option)\n";
+        text += "any later version.\n";
+        text += "\nlmsb is distributed in the hope that it will be useful, ";
+        text += "but WITHOUT ANY\nWARRANTY; without even the implied ";
+        text += "warranty of MERCHANTABILITY or FITNESS\nFOR A PARTICULAR ";
+        text += "PURPOSE.  See ";
+        text += "the GNU General Public License for more\ndetails.\n";
+        text += "\nYou should have received a copy of the GNU General Public ";
+        text += "License along\nwith lmsb.  If not, see ";
+        text += "<https://www.gnu.org/licenses/>.";
+        return text;
+    }
+
+
+    /*
+     * The style of comment for a file: "c", "hash" or "plain".  "name" is the
+     * name of the file without its directory, "extension" the text after its
+     * last dot (empty if there is none).  Upper and lower case do not differ.
+     */
+    string style_of(string name, string extension)
+    {
+        string ext, base, c_types, hash_types, hash_names;
+
+        ext = "." + lower(extension) + ".";
+        base = "." + lower(name) + ".";
+        c_types = ".c.h.cc.cpp.cxx.hh.hpp.java.js.ts.css.go.rs.cs.cb.swift.";
+        hash_types = ".sh.bash.py.pl.rb.mk.cfg.conf.yml.yaml.toml.keys.tcl.";
+        hash_names = ".makefile.gnumakefile.setup.";
+        if (extension != "" && index(c_types, ext) > 0) {
+            return "c";
+        }
+        if (extension != "" && index(hash_types, ext) > 0) {
+            return "hash";
+        }
+        if (extension == "" && index(hash_names, base) > 0) {
+            return "hash";
+        }
+        return "plain";
+    }
+
+
+    /*
+     * The notice written in a style, as the lines to insert, each with its
+     * line end, and an empty line after it.
+     */
+    string notice_text(string style)
+    {
+        string rest, line, out;
+        int cut;
+
+        rest = body();
+        out = "";
+        if (style == "c") {
+            out = "/*\n";
+        }
+        loop {
+            cut = index(rest, "\n");
+            if (cut == 0) {
+                line = rest;
+            } else {
+                line = substr(rest, 1, cut - 1);
+            }
+            if (style == "c") {
+                if (line == "") {
+                    out += " *\n";
+                } else {
+                    out += " * " + line + "\n";
+                }
+            } else if (style == "hash") {
+                if (line == "") {
+                    out += "#\n";
+                } else {
+                    out += "# " + line + "\n";
+                }
+            } else {
+                out += line + "\n";
+            }
+            if (cut == 0) {
+                break;
+            }
+            rest = substr(rest, cut + 1, strlen(rest));
+        }
+        if (style == "c") {
+            out += " */\n";
+        }
+        return out + "\n";
+    }
+
+
+    /* Whether the notice is in the first forty lines.  The cursor stays. */
+    static int present(void)
+    {
+        int line, column, last, row, found, where;
+        string text;
+
+        inq_position(line, column);
+        end_of_buffer();
+        inq_position(last, where);
+        if (last > 40) {
+            last = 40;
+        }
+        found = 0;
+        row = 1;
+        while (row <= last && !found) {
+            move_abs(row, 1);
+            text = read(1000000);
+            if (index(text, owner_words()) > 0) {
+                found = 1;
+            }
+            row++;
+        }
+        move_abs(line, column);
+        return found;
+    }
+
+
+    /* The number of line ends in a text. */
+    static int count_lines(string text)
+    {
+        int count, at;
+
+        count = 0;
+        at = index(text, "\n");
+        while (at > 0) {
+            count++;
+            text = substr(text, at + 1, strlen(text));
+            at = index(text, "\n");
+        }
+        return count;
+    }
+
+
+    /*
+     * Put the notice at the top of the buffer (after a first line which
+     * starts with "#!"), unless it is there.  The style comes from the name
+     * of the file.  The cursor keeps its place in the text.  The whole change
+     * is one step of undo.  Gives 1 if the notice was added, 0 if it was
+     * there already.
+     */
+    int add(void)
+    {
+        string full, extension, name, style, text, first;
+        int line, column, top;
+
+        if (present()) {
+            message("The license notice is there already.");
+            return 0;
+        }
+        inq_names(full, extension, name);
+        style = style_of(name, extension);
+        inq_position(line, column);
+        move_abs(1, 1);
+        first = read(2);
+        top = 1;
+        if (first == "#!") {
+            style = "hash";
+            move_abs(2, 1);
+            inq_position(top, column);
+            if (top < 2) {
+                /* A file of one line: the notice goes after it. */
+                end_of_buffer();
+                end_of_line();
+                insert("\n");
+                top = 2;
+            }
+        }
+        text = notice_text(style);
+        move_abs(top, 1);
+        insert(text);
+        if (line >= top) {
+            line += count_lines(text);
+        }
+        move_abs(line, column);
+        message("The license notice is added.");
+        return 1;
+    }
+}

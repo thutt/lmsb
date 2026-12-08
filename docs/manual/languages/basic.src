@@ -1,0 +1,193 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the language basic.
+.doc The language BASIC
+.h1 The language BASIC [lang-basic]
+.ix BASIC
+.ix basic language
+.ix Visual Basic
+The language {c:basic} is the set of rules for BASIC source files: programs
+of lines with procedures that start with {c:SUB} or
+{c:FUNCTION} and blocks that end with a closing word such as {c:NEXT},
+{c:LOOP}, {c:WEND} or {c:END IF}.  The language is chosen for the files with
+the extensions {c:bas}, {c:bi} and {c:bm}.
+
+.h2 How the language is chosen [lang-basic-choice]
+.table 22 38
+Rule | Value
+Extensions | {c:bas}, {c:bi}, {c:bm}
+Names and patterns | none
+First line | none
+Other names | {c:vb}, {c:vbasic}
+Case of words | The words do not differ in case.
+.end
+The first of these rules that names a language decides: a modeline, the
+configuration, the data files, the first line ({n:prog-languages-choice}).
+The other names are for a modeline such as {c:' -*- mode: vb -*-}, for the
+command {c:startup::choose_language} and for the settings
+{c:lang::ext::EXTENSION} and {c:lang::file::NAME}.  A file with the extension
+{c:vb} is plain text unless one of these rules names the language.  The
+extension of a file is compared without regard to case: a file {c:T.BM} has
+the language {c:basic}.
+
+.h2 Tab stops and indent [lang-basic-indent]
+.table 22 12 26
+Parameter | Default | Setting
+Tab stops | 4 | {c:lang::basic::tabs}
+Tabs in the indent | false | {c:lang::basic::use-tabs}
+Indent mode | smart | {c:lang::basic::indent-mode}
+Indent step | 4 | {c:lang::basic::indent-width}
+Blanks at the end of a line are removed on save | true |
+ {c:lang::basic::trim-on-save}
+.end
+{k:Shift-F7} shows the values for a buffer: "basic (extension), tabs 4,
+indent 4, smart".  The indent step is the tab interval when
+{c:indent-width} is not set.  The language has no indent numbers.
+
+The smart indent works from the first and the last word of the lines.  The
+line that follows one of these lines is one step in:
+.table 22 38
+Line | Next line
+Starts with {c:SUB}, {c:FUNCTION}, {c:FOR}, {c:WHILE}, {c:DO}, {c:SELECT},
+ {c:ELSE}, {c:ELSEIF} or {c:CASE} | One step in.
+Ends with {c:THEN} | One step in.
+.end
+A line that starts with {c:END}, {c:NEXT}, {c:LOOP}, {c:WEND}, {c:ELSE},
+{c:ELSEIF} or {c:CASE} is put one step out when {k:Enter} ends it, so that
+{c:END IF} stands at the column of the {c:IF}.  The words do not need to be in
+capitals.  A line such as {c:IF X THEN Y = 1}, which does not end with
+{c:THEN}, does not open a block.  The language does not pair the opening and
+the closing words: it counts steps only.  A label line ({c:name:}) and a
+comment line indent like any other line.
+
+The lines below are typed one after the other, each without a leading blank
+and each ended with {k:Enter}; the buffer holds this:
+.code
+  sub foo
+      if x then
+          y = 1
+      else
+          y = 2
+      end if
+      for i = 1 to 3
+          print i
+      next
+      select case a
+      case 1
+          print 1
+      case else
+          print 0
+      end select
+  end sub
+.end
+
+.h2 Comments, strings and brackets [lang-basic-marks]
+A comment starts with {c:'} or with {c:REM} and ends with the line.  The mark
+{c:REM} is recognized in any case ({c:rem}, {c:Rem}), as the words of the
+language are, but not inside a longer word ({c:remote}).  A string starts and
+ends with {c:"}; the language has no escape character.  The parentheses
+{c:( )} match; no other
+bracket is defined and no bracket makes a block.  The language has no electric
+key: {k:)}, {k:]}, {k:}}} and {k::} are typed as they are.
+
+.h2 Words and colors [lang-basic-words]
+The words of the data file {c:macros/lang/basic.lang} have the role keyword:
+the statements ({c:PRINT}, {c:IF}, {c:FOR}, {c:GOSUB} and so on), the
+operators {c:AND}, {c:OR}, {c:NOT}, {c:XOR} and {c:MOD}, and the type names
+{c:INTEGER}, {c:LONG}, {c:SINGLE}, {c:DOUBLE} and {c:STRING}.  The roles
+comment, string and number are used for the comments, the strings and the
+numbers.  Because the words do not differ in case, {c:print} and {c:PRINT} have
+the same color.  The colors follow the color scheme of the person.
+
+.h2 Templates [lang-basic-templates]
+{k:Tab} expands an abbreviation when the line holds only the abbreviation, with
+or without an indent, and the cursor is at its end.  The abbreviation is
+written in either case; the text is in capitals.  The mark {c:|} below is the
+cursor; a line that is one step in is shown with its blanks.
+.table 14 46
+Abbreviation | What Tab gives
+{c:sel} | {c:SELECT CASE |}, then {c:    CASE ELSE}, then {c:END SELECT}.
+{c:su} | {c:SUB |}, an empty line one step in, then {c:END SUB}.
+{c:f} | {c:FOR | = TO}, an empty line one step in, then {c:NEXT}.
+{c:w} | {c:WHILE |}, an empty line one step in, then {c:WEND}.
+{c:i} | {c:IF | THEN}, an empty line one step in, then {c:END IF}.
+{c:d} | {c:DO}, then a line one step in with the cursor, then {c:LOOP}.
+.end
+The new lines have the indent of the line of the abbreviation.
+
+.h2 The routine list [lang-basic-routines]
+{k:Ctrl-G} lists two kinds of entries, found by the rules of the file
+{c:macros/lang/basic.routines}, without regard to case:
+.table 14 46
+Kind | Lines that give an entry
+{c:sub} | A line that starts, after blanks, with {c:SUB} or {c:FUNCTION}, with
+ {c:DECLARE} or modifiers ({c:Public}, {c:Private}, {c:Friend}, {c:Static},
+ {c:Shared} and the like) before it or not.  The name is the word after it.  A
+ function is also of the kind {c:sub}.
+{c:label} | A line that holds a name followed by a colon and nothing else.
+.end
+A line such as {c:Public Function Bar()} gives an entry; a line in a comment
+has none.  The entries are in the
+order of the buffer, one line each, as in {c:sub        Foo  (line 2)}.  The
+dialog is described in {x:mac-routines}.
+
+.h2 Keys [lang-basic-keys]
+.table 22 38
+Key | What it does
+{k:Enter} | Break the line and indent the new line as the language says; a
+ | line that starts with a closing word is put one step out.
+{k:Tab} | Expand the abbreviation before the cursor; with a marked block,
+ | slide the lines in by one stop; otherwise insert blanks up to the next
+ | tab stop.
+{k:Shift-Tab} | Slide the marked lines, or the cursor line, out by one stop.
+{k:)} | Type the character; the language has no electric key.
+{k:Ctrl-/} | Put {c:' } at the smallest indent of the marked lines, or at
+ | the indent of the cursor line.
+{k:Ctrl-\} | Take away the {c:' } or the {c:REM } at the start of the marked
+ | lines, or of the cursor line, keeping the indent.
+{k:Ctrl-]} | Go to the matching parenthesis ({n:mac-brace}).
+{k:Ctrl-[} | Go to the first parenthesis with no partner ({n:mac-brace}).
+{k:Shift-F3} | Give the marked lines the indent that the language says.
+{k:Shift-F4} | Insert the scrap and indent the inserted lines.
+{k:Ctrl-G} | List the {c:sub} and {c:label} entries and go to the one chosen.
+{k:Ctrl-PgDn} | Go to the next entry of the list.
+{k:Ctrl-PgUp} | Go to the previous entry of the list.
+{k:Shift-F7} | Show the language of the buffer and its main parameters.
+{k:Ctrl-F3} | Choose the language of the buffer by its name.
+{k:Ctrl-F4} | Give the buffer the tab stops of its language again.
+.end
+{k:Ctrl-/} and {k:Ctrl-\} work on the marked lines, or on the cursor line when
+nothing is marked.  The messages of {k:Ctrl-]} and {k:Ctrl-[} are "The cursor
+is not on a bracket.", "Unmatched ( at line N, column M." and "All brackets
+match."; a parenthesis in a string or in a comment is not counted.
+{k:Ctrl-G} shows "There are no routines in this buffer." when the buffer has no
+entry.
+
+.h2 Settings [lang-basic-settings]
+The keys {c:lang::basic::tabs}, {c:lang::basic::use-tabs},
+{c:lang::basic::indent-mode}, {c:lang::basic::indent-width} and
+{c:lang::basic::trim-on-save} replace the values of the data file
+{c:macros/lang/basic.lang}.  The values are a number from 1 to 32 for
+{c:tabs} and {c:indent-width}, {c:true} or {c:false} for {c:use-tabs} and
+{c:trim-on-save}, and {c:none}, {c:regular} or {c:smart} for
+{c:indent-mode}.  The setting {c:tabs::EXTENSION}, as in {c:tabs::bas = 8},
+gives the tab stops of the files with an extension.
+
+.h2 Related [lang-basic-related]
+{x:prog-languages} describes the languages in general.  {x:mac-indent} and
+{x:mac-template} describe the indent and the templates, {x:mac-routines} the
+routine list, {x:mac-brace} the bracket keys and {x:mac-startup} the keys
+{k:Shift-F7}, {k:Ctrl-F3} and {k:Ctrl-F4}.

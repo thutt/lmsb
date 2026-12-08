@@ -1,0 +1,1506 @@
+Copyright (c) 2026 Logic Magicians Software
+
+lmsb is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option)
+any later version.
+
+lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+details.
+
+You should have received a copy of the GNU General Public License along
+with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+
+Decisions made on the owner's behalf
+====================================
+
+The owner asked (2026-12-03) that open questions are not put to them: they
+are answered by the main session, recorded here, and told later.  Each entry
+says what was decided, why, and how to reverse it.  The owner may overrule
+any of them.
+
+2026-12-03  Questions of the macro engine rewrite
+  - A module may have the name of a primitive.  Why: the rule is needed for a
+    macro which hides a primitive, and ::name reaches the primitive.
+  - LMSB_MACRO_PATH keeps the two program directories at the end of the list
+  even
+    when they do not exist.  Why: the list is then always the same two at the
+    end, and a missing directory costs nothing.
+  - An #include of a module inside a module block stays an error.  Why: a
+    module is one file and one block; nesting would make lookup unclear.
+  - An undeclared plain name is a compile-time error (with the hint of the
+    module which has the name).  Why: the owner wants errors found early.
+
+2026-12-03  The decisions the engine rewrite took where the design was silent
+  (questions 21 to 33 of section 17 of MACRO-DESIGN.txt) are all confirmed as
+  built: the identity and skipping of included module files; read_string and
+  the required name of edit_file and output_file; plain names in command
+  strings are primitives and macros are named in full; variables may be used
+  before their declaration in a module; _init and _final are not callable and
+  an error in _final does not stop an unload; no rule against a module named
+  like a primitive; the required arguments of the former optional ones; the
+  interface names (macro_variable, macro_key_execute); %x %o %u of a negative
+  int show 64 bits; command string numbers may fill 64 bits; LMSB_MACRO_PATH
+  entries are taken as they stand with at most 16 directories; autoload takes
+  full names; for and continue are reserved words which no statement starts
+  with.  Why: each follows from the owner's own rules and none conflicts with
+  them.  To reverse: say which.
+
+2026-12-03  Questions of G5 (session, configuration, colors, autosave)
+  - The option is --default-size, and 50 by 80 means 50 rows by 80 columns,
+    which is the built-in default now.  Why: the usual 80 column text screen.
+  - The scheme choice is kept in the configuration only, not in the state
+    file.  Why: it belongs to the user, not to the project.
+  - A reserve of 16 by 64 pixels for the window manager frame when fitting a
+    saved size is kept.  Why: no case where it was not enough is known; change
+    the constants in screen_fit_size if one appears.
+  - When no project marker (.b or .git) is found, the state file should be in
+    a per-user directory ($XDG_STATE_HOME/lmsb or ~/.local/state/lmsb) keyed by
+    the path of the directory, not in a new .b directory of the current
+    directory. Why: lmsb must not leave a .b directory in whatever directory it
+    was started in.  To do: worklist item C28.
+
+2026-12-03  The name lmsb (worklist B24, release 1 priority 0), the owner's
+  decision: the program is renamed lmsb (Logic Magicians Software
+  Brief-alike) and every raw "b" becomes lmsb: environment variables get the
+  prefix LMSB_, the scripts, the module, the commands lmsb::..., the
+  configuration directory, the socket and temporary file names, the C names,
+  the license notice and the documents.  The state directory stays ~/.lms-b.
+  Why: to tell it from other Brief clones.  New code written before the
+  sweep already uses the LMSB_ prefix for new environment variables.
+
+2026-12-03  C28 (the state directory), the owner's decision
+  - The state moves to the per-user directory ~/.lms-b (LMSB_STATE_DIR
+    overrides) and handles an indeterminate number of files: a record for
+    each file (keyed by the real path), a session file for each project, and
+    global histories and scrap.  The first design (one session file in the
+    project) is replaced.  A job on the farm does it (see worklist C28).
+
+2026-12-03  Questions of G7 (build)
+  - "Warnings only" keeps only the warnings in the error list, as built; the
+    counts at the end include everything.  Why: it follows the name.
+  - A foreground compile which cannot be interrupted is accepted for now, and
+    Alt-F10 builds in the background.  Why: interrupting needs a non-blocking
+    key read.  To do: worklist item C29.
+  - Alt-F10 stays the build key.  lmsb.cb loads the key files of the jobs
+    directly (errors_keys.cb, g4_keys.cb) until the key table is data (G3).
+
+2026-12-03  Questions of G2 (dialogs and prompts)
+  - The message levels stay 0 (only errors) and 3 (everything).  Why: the
+    macros of the original use those two values.
+  - The status row uses the message line module, and the F10 font menu becomes
+    a menu_run menu; command-name completion gets a function in the engine
+    which lists the macros.  Why: one drawing path, no old placeholder code.
+    To do: worklist item C30.
+
+2026-12-03  Questions of G4 (marks, scrap, undo)
+  - The owner answered them (exact undo of line ends; typed runs; paste
+    cursor at the end; the undo point at the save); all are built.
+
+2026-12-03  Questions of G6 (languages)
+  - lmsb.cb loads lang_keys.cb, and the language of a file is made known when it
+    is opened (editor_open asks inq_language, which detects it from the file
+    name unless a language was chosen), so the tab stops follow it from the
+    start.  Enter and Tab are assigned by lang_keys.cb (indent::enter_key,
+    template::tab_key), not by lmsb.cb.
+  - C keeps tab stops of 3 (columns 1, 4, 7), as the probes of the original
+    showed; it is one line in macros/lang/c.lang.
+  - Templates expand on Tab only, for every language.  Why: a Space expansion
+    would turn "i = 1" into an if.
+  - The keys of lang_keys.cb (Ctrl-/ and Ctrl-\ for comment and uncomment,
+    Ctrl-] and Ctrl-[ for brackets) stay until the key table is data (G3).
+
+2026-12-03  Questions of G3 (keys)
+  - Shift-F9 (key editor), Ctrl-F9 (key capture) and Shift-F10 (pop-up menu)
+    are the keys, with the Menu key for the pop-up menu.  Why: Brief has no
+    keys for these and no window manager takes them by default.
+  - The decisions D1 to D8 of docs/KEY-DESIGN.txt (lookup through the stack
+    of maps, key integers, bad sequences, replacing assign_to_key through the
+    registry, no per-buffer local maps yet) are confirmed.
+  - Under Xvfb with xdotool, F7 to F9 arrive with the Alt state set; this is
+    taken to be an xdotool artifact (the key survey harness injects with
+    XTEST and saw no such thing) and is to be checked on a real keyboard
+    (worklist C31).
+
+2026-12-03  Questions of G1 (buffers and windows)
+  - The decisions 1 to 8 of docs/WINDOW-DESIGN.txt are confirmed: set_buffer
+    and attach_buffer are the same; create_buffer does not make the buffer
+    current; bookmark numbers are global; Alt-E opens a new buffer; the
+    default keys listed there.
+  - The keys of the window package are in the key table (macros/keytables/
+    default.keys), changed where the key survey says a window manager takes
+    them: zoom is Ctrl-z (not Alt-F2); a window is changed by direction with
+    Shift-Ctrl and an arrow (not Alt and an arrow); the Shift-Alt keys for
+    resizing by one cell are dropped, the macros windows::narrower_key,
+    wider_key, shorter_key and taller_key stay, and the window menu on F2
+    resizes.  Why: Alt-F2, Alt-Left and Alt-Right are taken by window
+    managers (BRIEF-WM-KEYS.txt).  To reverse: edit the table.
+
+2026-12-03  Questions of N1 (IDE interface and network)
+  - The decisions 1 to 9 of the job report are confirmed (flat JSON objects
+    with positions counted from zero in bytes; the socket path rule; the
+    /ssh:[user@]host:/path syntax with BatchMode; text which arrives is
+    loaded only if the buffer was not changed meanwhile; curl gets its
+    configuration in a private temporary file; no keys: the commands are run
+    by name, and the modules ide, remote, url and mail load on first use by
+    their full names, so lmsb.cb needs no change).
+  - The IDE protocol knows one buffer and one window, because the buffers and
+    windows package was not merged when it was written.  To do: worklist
+    item C32.
+  - Mail is tested only with a fake curl; a trial with a real IMAP account
+    is still to be made (the owner's accounts are not touched by the jobs).
+
+2026-12-03  Questions of S1 (search)
+  - The decisions 1 to 10 of the job report are confirmed (the engine is in
+    src/pattern.[ch] because a src/regex.h would hide the system header;
+    search starts at the cursor and a match under it counts; the block rule;
+    closures are minimal by default; the return values and syntax codes; the
+    translate modes and the replacement escapes; translate is one undo step;
+    the empty prompt line with history; the option names; the messages;
+    incremental search is plain text).
+  - The keys are in the key table.  The keys which window managers take are
+    not used: backward search is Alt-p (the original: Alt-F5), backward
+    translate Alt-y (Alt-F6), incremental search Alt-i and Alt-k (the job had
+    Alt-F7 and Alt-F8), the block search toggle Alt-q (Alt-F9).  F5, Shift-F5,
+    Ctrl-F5, F6, Shift-F6 and Ctrl-F6 are as in the original.  macros/
+    s1_keys.cb is kept but empty.
+  - The search settings are restored after the session at the start
+    (editor_command "search::restore_state" in main.c) and saved before the
+    state is saved at the exit and by session::save.
+
+2026-12-03  Questions of D1 (the program reference manual) and what it found
+  - The decisions 1 to 4 of the job report are confirmed (part 10 is keyed
+    by worklist id and the test enforces it in both directions; the entry
+    format of part 4; the commands without a key are listed under "Changing
+    keys"; the unmarked block is stated in parts 3 and 10).
+  - Its list of differences between the program and the design documents was
+    gone through: the documents of the windows, state, build and search
+    packages and the header of g1_keys.cb got notes or corrections; C17 now
+    says that the X selections are not there; C21 (Shift-F1, the key
+    bindings buffer) is done, with the key of the previous window moved to
+    Ctrl-F1; the limits note and BUILD.txt are corrected; xwd (x11-apps) is
+    in prereqs.list for scripts/xsession.
+  - The key problem under xdotool (C31) is taken to be an artifact of xdotool
+    in Xvfb until a real keyboard shows otherwise.
+
+2026-12-03  Questions of M1 (small modules)
+  - The decisions of docs/WP-DESIGN.txt are confirmed (margin 2 to 1000, 70
+    by default; paragraph rule by hanging indent; justify off; the cursor
+    goes after the reformatted text so that repeating the key walks through a
+    text; word wrap acts from the typed character through lmsb::_invalid_key;
+    the settings are per buffer and not saved).
+  - The keys are Alt-f (reformat paragraph), Alt-h (center line), Alt-r
+    (margin), Alt-g (word wrap toggle) and Shift-F2 (justify toggle); the
+    copyright sample module has no key and is run by name (copyright::add).
+  - Wide and combining characters count one column each in wp (they are not
+    handled anywhere yet: worklist C01).
+
+2026-12-03  B21 (the copyright line first)
+  - Done for every file of editor/ except the data of the probes of the
+    original (the fixtures and the DOS files: input for the DOS editor, which
+    must stay as it is) and COPYING.  The probe scripts (*.probe), the key
+    tables and the pop-up menu data, which lmsb reads with comment lines, and
+    some documents, got the whole notice (copyright line first).  A check,
+    tests/check_notices.py, runs in lmsb-build verify.
+
+2026-12-03  The language reference
+  - The macro language had no user reference (worklist B15 stayed open while
+    the engine was built).  A job on the farm writes docs/MACRO-REFERENCE.txt
+    with examples which a test runs through the engine.  B14 (probing the
+    original's compiler for compatibility questions) is removed: the
+    language is not source compatible with CBRIEF (owner, 2026-12-02).
+
+2026-12-03  Scheduling
+  - The disjoint packages of wave 1 (G1, G3 without C21, search, IDE and
+    network, small modules) are run on the farm, one VM for each, as soon as
+    the task texts are ready, and the main session watches them every 20
+    minutes and prods those which stall.
+
+2026-12-03  Questions of C27 (syntax highlighting)
+  - The key is Alt-V (highlight::toggle_key).  Why: no window manager takes
+    it and the default key table did not use it.  To reverse: edit the line
+    in macros/keytables/default.keys.
+  - The roles character and preprocessor were added to the color roles (at
+    the end of the list, so the other numbers stay); the roles take the
+    palette numbers 16 to 57 and the 6 by 6 by 6 cube starts at 58 with its
+    first 42 colors lost.  The dark and light schemes give them colors.  Why:
+    the scanner has the two roles and a scheme should be able to color them.
+  - A role is drawn with its foreground over the background of the text.
+    Why: a scheme which gives a role another background must not stripe the
+    text.  To reverse: use COLOR_BG of the role in windraw.c.
+  - The marked block is drawn now (it was not drawn at all before): in the
+    colors of the role block, in every window which shows the current buffer,
+    with the cursor over it.  The match of a search is still not drawn (C33).
+  - The size limit is 4 MiB of text (4194304 bytes), for all buffers, set by
+    the configuration key highlight.limit and the primitive
+    highlight_set_limit; 0 means no limit.  Above it the buffer has no colors
+    and the status row says so once.  Why: the scan of a very big file costs
+    memory and time.
+  - highlight_inq answers whether the buffer is shown in colors NOW (switch,
+    language and limit), and highlight_set returns the old switch.  Why: the
+    toggle macro then says why a switched-on buffer has no colors.
+  - The cache is a table of scanner states every 64 lines (a constant in
+    highlight.h), filled lazily; an edit which moves lines drops the table
+    after it.  Why: simple and correct; the first jump to the end of a file of
+    300000 lines after such an edit scans the file once.
+  - The language chosen by set_language is also kept for the buffer in its
+    cache (not saved in the session), so that a window shows the right colors
+    when another buffer is current.
+
+2026-12-03  Job C24 (colors), decisions made by the job and kept
+  - The Color command is Ctrl-F10 and the scheme menu Ctrl-F11 (default.keys).
+  - Choosing a scheme forgets the Color overrides; to keep a choice, choose
+    the scheme first and then Color.
+  - Color sets the roles text, title, message and error only.
+  - window_color takes no window argument (the current window); -1 is none.
+  - The match is drawn only while the cursor stands at its start.
+  - Hot keys are bold in the code (menu.c, dialog.c), not by a role style.
+  - Full list: docs/COLOR-DESIGN.txt section 7.  Merge: both C24 and C27
+    kept; the roles take the palette numbers 16 to 57 (21 roles).
+
+2026-12-03  Job C28 (state directory), decisions made by the job and kept
+  - Environment variable LMSB_STATE_DIR (old LMSB_STATE, a file path, is gone);
+    the directory is ~/.lms-b.
+  - Positions and marks live in the file records (files/XX/HASH, 256 fan-out
+    directories, 8 collision slots); the session file keeps paths only.
+  - History merge: lines on disk which this program does not hold come
+    first, then its own lines, cut to the limit; scrap and search settings
+    are last writer wins.
+  - Pruning goes in file-name order with a cursor (prune.txt), at most 200
+    records and 16 directories at each start.
+  - Collisions: 8 slots, then an error message; the configuration stays in
+    the XDG place (docs/STATE-FORMAT.txt, section 1).
+  - Open: bookmarks of a file opened later are not put back into the buffer
+    list; C15, M31 and M32 stay active (the scrap is never fed by the marks
+    code).
+
+2026-12-03  Job UI (status row, font menu, words), decisions kept
+  - The manual names no search for the word at the cursor and no case change
+    of a word: neither was made (the word notes says how to add the
+    search).  end_word and begin_word are not made either.
+  - F10 is the key table entry font::choose.  Under xdotool F10 arrives as
+    Alt-F10 (C31); on a real keyboard check that F10 opens the font menu.
+  - The match of a search is kept only for commands named search::...; it is
+    drawn by src/matchmark.c.  C24's colordraw.c also draws the match while
+    the cursor stands at its start: both use the role match and give the
+    same cells there.  One of the two can be removed later (not done).
+  - backup.dir is global; the backup name is NAME.HASH.bak; margins.left is
+    used only by wrap_center_line.
+  - Merge: macro_config_file_opened (C28, path and view) and the UI's hook
+    of the same name were two functions; the UI's is now
+    macro_config_apply_file.
+  - Note: earlier "asan" runs of the merges used the wrong option; the
+    right form is source scripts/setup -b asan -o DIR.  The asan test of
+    the merged tree (this merge) passes.
+
+2026-12-03  Job NET (IDE protocol, network buffers, compile), decisions kept
+  - IDE protocol 2: buffers and windows are addressed by their ids from the
+    table (from 1); buffer 0 or no "buffer" field means the current buffer;
+    "name" is now the buffer name and "path" is new, so a client of protocol 1
+    which read "name" as a path sees another value.
+  - A remote file gets its own buffer at once through edit_file or
+    open_buffer; url_read, mail_list and mail_fetch make a scratch buffer.
+    The rule "loaded only if the buffer was not changed" is gone.
+  - Esc and Ctrl-Break stop a foreground compile ("Build stopped."; a second
+    press kills it); other events are queued (256) and replayed afterwards.
+    The stop keys are fixed (buildkeys_is_stop).
+  - Mail: account key "tls = none" only for localhost; the IMAP list asks for
+    ENVELOPE (a real defect found with the test server).  OAuth refresh is
+    only documented: worklist C36.
+  - Open: the IDE server does not announce the current buffer (clients poll
+    "buffers"); one mutant of cmd_save is not observable by the protocol.
+
+
+2026-12-03  Job C35 and B24 (key bindings style and the rename), decisions
+  C35, the style of the key bindings buffer (Shift-F1):
+  - The language "keys" (macros/lang/keys.lang) is a language of lines of two
+    fields.  The scanner could not say "the first word has one role and the
+    rest another", so the data got one directive, "fields HEAD TAIL"
+    (docs/LANGUAGE-DATA.txt, src/lang.c scan_fields): in a line which does
+    not begin with a line-comment mark, the first word has the role HEAD and
+    the rest of the line the role TAIL; no state goes to the next line.
+  - keys.lang says "fields keyword string" and "line-comment Key": the key is
+    a keyword (bold in the built-in scheme and in brief, dark, light and
+    contrast), the command is a string, the heading "Key bindings: N keys."
+    is a comment.  keys::bindings calls set_language ("keys").  A line which
+    begins with the word Key and is no key (the keys are written <...>) would
+    be a comment: there is none.
+  - The built-in scheme and dark and light got the style bold for the role
+    keyword (brief and contrast had it).  The match of a search in the
+    built-in scheme is now black on light grey (the text turned round, DOS
+    70, as the scheme brief has it); it was black on yellow.  scripts/xui
+    reads the new color (aaaaaa).
+  B24, the rename (one sweep, scripts in /tmp, review by diff -ru against a
+  copy made before):
+  - The program, the scripts and the module are called lmsb: the build
+    product BUILD_DIR/lmsb, scripts/lmsb-build, scripts/lmsb-env (functions
+    lmsb-show-config and lmsb-set-build-type in scripts/setup), the start-up
+    file macros/lmsb.cb with "module lmsb" (commands lmsb::edit_key and so
+    on, also in the key tables, popup.txt and the C strings), every B_X
+    variable is LMSB_X (also the defines LMSB_MACROS_SOURCE, LMSB_DEBUG,
+    LMSB_RELEASE, LMSB_ASAN), the C names lmsb_debug, lmsb_release and
+    lmsb_asan, XDG_CONFIG_HOME/lmsb/config, XDG_STATE_HOME/lmsb/recovery,
+    ../share/lmsb/macros, the sockets lmsb-PID.sock and lmsb-UID-PID.sock,
+    the temporary names lmsb-net-XXXXXX and .lmsb-save.XXXXXX, the messages
+    "lmsb: ...", "Usage: lmsb", the window title " lmsb - NAME", the X class
+    Lmsb with the instance name lmsb, the IDE hello answer "program":"lmsb",
+    and the license notice in every file ("lmsb is free software", "lmsb is
+    distributed", "with lmsb.").
+  - Not renamed on purpose: the macro compiler bcb (a program of its own, not
+    the raw name b; the Makefile target and the format file bcb.fmt stay);
+    the state directory ~/.lms-b and the old PROJECT/.b/session (the old
+    design is still read); the original BRIEF text under probe (the DOS
+    program of the original is called b there); the letter b as data (names
+    of variables and templates, the key Alt-b, the macro-test module b with
+    its b.cb file in tests/test_macro.c, the paths /nowhere/b and so on, the
+    format word %b of the build commands, hex digits).
+  - tests/check_names.py (run by lmsb-build verify after the notices) fails
+    when a raw name comes back: the script and module patterns, the B_X
+    variables, the message and usage text, the directories, the sockets, the
+    window title and the program as the word b in documents, in scripts and
+    in the comments of src (the list ALLOW holds the lines which have a
+    variable or a template b).  Tests of the C files are checked only for the
+    patterns, not for the prose.
+  - Lines which became longer than 80 columns were filled again; tables were
+    aligned again (docs/BUILD.txt, src/readme.txt, docs/PROGRAM-REFERENCE.txt,
+    docs/WP-DESIGN.txt, mouse-design.txt).
+
+2026-12-03  Syntax colors and the Color command (worklist C39), decided on
+  the owner's report that the C highlighting disappeared after setting a blue
+  background and yellow text: the highlighting follows the Color command.
+  The language roles are chosen again for the new background and text so that
+  no role equals the background, the text or another role.  The Color dialog
+  gets swatches, mouse choice and no scrolling (C38).  The shimmer after a
+  window move is C37.  All three go into one farm job after the lmsb rename.
+
+2026-12-03  A shell and claude in the editor (worklist C41, C42, release 2
+  priority 1), the owner's request.  Decided: a real terminal on a pty with
+  an ANSI/VT100 emulator of its own (src/term.[ch]) and scrollback in a
+  buffer, not a line buffer, so that full screen programs and claude itself
+  work; claude runs in such a terminal window.  Reverse: a line buffer is
+  simpler but cannot run claude.
+
+2026-12-03  The macro compiler bcb is renamed lmsbcb (the owner: "bcb needs a
+  rename, too"): src/lmsbcb.c, the build product lmsbcb, macros/tools/
+  lmsbcb.fmt, and every mention in the documents and tests.  tests/
+  check_names.py fails if the old name bcb comes back.
+
+2026-12-03  Search wraps and has explicit again commands (owner: "Search needs
+  'search again' ... forward and backward" and "It should wrap at the file
+  end").  Decided: the search option wrap is ON at first (it was off), so
+  every search, search again and incremental search goes on from the other end
+  of the text when nothing is found; the status says "Search wrapped." (not an
+  error); a block search does not wrap.  New commands search::again_forward
+  (Alt-period) and search::again_backward (Alt-comma) repeat the last pattern
+  one character on in the named direction and make that the direction of the
+  last search; Shift-F5 stays "again in the direction of the last search".
+  Reverse: set_search("wrap", 0) in the user's start-up macros.
+
+2026-12-03  Job SCREEN (C37, C38, C39), decisions kept (full list in docs/
+  COLOR-DESIGN.txt section 7 and docs/DIALOG-DESIGN.txt decision 13)
+  - Shimmer: cells are drawn into an off-screen pixmap, an Expose only adds
+    damage, one copy per batch of events; LMSB_DRAW_STATS=FILE writes the
+    counters.  50 moves: 135800 cells drawn before, 9100 after.
+  - The Color dialog is a fixed 68 by 20 cell dialog with a two by eight grid
+    of colors, clicks which set the focused field, and a live sample; the
+    swatch is a dialog control of its own.
+  - Color chooses the six language roles again at every answer (rolepick.c,
+    color_syntax_roles); a role equal to the cell background is drawn in the
+    text color.
+  - Open: white (7) is the dialog background in the built-in scheme, so its
+    name and patch are not visible there; not tried on a real window manager.
+
+2026-12-03  Job LANG (C40), decisions kept
+  - pas, pp and inc go to the new language lazarus (the data format cannot tell
+    dialects by content); pascal keeps p and dpr.  Reverse by moving the
+    extensions back in the two .lang files.
+  - mod stays with modula2 (it sorts first); oberon has ob2, obn and ob, and a
+    .mod Oberon file needs set_language("oberon").
+  - Rust lifetimes are plain text (the name 'static shows static as a
+    keyword); Ada pragma and Rust attributes are one preprocessor region.
+  - Scanner fixes for every language: "1..5" is two numbers around a range;
+    after 0x only p takes an exponent sign, so C 0xE+1 is a sum.
+  - Not done: the lfm and lrs form files stay plain text.
+
+2026-12-03  Job RO (C43 read only, C45 columnar key list), decisions kept
+  - The buffer layer refuses every text change of a read only buffer in one
+    place (replace_hinted); the macro engine turns the refusal into the
+    message "Buffer is read only." and the result 0 (not a macro error).
+    Reverse: remove the macro_set_refusal line in editor.c.
+  - The flag lives in struct buffer, is not saved in the state file, and is
+    ignored by loading a whole text (file layer, remote, netbuf, recovery).
+  - Saving a read only buffer is refused, also with no file name; clear the
+    flag with set_read_only(0).  A file the person cannot write opens read
+    only; --read-only (-R) opens any file read only.  The status row shows
+    "%" (never the star) and the window title "[read only]".
+  - The key bindings buffer (Shift-F1) is a real buffer with the flag set,
+    set out in 10 groups with aligned columns (key, command, description from
+    macros/keytables/default.help), two columns of groups from 160 columns;
+    the keys language got the directive "cells KEY COMMAND TEXT TITLE".
+  - Buffers made in C (url_read, mail, remote, build output) stay writable.
+
+2026-12-03  Job TERM (C41 shell, C42 claude in the editor), decisions kept
+  (reasons in docs/TERMINAL-DESIGN.txt section 7)
+  - A terminal is a pty with an emulator of its own; the scrollback is kept as
+    cells (10000 lines) and becomes text only when a window asks.
+  - A terminal ends when its buffer is removed, on term::close (it asks if the
+    program still runs) or when the editor ends; closing a window does NOT end
+    it.  Reverse: have the window-close macro call term_close.
+  - The prefix key of a terminal window is Ctrl-] (term_set_prefix changes it);
+    Ctrl-] twice sends it to the program.  Keys: Alt-F9 shell, Ctrl-F7
+    command, Ctrl-F8 scrollback, Shift-F11 close, Shift-F8 claude, Ctrl-F12
+    send location, Shift-F12 send selection.
+  - The pty size is the smallest window showing the terminal.  Colors: ANSI
+    0-15 are the DOS colors of the scheme; 256 and 24 bit colors go to the
+    nearest palette entry, never to a role slot.
+  - Files changed on disk are noticed every 2 seconds (no focus event from the
+    front end); an unmodified buffer is read again, a changed one asks.
+  - Not done: the 24 bit colon form of SGR, the status row of a terminal
+    window still shows the buffer's line and column, the scrollback buffer is
+    not read only (use set_read_only now that it exists), about 68 casts
+    remain in the new code (the owner's avoid-casts rule: clean up later).
+  - scripts/xterm_demo needs ImageMagick import: it passed on the farm VM and
+    was not run on maude.
+
+2026-12-03  Job KEYS (C46), decisions kept
+  - The full form of the key list is <Shift-Ctrl-F1> (keys::bindings_full): on
+    the X front end it is distinct from Ctrl-F1 and Shift-F1 and no window
+    manager takes it.  Reverse: change one line in default.keys and the tests.
+  - The key column has no cap and a key is never cut; other columns give way.
+  - Punctuation keys have short names in the list only (Ctrl-], Alt-,); minus,
+    keypad names and keys with no modifier keep the long name.
+  - The keys language is unchanged: in the short form the description takes
+    the command role (the string color), in the full form it is a comment.
+
+2026-12-03  Job DIRED (C44), decisions kept (full list in docs/DIRED.txt part 6)
+  - Alt-d is dired::here (it takes the place of BRIEF's delete-line key, which
+    this editor has no key for); dired::open has no key.  Extra keys F
+    (directories first) and . (show or hide dot names) may be dropped.
+  - The layout of a directory is made in C (dir_layout, dir_pick,
+    dir_mark_match): the macro-language version took 5 s for 3000 entries
+    (a list passed to list_get is copied, so loops over long lists are
+    quadratic); now 28 ms.
+  - Each buffer has its own key map (set_buffer_keyboard, a field keymap in
+    struct bufent, 12 lines in handle_key); reverse by removing them.
+  - File access goes through struct dir_ops so that tests inject failures.
+  - A link is shown with its target and is deleted as a link; no undo of a
+    deletion and no trash; remote directories are not done.
+  - Open: the title bar of a dired window shows "(new)" (a scratch buffer has
+    no file name).  The build directory's key tables are copied only by
+    lmsb-build all, so run it before a manual try of Alt-d.
+
+2026-12-03  Job FIX stage 1 (C47, the buffer list in the real window): see
+  worklist C47 and docs/DIALOG-DESIGN.txt for the fix of the highlight of the
+  selected entry of a list (always visible, with or without focus); C48
+  (terminal colors) follows in the final delivery of the job.
+
+2026-12-03  Job FIX (C47, C48), decisions kept
+  - A list or menu highlight whose background has a contrast ratio under 1.5
+    with the plain items is drawn with the plain colors turned round
+    (layer_highlight in src/layer.c); reverse by deleting that check.
+  - A list box takes Alt-Down, Alt-Up and the other Alt-moving keys as the
+    plain keys and Alt-Enter as Enter (a person who keeps Alt down after
+    Alt-b); type-ahead and the double click (400 ms) choose in a list; digits
+    go to type-ahead, there is no key for the number of an entry.
+  - The terminal window draws a cell whose foreground reads worse than the
+    contrast terminal.min_contrast (default 3, 0 is off; squared channels, not
+    the WCAG gamma curve) with the bright form of the color, else the text
+    color of the scheme, else white or black; selection and the cursor cell
+    are not corrected; the program's own colors are untouched.
+
+2026-12-03  Job SCROLL (C49), decisions kept
+  - The scroll bar is the last column of each window, under the title row; it
+    takes the place of the border column of a window that has one, so the text
+    width is unchanged; a window narrower than 10 columns or shorter than 4
+    rows has none; window.scrollbar (default on) and mouse.wheel_lines
+    (default 3) are configuration keys.
+  - Wheel: buttons 4 and 5 scroll the window under the mouse; Shift or Ctrl a
+    page (height minus 1); buttons 6 and 7 scroll 8 columns; the cursor leaves
+    its place only when it would leave the window.
+  - The roles scrollbar and scrollthumb were appended: ROLE_COUNT is 23, the
+    roles take the palette numbers 16 to 61 and the color cube starts at 62
+    (it lost 46 colors; this supersedes the older note that said 58).
+  - An edge between side-by-side windows is dragged at its title-row cell.
+  - scripts/xsession was changed to look at the text ground two cells left of
+    the last column, because the last column is the scroll bar now.
+  - Open: the horizontal bar, the scrollback position of a terminal in its bar,
+    and the wheel in dialog lists and menus keeps the fixed step of
+    dialog.c and menu.c (not mouse.wheel_lines).
+
+2026-12-03  Job PATH (C50, C51), decisions kept (also docs/DIALOG-DESIGN.txt
+  4.3 and items 14 and 15)
+  - File and directory prompts start with the current directory as a default
+    prefix; a first key of /, ~ or $ replaces it, any other key appends to it.
+  - Tab completes the common prefix; a Tab which can add nothing opens the list
+    of matches; ~ and $VAR expand at Enter and for the lookup; names are
+    case sensitive unless prompt.ignore_case is on.
+  - Keys: Ctrl-b switches buffer by name (empty answer toggles to the previous
+    buffer), Alt-/ shows the current directory (twice: also into the scrap),
+    Ctrl-d changes it; config keys prompt.ignore_case and window.show_dir.
+  - The terminal and compile start in the directory of the current buffer's
+    file (the current directory when it has none): unchanged.
+  - The Alt-b list is a new layer, src/picklist.[ch], with an incremental
+    filter (type to narrow, Backspace to widen); a click chooses.  Merge fix:
+    the picklist now draws its chosen line through layer_highlight and takes
+    Alt-Up, Alt-Down, Alt-PgUp, Alt-PgDn, Alt-Home, Alt-End and Alt-Enter as
+    the plain keys, so the fixes of job FIX (C47) hold in it too;
+    scripts/xbuffers was changed for the new list (no OK and Cancel buttons).
+  - Open: the window title does not show the directory (only the status row).
+
+
+2026-12-04  Color dialog regression and requests (C52, C53, C55, owner)
+  - Every answer of Ctrl-F10 is a palette number 0 to 255 (message "Invalid
+    color: must be 0-255"); the old limits 0-7 and 0-15 were hardware limits.
+  - "Same as background" compares color values, not numbers; the fields show
+    the nearest palette number for a role whose color is no palette entry
+    (this was the cause of the regression: a made up number such as 0).
+  - color_set_role and color_syntax_roles take 0 to 255; for the choice of the
+    syntax roles a number above 15 is replaced by the nearest DOS color.
+  - Up and Down move between the fields of a dialog with int fields; on a
+    button the arrow keys move to the previous or next control.
+  - New language cb (macros/lang/cb.lang) for the macro language: the
+    directive # (include) is the preprocessor role, which Ctrl-F10 chooses.
+  - Open: C54 (choose a color by arrows from the list), C56 (primitives for
+    the columns and rows of an edit window).
+
+2026-12-04  Job MOUSE (B10, C12, B17), decisions kept (also docs/
+  mouse-design.txt Q1 to Q13)
+  - No close or zoom buttons; a double click on the title row zooms.
+  - A plain drag makes a non-inclusive mark, a double click an inclusive word
+    mark; Ctrl or Alt at the press makes a column mark; a triple click marks
+    the line; after a triple click the next press counts as 1.
+  - Button 2 pastes PRIMARY at the pointer as one undo step without touching
+    the scrap; button 3 opens the popup menu; the scrap is offered as
+    CLIPBOARD after every command; text transfer only, at most 256000 bytes,
+    no INCR; drag autoscroll happens on pointer motion only (no timer).
+  - Mouse key names for assign_to_key: Mouse-N, Double-N, Triple-N, Drag-N
+    (N 1 to 3), Wheel-up/down/left/right; config keys mouse.enable and
+    mouse.double_click_ms (100 to 2000, default 400).
+  - Dialog lists use mouse.wheel_lines; menus and pick lists keep one line
+    for each wheel notch (their tests are per line).
+  - B17: keys/xkeys surveys the keys under X; by keycode all keys arrive
+    except 14 combinations the X server takes (Ctrl+Alt with F1 to F12 and
+    the keypad plus and minus); by keysym xdotool adds Alt to F1 to F12 (C31).
+    Alt-F10 is taken by 6 of 12 window managers, Alt-F9 by 4, Ctrl-F1 by 3;
+    the bindings were left alone and documented in KEY-DESIGN.txt.
+  - Open: status row click, title drag to split, horizontal autoscroll, INCR,
+    real desktop test; scripts/xmouse needs xclip (not installed on maude).
+
+2026-12-04  Job LANG (M01, M03, P02), decisions kept (also docs/
+  LANGUAGE-DESIGN.txt)
+  - Order of the rules which find the language of a file: modeline, config
+    name (lang.file.NAME), config extension (lang.ext.EXT), filename, glob
+    pattern (most specific wins), extension, #! interpreter, then text.  The
+    person's own statement beats shipped data; a guess from content is last.
+    Reverse by reordering lang_registry_detect (src/langreg.c).
+  - The start-up macro of a language gets the event (first, new, existing,
+    reapply) as its last argument; a missing or failing hook leaves a note
+    and the file stays open (startup::problems tells it).
+  - A language chosen with set_language stays when another file is read into
+    the buffer; no hook runs then.  lang.NAME.PARAM overrides are applied
+    when the languages are read; tabs.EXT still wins for its extension.
+  - Keys: Shift-F3 reindent marked lines or the line, Shift-F4 paste and
+    indent, Shift-F7 show the language, Ctrl-F3 choose the language, Ctrl-F4
+    apply the parameters again (Ctrl-F2 stays free for the tests, Shift-Ins
+    for the terminal window).
+  - Python: a block end is known only after return/break/continue/pass/raise
+    or a typed else/elif/except/finally (documented limit).
+  - test_manual floor of the number of open items lowered from 20 to 10.
+  - Open: P02 stays active (the original is not probed for smart indent
+    beyond Pascal); brace-style is a readable parameter only; trimming does
+    not run for autosave or the config write.
+
+2026-12-04  Job SESSION (C05, C15, M27, M31, M32), decisions kept
+  - Routine rules are data in macros/lang/NAME.routines (15 languages), not in
+    the .lang files; a language without a file falls back to routine_list.
+  - A corrupt or too new state file (session, history, scrap, ring) is moved
+    aside as NAME.bad or NAME.newer with a message and a good one replaces it
+    (never fatal); this replaces the C28 rule "kept and never overwritten".
+    Reverse: remove put_aside in src/statedir.c.
+  - A file which is read only on the disk asks "Write it anyway?" before it
+    is written, also when the buffer flag is clear.
+  - Keys: Ctrl-E recent files, Shift-Ins pick a scrap from the ring and paste,
+    Ctrl-Ins make a scrap current, Shift-Del clear the ring (asks), Ctrl-G
+    routine list, Ctrl-PgDn and Ctrl-PgUp next and previous routine,
+    Shift-Alt-w write the marked block to a named file.  (Alt-w stays
+    write_buffer.)  Check Shift-Ins in a terminal window with a real keyboard.
+  - Config keys: backup.policy (once, every, numbered), backup.keep,
+    scrap.ring (10; 0 is off), scrap.ring_bytes, files.recent (50; 0 is off).
+  - Exit with changes in several buffers asks once: save all, discard all,
+    review one by one, Esc.  A lock note in the state directory warns when
+    another lmsb has the file open (advisory only).
+  - The same scrap again moves its ring entry to the front; an entry above
+    scrap.ring_bytes stays out of the ring.  A language set by hand is kept
+    for the current buffer only.
+  - Open: the X scripts hardcode a cell height of 19 pixels (a VM font gives
+    20): the scripts should read it from the font.
+
+2026-12-04  Job HELP (C16, B12), decisions kept (also docs/HELP-DESIGN.txt
+  H1 to H6)
+  - Keys, changed in the merge because LANG took Shift-F3, Shift-F4, Ctrl-F3
+    and Ctrl-F4: Shift-Ctrl-F2 help for the command which ran last,
+    Shift-Ctrl-F3 the index of topics (filter), Shift-Ctrl-F4 what a key
+    does, Shift-Ctrl-F5 which keys run a command.  F1 and Alt-h keep their
+    BRIEF commands.  To change: default.keys, default.help, part 4 of
+    docs/PROGRAM-REFERENCE.txt, macros/help/general.hlp.
+  - The data handling is C (src/help.[ch], src/macro_help.[ch]), the screen is
+    the macro module help (macros/help.cb).  The topics are data files
+    (macros/help/*.hlp) plus macros/help/generated.hlp, which scripts/mkhelp.py
+    makes at build time from MACRO-REFERENCE part 9, PROGRAM-REFERENCE parts
+    4 and 6 and default.help (about 575 topics).  A line of a help file is at
+    most 80 columns or the file is not loaded (found in the merge).
+  - The Help buffer is read only, with links (Enter, Tab, Shift-Tab), history
+    (Backspace, f, h); it has no language file (a language file would change
+    the language count which test_manual checks).
+  - docs/MACRO-LANGUAGE-GUIDE.txt (16 chapters): its modules are extracted and
+    run by tests/test_guide.c (17 modules, 49 checks), so the guide cannot
+    go stale.
+  - Open: no color for links; the guide examples run without a display, so
+    dialogs are compile-only.
+
+2026-12-04  Job AUDIT (umbrella items, B16), decisions kept (also docs/
+  AUDIT-2026-12.txt and docs/DISPLAY-CHARS.txt)
+  - Closed: B4 B6 B9 B16 C06 C11 C18 C56 (C56: inq_window_size gives the
+    columns and rows of the current window, 80 by 24 and 40 by 24 after a
+    split, tested in test_macro_windows).  The part 10 claim that C11 had no
+    shell escape was wrong (the terminal window and run_command exist).
+  - Umbrella items C01 C02 C04 C09 C12 C17 C24 are split into the open R1
+    items C57 to C76 (wide and combining characters, very large files, Home
+    pressed again, undo of cursor and marks, 31 missing primitives in six
+    groups, overwrite mode, four mouse leftovers, window title, compose and
+    dead keys, INCR, italic, ARCHITECTURE.txt).  B17 and B22 are rewritten
+    as task lists.
+  - Display characters: lmsb draws U+25B2, U+25BC and U+FFFD itself
+    (src/boxdraw.c) because common fixed fonts lack them; the terminal's DEC
+    graphics table uses only characters the default fonts have; the code
+    point stays U+FFFD in the cells and in LMSB_SCREEN_DUMP.  To reverse,
+    delete the call of draw_symbol in box_draw; the old terminal table is in
+    the tests of the job.
+  - Not planned (no item): mouse button 2 primitives, short module names,
+    close and zoom buttons, the wheel in menus (a notch is one line).
+  - Courier Prime has fontconfig spacing 90, so the F10 menu hides it; fonts/
+    findings.txt which says it stays in the menu is wrong (see
+    DISPLAY-CHARS.txt).
+
+2026-12-04  Job PROBE (P01, P03, P08 keystroke part), decisions kept (also
+  the probe findings)
+  - P01 and P03 done (tests/test_probe_dialog.c with 87 rows of keys and
+    clicks on every control kind; tests/test_probe_commands.c with the real
+    keys of buffers, windows, keys, pop-up, prompt); P08 stays active (BD and
+    BC have no counterpart: P11, P12).  "Original" in the findings comes from
+    the module notes and the probe notes only; the DOS editor was not re-probed.
+  - New keys found missing while probing (P09, P10): Ctrl-c center the line
+    in the window, Ctrl-t top, Shift-Ctrl-t bottom, Ctrl-Up and Ctrl-Down one
+    line, Alt-Home and Alt-End left and right edge (macros/scroll.cb);
+    Shift-Alt-x runs a command by name with completion and history (macros/
+    execute.cb).  F10 stays the font menu.  Reverse: delete the key lines in
+    default.keys and the macro file.
+  - The save and load commands of keystroke macros have no key (P14); they
+    are reached with Shift-Alt-x.
+  - The X scripts xbuffers, xsession and xui now measure the cell size after
+    the first screen (the VM font is 10 by 20, not 19).
+  - Open: P11 (no macro debugger), P12 (BC has nothing to translate: proposed
+    to be marked removed), P13 (a buffer made by a macro and not shown is
+    listed above the current buffer), P14, P15 (raw engine message for wrong
+    arguments at the command prompt); default.help has no lines for the new
+    keys yet.
+
+2026-12-04  Job STRICT (B22 and the casts), decisions kept (also docs/
+  BUILD.txt, docs/CAST-NOTES.txt)
+  - Delivery note: the tarballs of this job each hold only some of the changed
+    files (the final one 123 of 158); the merge took the whole working tree
+    of the VM.  Check a delivery against the casts count before trusting it.
+  - -Wno-sign-conversion is gone; 226 sites were fixed with src/conv.h (range
+    checking functions conv_size, conv_int, ...), not with casts.  They clamp
+    (a negative number to an unsigned type gives 0, a too large one gives the
+    maximum); the bit-exact ones (conv_u64, conv_ulong, conv_uchar, conv_char,
+    conv_bits_to_i64, conv_i64_to_bits) keep the low bits like a cast.
+  - Warning options in four groups (WARNINGS_GCC_FLOW, _DATA, _TEXT, _HAZARD).
+    Left out with the reason in the Makefile: -Wformat-truncation=2 (about 300
+    false reports on path buffers; level 1 is on) and -Wunreachable-code (does
+    nothing in current gcc).  44 switches got a default.
+  - Casts: 829 before, 19 after (src 11, tests 8); the terminal code 78 to 0.
+    The 19 are listed with their reasons in docs/CAST-NOTES.txt; tests/
+    check_casts.py (LIMIT = 19) is part of verify and can only go down.
+    LMSB_UNUSED (src/unused.h) replaces 125 "(void) name;" casts.
+  - New: lmsb-build analyze (static analyzer, gcc 15 or newer only: gcc 14
+    gives false reports), hardening (PIE, stack protector strong, relro, now,
+    FORTIFY=2 on release; tests/check_hardening.py), build types tsan and msan
+    (msan needs clang), a clang debug build and test in verify when clang is
+    installed (-Weverything minus listed options).  On maude (gcc 14, no
+    clang) verify skips the analyzer and clang; the farm VM (gcc 15, clang 21)
+    ran them.  tsan needs -j 2 and takes about 43 minutes.
+  - Defects found by the new checks and fixed: a leak of stats_path in
+    xfront.c, an uninitialized read in keytable.c, undersized path buffers in
+    two tests, struct comparison with padding in test_term, and a racy
+    test_pty hang-up test.
+  - Open: a final CC=clang lmsb-build verify on a quiet machine, tsan with
+    -j 4 (test_pty and test_jobs are load sensitive).
+
+Clang verify (alien task 86, 2026-12-04, owner order)
+
+  - CC=clang lmsb-build verify now passes end to end (alien, clang 21.1.8),
+    and gcc verify passes on the same tree (gcc 15.2.0; maude gcc 14.2.0).
+    clang was installed on alien with the owner's permission and stays.
+  - One failure remained: test_probe_commands failed with a long TMPDIR
+    because the completion menu cut off the names.  Fixed in the test.
+  - Open: the completion menu of a prompt shows whole paths, so in a deep
+    directory the part which tells the choices apart can be cut off.  Not
+    changed, because it is a change of behaviour.
+  - Open: scripts/xpath fails with a long TMPDIR (seen on maude).
+
+Macro primitives of the original (items C61 to C65, 2026-12-04)
+
+  - Where the manual is silent, the arguments follow the calls in the macro
+    sources of the original; outputs may be left out from the end.
+  - date and time return text and also set the variables given.
+  - version returns "1.0" (src/version.h) and shows the notice.
+  - getwd takes no drive letter; del takes no wild cards.
+  - use_tab_char is a setting of the buffer; it also covers the filling of
+    empty places before inserted text.
+  - delete_macro removes the names at once and frees the module when the
+    outermost macro returns.
+  - inq_cmd_line gives the arguments of the program (the test of C62).  The
+    sources of the original use the name for the text typed at a prompt.
+  - process runs keys until a key runs exit, which then only ends the
+    process.  Closing the window ends every process and then exits as usual.
+
+Primitives C61 to C65 and mouse C68, C69 (2026-12-04, owner order)
+
+  - Both merged; lmsb-build verify passed on maude on the combined tree.
+  - The jobs' own decisions are in claude-interchange/jobs/report-a.txt and
+    report-b.txt.  The main ones: date and time return YYYY-MM-DD and
+    HH:MM:SS; version returns "1.0"; del takes no wildcards and refuses
+    directories and edited files; only button 1 on the status row opens the
+    command prompt; only the name of a lower title row is a drag handle.
+  - Open: inq_cmd_line gives the arguments of the program, as C62 asked; the
+    original macros use it for the text typed at a prompt.
+  - Open: a buffer keeps a relative file name, so after cd a write goes into
+    the new directory.
+  - Open: scripts/xmouse was not run for the mouse work.
+
+Typing and commands (items C67, P13, P15, 2026-12-04)
+
+  - <Ins> switches overwrite mode, as item C67 says, so it no longer pastes.
+    The keypad Ins still pastes (with the keypad plus and minus, which copy
+    and cut), as do Shift-Ins and, in the common style, Ctrl-v.  BRIEF 3.1
+    pastes with Ins and switches with Alt-I.  To reverse, give <Ins> back to
+    paste in macros/keytables/default.keys and give the switch another key.
+  - The mode is one for the whole editor, starts as insert and is not saved.
+    The status row shows "Ovr"; the shape of the cursor does not change.
+  - insert_mode () asks, insert_mode (n) sets and returns the mode of before,
+    as the original macros use it.  insert () always inserts.
+  - In overwrite mode Enter, Tab and Backspace behave as the manual of the
+    original says; Backspace at the first column joins no lines.
+  - The buffer list has the current buffer first; the others keep the order
+    of use, in which a buffer just made counts as used.
+  - Wrong arguments at the command prompt are found before the command runs
+    (the primitive command_problem); errors which a command finds itself keep
+    their own messages.
+
+Typing and commands C67, P15, P13 and Eiffel C79 (2026-12-04, owner order)
+
+  - The jobs' own decisions are in claude-interchange/jobs/report-c.txt and
+    report-e.txt.
+  - Ins now switches overwrite mode, as C67 says; it no longer pastes (BRIEF
+    pastes with Ins).  The keypad Ins and Shift-Ins still paste.
+  - Eiffel needed two string options, "wrapped" and "verbatim", and a change
+    of the indent engine for an "end" shared by several block words.
+  - Open: some Eiffel indent cases are wrong (docs/LANGUAGE-DATA.txt).
+  - Open: the command prompt calls a macro of a module not yet loaded
+    undefined.
+  - Open: test_highlight takes about six minutes in a debug build.
+
+Tests must not touch the user's data (2026-12-04, owner order)
+
+  - scripts/xdemo and scripts/xterm_demo ran lmsb with the user's own HOME,
+    configuration and state.  On a 1280x800 virtual display the saved window
+    size was clamped (rows to 38) and written back, and entries were added
+    under the state directory.  Every run of xdemo on this computer did it.
+  - Now every script which starts the program sets HOME, LMSB_CONFIG and
+    LMSB_STATE_DIR below its own work directory, the Makefile does the same
+    for each test program, and tests/check_isolation.py is part of verify.
+  - scripts/xcolorgrid failed on maude because it sent F10 for Ctrl-F10; it
+    now sends Ctrl-F10 (the owner reports that the key works).
+  - Open: scripts/xpath fails with a long TMPDIR.
+
+Wide and combining characters (C57, 2026-12-04)
+
+  - The widths are those of Unicode 15.1 (src/charwidth.c, generated from the
+    data of Python's unicodedata): East Asian width W and F take two cells;
+    the nonspacing and enclosing marks, the Hangul vowels and final consonants
+    and the two joiners U+200C and U+200D take none; ambiguous characters take
+    one.  The other format characters take one in the buffer, so that a hidden
+    direction control leaves a gap; the terminal drops them as before.
+  - A mark with no base (start of a line, after a tab) takes one column.
+  - The cursor may stand on the second column of a wide character, as it may
+    inside a tab; it is drawn over both cells.
+  - Delete and Backspace remove a character with its marks.
+  - A screen cell keeps two combining marks.
+  - A wide character cut by a window edge is blank.
+  - Marks are placed over the character by their ink, without shaping.
+
+2026-12-04  Job bld (C80), the macro files of the build output
+
+  - BUILD_DIR/macros mirrors the tree macros of the source.  The data (lang,
+    schemes, keytables, tools, help, popup.txt) moves with the .cb files,
+    because all of them are found through the one macro path.
+  - The directory of the program itself is no longer in the macro path: it is
+    replaced by the directory macros beside it.  A file of one's own beside
+    the program is no longer found.  ../share/lmsb/macros stays.
+  - "make all" removes the copies which an older build left beside the
+    programs (only the names which have a source file, and the old help file).
+  - The word %p of compile.txt is still the directory of the program.
+
+The eleven languages, C92, C93, C57, C80 and C66 (2026-12-04, owner order)
+
+  - Seven jobs; their own decisions are in claude-interchange/jobs/
+    report-l1.txt, report-l2.txt, report-l3.txt, report-ed.txt,
+    report-bld.txt, report-h.txt and alien report 89.  There are now 33
+    languages; the shared lists and counts were joined by hand in the merge.
+  - L2 found and fixed a defect of the highlighting which was in the base:
+    some sequences of edits left wrong colors (src/highlight.c).
+  - C66: next_char stops at the last line (BRIEF goes on past the end);
+    goto_old_line below 1 is an error; inq_line_length reports the setting
+    editor.line_length (144), because lmsb has no limit.
+  - Open: the indent and color limits listed in each language report.
+
+Language coloring and indent fixes (2026-12-05, owner order)
+
+  - The limits of the eleven new languages are items C95 to C105, one for
+    each language, Release 1 priority 1 because the owner ordered them at
+    once.  Java, JavaScript and Eiffel are not part of this order.
+  - Four farm jobs: Verilog and VHDL; Perl and batch; PHP and PowerShell;
+    then, on the merged result, C#, Swift, Dart, Zig and R.  Engine changes in
+    C are allowed; an item with a listed case still wrong stays open.
+
+Controls drawn as controls (2026-12-05, task 90, item C94)
+
+  - The core tells the screen where a control is and in which state (a list
+    in struct screen); src/ctldraw.c works out the pixels, xfront.c paints
+    them over the cells.  The cells still hold the label, so a front end with
+    no controls shows a readable screen.  See docs/CONTROLS.txt.
+  - Six roles were appended for the buttons: ROLE_COUNT is 29, the roles take
+    the palette numbers 16 to 73 and the color cube starts at 74.  The
+    roles after the syntax roles are not text backgrounds (colordraw.c stops
+    at scrollthumb).  A scheme which names none gets colors worked out from
+    dialog and selected, with a label of at least 7 to 1 of contrast.
+  - A push button acts when the mouse is let go on it (it was pressed at
+    once), so that the pressed look is seen and a slip can be undone.
+  - The hot key of a button is underlined, not red: red on the face of the
+    focus has too little contrast.
+  - The label of a pressed button does not move, and no button is disabled
+    in the program yet.
+
+C94, the focus mark of a button (2026-12-05)
+
+  - The dotted ring of task 90 ran through the letters of the label, since a
+    button is one row high.  The focus is now shown by its face color, the
+    outline and a dotted line near each end.
+
+Language fixes and the colors of the Color dialog (2026-12-05)
+
+  - C95 to C105 were done by farm jobs; their decisions are in
+    claude-interchange/jobs/report-hdl.txt, report-hdl2.txt, report-pl.txt,
+    report-pl2.txt, report-php.txt and report-rest.txt.  C97 (Perl) and C98
+    (batch and 4NT) stay open: some cases cannot be told from the file alone
+    or were left because a guess would miscolor ordinary code.
+  - C94 was alien task 90 (alien-90-report.txt).
+  - C106: the color fields of the Color dialog hold no typed number; the
+    patches have an outline.  The macro language still uses numbers.
+  - C97 closed by the owner: good enough; the rest is a limitation due to
+    the complexity of Perl.  C98 stays open while the owner thinks about it.
+  - C108 (owner): "::" in setting names, true and false only, and
+    lang::batch::jp4nt.  Decided here: every setting was renamed, not only the
+    new one; "on" and "off" went with "yes" and "no"; names with dots are read
+    as the present names so that saved settings are kept, but old boolean
+    words are not; with jp4nt false, "^" between blanks is no longer taken for
+    a separator; *.btm files follow the same setting.  A macro variable was
+    not used: it is not saved and the engine does not read one.
+  - Owner, after C108: they are the only user and will rename the keys in
+    their own configuration file, so the reading of the names with dots was
+    taken out.  Such a key is now an unknown key: reported and kept.
+  - P02 probed on the farm (owner, 2026-12-05): the original has no setting
+    brace-style.  Its smart indenting takes numbers after the s of BPACKAGES
+    (C: open brace, close brace, braces of a function; Pascal, Modula-2 and
+    BASIC: three more).  See the probe notes.  Nothing in lmsb was changed
+    yet; the proposal is to replace brace-style with the numbers of the
+    original.
+  - Owner, 2026-12-05: "I don't want the config files in ~/.config/lmsb.  I
+    want them in ~/.lmsb, as that is more normally expected."  The default
+    configuration directory is HOME/.lmsb (config, keys.txt, user.cb, the
+    mail accounts); LMSB_CONFIG still names the file itself.
+    XDG_CONFIG_HOME is no longer read and there is no fallback to the old
+    folder: the owner moves their own file.  The state (~/.lms-b) and the
+    recovery files (XDG_STATE_HOME/lmsb/recovery) are not configuration and
+    stay where they were.
+  - C109 (owner, 2026-12-05): "dump the 'dos' name"; X11 names in the
+    configuration; hovering over a color in the Color dialog shows the X11
+    name or #rrggbb.  Decided here: the form is X11::name, with "::" as the
+    owner's rule for scope asks (the owner wrote X11.salmon); names are read
+    in any case, in lower case without blanks (light salmon is lightsalmon);
+    the table is the whole of rgb.txt (658 names), and of several names of
+    one color the shortest is shown (red, not red1; gray, not grey).  The old
+    forms dos:N and the names of the sixteen text colors are not read any
+    more; macros/schemes/brief.scheme has their values as #rrggbb.  A color
+    is now exact: a role set by the command Color no longer follows a change
+    of palette by a scheme.  color_dos is color_set_role.  The hover is a new
+    action of the front end and of layers (only a layer which sets "hover"
+    hears it), so that menus and the editor are not changed by the pointer
+    moving.  The regression "colors are not properly reloaded after Ctrl-F10"
+    was not found in a run from the default configuration (the pixels were
+    the same after a restart); it waits until this work has landed.
+  - Colors lost at a start with no file (owner, 2026-12-05): session::restore
+    read the saved scheme with color_scheme, which sets every choice of the
+    command Color to none.  The saved scheme is now read only when it differs
+    from the one in use.  When it does differ, the choices are still
+    forgotten, as for any change of scheme.
+  - Owner: the message color of the light scheme was white, which the sample
+    of the Color dialog hardly showed on the light dialog.  It is now dark
+    blue (#1d3f73) on a pale blue (#e3e9f0).  Taller buttons: no.  The
+    completion menu keeps directories as well as files: no change.  The
+    entries which tests had made in ~/.lms-b (77 files of state, 14 locks, 6
+    projects, the lines of history for /tmp/bdemo.*) were removed, after a
+    copy; the entries for files under editor/ were kept.
+
+The macro file of the user, C107 (2026-12-05, alien task 91)
+
+  - Name and place: user.cb in the directory of the configuration file, the
+    directory which already holds keys.txt.  It follows LMSB_CONFIG, then
+    XDG_CONFIG_HOME/lmsb, then HOME/.config/lmsb exactly as the key file
+    does, so that a script or a test which sets LMSB_CONFIG never reads the
+    file of the person.  It is not searched in the macro path: the macro path
+    holds the code of lmsb and shared modules, and a file there could be
+    taken from another folder by mistake.
+  - The module is named user, as the base name of the file wants.  Its _init
+    is run by the load, as for every module; no other entry was added.
+  - It runs after lmsb.cb (so it can replace keys which lmsb.cb assigned) and
+    only when lmsb.cb loaded; with the built-in keys nothing of the user's is
+    run.  It runs before the file on the command line is opened and before the
+    session is restored.
+  - No file: nothing is said.  A file which exists and fails: one sentence
+    on the standard error and in the message line, with file, line and
+    column.  What _init did before the error stays, as for any module.
+  - The error record of the macro engine kept the first 79 bytes of a file
+    name, which cut the name of user.cb off in a deep folder; it now keeps
+    the last 79 bytes.
+  - No primitive and no setting were added, so no new names fall under the
+    rules for "::", identifiers and true or false.
+
+2026-12-06  Mail moves from R1 to R2 and gets an order (owner).
+  C36 (a real account, OAuth refresh) is now R2 p6.  New items in the order
+  of the owner: C110 local Unix mail fetch and send, C111 secure keeping of
+  IMAP and POP credentials, C112 IMAP fetch that saves and deletes, C113 a
+  mail setup in the editor, C114 sending by other means than a local daemon
+  (SMTP).  Nothing is built yet.
+
+The indent numbers of the original, P02 (2026-12-06, alien task 92)
+
+  - brace-style is gone: from the engine, the data files, the configuration
+    keys, the manuals and the tests.  A key lang::LANGUAGE::brace-style in a
+    configuration file is now an unknown key (reported by startup::problems).
+  - Seven parameters, each true or false: indent-open-brace,
+    indent-close-brace, indent-function-braces (C); indent-begin-end,
+    indent-block-contents, indent-block-end, indent-declarations (Pascal,
+    Lazarus, Modula-2).  The names keep the style of indent-width and the
+    other parameters; no hyphen question was touched.  The defaults are those
+    of the original: C true true false, Pascal and Lazarus true false true
+    (and block-end false), Modula-2 true false false in the order of its own
+    numbers (block contents, block end, declarations).
+  - The numbers of Modula-2 are not those of Pascal: the probe shows that the
+    first number of mod:s indents the contents of BEGIN (the second number of
+    pas:s) and the second one indents the END of an IF or WHILE with its
+    contents.  So Modula-2 has indent-block-contents and indent-block-end, and
+    Pascal indent-begin-end and indent-block-contents; indent-declarations is
+    the same for both.
+  - The engine reaches the results of the probes 55 and 56 for C, Pascal,
+    Lazarus and Modula-2: a line which starts with a brace takes the shift of
+    its number on top of the usual indent; the BEGIN, END and declaration
+    rules are used by the languages whose data have begin-words.  Languages
+    with braces other than C (Java, C#, JavaScript, Go, Rust and the like) set
+    none of the numbers, so they are as before; a person can set them for
+    those with lang::LANGUAGE::indent-open-brace and the others.
+  - Defaults changed for C, Pascal, Lazarus and Modula-2 files: the closing
+    brace of a block which opens at the end of a line is now with the body
+    ("c:s 1 1 0" of the original), a var section is followed by its routines
+    one level in, and the declarations after "program" are one level in.  The
+    old tests were changed to the results of the probes.
+  - BASIC is not done: the numbers made no difference in the original, which
+    is probably a defect; Ada is not configurable in the original.
+  - The original's rule that the braces of a function are left alone when the
+    three numbers are not all true is in the code; so is its rule that only
+    the closing number matters for a brace at the end of a line.
+
+
+2026-12-06  B17 finished on the farm (owner's order).
+  The key survey ran again for jwm and i3 and, for the first time, for the
+  whole sessions of xfce4, KDE Plasma and GNOME Shell.  GNOME runs on Debian
+  13 (GNOME 48): GNOME 50 on Ubuntu 26.04 has no X11 session.  Two defects
+  of the survey were fixed: i3 started a wizard for a missing configuration
+  file (survey-wm.sh now copies /etc/i3/config), and the menu of jwm
+  (Alt-F1) kept the keyboard (keymatrix.py sends Escape before it focuses
+  the window again).  Findings: header of macros/keytables/default.keys.
+
+2026-12-06  Documentation (C117a): format and style.
+  The manuals are written as sources in the markup of Strata (.src) and the
+  build makes Strata documents (.DOC) and PDF files from them with the
+  generator and the Printer of Strata; the sources are in git, the products
+  are not.  The sources keep to 80 columns (Strata does not require it).
+  The markup of Strata ("- ", "#", {k:...}) is accepted: it is not markdown.
+  The terms of lmsb are in docs/manual/TERMS.txt; the style guide is
+  docs/MANUAL-STYLE.txt.  Nobody but the Strata coordinator builds or tests
+  in the Strata tree (its order, 2026-12-06): unit b makes lmsb run the
+  generator and the Printer on lmsb sources from their own installed or
+  copied place, with products in the lmsb build folder; no manual refers to
+  the original BRIEF (owner, 2026-12-06).
+
+2026-12-06  Documentation (C117b): the build and the lint.
+  The owner allowed (1) a copy of the generator and two checks of Strata in
+  scripts/docgen (GPL version 3 notices kept, commit noted in
+  STRATA-COPY.txt) and (2) the use of the installed Printer of Strata
+  (strprint, found by LMSB_STRPRINT or the PATH; no PDF files, with a
+  message, when there is none).  Decisions: the documents are named by kind
+  and name (mac-NAME, lang-NAME, prog-NAME), because a module and a
+  language may share a name (keys); two passes of the generator make the
+  references between manuals work; the lint also reports a reference to a
+  label which no headline has (L5), so a manual may refer only to manuals
+  which exist; the words of the original BRIEF are forbidden in the manuals
+  (L6, owner: no cross reference to the original).  The tools of Strata can
+  change until its release 2.0.0: take them again from its tag v2.0.0.
+
+2026-12-06  Documentation (C117b): the manuals are a target of their own.
+  The owner decided that the manuals depend on Strata, so they are not made
+  by the default build: "lmsb-build docs" makes them, strprint must be in the
+  PATH (Strata installed), and there is no variable of lmsb for it (the
+  variable LMSB_STRPRINT is gone).  The default build ("all") and
+  "lmsb-build verify" need no Strata: verify runs the lint only.  This
+  replaces the part of the decision of C117b above which put docs and pdf in
+  "all" and found the Printer by a variable.
+
+2026-12-06  Decisions of the owner on C142 and C133.
+  C142: the Tab key follows the use-tabs of the language.  When a buffer is
+  given the parameters of its language, its use_tab_char setting becomes the
+  opposite of use-tabs (blanks when use-tabs is false); a call of
+  use_tab_char still changes the buffer afterwards.  C133: wp::set_margin_from
+  keeps its string argument (the answer of the prompt; an empty answer is the
+  column of the cursor) and is documented; not a defect.
+
+2026-12-06  Decision of the owner on C125.
+  colors::set stays temporary: a macro never rewrites the configuration file
+  by itself.  A new command colors::save writes the color scheme and the
+  role colors to the configuration on demand (the same keys as the Color
+  dialog); the primitives config_set and config_save already exist.
+
+2026-12-06  Defect fixes of the batch E, C, D' and B (items closed in worklist).
+  C119: a command named MODULE::FUNCTION which is not loaded loads
+  MODULE.cb from the macro path and runs (macros/execute.cb); with no file or
+  no such function the message stays "NAME undefined.".  C124: the start order
+  is lmsb.cb (default.keys), user.cb, keys.txt; a keys.txt line wins over a
+  key which user.cb binds and can name a command of user.cb.  C142: the Tab
+  key follows use-tabs of the language (a buffer gets use_tab_char from it when
+  it is given the parameters of its language).  C125: colors::set stays
+  temporary; colors::save writes the scheme and the 29 role colors.  C122:
+  remote::open asks before it replaces a changed buffer (Alt-E opens a remote
+  file in a buffer of its own).  C121: the indent numbers true for a language
+  appear in a box titled "Indent numbers that are true" with Shift-F7, because
+  they do not fit in the status row.  B: the routine scanner masks comments
+  and strings by default (a mask line of a .routines file changes it); the
+  shell # comment starts only at the start of a word (comment-not-in-word);
+  tags of html and xml match tag to tag with Ctrl-].  C130: the dired message
+  is "Directory PATH.".
+
+2026-12-06  The language D (C146).
+  The language d (macros/lang/d.lang, d.routines) has the extensions d and
+  di, the name dlang for a modeline, and the interpreters rdmd, dub, dmd, ldc
+  and gdc.  A file foo.d which gcc -MD wrote is a list of dependencies: the
+  language says "unless-first-line make-rule", and a file whose first line is
+  a rule of make (targets which are file names, a colon followed by a blank
+  or the end of the line, no semicolon after it) is passed over by the
+  extension rule and by the colors, so that it is plain text; a modeline, a
+  configuration key and Ctrl-F3 still give it D.  Only the first line is
+  read: a file which starts with a comment or an empty line is D.  Data
+  extensions, each as small as the rules of D allow: "string option nested"
+  (q"(a (b) c)" and the token string q{...}), "heredoc ... close TEXT" (the
+  delimited string q"EOS ... EOS" with an identifier), "attribute-mark @" (the
+  attributes have the role directive, for the colors only, so that the indent
+  takes the line for code) and "unless-first-line make-rule".  Other
+  delimiters of q"x...x" are declared one by one (20 punctuation bytes).  The
+  indent is the C family with the braces of the original numbers at false:
+  the brace of an own line stands at the column of the statement (the style
+  of Phobos), a statement which goes on is one step in, and the template sw
+  puts case one step in, as Enter does.  The symbol list has the kinds type,
+  fn, ctor and test; its rule for a function needs a return type which is a
+  basic type, a name in capitals, a template instance, a qualified type or a
+  name with [] or *, or an attribute (auto too); the routine list of the
+  words (routine_list) works in braces up to depth 2.
+
+
+2026-12-07  The language Prolog (C156).
+  The language prolog (macros/lang/prolog.lang, prolog.routines) has the
+  extension pro, the names swipl, swi-prolog, gprolog and yap for a modeline,
+  and the interpreters swipl, yap, gprolog, gplc and scryer-prolog.  The
+  extensions pl and P are not Prolog alone: pl is Perl and P is Pascal (the
+  extensions are compared without regard to case, so P is p).  The data say
+  "extensions-if-first-line clause pl P": the registry (and the colors) ask
+  Prolog first for such a file, and it takes the file when the first line is
+  a comment (% and a blank, %%, /*), a directive or a query (:- ?-), a clause
+  with :- or --> whose head starts with a lower case letter or a quote, a
+  fact (a lower case letter first, a point last, no ; { } or double quote), or
+  a #! line with an interpreter of the language; a line with $ or @ never is.
+  Any other first line (empty too) leaves pl to Perl and P to Pascal, so
+  that no file which was Perl or Pascal changes unless its first line is
+  Prolog; a modeline, the configuration and Ctrl-F3 are stronger.  The
+  extension pro stays always Prolog (no first line needed).  Data extensions,
+  each as small as the rules of Prolog allow: "character option code" (the
+  character code 0'c, 0'\n, 0''' with no closing mark; the radix numbers
+  16'FF are numbers with ' in number-chars), "extensions-if-first-line" and
+  the rule option "join-same true" of a .routines file (the clauses of one
+  predicate in a row are one entry).  The roles: % and #! comments, /* */ not
+  nested, quoted atoms, strings and code lists are strings (doubled quote and
+  backslash escape; a backslash at the end of the line goes on), 0'c a
+  character, a line which starts with : a directive (all of it), the
+  built-in predicates keywords; variables, atoms and the operators have no
+  role.  The indent is smart with 4: a line which ends in :- --> or , goes on
+  one step in from the clause, a point ends the clause, brackets align, and
+  "outdent-words -> ;" lines up the if-then-else.  Templates cl, dc, ite and
+  mod.  Symbol list kinds module, suite, dcg and pred (columns one only).
+  Known limits (docs/LANGUAGE-DATA.txt): a directive over lines has its later
+  lines in the first column, a clause with the neck at the start of a line
+  is a directive, and the closing parenthesis of a group opened on a ->
+  line is level with that line.
+
+
+2026-12-07  Owner decisions on C126 and C152.
+  C126: the character { is a key; it is the key itself.  Typing { must run
+  the electric rule of the language (c.lang and the others which list it as
+  an electric key); the data is right and the code is made to work.  C152:
+  the scroll wheel must not scroll while mouse::enable is false.
+
+2026-12-07  C145 (unit A, writer fix-a-c145): one rule for continuation lines.
+  A line which goes on by an operator is one step in from its statement in
+  every language with braces; C#, Dart, Swift, Zig, PHP and D already did,
+  and Java, JavaScript, Rust and Go now do (continuation data in their
+  .lang files; Go was added although the item did not name it).  The second
+  rule, continuation-indent (statements with no operator), stays in C, D,
+  PHP and Perl only.  Zig: Enter after a \\ string line opens the next line in
+  that column (a ; typed there stays in the column).  Swift: the template sw
+  puts case and default level with switch.  To reverse: remove the
+  continuation data from the .lang files named above.
+
+2026-12-07  C138 (unit A, writer fix-a-c138): a list in lang::NAME::tabs.
+  lang::NAME::tabs accepts a list of 2 to 32 rising columns (each 1 to 1000,
+  counted from 1) or one number, as tabs::EXTENSION does; the default
+  indent-width for a list is the distance between the last two stops.  A bad
+  list is a startup problem and keeps the old stops: "tabs must be from 1 to
+  32 or rising columns from 1 to 1000, not VALUE".  Shift-F7 shows the stops
+  (a long list is cut after a few columns).  To reverse: make lang_param_set
+  refuse a list again (src/langreg.c) and change the manuals named in the
+  commit.
+
+2026-12-07  C136 (unit A, writer fix-a-c136): comment keys in COBOL, FORTRAN.
+  A fixed-form comment line (a * or / in column 7 of COBOL, a C, c or * in
+  column 1 of FORTRAN) counts as commented already: Ctrl-/ skips it and
+  Shift-F3 leaves it alone; Ctrl-/ rewrites only from the code area on, so
+  columns 1 to 6 (numbers, labels, continuation marks) are kept.  The COBOL
+  continuation mark - in column 7 is not specially protected (Ctrl-/ on such
+  a line makes it a comment); not in the item.  Shared test is
+  lang_column_comment in src/lang.c.
+
+2026-12-07  C142 (unit A, writer fix-a-c142): templates in column 1.
+  In COBOL and FORTRAN an abbreviation typed inside the sequence area
+  (columns 1 to 6), also after blanks (for example "  MOV"), expands with
+  Tab: the line start is replaced and the template starts at the first code
+  column (8 in COBOL, 7 in FORTRAN).  A line with other text in the area,
+  such as digits, is not expanded.  To reverse: remove the search from the
+  first non-blank in lang_expand_template (src/lang_edit.c).
+
+2026-12-07  C126 (unit A, writer fix-a-c126): the key { is bound.
+  The cause was one missing line: macros/keytables/default.keys bound } ) ]
+  and : to indent::electric but not {.  The line <{> indent::electric { is
+  added; the language data is unchanged.  Every character that a .lang file
+  lists as electric now has a key.  The manuals of c, java, d, javascript,
+  dart, csharp, swift, php, zig, r, perl and powershell no longer say that {
+  is not bound.  To reverse: remove the line from default.keys.
+
+2026-12-07  C140 (unit A, writer fix-a-c140): the indent of several constructs.
+  Fixed with tests: json and cb (a bracket which closes in the middle of a
+  later line), html and xml (a tag ending on a later line; field tag of
+  struct lang_state), cb and C (a directive line holding a string gives no
+  tokens), python and shell (string-statements true: the line after a
+  string of several lines takes the indent of its statement), Ada
+  (package as a block, align-skip-closed begin, align-declaration, all in
+  ada.lang), Eiffel (new data word align-first: require, local and do of the
+  first routine are one step in; the feature after a routine goes back to the
+  heading column; the last class end is in column 1), and indent-open-brace
+  true (the brace is not shifted when its bracket is not a block).  One old
+  Eiffel test line was changed because it encoded the fault.  A closing word
+  which closes nothing goes to column 1 only in languages without
+  begin-words.  Left over and decided by me: the staircase of var, const and
+  type in Pascal, Lazarus, Modula-2 and Oberon is a new item C154, to be
+  fixed (the writer found that the numbers of probe 55 produce it, so the
+  fix changes the numbers and the test of them).  To reverse any of these,
+  revert the commit of fix-a-c140.
+
+2026-12-07  C154 (writer fix-c154): the declaration sections of the Pascal family.
+  Data only: in pascal.lang, lazarus.lang and modula2.lang every section
+  word (var, const, type, label, uses) and every routine word (procedure,
+  function, constructor, destructor) has an align-with of all the others;
+  oberon.lang does the same for VAR, CONST and TYPE.  A declaration section
+  ends at the next section word, routine or begin, so these lines are level,
+  and with indent-declarations the body of a routine is one step in from its
+  heading.  Numbers of probe 55 changed (only the lines from procedure on,
+  each one level less: the staircase step); the lines of the program or
+  module and of var are unchanged; the samples of test_reindent moved by one
+  level.  To reverse: revert the commit of fix-c154.
+
+2026-12-07  Unit K (writer fix-k): C147, C131, C150, C152.
+  C147: mouse_before_key resolved each key through the key table, which
+  moves the pending state of a sequence, and editor_key moved it a second
+  time; now the pending state is saved and restored.  C131 was the same
+  fault (not xdotool or Xvfb): % m of dired works with real keys.  New
+  scripts xkeyseq and xwheeloff (window scripts, not in verify).  C150:
+  lmsb::nosuch in keys.txt is refused at load ("unknown command"; the check
+  is a text scan of the module file for the macro name and a parenthesis);
+  the map named after the extension of the current file (map .c) is the
+  local map when the buffer has no map of its own and none was set;
+  trailing blanks and tabs are cut from key lines.  C152: wheel events
+  (buttons 4 to 7) are dropped while mouse::enable is false (mouse_wheel_off
+  in main.c); the scroll bar still works.  Left and decided by me: the wheel
+  in dialogs and menus (src/dialog.c) does not check mouse::enable; by the
+  owner's rule (the wheel must not scroll with the mouse off) it is the new
+  item C155, in unit S.  To reverse any of these, revert the commit of the
+  item in fix-k.
+
+2026-12-07  Unit M (writer fix-m): C120 and C128.
+  C120: only the prompts whose answer is not a whole path start empty (Ctrl-F3
+  language, remote::open, write block, dired "N files to the directory" and
+  "Make directory"); Alt-e, Alt-o, Ctrl-d and "Dired directory" keep the
+  current directory, as the manual documents.  A new completion word
+  "relative" in prompt_read (src/macro_dialog.c) and a macro prompt::relative
+  were added instead of changing the rule that the word "file" in a prompt
+  makes it a file prompt.  C128: Shift-F7 reads the rule from the language
+  source of the buffer, so a language chosen by hand is shown as "python
+  (chosen)"; the manual lists the rules default and chosen.  To reverse:
+  revert the commits of fix-m.
+
+2026-12-07  Unit S (writer fix-s): C148, C149, C151, C155.
+  C148: a .lang file with an error or one that cannot be read shows in
+  startup::problems with its file name and line ("broken.lang: line 3"); a
+  bad .routines rule is reported when the routines are first scanned (for
+  example by Ctrl-g), not at startup; no new primitive.  C149: the notes of
+  the lock directory stayed because main.c detaches the configuration before
+  editor_free; session_prims_free now keeps the directory; directory and
+  notes are made under umask(077), 0700 and 0600 as STATE-FORMAT.txt says.
+  C151: CONFIG-FORMAT.txt describes the seven missing keys; LANGUAGE-DATA.txt
+  says a block-comment line takes at most two of its four options (the code
+  decides); the rule K5 of tests/check_settings_manual.py (run by hand, not
+  in verify) keeps the keys of config.c and the table in step.  C155: with
+  mouse::enable false the wheel does not scroll a list of a dialog or a
+  menu, nor the pick list (Ctrl-g) nor the history of a prompt (beyond the
+  item); a flag in mouse.c, set in mouse_settings in main.c; clicks are
+  unchanged; new script xdialogwheel (the pick list behind Ctrl-g; the
+  dialog and menu lists are covered by the C tests only).  To reverse:
+  revert the commits of fix-s.
+
+2026-12-07  C117p (writer fix-p): the index and the cross checks.
+  docs/manual/master.txt has 132 numbered lines (index, 45 program manuals,
+  49 modules, 34 languages); docs/manual/index.src is the index (three
+  tables with a cross reference and a one-line purpose; the purposes of the
+  program manuals come from their headlines).  tests/check_manual_ties.py
+  (with --selftest) ties the manuals to the program: every module and
+  language has a manual and the reverse; every keycap names a key of a key
+  table, a short list of keys taken outside the tables, or one character
+  (the case of a letter after a modifier is ignored: the manuals write
+  Ctrl-G, the table Ctrl-g); every manual is in master.txt and the index;
+  no manual and no key table mentions the original BRIEF or DOS (program font
+  names such as the scheme brief and the primitive dos are skipped).
+  lmsb-build verify now runs checkmanual.py --strict, check_settings_manual
+  and check_lang_manuals_c117l (which got a selftest), each with its
+  selftest.  The index and every manual are built by lmsb-build docs.  To
+  reverse: revert the commit of fix-p.
+
+2026-12-07  C117q (writer fix-q): the architecture manual.
+  docs/manual/program/architecture.src (label prog-architecture) describes
+  the layers, every src/*.c with its layer, the editor loop, the macro engine
+  and its boundary, the language data with the highlight and indent engines,
+  the front end and its boundary (frontend.h, B6), the files on disk, the
+  build, the tests and the design documents.  The layers are a grouping by
+  purpose, not a strict order of inclusion (some includes go the other way);
+  only the rules which hold are listed.  The manual is wholly for developers
+  and is not wrapped in a release condition.  tests/check_architecture_
+  manual.py (with --selftest, in verify) checks that every src/*.c is named,
+  every file it names exists and every check it names is run by lmsb-build.
+  src/readme.txt points to the manual instead of its stale list.  The
+  coordinator put the manual in master.txt as number 50 (the end of the
+  program manuals, the modules and languages shifted by one) and in the
+  index.  To reverse: revert the commit of fix-q.
+
+2026-12-07  The language Lisp (C157).
+  The language lisp (macros/lang/lisp.lang, lisp.routines) is Common Lisp
+  only.  Emacs Lisp is another dialect (other words, other files) and gets no
+  data and no extension: a file foo.el has no language until a person says
+  lang::ext::el = lisp.  The extensions are lisp, lsp, cl and asd; cl is also
+  OpenCL, and the owner's list names it, so it stays.  The names common-lisp,
+  commonlisp and cl serve a modeline; the file names are the start files
+  .sbclrc, .clisprc, .eclrc and .ccl-init; the interpreters are sbcl, clisp,
+  ecl, ccl, ccl64 and abcl.  The words are not case sensitive (the reader of
+  Lisp folds the case).  Two small extensions of the data format:
+  "character-name #\" (the constant #\a, #\Space, #\( and #\; is read before
+  the strings and comments) and "symbol-mark BYTE ROLE" (the keyword :name has
+  the role directive and the quoted symbol 'name and #'name the role
+  character).  Bars |a b| are a string with the escape "\".  The bytes
+  -+*/<>=!?%&$^~@ are word bytes, so that with-open-file and
+  *standard-output* are single words; "number-prefix +-" makes -12 and +3
+  numbers.  The word list holds the special operators, the standard macros
+  and the common functions, not every symbol of the standard; the names
+  longer than 23 bytes (define-method-combination) cannot be listed.  The
+  indent is the block indent of the brackets: one step of 2 for each
+  parenthesis which stays open (not the alignment under the first argument of
+  Emacs, which the data cannot say); this needed one change of the engine:
+  a line which closes several brackets belongs to the statement of the
+  outermost one, and a statement closed in the line of a block bracket which
+  is still open gives the next line one step in (lang_edit.c, statement_start
+  and next_indent; other languages are unchanged, their tests pass).  The
+  symbol list has the kinds fn, var and type.  The templates df, dm, lt and
+  cd are given.  To reverse: revert the commits of the task lang-c157.
+2026-12-07  The language PL/I (C161).
+  The language pl1 (macros/lang/pl1.lang, pl1.routines) has the extensions
+  pl1, pli and plx (not pl: that is Perl's) and the other names pli and
+  plone.  It needs no change of the scanner or of the data format: the
+  comment is the block comment /* */ (not nested), the string '...' has the
+  option doubled, a bit string '101'B is the string and the letter B stays
+  plain text, and a line that starts with % is a directive (the statements
+  of the preprocessor).  PL/I has no reserved words, so the keywords are
+  the statement words and the attributes, without the generic names (date,
+  index, size, type, value, key, line and the like), and member-marks "." and
+  "->" make the word after them a name.  PROCEDURE, PROC, BEGIN, DO and
+  SELECT are the blocks which END closes; the name after END is plain text.
+  A label alone on a line ends the statement (label-lines) and is not moved
+  out.  WHEN and OTHERWISE line up with each other under the SELECT, and the
+  lines after them are one step in.  The symbol list is a rule file: a
+  label and PROCEDURE or PROC is a procedure, a label and ENTRY an entry,
+  with several labels in a row the last one is the name; routine-words is
+  not set, as the name stands before the word.  The comment keys use the
+  block form, a line /* above and a line */ below, as the language has no
+  line comment.  The words of the templates are in upper case, as PL/I is
+  written in its manuals.  Not done: the label as a role of its own, the
+  suffix X of a hex string and the margins of the fixed form (columns 2 to
+  72), which the data cannot say.
+2026-12-07  The language SystemC (C159).
+  The owner wrote "System/C"; it means SystemC, the C++ library of IEEE 1666.
+  The language systemc (macros/lang/systemc.lang, systemc.routines) has the
+  extensions of C++ (cpp, cc, cxx, c++, h, hh, hpp, hxx), the names sc and
+  system-c for a modeline, and no interpreter.  The files are C++, so the
+  extension cannot tell them from C: a new line of the data,
+  "needs-first-lines systemc-include", makes the extension rule and the
+  colors give the language to a file only when one of its first 100 lines
+  includes <systemc>, <systemc.h>, <tlm>, <tlm.h> or a header of tlm_utils/
+  (with a path in front of the name allowed, and quotes in place of the angle
+  brackets); other files of these extensions stay with c.  The language is
+  taken before c for such a file, and without a buffer (the name alone) the
+  answer is c.  A file which reaches the library only through a header of its
+  own is C++: a modeline, lang::file::NAME or Ctrl-F3 name the language.  The
+  engine finds the language when the file is read and keeps it, so an include
+  typed later changes the colors and not the indent (the same as for D).  The
+  scanner is C++ with the raw string R"(...)" (and the LR, uR, UR and u8R
+  forms; the delimited form R"x(...)x" is not known) and the words of the
+  library as keywords (the data have no role for types, so the types have the
+  role keyword); a word after "." or "->" is a name.  The indent is that of D
+  (brace numbers false, 4 columns, case one step in); the comment keys write
+  "//" (C writes block comments, following the original).  The symbol list is
+  that of C with SC_MODULE(Name) as a type and SC_CTOR(Name) as a function;
+  the words of the routine list work in braces up to depth 1.  Words of the
+  library longer than 23 bytes (sc_create_vcd_trace_file) are not in the list,
+  as the data allow 23 bytes.
+2026-12-07  C160 (writer lang-c160): the language Algol 68.
+  macros/lang/algol68.lang and algol68.routines; extensions a68 and alg;
+  other names algol-68, algol and a68g; interpreters a68g and algol68g (a68
+  is not one: the registry cuts a trailing version number).  The language is
+  case sensitive and both stroppings are keywords: every bold word is listed
+  in upper case and in lower case, so a name in lower case such as in or file
+  is colored as a keyword (the data cannot tell the stroppings apart); the
+  bold words of the program (modes) are plain.  The comments CO, COMMENT, #
+  and || are block comments which do not nest, in both cases; PR and PRAGMAT
+  are directives; a string has the doubled quote and ends with its line (no
+  multiline string).  The first line "#!" is a line comment which fits at the
+  start of a line (line-comment #! with comment-start true), so that a script
+  line does not open a # comment.  No scanner change was needed.  The block
+  comment of Ctrl-/ is CO ... CO (the first block-comment).  The indent: the
+  pairs begin/end, if/fi, case/esac and do/od; then, elif, else, in and out
+  stand with their opener and indent the next line; the line after "PROC f =
+  ...:" is not indented (an indent after the colon made every later line stay
+  in); a procedure body on its own line stays at the column of the PROC.  The
+  quote stropping ('BEGIN') and the format texts $ ... $ are not known.  The
+  routine list takes proc, op and mode declarations of the form "KEYWORD name
+  =" (or ":=" for proc) at the start of a line.  The shared lists got one line
+  each; docs/manual/master.txt was renumbered from lang-algol68 on, as its
+  numbers are positions.  To reverse: revert the commits of lang-c160.
+2026-12-07  The language Forth (C158).
+  The language forth (macros/lang/forth.lang, forth.routines) has the
+  extensions fs, fth, 4th and forth, the names gforth and fth for a
+  modeline, and the interpreters gforth, gforth-fast, gforth-itc, pfe, vfx,
+  vfxlin, swiftforth, iforth and sf.  Forth has no syntax but the word, a
+  run of bytes which are no blanks: forth.lang says word-chars with every
+  printing byte, so that the marks of the comments (\ and ( ... )) and of
+  the strings (S" ." C" Z" ABORT" S\" .( ) fit only as whole words, as the
+  rule of mark_at already has it for a mark with a word byte.  A new
+  directive word-numbers makes a word a number only as a whole (sign, one of
+  the marks # & $ % 0x, digits, a point, an exponent) and a quote, a
+  character and a quote ('a') a character; 2dup, 1+ and 0= stay words.  The
+  words are not case sensitive, but the marks of the strings are declared in
+  lower and in upper case only.  A file foo.fs may be F#: the program has no
+  F# language, so the language says "unless-first-line fsharp", which passes
+  over a file whose first line starts as an F# file does (//, (*, [<,
+  module, namespace, open, let, #light, #r, #load, #nowarn, #if); the first
+  line only is read, as for D.  The extension fb (blocks of Forth, but also
+  FreeBASIC) is not claimed.  The indent counts the pairs : ; (and :noname
+  ;), IF THEN or ENDIF, BEGIN UNTIL, AGAIN or REPEAT, DO or ?DO LOOP or
+  +LOOP, CASE ENDCASE, OF ENDOF, [IF] [THEN] and CODE END-CODE; ELSE, WHILE
+  and [ELSE] are middle words and the line after them is one step in.  A
+  line which closes several pairs of earlier lines ("then ;") ended the
+  statement of the innermost one only, so the next definition was indented;
+  statement_start and statement_line now take the outermost opener the line
+  closes (enclosing_up in src/lang_edit.c).  The lines inside ( ... ) over
+  lines are left alone (block-comment option keep).  The symbol list has the
+  kinds colon and code and reads a definition which starts a line only.  The
+  indent step is 4 (tabs 4, no tabs in the indent).
+
+2026-12-07  Merge of the six new languages (C156 to C161, build B43).
+  Prolog, Lisp, Forth, SystemC, Algol 68 and PL/I were written at the same
+  time from one base and merged by the coordinator.  The language count is
+  40 in PROGRAM-REFERENCE.txt, MACRO-REFERENCE.txt and lang_more.expect;
+  docs/manual/master.txt was renumbered once.  Lisp and Forth had each
+  fixed the indent of a line which closes several brackets of earlier lines;
+  the two fixes are one fault, and the Forth form (enclosing_up in
+  src/lang_edit.c) is kept; the helper outermost_closed of Lisp was removed
+  and the Lisp indent tests pass with the Forth form.  The first-line rules of
+  Prolog (extensions-if-first-line), Forth (unless-first-line fsharp) and
+  SystemC (needs-first-lines) work together in by_extension and in
+  lang_registry_for_file of src/langreg.c.  To reverse: revert the merge
+  commits of lang-c156 to lang-c161.
+
+2026-12-07  C164, the message of Shift-F7.
+  A message of more than 50 characters was cut off by the file name and the
+  cursor position of the status row.  macros/startup.cb now drops the last
+  parameters (trim, then the indent mode, then the indent step) while the
+  message is over 50 characters; 50 is the limit the test of C121 already
+  used.  About 28 examples in the manuals were shortened to match.  To
+  reverse: revert the merge of fix-c164.
+
+2026-12-07  C162, C163, C165 and C166 (build B44).
+  C162 (Enter and REPEAT or ENDCASE of Forth) could not be reproduced: the
+  text typed with Enter has the indent of the reindent in every case tried;
+  tests were added.  C163 (a Forth comment ( ... ) ends at the first ")" even
+  inside a word) is no fault, because the word ( of the standard reads up to
+  the next ")"; the manual says so.  C165 (Ctrl-G on a six line Algol 68
+  file) is no fault: the file had no routine, and the status row says so.
+  C166 corrected the fortran manual.  The writer of C162 and C163 was stopped
+  at the owner's order and the work was done by the coordinator.  To
+  reverse: reopen the item and start a job.
+  The message "There are no routines in this buffer." stays on the status
+  row and is not shown in a dialog (an option the writer of C165 named).  To
+  reverse: open an item and start a job.
+

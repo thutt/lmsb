@@ -1,0 +1,25 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The symbol list rules of COBOL: a paragraph is a name alone on a line, which
+# ends with a period and starts after the sequence area and the indicator (the
+# six columns and the seventh) in area A, in column 8, or in any column after
+# it: the indent puts a paragraph of the procedure division in column 12.  A
+# line of a comment (a star or a slash in column 7) has no entry.  A statement
+# of one word (EXIT, GOBACK, CONTINUE, END-IF and the other scope terminators)
+# is no paragraph.
+fold true
+rule skip ^.{7}\s*(EXIT|GOBACK|CONTINUE|END-[\w-]+)\.\s*$
+rule paragraph ^.{6}[^*/]\s*([A-Za-z0-9][\w-]*)\.\s*$

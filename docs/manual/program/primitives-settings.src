@@ -1,0 +1,648 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The primitives of the group settings, one headline for each primitive.
+.doc Primitives for settings and colors
+.h1 Primitives for settings and colors [prog-primitives-settings]
+.ix primitives, settings
+The primitives for settings read and change the settings of the configuration
+file, the state of the session and the colors of the screen.  The entries are
+in alphabetic order.
+
+The primitives work on the session of the program.  When there is no session,
+each of them says so with a message and returns 0.
+
+.h2 The primitives [prog-primitives-settings-list]
+.h3 autosave_discard [prog-primitives-settings-autosave-discard]
+Removes the recovery file of the buffer.
+.code
+autosave_discard ()
+.end
+Arguments: none.
+Result: 1.
+Messages: none.
+Related: {c:autosave_get}, {x:prog-primitives-settings-autosave-get}.
+
+.h3 autosave_get [prog-primitives-settings-autosave-get]
+The settings.
+.code
+autosave_get (out int enabled, out int idle, out int interval)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:enabled} | a variable of type int, set by the primitive
+{c:idle} | a variable of type int, set by the primitive
+{c:interval} | a variable of type int, set by the primitive
+.end
+Result: 1.
+Messages: none.
+Related: {c:autosave_discard}, {x:prog-primitives-settings-autosave-discard}.
+
+.h3 autosave_now [prog-primitives-settings-autosave-now]
+Writes the recovery file of the buffer now, if it has changes.
+.code
+autosave_now ()
+.end
+Arguments: none.
+Result: The number written (0 or 1), or -1 after a failure.
+Messages: none.
+Related: {c:autosave_get}, {x:prog-primitives-settings-autosave-get}.
+
+.h3 autosave_set [prog-primitives-settings-autosave-set]
+Switches autosave on or off and sets the idle time and the forced interval in
+seconds (1 to 86400).
+.code
+autosave_set (int enabled, int idle, int interval)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:enabled} | an int
+{c:idle} | an int
+{c:interval} | an int
+.end
+Result: 1, or 0 for a time out of range.
+Messages: none.
+Related: {c:autosave_now}, {x:prog-primitives-settings-autosave-now}.
+
+.h3 color_get [prog-primitives-settings-color-get]
+The colors of a role as #rrggbb.
+.code
+color_get (string role, out string foreground, out string background)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:role} | a string
+{c:foreground} | a variable of type string, set by the primitive
+{c:background} | a variable of type string, set by the primitive
+.end
+Result: 1, or 0 for a bad role.
+Messages: none.
+Related: {c:color_overrides_clear},
+{x:prog-primitives-settings-color-overrides-clear}.
+
+.h3 color_overrides_clear [prog-primitives-settings-color-overrides-clear]
+Sets every choice kept by {c:color_set_role} to none in the configuration.
+The colors in use do not change until the scheme is read again.
+.code
+color_overrides_clear ()
+.end
+Arguments: none.
+Result: The number of choices which were forgotten.
+Messages: none.
+Related: {c:color_set_role}, {x:prog-primitives-settings-color-set-role}.
+
+.h3 color_palette [prog-primitives-settings-color-palette]
+The color of palette number 0 to 255 as #rrggbb.
+.code
+color_palette (int number, out string color)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:number} | an int
+{c:color} | a variable of type string, set by the primitive
+.end
+Result: 1, or 0 for a number out of range.
+Messages: none.
+Related: {c:color_overrides_clear},
+{x:prog-primitives-settings-color-overrides-clear}.
+
+.h3 color_scheme [prog-primitives-settings-color-scheme]
+Uses the scheme NAME.scheme of the macro path, or the built-in default,
+remembers it in the configuration and draws again.
+.code
+color_scheme (string name)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:name} | a string
+.end
+Result: 1; 0, with a message, if there is none.
+Messages: A message is written in the cases named above.
+Related: {c:color_scheme_list},
+{x:prog-primitives-settings-color-scheme-list}.
+
+.h3 color_scheme_list [prog-primitives-settings-color-scheme-list]
+The name of the scheme with the number index, from zero: "default" first, then
+the files NAME.scheme of the macro path in order.
+.code
+color_scheme_list (int index, out string name)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:index} | an int
+{c:name} | a variable of type string, set by the primitive
+.end
+Result: 1, or 0 past the last.
+Messages: none.
+Related: {c:color_scheme}, {x:prog-primitives-settings-color-scheme}.
+
+.h3 color_scheme_name [prog-primitives-settings-color-scheme-name]
+The name of the scheme in use.
+.code
+color_scheme_name (out string name)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:name} | a variable of type string, set by the primitive
+.end
+Result: 1.
+Messages: none.
+Related: {c:color_scheme_list},
+{x:prog-primitives-settings-color-scheme-list}.
+
+.h3 color_set [prog-primitives-settings-color-set]
+Sets the colors of a role (#rrggbb, #rgb or X11::name, such as X11::salmon)
+and draws again.
+.code
+color_set (string role, string foreground, string background)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:role} | a string
+{c:foreground} | a string
+{c:background} | a string
+.end
+Result: 1; 0, with a message, for a bad role or color.
+Messages: A message is written in the cases named above.
+Related: {c:color_scheme_name},
+{x:prog-primitives-settings-color-scheme-name}.
+
+.h3 color_set_role [prog-primitives-settings-color-set-role]
+Gives the role two colors by the numbers of the palette, 0 to 255, keeps the
+choice in the configuration (the key {c:colors::role}::NAME, which
+{c:color_scheme} and {c:color_overrides_clear} take away again) and draws
+again.  The configuration holds the colors themselves, each as X11::name where
+the X Window System has a name for it, else as #rrggbb.
+.code
+color_set_role (string role, int foreground, int background)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:role} | a string
+{c:foreground} | an int
+{c:background} | an int
+.end
+Result: The role two colors by the numbers of the palette, 0 to 255, keeps the
+choice in the configuration (the key {c:colors::role}::NAME, which
+{c:color_scheme} and {c:color_overrides_clear} take away again) and draws
+again. 1; 0, with the message "Invalid color: must be 0-255", for a number
+outside 0 to 255, and 0 for a role which does not exist.
+Messages: "Invalid color: must be 0-255"
+Related: {c:color_scheme}, {x:prog-primitives-settings-color-scheme}.
+
+.h3 color_style [prog-primitives-settings-color-style]
+Sets the style of a role: the words bold, italic and underline, or plain.
+.code
+color_style (string role, string style)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:role} | a string
+{c:style} | a string
+.end
+Result: 1; 0, with a message, for a bad word or role.
+Messages: A message is written in the cases named above.
+Related: {c:color_style_get}, {x:prog-primitives-settings-color-style-get}.
+
+.h3 color_style_get [prog-primitives-settings-color-style-get]
+The style of a role as words ("plain" for none).
+.code
+color_style_get (string role, out string style)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:role} | a string
+{c:style} | a variable of type string, set by the primitive
+.end
+Result: 1, or 0 for a role which does not exist.
+Messages: none.
+Related: {c:color_style}, {x:prog-primitives-settings-color-style}.
+
+.h3 color_syntax_roles [prog-primitives-settings-color-syntax-roles]
+Chooses the colors of the roles of the languages (comment, string, keyword,
+number, character, preprocessor) for a text with this background and this text
+color, both palette numbers 0 to 255 (a number above 15 is replaced by the
+nearest of the 16 first colors of the palette for the choice), as the command
+Color does after its answer.  Each role gets a color which is not the
+background, not the text color and not the color of a role before it, and
+which can be read on the background: one of the two is light (7 and 9 to 15)
+and the other dark (0 to 6 and 8).  Each role has a list of preferred colors
+(comments green or cyan, strings brown or yellow, keywords bright cyan or
+bright white, numbers bright magenta, characters bright green, the
+preprocessor magenta, and then dark ones for a light background); the first
+which is allowed is used, and then any other which is.  The roles get the
+background, and are kept in the configuration ({c:colors::role}::NAME) as
+{c:color_set_role} keeps them.
+.code
+color_syntax_roles (int background, int text)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:background} | an int
+{c:text} | an int
+.end
+Result: 1; 0, with the message "Invalid color: must be 0-255", for a number
+outside 0 to 255.
+Messages: "Invalid color: must be 0-255"
+Related: {c:color_set_role}, {x:prog-primitives-settings-color-set-role}.
+
+.h3 config_get [prog-primitives-settings-config-get]
+The value of the key, or the default when there is none or it is not a good
+value for a key which lmsb knows.
+.code
+config_get (string key, string default, out string value)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:key} | a string
+{c:default} | a string
+{c:value} | a variable of type string, set by the primitive
+.end
+Result: 1 if the key has a good value, else 0.
+Messages: none.
+Related: {c:config_path}, {x:prog-primitives-settings-config-path}.
+
+.h3 config_path [prog-primitives-settings-config-path]
+The path of the configuration file, or "".
+.code
+config_path (out string path)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:path} | a variable of type string, set by the primitive
+.end
+Result: 1 if there is one.
+Messages: none.
+Related: {c:config_get}, {x:prog-primitives-settings-config-get}.
+
+.h3 config_save [prog-primitives-settings-config-save]
+Writes the configuration file, atomically.
+.code
+config_save ()
+.end
+Arguments: none.
+Result: 1, or 0 with a message.
+Messages: A message is written in the cases named above.
+Related: {c:config_path}, {x:prog-primitives-settings-config-path}.
+
+.h3 config_set [prog-primitives-settings-config-set]
+Sets a key in memory.
+.code
+config_set (string key, string value)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:key} | a string
+{c:value} | a string
+.end
+Result: 1; 0, with an error message, for a bad key or a value which is not
+good for a key which lmsb knows.
+Messages: none.
+Errors: Returns 1; 0, with an error message, for a bad key or a value which is
+not good for a key which lmsb knows.
+Related: {c:config_save}, {x:prog-primitives-settings-config-save}.
+
+.h3 config_unknown [prog-primitives-settings-config-unknown]
+The unknown key number index (from 0) of the file goes to key.
+.code
+config_unknown (int index, out string key)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:index} | an int
+{c:key} | a variable of type string, set by the primitive
+.end
+Result: 1 if there is one.
+Messages: none.
+Related: {c:config_set}, {x:prog-primitives-settings-config-set}.
+
+.h3 state_bookmark_get [prog-primitives-settings-state-bookmark-get]
+The bookmark.
+.code
+state_bookmark_get (int number,
+                    out string path,
+                    out int line,
+                    out int column)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:number} | an int
+{c:path} | a variable of type string, set by the primitive
+{c:line} | a variable of type int, set by the primitive
+{c:column} | a variable of type int, set by the primitive
+.end
+Result: 1 if there is one.
+Messages: none.
+Related: {c:state_bookmark_set},
+{x:prog-primitives-settings-state-bookmark-set}.
+
+.h3 state_bookmark_set [prog-primitives-settings-state-bookmark-set]
+Keeps bookmark 0 to 99 for the next session.
+.code
+state_bookmark_set (int number, string path, int line, int column)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:number} | an int
+{c:path} | a string
+{c:line} | an int
+{c:column} | an int
+.end
+Result: 1, or 0 for a number out of range.
+Messages: none.
+Related: {c:state_bookmark_get},
+{x:prog-primitives-settings-state-bookmark-get}.
+
+.h3 state_dir [prog-primitives-settings-state-dir]
+The state directory, {c:~/.lms-b} or the one that {c:LMSB_STATE_DIR} names, or
+"".
+.code
+state_dir (out string path)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:path} | a variable of type string, set by the primitive
+.end
+Result: 1 if there is one.
+Messages: none.
+Related: {c:state_bookmark_set},
+{x:prog-primitives-settings-state-bookmark-set}.
+
+.h3 state_file_get [prog-primitives-settings-state-file-get]
+The record of a file: where it was left (the cursor and the top line of its
+window, counted from 1).  A place past the end of the file is clamped when it
+is used.
+.code
+state_file_get (string path, out int line, out int column, out int top)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:path} | a string
+{c:line} | a variable of type int, set by the primitive
+{c:column} | a variable of type int, set by the primitive
+{c:top} | a variable of type int, set by the primitive
+.end
+Result: 1 if there is a record, else 0 (the variables are not changed).
+Messages: none.
+Related: {c:state_file_put}, {x:prog-primitives-settings-state-file-put}.
+
+.h3 state_file_put [prog-primitives-settings-state-file-put]
+Writes the record of a file, with the time of use and the size and time of the
+file as they are now; the bookmarks which belong to the file stay.
+.code
+state_file_put (string path, int line, int column, int top)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:path} | a string
+{c:line} | an int
+{c:column} | an int
+{c:top} | an int
+.end
+Result: 1, or 0 with a message.
+Messages: A message is written in the cases named above.
+Related: {c:state_file_get}, {x:prog-primitives-settings-state-file-get}.
+
+.h3 state_history_add [prog-primitives-settings-state-history-add]
+Adds a line to the history with that name as its newest.
+.code
+state_history_add (string name, string text)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:name} | a string
+{c:text} | a string
+.end
+Result: 1; 0 for a bad name, a name which says it holds secrets, or a text
+with a line end.
+Messages: none.
+Related: {c:state_history_count},
+{x:prog-primitives-settings-state-history-count}.
+
+.h3 state_history_count [prog-primitives-settings-state-history-count]
+Returns the number of lines of the history.
+.code
+state_history_count (string name)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:name} | a string
+.end
+Result: The number of lines of the history.
+Messages: none.
+Related: {c:state_history_add},
+{x:prog-primitives-settings-state-history-add}.
+
+.h3 state_history_get [prog-primitives-settings-state-history-get]
+Line n, 0 being the newest.
+.code
+state_history_get (string name, int n, out string text)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:name} | a string
+{c:n} | an int
+{c:text} | a variable of type string, set by the primitive
+.end
+Result: 1 if there is one.
+Messages: none.
+Related: {c:state_history_count},
+{x:prog-primitives-settings-state-history-count}.
+
+.h3 state_path [prog-primitives-settings-state-path]
+The path of the session file of the project (in the state directory).
+.code
+state_path (out string path)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:path} | a variable of type string, set by the primitive
+.end
+Result: 1 if there is one.
+Messages: none.
+Related: {c:state_history_get},
+{x:prog-primitives-settings-state-history-get}.
+
+.h3 state_prune [prog-primitives-settings-state-prune]
+Removes the records of files which were not used for the number of days of
+{c:state::prune_days} (0 keeps all), looking at a bounded number of records
+and going on where the last call stopped.
+.code
+state_prune ()
+.end
+Arguments: none.
+Result: The number removed.
+Messages: none.
+Related: {c:state_path}, {x:prog-primitives-settings-state-path}.
+
+.h3 state_restore [prog-primitives-settings-state-restore]
+Opens the first file of the saved session which exists, at its place.  A
+buffer with changes is not replaced.
+.code
+state_restore ()
+.end
+Arguments: none.
+Result: 1 if a file was opened.
+Messages: none.
+Related: {c:state_prune}, {x:prog-primitives-settings-state-prune}.
+
+.h3 state_save [prog-primitives-settings-state-save]
+Notes the open file with its place and writes the state: the records of the
+files, the session of the project, the histories and the scrap, atomically.
+.code
+state_save ()
+.end
+Arguments: none.
+Result: 1, or 0 with a message (also for a state file of a newer version,
+which is not overwritten).
+Messages: A message is written in the cases named above.
+Related: {c:state_restore}, {x:prog-primitives-settings-state-restore}.
+
+.h3 state_scrap_get [prog-primitives-settings-state-scrap-get]
+The scrap which the state holds.
+.code
+state_scrap_get (out string type, out string text)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:type} | a variable of type string, set by the primitive
+{c:text} | a variable of type string, set by the primitive
+.end
+Result: 1 if there is one.
+Messages: none.
+Related: {c:state_scrap_set}, {x:prog-primitives-settings-state-scrap-set}.
+
+.h3 state_scrap_set [prog-primitives-settings-state-scrap-set]
+Keeps the scrap (cut to 65536 bytes).
+.code
+state_scrap_set (string type, string text)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:type} | a string
+{c:text} | a string
+.end
+Result: 1, or 0 for a bad type.
+Messages: none.
+Related: {c:state_scrap_get}, {x:prog-primitives-settings-state-scrap-get}.
+
+.h3 state_search_get [prog-primitives-settings-state-search-get]
+The settings.
+.code
+state_search_get (out string pattern,
+                  out string replacement,
+                  out int regex,
+                  out int case,
+                  out int block,
+                  out int backward)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:pattern} | a variable of type string, set by the primitive
+{c:replacement} | a variable of type string, set by the primitive
+{c:regex} | a variable of type int, set by the primitive
+{c:case} | a variable of type int, set by the primitive
+{c:block} | a variable of type int, set by the primitive
+{c:backward} | a variable of type int, set by the primitive
+.end
+Result: 1 if the state holds them.
+Messages: none.
+Related: {c:state_search_set}, {x:prog-primitives-settings-state-search-set}.
+
+.h3 state_search_set [prog-primitives-settings-state-search-set]
+Keeps the settings of the search.
+.code
+state_search_set (string pattern,
+                  string replacement,
+                  int regex,
+                  int case,
+                  int block,
+                  int backward)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:pattern} | a string
+{c:replacement} | a string
+{c:regex} | an int
+{c:case} | an int
+{c:block} | an int
+{c:backward} | an int
+.end
+Result: 1.
+Messages: none.
+Related: {c:state_search_get}, {x:prog-primitives-settings-state-search-get}.
+
+.h3 state_section_get [prog-primitives-settings-state-section-get]
+The lines of the section joined with line ends.
+.code
+state_section_get (string name, out string text)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:name} | a string
+{c:text} | a variable of type string, set by the primitive
+.end
+Result: 1 if there is such a section.
+Messages: none.
+Related: {c:state_section_set},
+{x:prog-primitives-settings-state-section-set}.
+
+.h3 state_section_set [prog-primitives-settings-state-section-set]
+Keeps a section of the state file for another module (the windows package:
+name windows); the text is its lines joined with line ends, and an empty text
+removes the section.
+.code
+state_section_set (string name, string text)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:name} | a string
+{c:text} | a string
+.end
+Result: 1; 0, with a message, for a name which is reserved or bad.
+Messages: A message is written in the cases named above.
+Related: {c:state_section_get},
+{x:prog-primitives-settings-state-section-get}.

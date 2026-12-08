@@ -1,0 +1,112 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module autosave.
+.doc The autosave module
+.h1 The autosave module [mac-autosave]
+.ix autosave module
+.ix Recovery file
+The module {c:autosave} switches the saving of recovery files on and off and
+writes one at once.  A buffer that has changes which are not saved is written
+to a recovery file, never to the file itself.  The program writes it when the
+person has not touched a key for the idle time, and in any case when the
+changes are older than the forced interval, even while the person keeps
+typing.  A buffer is written again only after a new change.  The status row
+shows "Autosave complete." after a write.
+
+.h2 Commands [mac-autosave-commands]
+.table 24 8 28
+Command | Key | What it does
+{c:autosave::now} | none | Write the recovery file of the buffer now.
+{c:autosave::on} IDLE INTERVAL | none | Switch autosave on with the two
+ | | times in seconds.
+{c:autosave::off} | none | Switch autosave off; the times
+ | | stay.
+{c:autosave::discard} | none | Remove the recovery file of the
+ | | buffer.
+.end
+No key of the default key table runs these commands.  A key of the person
+or {k:Shift-Alt-x} ({n:mac-execute}) runs them, the latter only after a key
+has loaded the module.  A command with
+arguments is assigned or run with the line in quotes, for example
+{c:autosave::on 3 20} as the second argument of {c:assign_to_key}.
+
+.h3 autosave::now [mac-autosave-now]
+The command writes the recovery file of the current buffer when the buffer
+has changes, and the message "Autosave complete." is shown.  When there is
+nothing to write, the message "Nothing to autosave." is shown.
+
+.h3 autosave::on and autosave::off [mac-autosave-on]
+{c:autosave::on} takes the idle time and the forced interval, both in seconds
+from 1 to 86400, switches autosave on and shows "Autosave is on.".
+{c:autosave::off} switches autosave off, keeps the times and shows "Autosave
+is off.".  While autosave is off, no recovery file is written.
+
+.h3 autosave::discard [mac-autosave-discard]
+The command removes the recovery file of the current buffer and gives no
+message.
+
+.h3 The recovery after a crash [mac-autosave-recover]
+The program removes the recovery file after the buffer is saved and at a
+normal exit; after a crash it stays.  When a file is opened and a recovery
+file for it exists which is not older than the file, the status row asks
+"A recovery file exists for FILE.  Recover it? (y/n/Esc)".  The answer y puts
+its text into the buffer, which then counts as changed; n removes the
+recovery file; {k:Esc} leaves it for later.
+
+.h2 Settings [mac-autosave-settings]
+The commands read no setting themselves; the program reads these settings
+for the timer and the place of the recovery files.
+.table 22 14 24
+Setting | Default | Meaning
+{c:autosave} | true | Whether autosave is on.
+{c:autosave::idle} | 30 | Seconds without a key before a
+ | | changed buffer is written, 1 to
+ | | 86400.
+{c:autosave::interval} | 300 | Seconds after which a changed
+ | | buffer is written while the person
+ | | keeps typing, 1 to 86400.
+{c:autosave::dir} | see text | The directory of the recovery
+ | | files.
+.end
+The default of {c:autosave::dir} is the directory {c:lmsb/recovery} in the
+directory that the environment variable {c:XDG_STATE_HOME} names, or
+{c:.local/state/lmsb/recovery} in the home directory of the person.  A
+recovery file is named by the whole path of the file, with each byte that is
+not a letter, a digit, a dot, a dash or an underscore written as %HH (a slash
+is %2F), and the ending .asv.  A buffer with no file name is written as
+unnamed-N.asv.
+
+.h2 Messages [mac-autosave-messages]
+.table 32 28
+Message | When it appears
+"Autosave complete." | A recovery file was written.
+"Nothing to autosave." | {c:autosave::now} found no changes.
+"Autosave is on." | {c:autosave::on} ran.
+"Autosave is off." | {c:autosave::off} ran.
+.end
+
+.h2 Example [mac-autosave-example]
+Write at once, and switch autosave off for a session of editing.
+.code
+   Shift-Alt-x   assign_to_key <Ctrl-K> autosave::now
+   Ctrl-K        the message "Autosave complete."
+   Shift-Alt-x   assign_to_key <Ctrl-L> autosave::off
+   Ctrl-L        the message "Autosave is off."
+.end
+
+.h2 Related [mac-autosave-related]
+{x:mac-state} describes the state of the session.
+{x:mac-session} saves and restores the session.

@@ -1,0 +1,236 @@
+/* Copyright (c) 2026 Logic Magicians Software */
+/*
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * Remote files, and the background network jobs which URLs and mail share.
+ *
+ * Everything which goes over a network runs as a subprocess of the job runner
+ * of jobs.h: ssh for the remote files, curl for URLs and mail.  No library is
+ * linked, nothing blocks the window, and a result is delivered when the
+ * process ends (net_poll, called from the idle loop of main.c): a text which
+ * was read is put into the buffer then, and a message tells what happened.
+ * The design is in docs/NETWORK-DESIGN.txt.
+ *
+ * Remote names.  A name of the form /ssh:USER@HOST:/PATH (the user and the
+ * at sign may be left out) is a file on another computer.  The file layer
+ * (files.h) asks the hook of this module for every name, so that file_open,
+ * file_save and file_set_path of such a name run ssh.  A read tells ssh to
+ * run a small sh script on the other end which prints the size and the
+ * modification time of the file and then its bytes; a save sends the bytes
+ * on the standard input of ssh and the script writes them to a temporary
+ * name next to the file, checks the identity (size and modification time)
+ * first, keeps the first backup, and renames; the rules of files.h as far
+ * as the other end allows.
+ *
+ * Buffers.  A text which arrives goes into a buffer of the table of buffers
+ * (bufferlist.h), through the hooks of struct net_buffers: the text of a
+ * remote file goes into the buffer which was current when its read started
+ * (the caller made a buffer of its own for it: netbuf.h); the text of a URL
+ * or of a message goes into a new scratch buffer named by the address or the
+ * message.  A buffer which was closed meanwhile gets nothing and a message
+ * says so.  Without the hooks (a program with one fixed buffer, the tests)
+ * every text goes into the buffer given to net_init.
+ */
+
+#ifndef REMOTE_H
+#define REMOTE_H
+
+#include "buffer.h"
+#include "files.h"
+#include "jobs.h"
+
+#include <limits.h>
+#include <stddef.h>
+
+#define NET_OPS 8
+#define NET_LABEL (PATH_MAX + 64)
+#define NET_MESSAGE (PATH_MAX + 1024)
+
+/* The bytes of error output of ssh which a job keeps (the last ones). */
+#define NET_ERROR 1024
+
+enum net_kind {
+    NET_FREE,
+    NET_REMOTE_OPEN,
+    NET_REMOTE_SAVE,
+    NET_URL,
+    NET_MAIL_LIST,
+    NET_MAIL_FETCH
+};
+
+/* Where the messages go (is_error is not zero for an error). */
+typedef void (*net_message_fn)(void *context, int is_error, const char *text);
+
+/* The text of the buffer was replaced by something which arrived. */
+typedef void (*net_loaded_fn)(void *context);
+
+struct net;
+
+/* How the jobs reach the table of buffers.  Numbers are the numbers of
+ * bufferlist.h, from one; zero is never a buffer. */
+struct net_buffers {
+    /* The number of the buffer which owns a file (the file of the slot is the
+     * current buffer's), or zero. */
+    int (*owner)(void *context, const struct file *file);
+    /* The buffer and file of a number; zero if there is such a buffer. */
+    int (*lookup)(void *context, int id, struct buffer **buffer,
+                  struct file **file);
+    /* Make a scratch buffer with a name; returns its number or zero. */
+    int (*create)(void *context, const char *name);
+    /* Show a buffer in the current window. */
+    void (*show)(void *context, int id);
+    /* The text of a buffer was replaced by something which arrived. */
+    void (*loaded)(void *context, int id);
+    void *context;
+};
+
+/* One network job, from its start to the end of its process. */
+struct net_op {
+    struct net *net;
+    enum net_kind kind;
+    int job;
+    char *data;
+    size_t length;
+    size_t capacity;
+    char error[NET_ERROR];          /* The last error output. */
+    size_t error_length;
+    char label[NET_LABEL];
+    char secret_file[PATH_MAX];     /* A private file to remove at the end. */
+    char data_file[PATH_MAX];       /* The text of a save, to remove too. */
+    struct file *file;
+    int target;                     /* The number of the buffer it serves. */
+    unsigned long changes;          /* The change count at the start. */
+    int check;                      /* A save checks the identity. */
+    int memory_failed;
+};
+
+struct net {
+    struct jobs jobs;
+    struct net_op op[NET_OPS];
+    struct buffer *buffer;
+    struct file *file;
+    net_message_fn message;
+    net_loaded_fn loaded;
+    void *context;
+    const struct net_buffers *buffers;  /* NULL, or &own. */
+    struct net_buffers own;
+    int hooked;
+};
+
+
+/* Prepare the network jobs for the buffer and its file, and install the hook
+ * of the file layer for remote names.  "message" and "loaded" may be NULL. */
+void
+net_init(struct net *net, struct buffer *buffer, struct file *file,
+         net_message_fn message, net_loaded_fn loaded, void *context);
+
+
+/* Let the jobs use the table of buffers (the hooks are copied); NULL goes back
+ * to the one buffer of net_init. */
+void
+net_set_buffers(struct net *net, const struct net_buffers *buffers);
+
+
+/* End every job, remove the private files and the hook. */
+void
+net_free(struct net *net);
+
+
+/* Read what the jobs wrote and deliver the results of the jobs which ended.
+ * Never blocks. */
+void
+net_poll(struct net *net);
+
+
+/* The time to wait for an event of the main loop: a few milliseconds while a
+ * job runs, and -1 (for ever) when none does. */
+int
+net_wait_ms(const struct net *net);
+
+
+/* Wait until no job runs (for tests). */
+void
+net_wait(struct net *net);
+
+
+/* The number of jobs which have not ended. */
+size_t
+net_active(const struct net *net);
+
+
+/* Whether the name is a remote name (it begins with /ssh: and has the form
+ * above). */
+int
+remote_is_name(const char *name);
+
+
+/*
+ * Split a remote name into the host (USER@HOST or HOST) and the path on that
+ * host.  Returns nonzero, with a sentence in "message", for a name which is
+ * not good (no path, a host with a character which is not safe, a host which
+ * begins with a dash).
+ */
+int
+remote_parse(const char *name, char *host, size_t host_size, char *path,
+             size_t path_size, char *message, size_t message_size);
+
+
+/* Read a remote file into the buffer in the background.  Returns zero when
+ * the job started, nonzero with a sentence in "message" when it did not. */
+int
+remote_open(struct net *net, const char *name, char *message, size_t size);
+
+
+/* The back end of the file layer for remote names. */
+const struct file_backend *
+remote_backend(void);
+
+
+/* ---- For url.c and mail.c ---- */
+
+/* Whether a program is in PATH. */
+int
+net_have_program(const char *name);
+
+
+/* Quote a text for a shell with single quotes.  Returns nonzero if it does
+ * not fit. */
+int
+net_quote(const char *text, char *out, size_t size);
+
+
+/* Make a file with mode 0600 with the given bytes, in TMPDIR or /tmp; its
+ * path goes to "path".  Returns nonzero on failure. */
+int
+net_make_private(const char *bytes, size_t length, char *path, size_t size);
+
+
+/* Take a free slot for a job.  Returns NULL when all are used. */
+struct net_op *
+net_op_new(struct net *net, enum net_kind kind, const char *label);
+
+
+/* Give a slot back without starting a job. */
+void
+net_op_drop(struct net_op *op);
+
+
+/* Start the job of a slot with a line for sh.  Returns zero, or nonzero with
+ * a sentence in "message" (the slot is then given back). */
+int
+net_op_run(struct net_op *op, const char *shell, char *message, size_t size);
+
+#endif

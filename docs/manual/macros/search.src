@@ -1,0 +1,221 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module search.
+.doc The search module
+.h1 The search module [mac-search]
+.ix search module
+.ix Search
+.ix Translate
+.ix Incremental search
+.ix Regular expression
+The module {c:search} finds text in the buffer and replaces it: it searches
+forward and backward, searches again, translates (replaces) with a question
+for each match, searches as the person types, and turns the case, the
+regular expressions and the block search on and off.
+
+A pattern is a regular expression, unless the regular expressions are off
+(see {n:mac-search-patterns}).  Each prompt keeps a history of its own: Up
+brings an older line back, and an empty answer takes the last pattern.  The
+options, the last patterns and the direction are kept when lmsb ends and are
+taken back at the next start.  A search begins at the cursor: a forward
+search finds the match that starts at the cursor too, so that {k:F5} with the
+same pattern again does not move; {k:Shift-F5} first steps one character on.
+
+.h2 Commands [mac-search-commands]
+.table 24 16 20
+Command | Key | What it does
+{c:search::forward} | {k:F5}, {k:Alt-S} | Ask for a pattern and search
+ | | forward.
+{c:search::backward} | {k:Alt-P} | Ask for a pattern and search
+ | | backward.
+{c:search::again} | {k:Shift-F5} | Search again in the direction of the
+ | | last search.
+{c:search::again_forward} | {k:Alt-.} | Search again forward.
+{c:search::again_backward} | {k:Alt-,} | Search again backward.
+{c:search::translate_forward} | {k:F6}, {k:Alt-T} | Ask for a pattern and a
+ | | replacement and translate forward.
+{c:search::translate_backward} | {k:Alt-Y} | The same, backward.
+{c:search::translate_repeat} | {k:Shift-F6} | Translate again with the last
+ | | pattern and replacement.
+{c:search::toggle_case} | {k:Ctrl-F5} | Upper and lower case count or not.
+{c:search::toggle_regexp} | {k:Ctrl-F6} | Regular expressions on or off.
+{c:search::toggle_block} | {k:Alt-Q} | Search only in the marked block, or
+ | | not.
+{c:search::incremental} | {k:Alt-I} | Search forward as the person types.
+{c:search::incremental_back} | {k:Alt-K} | Search backward as the person
+ | | types.
+.end
+
+.h3 search::forward and search::backward [mac-search-forward]
+The commands ask "Search for: " and go to the first match.  While the
+regular expressions are off the prompt reads "Search (RE off) for: ".  The
+answer is added to the history "search".  An empty answer takes the last
+pattern; when there is none, the message "No previous search pattern." is an
+error.  Esc gives the error "Cancelled.".
+
+A forward search finds the first match that starts at or after the cursor,
+a backward search the last match that starts at or before it.  The cursor
+goes to the first character of the match, or to the place of {c:\c} in the
+pattern.  When nothing is found, the cursor stays and the error "Pattern not
+found." is shown.  A search that goes past the end of the buffer goes on from
+the other end, and the message is "Search wrapped.".  A pattern that is not
+valid gives the message of the pattern engine as an error, for example
+"Mismatched braces or brackets. (at character 3 of the pattern)".
+
+.h3 search::again, again_forward and again_backward [mac-search-again]
+The commands search for the last pattern again, from one character after the
+cursor (before it for a backward search).  {c:search::again} keeps the
+direction of the last search.  {c:search::again_forward} and
+{c:search::again_backward} search in the direction named, and the direction of
+the last search is then that one.  Without a last pattern the error "No
+previous search pattern." is shown.  The result is reported as for
+{c:search::forward}.
+
+.h3 search::translate_forward and translate_backward [mac-search-translate]
+The commands ask for a pattern ("Pattern: ", with " (RE off)" added while
+the regular expressions are off), then for a replacement ("Replacement: "),
+and replace the matches from the cursor in the direction of the command.  An
+empty answer takes the last pattern or the last replacement; without a last
+pattern the error "No previous translate pattern." is shown.  The patterns go
+to the history "translate" and the replacements to the history "replace".
+Esc at either prompt gives the error "Cancelled.".
+
+For each match the cursor goes to it and the prompt "Change [Yes|No|Global|
+One]?" appears.  Answer with a key:
+.table 10 50
+Key | Action
+{k:y} | Change this match and go on.
+{k:n} | Leave this match and go on.
+{k:g} | Change this match and all the others without asking.
+{k:o} | Change this match and stop; the cursor returns to where it was.
+{k:Esc} | Stop.
+.end
+
+A marked block limits the translate to the block.  The whole translate is one
+step of undo.  The text of the replacement is taken as written, except that
+{c:\0} to {c:\9} stand for the text that the groups of the pattern matched,
+{c:\n} is a line end, {c:\t} a tab, {c:\xHH} a character by its hexadecimal
+code, {c:\c} the place where the cursor goes afterwards, {c:\\} a backslash,
+{c:\U} and {c:\L} turn the text that follows to upper and lower case, and
+{c:\E} ends that.  While the regular expressions are off the replacement is
+plain text.  After a forward translate the cursor is behind the last
+replacement.
+
+{c:search::translate_repeat} runs the last translate again, in its direction,
+with the last pattern and replacement, and asks for each match as above.
+
+.table 40 20
+Message at the end | Case
+"Translation complete; 1 occurrence changed." | One change.
+"Translation complete; N occurrences changed." | N changes, N above 1.
+"Translation cancelled; N occurrences changed." | Esc ended it.
+"Pattern not found." (an error) | No match and no change.
+.end
+
+.h3 The toggles [mac-search-toggles]
+Each toggle changes one option and shows the new state.
+.table 20 24 14
+Command | Message | Default
+{c:search::toggle_case} | "Case sensitivity on." or | on
+ | "Case sensitivity off." |
+{c:search::toggle_regexp} | "Regular expressions on." | on
+ | or "Regular expressions off." |
+{c:search::toggle_block} | "Block search on." or | off
+ | "Block search off." |
+.end
+
+With the case off, upper and lower case letters match each other.  With the
+block search on, a match must lie wholly inside the marked block; with no
+block marked the error "No block is marked." is shown and nothing is found.
+The translate is limited to a marked block whatever the block search says.
+
+.h3 search::incremental and incremental_back [mac-search-incremental]
+The commands search as the person types, with a line at the bottom of the
+window: "I-search: TEXT" (forward) or "I-search backward: TEXT", with " (any
+case)" after the word I-search while the case is off, "(failing)" when
+the text is not found and "   (wrapped)" when the search went round the end.
+The pattern is plain text.  The cursor goes to the match after each key.
+.table 20 40
+Key | Action
+Characters | Add to the text.
+{k:Backspace} | Go back one step.
+{k:Ctrl-S} | Find the next match forward.
+{k:Ctrl-R} | Find the next match backward.
+{k:Enter} | Keep the place; the message is "Search completed.".
+{k:Esc} | Return to where the search began.
+.end
+
+.h3 Patterns [mac-search-patterns]
+While the regular expressions are on (the default) a pattern is a regular
+expression, which finds the shortest match.  A character that is not in the
+table stands for itself.
+.table 12 48
+Pattern | Matches
+{c:?} | One character that is not a line end.
+{c:*} | Any number of characters, as few as the rest allows.
+{c:@} | The item before it, zero or more times.
+{c:+} | The item before it, one or more times.
+{c:|} | The item before it or the item after it.  {c:him|her} is
+ | {c:hi{{m|h}}er}.
+{c:{{ }}} | A group: one item, and a tag for the replacement.  The groups
+ | are numbered from 0 by their opening brace.
+{c:[ ]} | One character of a set; {c:~} first means none of the set, and
+ | {c:a-z} is a range.
+{c:<} or {c:%} | The beginning of a line.
+{c:>} or {c:$} | The end of a line.
+{c:\n}, {c:\t} | A line end, a tab.
+{c:\xHH} | The character with that hexadecimal code.
+{c:\c} | The cursor goes here after the match.
+{c:\} | Before any other character: that character, as written.
+.end
+
+With the regular expressions off, every character stands for itself.
+
+.h2 Settings [mac-search-settings]
+The module reads no setting of the configuration file.  The case, the regular
+expressions, the block search and the direction of the last search, the last
+pattern and the last replacement are kept in the state directory when lmsb
+ends, and the histories "search", "translate" and "replace" are kept there
+too; {c:state::history_lines} gives the number of lines kept in each
+history.
+
+.h2 Messages [mac-search-messages]
+.table 30 30
+Message | When it appears
+"Search completed." | A match was found.
+"Search wrapped." | A match was found after the search went round the end.
+"Pattern not found." | No match (an error).
+"No previous search pattern." | No pattern to search for (an error).
+"No previous translate pattern." | No pattern to translate (an error).
+"Cancelled." | Esc at a prompt (an error).
+"No block is marked." | The block search is on and no block is
+ | marked (an error).
+.end
+
+.h2 Example [mac-search-example]
+Change every "two" to "2" in the text below the cursor, asking each time.
+.code
+   Ctrl-Home          go to the start of the buffer
+   F6                 translate forward
+   two  Enter         the pattern
+   2  Enter           the replacement
+   y                  change the first match
+   n                  leave the second
+   g                  change all the others
+.end
+
+.h2 Related [mac-search-related]
+{x:mac-brace} finds the partner of a bracket.

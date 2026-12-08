@@ -1,0 +1,1023 @@
+/*
+ * Copyright (c) 2026 Logic Magicians Software
+ *
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * Unit test of the commands of macros/colorcmd.cb and of the primitives of
+ * src/macro_colors2.c: the command Color with its five questions (colors chosen
+ * given as scripted keys of a dialog), the two checks and the ranges, the
+ * result in the roles, in the configuration and in the file, the primitive
+ * color_set_role, the styles, the list of the schemes and the scheme menu.  No
+ * display is needed and nothing waits.
+ */
+
+#define _POSIX_C_SOURCE 200809L
+
+#include "check.h"
+#include "colors.h"
+#include "config.h"
+#include "editor.h"
+#include "events.h"
+#include "macro_colors2.h"
+#include "macro_config.h"
+#include "macro_dialog.h"
+#include "session_helpers.h"
+#include "conv.h"
+
+#include <stdlib.h>
+
+#ifndef LMSB_MACROS_SOURCE
+#error "the makefile defines LMSB_MACROS_SOURCE"
+#endif
+
+static char root[PATH_MAX];
+static char config_path[PATH_MAX * 2];
+static char dirs[2][PATH_MAX];
+static struct editor editor;
+static struct session_env *env;
+static struct layer_stack stack;
+static struct layer_host host;
+static struct script script;
+static struct macro_dialog dialogs;
+static int64_t result_int;
+static char result_text[512];
+
+
+static int
+run(const char *command)
+{
+    struct macro_value result;
+    struct macro_error error;
+    int status;
+
+    memset(&result, 0, sizeof result);
+    editor.message[0] = '\0';
+    editor.message_is_error = 0;
+    status = macro_execute(editor.engine, command, &result, &error);
+    if (status != 0) {
+        printf("FAILED: %s: %s (line %d)\n", command, error.message,
+               error.line);
+        failures++;
+    }
+    result_int = result.type == MACRO_INT ? result.i : -999;
+    snprintf(result_text, sizeof result_text, "%s",
+             result.type == MACRO_STRING ? result.s : "");
+    macro_value_clear(&result);
+
+    return status;
+}
+
+
+static void
+setup(const char *config_text)
+{
+    struct session_places places;
+
+    if (config_text != NULL) {
+        CHECK(helper_put(config_path, config_text, strlen(config_text)) == 0);
+    }
+    CHECK(editor_init(&editor, 80, 24) == 0);
+    snprintf(dirs[0], sizeof dirs[0], "%s", LMSB_MACROS_SOURCE);
+    snprintf(dirs[1], sizeof dirs[1], "%s", root);
+    editor_set_dirs(&editor, dirs, 2);
+    layer_stack_init(&stack);
+    script_host(&host, &stack, &script);
+    script_reset(&script);
+    macro_dialog_init(&dialogs, &host);
+    macro_dialog_install(&editor.macros, &dialogs);
+    env = malloc(sizeof *env);
+    CHECK(env != NULL);
+    session_env_init(env);
+    memset(&places, 0, sizeof places);
+    places.config_override = config_path;
+    places.home = root;
+    places.directory = root;
+    session_env_load_config(env, &places);
+    session_env_start(env, &places, editor.dirs, editor.dir_count);
+    macro_config_attach(env);
+}
+
+
+static void
+teardown(void)
+{
+    macro_config_attach(NULL);
+    session_env_free(env);
+    free(env);
+    env = NULL;
+    macro_dialog_free(&dialogs);
+    editor_free(&editor);
+}
+
+
+static void
+key(const char *name)
+{
+    script_key(&script, name, "", 0);
+}
+
+
+/* In the grid: put the cursor on the color and press Enter, which sets the
+ * field the grid names. */
+static void
+choose(int color)
+{
+    int i;
+
+    key("Ctrl-Home");
+    for (i = 0; i < color / 16; i++) {
+        key("Down");
+    }
+    for (i = 0; i < color % 16; i++) {
+        key("Right");
+    }
+    key("Enter");
+}
+
+
+/* The answers of the five questions, from the field of the background: for
+ * each the space bar goes to the grid and Tab goes on to the next item.  The
+ * focus ends on OK. */
+static void
+answers(int background, int foreground, int title, int message, int error)
+{
+    const int colors[5] = { background, foreground, title, message, error };
+    int i;
+
+    for (i = 0; i < 5; i++) {
+        key("space");
+        choose(colors[i]);
+        key("Tab");
+    }
+}
+
+
+static int
+role_is(enum color_role role, int fg, int bg)
+{
+    struct rgb a;
+    struct rgb b;
+
+    colors_get_role(&env->scheme, role, &a, &b);
+
+    return memcmp(&a, &env->scheme.palette[fg], sizeof a) == 0 &&
+        memcmp(&b, &env->scheme.palette[bg], sizeof b) == 0;
+}
+
+
+static void
+test_problem(void)
+{
+    setup("");
+
+    /* The ranges and the checks: every answer is 0 to 255. */
+    CHECK(run("colorcmd::problem 0 7 15 7 12") == 0);
+    CHECK_TEXT(result_text, "");
+    CHECK(run("colorcmd::problem 7 0 0 0 0") == 0);
+    CHECK_TEXT(result_text, "");
+    CHECK(run("colorcmd::problem 8 7 15 7 12") == 0);
+    CHECK_TEXT(result_text, "");
+    CHECK(run("colorcmd::problem 255 200 100 16 255") == 0);
+    CHECK_TEXT(result_text, "");
+    CHECK(run("colorcmd::problem 256 7 15 7 12") == 0);
+    CHECK_TEXT(result_text, "Invalid color: must be 0-255");
+    CHECK(run("colorcmd::problem -1 7 15 7 12") == 0);
+    CHECK_TEXT(result_text, "Invalid color: must be 0-255");
+    CHECK(run("colorcmd::problem 0 256 15 7 12") == 0);
+    CHECK_TEXT(result_text, "Invalid color: must be 0-255");
+    CHECK(run("colorcmd::problem 0 -1 15 7 12") == 0);
+    CHECK_TEXT(result_text, "Invalid color: must be 0-255");
+    CHECK(run("colorcmd::problem 0 7 256 7 12") == 0);
+    CHECK_TEXT(result_text, "Invalid color: must be 0-255");
+    CHECK(run("colorcmd::problem 0 7 15 256 12") == 0);
+    CHECK_TEXT(result_text, "Invalid color: must be 0-255");
+    CHECK(run("colorcmd::problem 0 7 15 7 256") == 0);
+    CHECK_TEXT(result_text, "Invalid color: must be 0-255");
+    CHECK(run("colorcmd::problem 0 7 15 7 -2") == 0);
+    CHECK_TEXT(result_text, "Invalid color: must be 0-255");
+    CHECK(run("colorcmd::problem 3 3 15 7 12") == 0);
+    CHECK_TEXT(result_text, "Invalid color: same as background");
+    CHECK(run("colorcmd::problem 3 7 3 7 12") == 0);
+    CHECK_TEXT(result_text, "Invalid color: same as background");
+    CHECK(run("colorcmd::problem 3 7 15 3 12") == 0);
+    CHECK_TEXT(result_text, "Invalid color: same as background");
+    CHECK(run("colorcmd::problem 100 7 15 7 12") == 0);
+    CHECK_TEXT(result_text, "");
+    CHECK(run("colorcmd::problem 100 100 15 7 12") == 0);
+    CHECK_TEXT(result_text, "Invalid color: same as background");
+
+    /* The error color may be the background (BRIEF does not check it). */
+    CHECK(run("colorcmd::problem 3 7 15 7 3") == 0);
+    CHECK_TEXT(result_text, "");
+
+    /* The range comes before the equality. */
+    CHECK(run("colorcmd::problem 256 9 9 9 9") == 0);
+    CHECK_TEXT(result_text, "Invalid color: must be 0-255");
+    teardown();
+}
+
+
+static void
+test_color_command(void)
+{
+    char *saved;
+    size_t length = 0;
+
+    setup("");
+
+    /* The answers, then Enter: the four roles have the colors, and they are
+     * drawn again (the serial moves) and saved. */
+    answers(1, 14, 15, 11, 12);
+    key("Enter");
+    {
+        unsigned long serial = env->palette_serial;
+
+        CHECK(run("colorcmd::color") == 0 && result_int == 1);
+        CHECK(env->palette_serial != serial);
+    }
+    CHECK(role_is(ROLE_TEXT, 14, 1));
+    CHECK(role_is(ROLE_TITLE, 15, 1));
+    CHECK(role_is(ROLE_MESSAGE, 11, 1));
+    CHECK(role_is(ROLE_ERROR, 12, 1));
+    CHECK(strstr(editor.message, "Colors set") != NULL);
+
+    /* The other roles are left alone. */
+    CHECK(role_is(ROLE_STATUS, 15, 1));
+    CHECK(role_is(ROLE_CURSOR, 0, 7));
+    CHECK_TEXT(config_get(&env->config, "colors::role::text"),
+               "#ffff55 #0000aa");
+    CHECK_TEXT(config_get(&env->config, "colors::role::title"),
+               "X11::white #0000aa");
+    CHECK_TEXT(config_get(&env->config, "colors::role::message"),
+               "#55ffff #0000aa");
+    CHECK_TEXT(config_get(&env->config, "colors::role::error"),
+               "#ff5555 #0000aa");
+    CHECK(config_get(&env->config, "colors::role::block") == NULL);
+    saved = helper_get(config_path, &length);
+    CHECK(saved != NULL && strstr(saved, "colors::role::text = #ffff55 #0000aa")
+          != NULL);
+    free(saved);
+    teardown();
+
+    /* The next start reads the file, after the scheme. */
+    setup("colors::scheme = dark\n");
+    CHECK(run("color_set_role text 14 1") == 0 && result_int == 1);
+    CHECK(run("config_save") == 0 && result_int == 1);
+    teardown();
+    setup(NULL);
+    CHECK_TEXT(env->scheme.name, "dark");
+    CHECK(config_get(&env->config, "colors::role::text") != NULL);
+    CHECK(role_is(ROLE_TEXT, 14, 1));
+    teardown();
+
+    /* The dialog shows the numbers which the roles have now. */
+    setup("colors::role::text = #ffff55 #0000aa\n");
+    script_reset(&script);
+    key("Enter");
+    CHECK(run("colorcmd::color") == 0 && result_int == 0);
+    CHECK(role_is(ROLE_TEXT, 14, 1));
+    teardown();
+}
+
+
+/* OK with nothing changed is taken in every scheme and changes nothing, and
+ * in every scheme the title can be read on the background of the text. */
+static void
+test_unchanged(void)
+{
+    static const char *const schemes[] = {
+        "default", "dark", "light", "contrast", "brief"
+    };
+    size_t i;
+
+    for (i = 0; i < sizeof schemes / sizeof schemes[0]; i++) {
+        char line[40];
+        struct rgb title_fg;
+        struct rgb title_bg;
+        struct rgb text_fg;
+        struct rgb text_bg;
+
+        snprintf(line, sizeof line, "colors::scheme = %s\n", schemes[i]);
+        setup(line);
+        colors_get_role(&env->scheme, ROLE_TITLE, &title_fg, &title_bg);
+        colors_get_role(&env->scheme, ROLE_TEXT, &text_fg, &text_bg);
+        CHECK(colors_contrast(&title_fg, &title_bg) >= 4.5);
+        CHECK(colors_contrast(&title_fg, &text_bg) >= 4.5);
+
+        script_reset(&script);
+        key("Enter");
+        CHECK(run("colorcmd::color") == 0 && result_int == 0);
+        CHECK(strstr(editor.message, "Colors not changed") != NULL);
+        CHECK(config_get(&env->config, "colors::role::text") == NULL);
+        CHECK(config_get(&env->config, "colors::role::title") == NULL);
+        CHECK(config_get(&env->config, "colors::role::message") == NULL);
+        CHECK(config_get(&env->config, "colors::role::error") == NULL);
+        teardown();
+    }
+
+    /* Only what is changed is written: the error color alone. */
+    setup("");
+    script_reset(&script);
+    key("Alt-e");
+    key("space");
+    choose(10);
+    key("Tab");
+    key("Enter");
+    CHECK(run("colorcmd::color") == 0 && result_int == 1);
+    CHECK(role_is(ROLE_ERROR, 10, 0));
+    CHECK(config_get(&env->config, "colors::role::error") != NULL);
+    CHECK(config_get(&env->config, "colors::role::title") == NULL);
+    CHECK(config_get(&env->config, "colors::role::text") == NULL);
+    CHECK(config_get(&env->config, "colors::role::message") == NULL);
+    teardown();
+
+    /* A pair which was equal before and is not touched is not checked. */
+    setup("colors::role::title = X11::black #aaaaaa\n");
+    script_reset(&script);
+    key("Alt-e");
+    key("space");
+    choose(10);
+    key("Tab");
+    key("Enter");
+    CHECK(run("colorcmd::color") == 0 && result_int == 1);
+    CHECK(role_is(ROLE_TITLE, 0, 7));
+    teardown();
+}
+
+
+static void
+test_refusals(void)
+{
+    setup("");
+
+    /* A foreground equal to the background is refused, the dialog stays and
+     * a second try works. */
+    answers(3, 3, 15, 7, 12);
+    key("Enter");
+    key("Esc");
+    CHECK(run("colorcmd::color") == 0 && result_int == 0);
+    CHECK(strstr(editor.message, "Invalid color: same as background") !=
+          NULL);
+    CHECK(role_is(ROLE_TEXT, 7, 0));
+    CHECK(config_get(&env->config, "colors::role::text") == NULL);
+    teardown();
+
+    /* After a refusal the same dialog goes on, and a good second try is
+     * used. */
+    setup("");
+    answers(3, 3, 15, 7, 12);
+    key("Enter");
+    key("Alt-b");
+    key("space");
+    choose(5);
+    key("Tab");
+    key("Enter");
+    CHECK(run("colorcmd::color") == 0 && result_int == 1);
+    CHECK(role_is(ROLE_TEXT, 3, 5));
+    CHECK(role_is(ROLE_ERROR, 12, 5));
+    teardown();
+
+    /* Cancel changes nothing. */
+    setup("");
+    answers(1, 14, 15, 11, 12);
+    key("Esc");
+    CHECK(run("colorcmd::color") == 0 && result_int == 0);
+    CHECK(role_is(ROLE_TEXT, 7, 0));
+    CHECK(config_get(&env->config, "colors::role::text") == NULL);
+    teardown();
+}
+
+
+static void
+test_color_set_role_primitive(void)
+{
+    setup("");
+    CHECK(run("color_set_role text 14 1") == 0 && result_int == 1);
+    CHECK(role_is(ROLE_TEXT, 14, 1));
+    CHECK_TEXT(config_get(&env->config, "colors::role::text"),
+               "#ffff55 #0000aa");
+    CHECK(run("color_set_role border_inactive 0 15") == 0 && result_int == 1);
+    CHECK(role_is(ROLE_BORDER_INACTIVE, 0, 15));
+    CHECK_TEXT(config_get(&env->config, "colors::role::border_inactive"),
+               "X11::black X11::white");
+
+    /* Refusals. */
+    CHECK(run("color_set_role text 256 1") == 0 && result_int == 0);
+    CHECK(strstr(editor.message, "Invalid color: must be 0-255") != NULL);
+    CHECK(run("color_set_role text 1 -1") == 0 && result_int == 0);
+    CHECK(run("color_set_role text 1 256") == 0 && result_int == 0);
+    CHECK(run("color_set_role text -1 1") == 0 && result_int == 0);
+    CHECK(run("color_set_role nothing 1 2") == 0 && result_int == 0);
+    CHECK(strstr(editor.message, "not a color role") != NULL);
+    CHECK(role_is(ROLE_TEXT, 14, 1));
+    CHECK_TEXT(config_get(&env->config, "colors::role::text"),
+               "#ffff55 #0000aa");
+
+    /* It follows a palette which a scheme changes. */
+    CHECK(run("color_scheme dark") == 0 && result_int == 1);
+    CHECK_TEXT(config_get(&env->config, "colors::role::text"), "none");
+    CHECK(run("color_set_role text 15 0") == 0 && result_int == 1);
+    CHECK(role_is(ROLE_TEXT, 15, 0));
+    CHECK(env->scheme.palette[15].red == 0xff);
+    CHECK(env->scheme.palette[0].red == 0x10);
+    teardown();
+}
+
+
+static void
+test_styles(void)
+{
+    setup("");
+    CHECK(run("color_style keyword \"bold underline\"") == 0 &&
+          result_int == 1);
+    CHECK(colors_role_attr(&env->scheme, ROLE_KEYWORD) ==
+          (CELL_BOLD | CELL_UNDERLINE));
+    CHECK(run("color_style keyword plain") == 0 && result_int == 1);
+    CHECK(colors_role_attr(&env->scheme, ROLE_KEYWORD) == 0);
+    CHECK(run("color_style keyword blink") == 0 && result_int == 0);
+    CHECK(strstr(editor.message, "bold, italic, underline") != NULL);
+    CHECK(run("color_style nothing bold") == 0 && result_int == 0);
+    CHECK(colors_role_attr(&env->scheme, ROLE_KEYWORD) == 0);
+    teardown();
+
+    setup("");
+    CHECK(run("color_scheme contrast") == 0 && result_int == 1);
+    CHECK(colors_role_attr(&env->scheme, ROLE_TITLE) == CELL_BOLD);
+    CHECK(colors_role_attr(&env->scheme, ROLE_TEXT) == 0);
+    teardown();
+}
+
+
+static void
+test_scheme_menu(void)
+{
+    /* The menu lists default first, and the files in order; the choice is
+     * used and kept, and the overrides of the command Color are forgotten. */
+    setup("colors::role::text = #ffff55 #0000aa\n");
+    CHECK(role_is(ROLE_TEXT, 14, 1));
+    key("Down");
+    key("Down");
+    key("Enter");
+    CHECK(run("colorcmd::scheme") == 0 && result_int == 1);
+    CHECK_TEXT(env->scheme.name, "contrast");
+    CHECK_TEXT(config_get(&env->config, "colors::scheme"), "contrast");
+    CHECK_TEXT(config_get(&env->config, "colors::role::text"), "none");
+    CHECK(strstr(editor.message, "Color scheme contrast") != NULL);
+    CHECK(env->scheme.palette[COLOR_BG(ROLE_TEXT)].red == 0);
+    CHECK(env->scheme.palette[COLOR_FG(ROLE_TEXT)].red == 255);
+
+    /* The file has the choice. */
+    {
+        size_t length = 0;
+        char *saved = helper_get(config_path, &length);
+
+        CHECK(saved != NULL && strstr(saved, "colors::scheme = contrast") !=
+              NULL);
+        CHECK(saved != NULL && strstr(saved, "colors::role::text = none") !=
+              NULL);
+        free(saved);
+    }
+    teardown();
+
+    /* Cancel keeps everything; the first item is the scheme in use. */
+    setup("colors::scheme = light\n");
+    script_reset(&script);
+    key("Esc");
+    CHECK(run("colorcmd::scheme") == 0 && result_int == 0);
+    CHECK_TEXT(env->scheme.name, "light");
+    teardown();
+
+    setup("colors::scheme = light\n");
+    script_reset(&script);
+    key("Enter");
+    CHECK(run("colorcmd::scheme") == 0 && result_int == 1);
+    CHECK_TEXT(env->scheme.name, "light");
+    teardown();
+
+    /* The first item chosen is "default". */
+    setup("colors::scheme = dark\n");
+    script_reset(&script);
+    key("Up");
+    key("Up");
+    key("Up");
+    key("Up");
+    key("Up");
+    key("Enter");
+    CHECK(run("colorcmd::scheme") == 0 && result_int == 1);
+    CHECK_TEXT(env->scheme.name, "default");
+    CHECK_TEXT(config_get(&env->config, "colors::scheme"), "default");
+    teardown();
+}
+
+
+
+/* ---- The Color dialog with the mouse (worklist C38) ---- */
+
+/* The dialog is 66 by 19 inside, so its layer is 70 by 22 cells in the middle
+ * of the 80 by 24 screen of the script: the inside starts at column 7, row 2.
+ * The places below are those of macros/colorcmd.cb: the grid of the 256
+ * colors is at the inside column 34, 16 cells of two columns by 16 rows. */
+#define INSIDE_COLUMN 7
+#define INSIDE_ROW 2
+#define GRID_COLUMN 34
+
+#define PROBES_MAX 4
+
+static struct screen *probes[PROBES_MAX];
+static int probe_at[PROBES_MAX];
+static int probe_count;
+
+
+/* The first screen column of the cell of a color in the grid. */
+static int
+patch_column(int color)
+{
+    return INSIDE_COLUMN + GRID_COLUMN + (color % 16) * 2;
+}
+
+
+static int
+color_row(int color)
+{
+    return INSIDE_ROW + color / 16;
+}
+
+
+/* A click on the label of the field in the row, which chooses the field. */
+static void
+click_label(int row)
+{
+    script_click(&script, INSIDE_COLUMN + 1, INSIDE_ROW + row);
+}
+
+
+/* Gives the events of the script, and takes a picture of the screen (the
+ * layers composed over a blank screen) before the event with the numbers in
+ * probe_at; a number equal to the count of events is the end of the script,
+ * with the dialog still open. */
+static int
+probing_next(void *context, struct layer_event *event)
+{
+    struct script *current = context;
+    int i;
+
+    for (i = 0; i < probe_count; i++) {
+        if (probe_at[i] == current->next) {
+            screen_fill(probes[i], 0, 0, SCREEN_COLUMNS, SCREEN_ROWS, ' ',
+                        COLOR_FG(ROLE_TEXT), COLOR_BG(ROLE_TEXT));
+            layer_stack_compose(&stack, probes[i]);
+        }
+    }
+
+    return script_next(context, event);
+}
+
+
+static void
+start_probes(int first, int second)
+{
+    int i;
+
+    probe_count = second < 0 ? 1 : 2;
+    probe_at[0] = first;
+    probe_at[1] = second;
+    for (i = 0; i < probe_count; i++) {
+        probes[i] = screen_new(SCREEN_COLUMNS, SCREEN_ROWS);
+        CHECK(probes[i] != NULL);
+    }
+    host.next_event = probing_next;
+}
+
+
+static void
+stop_probes(void)
+{
+    int i;
+
+    for (i = 0; i < probe_count; i++) {
+        screen_free(probes[i]);
+        probes[i] = NULL;
+    }
+    probe_count = 0;
+}
+
+
+static const struct cell *
+shot(int which, int column, int row)
+{
+    return screen_cell(probes[which], column, row);
+}
+
+
+/* A click on a field or on its label chooses it, and a click on a color
+ * sets it; the dialog does not go on to another field by itself. */
+static void
+test_dialog_mouse(void)
+{
+    setup("");
+    script_reset(&script);
+
+    /* The focus is on the background at the start; the labels choose the
+     * other fields. */
+    script_click(&script, INSIDE_COLUMN + 20, INSIDE_ROW);
+    script_click(&script, patch_column(1), color_row(1));
+    click_label(1);
+    script_click(&script, patch_column(14), color_row(14));
+    click_label(2);
+    script_click(&script, patch_column(15), color_row(15));
+    click_label(3);
+    script_click(&script, patch_column(11), color_row(11));
+    click_label(4);
+    script_click(&script, patch_column(12) + 1, color_row(12));
+    key("Enter");
+    CHECK(run("colorcmd::color") == 0 && result_int == 1);
+    CHECK(role_is(ROLE_TEXT, 14, 1));
+    CHECK(role_is(ROLE_TITLE, 15, 1));
+    CHECK(role_is(ROLE_MESSAGE, 11, 1));
+    CHECK(role_is(ROLE_ERROR, 12, 1));
+    CHECK(strstr(editor.message, "Colors set") != NULL);
+    teardown();
+
+    /* A second color replaces the first: the field stays chosen. */
+    setup("colors::role::title = X11::white X11::black\n");
+    script_reset(&script);
+    click_label(1);
+    script_click(&script, patch_column(14), color_row(14));
+    script_click(&script, patch_column(9), color_row(9));
+    key("Enter");
+    CHECK(run("colorcmd::color") == 0 && result_int == 1);
+    CHECK(role_is(ROLE_TEXT, 9, 0));
+    CHECK(role_is(ROLE_TITLE, 15, 0));
+    teardown();
+
+    /* A field is chosen with the mouse too: a click on the foreground field
+     * and a color sets the foreground, not the background.  The roles start
+     * with a title which is not the background (the built-in title is black,
+     * and the check of BRIEF would refuse it on black). */
+    setup("colors::role::title = X11::white X11::black\n");
+    script_reset(&script);
+    script_click(&script, INSIDE_COLUMN + 20, INSIDE_ROW + 1);
+    script_click(&script, patch_column(9), color_row(9));
+    key("Enter");
+    CHECK(run("colorcmd::color") == 0 && result_int == 1);
+    CHECK(role_is(ROLE_TEXT, 9, 0));
+    teardown();
+
+    /* A color which is clicked while the focus is on a button changes
+     * nothing, and the dialog stays. */
+    setup("colors::role::title = X11::white X11::black\n"
+          "colors::role::error = #ff5555 X11::black\n");
+    script_reset(&script);
+    key("Tab");
+    key("Tab");
+    key("Tab");
+    key("Tab");
+    key("Tab");
+    script_click(&script, patch_column(5), color_row(5));
+    key("Enter");
+    CHECK(run("colorcmd::color") == 0 && result_int == 0);
+    CHECK(role_is(ROLE_TEXT, 7, 0));
+    CHECK(role_is(ROLE_ERROR, 12, 0));
+    teardown();
+
+    /* The background takes every color, and the colors above 15 are in the
+     * grid too. */
+    setup("");
+    script_reset(&script);
+    script_click(&script, patch_column(255), color_row(255));
+    click_label(1);
+    script_click(&script, patch_column(16), color_row(16));
+    click_label(2);
+    script_click(&script, patch_column(136), color_row(136));
+    key("Enter");
+    CHECK(run("colorcmd::color") == 0 && result_int == 1);
+    CHECK(role_is(ROLE_TEXT, 16, 255));
+    CHECK(role_is(ROLE_TITLE, 136, 255));
+    teardown();
+
+    /* The keyboard and the mouse work together in the same dialog: a label
+     * chooses the field even while the grid has the focus. */
+    setup("");
+    script_reset(&script);
+    key("space");
+    choose(3);
+    click_label(1);
+    script_click(&script, patch_column(14), color_row(14));
+    click_label(2);
+    script_click(&script, patch_column(13), color_row(13));
+    key("Enter");
+    CHECK(run("colorcmd::color") == 0 && result_int == 1);
+    CHECK(role_is(ROLE_TEXT, 14, 3));
+    CHECK(role_is(ROLE_TITLE, 13, 3));
+    teardown();
+
+    /* The arrow keys move between the fields, and every color up to 255 can
+     * be chosen, also for the background. */
+    setup("");
+    script_reset(&script);
+    key("Down");
+    key("space");
+    choose(200);
+    key("Alt-b");
+    key("space");
+    choose(100);
+    key("Alt-t");
+    key("space");
+    choose(9);
+    key("Tab");
+    key("Enter");
+    CHECK(run("colorcmd::color") == 0 && result_int == 1);
+    CHECK(role_is(ROLE_TEXT, 200, 100));
+    CHECK(role_is(ROLE_TITLE, 9, 100));
+    teardown();
+}
+
+
+/* The grid with the keyboard (C54): Alt-G goes to it, the arrows move the
+ * cursor and Enter sets the field which had the focus last, which stays the
+ * one which is set; Tab and Shift-Tab go to the items next to it (C106). */
+static void
+test_dialog_grid_keys(void)
+{
+    /* The error color: Alt-E, then the grid (its cursor starts on the color
+     * of the field, 14), two to the left and Enter; the dialog stays, and
+     * Shift-Tab twice goes from the grid back to OK. */
+    setup("colors::role::title = X11::white X11::black\n");
+    script_reset(&script);
+    key("Alt-e");
+    key("Alt-g");
+    key("Left");
+    key("Left");
+    key("Enter");
+    key("Shift-Tab");
+    key("Shift-Tab");
+    key("Enter");
+    CHECK(run("colorcmd::color") == 0 && result_int == 1);
+    CHECK(role_is(ROLE_ERROR, 12, 0));
+    CHECK(role_is(ROLE_TEXT, 7, 0));
+    teardown();
+
+    /* The background, the foreground and the title by the keys only: Tab
+     * leaves the grid for the next item. */
+    setup("");
+    script_reset(&script);
+    key("Alt-b");
+    key("Alt-g");
+    key("Ctrl-End");
+    key("Enter");
+    key("Tab");
+    key("space");
+    key("Ctrl-Home");
+    key("Enter");
+    key("Tab");
+    key("space");
+    key("Ctrl-Home");
+    key("Down");
+    key("Down");
+    key("Enter");
+    key("Tab");
+    key("Enter");
+    CHECK(run("colorcmd::color") == 0 && result_int == 1);
+    CHECK(role_is(ROLE_TEXT, 0, 255));
+    CHECK(role_is(ROLE_TITLE, 32, 255));
+    teardown();
+
+    /* Two answers in a row go to the same field. */
+    setup("colors::role::title = X11::white X11::black\n");
+    script_reset(&script);
+    key("Alt-f");
+    key("Alt-g");
+    key("Right");
+    key("Enter");
+    key("Right");
+    key("Enter");
+    key("Tab");
+    key("Enter");
+    CHECK(run("colorcmd::color") == 0 && result_int == 1);
+    CHECK(role_is(ROLE_TEXT, 9, 0));
+    CHECK(role_is(ROLE_TITLE, 15, 0));
+    teardown();
+
+    /* The space bar goes from a field to the grid, whose cursor is on the
+     * color of the field (7), and sets there as Enter does. */
+    setup("colors::role::title = X11::white X11::black\n");
+    script_reset(&script);
+    key("Alt-f");
+    key("space");
+    key("Right");
+    key("space");
+    key("Tab");
+    key("Enter");
+    CHECK(run("colorcmd::color") == 0 && result_int == 1);
+    CHECK(role_is(ROLE_TEXT, 8, 0));
+    teardown();
+
+    /* Typing digits in a color field changes nothing. */
+    setup("colors::role::title = X11::white X11::black\n");
+    script_reset(&script);
+    key("Alt-f");
+    script_type(&script, "200");
+    key("Enter");
+    CHECK(run("colorcmd::color") == 0 && result_int == 0);
+    CHECK(role_is(ROLE_TEXT, 7, 0));
+    teardown();
+
+    /* The same checks of BRIEF as before: a foreground which is the color
+     * of the background is refused, and the dialog stays open. */
+    setup("");
+    script_reset(&script);
+    key("Alt-f");
+    key("Alt-g");
+    key("Ctrl-Home");
+    key("Enter");
+    key("Tab");
+    key("Enter");
+    CHECK(run("colorcmd::color") == 0 && result_int == 0);
+    CHECK(strstr(dialogs.last_message, "same as background") != NULL ||
+          editor.message_is_error != 0);
+    teardown();
+}
+
+
+/* All 256 colors are in the dialog at once (no color is left out, no
+ * scrolling), each as a cell of its own color; the sample follows the
+ * fields; the dialog fits 80 by 24. */
+static void
+test_dialog_look(void)
+{
+    int color;
+    int column;
+    int row;
+    int top;
+    int bottom;
+    int left;
+    int right;
+
+    setup("");
+    script_reset(&script);
+
+    /* The picture at the start, and at the end after five colors were
+     * chosen. */
+    script_click(&script, patch_column(1), color_row(1));
+    click_label(1);
+    script_click(&script, patch_column(14), color_row(14));
+    click_label(2);
+    script_click(&script, patch_column(15), color_row(15));
+    click_label(3);
+    script_click(&script, patch_column(11), color_row(11));
+    click_label(4);
+    script_click(&script, patch_column(12), color_row(12));
+    start_probes(0, script.count);
+    CHECK(run("colorcmd::color") == 0 && result_int == 0);
+
+    /* The dialog is inside the screen, with no scrolling: the corners of
+     * its frame are all there, and the frame is at most 80 by 24. */
+    top = -1;
+    bottom = -1;
+    left = -1;
+    right = -1;
+    for (row = 0; row < SCREEN_ROWS; row++) {
+        for (column = 0; column < SCREEN_COLUMNS; column++) {
+            uint32_t ch = shot(0, column, row)->ch;
+
+            if (ch == 0x2554u) {
+                top = row;
+                left = column;
+            } else if (ch == 0x255du) {
+                bottom = row;
+                right = column;
+            }
+        }
+    }
+    CHECK(top >= 0 && left >= 0 && bottom > top && right > left);
+    CHECK(shot(0, right, top)->ch == 0x2557u);
+    CHECK(shot(0, left, bottom)->ch == 0x255au);
+    CHECK(bottom - top + 1 <= SCREEN_ROWS);
+    CHECK(right - left + 1 <= SCREEN_COLUMNS);
+    CHECK(left == INSIDE_COLUMN - 2 && top == INSIDE_ROW - 1);
+
+    /* Every color of the palette is a cell of two columns in its own color,
+     * and the 256 are all different. */
+    for (color = 0; color < 256; color++) {
+        row = color_row(color);
+        column = patch_column(color);
+        CHECK(shot(0, column, row)->bg == color);
+        CHECK(shot(0, column + 1, row)->bg == color);
+        CHECK(shot(0, column, row)->ch == (color == 0 ? '[' : ' '));
+        CHECK(shot(0, column + 1, row)->ch == (color == 0 ? ']' : ' '));
+    }
+
+    /* The cursor is on the color of the field which sets (the background,
+     * 0): the mark at the left of the first row, and the caption. */
+    CHECK(shot(0, patch_column(0) - 1, color_row(0))->ch == '>');
+    CHECK(shot(0, patch_column(0), INSIDE_ROW + 16)->ch == '^');
+    {
+        char text[40];
+
+        screen_row_text(probes[0], INSIDE_ROW + 17, patch_column(0), 20, text,
+                        sizeof text);
+        /* No number is shown, only the colors. */
+        CHECK(strncmp(text, "      ", 6) == 0);
+        screen_row_text(probes[0], INSIDE_ROW + 18, patch_column(0), 30, text,
+                        sizeof text);
+        CHECK(strncmp(text, "Enter sets: Background color", 28) == 0);
+    }
+
+    /* The sample at the start: the colors of the fields (background 0, text
+     * 7, title 0, message 15, error 14 are what the roles have). */
+    CHECK(shot(0, INSIDE_COLUMN, INSIDE_ROW + 11)->bg == 0);
+    CHECK(shot(0, INSIDE_COLUMN, INSIDE_ROW + 11)->fg == 7);
+
+    /* Each field shows its color between brackets, and no number. */
+    {
+        static const int chosen[5] = { 1, 14, 15, 11, 12 };
+        int field;
+
+        for (field = 0; field < 5; field++) {
+            row = INSIDE_ROW + field;
+            CHECK(shot(1, INSIDE_COLUMN + 20, row)->ch == '[');
+            CHECK(shot(1, INSIDE_COLUMN + 27, row)->ch == ']');
+            for (column = INSIDE_COLUMN + 21; column < INSIDE_COLUMN + 27;
+                 column++) {
+                CHECK(shot(1, column, row)->ch == ' ');
+                CHECK(shot(1, column, row)->bg == chosen[field]);
+            }
+        }
+    }
+
+    /* At the end the fields are 1, 14, 15, 11 and 12, and the sample has
+     * them: every cell of the line, not only the letters. */
+    for (column = INSIDE_COLUMN; column < INSIDE_COLUMN + 31; column++) {
+        CHECK(shot(1, column, INSIDE_ROW + 11)->bg == 1);
+        CHECK(shot(1, column, INSIDE_ROW + 11)->fg == 14);
+        CHECK(shot(1, column, INSIDE_ROW + 12)->bg == 1);
+        CHECK(shot(1, column, INSIDE_ROW + 12)->fg == 15);
+        CHECK(shot(1, column, INSIDE_ROW + 13)->bg == 1);
+        CHECK(shot(1, column, INSIDE_ROW + 13)->fg == 11);
+        CHECK(shot(1, column, INSIDE_ROW + 14)->bg == 1);
+        CHECK(shot(1, column, INSIDE_ROW + 14)->fg == 12);
+    }
+    {
+        char text[40];
+
+        screen_row_text(probes[1], INSIDE_ROW + 11, INSIDE_COLUMN, 31, text,
+                        sizeof text);
+        CHECK(strncmp(text, " Text: ", 7) == 0);
+        screen_row_text(probes[1], INSIDE_ROW + 12, INSIDE_COLUMN, 31, text,
+                        sizeof text);
+        CHECK(strncmp(text, " Title: ", 8) == 0);
+        screen_row_text(probes[1], INSIDE_ROW + 13, INSIDE_COLUMN, 31, text,
+                        sizeof text);
+        CHECK(strncmp(text, " Message: ", 10) == 0);
+        screen_row_text(probes[1], INSIDE_ROW + 14, INSIDE_COLUMN, 31, text,
+                        sizeof text);
+        CHECK(strncmp(text, " Error: ", 8) == 0);
+    }
+    stop_probes();
+    host.next_event = script_next;
+    teardown();
+}
+
+
+int
+main(void)
+{
+    if (helper_make_root(root, sizeof root, "bccmd") != 0) {
+        printf("FAILED: cannot make a directory in TMPDIR\n");
+
+        return 1;
+    }
+    helper_path(root, "config", config_path, sizeof config_path);
+    test_problem();
+    test_color_command();
+    test_unchanged();
+    test_refusals();
+    test_color_set_role_primitive();
+    test_styles();
+    test_scheme_menu();
+    test_dialog_mouse();
+    test_dialog_grid_keys();
+    test_dialog_look();
+    helper_remove_tree(root);
+    if (failures != 0) {
+        printf("test_colorcmd: %d checks failed\n", failures);
+
+        return 1;
+    }
+    printf("test_colorcmd: all checks passed\n");
+
+    return 0;
+}

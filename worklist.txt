@@ -1,0 +1,2558 @@
+Copyright (c) 2026 Logic Magicians Software
+
+lmsb is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option)
+any later version.
+
+lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+details.
+
+You should have received a copy of the GNU General Public License along
+with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+BRIEF redevelopment worklist
+============================
+
+Status values: open, active, done, drop? (needs a decision), ignored,
+removed.
+
+Releases: an item may carry a release and a priority, written [R1 p2] after
+its state: release 1 (R1), priority 2 (1 is the highest).  Items without a
+release are not yet assigned to one.
+
+Item numbers: the letter gives the kind of item and the number only
+identifies it.
+  B  project task          C  part of the core editor lmsb
+  M  extension module      P  probing of the original editor
+
+ID   Status  Item
+---- ------  ----------------------------------------------------------------
+B1   done    Convert the User's Guide into text files, by chapter
+             (the manual).
+B2   done    Build a farm VM with BRIEF 3.1 installed and a scripted probe
+             harness (editor/probe).
+B3   active  Probe the original editor, guided by the manual; record results
+             in the probe notes.  A first round is done; see "Not
+             yet probed" there.
+B4   done    Study the installed macro source (C:\BRIEF\MACROS\*.CB), which
+             defines much of the editor's behaviour, including keys.  Done:
+             the module notes are the catalog of every module and what the
+             probes saw,
+             the macro inventory (B13) is the inventory of the language, and
+             every module has an item with a state (the M items).  Closed by the
+             audit of 2026-12-04.
+
+B5   done    External control: provide a mechanism by which another program
+             can read and change the contents of the editor (buffers, text,
+             cursor, marks, windows, commands, change notification), so
+             that an IDE can be hooked to it.  Treat it as part of the core
+             design, not as a later addition.  Done (N1): src/ide.[ch],
+             docs/IDE-PROTOCOL.txt.
+B6   done    Decide the implementation language, platforms, display, scope
+             (including whether to support the macro language), and design the
+             architecture.  Decided as below.  The architecture is the layering
+             of the sources: the editor core (buffer, cursor, marks, scrap,
+             undo, window, bufferlist), the macro engine (src/macro_*), the
+             toolkit of layers (layer, menu, dialog, prompt, picklist), and the
+             boundary to the front end (cells and events in src/screen.h,
+             src/xfront.c, B19), each part with its design document
+             (docs/*-DESIGN.txt).  Closed by the audit of 2026-12-04; the
+             overview in one file is C76.
+
+Implementation language: C99, with as many warnings turned on as
+possible.  Platform: X11, on Unix-style OSes.  WSLg on windows isn't
+specifically excluded, but is not a major target.  MacOS is
+out-of-scope.  The macro language support is a requirement.
+
+B7   done    Probe the mouse in the original (the mouse notes).
+B8   removed Not necessary (owner, 2026-12-02).  Former text:  Proofread the
+             OCR text of the manual where exact wording or symbols matter
+             (key names and tables especially).
+
+When the documentation is written, it will be in Strata.  Talk to
+'manuscript' claude on this machine for details when you need
+guidance.
+
+B9   done    List the built-in functions and keys of B.EXE which the new editor
+             must provide.  Done: the primitive list lists the 160 names of
+             the original and docs/MACRO-PRIMITIVES.txt gives the state of each
+             (129 done, 31 missing); the keys are in docs/PROGRAM-REFERENCE.txt
+             part 4 and macros/keytables/default.keys.  The missing names are
+             the items C61 to C66.  Closed by the audit of 2026-12-04.
+B10  done    Mouse design: editor/mouse-design.txt.  Finished (MOUSE): every
+             open point is decided in the file (part "Decided"), including the
+             two questions: no close or zoom buttons, and a plain drag makes
+             a non-inclusive mark.
+B11  done    Session state file: original recorded and a new design proposed in
+             editor/the state notes; it needs review.
+
+B12  done    [R1] Macro language: there is no digital Macro Language Guide, so
+             recreate a language which provides the needed functions, and
+             write its reference.  Sources are listed in
+             editor/the macro notes.  The language is derived from
+             CBRIEF but is NOT source compatible with it (owner, 2026-12-02:
+             the 40 year old CB files will not be loaded or converted).  The
+             reference is plain text for now, and may be converted to Strata
+             later.  Steps: B13 and B15.  Decided: the syntax stays that of
+             CBRIEF except as the design changes it (docs/MACRO-DESIGN.txt);
+             GRIEF is a guide only and nothing is copied from it.
+             Done: docs/MACRO-LANGUAGE-GUIDE.txt, a tutorial from the first
+             macro to modules, key maps, dialogs, language files, schemes,
+             searching, errors and tests; every example is extracted and run by
+             tests/test_guide.c (scripts/guide_extract.py).
+B13  done    Inventory of CBRIEF in the shipped macro sources
+             (editor/language).
+B14  removed Probe the compiler and interpreter of the original for the
+             questions in editor/the macro findings.  Dropped: lmsb's
+             language is not source compatible with CBRIEF (owner,
+             2026-12-02), so the questions of compatibility are moot.
+B15  done    [R1 p1]  Reference manual for the macro language
+             (docs/MACRO-REFERENCE.txt, 5500 lines): the summary card, the
+             language as built, every primitive with arguments, return and
+             an example, errors and limits, how to write and test a macro,
+             and an index; every example is a file in tests/reference which
+             test_reference runs, and the test fails when a primitive has no
+             entry.  The text may be converted to Strata later.  The
+             reference must get an entry for each primitive which a package
+             adds.
+
+B16  done    [R1] Choose the display characters.  Done (AUDIT):
+             docs/DISPLAY-CHARS.txt has the table (purpose, character, code
+             point, where in the code) and the coverage of the default fonts.
+             lmsb draws U+2500 to U+259F, the scroll bar triangles U+25B2 and
+             U+25BC and the replacement character U+FFFD itself (src/boxdraw.c,
+             tests/test_boxdraw.c); the special graphics set of the terminal
+             window uses characters the default fonts have (src/term.c,
+             tests/test_term.c).  The terminal pictures in editor/terminals
+             remain a comparison of fonts.
+B17  done    [R1 p1] Characterize the keys under X: which of Ctrl, Alt and
+             Shift
+             with each key reach a client in each window manager and desktop,
+             and whether the keypad can be told from the cursor and edit keys
+             (editor/keys).  Done for 17 managers and sessions
+             (keys/results/wm-report.txt): 14 combinations are taken by the X
+             server in all; the keypad is distinct everywhere; keys/xkeys
+             sends every key to lmsb itself and keys/xkeysum.py makes
+             keys/results/x-keys.txt (docs/KEY-DESIGN.txt, "Keys under X");
+             the header of macros/keytables/default.keys lists the bindings
+             which some managers take.  Finished 2026-12-06 on the farm
+             (owner's order): jwm and i3 run again (survey-wm.sh now gives i3
+             its configuration, keymatrix.py closes the menu of jwm), the
+             sessions of xfce4, KDE Plasma (startplasma-x11) and GNOME Shell
+             on X11 (on Debian 13, because GNOME 50 has no X11 session); the
+             new rows are in wm-report.txt and their findings in the header
+             of default.keys.
+B17b done    (terminals only; window managers remain in B17)  Run the key
+             survey inside each of those terminals as well as
+             under each window manager: bytes sent for every key with Shift,
+             Ctrl and Alt, in normal and application keypad mode, and with
+             the extended key protocols where a terminal has them.
+             Ranking: ../claude-interchange/BRIEF-TERMINAL-RANKING.txt;
+             results in editor/keys/results.
+B18  removed Document the compatible terminals in the manual.  (Dropped
+             with B19: lmsb has no terminal mode.  The survey results stay as a
+             reference should one be added.)  Former text:  The field is
+             xterm, urxvt, st, xfce4-terminal, lxterminal, qterminal, sakura,
+             terminator, alacritty and kitty (all X11; Wayland-only terminals
+             and those of whole desktops are out, ghostty is out).  After the
+             key survey (B17) has been run in each terminal, narrow the list
+             and document the ones which remain, with the settings each
+             needs and the keys which cannot be had in each.
+B19  done    DECISION: lmsb is an X11 program with its own window, drawn as a
+             grid of character cells.  It has no terminal mode.  The code
+             keeps a boundary between the editor core (cells, key events,
+             mouse events) and the X front end, so that another front end is
+             possible later.  Fonts: see C18.
+B20  done    Scripts and build rules (scripts, Makefile, tests, docs/BUILD.txt),
+             after the rules of Strata given by the manuscript session:
+             scripts/setup is sourced and changes nothing on disk; the build
+             goes to a directory outside the project; scripts/lmsb-build has
+             all, test, verify (debug and release, tree guard), clean,
+             check-tools and help; checked in a clean room on a farm VM.
+             The build root is given as the last argument, -o, --bod or
+             --bod=DIR, as in Strata's setup.  lmsb is GPL 3, as Strata is
+             (decided): every source file, bash scripts included, has the
+             Strata license notice with the copyright line; COPYING holds
+             the license.
+B21  done    [R1 p1]  License notices: the line "Copyright (c) 2026 Logic
+             Magicians Software" is at the TOP of every file, before the GPL 3
+             notice (after a shebang line).  Done for the sources, tests,
+             scripts, macros, key tables, documents and the probe scripts;
+             the data of the probes of the original (fixtures, DOS files) are
+             left alone.  tests/check_notices.py fails lmsb-build verify when a
+             file has the notice without the copyright line first.
+B22  done    [R1] Strict compiler options (owner, 2026-12-02), all as errors.
+             Today the Makefile has -Wall -Wextra -Wpedantic -Wshadow
+             -Wconversion -Wno-sign-conversion -Wstrict-prototypes
+             -Wmissing-prototypes -Wformat=2 -Wcast-qual -Wwrite-strings -Wundef
+             -Wredundant-decls -Wold-style-definition -Wnested-externs
+             -Wswitch-enum -Werror.  Do this between jobs, because it changes
+             many files.  Tasks, each with its test: (1) drop
+             -Wno-sign-conversion and fix the code; test: lmsb-build verify
+             passes without it.  (2) add, in groups, -Wcast-align -Wlogical-op
+             -Wduplicated-cond -Wduplicated-branches -Wnull-dereference
+             -Wdouble-promotion -Wformat-signedness -Wformat-overflow=2
+             -Wformat-truncation=2 -Wstrict-overflow=2 -Wmissing-declarations
+             -Wswitch-default -Wjump-misses-init -Wunused-macros -Wvla -Walloca
+             -Wfloat-equal -Wbad-function-cast -Wstrict-aliasing=2 -Wtrampolines
+             -Wpacked -Wunreachable-code -Wc99-c11-compat; test: verify passes,
+             and the Makefile names each option it cannot use with the reason.
+             (3) the static analyzer (-fanalyzer) as a build type or a check;
+             test: lmsb-build runs it and it reports nothing.  (4) the hardening
+             flags (-D_FORTIFY_SOURCE=2, -fstack-protector-strong, -fno-common,
+             -fPIE and a linked PIE); test: readelf -h of the program says DYN
+             and the program refers to __stack_chk_fail.  (5) a build type for
+             the thread and the memory sanitizers where the compiler has them;
+             test: lmsb-build test passes in each.  (6) a second compiler (clang
+             with -Weverything minus the options which fight the style) in
+             lmsb-build verify when it is installed; test: verify passes with
+             CC=clang and check-tools lists clang.
+             Done 2026-12-04 (package strict): (1) -Wno-sign-conversion is
+             gone and the code is fixed with the functions of src/conv.h.
+             (2) The options of the list are on in four groups in the
+             Makefile; -Wformat-truncation=2 is not used (about 300 false
+             reports for path buffers; level 1 is on), and -Wunreachable-code
+             does nothing in current gcc.  (3) lmsb-build analyze, part of
+             verify; five reports were defects or cheap to make safe and are
+             fixed, three files have a reason in the Makefile.  (4) PIE, stack
+             protector, relro, now, fortify (release); tests/check_hardening.py.
+             (5) Build types tsan and msan (msan needs clang).  (6) clang
+             with -Weverything less the options named in the Makefile; verify
+             builds and tests the debug type with it.  The casts went from
+             829 to 19 (docs/CAST-NOTES.txt, tests/check_casts.py).  Left:
+             test_pty is flaky under tsan when four tests run at once (its
+             hang-up test has a time limit); lmsb-build -j 2 test passes.
+B24  done    [R1 p0]  Rename the program "lmsb" (owner, 2026-12-03): Logic
+             Magicians Software Brief-alike, to tell it from other Brief
+             clones.  Everything which was a raw "b" is renamed: the program
+             (build product lmsb; the usage "Usage: lmsb", messages "lmsb:
+             ...", the window title), the scripts (lmsb-build, lmsb-env), the
+             start-up module (macros/lmsb.cb, module lmsb, so the commands
+             are lmsb::edit_key and so on), the environment variables (every
+             B_X becomes LMSB_X: LMSB_MACRO_PATH, LMSB_CONFIG,
+             LMSB_STATE_DIR, LMSB_SOCKET, LMSB_SCREEN_DUMP, LMSB_JOBS,
+             LMSB_BUILD_TYPE, LMSB_BUILD_DIR, LMSB_BUILD_ROOT, LMSB_ROOT,
+             LMSB_DIR, LMSB_SCRIPTS, LMSB_HOST_OS, LMSB_MACROS_SOURCE), the
+             configuration directory (XDG_CONFIG_HOME/lmsb), the socket and
+             temporary file names (lmsb-PID...), the C names (b_debug,
+             b_release, b_asan become lmsb_debug, lmsb_release, lmsb_asan),
+             the license notice ("lmsb is free software", "with lmsb"), and
+             the name in the documents.  The
+             state directory stays ~/.lms-b.  Done as one sweep after the
+             running jobs (C27, C24, C28) are merged; a check keeps a raw
+             "b" from coming back.  Done: tests/check_names.py runs in
+             lmsb-build verify; the choices are in docs/DECISIONS.txt.
+B23  done    [R1 p1]  Reference manual for the program lmsb: what a person who
+             uses the editor needs: starting it and its options, the window,
+             the keys and commands (every one), buffers and windows, files
+             and backups, search and replace, marks and the scrap, undo,
+             the languages and indent, build and errors, the configuration
+             and the colors, the state file, the fonts menu, the macro path,
+             limits (docs/LIMITS-NOTES.txt), and where to look for the macro
+             language (B15).  Plain text (docs/PROGRAM-REFERENCE.txt), later
+             Strata.  It is written when the packages of buffers and windows,
+             keys, search and the IDE are merged, and a test checks it: every
+             key of the default key table and every command line option is
+             in the text.
+             Done (D1): docs/PROGRAM-REFERENCE.txt (ten parts: what lmsb is,
+             starting it, the screen, every key of the default key table and
+             of the common style, files and the state file, configuration
+             and colors and fonts, the macro language in short, the IDE and
+             network access, limits, and what is not there yet) and
+             tests/test_manual.c, which checks the text against the program:
+             every key of the table (read from the engine after the start-up
+             macros ran) with its command, every option of src/args.c, every
+             key of the configuration file, every environment variable, the
+             roles, schemes, languages and modules, and part 10 against the
+             open and active C and M items of this file.  When an item here
+             changes state, part 10 of the manual must change with it.
+Core editor (built into B.EXE; the modules depend on it)
+--------------------------------------------------------
+
+The name of the core editor will be: lmsb, not lmsb.exe
+
+
+ID   Status  Item
+---- ------  ----------------------------------------------------------------
+C01  done    [R1] Text buffers: src/buffer.[ch] (lines with their own ends,
+             binary safe, tabs and tab stop lists, UTF-8 characters, virtual
+             space with BRIEF's padding, editing primitives with an observer of
+             the changes, large files and long lines), tested in
+             tests/test_buffer.c (round trips, columns, padding, a random edit
+             test against an array of bytes, a big buffer of 300,000 lines and a
+             line of 3 MB; docs/LIMITS-NOTES.txt).  Undo (C04), marks (C03) and
+             the table of buffers (G1) are done.  Closed by the audit of
+             2026-12-04; C57 (wide and combining characters) is done since, what
+             is left is C58 (very large files).
+
+Ctrl-Z was the EOF marker on MS-DOS.  This must not be ported.
+Editing binary files is fine.
+
+C02  done    [R1] Cursor movement and multi-key Home and End: src/cursor.[ch]
+             (the view and cursor: left, right, up, down with the wanted column,
+             Home and End in rows, pages, words, jumps, scrolling, and editing
+             at the cursor), tested in tests/test_cursor.c.  The choices where
+             the probe left the behaviour open are made: Left stays at the first
+             column and a go to a line past the end goes to the last line
+             (docs/PROGRAM-REFERENCE.txt, part 4 and the end of part 10).  End
+             has three steps (lmsb::end_key).  Closed by the audit of
+             2026-12-04; Home has one step only, which is C59.
+C03  done    Marks (inclusive, noninclusive, line, column) and the scrap.
+             Done: src/marks.[ch] (one mark, its anchor follows the buffer
+             observer), src/scrap.[ch] (copy, cut, delete, paste and append
+             for each kind, tabs and UTF-8; the bytes and the kind are
+             readable for the X selections), the primitives drop_anchor,
+             raise_anchor, swap_anchor, mark, inq_marked, inq_mark_size, copy,
+             cut, delete_block, paste, inq_scrap, inq_scrap_text,
+             set_scrap_info and write_block (src/macro_marks.[ch]); tests
+             test_marks, test_scrap, test_macro_marks.  Not done: undo of a
+             copy restoring the earlier scrap (the manual says so), marking
+             with the mouse (C12), the X selections (C17 reads scrap_get).
+C04  done    [R1] Undo and redo, with BRIEF's grouping.  Done: src/undo.[ch]
+             (one history for each buffer from the buffer observer; every
+             command one step; typed characters grouped by word, blank and
+             punctuation; undo_boundary for macros; cursor to the place of the
+             change; the modified flag restored; limits of 10000 steps and 16
+             MB; a load clears it), the primitives undo, redo, undo_boundary,
+             set_undo_limit and inq_undo; tests test_undo and test_macro_marks.
+             An undo is exact in every case: the buffer reports the line ends of
+             a deletion and the undo puts them back (buffer_insert_with_ends).
+             The table of buffers (src/bufferlist.[ch]) gives every buffer its
+             own history.  Closed by the audit of 2026-12-04; the undo of cursor
+             moves, marks and the scrap is C60.
+C05  done    [R1] Files: read, write, backup, change output name, exit prompts.
+             Done: src/files.[ch] (atomic save through a temporary file, mode
+             and owner copied, fsync, rename; a link is followed; backup
+             NAME.bak once for each session; the disk identity check; read; the
+             output name; the count of modified files), the primitives
+             write_buffer, edit_file, exit, set_backup, inq_names and
+             output_file (src/macro_files.[ch]), the placeholder prompts
+             (src/prompt.[ch]).  Missing: several buffers (C01, C06), the list
+             of buffers in the exit question, writing a block, the directory of
+             backups (C13), file name completion, the dialogs (C08, M04, M05).
+             Done (package SESSION): the backup policies (backup.policy once,
+             every, numbered with backup.keep copies; set_backup 0 to 3;
+             src/files.c); a write to a file which is read only on the disk
+             asks first (FILES_READ_ONLY, write_anyway); the exit with changes
+             in several buffers asks once (save all, discard all, review;
+             macro_files.c); the reload of a file changed on the disk asks (it
+             is src/filewatch.c); a note in the state directory when another
+             lmsb has the file open (src/session_lock.[ch], advisory); the
+             output name was done before; Alt-W writes the marked block to a
+             file by name (macros/session_files.cb).
+C06  done    [R1] Windows and screen: tiled windows, borders, status line,
+             colours, pop-up windows.  Done (package G1): the window tree
+             (src/window.[ch]), drawing (src/windraw.[ch]) with a title row for
+             each window and a border column, the mouse (a click, dragging an
+             edge), zoom, the layout in the session state.  Done (C24):
+             window_color is drawn.  The pop-up windows are the layers of the
+             dialog toolkit (C08, src/layer.[ch], menu, dialog, picklist).
+             Closed by the audit of 2026-12-04.
+C07  done    Keyboard: key names, key maps (global, local, stacked), key
+             sequences, keystroke macro record and playback.
+             Done (package G3): src/keytable.[ch], keystroke.[ch],
+             macro_keys.[ch]; docs/KEY-DESIGN.txt.  Missing: a local map for
+             each buffer (one buffer for now), C21 (the key bindings buffer),
+             overwrite mode for insert_mode.
+C08  done    Command line, prompts and messages.
+             Done (package G2): the command line on the bottom row with
+             history for each kind of prompt, completion of file names and
+             of command names (Tab, a second Tab shows a menu), Esc,
+             Backspace, Del, Home, End, Ctrl-U, word moves, UTF-8; the
+             questions of one key; the message level, pause on error and
+             inq_message (set_msg_level, inq_msg_level, pause_on_error,
+             inq_message); docs/DIALOG-DESIGN.txt.  Done (job UI, C30): the
+             status row is drawn by src/statusrow.c through the message line
+             (the error mark, a long message cut at the position); the
+             engine lists its macros (macro_names) and a prompt for a
+             command completes macro names and primitives.
+C09  done    [R1] Macro language: compiler and interpreter, primitives,
+             registered events and autoload.  The engine is done and in use
+             (src/macro_*.[ch]; tests test_macro with about 2200 checks,
+             test_macro_files, test_macro_config, test_macro_dialog,
+             test_macro_marks, test_macro_build, test_lang and the editor
+             tests), in the language of the owner's decisions of 2026-12-02:
+             modules (module NAME { ... }, one in each file, used as
+             module::name, static, ::name for the global scope, autoload by the
+             name of the module, #include of a module, _init and _final), 64 bit
+             ints with a signed >>, a source limit of 16 MB, no for and no
+             continue, a loop {...} left with break, no optional or left out
+             arguments, no replacement and no global variables.  lmsb loads
+             macros/lmsb.cb (module lmsb) and the key files of the packages, and
+             every key is a macro.  docs/MACRO-PRIMITIVES.txt has the state of
+             the primitives (129 of the 160 names of the original done, 31
+             missing, and many names of lmsb's own).  The shipped CB files are
+             not run (B12).  Closed by the audit of 2026-12-04; the missing
+             primitives are the items C61 to C66, the three primitives for the
+             action of mouse button 2 are not provided (button 2 pastes and
+             button 3 opens the menu; assign_to_key changes them), and the short
+             names for modules from a path (section 19 of docs/MACRO-DESIGN.txt,
+             optional) are not planned.
+C10  done    Search and regular expression primitives (package S1): src/
+             pattern.[ch], search.[ch], macro_search.[ch], the module search
+             and its keys; docs/SEARCH-DESIGN.txt.  Open: the match is not
+             drawn in reverse colors (screen code), session::save does not
+             call search::save_state yet.
+C11  done    [R1] Bookmarks, shell escape, command line flags and environment
+             variables.  Done (package G1): bookmarks 0 to 99 (drop_bookmark,
+             goto_bookmark, inq_bookmark, clear_bookmark, Alt-1 to Alt-0 and
+             Alt-J); they follow the text and are kept in the state file.  The
+             shell escape is the terminal window (Alt-F9, macros/term.cb,
+             src/termwin.c, src/pty.c, tests/test_termwin.c) and run_command
+             (src/macro_build.c); the flags are -h, -R, --default-size, --ide
+             and -- (src/args.c, tests/test_args.c, C19); every environment
+             variable is in part 2 of the manual.  Closed by the audit of
+             2026-12-04; the primitives dos, inq_cmd_line, inq_environment,
+             inq_system, process and transfer are C62.
+C12  done    [R1] Mouse: implement editor/mouse-design.txt in its stages.  Done
+             (MOUSE): all five stages (src/mouse.[ch], src/mouse_text.[ch],
+             src/macro_mouse.[ch], macros/mouse.cb, scripts/xmouse,
+             tests/test_mouse.c): click, drag, column mark with Ctrl or Alt,
+             double click (word), triple click (line), Shift click, the PRIMARY
+             and CLIPBOARD selections, the middle button paste, windows, edges
+             and title rows, the wheel in dialog lists (mouse.wheel_lines),
+             mouse keys for assign_to_key and ten primitives, mouse.enable and
+             mouse.double_click_ms.  Decided: no close and zoom buttons (a title
+             row double click zooms), and a wheel notch is one line in menus and
+             pick lists.  Closed by the audit of 2026-12-04; the leftovers are
+             C68 (the status row), C69 (title row and edge), C70 (autoscroll)
+             and C71 (the button swap).
+C13  done    Configuration (the job SETUP does).  Done (G5):
+             docs/CONFIG-FORMAT.txt, src/config.[ch], the primitives
+             config_get, config_set, config_save, config_unknown and
+             config_path; the font, the size of the window, the macro path,
+             the backup default, the tab stops of an extension, the color
+             scheme and autosave are read at the start.
+             Done (job UI, C30): backup.dir is used by the file layer,
+             margins.right is the right margin of a buffer and margins.left
+             the left margin of centering, and the tab stops of a file
+             (language, then tabs.EXTENSION) are applied by every way in which
+             a file reaches a buffer.
+C14  done    External control interface for the IDE (see B5).  Done (N1).
+C15  done    [R1] Session state file, one for each project directory: save and
+             restore (editor/the state notes, part 2).  Done (G5): the format
+             is finished in docs/STATE-FORMAT.txt; src/state.[ch] and the
+             primitives state_save, state_restore and the parts; written
+             atomically; read tolerantly.  Open: the windows section is a
+             placeholder (G1, C23 fill it); only the first file is restored
+             until the buffer list exists (G1); marks, prompts and search
+             must call the primitives which keep their data.  Since C28 the
+             state is in the per-user directory ~/.lms-b.
+             Done (package SESSION): the files of the session are opened in
+             buffers with their places, the bookmarks and the layout of the
+             windows come back (macro_windows.c), the histories of every
+             prompt and the scrap are saved and come back (src/session_prims.c,
+             at each state_save and at the first command), the settings of the
+             person for the project (the current directory, the color scheme
+             and a language chosen by hand for the current file) are the
+             section "settings" of the session (macros/session.cb), a state
+             file which is corrupt or too new is moved aside as NAME.bad or
+             NAME.newer with a message (src/statedir.c), never fatal.  Limit:
+             a language chosen by hand is kept for the current buffer only,
+             because the engine keeps the choice for one buffer.
+C16  done    [R1] Help system, newly designed and written
+             (docs/HELP-DESIGN.txt): context help for the command which ran last
+             (Shift-Ctrl-F2), an index of topics with a filter (Shift-Ctrl-F3), the lookup
+             of a key (Shift-Ctrl-F4) and of a command (Shift-Ctrl-F5), a topic for every
+             key command, primitive, macro of the library and configuration key
+             (made from the manuals at build time by scripts/mkhelp.py), the
+             language data files and the general subjects; topics are data files
+             (macros/help/*.hlp), shown in a read only buffer with links (Enter,
+             Tab), a history (Backspace, f, h).  F1 and Alt-h keep their BRIEF
+             commands (next window, center line).  Tests: test_help,
+             test_macro_help, scripts/xhelp.
+C17  done    [R1] The X front end (src/xfront.c): the top level window, the cell
+             grid, events (keys by keycode with XKB, so that the keypad and the
+             cursor keys differ; key releases; mouse), the X selections (primary
+             and clipboard), resizing, the window title, the palette and the
+             colors, and the input method (opened).  Box, line and block
+             characters are drawn by lmsb, not taken from the font, so that
+             lines join in every font (src/boxdraw.c, B16).  The selections
+             PRIMARY and CLIPBOARD answer TARGETS, UTF8_STRING, STRING and TEXT
+             up to 256000 bytes (scripts/xmouse).  Closed by the audit of
+             2026-12-04; the leftovers are C72 (title and icon), C73 (compose
+             and dead keys) and C74 (INCR).
+C18  done    [R1] Fonts: lmsb can use any installed font which X knows (through
+             fontconfig and Xft).  Checked (editor/fonts/findings.txt): Courier
+             Prime lacks 49 of the 112 DOS characters, so the default is
+             Liberation Mono (metrics of Courier New, whole DOS set), then
+             Cousine, Nimbus Mono PS, DejaVu Sans Mono, FreeMono and any
+             fixed-pitch font; fontconfig borrows what a font lacks.  The F10
+             menu lists the fonts of fixed pitch (spacing 100 and 110), chooses
+             another font and its size, re-draws the whole display and keeps the
+             choice in the configuration (C13).  A proportional font works (the
+             cell is as wide as the widest digit) and is chosen by font.family
+             (docs/PROGRAM-REFERENCE.txt, part 6).  Closed by the audit of
+             2026-12-04.
+C19  done    Command line: lmsb supports -h and --help (usage on standard
+             output, status 0), -- to end the options, and reports an
+             unknown option or a second file with a short usage on
+             standard error and status 2 (src/args.[ch], tests/test_args.c).
+             Related: C11 (further flags and environment variables).
+C20  done    Macro search path: the macro files live in a subdirectory of
+             their own (macros, as macros/lmsb.cb now does), and are found
+             through an environment variable which works like ${PATH}: a list
+             of directories separated by colons, searched in order, the first
+             file found wins.  Done in src/editor.c (macro_dirs): the variable
+             is LMSB_MACRO_PATH (it replaced LMSB_MACROS); the defaults (the
+             directory of the program, ../share/lmsb/macros) are at the end of
+             the list; an empty entry and a missing directory are skipped; a
+             module is found by its name in this path (NAME.cb: the loader,
+             autoload, #include); tested in tests/test_editor.c with several
+             directories; documented in docs/BUILD.txt.  Open: whether
+             the defaults which do not exist should also be left out of the
+             list (now they stay, so that the list is always the same two
+             at the end); the editor of the keys names no directory for the
+             user's own macros yet (C13).
+C21  done    Key bindings buffer: Shift-F1 (keys::bindings in macros/keys.cb)
+             shows the key bindings in a scratch buffer named "Key bindings",
+             one line for each key of the global map ("<key> command"),
+             sorted by key name; it is made again at every call, so that it
+             shows what is assigned now.  The window key for the previous
+             window moved to Ctrl-F1.  Open: it shows only the global map.
+C22  done    Network access (needs a design first): the editor can open and
+             save files that are not on the local disk, and read what comes
+             from a network.  Parts: (a) files over ssh, as emacs tramp
+             does: a remote name such as /ssh:user@host:/path opens through
+             a program or library for ssh/sftp, saves back, and keeps the
+             rules of C05 as far as the remote end allows (a temporary file
+             and rename, the identity check of the file); (b) mail: read
+             mail from a POP3 or IMAP server, and from providers such as
+             gmail, which need OAuth and not only a password; show a
+             mailbox and a message in buffers; sending is a separate
+             question; (c) read a URL (http and https) into a buffer.  Points
+             to settle: the way the file layer (src/files.[ch], struct
+             file_ops) is opened to other back ends; work that never blocks
+             the window (a job and a notice when it ends, not a stopped
+             editor); TLS and the libraries or programs to use, and what
+             happens when they are missing (lmsb-build check-tools,
+             prereqs.list); where passwords and tokens are kept (never in the
+             state file or in a plain text macro); the primitives and modules
+             which give the macro language this (a module for each of remote
+             files, mail and url); the tests without a real network (a local ssh
+             server, a local imap, http on localhost).  Done (N1): docs/
+             NETWORK-DESIGN.txt; mail is tested only with a fake curl.
+C23  done    Split windows: the screen can be split vertically (windows
+             side by side) and horizontally (windows one above the other),
+             again and again, so that the windows form a tiling.  Each
+             window looks at a buffer (the same buffer may be in several
+             windows, each with its own cursor and top line), has its own
+             border and status line, can be resized by key and by mouse
+             (dragging an edge), and can be closed, the space going to its
+             neighbour.  Keys to split, to go to the next and previous
+             window, and to close; the macro language has primitives for the
+             same (create_edge, delete_edge, change_window and related, see
+             MACRO-PRIMITIVES.txt).  Builds on C06 (windows and screen) and
+             M08 (WINDOWS); needs several buffers (C01, M07).  The layout
+             goes into the session state file (C15).
+             Done (package G1): docs/WINDOW-DESIGN.txt, src/window.[ch],
+             src/windraw.[ch], src/macro_windows.[ch], macros/windows.cb,
+             macros/g1_keys.cb; tests test_window (with a model test),
+             test_windraw, test_macro_windows.
+C24  done    [R1] Colors: the text and its background, the cursor, the status
+             line, the title bar, window borders, the marked block, search
+             matches, messages and errors, menus and dialogs, and the colors of
+             a language mode.  A color is a name or RGB, a set of colors is a
+             scheme (macros/schemes), chosen in the configuration, in the state
+             file, by a menu (Ctrl-F11) and by primitives; the roles take the
+             palette numbers 16 to 57 (src/colors.[ch], src/colordraw.c,
+             docs/COLOR-DESIGN.txt, docs/CONFIG-FORMAT.txt section 6); the
+             command Color (Ctrl-F10, macros/colorcmd.cb); window colors; text
+             styles (bold, underline); the roles of the languages (C27).  The
+             window color needs a text color which differs from it; the macro
+             chooses.  Closed by the audit of 2026-12-04; italic is kept but not
+             drawn, which is C75.
+C25  done    [R1 p2]  The size of the window (columns and rows, and the size
+             of the window in pixels if the font changes) is saved when lmsb
+             exits and used again at the next start.  Where it is kept: the
+             configuration (C13) or the state file (C15), which a package
+             (G5) is writing; the size belongs to the user and not to the
+             project, so the configuration is the better place.  Rules: a
+             size larger than the screen is reduced; a saved size is used
+             only if a command line option does not give one; a bad or
+             missing value gives the default size; the size is saved on a
+             normal exit and when the window is closed, not on a crash.
+             Done (G5): kept in the configuration (window.columns and
+             window.rows), docs/CONFIG-FORMAT.txt section 7; reduced to the
+             display by screen_fit_size.
+C26  done    [R1 p2]  A command line option makes lmsb start with the default
+             screen of 50 rows by 80 columns and ignore the saved size
+             (C25), in case the saved size is too big for the current screen.
+             The name of the option is to be decided (for example
+             --default-size); it goes into src/args.[ch] with -h and the
+             usage text (C19), with a test.  Today the start size in
+             src/main.c is 100 columns by 32 rows; the default which the
+             owner names is 50 by 80, which is to be confirmed as 50 rows
+             and 80 columns (the order of the numbers is not stated), and
+             then the built-in default of lmsb changes to it.  A saved size
+             which does not fit the display is also reduced by C25, so this
+             option is the way out when even that fails.
+             Done (G5): the option is --default-size (src/args.[ch], tested);
+             the default is 80 columns by 50 rows, read as 50 rows by 80
+             columns, and is now the built-in default too.  The owner is to
+             confirm the name and the order of the numbers.
+C27  done    [R1 p1]  Syntax highlighting: the text of a buffer is shown in
+             colors by the role of each part (comment, string, character,
+             keyword, number, preprocessor line, and the roles a language
+             adds), with the colors of the scheme (C24, package G5) and the
+             rules of the language (the data files of package G6).  The
+             scanner works one line at a time and carries its state to the
+             next line (open block comment, open multi-line string), and it
+             follows the changes through the buffer observer, so that after
+             an edit only the lines from the change to the first line whose
+             state is unchanged are scanned again; a big file (up to 16 MB)
+             stays quick, and above a size limit the highlighting is
+             switched off for the buffer.  The language of a buffer comes from
+             the file extension and can be set by a macro; a toggle turns
+             highlighting on and off.  The marked block, the search match and
+             the cursor are drawn over the syntax colors.  Tabs and UTF-8 are
+             handled as the cell drawing does.  Primitives and a module for
+             the macro language (set the language, toggle, ask the role of a
+             position).  Tests: a table of lines and roles for each language,
+             state carried across lines, edits at every place of a comment or
+             string, big buffers.  Needs C24 and the language data of G6.
+             Done: src/highlight.[ch] (the cache of scanner states: a
+             checkpoint every 64 lines filled lazily, a memo of the last
+             line, a buffer observer which only notes the damage, and the
+             re-scan which stops at the first checkpoint whose state is the
+             same as before), src/windraw.c (the six roles of the languages
+             are drawn with their foreground; the marked block is drawn now,
+             over them, and the cursor over the block), src/macro_highlight.c
+             (highlight_set, highlight_inq, highlight_role,
+             highlight_set_limit, highlight_inq_limit), macros/highlight.cb
+             (highlight::toggle, key Alt-V), the roles character and
+             preprocessor (colors.[ch], both schemes), the size limit (4 MiB,
+             highlight.limit in the configuration), docs/LANGUAGE-DATA.txt
+             section 10; tests test_highlight (the table of roles for C,
+             Python, shell and JSON, a model test of the cache against a scan
+             from the top, the big buffer and its count of lines scanned),
+             test_windraw (colors, block, cursor), test_reference.  Open: the
+             match of a search is not drawn (C33); the language of a buffer
+             set by set_language is kept in the table entry and not saved in
+             the session; a text above the limit is not colored at all (no
+             partial colors); a line of enormous length is scanned whole at
+             each draw.
+C28  done    State directory for any number of files: the state is kept in
+             ~/.lms-b (LMSB_STATE_DIR names another one): a record for each
+             file (files/), a session for each project (projects/), global
+             histories and scrap; no .b directory is made any more; pruning
+             and migration of the old PROJECT/.b/session.  Done (C28:
+             src/statedir.[ch], docs/STATE-FORMAT.txt).
+C29  done    Compile which can be interrupted: a foreground compile polls
+             the keys (src/buildkeys.[ch], build_set_idle in src/build.c): Esc
+             and Ctrl-Break stop the job by its process id with the message
+             "Build stopped.", other keys are kept for after the build, and
+             the window is drawn while it runs (docs/BUILD-DESIGN.txt 16).
+             Tested without a display (tests/test_macro_build.c).
+C30  done    Follow-ups of the dialogs (G2).  Done (job UI, 2026-12-03): (a)
+             the status row draws through the message line module, with
+             the error mark, in src/statusrow.[ch]; (b) the F10 font menu is
+             a menu_run menu (macros/font.cb, module font, with the
+             primitives font_names, inq_font and set_font in src/macro_ui.c);
+             the old menu code is gone from main.c; (c) the engine lists its
+             macros (macro_names in macro_vm.c, the primitive command_names)
+             and a prompt for a command completes them; (d) the tab stops of
+             a file are applied by editor_open, edit_file, open_buffer,
+             create_buffer and the session restore (macro_ui_file_opened);
+             (e) backup.dir (file_set_backup_dir: NAME.HASH.bak in the
+             directory, mode 0700) and margins.right and margins.left
+             (centering) are used.  Open: the left margin is used only by
+             centering (the reformatting and the word wrap know a right
+             margin only).
+C31  done    [R1] Check on a real keyboard that F1 to F12 and the keypad keys
+             arrive without the Alt state and with their keypad names.
+             Closed by the owner (2026-12-04).  The Alt state seen under
+             xdotool comes from xdotool (keys/results/x-keys.txt).
+
+C32  done    The IDE protocol knows every buffer and window (protocol 2:
+             list, read, edit, cursor, marks, open_buffer, switch_buffer,
+             close_buffer, windows, split/close/focus, subscribe by buffer or
+             to all, buffer_opened and buffer_closed events; docs/
+             IDE-PROTOCOL.txt, tests/test_ide.c); a remote file, a URL and
+             a mail text go into a buffer of their own and the rule that the
+             text is loaded only if the buffer was not changed is gone
+             (src/netbuf.[ch], tests/test_netbuf.c); mail is tested with a
+             real curl against a small IMAP and POP3 server
+             (tests/mailserver.py, tests/test_mailserver.c; this found that
+             the IMAP list showed only the first message: it asks for
+             ENVELOPE now).  What is open is C36.
+C33  done    Draw the match after a search in reverse colors, and word
+             commands.  Done (job UI, 2026-12-03): (a) the match of a search
+             (search forward and back, again, incremental) is drawn in the
+             colors of the role match until the next key which is not a
+             command of the module search, or the cursor moves, or the text
+             changes (src/matchmark.[ch]; windraw.c has one call).  The
+             marked block is left to C24.  The colors of the role match are
+             black on yellow in the built-in scheme and the two schemes which
+             ship (the text colors turned round are what the original had:
+             a scheme may say so).  (b) the word notes lists what the
+             original had; the manual names delete_next_word (Alt-Backspace)
+             and delete_previous_word (Ctrl-Backspace), which are
+             primitives and the module words; it names no search for the
+             word at the cursor and no change of the case of a word, so
+             there are none.
+C34  done    Text attributes: the cell carries a style (bold, italic,
+             underline) besides its colors; a role in a scheme can have a
+             style; the X front end draws bold with a bold face of the same
+             family (job C24: src/fontface.[ch], screen_put_styled,
+             colors_style_screen).  Italic is kept and parsed, not drawn.
+C35  done    Style of the key bindings buffer (Shift-F1, C21): a language
+             "keys" (macros/lang/keys.lang) whose scanner gives the bound key
+             the role keyword (with the bold style) and the command another
+             role, and keys::bindings sets that language on its buffer; needs
+             C27 (syntax highlighting, merged) and C34 (attributes, merged).
+C36  open    [R2 p6] Mail with a real IMAP and POP3 account (the tests use only
+             the server of tests/mailserver.py on this computer), and the
+             refresh of OAuth tokens.  Moved from R1 to R2 (owner,
+             2026-12-06); the order of the mail work is C110 to C114.  What
+             a refresh needs (docs/NETWORK-DESIGN.txt):
+             the client id and secret of the provider, the refresh token, the
+             token endpoint (an https POST of grant_type=refresh_token), and
+             a place for the new access token (the account file, mode 0600).
+C37  done    Shimmer after a window move (owner, 2026-12-03): when the edit
+             window is moved, it flickers for a few seconds as if the screen
+             were drawn several times.  Find the cause (Expose and
+             ConfigureNotify events which each redraw everything, a redraw
+             which changes cells each time so that the cell cache never
+             settles, a compositor, bold drawn twice) by counting the cells
+             and the X requests drawn after a move, and fix it: events are
+             coalesced, a redraw happens once per batch of events, and a
+             screen which has not changed draws nothing.  A test counts the
+             drawing after a series of Expose and Configure events.
+             Done: every Expose redrew all cells, one by one on the window
+             (a blank cell, then its glyph), so a move was seen as flicker.
+             The cells are now drawn into a picture kept off screen (src/
+             xfront.c) and an Expose copies the exposed part in one request
+             (src/damage.[ch]); tests/test_damage.c, scripts/xmove.
+C38  done    The Color dialog (Ctrl-F10), owner's request 2026-12-03: (a) the
+             colors are shown next to their names in the list (a swatch of
+             the color, and a sample text in the color), (b) the colors can
+             be chosen with the mouse (a click on a color sets the field
+             which has the focus, a double click or the next field), (c) all
+             16 colors are visible at once, with no scrolling (a list of two
+             columns or a grid of 4 by 4 sized to the window), (d) a sample
+             of the result is shown in the dialog before it is accepted.
+             Done: the dialog control swatch (src/dialog.c), the primitives
+             dialog_focus and dialog_set_focus, macros/colorcmd.cb; tests in
+             tests/test_colorcmd.c and tests/test_dialog.c.
+C39  done    Syntax colors follow the Color command (owner, 2026-12-03: the
+             owner set a blue background and yellow text with Ctrl-F10 and
+             the C highlighting disappeared): the roles of the languages
+             (comment, string, keyword, number, character, preprocessor)
+             are fixed colors of the scheme, so they can be the same as the
+             new background or the text.  Decision: the Color command
+             chooses them again for the new background and text: each
+             language role gets a DOS color which differs from the
+             background and from the text color and from the other roles
+             (a preference list for each role, the first color which is
+             allowed), the choice is kept as colors.role.NAME like the
+             others, a scheme which sets the roles itself is kept when the
+             colors of the person do not clash with them; and a role whose
+             color equals the background is never drawn.  Tests: every pair
+             of background and text color of the DOS table gives roles which
+             are all visible and different.
+             Done: src/rolepick.[ch], the primitive color_syntax_roles, the
+             pass colordraw_fix_roles; tests/test_syntaxcolors.c.
+C40  done    [R1 p8]  Syntax highlighting for Lazarus Pascal, Oberon-2, Ada and
+             Rust (owner, 2026-12-03).  Language data and a scanner test for
+             each: (a) Lazarus (Free Pascal, mode objfpc and delphi; its own
+             language "lazarus", extensions lpr lpk pas pp inc and the
+             forms lfm and lrs as text): the // line comment, { } and (* *)
+             block comments (not nested together), compiler directives
+             {$...} and (*$...*) as the role preprocessor, strings with ''
+             inside, #13 style character codes and ^A control characters as
+             character, the class, property, published, override, virtual and
+             similar words, case-insensitive; (b) Oberon-2 (language
+             "oberon", extensions mod ob2 obn Mod): nested (* *) comments,
+             upper-case keywords (case-sensitive), strings in "" or '', hex
+             numbers 0FFH and characters 0DX, MODULE, PROCEDURE, END and the
+             Oberon-2 type-bound procedures; (c) Ada (check ada.lang): the
+             -- comment, strings with "" inside, character literals against
+             the tick of attributes (X'Length), based numbers 16#FF#, the
+             full word list of Ada 2012, pragma as preprocessor; (d) Rust
+             (check rust.lang): // and nested /* */ comments, doc comments,
+             raw strings r"..." and r#"..."#, byte strings, lifetimes 'a
+             against character literals, attributes #[...] as preprocessor,
+             numbers with suffixes and underscores.  Needs the data format of
+             docs/LANGUAGE-DATA.txt (extend it in a small tested way if a
+             rule cannot be said, for example nested comments).  Tests: the
+             table of lines and roles for each (tests/test_highlight.c) and
+             the template and indent behaviour of the existing languages
+             unchanged.
+             Done (job LANG, 2026-12-03): the languages lazarus and oberon,
+             and complete data for ada and rust (macros/lang/); the scanner
+             has block comments of the role directive, regions (attributes,
+             pragma), the tick of Ada, character codes and number prefixes of
+             Pascal, based numbers and the exponent D; see docs/
+             LANGUAGE-DATA.txt.  Tests in tests/test_lang.c (scanner table,
+             data errors, states), tests/test_highlight.c (cache against a
+             scan from the top) and tests/test_indent.c.
+C41  done    [R2 p1]  A shell in the editor (owner, 2026-12-03): a command
+             opens a window (or a buffer in a window) which runs the shell of
+             the person ($SHELL, else /bin/sh) on a pseudo terminal.  What
+             the person types goes to the shell and what the shell prints is
+             shown in the window.  Decision: a real terminal, not a line
+             buffer: a pty (openpty, fork, a session of its own, SIGWINCH on
+             resize), an ANSI/VT100 terminal emulator in a module of its own
+             (src/term.[ch], with the cell grid, colors from the 16 and the
+             256 colors, bold, the cursor, scroll regions, the alternate
+             screen, bracketed paste) which is tested without a display with
+             recorded byte streams, so that programs such as vi, less and
+             top work; the output of a shell is also kept as scrollback in
+             a buffer (a limit in lines), the terminal window can be
+             switched to the text of the scrollback to search it and copy
+             from it, and back; keys are sent as the terminal expects
+             (escape sequences for arrows and function keys; the editor's
+             own keys with Ctrl-Alt or a prefix key stay the editor's, and
+             one key leaves the terminal window); the shell is ended when
+             its window is closed (SIGHUP, then SIGKILL by PID after a
+             second), and the exit status is shown.  Several shells can run.
+             Macro primitives (term_open (command), term_send, term_close,
+             term_list) and a module term (term::shell, key Alt-F9 or the
+             first key which no window manager takes).  Tests with a pty in
+             the test (fork a shell script), on resize, on exit, zombies.
+             Done (job TERM, 2026-12-03): src/pty.[ch] (the pseudo terminal),
+             src/term.[ch] and src/termkeys.c (the emulator and the keys),
+             src/termwin.[ch] (a terminal has a buffer; a window shows it
+             live through its field "term", or the scrollback as text), the
+             primitives term_open, term_send, term_paste, term_close,
+             term_list, term_title, term_id, term_live, term_scrollback,
+             term_state, term_copy, term_text, term_paste_marked and
+             term_set_prefix (src/macro_term.c), macros/term.cb with the keys
+             Alt-F9, Ctrl-F7, Ctrl-F8 and Shift-F11, and the prefix key
+             Ctrl-].  Design and decisions: docs/TERMINAL-DESIGN.txt.  Tests:
+             test_term, test_pty, test_termwin, test_macro_term.
+C42  done    [R2 p1]  Run claude in the editor (owner, 2026-12-03): a command
+             which starts the program claude (Claude Code) in a terminal
+             window of the editor of C41, in the directory of the current
+             file or project, so that the person can talk to it beside the
+             text.  Needs C41.  The command is the macro claude::run (the
+             program name and its arguments are in the configuration,
+             claude.command, default "claude"); a missing program is a
+             message and nothing else; the files which claude changes while
+             the editor has them open are noticed (a buffer which was not
+             changed in the editor is read again, one which was changed asks
+             what to do); the current file name, the line and the selected
+             text can be sent to the terminal by a command (a key to paste
+             the path of the file and the line into the input of claude);
+             nothing is sent without a key press of the person.  Tests with
+             a fake program in place of claude.
+             Done (job TERM, 2026-12-03): macros/claude.cb (claude::run,
+             claude::send_location, claude::send_selection; keys Shift-F8,
+             Ctrl-F12 and Shift-F12), the configuration key claude.command,
+             and src/filewatch.[ch] (every 2 seconds a buffer whose file
+             changed on disk is read again, or asks).  Tests: test_macro_term
+             (a fake claude) and test_filewatch.
+C43  done    [R1 p3]  The key bindings buffer (Shift-F1) is a normal edit
+             buffer in every respect except that it is read only (owner,
+             2026-12-03): the cursor, scrolling, search, marks, block copy to
+             the scrap, windows, the syntax colors and every other command
+             work in it; a command which would change its text is refused
+             with the message "Buffer is read only." and nothing changes.  A
+             general read-only flag of a buffer (buffer_set_read_only,
+             buffer_read_only; primitives set_read_only (flag) and
+             inq_read_only), checked by every editing primitive (insert,
+             delete, replace, translate, undo, paste, line edit commands),
+             shown in the status row (a mark next to the file name), set for
+             files without write permission (a person may clear it), by the
+             command line option for viewing, and by the macros which show
+             text (the key bindings, the error list, scratch listings).  The
+             flag is not saved in the undo history; a read-only buffer is
+             never modified so no save question is asked.
+             Done (job RO, 2026-12-03): src/buffer.[ch] (the flag, refusal in
+             buffer_replace), engine hook in macro_vm.c (message and result 0),
+             undo, cut, delete_block and save checks, status row and title
+             mark, the option --read-only (-R), buffers::describe mark,
+             tests/test_readonly.c.
+C44  done    [R1 p3]  An Emacs-like dired (owner, 2026-12-03): a command
+             which shows a directory as a buffer (one line for each entry:
+             the mode, the owner, the size, the time and the name, sorted
+             by name, with directories first as an option, the columns
+             aligned) in which one moves with the normal cursor keys and
+             works on the file at the cursor: open it in a window (Enter or
+             f, in another window o, view read only v), go up (^), mark (m)
+             and unmark (u), mark for deletion (d), undo the marks, execute
+             the deletions with a question (x), rename (R), copy (C), make a
+             directory (+), change the mode (M), refresh (g), sort by name,
+             time or size (s), narrow with a pattern (a search over the
+             names), mark by pattern (% m), open the directory of the
+             current file (a key from any file buffer).  The commands work
+             on all marked files, or on the file at the cursor when none is
+             marked; every destructive step asks first and tells what it
+             did.  The buffer is read only (C43) and a refresh redraws it
+             keeping the cursor on the same name.  Written as a macro
+             module (macros/dired.cb) on primitives for directory listing
+             (dir_list: names, sizes, times, modes, owners), file operations
+             (rename_file, copy_file, make_directory, delete_file with
+             checks) and the read only flag, each with a reference entry and
+             an example; remote directories (the ssh names of the network
+             layer) are an extension.  Tests with a temporary tree.
+             Done (job DIRED, 2026-12-03): macros/dired.cb, the primitives
+             in src/macro_dir.c (part 9.21 of docs/MACRO-REFERENCE.txt) and
+             docs/DIRED.txt; the key is Alt-d.  Remote directories are not
+             done.
+C45  done    [R1 p4]  The key bindings buffer (Shift-F1) is columnar for easy
+             scanning and reading (owner, 2026-12-03): the key in one column,
+             the command in the next, aligned (and a third column for a short
+             description of the command where one exists, from a data
+             file), with a heading line; the keys sorted by name in groups
+             (cursor movement, editing, search, windows, files, buffers,
+             macros, colors, help), each group with a title line, as many
+             columns of groups as fit the window width (the screen is 80
+             columns at least: one column of 80 or two columns of 40 when the
+             width allows); the syntax colors of the keys language (C35)
+             still apply to the key column and the command column.
+             Done (job RO, 2026-12-03): keys::layout and keys::bindings in
+             macros/keys.cb, the descriptions in macros/keytables/
+             default.help, the language directive cells (src/lang.c) for the
+             key, command, description and group title roles.
+C46  done    [R1 p5]  The key list (Shift-F1) shows the key in full
+             (owner, 2026-12-03: "the first column is truncated, and the most
+             important aspect, the key, is cut off", for example <Ctrl-
+             Keypad-Ri~> and <Ctrl-bracketri~>): the key column is as wide as
+             the longest key and is NEVER cut (the other columns give way
+             and are cut instead); and two forms: Shift-F1 shows the key and
+             what it does (the key and the description: no command name);
+             Ctrl-Shift-F1 shows the key, the command and the description
+             (all three columns); the same buffer, name and place are used,
+             pressing the other key rebuilds it in the other form.  The key
+             names of punctuation keys are shown in the short form where it
+             is unambiguous (Ctrl-] for Ctrl-bracketright, Alt-, for
+             Alt-comma, Alt-. for Alt-period) in the list only (the key
+             table keeps the long names).  Check that no key name is longer
+             than the key column in any form, with a test over the shipped
+             key table at 80 columns.  Needs C45 (done): macros/keys.cb
+             (keys::layout, keys::bindings), macros/keytables/default.help.
+             Done (job KEYS, 2026-12-03): keys::layout has the argument full;
+             keys::bindings (Shift-F1) shows the key and the description,
+             keys::bindings_full (Shift-Ctrl-F1) the key, the command and
+             the description; the key column is as wide as the longest key
+             shown and is never cut; the short names of the punctuation keys
+             (Ctrl-], Alt-,) are made by keys::short_key.  Tests: tests/
+             test_macro_keys.c (test_layout, test_short_keys,
+             test_shipped_table, the bindings tests).
+C47  done    [R1 p0]  Alt-b, the buffer list, must let a buffer be chosen
+             and show it in the current window (owner, 2026-12-03).  A
+             headless test (tests/test_macro_search.c, test_buffer_list: Down
+             and Enter, Enter, Esc) shows the logic works, so the failure is
+             found in the real window: check, under Xvfb with xdotool and
+             with the XTEST injector (tests/xsend.c), Alt-b with two and with
+             twenty buffers: the keys Down, Up, PgDn, Enter, Esc, the number
+             of the entry, typing the first letters of a name to jump to it,
+             the mouse (a click on an entry selects it, a double click or a
+             click on OK chooses it), the wheel; the selected entry is shown
+             highlighted; a list longer than the dialog scrolls with the
+             selection; the chosen buffer is shown in the CURRENT window
+             (not in another one, not in a new one); the order (the one used
+             last first) and the marks (modified *, read only %, scratch);
+             and fix what is broken, with a test for each.
+             Done (2026-12-03, job FIX): two causes found in the real
+             window.  (1) With the text on a blue background (the colors of
+             the role text), the chosen entry was blue on blue until Tab
+             moved the focus to OK: now a chosen item whose background hardly
+             differs from the others is drawn with their colors turned round
+             (layer_highlight, src/layer.c; lists and menus).  (2) A person
+             who keeps Alt down after Alt-B sends Alt-Down and Alt-Enter,
+             which the dialog took as hot keys, so nothing moved and nothing
+             was chosen; now a list box takes the moving keys, and Enter,
+             with the Alt state.  Added: typing the
+             first letters of a name, the double click (chooses), tests in
+             tests/test_dialog.c and scripts/xbuffers.
+C48  done    [R1 p5]  The shell prompt is unreadable on a blue background
+             (owner, 2026-12-03: the ${CWD} part of the prompt of the shell
+             in the terminal window, drawn dark blue by bash, on the blue
+             background chosen with Ctrl-F10): the terminal window must keep
+             every cell readable: a cell whose foreground is too close to
+             its background (contrast under 3 to 1, as defined for the roles
+             in src/rolepick.c) is drawn with a readable foreground instead
+             (the bright form of the color when that is readable, else the
+             default text color, else white or black whichever contrasts
+             more), without changing the program's own idea of its colors;
+             the same for programs which draw dark blue on black.  A
+             configuration key terminal.min_contrast (0 turns it off,
+             default 3) and tests over every pair of the 16 colors.
+             Done (2026-12-03, job FIX): terms_readable_fg and
+             terms_set_contrast in src/termwin.c, rolepick_ratio in
+             src/rolepick.c, the key terminal.min_contrast; tests in
+             tests/test_termwin.c.
+C49  done    The scroll wheel scrolls the edit window and the edit window has a
+             scroll bar (owner, 2026-12-03).  Done (job SCROLL): src/
+             scrollbar.[ch] (the thumb arithmetic, the bar, the wheel and the
+             mouse on the bar), the bar in src/windraw.c and src/window.c
+             (it takes the place of the border column), the roles scrollbar
+             and scrollthumb in every scheme, the keys window.scrollbar and
+             mouse.wheel_lines, tests/test_scrollbar.c and scripts/xscroll.
+             The wheel in dialog lists and menus and in the scrollback of
+             a terminal window was there already (it keeps the fixed step of
+             those lists).  Not done: the horizontal bar (optional), the
+             position of the scrollback of a terminal in its bar.
+C50  done    [R1 p0]  Alt-E (edit a file) expands path names with Tab, like
+             Emacs, and the person can find out the current directory (owner,
+             2026-12-03): in the prompt of Alt-E (and every prompt that asks for
+             a file or a directory: Alt-O, write, read, insert file, dired,
+             compile directory) Tab completes the name as far as it is unique
+             (the common prefix), a second Tab shows the matches in a list
+             (a pop-up list of the names, directories with a trailing slash,
+             hidden names only when a dot was typed), ~ and ~/ expand to the
+             home directory, relative names are relative to the CURRENT
+             DIRECTORY, ${VAR} and $VAR expand, the case of the typed letters
+             matters (a setting for ignoring case), and Ctrl-G or Esc cancels;
+             the prompt starts with the current directory shown as the default
+             prefix ("Edit file: /home/me/src/") which the person can edit or
+             erase, so the CWD is always visible; and commands to find out and
+             change the current directory: a command pwd (shows it in the
+             message row and puts it in the scrap on request), a command cd
+             (prompts with completion for directories only), and the primitives
+             inq_cwd and set_cwd with reference entries; the status row or the
+             title shows the directory of the current file when it differs from
+             the current directory (a setting).  Shares the completion code with
+             C51.  Tests with a temporary tree: unique, ambiguous, no match,
+             directories, tilde, spaces and odd names, a symbolic link, a long
+             list, the prompt text with the default prefix.  Done (job PATH,
+             2026-12-03): src/complete.[ch] (matching, pure), the file prompts
+             of macro_dialog.c start with the current directory (the first key
+             replaces it if it makes a slash, tilde or dollar sign), Tab and
+             the list as above, prompt.ignore_case and window.show_dir,
+             the primitives inq_cwd and set_cwd, macros/cwd.cb (Alt-slash shows
+             the directory, twice also puts it in the scrap; Ctrl-d changes
+             it), tests/test_complete.c and tests/test_path.c.
+C51  done    [R1 p0]  A fast way to switch to another buffer by name (owner,
+             2026-12-03: bringing up the buffer list and selecting a file is
+             cumbersome with 100 files open; be inspired by Emacs C-x b and
+             C-x C-b, but not a copy): a command (a key which window managers do
+             not take: Alt-b stays the list; the new one is for example Alt-B
+             or Ctrl-b: choose and document) which prompts "Buffer: " and
+             takes the name of a buffer typed with completion over the names of
+             the open buffers (Tab completes the common prefix, a second Tab
+             lists the matches; the match is by prefix, and also by any
+             substring and by the file name in the path when the typed text
+             contains a slash, so that typing "dir" or "main.c" finds it), the
+             prompt shows the matches live as the person types (an incremental
+             list under the prompt, at most 8 lines, the best match first, the
+             one used last first among equals, the current buffer last), Up
+             and Down choose among them, Enter switches to the first or the
+             chosen one in the current window, and a name which matches no
+             buffer but is an existing file is opened as a new buffer (like
+             Alt-E) after one question "Open NAME? (y/n)", while a new name
+             asks to create it; the previous buffer is remembered so that the
+             same key with an empty answer switches to it (toggle between the
+             two last buffers); the list of buffers (Alt-b) keeps working and
+             gains the same incremental filter (typing letters narrows the
+             list, which also solves 100 files).  Shares the completion code
+             with C50.  Tests with 100 buffers: unique prefix, substring,
+             path part, ambiguity, the toggle, the order, opening a file, the
+             prompt list, a name with spaces; and a speed test (100 buffers,
+             typed letters answer in under 20 ms).  Done (job PATH,
+             2026-12-03): Ctrl-b is buffers::switch_key (prompt_read with the
+             completion "buffer"; the live list is in src/prompt.c, the
+             matching in src/complete.c); the list of Alt-b filters through
+             the primitive choice_filter (src/picklist.[ch]) and
+             dialog::pick_filter; tests/test_complete.c and tests/test_path.c.
+
+C52  done    [R1 p0]  Regression, Ctrl-F10 (owner, 2026-12-04): background 0
+             gave "Invalid color: same as background", changing the background
+             to any other number did not clear it, and the dialog limited the
+             colors (0-7, 0-15) without a technical reason.  Cause: a role
+             whose color was not one of the 16 DOS colors showed a made up
+             number (0 for the background, 15 for the title) and the check
+             compared numbers.  Done: every answer is a palette number 0 to
+             255, the fields show the nearest palette number, "same as
+             background" compares color values, color_dos and
+             color_syntax_roles take 0 to 255, dialog swatches follow int
+             fields up to 255.
+C53  done    [R1]  Ctrl-F10 (owner, 2026-12-04): navigation with the arrow keys
+             must be possible.  Done: Up and Down move between the fields
+             (and, on a button, Up/Left and Down/Right move to the previous
+             and the next control).  Left and Right still move in the number.
+C54  done    [R1 p3] The Color dialog: choosing a color by arrow keys from the
+             list of colors (a focusable color grid with a cursor, Enter sets
+             the field), and all 256 colors shown without scrolling if they
+             fit.
+             Done (package D): the control grid of src/dialog.c, a grid of
+             16 by 16 cells of the 256 palette numbers with a cursor; Alt-G
+             or Tab goes to it, the arrows move, Enter sets the field named
+             under it; the foreground and the background both, and typing
+             a number still works; a click on a cell sets the focused field
+             (docs/COLOR-DESIGN.txt, DIALOG-DESIGN.txt item 16; tests in
+             tests/test_dialog.c and tests/test_colorcmd.c; the picture is
+             checked by scripts/xcolorgrid under Xvfb).
+C55  done    [R1]  Ctrl-F10 (owner, 2026-12-04): "#include" in a .cb file did
+             not match any selectable color.  Cause: there was no language
+             for .cb files, so the directive had no role at all.  Done:
+             macros/lang/cb.lang (the macro language: comments, strings,
+             keywords, and # as the preprocessor role, which Ctrl-F10
+             chooses).
+C56  done    [R1 p7]  Two primitives which give the number of columns and the
+             number of rows shown in an edit window (owner, 2026-12-04).  Done:
+             inq_window_size (width, height) gives the size of the text area of
+             the current window, which is smaller than the X11 window when the
+             screen is split (tests/test_macro_windows.c: 80 by 24 whole, 40 by
+             24 after a split); inq_screen_size gives the screen; both are in
+             docs/MACRO-REFERENCE.txt.
+
+C57  done    [R1 p4] A character of East Asian width takes two cells and a
+             combining character none, in the buffer columns, the cursor, the
+             screen cells and the drawing.  Test: in tests/test_buffer.c and
+             tests/test_cursor.c a line made of a, U+4E16 and b has b in column
+             4, Right moves over the wide character in one step, and a combining
+             mark adds no column.  Done: src/charwidth.[ch], the column
+             functions of src/buffer.c, src/cursor.c, the cells of
+             src/screen.c and the drawing of src/windraw.c and src/xfront.c;
+             tested as named and in test_screen, test_windraw, test_marks,
+             test_wrap, test_termwin; the real window with scripts/xwide.
+
+C58  open    [R2 p1] A reader for very large files which does not load all of
+             the
+             file (the buffer now holds the whole file; 16 MB is tested,
+             docs/LIMITS-NOTES.txt).  Test: a sparse file of 2 GB opens and
+             shows its first screen in under two seconds with a limit of 200 MB
+             of address space (a test with setrlimit).
+
+C59  done    [R1] Home pressed again at once goes to the first line shown
+             in the window, and a third time to line 1, column 1.  Already
+             done (owner, 2026-12-04): view_home in src/cursor.c has the
+             three steps; the audit was wrong to list it.
+
+C60  open    [R2 p1] Undo of cursor moves, marks and the scrap, which the manual
+             of
+             BRIEF lists (the log holds buffer changes only).  Test: in
+             tests/test_undo.c a cursor move, a mark and a copy to the scrap are
+             each undone by one undo and redone by one redo.
+
+C61  done    [R1 p1] File system primitives of the original: cd, del, exist,
+             file_pattern, find_file and getwd.  Test: in
+             tests/test_macro_files.c exist of a made file gives 1, del removes
+             it, cd then getwd gives the new directory.
+             Done 2026-12-04: src/macro_system.c; test_file_system in
+             tests/test_macro_files.c.
+
+C62  done    [R1] Shell, environment and command line primitives of the
+             original: dos, inq_cmd_line, inq_environment, inq_system, process
+             and transfer.  Test: in tests/test_macro_build.c
+             inq_environment("HOME") gives the environment, dos("echo a") runs a
+             line and inq_cmd_line gives the arguments of the program.
+             Done 2026-12-04: src/macro_build.c, macro_windows.c, macro_system.c
+             (process; the loop of main.c is loop_step); tests test_macro_build
+             and test_macro_windows.  In the macro sources of the original
+             inq_cmd_line gives the text typed at a prompt; here it gives the
+             arguments of the program, as the test above says.
+
+C63  done    [R1 p1] Small system primitives of the original: beep, date, time
+             and
+             version.  Test: in tests/test_macro.c date and time give text of
+             the expected form (with a fixed time given by the test), version
+             gives the number of the program, and beep does not fail.
+             Done 2026-12-04: src/macro_system.c, src/version.h (1.0), fe_bell
+             in src/xfront.c; test_system_primitives in tests/test_macro.c.
+
+C64  done    [R1 p1] Primitives for tab stops and tab characters of the
+             original:
+             distance_to_tab, tabs and use_tab_char (src/buffer.h has the tab
+             stops).  Test: in tests/test_macro.c tabs sets stops 1, 5 and 9 and
+             distance_to_tab at column 2 gives 3; use_tab_char 0 makes Tab type
+             blanks.
+             Done 2026-12-04: src/macro_edit.c, buffer_set_tab_blanks;
+             test_tab_primitives in tests/test_macro.c.
+
+C65  done    [R1 p1] Primitives for the table of macros of the original:
+             delete_macro, inq_called and set_calling_name.  Test: in
+             tests/test_macro.c a macro is deleted and then not found, and
+             inq_called gives the macro which called.
+             Done 2026-12-04: src/macro_lib.c, macro_delete_module in
+             src/macro_vm.c; test_macro_table_primitives in tests/test_macro.c.
+
+C66  done    [R1 p1] Primitives of the original which need a probe of BRIEF
+             first:
+             goto_old_line, compress, inq_line_length, inq_mode, next_char and
+             prev_char.  Test: the probe notes has a note for each and
+             tests/test_macro.c checks what the note says.
+             Done (package F): probes 51 to 54 (the probes, results in
+             the results), the notes in the probe notes, the primitives in
+             src/macro_edit.c, src/macro_lib.c and buffer_old_line in
+             src/buffer.c, the key editor.line_length; tests in
+             tests/test_macro.c (test_probe_primitives, test_goto_old_line),
+             tests/test_buffer.c (test_old_lines), tests/test_macro_config.c
+             (test_line_length) and the examples edit_chars, edit_oldline,
+             lib_compress and edit_modes of tests/reference.  Differences
+             from the original are in the entries of MACRO-REFERENCE.txt:
+             next_char stops at the last line, goto_old_line (0) is an error.
+
+C67  done    [R1 p2] Overwrite mode: Ins switches between inserting and typing
+             over; insert_mode now always says insert (src/macro_keys.c) and
+             part 3 says there is no overwrite mode.  Test: in
+             tests/test_editor.c after the key for the switch a typed character
+             replaces the one under the cursor, insert_mode gives 0, and the
+             status row shows the mode.
+             Done 2026-12-04 (package C): <Ins> runs lmsb::insert_key (the
+             keypad Ins still pastes); insert_mode (src/macro_edit.c) gives
+             and sets the mode; "Ovr" in the status row; test_overwrite in
+             tests/test_editor.c.
+
+C68  done    [R1 p1] A click on the status row opens the command prompt (the
+             prompt
+             exists since C08; mouse-design.txt, "Open").  Test: in
+             tests/test_mouse.c a click on the bottom row starts the prompt of
+             the command line.
+             Done (package B, test_status_prompt): button 1 on the status row
+             runs execute::prompt_key (mouse-design.txt Q14).
+
+C69  done    [R1] Mouse on the windows: dragging a title row to another window
+             shows the buffer there or splits that window, and a double click
+             on an edge splits.  Test: in tests/test_mouse.c a drag from a title
+             row to the body of another window shows its buffer there, and a
+             double click on an edge makes a new window.
+             Done (package B, test_title_drag and test_edge_split): the drop
+             on the text shows the buffer, on the title row or the border it
+             splits; a double click on an edge splits at the cell
+             (mouse-design.txt Q15 and Q16).
+
+C70  open    [R3 p5] Dragging a mark beyond the window scrolls on a timer while
+             the
+             pointer is held still, and horizontally too (now only on pointer
+             motion, mouse-design.txt Q10).  Test: in tests/test_mouse.c, with a
+             fake clock, the window scrolls one line for each tick with no
+             motion, and a drag past the right edge scrolls sideways.
+
+C71  open    [R3 p5] The left-handed swap of the mouse buttons (a key mouse.swap
+             in
+             the configuration).  Test: in tests/test_mouse.c with the swap on,
+             button 3 moves the cursor and button 1 opens the menu.
+
+C72  open    [R3 p5] The window title shows the file and its directory, not the
+             fixed text "lmsb", and the window has an icon (DECISIONS.txt, job
+             UI).  Test: a script under Xvfb reads the title with xdotool
+             getwindowname after editing a file and finds the name of the file.
+
+C73  open    [R3 p5] The input method for compose and dead keys is opened but
+             not
+             tested.  Test: a script under Xvfb sends a dead key and a letter
+             and the buffer holds the composed character.
+
+C74  open    [R3 p5] Selections of more than 256000 bytes (INCR): lmsb gives
+             them
+             to other programs and takes them from other programs in pieces.
+             Test: in scripts/xmouse a selection of 1 MB made in lmsb is read
+             whole by xclip, and one made by xclip is pasted whole.
+
+C75  open    [R3 p5] Italic is kept as a text style but not drawn by the front
+             end.
+             Test: a script under Xvfb draws a cell with the italic style and a
+             cell without it, and the two pictures differ.
+
+C76  done    [R1 p3] An overview of the architecture in one file.  Folded into
+             C117 (owner, 2026-12-06): it is the last step of the program
+             documentation, written in the same style and format.
+
+C77  done    [R1 p7]  Java syntax highlighting (owner, 2026-12-04).  Already
+             there: macros/lang/java.lang (files *.java).  Checked 2026-12-04:
+             keywords, numbers, strings and comments get their roles.
+
+C78  done    [R1 p7]  JavaScript syntax highlighting (owner, 2026-12-04).
+             Already there: macros/lang/javascript.lang (files *.js, *.mjs,
+             *.cjs, *.jsx, *.ts, *.tsx).  Checked 2026-12-04: keywords,
+             numbers, strings and comments get their roles.
+
+C79  done    [R1 p7] Eiffel syntax highlighting (owner, 2026-12-04): a file
+             macros/lang/eiffel.lang for *.e files (-- comments, strings with
+             the % escape, characters, numbers, keywords without regard to
+             case).  Test: tests/test_highlight.c has rows for Eiffel and
+             tests/test_lang.c finds the language for a file x.e.
+             Done: macros/lang/eiffel.lang and eiffel.routines (with templates
+             and indent rules), new string options "wrapped" and "verbatim",
+             rows for Eiffel, Java and JavaScript; the limits of the indent are
+             in docs/LANGUAGE-DATA.txt.
+
+C80  done    [R1 p2] Put the macro files in a separate directory of the build
+             output (owner, 2026-12-04): they are copied next to the program
+             now.  Test: after lmsb-build the directory macros below the
+             build directory of the type holds the macro files, none is
+             beside the program, and the built program finds them.
+             Done: every macro file and its data (lang, schemes, keytables,
+             tools, help, popup.txt) is in BUILD_DIR/macros, found by wildcard
+             in the Makefile; the macro path ends with the directory macros
+             beside the program instead of the directory of the program; the
+             old copies of a used build directory are removed.  Test:
+             tests/test_layout.c.
+
+C81  done    [R1 p1] Zig syntax highlighting (owner, 2026-12-04):
+             a file macros/lang/zig.lang for *.zig files.  Test:
+             tests/test_highlight.c has rows for Zig and
+             tests/test_lang.c finds the language of its files.
+             Done: macros/lang/zig.lang and zig.routines (*.zig, *.zon), with
+             templates and smart indent; trim-on-save is off because of the
+             multiline strings.
+
+C82  done    [R1 p1] C# syntax highlighting (owner, 2026-12-04):
+             a file macros/lang/csharp.lang for *.cs files.  Test:
+             tests/test_highlight.c has rows for C# and
+             tests/test_lang.c finds the language of its files.
+             Done: macros/lang/csharp.lang and csharp.routines (*.cs, *.csx),
+             with templates (braces on their own lines) and smart indent; a
+             new string option "doubled" for verbatim strings.
+
+C83  done    [R1 p1] R syntax highlighting (owner, 2026-12-04):
+             a file macros/lang/r.lang for *.r and *.R files.  Test:
+             tests/test_highlight.c has rows for R and
+             tests/test_lang.c finds the language of its files.
+             Done 2026-12-04: r.lang and r.routines (also .Rprofile, Rscript);
+             the indent follows the brackets only.
+
+C84  done    [R1 p1] Verilog syntax highlighting (owner, 2026-12-04):
+             a file macros/lang/verilog.lang for *.v and *.sv files.  Test:
+             tests/test_highlight.c has rows for Verilog and
+             tests/test_lang.c finds the language of its files.
+             Done 2026-12-04: verilog.lang and verilog.routines (v, vh, sv,
+             svh); the limits of the indent are in docs/LANGUAGE-DATA.txt.
+
+C85  done    [R1 p1] VHDL syntax highlighting (owner, 2026-12-04):
+             a file macros/lang/vhdl.lang for *.vhd and *.vhdl files.  Test:
+             tests/test_highlight.c has rows for VHDL and
+             tests/test_lang.c finds the language of its files.
+             Done 2026-12-04: vhdl.lang and vhdl.routines (vhd, vhdl); the
+             limits of the indent are in docs/LANGUAGE-DATA.txt.
+
+C86  done    [R1 p1] PHP syntax highlighting (owner, 2026-12-04):
+             a file macros/lang/php.lang for *.php files.  Test:
+             tests/test_highlight.c has rows for PHP and
+             tests/test_lang.c finds the language of its files.
+             Done: php.lang and php.routines, new data directives "embedded"
+             (text outside <?php and ?> is plain) and "heredoc"; indent
+             cases in tests/test_indent.c.  Limits: docs/LANGUAGE-DATA.txt.
+
+C87  done    [R1 p1] Perl syntax highlighting (owner, 2026-12-04):
+             a file macros/lang/perl.lang for *.pl and *.pm files.  Test:
+             tests/test_highlight.c has rows for Perl and
+             tests/test_lang.c finds the language of its files.
+             Done: perl.lang and perl.routines, new data directives "sigil",
+             "quote-words", "quote-pairs", "regex-words" and the option
+             "column1" of block-comment; indent cases in
+             tests/test_indent.c.  Limits: docs/LANGUAGE-DATA.txt.
+
+C88  done    [R1 p1] Swift syntax highlighting (owner, 2026-12-04):
+             a file macros/lang/swift.lang for *.swift files.  Test:
+             tests/test_highlight.c has rows for Swift and
+             tests/test_lang.c finds the language of its files.
+             Done: macros/lang/swift.lang and swift.routines (*.swift), with
+             templates and smart indent.
+
+C89  done    [R1 p1] Dart syntax highlighting (owner, 2026-12-04):
+             a file macros/lang/dart.lang for *.dart files.
+             Test: tests/test_highlight.c has rows for it and
+             tests/test_lang.c finds the language of its files.
+             Done: macros/lang/dart.lang and dart.routines (*.dart), with
+             templates and smart indent (steps of 2).
+
+C90  done    [R1 p1] PowerShell syntax highlighting (owner, 2026-12-04):
+             a file macros/lang/powershell.lang for *.ps1, *.psm1 and *.psd1 files.
+             Test: tests/test_highlight.c has rows for it and
+             tests/test_lang.c finds the language of its files.
+             Done: powershell.lang and powershell.routines, new data
+             directive "escape-char"; indent cases in tests/test_indent.c.
+             Limits: docs/LANGUAGE-DATA.txt.
+
+C91  done    [R1 p1] MS-DOS batch and 4NT syntax highlighting (owner,
+             2026-12-04):
+             a file macros/lang/batch.lang for *.bat, *.cmd and *.btm files.
+             Test: tests/test_highlight.c has rows for it and
+             tests/test_lang.c finds the language of its files.
+             Done: batch.lang and batch.routines (labels), new data directive
+             "comment-start"; indent cases in tests/test_indent.c.  Limits:
+             docs/LANGUAGE-DATA.txt.
+
+C92  done    [R1 p1] The directory editor must be able to go to the
+             directory .. (owner, 2026-12-04).  Today the key ^ goes to
+             the parent, but the listing has no entry .. to choose.
+             Test: in tests/test_path.c or the test of the directory
+             editor, Enter on .. shows the parent directory.
+             Done 2026-12-04: dired lists ../ first (not at the root);
+             Enter, f, o and v go to the parent, ^ stays, and no command
+             marks or changes it (docs/DIRED.txt).  Test:
+             test_parent_entry of tests/test_dired.c.
+
+C93  done    [R1 p1] The buffer list of Alt-B must be able to delete
+             buffers (owner, 2026-12-04).  Today only Ctrl-minus deletes,
+             and only the current buffer.  Test: in the buffer list a
+             key deletes the chosen buffer, which asks first when it has
+             changes, and the list stays open without it.
+             Done 2026-12-04: Del or Ctrl-minus in the list delete the
+             chosen buffer (primitives choice_filter_delete and
+             delete_buffer_ask).  The list closes for the question and
+             comes back with the same filter and place.  Test:
+             test_buffer_list_delete of tests/test_probe_commands.c.
+
+C94  done    [R1 p5] Draw the controls of the dialogs and windows as real
+             X11 controls, not as text (owner, 2026-12-04): the buttons
+             <Ok> and [Cancel] (a face with a raised edge, pressed on a
+             click, a clear mark of the focus and of the default), the
+             check boxes, the scroll bars and the color grid of the Color
+             dialog, in the dialogs and the pop-up windows alike.  The keys
+             and the mouse work as they do now.  Test: a script under Xvfb
+             reads the pixels of each of these controls, of a button with
+             and without the focus and while pressed, and
+             tests/test_dialog.c passes.
+             The buttons do not have the background and foreground colors
+             of what they stand on; they look good, and other systems are
+             studied for that where it helps (owner, 2026-12-05).
+             Done (task 90): the screen model has a list of controls
+             (screen.h), src/ctldraw.c works out the pixels, xfront.c paints
+             them; push buttons (normal, default, focus, pressed), check
+             boxes, radio buttons, the scroll bars of dialogs and edit
+             windows and the color grid; six new roles of the scheme for the
+             buttons (derived for a scheme which names none); a button acts
+             when the mouse is let go on it.  Tests: tests/test_ctldraw.c,
+             test_dialog.c (test_controls), scripts/xcontrols.  Look:
+             docs/CONTROLS.txt.
+
+C95  done    [R1 p1] Verilog and SystemVerilog coloring and indent: the body
+             after a header over several lines, declarations which open no
+             block (extern, pure, typedef class, virtual interface, wait fork,
+             disable fork), property, sequence, modport, `define continuation,
+             unsized based numbers, compiler directives colored as directives.
+             (Owner, 2026-12-05.)  Each case listed for this language in
+             docs/LANGUAGE-DATA.txt ("What the data cannot say") is fixed, in
+             the engine where the data cannot say it, and so is what a
+             realistic source file shows to be wrong.  Test: rows in
+             tests/test_highlight.c or tests/test_indent.c for each case, and
+             a realistic correctly indented file which a reindent leaves
+             unchanged.
+             Done 2026-12-05: new data words (conditions on block words,
+             statements over lines, directive-line, based-number), rows in
+             tests/test_indent.c and tests/test_highlight.c, and
+             tests/samples/fifo.sv in tests/test_reindent.c.
+
+C96  done    [R1 p1] VHDL indent: end entity and end package, a label before
+             process or entity, else generate, case generate, end for,
+             conditions over several lines, begin of an architecture after a
+             subprogram body.  (Owner, 2026-12-05.)  Each case listed for this
+             language in docs/LANGUAGE-DATA.txt ("What the data cannot say")
+             is fixed, in the engine where the data cannot say it, and so is
+             what a realistic source file shows to be wrong.  Test: rows in
+             tests/test_highlight.c or tests/test_indent.c for each case, and
+             a realistic correctly indented file which a reindent leaves
+             unchanged.
+             Done 2026-12-05: the same data words and "labels", rows in
+             tests/test_indent.c, and tests/samples/top.vhd in
+             tests/test_reindent.c.
+
+C97  done    [R1 p1] Perl coloring and indent: patterns over several lines, a
+             blank before the delimiter, ?...?, format blocks, quoted here
+             document words, two here documents on a line, variables in
+             strings, operator words as hash keys, statement modifiers and
+             labels.  (Owner, 2026-12-05.)  Each case listed for this language
+             in docs/LANGUAGE-DATA.txt ("What the data cannot say") is fixed,
+             in the engine where the data cannot say it, and so is what a
+             realistic source file shows to be wrong.  Test: rows in
+             tests/test_highlight.c or tests/test_indent.c for each case, and
+             a realistic correctly indented file which a reindent leaves
+             unchanged.
+             Done: quoting operators and patterns over lines, a blank before
+             the delimiter, ?...?, format blocks, quoted and several here
+             documents, variables in strings, words as hash keys, indent of
+             modifiers, labels and chains (new directives of the data,
+             src/lang_forms.[ch]).
+             Closed by the owner (2026-12-05): good enough.  What remains is
+             a limitation due to the complexity of Perl, noted in
+             macros/lang/perl.lang, docs/PROGRAM-REFERENCE.txt ("Perl") and
+             docs/LANGUAGE-DATA.txt.
+
+C98  done    [R1 p1] MS-DOS batch and 4NT coloring and indent: variables, REM
+             after do, else, if and %+, TEXT ... ENDTEXT, the 4NT escape
+             character and command separator, labels after goto and call.
+             (Owner, 2026-12-05.)  Each case listed for this language in
+             docs/LANGUAGE-DATA.txt ("What the data cannot say") is fixed, in
+             the engine where the data cannot say it, and so is what a
+             realistic source file shows to be wrong.  Test: rows in
+             tests/test_highlight.c or tests/test_indent.c for each case, and
+             a realistic correctly indented file which a reindent leaves
+             unchanged.
+             Done: DOS variables, REM after do, else, if, then and %+, TEXT
+             ... ENDTEXT, the 4NT escape and separator and SETDOS /C /E,
+             labels after goto, gosub and call, text of echo.
+             Open: settings of 4NT.INI, 4DOS.INI and TCMD.INI are not seen
+             by the editor, so the "^" of 4DOS without blanks stays the
+             escape of cmd.  Everything else named here works, and SETDOS /C,
+             /E, /P and /X are followed.
+             Closed 2026-12-05 with C108: the setting lang::batch::jp4nt says
+             whether "^" is the separator of 4NT.
+
+C99  done    [R1 p1] PHP coloring and indent: HTML outside the tags, the short
+             tag, variables in strings, two here documents on a line, keyword
+             method names, endswitch, functions named with &.  (Owner,
+             2026-12-05.)  Each case listed for this language in
+             docs/LANGUAGE-DATA.txt ("What the data cannot say") is fixed, in
+             the engine where the data cannot say it, and so is what a
+             realistic source file shows to be wrong.  Test: rows in
+             tests/test_highlight.c or tests/test_indent.c for each case, and
+             a realistic correctly indented file which a reindent leaves
+             unchanged.
+             Done 2026-12-05: new data directives (outer-language,
+             interpolate, member-marks, block-end, continue-...); see
+             docs/LANGUAGE-DATA.txt.  Test: tests/test_phpps.c with
+             tests/samples/web.php, tests/test_highlight.c and
+             tests/test_indent.c.
+
+C100 done    [R1 p1] PowerShell coloring and indent: quotes inside $( ) in a
+             string, # inside a word, negative numbers, indent after a
+             trailing |, operator or backtick, class methods in the symbol
+             list.  (Owner, 2026-12-05.)  Each case listed for this language
+             in docs/LANGUAGE-DATA.txt ("What the data cannot say") is fixed,
+             in the engine where the data cannot say it, and so is what a
+             realistic source file shows to be wrong.  Test: rows in
+             tests/test_highlight.c or tests/test_indent.c for each case, and
+             a realistic correctly indented file which a reindent leaves
+             unchanged.
+             Done 2026-12-05: new data directives (subexpression,
+             comment-not-in-word, number-break, continue-...), method rules
+             in powershell.routines.  Test: tests/test_phpps.c with
+             tests/samples/admin.ps1, tests/test_highlight.c,
+             tests/test_indent.c and tests/test_session.c.
+
+C101 done    [R1 p1] C# coloring and indent: quotes inside an interpolation,
+             #region indented with the code, lines which go on.  (Owner,
+             2026-12-05.)  Each case listed for this language in
+             docs/LANGUAGE-DATA.txt ("What the data cannot say") is fixed, in
+             the engine where the data cannot say it, and so is what a
+             realistic source file shows to be wrong.  Test: rows in
+             tests/test_highlight.c or tests/test_indent.c for each case, and
+             a realistic correctly indented file which a reindent leaves
+             unchanged.
+             Done: Holes with quotes and format text, raw strings of any
+             quote count, attributes, #region indented, continued
+             lines, symbol list; tests/samples/shop.cs.
+
+C102 done    [R1 p1] Swift coloring and indent: quotes inside an
+             interpolation, regular expression literals, switch labels level
+             with switch, lines which go on.  (Owner, 2026-12-05.)  Each case
+             listed for this language in docs/LANGUAGE-DATA.txt ("What the
+             data cannot say") is fixed, in the engine where the data cannot
+             say it, and so is what a realistic source file shows to be wrong.
+             Test: rows in tests/test_highlight.c or tests/test_indent.c for
+             each case, and a realistic correctly indented file which a
+             reindent leaves unchanged.
+             Done: Holes with quotes, /x/ and #/x/#, switch labels level,
+             continued lines; tests/samples/app.swift.
+
+C103 done    [R1 p1] Dart coloring, indent and symbol list: quotes inside an
+             interpolation, lines which go on, functions of any return type.
+             (Owner, 2026-12-05.)  Each case listed for this language in
+             docs/LANGUAGE-DATA.txt ("What the data cannot say") is fixed, in
+             the engine where the data cannot say it, and so is what a
+             realistic source file shows to be wrong.  Test: rows in
+             tests/test_highlight.c or tests/test_indent.c for each case, and
+             a realistic correctly indented file which a reindent leaves
+             unchanged.
+             Done: Holes with quotes, cascades and chains, initializers,
+             symbol list of record and unwritten return types;
+             tests/samples/app.dart.
+
+C104 done    [R1 p1] Zig indent and symbol list: lines which go on, multiline
+             strings, a name after a function type.  (Owner, 2026-12-05.)
+             Each case listed for this language in docs/LANGUAGE-DATA.txt
+             ("What the data cannot say") is fixed, in the engine where the
+             data cannot say it, and so is what a realistic source file shows
+             to be wrong.  Test: rows in tests/test_highlight.c or
+             tests/test_indent.c for each case, and a realistic correctly
+             indented file which a reindent leaves unchanged.
+             Done: Continued lines, multiline strings, a function type
+             has no name; tests/samples/main.zig.
+
+C105 done    [R1 p1] R coloring and indent: indent after an operator or a
+             control line without braces, raw strings with dashes.  (Owner,
+             2026-12-05.)  Each case listed for this language in
+             docs/LANGUAGE-DATA.txt ("What the data cannot say") is fixed, in
+             the engine where the data cannot say it, and so is what a
+             realistic source file shows to be wrong.  Test: rows in
+             tests/test_highlight.c or tests/test_indent.c for each case, and
+             a realistic correctly indented file which a reindent leaves
+             unchanged.
+             Done: Indent after operators and bare control lines, raw
+             strings with dashes; tests/samples/report.R.
+
+C106 done    [R1 p1] The Color dialog (Ctrl-F10) shows the color of each field
+             as a patch of that color, not as a number (owner, 2026-12-05):
+             the numbers can not be matched with the cells of the grid.
+             Done 2026-12-05: the dialog control "color"; no number is shown
+             or typed; tests/test_dialog.c, test_colorcmd.c and
+             scripts/xcolorgrid.
+             Changed the same day (owner): choosing a color does not step to
+             the next item; Tab or a click on a field or its label chooses
+             another.
+             Also (owner): only changed colors are checked and written, and
+             the default title colors can be read on the background.
+
+
+C107 done    [R1 p2] A start-up macro file of the user which lmsb runs by
+             itself at every start, so that a person can set things up
+             without replacing lmsb.cb (owner, 2026-12-05).  Today only
+             lmsb.cb is run at the start; the key file of the user holds keys,
+             not code.  Test: a module of the user is loaded at the start and
+             its _init has run; without such a file lmsb starts as before; an
+             error in it is shown with file, line and column and lmsb still
+             starts; tests never read the one of the person.
+             Done 2026-12-05 (alien task 91): the file user.cb in the
+             directory of the configuration file, next to keys.txt, module
+             user; tests/test_editor.c (test_user_macro) and
+             scripts/xusermacro.
+
+
+C108 done    [R1 p1] Settings (owner, 2026-12-05): the names of the settings
+             give their scope with "::"; a boolean is true or false, and
+             "yes", "no", "on" and "off" are no longer used; the setting
+             lang::batch::jp4nt = true gives batch files the 4NT rules for
+             "^".  (The reading of names with dots was taken out later, the
+             same day.)
+
+C109 done    [R1 p1] Colors by X11 name (owner, 2026-12-05): the name "dos"
+             is dropped.  A color of the configuration and of a scheme file is
+             #rrggbb or X11::name, a name of the X Window System (X11::salmon;
+             the table is src/x11colors.c, made from rgb.txt by
+             scripts/mkx11colors.py); the old forms dos:N and the names of the
+             sixteen text colors (grey, lightred) are no longer read, and the
+             primitive color_dos is color_set_role.  The command Color writes
+             a color with its X11 name when it has one, else as #rrggbb.  In
+             the Color dialog (Ctrl-F10) the pointer over a cell of the grid
+             names its color under the grid, as X11::name or #rrggbb (the
+             front end now sends the movement of the pointer with no button
+             held, as the action hover, to the layers which ask for it).
+             Test: tests/test_colors.c (names, both directions),
+             tests/test_colorattr.c and test_colorcmd.c (the values),
+             tests/test_dialog.c (hover), tests/test_layer.c and
+             scripts/xcolorgrid.
+
+C110 open    [R2 p1] Mail, step 1 (owner, 2026-12-06): local Unix mail.
+             Fetch the mail of the user from the local spool or a local
+             maildir, and send mail through the local mail daemon (sendmail
+             or its compatible command).  Read, compose, send.  Test: a
+             message composed in the editor is handed to a test sendmail
+             script with the right headers, and a message put in a test spool
+             is listed and read.
+C111 open    [R2 p2] Mail, step 2a (owner, 2026-12-06): handle the IMAP and
+             POP credentials securely.  Decide where the secrets live (the
+             account file with mode 0600 today; the keyring of the desktop or
+             a program which gives the password are the candidates), never in
+             a macro, the state, a message or a command line.  Test: the
+             existing no-leak checks hold for every way of keeping a secret.
+C112 open    [R2 p3] Mail, step 2b (owner, 2026-12-06): IMAP fetching in both
+             modes: save the messages to a local folder and keep them on the
+             server, or save them and delete them from the server.  Test: with
+             tests/mailserver.py both modes leave the right files and the
+             right messages on the server.
+C113 open    [R2 p4] Mail, step 3 (owner, 2026-12-06): a mail setup inside the
+             editor (a dialog or a command) which configures the type of mail
+             (local, IMAP, POP3), the host, port, user, tls, the way of
+             keeping the secret and the other reasonable parameters, and
+             writes the account file with mode 0600.  Test: a setup made in
+             the editor gives the account file which the mail commands read.
+C114 open    [R2 p5] Mail, step 4 (owner, 2026-12-06): send mail by another
+             means than a properly configured local mail daemon, for example
+             SMTP to a server with TLS and a login (curl does SMTP).  Test:
+             a message sent to a small SMTP server of the tests arrives with
+             the right headers and body.
+C115 open    [R2 p6] The indent numbers (P02) are checked against the original
+             only for the combinations of the probes 55 and 56.  Not done:
+             BASIC (the numbers made no difference to the original, a probable
+             defect), Oberon and Ada; the other combinations (Pascal 1 1 x,
+             Modula-2 0 1 0 and so on), constructs the probes did not use
+             (case, record, try, repeat, units with interface and
+             implementation, C++ classes with methods inside braces) follow
+             the rules of the engine.  Test: probe the original for these and
+             type the samples as tests/test_indentparams.c does.
+C116 open    [R2 p5] Go to the start and the end of the block or the function
+             around the cursor (owner, 2026-12-06).  Four commands: the
+             opening and the closing bracket of the innermost enclosing block,
+             and the first and the last line of the enclosing function (or
+             routine).  Today Ctrl-] needs the cursor on a bracket, and
+             Ctrl-PgUp and Ctrl-PgDn go to the start of the previous and the
+             next routine only.  Works for C and the other brace languages;
+             Pascal, Modula-2 and the like use begin and end (and the routine
+             list of the language).  Keys to be chosen and recorded in
+             docs/DECISIONS.txt.  Test: in tests/ a C sample with nested blocks
+             and two functions; from a cursor inside each level every command
+             goes to the right line and column, and a cursor outside any block
+             gives a message and does not move.
+
+C117 done    [R1 p1] Program documentation (owner, 2026-12-06).  Using the
+             reference manual of the original BRIEF, write the full
+             documentation of lmsb in a technical style: facts only, no filler
+             and no praise.  Each supported language has a reference manual of
+             its own which shows its key bindings and what they do (indent,
+             templates, comment keys, brackets, routines, the keys of the
+             language and the parameters).  Each macro (each module of
+             macros/*.cb: its commands, keys, settings and primitives) also
+             has a reference manual of its own.  The manuals of the languages
+             are a set apart from the manuals of the macros (own directory,
+             own index).  All manuals follow one
+             style, similar in tone to the Strata reference.  Before writing,
+             ask the Claude of the manuscript project (Strata) for guidance on
+             the style and for how the files are written in the Strata
+             format; the documents are delivered in that format.  The source
+             files of the documents, and PDF versions of them, are made by the
+             build (lmsb-build) and go into the install system when there is
+             one (the install target is not there yet, BUILD.txt, "Not yet
+             there").  Test: the build makes every document and its PDF; a
+             test checks that every language of macros/lang has a manual,
+             that every macro module has one, and that the key bindings in
+             each manual are those of the key tables
+             (the test_manual way); lines and style rules as for the other
+             documents.  Needs the answers of the manuscript project first.
+             Split into the units C117a to C117q (below).
+             Last step (was C76, folded in; unit C117q): an overview of the architecture
+             (docs/ARCHITECTURE.txt in the source format): the layers, which
+             file belongs to which, and the boundary to the front end (B6),
+             written after the other manuals so that it points to them.
+             Test: tests/test_manual.c checks that every src/*.c is named in
+             it.
+             Done (all units a to q), see DECISIONS.txt.
+
+C117 is split into the units below (owner, 2026-12-06).  Each unit has its
+own files, so units can be written at the same time (alien runs one task at a
+time; farm VMs run several, at most three of one owner).  The unit a decides
+the directories and the style; every other unit starts after a is merged and
+works only in its own files.  A unit is done when its documents are written
+in the style, pass the lint of unit b, and its facts are checked against the
+source (a key in a manual is bound in the key table, a setting is read by the
+program, a primitive exists).  Output paths, set by a: docs/manual/program,
+docs/manual/macros/NAME, docs/manual/languages/NAME.
+
+C117a done   [R1 p1] Style and format (2026-12-06).  The Strata project
+             described its style and format (the sources manual/src of
+             Strata, the generator mkmanual.py, the PDF from the Printer).
+             Done: docs/MANUAL-STYLE.txt (the style guide), docs/manual/
+             (TERMS.txt, master.txt, the skeletons templates/macro.src and
+             language.src, the finished samples macros/brace.src and
+             languages/json.src, and the layout of the directories).  Both
+             samples generate with mkmanual.py.  Facts of the samples were
+             read from macros/brace.cb, macros/lang/json.lang and the tests
+             of brace and of the highlighting.  For b: the checks of Strata
+             (checkeditorial.py, checkstyle.py, checknames.py) run on a source
+             given on the command line; checkimpl.py needs an allow list for
+             the words buffer and routine, which are words of the user in
+             lmsb; the labels {x:...} of other manuals are unresolved until
+             the manuals exist.
+C117b done   [R1 p1] Build and lint (2026-12-06).  The manuals have a target
+             of their own, not part of "all" and not part of "lmsb-build
+             verify" (owner, 2026-12-06: the PDF files need Strata): "lmsb-build
+             docs" (the Makefile target docs, scripts/mkdocs) makes a Strata
+             document and a PDF file of every source; strprint must be in the
+             PATH (Strata installed), with no variable of lmsb, and the target
+             stops with a message when it is not.  install-docs and docs.list
+             are ready for the install system, which is not there yet.  The
+             generator is a copy of the generator of Strata (scripts/docgen,
+             allowed by the owner, STRATA-COPY.txt).  The lint is
+             scripts/docgen/checkmanual.py (rules L1 to L7 and the editorial
+             rules of Strata), run by tests/check_manuals.py in lmsb-build
+             verify, with a self test of each rule.  Described in
+             docs/BUILD.txt, "The manuals".
+C117c done   [R1 p1] The program manual (2026-12-06, written on a farm VM):
+             13 manuals in docs/manual/program (starting, screen, files,
+             windows, moving, editing, search, keys, languages, sessions,
+             build, network, mouse) and tests/check_keys_manual.py (every key
+             of default.keys is named; run by hand, --selftest).  Facts that
+             could not be run (mouse wheel and scroll bar repeats, the X
+             selections, numbered backups, dired R C M +, IMAP and POP3, the
+             terminal keys, claude) are listed in the report of the unit.
+             Defects it found: C118 to C121.
+C117d done   [R1 p1] The macro language manual and the primitives: the
+             language (types, statements, modules, the standard library) and
+             every primitive with its arguments and result.  Source:
+             docs/MACRO-REFERENCE.txt, docs/MACRO-PRIMITIVES.txt and
+             docs/MACRO-LANGUAGE-GUIDE.txt.  Test: every primitive is described once.
+             Done (2026-12-06): seven manuals of the language
+             (docs/manual/program/macro-*.src: language, types, expressions,
+             statements, functions, keys, errors) and 18 manuals of the
+             primitives (primitives-*.src, 410 entries in alphabetic order).
+             Test: tests/check_primitives_manual.py (with --selftest).
+             The messages of the structure of a file in docs/MACRO-REFERENCE
+             (4.1 and 10.2) are shortened: the engine gives longer texts.
+C117e done   [R1 p1] The settings and formats manuals (2026-12-06, farm): 10
+             manuals in docs/manual/program (config, settings, state-files,
+             key-files, macro-files, scheme-files, lang-data, routines-data,
+             mail-accounts, environment) and tests/check_settings_manual.py
+             (31 keys, run by hand, with --selftest).  Defects found:
+             C147 to C152.
+C117f done   [R1 p1] Macro manuals, editing (2026-12-06, farm): buffers,
+             windows, scroll, cwd, column, repeat, scrapper, words, wp,
+             bookmarks, history, autosave, state.  Defects found: C119, C130,
+             C132, C133, C134.
+C117g done   [R1 p1] Macro manuals, code (2026-12-06, farm): search, indent,
+             template, routines, startup, lang_keys, highlight, copyright,
+             compile, errors, errors_keys; brace (the sample) checked.  The
+             label of a module with an underscore has a hyphen (mac-lang-keys).
+             Defects found: C119, C120, C126, C128, C129.
+C117h done   [R1 p1] Macro manuals, files and sessions (2026-12-06, farm):
+             session, session_files, dired, remote, url, mail, term, claude,
+             execute.  Defects found: C119, C120, C122, C123, C130, C131.
+C117i done   [R1 p1] Macro manuals, the interface (2026-12-06, farm): dialog,
+             popup, prompt, mouse, font, colors, colorcmd, help, ide.  Defects
+             found: C119, C125, C130.
+C117j done   [R1 p1] Macro manuals, keys and the start (2026-12-06, farm):
+             key, keys, g1_keys, g4_keys, s1_keys, lmsb.  Defects found: C119,
+             C124, C127, C130.
+C117k done   [R1 p1] Language manuals, the C family (2026-12-06, farm): c (C
+             and C++), java, csharp, javascript, dart, swift, go, rust, zig,
+             php.  Defects found: C126, C128, C142, C143, C144, C145.
+C117l done   [R1 p1] Language manuals, Pascal and the block languages
+             (2026-12-06, farm): pascal, lazarus, modula2, oberon, ada,
+             eiffel, vhdl, verilog; tests/check_lang_manuals_c117l.py (the
+             keycaps and the data of the .lang files; run by hand).  Defects
+             found: C128, C136 to C143.
+C117m done   [R1 p1] Language manuals, scripting (2026-12-06, farm): python,
+             shell, perl, powershell, batch, r.  Defects found: C126, C128,
+             C139 to C143.
+C117n done   [R1 p1] Language manuals, the older languages (2026-12-06,
+             farm): basic, cobol, fortran.  Defects found: C136 to C139, C142.
+C117o done   [R1 p1] Language manuals, text and data (2026-12-06, farm):
+             text, html, xml, json, cb, keys; the manual of json was
+             corrected.  Defects found: C128, C140, C141.
+C117p done   [R1 p1] The index and the cross checks: the index of all manuals
+             and the tests which tie the documents to the program (every
+             module and every language has a manual, every key of a manual is
+             in the key table, every manual is in the index).  No manual and
+             no table refers to the original BRIEF (owner, 2026-12-06: no
+             cross reference to the original).  Starts when the others are
+             written.
+C117q done   [R1 p3] The architecture overview (was C76), the last unit: the
+             layers, which file belongs to which, and the boundary to the
+             front end (B6), docs/ARCHITECTURE.txt in the new format.  Test:
+             every src/*.c is named in it.  Starts when the others are
+             written.
+             Done, see DECISIONS.txt 2026-12-07.
+             Done, see DECISIONS.txt 2026-12-07.
+
+C118 done    [R1 p2] Del at the end of the buffer, with no mark, shows the
+             error "g4_keys.cb:41:13: delete_char failed (in
+             g4_keys::delete_key)" and should do nothing (found by C117c).
+             Test: in tests/ a buffer with the cursor at its end, Del leaves
+             the text and shows no error.
+             Fixed (fix unit E1): view_delete in src/cursor.c; test in tests/.
+C119 done    [R1 p2] A command of a module which is not loaded yet gives "NAME
+             undefined." at the prompt of Shift-Alt-x (url::read,
+             mail::fetch, remote::open, autosave::now, ide::start and many
+             others), although the reference says to run them by name; only
+             the modules that a key or the start-up has loaded are found
+             (found by C117c).  Test: every command of every module can be
+             run by name from a fresh start.
+             Fixed (fix unit C): macros/execute.cb loads MODULE.cb for a name MODULE::FUNCTION; test_execute in tests/test_probe_commands.c.
+C120 done    [R1 p3] Several prompts start with the current directory typed in, so
+             a name typed there is appended to it: Ctrl-F3 (startup::choose)
+             asks "Language (empty: by the file): ", because the word "file"
+             in the prompt text makes it a file name prompt; the prompts of
+             remote, write block and dired rename, copy and mkdir do the same
+             (found by C117c, g and h).  Test: the prompt of each starts
+             empty unless a path is wanted.
+C121 done    [R1 p4] Three small defects (found by C117c): load_macro with a
+             name without the extension (load_macro url) shows the raw
+             message "execute.cb:64:9: load_macro: url:0:0: cannot open ma..."
+             and not a sentence; lmsb --help says "50 rows by 80 columns" for
+             an 80 by 50 window; the message of Shift-F7 is cut at the place
+             where "Line: N  Col: N" starts in an 80 column window, so the end
+             (the indent numbers) cannot be read.  Test: each one has a test.
+             Fixed (E1): a sentence for load_macro without .cb, --help says 80 columns by 50 rows, the Shift-F7 message fits and the indent numbers are in a box.
+C122 done    [R1 p2] remote::open replaces the text of the current buffer
+             without a question, even when it has unsaved changes, and the
+             buffer takes the remote name (found by C117h).  Test: a changed
+             buffer is not replaced without a question.
+             Fixed (fix unit D): remote::open asks before it replaces a changed buffer; test_remote_open_asks.
+C123 done    [R1 p2] A warning of ssh on its error output (for example
+             "Permanently added ... to the list of known hosts") makes every
+             remote read fail with "the file ended early or changed while it
+             was read" (found by C117h).  Test: a read succeeds when ssh
+             writes a warning.
+             Fixed (D): the standard error of ssh is a pipe of its own (src/jobs.c, remote.c); test_warning and test_separate_error_output.
+C124 done    [R1 p3] keys.txt is read before user.cb is loaded, so a line that
+             names a user:: command gives "unknown command" and is skipped
+             (found by C117j).  Test: a keys.txt line for a command of user.cb
+             is bound.
+             Fixed (C): the start order is lmsb.cb, user.cb, keys.txt (lmsb::user_keys); test_user_macro_before_keys.
+C125 done    [R1 p3] colors::set does not write colors::role::NAME to the
+             configuration, but the Color dialog does; the header comment of
+             colors.cb says a color may be a name of the sixteen text colors,
+             but colors::set refuses it with "A color is #rrggbb, #rgb or
+             X11::name." (found by C117i).  Decision (owner, 2026-12-06):
+             colors::set stays temporary (it never writes the file by itself);
+             a new command colors::save writes on demand the color scheme and
+             the role colors to the configuration, as the Color dialog does
+             (colors::scheme and colors::role::NAME with config_set and
+             config_save); correct the header comment and the manuals of
+             colors and colorcmd.  Test: after colors::set the file is not
+             changed; after colors::save it holds the colors, and a start
+             reads them back.
+             Fixed (E1): colors::save writes the scheme and the 29 role colors on demand; colors::set stays temporary.
+C126 done    [R1 p3] c.lang lists { as an electric key, but { has no key to
+             indent::electric, so it does nothing (found by C117g).  Decided
+             (owner, 2026-12-07): { is a key and it is the key itself, so
+             typing { runs the electric rule; the data stays and the code is
+             made to work (unit A).  Done: one line in
+             default.keys, see DECISIONS.txt 2026-12-07.
+C127 done    [R1 p4] In the key editor the text of the field "Command of KEY:"
+             is not selected, so typing adds to the old command (found by
+             C117j).
+             Fixed (E1): the key editor field selects the old command (dialog::ask_selected, the dialog word select).
+C128 done    [R1 p4] Shift-F7 (startup::show) after Ctrl-F3 reports the rule of
+             the file name and not the choice: a .c buffer set to python shows
+             "python (extension)" (found by C117g).
+C129 done    [R1 p4] Alt-V (highlight) in a buffer with no language, or above
+             highlight::limit, never says "off": every press says "on, but
+             ..." (found by C117g).
+             Fixed (fix unit B): Alt-V says off when it turns the switch off.
+C130 done    [R1 p4] Four small defects: ide::status says "1 clients"; showing
+             a dired listing again with Alt-d or ^ leaves the message "Block
+             deleted."; the title bar of the key bindings buffer reads "lmsb -
+             (new) [read only]"; the comments in g1_keys.cb, g4_keys.cb and
+             s1_keys.cb are out of date against default.keys (found by
+             C117i, h and j).
+             Fixed (fix unit E2): ide::status plural, dired message, the title of a named buffer, the comments of the key modules.
+C131 done    [R1 p4] The chord % m of dired did not run from the X keyboard
+             with xdotool, and a chord assigned at run time failed in the same
+             way; it may be a defect of xdotool or Xvfb (found by C117h).
+             Find out which.
+C132 done    [R1 p4] Wrong plurals in two messages: "(1 scraps removed)" and
+             "Removed 1 old file records." (found by C117f).  Test: the
+             message for one and for many.
+             Fixed (E1): the plurals.
+C133 done    [R1 p4] wp::set_margin_from takes its argument as a string, by
+             design (owner, 2026-12-06): the answer of the prompt of Alt-R is
+             text and an empty answer means the column of the cursor.  Not a
+             defect.  Documented in docs/manual/macros/wp.src and in
+             docs/MACRO-REFERENCE.txt.
+C134 done    [R1 p4] history::recent_key after a session restore lists the
+             files in the order of the restore and not in the order in which
+             they were opened (found by C117f).  Also: the comments of
+             windows.cb and g1_keys.cb say Alt-F2 for the zoom, and the key is
+             Ctrl-Z (add them to C130).
+             Fixed (E1): a session restore keeps the order of the recent files; the comment of windows.cb says Ctrl-Z.
+C135 done    [R1 p4] The messages for the structure of a macro file in
+             docs/MACRO-REFERENCE.txt (4.1 and 10.2) are shortened: the engine
+             says "the file defines no module; a macro file holds exactly one
+             'module NAME { ... }'", "a macro file holds only one module
+             block; 'X' stands outside it (only preprocessor lines and
+             comments may)" and "only preprocessor lines and comments may
+             stand outside the module block" (found by C117d).  Test:
+             test_reference compares the texts.
+             Fixed (E2): the reference gives the full messages; check_structure_messages in tests/test_reference.c.
+C136 done    [R1 p3] Ctrl-/ in COBOL and FORTRAN blanks columns 1 to 6 of the
+             lines it changes (sequence numbers, labels and continuation
+             marks are lost, and a column 1 comment line of a marked block is
+             damaged), and Shift-F3 in COBOL moves the * or / of a column 7
+             comment line to column 8 or 12, so the line stops being a comment
+             (found by C117n).  Test: the comment keys and Shift-F3 keep
+             columns 1 to 7.  Done (unit A), see
+             DECISIONS.txt 2026-12-07.
+C137 done    [R1 p4] The routine lists are wrong in places: COBOL paragraphs
+             after PROCEDURE DIVISION are indented to column 12 but the rule
+             finds column 8; the BASIC rule misses "Public Function" and the
+             like; Oberon lacks PROCEDURE-; every rule reads each line alone,
+             so a def inside a string, a sub inside POD and a forward
+             declaration "sub z;" are listed (found by C117n, l and m).
+             Fixed in part (fix unit B): the scanner reads each line with comments and strings blanked (a mask line in .routines), COBOL paragraphs, BASIC modifiers, Oberon PROCEDURE- and forward declarations, Perl forward declarations.  Left: shell here documents, headers over two lines.
+C138 done    [R1 p4] Shift-F7 reports "tabs 4, indent 4" for FORTRAN, while the
+             stops are 7, 10, 13 and the step is 3; a list in
+             lang::NAME::tabs is silently ignored and only tabs::EXTENSION
+             takes a list (found by C117n).  Decide: accept a list or report
+             a message.  Done (unit A): a list is
+             accepted, see DECISIONS.txt 2026-12-07.
+C139 done    [R1 p4] Faults of the colors: BASIC knows REM in capitals only (a
+             lowercase rem is a keyword and not a comment); in shell # starts a
+             comment inside a word (a#b) and after $, so echo $# $? is colored
+             as a comment; backquoted names of R do not go over lines,
+             although r.lang says they do; $FF and {$...} are plain in
+             pascal but not in lazarus (found by C117n, m and l).
+             Fixed (B): BASIC rem in any case, shell # only at the start of a word, R backquoted names over lines, Pascal $FF and {$...}.
+C140 done    [R1 p3] The indent is wrong in several constructs (found by
+             C117o, m and l): a block bracket that closes in the middle of a
+             later line leaves the next lines one step too deep (cb, json); a
+             tag that ends with /> on a later line stays open (html, xml); a #
+             line inside a function drags the next lines to column 1 (cb); the
+             line after one that closes a string over several lines takes the
+             indent of the closing line (python, shell); a declaration section
+             never ends, so var, const and type lines form a staircase
+             (pascal, lazarus, modula2, oberon); in Ada begin after a nested
+             subprogram takes its column and "end Pk;" closing a package keeps
+             the indent of the line above; in Eiffel require, local and do of
+             the first routine are in the column of the heading and the last
+             class end is one step in; indent-open-brace true misplaces the
+             lines after an own-line brace in Eiffel and Verilog, and section 5
+             of docs/LANGUAGE-DESIGN.txt is wrong that the numbers act only in
+             C, Pascal, Lazarus and Modula-2.  Test: each construct a test.  Done (unit A) except
+             the declaration sections of the Pascal family, now C154; see
+             DECISIONS.txt 2026-12-07.
+C141 done    [R1 p4] In html and xml Ctrl-] and Ctrl-[ treat < and > as one
+             bracket pair: a plain > in the text is "Unmatched >" and <p> is
+             never matched to </p> (found by C117o).
+             Fixed in part (B): tags match as tags in html and xml, a lone > or < is not an error.  Left: HTML may omit end tags (</p>, </li>); the data format has no list of them, so Ctrl-[ reports such pages (documented in html.src).
+C142 done    [R1 p4] Tab in column 1 does not expand a template in COBOL or
+             FORTRAN (found by C117n).  The other part of the item (the Tab
+             key follows use-tabs, decision of the owner, 2026-12-06) is done
+             (fix unit E1): a buffer gets use_tab_char from use-tabs when it
+             is given the parameters of its language; the manuals say so.  The rest is
+             done too (unit A), see DECISIONS.txt 2026-12-07.
+C143 done    [R1 p4] Out of date texts: shell.lang and docs/LANGUAGE-DATA.txt
+             say that the parentheses of the shell are not brackets, but the
+             file declares bracket ( ); the data of perl, powershell and r say
+             that { is electric, and no key does it (see C126); the texts
+             of docs/LANGUAGE-DESIGN.txt, docs/LANGUAGE-DATA.txt and
+             docs/manual/program/languages.src say that the three brace
+             indent numbers act only in C, Pascal, Lazarus and Modula-2,
+             but they act in every language which sets them (found by
+             C117m and C117k).
+             Fixed (E2): the texts about the shell brackets and the brace numbers; tests/check_lang_texts.py (run in verify).
+C144 done    [R1 p4] The routine list of C shows the lines "if", "while" and
+             "switch" at column 1 as functions, and misses Foo::bar, functions
+             on one line and every indented line (found by C117k).  Test: a
+             C sample with each case.
+             Fixed in part (B): no control statements, Foo::bar, one line functions, indented methods inside class, namespace and extern C.  Left: a method on the line of its class, operator functions, a macro call without a semicolon in a class body.
+C145 done    [R1 p4] Small faults of the indent (found by C117k): in Zig Enter
+             after a \\ string line gives the wrong column (Shift-F3 corrects
+             it); in Swift the template sw puts case one step in, while Enter
+             and Shift-F3 put it level with switch; the continuation lines
+             are indented in C, C#, Dart, Swift, Zig and PHP but not in Java,
+             JavaScript and Rust.  Decide, then make one rule.  Done (unit A):
+             one rule, see DECISIONS.txt 2026-12-07.
+             Done (unit K), see DECISIONS.txt 2026-12-07.
+             Done (unit M), see DECISIONS.txt 2026-12-07.
+             Done (unit M), see DECISIONS.txt 2026-12-07.
+
+C146 done    [R1 p1] Syntax highlighting for the D language (owner, 2026-12-06).
+             A language "d" (macros/lang/d.lang, and d.routines for the list
+             of functions), with the manual docs/manual/languages/d.src and
+             the other work that a new language needs (the lists of the
+             languages in docs/PROGRAM-REFERENCE.txt and docs/LANGUAGE-DATA.txt,
+             the tests of the data).  Extensions d and di; a file "foo.d" is
+             also what gcc -MD writes (a list of dependencies), so decide how
+             to tell them (for example by the first line, "target: file",
+             which is a dependency file and is plain text); the interpreters
+             of a first line ("#!/usr/bin/env rdmd", "#!/usr/bin/rdmd").
+             Scanner: the comments // and /* */ and the nested comment /+ +/
+             (nested), the doc comments ///, /** */ and /++ +/; strings "..."
+             with escapes, the wysiwyg strings r"..." and `...`, the hex
+             strings x"..", the delimited strings q"(...)", q"[...]",
+             q"{...}", q"<...>", q"ID ... ID" and the token strings q{...}
+             (they nest braces), character literals 'a' and '\n'; numbers
+             with underscores, 0x, 0b, the suffixes (L, u, f, i), the real
+             numbers with the exponents p and e; the keywords (including
+             alias, auto, immutable, shared, pure, nothrow, scope, mixin,
+             template, unittest, version, debug, foreach, foreach_reverse,
+             and the types ubyte to creal), the properties after a point
+             (.init, .length) only as words, and the attributes @safe,
+             @trusted, @system, @property, @nogc and the user attributes
+             @name as the role preprocessor; the directives #line and #!
+             (first line).  Indent: smart, braces, tab stops of 4, the
+             parameters of the C family (indent-open-brace and so on, as the
+             data of c or java).  Brackets ( ) [ ] { }; the templates (if,
+             for, foreach, while, switch, struct, class, unittest, import).
+             The routine list: functions "Type name(...)" at any level,
+             constructors this(...), ~this(), unittest blocks, templates,
+             structs, classes, interfaces, enums.  Needs the data format of
+             docs/LANGUAGE-DATA.txt (extend it in a small tested way if a
+             rule cannot be said: the nested q"..." delimiters and token
+             strings are the likely ones).  Tests: the table of lines and
+             roles (tests/test_highlight.c), the data and the routine list
+             (tests/test_langreg.c and the tests of the routines), the indent
+             of a sample, and tests/check_lang_manuals_c117l.py style check
+             of the manual; the manual follows docs/MANUAL-STYLE.txt.
+             Done (task 96, 2026-12-06): macros/lang/d.lang and d.routines,
+             the manual docs/manual/languages/d.src, and four small
+             extensions of the data (string option nested, heredoc option
+             close, attribute-mark, unless-first-line make-rule; see
+             docs/LANGUAGE-DATA.txt).  A foo.d whose first line is a rule of
+             make is plain text (docs/DECISIONS.txt).  Tests: test_lang,
+             test_langreg, test_session, test_highlight, test_indent and
+             test_reindent (sample tests/samples/app.d).
+
+C147 done    [R1 p2] A key sequence of two or more keys never runs in the
+             window: mouse_before_key resolves each key once before
+             handle_key does, so the pending state moves twice; the first key
+             shows "That key sequence is not assigned." and the second acts
+             alone.  docs/manual/program/keys.src says that sequences work
+             and key-files.src has a Caution (found by C117e).  Test: a
+             sequence bound in a key table runs from the window (scripts/x*
+             or a test of the key handling with the mouse hook).
+C148 done    [R1 p3] A .lang file with an error is skipped with no message and
+             startup::problems says that the languages are configured without
+             problems; a bad rule in a .routines file is returned by
+             routine_scan and ignored by routines.cb (found by C117e).  Test:
+             both are reported.
+C149 done    [R1 p4] The notes in the directory of the locks stay after a
+             normal exit, and that directory and its notes take the umask
+             modes (755 and 644) and not 0700 and 0600 (found by C117e).
+C150 done    [R1 p4] Three faults of the key tables (found by C117e): a keys.txt
+             line lmsb::nosuch is accepted at load and the error comes when the
+             key runs; "map .c" does nothing until a macro runs
+             use_file_type_keyboard (docs/manual/program/keys.src says it is
+             the map of the file type); a key line keeps the blanks at its end
+             as part of the command.
+C151 done    [R1 p4] docs/CONFIG-FORMAT.txt omits seven keys that src/config.c
+             knows (mouse::enable, mouse::double_click_ms, backup::policy,
+             backup::keep, scrap::ring, scrap::ring_bytes, files::recent) and
+             block-comment takes at most two options in a line while
+             docs/LANGUAGE-DATA.txt shows four (found by C117e).
+C152 done    [R1 p4] With mouse::enable false the scroll wheel still scrolls
+             while clicks and drags are off (found by C117e).  Question for
+             the owner: is that intended?  Decided (owner, 2026-12-07): no;
+             the wheel must not scroll while the mouse is off (unit K).
+C153 done    [R1 p4] tests/test_highlight.c, test_jp4nt case 1: the writer of
+             fix unit B saw "echo a^rem it's" give kkkk...cccccccc while the
+             test wants kkkk.......ccc (14 letters for 15 bytes) on its VM
+             (it changed the expectation on its copy to get a verify).  The
+             full verify of B37 passed.  Check after the merge and decide the
+             right expectation.  Done: the code was right (rem is a comment in any
+             case, as case 0 shows); the expectation is now
+             kkkk...cccccccc.  The script xbuffers waits for the title
+             "Key bindings" now (C130 shows the name of a named buffer).
+             Done (unit K), see DECISIONS.txt 2026-12-07.
+             Done (unit K), see DECISIONS.txt 2026-12-07.
+             Done (unit K), see DECISIONS.txt 2026-12-07.
+             Done (unit S), see DECISIONS.txt 2026-12-07.
+             Done (unit S), see DECISIONS.txt 2026-12-07.
+             Done (unit S), see DECISIONS.txt 2026-12-07.
+
+C154 done    [R1 p3] The var, const and type lines of Pascal, Lazarus,
+             Modula-2 and Oberon form a staircase: a declaration section
+             never ends, so procedure and begin are deeper after a var
+             line (found by C117o; left by fix unit C140).  The numbers
+             of probe 55 (tests/test_indentparams.c, the Pascal manual)
+             produce it, so the fix changes the numbers and the tests of
+             them.  Test: each declaration section ends at the next
+             section word, procedure or begin.  Done: data only in
+             the four .lang files, see DECISIONS.txt 2026-12-07.
+
+C155 done    [R1 p3] The wheel in dialogs and menus (src/dialog.c) does not
+             check mouse::enable: with the mouse off it still scrolls a
+             list there (found by fix unit K).  The owner's rule is that
+             the wheel does not scroll when the mouse is off.  Test: a
+             script like scripts/xwheeloff for a dialog list.
+             Done (unit S), see DECISIONS.txt 2026-12-07.
+
+C156 done    [R1 p3] Syntax highlighting for Prolog (owner, 2026-12-07).
+             A language "prolog" (macros/lang/prolog.lang, and
+             prolog.routines for the list of predicates), with the manual
+             docs/manual/languages/prolog.src and the other work that a new
+             language needs (the lists of the languages in
+             docs/PROGRAM-REFERENCE.txt and docs/LANGUAGE-DATA.txt, the
+             tests of the data, a sample in tests/samples).  Extensions pl,
+             pro and P; a file "foo.pl" is also Perl, so decide how to tell
+             them (for example by the first line, or by ":-" at the start
+             of a clause).  Scanner: the comments % and /* */, quoted atoms
+             'x', strings "x", back-quoted codes, 0'c character codes,
+             variables (a capital letter or _), the neck ":-" and "-->",
+             the directives ":- name(...)", and the built-in predicates.
+             Follow the way C146 added the D language.
+             Done (task 97, 2026-12-07): macros/lang/prolog.lang and
+             prolog.routines, the manual docs/manual/languages/prolog.src,
+             and three small extensions of the data (character option code,
+             extensions-if-first-line clause, join-same of a .routines
+             file; see docs/LANGUAGE-DATA.txt).  pl is Perl and P is Pascal
+             unless the first line is Prolog (docs/DECISIONS.txt).  Tests:
+             test_lang, test_langreg, test_session, test_highlight,
+             test_indent and test_reindent (sample tests/samples/queens.pro).
+
+C157 done    [R1 p3] Syntax highlighting for regular Lisp, that is Common
+             Lisp (owner, 2026-12-07).  A language "lisp"
+             (macros/lang/lisp.lang, and lisp.routines for the list of
+             defun, defmacro, defvar and the like), with the manual
+             docs/manual/languages/lisp.src and the other work that a new
+             language needs (the lists of the languages in
+             docs/PROGRAM-REFERENCE.txt and docs/LANGUAGE-DATA.txt, the
+             tests of the data, a sample in tests/samples).  Extensions
+             lisp, lsp, cl and asd (Emacs Lisp is another dialect: decide
+             whether it shares the data).  Scanner: the comments ; and
+             #| |# (nested), strings with escapes, character literals
+             #\a, keywords :name, quoted symbols, |bar| symbols, the
+             special operators, the standard macros and functions, and
+             parenthesis matching.  Follow the way C146 added the D
+             language.
+             Done (task lang-c157, 2026-12-07): macros/lang/lisp.lang and
+             lisp.routines, the manual docs/manual/languages/lisp.src, two
+             small extensions of the data (character-name, symbol-mark; see
+             docs/LANGUAGE-DATA.txt) and a fix of the indent of lines after
+             a line which closes several brackets.  Emacs Lisp has no data
+             (docs/DECISIONS.txt).  Tests: test_lang, test_langreg,
+             test_session, test_highlight, test_indent and test_reindent
+             (sample tests/samples/app.lisp).
+
+C158 done    [R1 p3] Syntax highlighting for regular Forth (owner,
+             2026-12-07).  A language "forth" (macros/lang/forth.lang, and
+             forth.routines for the list of colon definitions), with the
+             manual docs/manual/languages/forth.src and the other work
+             that a new language needs (the lists of the languages in
+             docs/PROGRAM-REFERENCE.txt and docs/LANGUAGE-DATA.txt, the
+             tests of the data, a sample in tests/samples).  Extensions
+             fs, fth, 4th and forth (a file "foo.fs" may also be F#, so
+             decide how to tell them).  Scanner: the comments ( ... ) and
+             \ to the end of the line (both are words, so a space must
+             follow), strings opened by the words S" ." and C" and closed
+             by a quote, the definers : ; VARIABLE CONSTANT CREATE
+             DOES> and the like, the control words IF ELSE THEN DO LOOP
+             BEGIN UNTIL WHILE REPEAT, the standard words, numbers in the
+             bases (#, $, %, 0x) and character literals.  Words are
+             case-insensitive.  Follow the way C146 added the D language.
+             Done (lang-c158, 2026-12-07): macros/lang/forth.lang and
+             forth.routines, the manual docs/manual/languages/forth.src, two
+             small extensions of the data (word-numbers, unless-first-line
+             fsharp; see docs/LANGUAGE-DATA.txt) and a fix of the indent for
+             a line which closes several pairs of words ("then ;").  A
+             foo.fs whose first line is the first line of an F# file is
+             plain text (docs/DECISIONS.txt).  Tests: test_lang,
+             test_langreg, test_session, test_highlight, test_indent and
+             test_reindent (sample tests/samples/app.fs).
+
+C159 done    [R1 p3] Syntax highlighting for SystemC (owner, 2026-12-07,
+             written "System/C"; decided to mean SystemC, the C++ class
+             library for hardware models, IEEE 1666).  A language
+             "systemc" (macros/lang/systemc.lang, and systemc.routines for
+             the list of modules, processes and functions), with the manual
+             docs/manual/languages/systemc.src and the other work that a
+             new language needs (the lists of the languages in
+             docs/PROGRAM-REFERENCE.txt and docs/LANGUAGE-DATA.txt, the
+             tests of the data, a sample in tests/samples).  The files are
+             ordinary C++ (cpp, cc, h, hpp), so the extensions cannot tell
+             them from C or C++: decide how to choose it (for example a
+             first-lines test for #include <systemc> or "systemc.h", the
+             way C146 told a D file from a dependency file).  Scanner: C++
+             with the SystemC words sc_module, SC_MODULE, SC_CTOR,
+             SC_METHOD, SC_THREAD, SC_CTHREAD, sensitive, wait, next_trigger,
+             sc_in, sc_out, sc_inout, sc_signal, sc_fifo, sc_clock, the
+             types sc_int, sc_uint, sc_bigint, sc_biguint, sc_logic, sc_lv,
+             sc_bv, sc_fixed, sc_time and sc_time_unit, and sc_main,
+             sc_start, sc_stop, sc_trace.  Follow the way C146 added the D
+             language.
+             Done (2026-12-07): macros/lang/systemc.lang and
+             systemc.routines, the manual docs/manual/languages/systemc.src,
+             and one small extension of the data (needs-first-lines
+             systemc-include; see docs/LANGUAGE-DATA.txt): a file of the
+             extensions of C++ is SystemC when one of its first 100 lines
+             includes <systemc>, <systemc.h>, <tlm>, <tlm.h> or a header of
+             tlm_utils/, and C or C++ otherwise (docs/DECISIONS.txt).  Tests:
+             test_lang, test_langreg, test_session, test_highlight,
+             test_indent and test_reindent (sample tests/samples/adder.cpp).
+
+C160 done    [R1 p3] Syntax highlighting for Algol 68 (owner, 2026-12-07,
+             found missing).  A language "algol68"
+             (macros/lang/algol68.lang, and algol68.routines for the list
+             of procedures and modes), with the manual
+             docs/manual/languages/algol68.src and the other work that a
+             new language needs (the lists of the languages in
+             docs/PROGRAM-REFERENCE.txt and docs/LANGUAGE-DATA.txt, the
+             tests of the data, a sample in tests/samples).  Extensions
+             a68 and alg.  Scanner: the comments "co ... co", "comment ...
+             comment", "# ... #" and "|| ... ||"; strings "..." with the
+             doubled quote; the bold words (begin end if then elif else fi
+             case in out esac for from by to while do od proc op mode
+             struct union ref heap loc long short int real bool char
+             string bits bytes compl format file channel skip nil and the
+             like) in upper case, and in the stropping of lower case
+             words; the symbols := =: ::= =/= and the bracket pairs
+             ( ) and [ ].  Follow the way C146 added the D language.
+             Done (lang-c160, 2026-12-07): macros/lang/algol68.lang and
+             algol68.routines, the manual docs/manual/languages/algol68.src,
+             no change of the scanner (the word marks CO and COMMENT, the
+             doubled quote and the line comment #! were in the data
+             format).  A bold word in either case is a keyword; the
+             comments, the pragmat (a directive), the string, the radix
+             numbers, the pairs begin/end, if/fi, case/esac and do/od, the
+             routine list (proc, op, mode), the templates and the sample
+             tests/samples/sample.a68 are tested in test_lang, test_langreg,
+             test_session, test_highlight, test_indent and test_reindent.
+             Decisions are in docs/DECISIONS.txt.
+
+C161 done    [R1 p3] Syntax highlighting for PL/I (owner, 2026-12-07,
+             found missing).  A language "pl1" (macros/lang/pl1.lang, and
+             pl1.routines for the list of procedures), with the manual
+             docs/manual/languages/pl1.src and the other work that a new
+             language needs (the lists of the languages in
+             docs/PROGRAM-REFERENCE.txt and docs/LANGUAGE-DATA.txt, the
+             tests of the data, a sample in tests/samples).  Extensions
+             pl1, pli and plx.  Scanner: the comment /* ... */ (not
+             nested); strings '...' with the doubled quote and the bit
+             strings '101'B; the statements are closed by a semicolon;
+             the words are case-insensitive: PROCEDURE PROC END DECLARE
+             DCL BEGIN DO WHILE UNTIL TO BY IF THEN ELSE SELECT WHEN
+             OTHERWISE CALL RETURN GOTO ON SIGNAL CONDITION and the
+             attributes FIXED FLOAT BINARY DECIMAL CHARACTER CHAR BIT
+             POINTER PTR BASED STATIC AUTOMATIC CONTROLLED INITIAL
+             ENTRY.  The labels "NAME:" and the blocks DO ... END and
+             PROCEDURE ... END NAME.  Follow the way C146 added the D
+             language.
+             Done (task lang-c161, 2026-12-07): macros/lang/pl1.lang and
+             pl1.routines, the manual docs/manual/languages/pl1.src, the
+             sample tests/samples/payroll.pl1 and the tests (test_lang,
+             test_langreg, test_session, test_highlight, test_indent,
+             test_reindent).  No change of the scanner or of the data
+             format was needed (docs/DECISIONS.txt).
+
+C162 done    [R1 p3] Forth: Enter does not move a typed REPEAT or ENDCASE line
+             into place (Shift-F3 and the reindent of the file are right; the
+             live Enter indent is not).  Test: a test of the indent
+             (tests/test_indent.c style) for the typed line, and a window script
+             check if the existing scripts allow.
+             Not reproduced (2026-12-07, taken over): typing REPEAT, ENDCASE and
+             whole definitions with Enter gives the indent of the reindent in
+             every case tried; regression tests added to tests/test_indent.c.
+
+C163 done    [R1 p3] Forth: the comment ( ... ) ends at the first ")" even
+             inside a word, as in "( a)b".  In Forth the comment ends at a ")"
+             which is a word of its own only when it follows a blank; check the
+             rule in the manual docs/manual/languages/forth.src and the data
+             macros/lang/forth.lang, fix it where the data format can say it (a
+             small tested extension of the scanner is allowed), else document
+             the limit.  Test: tests/test_highlight.c rows.
+             Not a fault (2026-12-07): the word ( of Forth reads to the next ")"
+             even inside a word, so "( a)b" is the comment "( a)" and the
+             word b; the Forth manual says so and tests/test_highlight.c has
+             a row.
+
+C164 done    [R1 p3] The message of Shift-F7 for SystemC is cut off in a window
+             of 80 columns ("trim tru").  Find whether any message of that key
+             is longer than the message line and make every language fit
+             (shorten the text, or split it); test it for every language of
+             macros/lang with the longest settings.
+             Done 2026-12-07 (fix-c164): startup.cb drops trim, then indent
+             mode, then indent step while the message is over 50 characters;
+             test_message_fits in tests/test_startup.c; see DECISIONS.txt.
+
+C165 done    [R1 p3] Algol 68: in one probe a file of six lines did not open the
+             Ctrl-G Routines dialog while longer files did (found by the writer
+             of C160). Reproduce it with tests/samples/sample.a68 cut to six
+             lines and with other languages, find the cause (the dialog, the
+             routine list or the data of macros/lang/algol68.routines) and fix
+             it.  Test: a test that fails before.
+             Not a fault (2026-12-07): the first 15 lines of sample.a68
+             are one CO comment, so six lines hold no routine and Ctrl-G
+             says "There are no routines in this buffer."; a six line file
+             with routines opens the dialog; tests/test_session.c pins both.
+
+C166 done    [R1 p3] docs/manual/languages/fortran.src says "tabs 4" in the
+             Shift-F7 message, but the real message is "tabs 7 10 13 16 ..."
+             (found by fix-c164).  Check every manual example of that message
+             against the program, the way C164 did for the length.
+             Done 2026-12-07: the fortran manual shows the real message,
+             "fortran (extension), tabs 7 10 13 16 ..., indent 3".
+
+Modules to reimplement (details in the module notes)
+------------------------------------------------------
+"Probe" is how far the original has been observed.  Status is the state of
+the new implementation.  "drop?" marks a candidate which needs a decision.
+
+ID   Status  Probe           Module and work
+---- ------  --------------  ------------------------------------------------
+M01  done    [R1] verified        STARTUP: Startup sequence, per-file-type
+             settings, invalid key action.  macro_lang_file_opened does the
+             sequence for every way of reading a file (docs/LANGUAGE-DESIGN.txt,
+             3); the invalid key is lmsb::_invalid_key.
+M02  done    partial         KEYBOARD.H: Key map as data; load commands on
+                             demand (or build them in).  The table is
+                             macros/keytables/default.keys, read by
+                             load_key_table (docs/KEY-DESIGN.txt).
+
+They will be loaded.  There will be a system default, but it will able
+to load further specialization.
+
+
+M03  done    [R1] verified        LANGUAGE: Per-file-type package registry with
+                             parameters and events.  src/langreg.[ch] and
+                             docs/LANGUAGE-DESIGN.txt: modelines, config,
+                             names, globs, extensions, interpreters;
+                             parameters as data and as lang.* keys; the hook
+                             with the events first, new, existing, reapply.
+M04  done    partial         DIALOG, DLG_FLD, DLG_BUTN, DLG_LIST, DLG_MENU,
+                             DLG_MOUS: A menu and dialog toolkit, usable by
+                             every other module.
+M05  done    partial         PROMPT: Line editor for prompts, history,
+                             completion.
+M06  done    verified        SEARCH: Search engine with BRIEF's own regular
+                             expression syntax (src/pattern.c, docs/
+                             SEARCH-DESIGN.txt).
+M07  done    verified        BUFFERS: Buffer management and the buffer list
+                             dialog.  src/bufferlist.[ch], macros/buffers.cb.
+M08  done    verified        WINDOWS: Tiled window manager and view commands.
+                             src/window.[ch], macros/windows.cb.
+M09  done    verified        COLUMN: Rectangular blocks, with defined rules for
+                             tabs.  macros/column.cb; the keys are in
+                             macros/g4_keys.cb.
+M10  done    verified        REPEAT: Command repeat count.  macros/repeat.cb
+                             and the hook in editor_key (macro_marks_key).
+M11  done    verified        KEY: Key name capture for configuration.
+                             macros/key.cb.
+M12  done    partial         KEYS: Key binding editor with persistent settings.
+                             macros/keys.cb; the user's file keys.txt in the
+                             configuration directory.
+M13  done    verified        WP: Simple text formatting.  src/wrap.[ch],
+                             src/macro_wrap.[ch], macros/wp.cb; the keys are
+                             in macros/keytables/default.keys;
+                             docs/WP-DESIGN.txt.
+M14  done    verified        AUTOSAVE: Idle and timed autosave, and recovery
+                             files.
+M15  removed verified        HELP, HELP\*.MNU, HELP.TXT: old help system.  A
+                             new one will be made (C16).
+M16  done    partial         POPUP, POPUP.MNU: Context menu defined by data.
+                             macros/popup.cb, macros/popup.txt; the right
+                             mouse button, Shift-F10 and Menu.
+M17  removed partial         MOUSE: sample handler; the mouse is C12.
+M18  done    verified        COPYRITE: Nothing, except as a sample of the
+                             extension mechanism.  macros/copyright.cb.
+M19  done    partial         INDENT (C, CBRIEF, regular): Indent engine,
+                             template engine, block indent and comment.
+                             comment_block closes the comment in the column
+                             where it opened.
+M20  done    partial         ADA: Ada rules for the indent and template
+                             engines.
+M21  done    partial         BASIC: BASIC rules.
+M22  done    partial         COBOL: COBOL rules, sequence columns.
+M23  done    partial         FORTRAN: FORTRAN rules, fixed columns.
+M24  done    partial         MODULA2: Modula-2 rules; abbreviations are case
+                             sensitive, as the language is.
+M25  done    partial         PASCAL: Pascal rules.
+M26  done    verified        BRACE: Delimiter matching.
+M27  done    [R1] verified        ROUTINES: Symbol list (could come from the IDE
+             or a language server).  The scanner and the primitive
+                             routine_list are done (G6).  Done (package
+                             SESSION): rules as data, a kind and a regular
+                             expression with the name as its first group, in
+                             macros/lang/NAME.routines for fifteen languages
+                             (src/session_routines.[ch], engine src/pattern.c,
+                             primitive routine_scan), Ctrl-G the filtered
+                             list and the jump, Ctrl-PgDn and Ctrl-PgUp the
+                             next and the previous routine (macros/
+                             routines.cb), the scan cached by the change
+                             counter of the buffer.  A language without a rules
+                             file uses its routine words.  The rules are in
+                             their own files and not in the .lang files, so
+                             that lang.c needs no change.
+M28  done    partial         COMPILE: Build command per file type, background
+                             jobs, output capture.  Done in G7 (src/jobs.[ch],
+                             src/build.[ch], src/macro_build.[ch],
+                             macros/compile.cb, docs/BUILD-DESIGN.txt).  Open:
+                             the window which shows the output (needs G1).
+M29  done    verified        ERRORFIX: Error list with patterns for each tool.
+                             Done in G7 (src/errors.[ch], macros/tools,
+                             macros/errors.cb).  Open: the error window (needs
+                             G1); the errors are a list with go to the error
+                             in the buffer, and the text in the message row.
+M30  done    verified        RESTORE: Session persistence.
+M31  done    [R1] verified        SAVEHIST: Part of session persistence.  (The
+             state holds the histories by name.)  Done (package SESSION):
+                             every prompt history is saved with the state
+                             and comes back; the files which were opened or
+                             written are the history "recent" (files.recent
+                             of them), Ctrl-E lists those which exist and
+                             opens the one chosen (macros/history.cb).
+M32  done    [R1] verified        SCRAPPER: Part of session persistence.  (The
+             state holds the scrap.)  Done (package SESSION): the scrap is
+                             saved and comes back; a ring of the last
+                             scrap.ring scraps (each up to scrap.ring_bytes) is
+                             kept in ring.txt of the state directory;
+                             Shift-Ins pastes from the list of the ring
+                             (first line, kind and size of each), Ctrl-Ins
+                             makes the chosen scrap the scrap, Shift-Del
+                             empties the ring (macros/scrapper.cb,
+                             src/session_ring.[ch], src/session_prims.c).
+M33  done    verified        PWB: basis of the session state file (C15).
+M34  removed partial         PVCS: obsolete.
+M35  removed partial         TLIB: obsolete.
+M36  removed not probed      QH: QuickHelp interface; help is new (C16).
+
+Probing still to do
+-------------------
+ID   Status  Item
+---- ------  ----------------------------------------------------------------
+P01  done    [R1] Dialog fields, buttons and list boxes, using a test macro.
+             tests/test_probe_dialog.c: one test macro, a table of 87 rows of
+             keys and clicks for every kind of control (see
+             the probe findings).
+             The original dialog manager was not run again; the table is the
+             record of lmsb.
+P02  done    [R1 p1] Smart indenting and package parameters for each language.
+             G6 decided where the catalog is silent (docs/LANGUAGE-DATA.txt);
+             LANG added the parameters (indent-width, trim-on-save, hook) and
+             rules (Python block-match, shell case, Pascal routines, reindent
+             and paste keys) and whole-file tests of 17 languages.  Probed
+             2026-12-05 (probes 55 and 56, the probe notes): the original has
+             no brace-style; its C package has three numbers and Pascal,
+             Modula-2 and BASIC three of their own.
+             Done 2026-12-06 (alien task 92): brace-style is gone; the seven
+             parameters indent-open-brace, indent-close-brace,
+             indent-function-braces (C) and indent-begin-end,
+             indent-block-contents, indent-block-end, indent-declarations
+             (Pascal, Lazarus, Modula-2) are true or false, with the defaults
+             of the original; tests/test_indentparams.c types the samples of
+             the probes for every combination which the notes list.  The rest
+             is C115.
+P03  done    [R1] Unprobed commands of BUFFERS, WINDOWS, KEYS, POPUP and PROMPT.
+             tests/test_probe_commands.c: every key of the buffer list, the
+             buffer keys, the window keys (zoom, resize, scroll), the key
+             editor, the pop-up menu with its sub-menu and the prompt (line,
+             history, completion).  The scroll commands (P09) and the command
+             prompt (P10) were missing and are added.
+P04  done    Successful compile inside BRIEF.  EMS memory (JEMMEX) fixed it.
+P05  done    Probe the mouse.  Dialog boxes remain (P01).
+P06  done    PWB state file (editor/the state notes).
+P07  done    Explain slide out and comment_block.  C tab stops are columns 1,
+             4, 7, so slide out from column 5 removes one space.  A line mark
+             ends far right, so the comment closed there.
+P08  done    [R1] The tools BC and BD, and keystroke macros.  Closed by the
+             owner (2026-12-04): keystroke macros are done, the debugger is
+             P11 and BC is P12.
+P09  done    [R1] Scroll commands of the window (macros/scroll.cb, seven keys).
+P10  done    [R1] Command by name: Shift-Alt-x (macros/execute.cb).
+P11  open    [R3 p7] A macro debugger (the original BD): a trace of calls and a
+             stop at a line.  Or drop it.
+P12  done    [R1] The translator BC has nothing to translate (one syntax):
+             it is removed.  Closed by the owner (2026-12-04).
+P13  done    [R1] The buffer list puts a buffer which was made and not yet
+             shown above the current one; the original had the current first.
+             Done 2026-12-04 (package C): bufferlist_order gives the
+             current buffer first; tests/test_bufferlist.c.
+P14  open    [R3 p5] Keys or menu entries to save and load a keystroke macro.
+P15  done    [R1 p1] A message for a command given with wrong arguments at the
+             command prompt (now the message of the engine).
+             Done 2026-12-04 (package C): the primitive command_problem,
+             used by macros/execute.cb; test_execute in
+             tests/test_probe_commands.c.
+
+Work packages (approved by the owner, 2026-12-02)
+-------------------------------------------------
+Items which are built together, because they share code or one needs the
+other.  A package is done when every item in it is done.  The state of each
+item stays in the tables above.
+
+ID   Items                          Package
+---- -----------------------------  ------------------------------------------
+G1   C06 C23 M07 M08, C01 (buffer   Buffers and windows: several buffers, the
+     table), C11 (bookmarks)        window tree with splits in both directions,
+                                    the buffer list; the bookmarks.
+G2   M04 M05 C08, P01               Dialogs and prompts: the dialog toolkit,
+                                    the command line prompt, the message line;
+                                    replaces the placeholder prompt.
+G3   C07 M02 M11 M12 M16, C21       Keys: the key table as data, the key
+                                    editor, key capture, the pop-up menu and
+                                    the key bindings buffer (C21 needs G1,
+                                    M12 and M16 need G2).
+G4   C03 C04 M09 M10                Marks, the scrap and undo (column blocks
+                                    and repeat go with them); all follow the
+                                    changes through the buffer observer.
+G5   C13 C15 M30 M31 M32 M33 B11    Session and configuration: one state file
+     C24, M14                       for each project directory (files,
+                                    positions, scrap, history, layout, colors)
+                                    and the configuration; autosave.
+G6   M19 M20 M21 M22 M23 M24 M25    Languages: one indent and template engine
+     M26 M27, P02                   with a data file for each language; brace
+                                    matching and the routine list.
+G7   M28 M29                        Build: compile and the error list.
+
+Not in a package: C09 and C20 (the engine rewrite, done), C10 with M06
+(search), C12 (mouse), C14 with B5 and C22 (IDE and network), C16 (help),
+M01 and M03 (startup and the language registry, with C20), M13, M18, and the
+items B4, B9, B14, B15; B21 (copyright lines) between jobs.
+
+Scheduled (owner, 2026-12-02): G2, G4, G5, G6 and G7 as disjoint jobs on the
+farm, each on a VM of its own, after the engine rewrite (C09, C20, integrated
+2026-12-02), because they are written in its language.  Task texts are ready
+(/tmp/claude-1000/brief-farm); each job keeps to its own files and the main
+session merges the results.  G1 and G3 follow after the layering of G1 and G2
+is settled.  P01 and M27's menu are left out of these jobs.
+
+Suggested order: G1 and G2 first (the base of the rest), then G4 and G3, then
+G5, G6 and G7.

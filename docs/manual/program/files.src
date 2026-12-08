@@ -1,0 +1,332 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the program: files, buffers and directories.
+.doc Files and buffers
+.h1 Files and buffers [prog-files]
+.ix Files
+.ix Buffers
+.ix Directory editor
+The text of a file is edited in a buffer; this manual describes how files are
+read and written, how backups are kept, how buffers are listed and switched,
+how a file name is typed, and the directory editor.
+
+.h2 Reading and writing a file [prog-files-io]
+A file is read whole into a buffer.  Line ends (LF, CR LF, CR) are kept as the
+file has them, and so are the bytes of a binary file.  Text that is not UTF-8
+is shown as pictures (see {n:prog-screen-text}).  A file that does not exist
+gives an empty buffer with that name and the message "New file."  A file that
+is read gives the message "Read N bytes from PATH."
+
+.table 18 16 26
+Command | Key | What it does
+{c:lmsb::edit_key} | {k:Alt-e} | Ask "Edit file:" and edit the file.
+{c:write_buffer} | {k:Alt-w} | Write the buffer to its file.
+{c:lmsb::output_key} | {k:Alt-o} | Ask for a new output file name.
+{c:session_files::write_key} | {k:Shift-Alt-w} | Write the marked block to a
+ file of its own.
+{c:exit} | {k:Alt-x} | Leave lmsb.
+{c:lmsb::backup_toggle} | {k:Ctrl-w} | Switch backups on or off.
+{c:cwd::pwd_key} | {k:Alt-/} | Show the current directory.
+{c:cwd::cd_key} | {k:Ctrl-d} | Change the current directory.
+{c:history::recent_key} | {k:Ctrl-e} | List the recent files.
+{c:dired::here} | {k:Alt-d} | Show the directory of the file.
+.end
+
+.h3 Edit a file [prog-files-edit]
+{k:Alt-e} asks "Edit file:" with the current directory typed in (see
+{n:prog-files-prompt}).  The file is edited in a buffer of its own; a buffer
+is made when the file is not open yet, and the buffer shown before stays as it
+is, with its changes.  A file that is open already is shown.  A name of the
+form {c:/ssh:USER@HOST:/PATH} reads a remote file (see {n:prog-network}).
+
+.h3 Write a file [prog-files-write]
+{k:Alt-w} writes the buffer to its file and shows "Wrote N bytes to PATH."  A
+buffer with no name needs a name from {k:Alt-o} first.  The write goes to a
+temporary file next to the file, which is flushed and renamed over it, so a
+failure leaves the old file whole.  The mode and the owner of the file are
+kept, and a symbolic link is followed.
+
+.table 36 24
+Question | Case
+"The file was changed on the disk.  Overwrite? (y/n/Esc)" | The size, the time
+ or the identity of the file on the disk is not that of the file when it was
+ read.
+"The file is read only on the disk.  Write it anyway? (y/n/Esc)" | The
+ process may not write the file (a mode without write permission, or a read
+ only file system); {c:y} writes it with its mode kept.
+.end
+
+.h3 Output file name [prog-files-output]
+{k:Alt-o} asks "Enter new output file name:".  The buffer is written to that
+name from now on, and its name follows it.
+
+.h3 Write a block [prog-files-block]
+{k:Shift-Alt-w} asks "Write block to file:" and writes the marked block to
+the file.  A file that exists is not overwritten.  The block is unmarked.
+Without a marked block the message "No block is marked." is shown.
+
+.h3 Leave lmsb [prog-files-exit]
+{k:Alt-x} leaves the editor.  A buffer with changes gives the question
+"Write changes? (y/n/Esc)": the answer {c:y} writes it, {c:n} drops
+the changes, and {c:Esc} stops
+the exit.  With changes in several buffers the question is asked once:
+"N files have changes: save all, discard all, review (a/d/r/Esc)".  The
+answer {c:a} writes them all (a file that cannot be written keeps the editor),
+{c:d} leaves and drops every change, {c:r} asks about each buffer in turn, and
+{c:Esc} stays.  The size of the window, the font and the session are saved
+when the editor ends.
+
+.h3 The current directory [prog-files-cwd]
+{k:Alt-/} shows the current directory in the status line.  Pressed twice in a
+row it also puts the name into the scrap, so that paste inserts it.
+{k:Ctrl-d} asks "Change directory:" and changes the current directory; the
+prompt lists directories only.  The message "Directory is now PATH" shows the
+result.  Relative file names are relative to the current directory.  A
+terminal window and a build start in the directory of the file of the current
+buffer, or in the current directory when the buffer has no file.
+
+.h3 The recent files [prog-files-recent]
+{k:Ctrl-e} lists the recent files that still exist, newest first, as a list
+that narrows as letters are typed (case does not matter); {k:Backspace}
+widens it, {k:Up}, {k:Down}, {k:PgUp}, {k:PgDn}, {k:Home} and {k:End} move
+the choice, {k:Enter} opens the file chosen in a buffer, and {k:Esc} gives
+up.  The list is shared by every lmsb of the person.  The setting
+{c:files::recent} (0 to 1000, default 50) is the number of files that the list
+shows and records; 0 turns the list off.
+
+.h2 Backups [prog-files-backups]
+Before the first write of a file in a session, when backups are on, the old
+file is kept as {c:NAME.bak}.  {k:Ctrl-w} switches backups on or off and shows
+"Backups on." or "Backups off."  The settings:
+.table 20 14 26
+Setting | Default | Meaning
+{c:backup} | true | Keep the old file as {c:NAME.bak} at the first write
+ in a session.
+{c:backup::policy} | once | {c:once}: {c:NAME.bak} at the first write of a
+ session.  {c:every}: {c:NAME.bak} at every write, which holds the text before
+ the last write.  {c:numbered}: a new copy {c:NAME.~1~}, {c:NAME.~2~} and so
+ on at every write.
+{c:backup::keep} | 5 | The number of numbered backups that stay, 1 to 1000;
+ the oldest are removed.
+{c:backup::dir} | empty | A directory for all backups.  Empty: next to the
+ file.
+.end
+With {c:backup::dir} every backup is named {c:NAME.HASH.bak}.  NAME is the
+name of the file, cut to 120 bytes, and HASH is 16 hexadecimal digits made
+from the real path of the file, so that two files of the same name in
+different places do not share a backup.  The directory is made with mode 0700
+and its parents at the first backup.  When it cannot be made, or something
+that is not a directory has its name, the write fails and the file is as it
+was.  The setting is read at the start and when a macro sets it.
+
+.h2 Buffers [prog-files-buffers]
+A buffer is a text with its file, its marks, its undo history and its
+bookmarks.  lmsb holds up to 200 buffers.  A buffer takes the name of its file
+without the directory; a name in use gets {c:<2>}, {c:<3>} and so on after it.
+A buffer with no file is named untitled.  A buffer that shows a list, a
+directory, help text or a network text has no file and asks no question when
+it is deleted.
+
+.table 22 14 24
+Command | Key | What it does
+{c:buffers::list_key} | {k:Alt-b} | The list of buffers.
+{c:buffers::switch_key} | {k:Ctrl-b} | Switch to a buffer by name.
+{c:buffers::next_key} | {k:Alt-n} | Show the next buffer.
+{c:buffers::prev_key} | {k:Alt-minus} | Show the previous buffer.
+{c:buffers::delete_key} | {k:Ctrl-minus} | Delete the current buffer.
+.end
+
+.h3 The list of buffers [prog-files-list]
+{k:Alt-b} lists the buffers with the name, the whole path and a {c:*} for
+changes.  The current buffer is first, then the others, the one used last
+first.  Letters typed narrow the list to the buffers whose line contains them
+(case does not matter), {k:Backspace} widens it again, the first match is
+chosen, and {k:Up}, {k:Down}, {k:PgUp}, {k:PgDn}, {k:Home} and {k:End} move
+the choice.  {k:Enter} shows the buffer chosen in the current window.
+{k:Del} or {k:Ctrl-minus} delete the buffer chosen: a buffer with changes gives
+the question "Buffer NAME has changes.  Write them? (y/n/Esc)" ({c:y} writes
+it first, {c:n} drops the changes, {c:Esc} keeps the buffer).  The list comes
+back with the same filter and the choice at the same place.  A read only
+buffer has a {c:%} after its name.
+
+.h3 Switch by name [prog-files-switch]
+{k:Ctrl-b} asks "Buffer:".  As the text is typed, the prompt lists up to
+eight buffers: first those whose name starts with the text, then those whose
+name contains it, then those whose file path contains it ("lib/ma" finds
+{c:main.py} of the directory {c:lib}).  Letters are compared without regard to
+case.  A buffer whose name is exactly the text goes first; among the others
+the buffer used last goes first and the current buffer last.  {k:Up} and
+{k:Down} choose in the list, {k:Enter} shows the buffer chosen (or the first)
+in the current window, and {k:Tab} completes the common start of the names
+and, when it can add nothing, shows all the names.  An empty answer shows the
+buffer used before this one, so that the key toggles between the last two.  A
+name that is no buffer but an existing file gives the question "Open NAME?
+(y/n)" and opens it; any other name gives "Create NAME? (y/n)" and makes a new
+buffer.
+
+.h3 Next, previous and delete [prog-files-delete]
+{k:Alt-n} shows the next buffer and {k:Alt-minus} the previous one, in the
+order in which the buffers were made.  {k:Ctrl-minus} deletes the current
+buffer; a buffer with changes gives the question whether to write them ({c:y}
+writes, {c:n} drops, {c:Esc} cancels).  A window that shows a deleted buffer
+shows the next buffer.  The last buffer is replaced by an empty one.  The
+message "Buffer deleted." shows the result.
+
+.h2 The file name prompt [prog-files-prompt]
+Every prompt that asks for a file or a directory works like the prompt of a
+shell with completion: {k:Alt-e}, {k:Alt-o}, {k:Ctrl-d}, the directory editor
+and any prompt whose text has the word "file" or "directory" in it, except
+the prompts whose answer is not a whole path (the language, the remote name,
+"Write block to file" and the questions of the directory editor, which start
+empty).
+
+The line starts with the current directory and a slash, as in
+"Edit file: /home/me/work/", so that the current directory is always in view.
+A name typed at once is added to it.  A first key that makes a slash, a tilde
+or a dollar sign replaces it, so that a whole name can be typed.  Any key that
+moves the cursor or removes a character makes the text an ordinary text;
+{k:Backspace} erases from the end.
+
+{k:Tab} completes the name as far as the entries agree.  A second {k:Tab}, or
+a {k:Tab} that can add nothing, shows the entries in a list above the line.
+A directory ends with a slash in the list.  Names that start with a dot are
+listed only when a dot was typed, and {c:.} and {c:..} complete to {c:../}.  In
+the list {k:Up}, {k:Down}, {k:PgUp}, {k:PgDn}, {k:Home} and {k:End} choose,
+{k:Enter} puts the entry into the line, and {k:Esc} closes the list.  A slash
+typed after a directory goes into it.
+
+A tilde at the start and {c:${{NAME}}} are expanded to find the
+directory and when {k:Enter} ends the line, so that the name given to the
+command is a plain path.  Names with blanks and other odd characters need no
+quoting.  The case of the letters matters unless the setting
+{c:prompt::ignore_case} (default false) is true; the names of buffers are
+always compared without regard to case.  A directory that cannot be read gives
+no entries and no message.  The prompts for a directory ({k:Ctrl-d}, the
+directory editor, "Make directory") list directories only.
+
+.h2 Changes made by other programs [prog-files-disk]
+A file that another program changes while it is open is read again when its
+buffer has no changes of its own, with the message "File changed on disk:
+reloaded NAME".  When the buffer has changes, the question "NAME changed on
+disk; reload (y/n)?" is shown.  The check runs every two seconds.
+
+When a file is opened that another lmsb of the same person has open, the
+message "NAME is also open in another lmsb (process N)." is shown.  The file
+is opened all the same and nothing is locked; the check of the disk before a
+write still catches two writers.
+
+.h2 The directory editor [prog-files-dired]
+{k:Alt-d} shows the directory of the file of the current buffer as a buffer
+named "dired: PATH", with the cursor on the name of the file.  In a buffer
+with no file it shows the working directory.  In a dired buffer it shows that
+directory again.  The buffer is read only and shows no syntax colors, so every
+letter key is a command; the cursor keys, the search, the scrolling, the marks
+of a block, the windows and the buffer list work as in any buffer.  A
+directory that is shown again reuses its buffer, drawn again from the disk.
+The command {c:dired::open} asks "Dired directory:" with the directory of the
+current file typed in; it has no key.  Remote directories are not provided.
+
+.h3 The layout [prog-files-dired-layout]
+Line 1 has the directory and the counts: "PATH  total N, M marked", with ",
+K to delete" when entries are marked for deletion, "  [sort: time]" when the
+sort is not by name, and "  [narrow: PATTERN]" when a pattern is on.  Each
+following line is one entry:
+.code
+mark mode owner size time name
+.end
+The mark column holds a blank, {c:*} (marked) or {c:D} (marked for deletion).
+The mode has ten characters as {c:ls -l} writes them.  The size is in bytes,
+right aligned.  The time is "YYYY-MM-DD HH:MM" in local time.  A directory
+has a slash after its name, a symbolic link has " -> TARGET", and a line feed
+in a name is shown as {c:\n}.  Every column is as wide as its widest entry.
+The names are sorted by the bytes of the name.  Names that start with a dot
+are listed.  At most 20000 entries are shown.  "total N" counts the entries
+shown, without {c:../}.
+
+The first entry of every directory but the root is {c:../}, the parent,
+whatever the sort, the narrowing and the hiding of dot names.  It cannot be
+marked ("The entry .. cannot be marked."), renamed, copied or changed in mode,
+and no pattern touches it.  The cursor starts on the entry after it.
+
+.h3 The keys of a dired buffer [prog-files-dired-keys]
+.table 16 44
+Key | What it does
+{k:Enter}, {k:f} | Open the file at the cursor in this window.  A directory
+ opens another dired buffer in the same window.  A symbolic link is followed.
+ On {c:../} the parent directory is shown.
+{k:o} | The same in another window; a window is made when there is only one.
+{k:v} | View: a file opens read only.  A file that is open already is only
+ shown.
+{k:^} | Go up to the parent directory, with the cursor on the name left.
+{k:m} | Mark the entry and go down.
+{k:u} | Take the mark off the entry and go down.
+{k:d} | Mark the entry for deletion and go down.
+{k:U} | Take every mark off.
+{k:x} | Execute the deletions.
+{k:R} | Rename or move.
+{k:C} | Copy.
+{k:+} | Make a directory, and the directories on the way to it.
+{k:M} | Change the mode (an octal number of one to four digits).
+{k:g} | Draw the directory again; the cursor stays on the same name and the
+ marks of the names that are still there stay.
+{k:s} | The next sort: name, time (newest first), size (largest first),
+ extension.
+{k:F} | Directories first, or not.
+{k:.} | Show or hide the names that start with a dot.
+{k:a} | Narrow: ask for a pattern and show only the names that match.  An
+ empty pattern shows all.  A pattern with {c:*}, {c:?} or {c:[} is a shell
+ pattern for the whole name; any other pattern matches the names that contain
+ it.  Case matters.
+{k:%}, {k:m} | Ask for a pattern and mark the names that match.
+{k:n}, {k:p}, {k:Down}, {k:Up} | Go to the next or the previous entry.
+{k:q} | Close the buffer; the window shows another buffer.
+.end
+
+.h3 How the commands work [prog-files-dired-commands]
+A command that works on files ({k:R}, {k:C}, {k:M}, and {k:x} for the entries
+marked {c:D}) works on all the entries marked with a star, or on the entry at
+the cursor when none is marked.  Every command says what it did in the status
+line.  A failure of one file does not stop the others: the message is "3 done,
+1 failed: NAME: reason", where NAME is the whole path and the reason is that
+of the system, and a file that failed stays where it is.  After a command the
+directory is drawn again from the disk.  The marks stay, so that the next
+command works on them again; a mark of a name that a narrowing hides is
+dropped.
+
+.table 10 50
+Key | Behavior
+{k:x} | Ask "Delete N files (one, two)? (y/n)"; the names are listed when
+ there are at most three.  For every directory in the list a second question
+ "Delete the directory NAME with everything in it?" follows; {c:n} skips that
+ directory.  A symbolic link is deleted as a link and is never followed.
+ {c:Esc} is no.  The names {c:/}, {c:.} and {c:..} are refused.
+{k:R} | With one file the prompt starts with the old name and the answer is
+ the new name, relative to the directory shown or whole.  With several files
+ the prompt asks for a directory.  A directory that exists takes the file
+ into itself.  A name that exists is never replaced: that file fails with
+ "the file exists".
+{k:C} | The same for copies; a directory is copied with everything in it.  A
+ target that exists gives the question "NAME exists.  Replace it?".
+{k:+} | A name that exists is an error.
+{k:M} | Anything but one to four octal digits is refused.  Symbolic modes
+ such as {c:u+x} are not understood.
+.end
+There is no undo of a deletion and there is no trash.
+
+.h2 Related [prog-files-related]
+{x:prog-sessions} describes the recovery files and the session.
+{x:prog-network} describes remote files.  {x:prog-windows} describes the
+windows that show buffers.

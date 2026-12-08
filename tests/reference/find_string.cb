@@ -1,0 +1,49 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module find_string {
+    string number(int n)
+    {
+        string text;
+
+        sprintf(text, "%d", n);
+        return text;
+    }
+
+    // search_string (pattern, text, regexp, case, length) gives the
+    // position (from 1, in bytes) and the length in bytes.
+    string in_text(void)
+    {
+        int length;
+        int where = search_string("b+", "aabbbc", 2, 1, length);
+
+        return number(where) + " " + number(length);
+    }
+
+    string none(void)
+    {
+        int length;
+
+        return number(search_string("x", "abc", 0, 1, length));
+    }
+
+    // A bad pattern gives 0 and a message.
+    int bad(void)
+    {
+        int length;
+
+        return search_string("[", "abc", 1, 1, length);
+    }
+}

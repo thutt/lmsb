@@ -1,0 +1,317 @@
+#!/bin/bash
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+#
+# Checks the mouse of lmsb (worklist C12) under a virtual display (Xvfb) with
+# real events (xdotool, which uses the XTEST extension) and the X selections
+# (xclip): a click places the cursor, a drag marks a stream block and makes it
+# the PRIMARY selection, Alt with a drag marks a column block, a double click
+# marks the word and a triple click the line, Shift with a click extends the
+# mark, the middle button pastes the PRIMARY selection of another program,
+# and the clipboard of another program is taken as the scrap (paste with the
+# keypad Insert).  What it sees is the text of the screen which a debug build
+# writes (LMSB_SCREEN_DUMP) and the selections which xclip reads.  It needs
+# Xvfb, xdotool, xclip and a DEBUG build in the build directory of the
+# environment (scripts/setup).  Usage:
+#
+#     source scripts/setup -b debug /tmp/lmsb-build
+#     lmsb-build
+#     scripts/xmouse [PICTURE.png]
+#
+# It prints one line for each step and "xmouse: ok" and exits with status 0 if
+# all was as expected.  With the argument PICTURE.png it also saves a picture
+# of the window with a column block marked (it needs ImageMagick).  It makes a
+# directory of its own under TMPDIR, never touches the real configuration or
+# state of the user, stops only the processes which it started and removes
+# the directory.
+#
+set -o pipefail;
+set -o nounset;
+set -o errexit;
+
+limit=100;
+readonly limit;
+columns=80;
+readonly columns;
+rows=30;
+readonly rows;
+work="";
+xvfb_pid="";
+lmsb_pid="";
+clip_pid="";
+program="";
+window="";
+cell_width=0;
+cell_height=0;
+
+
+function cleanup
+{
+    local pid;
+
+    for pid in "${clip_pid}" "${lmsb_pid}" "${xvfb_pid}"; do
+        if [[ -n "${pid}" ]] && kill -0 "${pid}" 2>/dev/null; then
+            kill "${pid}" 2>/dev/null || true;
+        fi;
+    done;
+    if [[ -n "${work}" ]]; then
+        rm -rf "${work}";
+    fi;
+}
+
+
+function fail
+{
+    echo "xmouse: FAILED: ${*}" >&2;
+    if [[ -f "${work}/screen.txt" ]]; then
+        cat "${work}/screen.txt" >&2;
+    fi;
+    exit 1;
+}
+
+
+# Wait until the command succeeds, at most ${limit} tenths of a second.
+function wait_for
+{
+    local what="${1}";
+    local count=0;
+
+    shift;
+    until "${@}"; do
+        count=$((count + 1));
+        if (( count > limit )); then
+            fail "timed out waiting for ${what}";
+        fi;
+        sleep 0.1;
+    done;
+}
+
+
+function file_not_empty
+{
+    [[ -s "${1}" ]];
+}
+
+
+# Row N of the screen (from zero).
+function screen_row
+{
+    sed -n "$((${1} + 1))p" "${work}/screen.txt" 2>/dev/null;
+}
+
+
+function row_begins
+{
+    [[ "$(screen_row "${1}")" == "${2}"* ]];
+}
+
+
+function row_has
+{
+    [[ "$(screen_row "${1}")" == *"${2}"* ]];
+}
+
+
+# Whether the status row says the cursor is at the line and column (from one).
+function cursor_at
+{
+    screen_row $((rows - 1)) |
+        grep -q "Line: ${1}  Col: ${2}\$\|Line: ${1}  Col: ${2} ";
+}
+
+
+# The text of a selection of the X server, or nothing.
+function selection
+{
+    xclip -o -selection "${1}" 2>/dev/null || true;
+}
+
+
+# Whether the selection is the text (the text is given with \n for a line
+# end, and printf expands it).
+function selection_is
+{
+    local want;
+
+    want="$(printf "${2}" | od -An -c | tr -d ' \n')";
+    [[ "$(selection "${1}" | od -An -c | tr -d ' \n')" == "${want}" ]];
+}
+
+
+# Move the pointer to the middle of a cell of the window (column, row).
+function point
+{
+    xdotool mousemove --window "${window}" \
+        $((${1} * cell_width + cell_width / 2)) \
+        $((${2} * cell_height + cell_height / 2));
+}
+
+
+# Click, or press and release, at the cell of a line and column of the text
+# (the first line of the text is in row 1, the first column in column 0).
+function at
+{
+    point "${2}" $((${1} + 1));
+}
+
+
+function main
+{
+    local geometry;
+    local WINDOW;
+    local X;
+    local Y;
+    local WIDTH;
+    local HEIGHT;
+    local SCREEN;
+
+    if [[ -z "${LMSB_BUILD_DIR-}" || "${LMSB_BUILD_TYPE-}" != "debug" ]]; then
+        echo "xmouse: needs a debug build; run: source scripts/setup -b" \
+            "debug /tmp/lmsb-build" >&2;
+        exit 1;
+    fi;
+    program="${LMSB_BUILD_DIR}/lmsb";
+    [[ -x "${program}" ]] || fail "no program ${program}; run lmsb-build first";
+    command -v Xvfb >/dev/null || fail "Xvfb is not installed";
+    command -v xdotool >/dev/null || fail "xdotool is not installed";
+    command -v xclip >/dev/null || fail "xclip is not installed";
+
+    work="$(mktemp -d "${TMPDIR:-/tmp}/bmouse.XXXXXX")";
+    trap cleanup EXIT;
+    export HOME="${work}/home";
+    export LMSB_CONFIG="${work}/config";
+    export LMSB_STATE_DIR="${work}/state";
+    export LMSB_SCREEN_DUMP="${work}/screen.txt";
+    unset LMSB_STATE XDG_CONFIG_HOME XDG_STATE_HOME LMSB_MACRO_PATH;
+    mkdir -p "${HOME}" "${work}/proj/.git";
+    printf '%s\n' 'alpha beta gamma delta' $'\tindented words here' \
+        'foo_bar baz' 'last line' > "${work}/proj/a.txt";
+    {
+        echo "window::columns = ${columns}";
+        echo "window::rows = ${rows}";
+        echo "autosave = false";
+        echo "mouse::double_click_ms = 600";
+    } > "${LMSB_CONFIG}";
+
+    Xvfb -screen 0 1280x800x24 -nolisten tcp -displayfd 3 \
+        3>"${work}/display" 2>"${work}/xvfb.log" &
+    xvfb_pid=${!};
+    wait_for "the display" file_not_empty "${work}/display";
+    export DISPLAY=":$(cat "${work}/display")";
+
+    (cd "${work}/proj" && exec "${program}" a.txt) 2> "${work}/lmsb.err" &
+    lmsb_pid=${!};
+    wait_for "the first screen" row_begins 1 "alpha beta gamma";
+    window="$(xdotool search --class Lmsb | head -n 1)";
+    [[ -n "${window}" ]] || fail "no window";
+    xdotool windowfocus "${window}" || true;
+    geometry="$(xdotool getwindowgeometry --shell "${window}")";
+    eval "${geometry}";
+    cell_width=$((WIDTH / columns));
+    cell_height=$((HEIGHT / rows));
+    (( cell_width > 0 && cell_height > 0 )) || fail "no cell size";
+
+    # 1. A click places the cursor, also past the end of a line.
+    at 0 8;
+    xdotool click 1;
+    wait_for "the cursor" cursor_at 1 9;
+    at 2 30;
+    xdotool click 1;
+    wait_for "the cursor beyond the line" cursor_at 3 31;
+    echo "xmouse: a click places the cursor";
+
+    # 2. A drag marks a stream block, which is the PRIMARY selection.
+    at 0 6;
+    xdotool mousedown 1;
+    at 0 9;
+    at 0 11;
+    xdotool mouseup 1;
+    wait_for "the primary selection" selection_is primary "beta ";
+    echo "xmouse: a drag makes the PRIMARY selection";
+
+    # 3. A double click marks the word, a triple click the line.
+    at 0 8;
+    xdotool click --repeat 2 --delay 100 1;
+    wait_for "the word" selection_is primary "beta";
+    sleep 1;
+    xdotool click --repeat 3 --delay 100 1;
+    wait_for "the line" selection_is primary "alpha beta gamma delta\n";
+    echo "xmouse: a double click marks the word, a triple click the line";
+
+    # 4. Shift with a click extends the mark.
+    at 2 0;
+    xdotool click 1;
+    wait_for "the cursor" cursor_at 3 1;
+    at 2 3;
+    xdotool keydown shift click 1 keyup shift;
+    wait_for "the extended mark" selection_is primary "foo";
+    at 2 7;
+    xdotool keydown shift click 1 keyup shift;
+    wait_for "the extended mark" selection_is primary "foo_bar";
+    echo "xmouse: Shift with a click extends the mark";
+
+    # 5. Alt with a drag marks a column block (a tab is taken whole).
+    at 0 2;
+    xdotool keydown alt mousedown 1;
+    at 1 3;
+    at 1 4;
+    xdotool mouseup 1 keyup alt;
+    wait_for "the column block" selection_is primary "pha\n\t\n";
+    echo "xmouse: Alt with a drag marks a column block";
+    if [[ -n "${1-}" ]]; then
+        command -v import >/dev/null || fail "ImageMagick is not installed";
+        import -window root "${1}";
+    fi;
+
+    # 6. The middle button pastes the PRIMARY selection of another program.
+    printf 'PASTED' | xclip -i -selection primary &
+    clip_pid=${!};
+    sleep 0.3;
+    at 3 4;
+    xdotool click 2;
+    wait_for "the pasted text" row_has 4 "lastPASTED line";
+    echo "xmouse: the middle button pastes the selection of another program";
+    kill "${clip_pid}" 2>/dev/null || true;
+    clip_pid="";
+
+    # 7. The clipboard of another program is taken as the scrap.
+    printf 'FROMCLIP' | xclip -i -selection clipboard &
+    clip_pid=${!};
+    sleep 0.5;
+    at 2 0;
+    xdotool click 1;
+    xdotool key KP_Insert;
+    wait_for "the clipboard text" row_has 3 "FROMCLIP";
+    echo "xmouse: the clipboard of another program is pasted";
+    kill "${clip_pid}" 2>/dev/null || true;
+    clip_pid="";
+
+    # 8. What is copied is offered as the clipboard.
+    at 3 0;
+    xdotool click 1;
+    xdotool keydown shift click 1 keyup shift;
+    at 3 4;
+    xdotool keydown shift click 1 keyup shift;
+    # The keycode 86 is the keypad plus; xdotool key KP_Add would remap a
+    # spare keycode (see keys/xkeys).
+    xdotool key 86;
+    wait_for "the clipboard" selection_is clipboard "last";
+    echo "xmouse: a copy is offered as the clipboard";
+
+    echo "xmouse: ok";
+}
+
+
+main "${@}";

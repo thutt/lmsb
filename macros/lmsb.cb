@@ -1,0 +1,151 @@
+/* Copyright (c) 2026 Logic Magicians Software */
+/*
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * The start-up module of lmsb.  It is loaded when lmsb starts, and its _init
+ * macro loads the key table (macros/keytables/default.keys, see
+ * docs/KEY-DESIGN.txt). The key names are those of keynames.c in angle
+ * brackets, as the manual writes them for assign_to_key.  A command is a
+ * primitive, by its name, or a macro, by its full name (lmsb::end_key); see
+ * docs/MACRO-PRIMITIVES.txt.  A key which has no assignment and makes text runs
+ * lmsb::_invalid_key, which types the text, as the original does.  The keys of
+ * the keypad with NumLock on type digits through _invalid_key as well.  The
+ * font menu (F10) is in the program, not here.
+ */
+
+module lmsb {
+    /* The action of a key with no assignment which makes text; word wrap, when
+     * it is on, breaks the line at the margin (the primitive wrap_typed). */
+    void _invalid_key(void)
+    {
+        self_insert();
+        wrap_typed();
+    }
+
+
+    /* Ins: switch between inserting and typing over. */
+    void insert_key(void)
+    {
+        if (insert_mode()) {
+            insert_mode(0);
+            message("Overwrite mode.");
+        } else {
+            insert_mode(1);
+            message("Insert mode.");
+        }
+    }
+
+
+    /* Ctrl-W: backups on or off, as the original does. */
+    void backup_toggle(void)
+    {
+        int old;
+
+        old = set_backup(1);
+        if (old) {
+            set_backup(0);
+            message("Backups off.");
+        } else {
+            set_backup(session::backup_policy());
+            message("Backups on.");
+        }
+    }
+
+
+    /* Alt-E: ask for the name of a file, and edit it in a buffer of its own
+     * (the buffer which was shown stays as it is, with its changes). */
+    void edit_key(void)
+    {
+        string name;
+
+        if (read_string("Edit file: ", name) && name != "") {
+            if (open_buffer(name)) {
+                inq_language();
+            }
+        } else {
+            error("Cancelled.");
+        }
+    }
+
+
+    /* Alt-O: ask for the name of the output file, and use it. */
+    void output_key(void)
+    {
+        string name;
+
+        if (read_string("Enter new output file name: ", name) && name != "") {
+            output_file(name);
+        } else {
+            error("Cancelled.");
+        }
+    }
+
+
+    /* Brief's "end of screen": the end of the last line shown. */
+    static void end_of_screen(void)
+    {
+        end_of_window();
+        end_of_line();
+    }
+
+
+    /* Brief's "end of file": the end of the last line of the buffer. */
+    static void end_of_file(void)
+    {
+        end_of_buffer();
+    }
+
+
+    /*
+     * The End key.  Pressed once it goes to the end of the line, twice in a
+     * row to the end of the screen, three or more times in a row to the end
+     * of the file.  Any other command between the presses starts the count
+     * again.
+     */
+    void end_key(void)
+    {
+        int presses;
+
+        presses = key_repeat();
+        if (presses == 1) {
+            end_of_line();
+        } else if (presses == 2) {
+            end_of_screen();
+        } else {
+            end_of_file();
+        }
+    }
+
+
+    /*
+     * The keys are data: the table keytables/default.keys.  A table which is
+     * not found stops the start (the editor then uses its built-in keys and
+     * says so).  The program loads the macro file of the user (user.cb) next
+     * and then runs user_keys, so that the key file of the person (keys.txt)
+     * wins over the keys of user.cb and may name its commands.
+     */
+    void _init(void)
+    {
+        load_key_table("keytables/default.keys");
+    }
+
+
+    /* The key file of the person; it is read after user.cb is loaded. */
+    void user_keys(void)
+    {
+        load_user_keys();
+    }
+}

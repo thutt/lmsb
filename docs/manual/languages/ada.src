@@ -1,0 +1,265 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the language ada (docs/MANUAL-STYLE.txt, section 6).
+.doc The language Ada
+.h1 The language Ada [lang-ada]
+.ix Ada
+.ix ada language
+The language {c:ada} is the set of rules for Ada files: package specifications
+and bodies, subprograms, tasks, and statements closed by {c:end if},
+{c:end loop}, {c:end case} and {c:end}.  It is chosen for the files with the
+extensions {c:ads}, {c:adb} and {c:ada}.
+
+.h2 How the language is chosen [lang-ada-choice]
+.table 22 38
+Rule | Value
+Extensions | {c:ads}, {c:adb}, {c:ada}
+Names and patterns | {c:*.ada.in}
+Other names | {c:ada95}, {c:ada2012}, {c:gnat}
+First line | none
+Case of words | The words do not differ in case.
+.end
+The first of these rules that names a language decides: a modeline, the
+configuration, the data files, the first line.  A modeline names the language
+or one of its other names:
+.code
+-- -*- mode: ada -*-
+-- lmsb: language=gnat
+.end
+{k:Shift-F7} shows the rule that chose the language, as in {c:ada (extension)}
+for {c:demo.adb} and {c:ada (pattern)} for {c:demo.ada.in}.
+
+.h2 Tab stops and indent [lang-ada-indent]
+.table 20 14 26
+Parameter | Default | Setting
+Tab stops | 3 | {c:lang::ada::tabs}
+Tabs in the indent | false | {c:lang::ada::use-tabs}
+Indent mode | smart | {c:lang::ada::indent-mode}
+Indent step | 3 | {c:lang::ada::indent-width}
+Blanks at the end of a line are removed on save | true |
+ {c:lang::ada::trim-on-save}
+.end
+The indent step is the tab interval when {c:indent-width} is not set.
+{k:Shift-F7} shows the parameters of an Ada buffer.  The language has no indent
+numbers, and the message lists none:
+.code
+ada (extension), tabs 3, indent 3, smart
+.end
+
+.h3 What the smart indent does [lang-ada-indent-rules]
+The step is 3 columns.  The new line takes its indent from the lines above it
+by these rules.
+- The statements {c:if}, {c:loop}, {c:case}, {c:record}, {c:select} and
+ {c:begin} are blocks.  The lines inside a block are one step in from the line
+ that opens it, and the closing line ({c:end if;}, {c:end loop;},
+ {c:end case;}, {c:end record;}, {c:end select;}, {c:end;}) stands in the
+ column of the opening line.  The word after {c:end} belongs to the {c:end}.
+ The line of a closing word is put in place when {k:Enter} ends it, and not
+ when the word is typed.
+- The line after a line that ends in {c:is}, {c:then} or {c:=>} is one step in,
+ and so is the line after a line that starts with {c:declare}, {c:else} or
+ {c:exception}.
+- A line that starts with {c:else} or {c:elsif} stands in the column of its
+ {c:if}.  A line that starts with {c:or} stands in the column of its
+ {c:select}, and the line after it stays in that column.  A line that starts
+ with {c:exception} stands in the column of its {c:begin}.
+- A line that starts with {c:when} stands in the column of the first {c:when} of
+ its {c:case}, which is one step in from the {c:case} line.
+- A line that starts with {c:begin} stands in the column of the nearest line
+ above that starts with {c:procedure}, {c:function}, {c:package}, {c:task},
+ {c:declare} or {c:entry}.
+- After an open parenthesis the next line stands under the first character after
+ it, or one step in when the parenthesis ends the line.  A line that starts
+ with a closing parenthesis stands in the column of the line that opened it.
+
+The indent knows no block word for {c:procedure} and {c:function}; a
+{c:package} that has {c:is} (and no {c:new}) is a block.  A line {c:begin}
+after the end of a nested subprogram stands in the column of the heading of
+its own subprogram, and the line {c:end Pk;} that closes a package stands in
+the column of the line {c:package}.  The {c:begin} of a package body stands in
+the column of the package.
+{k:Shift-Tab} moves a line out by one step.
+.code
+procedure P is
+begin
+if A then
+X;
+elsif B then
+Y;
+else
+Z;
+end if;
+case N is
+when 1 =>
+X;
+when others =>
+Y;
+end case;
+end P;
+.end
+Typed without leading blanks, with {k:Enter} after each line, these lines give:
+.code
+procedure P is
+begin
+   if A then
+      X;
+   elsif B then
+      Y;
+   else
+      Z;
+   end if;
+   case N is
+      when 1 =>
+         X;
+      when others =>
+         Y;
+   end case;
+end P;
+.end
+
+.h3 The indent numbers [lang-ada-numbers]
+The language has no indent numbers.  The seven keys {c:indent-open-brace},
+{c:indent-close-brace}, {c:indent-function-braces}, {c:indent-begin-end},
+{c:indent-block-contents}, {c:indent-block-end} and {c:indent-declarations} are
+read for every language and change nothing in Ada, and {k:Shift-F7} lists them
+when they are set to true.
+
+.h2 Comments, strings and brackets [lang-ada-marks]
+A comment starts with {c:--} and runs to the end of the line.  The language has
+no block comment.  A string starts and ends with {c:"}.  A quote inside a
+string is written twice, which ends one string and starts the next.  A
+character constant is a quote, one character and a quote ({c:'a'}).  A quote
+that follows a letter, a digit, an underscore or a closing parenthesis is the
+tick of an attribute ({c:X'Length}, {c:F(1)'Length}) and starts no character.  A
+pragma, from the word {c:pragma} to its semicolon, has the role of a directive.
+A number may be based ({c:16#FF#}, {c:2#1010_1010#}).
+
+The brackets {c:( )} match.  The words {c:if}, {c:loop}, {c:case}, {c:record},
+{c:select} and {c:begin} are pairs with {c:end}, for the indent.  {k:Ctrl-]}
+and {k:Ctrl-[} look at the bracket characters only; a bracket in a string or a
+comment is skipped, and a block word is not matched.  The key {k:)} is
+electric: the line is put at the column of the line that opened the bracket
+when the key is typed.  The keys {k:]}, {k:}}} and {k::} are not electric in
+this language and type the character only.
+
+.h2 Words and colors [lang-ada-words]
+The roles are keyword, comment, string, character, number and directive.  The
+keywords are the reserved words of the language ({c:procedure}, {c:begin},
+{c:end}, {c:package}, {c:task}, {c:others} and the others) with {c:true} and
+{c:false}.  Words are found without regard to case.  The pragma has the role
+directive, and {c:'a'} has the role character.  The list of the words is the
+data file {c:macros/lang/ada.lang}.  The colors follow the color scheme of the
+person ({n:mac-highlight}).
+
+.h2 Templates [lang-ada-templates]
+{k:Tab} expands an abbreviation when the line holds only the abbreviation after
+its indent, with the cursor behind it.  The abbreviations are found with either
+case: {c:i} and {c:I} both expand, and the text is in lower case.  The lines of
+the text take the indent of the line of the abbreviation.  In the table a slash
+ends a line, a {c:>} at the start of a line stands for one indent step more,
+and {i:cursor} is the place of the cursor.
+.table 14 46
+Abbreviation | Lines given
+{c:b} | {c:begin} / > {i:cursor} / {c:end;}
+{c:c} | {c:case} {i:cursor} {c:is} / > {c:when others =>} / >> (empty) /
+ {c:end case;}
+{c:f} | {c:for} {i:cursor} {c:in} {c:loop} / > (empty) / {c:end loop;}
+{c:p} | {c:procedure} {i:cursor} {c:is} / {c:begin} / > (empty) / {c:end;}
+{c:whi} | {c:while} {i:cursor} {c:loop} / > (empty) / {c:end loop;}
+{c:i} | {c:if} {i:cursor} {c:then} / > (empty) / {c:end if;}
+.end
+A word that is no abbreviation, or an abbreviation with other text before it on
+the line, is not expanded, and {k:Tab} acts as in {n:lang-ada-keys}.
+
+.h2 The routine list [lang-ada-routines]
+{k:Ctrl-g} lists, in the order of the buffer, the lines that start with:
+.table 14 46
+Kind | Lines
+{c:procedure} | {c:procedure} and the name, which may hold dots.
+{c:function} | {c:function} and the name, which may hold dots.
+{c:package} | {c:package} or {c:package body} and the name.
+{c:task} | {c:task}, {c:task body} or {c:task type} and the name.
+.end
+The words are found without regard to case, and the line may be indented.  A
+declaration is listed as well as the body.  A line of the list reads
+{c:function   Sq  (line 4)}.  A buffer with none gives "There are no routines
+in this buffer."  {x:mac-routines} describes the list.
+
+.h2 Keys [lang-ada-keys]
+.table 22 38
+Key | What it does
+{k:Enter}, {k:Keypad-Enter} | Break the line and give the new line the indent
+ of {x:lang-ada-indent}.  A line that starts with {c:end} is put in place
+ too.
+{k:Tab} | Slide the marked lines in by one tab stop; else expand the
+ abbreviation before the cursor; else insert blanks up to the next tab stop
+ ({c:use-tabs} is false).
+{k:Shift-Tab} | Slide the marked lines, or the cursor line, out by one tab
+ stop.
+{k:)} | Type the character and put the line at the column of the line that
+ opened the bracket.
+{k:]}, {k:}}}, {k::} | Type the character only.
+{k:Space} | Type a space.  No template expands on this key.
+{k:Ctrl-/} | Comment out the marked lines, or the cursor line: {c:--} and a
+ blank at the start of the text, in the column of the least indented line.
+{k:Ctrl-\} | Take the comment away: the {c:--} and one blank after it at the
+ start of each marked line that has them.
+{k:Ctrl-]} | Go to the bracket that matches the one at the cursor
+ ({n:mac-brace}).
+{k:Ctrl-[} | Go to the first bracket with no partner ({n:mac-brace}).
+{k:Shift-F3} | Give the marked lines, or the cursor line, the indent that the
+ language says; a line of blanks becomes empty.
+{k:Shift-F4} | Insert the scrap and indent the inserted lines.
+{k:Ctrl-g} | List the routines and go to the one chosen.
+{k:Ctrl-PgDn} | Go to the next routine below the cursor.
+{k:Ctrl-PgUp} | Go to the routine above the cursor.
+{k:Shift-F7} | Show the language of the buffer and its main parameters.
+{k:Ctrl-F3} | Choose the language of the buffer by its name.
+{k:Ctrl-F4} | Apply the parameters of the language again.
+.end
+{k:Ctrl-/} on the line {c:elsif I = 0 then}, with the lines {c:null;} and
+{c:else} marked with it, gives:
+.code
+      -- elsif I = 0 then
+      --    null;
+      -- else
+.end
+{k:Ctrl-F3} asks "Language (empty: by the file): "; the name of a language
+gives "The language is NAME."  and an unknown name gives "There is no language
+NAME."  {k:Ctrl-F4} gives "The parameters of ada are applied."  {k:Ctrl-PgDn}
+and {k:Ctrl-PgUp} show the routine reached, or "There is no next routine."  and
+"There is no previous routine."  {k:Ctrl-g} shows the dialog "Routines".
+
+.h2 Settings [lang-ada-settings]
+.table 34 16 10
+Setting | Values | Default
+{c:lang::ada::tabs} | 1 to 32 | 3
+{c:lang::ada::indent-width} | 1 to 32 | tab interval
+{c:lang::ada::use-tabs} | true, false | false
+{c:lang::ada::indent-mode} | none, regular, smart | smart
+{c:lang::ada::trim-on-save} | true, false | true
+{c:lang::ada::word-chars} | bytes | none
+{c:lang::ada::hook} | a command | none
+.end
+The settings replace the values of the data file {c:macros/lang/ada.lang}.
+{c:indent-mode} with the value {c:regular} gives each new line the indent of
+the line above, and with {c:none} the indent is not changed.
+
+.h2 Related [lang-ada-related]
+{x:prog-languages} describes the languages in general.  {x:lang-vhdl} and
+{x:lang-eiffel} are other languages whose blocks end with {c:end}.
+{x:mac-indent}, {x:mac-template}, {x:mac-routines}, {x:mac-brace},
+{x:mac-highlight} and {x:mac-startup} describe the modules behind the keys.

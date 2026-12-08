@@ -1,0 +1,204 @@
+/*
+ * Copyright (c) 2026 Logic Magicians Software
+ *
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+/*
+ * The buffers: the buffer list and the keys which change and delete buffers
+ * (Alt-E, which edits a file in a buffer of its own, is in lmsb.cb) and the
+ * quick switch by name (Ctrl-B, switch_key).  The table of buffers is in C
+ * (src/bufferlist.c); the primitives are listed in docs/MACRO-PRIMITIVES.txt,
+ * "Buffers, windows and bookmarks".  The keys are in
+ * keytables/default.keys.
+ */
+
+module buffers {
+    /*
+     * The line of the buffer list for the buffer with this number: its name,
+     * a star if it has changes, a percent sign if it is read only, the word
+     * scratch for a scratch buffer, and its file.
+     */
+    string describe(int id)
+    {
+        string name;
+        string file;
+        int modified;
+        int scratch;
+        int views;
+        string line;
+
+        inq_buffer_info(id, name, file, modified, scratch, views);
+        line = name;
+        if (modified) {
+            line = line + " *";
+        }
+        if (inq_buffer_read_only(id) == 1) {
+            line = line + " %";
+        }
+        if (scratch) {
+            line = line + " (scratch)";
+        }
+        if (file != "") {
+            line = line + "   " + file;
+        }
+
+        return line;
+    }
+
+
+    /* The lines of the buffer list, in the order of use. */
+    static list lines(void)
+    {
+        list items;
+        int count;
+        int at;
+
+        count = inq_buffer_count();
+        at = 1;
+        while (at <= count) {
+            items += describe(inq_buffer_at(at));
+            at = at + 1;
+        }
+
+        return items;
+    }
+
+
+    /* Alt-B: the list of the buffers, the current one first and then the
+     * others, the one used last first.  Letters typed narrow the list to the
+     * buffers whose line (name and file) contains them.  The one the person
+     * chooses is shown in the current window.  Del or Ctrl-minus delete the
+     * chosen buffer (asking first when it has changes), and the list comes
+     * back with the same filter and the choice at the same place.  Returns 1
+     * if a buffer was chosen. */
+    int list_key(void)
+    {
+        string filter;
+        string typed;
+        int choice;
+        int first;
+
+        filter = "";
+        first = 1;
+        while (1) {
+            choice = choice_filter_delete("Buffers   (Del deletes)", lines(),
+                                          first, filter, typed);
+            if (choice >= 0) {
+                break;
+            }
+            filter = typed;
+            first = 0 - choice;
+            if (delete_buffer_ask(inq_buffer_at(first))) {
+                message("Buffer deleted.");
+            }
+        }
+
+        return show(choice);
+    }
+
+
+    /*
+     * Ctrl-B: switch to a buffer by typing a part of its name.  The prompt
+     * "Buffer: " completes over the names of the open buffers and shows the
+     * best matches under the line as the person types (see prompt_read with
+     * the completion "buffer"); Enter shows the chosen buffer in the current
+     * window.  An empty answer switches to the buffer used before this one,
+     * so that the key toggles between the last two.  A name which is no
+     * buffer but is an existing file is opened after "Open NAME? (y/n)", and
+     * any other name makes a new buffer after "Create NAME? (y/n)".  Returns
+     * 1 if a buffer is shown now.
+     */
+    int switch_key(void)
+    {
+        string name;
+        list information;
+        int id;
+
+        if (!prompt_read("Buffer: ", "buffer", "buffer", "", name)) {
+            message("Cancelled.");
+
+            return 0;
+        }
+        if (name == "") {
+            if (inq_buffer_count() < 2) {
+                message("There is no other buffer.");
+
+                return 0;
+            }
+
+            return show(2);
+        }
+        id = find_buffer(name);
+        if (id > 0) {
+            set_buffer(id);
+
+            return 1;
+        }
+        if (file_stat(name, information) &&
+            list_get(information, 8) != "d") {
+            if (prompt::yes_no("Open " + name + "?")) {
+                return open_buffer(name);
+            }
+
+            return 0;
+        }
+        if (prompt::yes_no("Create " + name + "?")) {
+            id = create_buffer(name, "", 0);
+            if (id > 0) {
+                set_buffer(id);
+
+                return 1;
+            }
+        }
+
+        return 0;
+    }
+
+
+    /* Show the buffer which is the choice-th of the list (in the order of use,
+     * from 1) in the current window.  Returns 1, or 0 for no choice. */
+    int show(int choice)
+    {
+        if (choice < 1) {
+            return 0;
+        }
+        set_buffer(inq_buffer_at(choice));
+
+        return 1;
+    }
+
+
+    /* Alt-N: the next buffer. */
+    void next_key(void)
+    {
+        next_buffer();
+    }
+
+
+    /* Alt-minus: the previous buffer. */
+    void prev_key(void)
+    {
+        prev_buffer();
+    }
+
+
+    /* Ctrl-minus: delete the current buffer (the primitive asks when it has
+     * changes). */
+    void delete_key(void)
+    {
+        if (delete_curr_buffer()) {
+            message("Buffer deleted.");
+        }
+    }
+}

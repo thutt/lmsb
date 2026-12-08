@@ -1,0 +1,119 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# Ada.  A tick after a word or a closing parenthesis starts an attribute
+# (X'Length), not a character literal.  A pragma up to its semicolon has the
+# role of a directive.  A number may be based (16#FF#, 2#1010_1010#).
+# If, loop, case, record, select and begin open blocks which end or
+# end if, end loop and so on (the word after end is part of it).  The labels
+# of a case line up with each other.  The words are not case sensitive.
+
+language ada
+title "Ada"
+extensions ads adb ada
+case-sensitive false
+tabs 3
+use-tabs false
+indent-mode smart
+
+# The registry: other names, file name globs, interpreters and the package
+# parameters (docs/LANGUAGE-DESIGN.txt).
+aliases ada95 ada2012 gnat
+patterns "*.ada.in"
+trim-on-save true
+
+line-comment --
+string "\"" "\""
+character "'" "'" max 4 tick
+region pragma ;
+number-chars #
+keywords abort abs abstract accept access aliased all and array at begin body
+keywords case constant declare delay delta digits do else elsif end entry
+keywords exception exit for function generic goto if in interface is limited
+keywords loop mod new not null of or others out overriding package parallel
+keywords pragma private procedure protected raise range record rem renames
+keywords requeue return reverse select separate some subtype synchronized
+keywords tagged task terminate then type until use when while with xor
+keywords true false
+
+bracket ( )
+block if end
+block loop end
+block case end
+block record end
+block select end
+block begin end
+block package end
+# A package opens a block only where "is" follows ("package P is new G"
+# and "package P renames Q" have no end), and its own begin is a part.
+opens-only-with package is
+opens-not-before package new
+opens-section begin package
+middle begin package
+suffix end if loop case record select
+
+indent-after-end is then =>
+indent-after-start declare else exception
+middle else if
+middle elsif if
+middle or select
+middle exception begin
+align-with when case when
+align-with begin procedure function package task declare entry
+align-skip-closed begin
+align-declaration is procedure function package task entry
+electric )
+
+routine-words procedure function package task entry
+
+template-keys tab
+
+template b
+    | begin
+    |> \c
+    | end;
+end
+
+template c
+    | case \c is
+    |> when others =>
+    |>>
+    | end case;
+end
+
+template f
+    | for \c in loop
+    |>
+    | end loop;
+end
+
+template p
+    | procedure \c is
+    | begin
+    |>
+    | end;
+end
+
+template whi
+    | while \c loop
+    |>
+    | end loop;
+end
+
+template i
+    | if \c then
+    |>
+    | end if;
+end

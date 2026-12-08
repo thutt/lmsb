@@ -1,0 +1,68 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+
+# The command which builds a file, for each type of file.  The extension
+# is the text after the last dot of the name of the file (no dot).  A line
+# has three parts, and the rest of the line is the command:
+#
+#     EXTENSION always COMMAND
+#     EXTENSION file NAME COMMAND
+#     EXTENSION program NAME COMMAND
+#
+# The lines of an extension are tried in order and the first whose condition
+# holds is used.  "always" holds always.  "file NAME" holds when the file NAME
+# is in the directory of the file or in a directory above it, and then the
+# command runs in the directory where it was found (the project directory,
+# for example the one of the Makefile).  "program NAME" holds when the program
+# is found in the PATH.  Otherwise the command runs in the directory of the
+# file.
+#
+# The words which the command may use are replaced by the text they stand for,
+# quoted for the shell:
+#
+#     %f  the name of the file, relative to the directory the command runs in
+#     %F  the whole name of the file
+#     %b  the name of the file without its directory and extension
+#     %d  the directory the command runs in
+#     %p  the directory of the program lmsb (where lmsbcb is)
+#     %%  a percent sign
+#
+# A file of the same name in a directory which comes first in LMSB_MACRO_PATH
+# replaces this one.  The forms of the messages of the tools are in the .fmt
+# files of this directory.
+
+c       file Makefile       make
+c       file makefile       make
+c       file GNUmakefile    make
+c       program gcc         gcc -Wall -Wextra -fsyntax-only %f
+c       program cc          cc -Wall -Wextra -fsyntax-only %f
+h       file Makefile       make
+h       file makefile       make
+h       file GNUmakefile    make
+h       program gcc         gcc -Wall -Wextra -fsyntax-only -x c %f
+h       program cc          cc -Wall -Wextra -fsyntax-only -x c %f
+cc      file Makefile       make
+cc      program g++         g++ -Wall -Wextra -fsyntax-only %f
+cpp     file Makefile       make
+cpp     program g++         g++ -Wall -Wextra -fsyntax-only %f
+cxx     file Makefile       make
+cxx     program g++         g++ -Wall -Wextra -fsyntax-only %f
+py      program python3     python3 -m py_compile %f
+py      program python      python -m py_compile %f
+rs      file Cargo.toml     cargo build
+go      file go.mod         go build ./...
+go      program go          go build -o /dev/null %f
+cb      always              %p/lmsbcb %F

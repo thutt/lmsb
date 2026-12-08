@@ -1,0 +1,290 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The primitives of the group help, one headline for each primitive.
+.doc Primitives for help
+.h1 Primitives for help [prog-primitives-help]
+.ix primitives, help
+The primitives for help read the help topics.  The entries
+are in alphabetic order.  The module {x:mac-help} is written on them.
+
+The topics are read from the help files named in the file {c:help/files.txt}
+of the macro path.  A topic has a number, from 1, in the order of the names
+(letters of different case count as the same); a number is good until
+{c:help_load} runs again.  A number that is no topic is an error of the macro.
+A column counts from 1.  A link is a topic name between double square
+brackets, {c:[[like this]]}, of 1 to 80 characters that are not brackets.
+
+.h2 The primitives [prog-primitives-help-list]
+.h3 help_back [prog-primitives-help-help-back]
+Moves back in the history.
+.code
+help_back ()
+.end
+Arguments: none.
+Result: The topic there, or 0 at the first.
+Messages: none.
+Related: {c:help_commands}, {x:prog-primitives-help-help-commands}.
+
+.h3 help_commands [prog-primitives-help-help-commands]
+Puts the commands which the topic names into the list.
+.code
+help_commands (int topic, out list commands)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:topic} | an int
+{c:commands} | a variable of type list, set by the primitive
+.end
+Result: How many.
+Messages: none.
+Related: {c:help_back}, {x:prog-primitives-help-help-back}.
+
+.h3 help_count [prog-primitives-help-help-count]
+Returns the number of topics, 0 until {c:help_load} ran.
+.code
+help_count ()
+.end
+Arguments: none.
+Result: The number of topics, 0 until {c:help_load} ran.
+Messages: none.
+Related: {c:help_load}, {x:prog-primitives-help-help-load}.
+
+.h3 help_filter [prog-primitives-help-help-filter]
+The topics which the text selects, best first, as numbers in the list: every
+word of the text must occur in the name, the title or an alias, in any case.
+A name equal to the text comes first, then names which start with it, then
+names which hold it, then the others, each in the order of the names; ""
+selects all.
+.code
+help_filter (string text, out list topics)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:text} | a string
+{c:topics} | a variable of type list, set by the primitive
+.end
+Result: How many.
+Messages: none.
+Related: {c:help_count}, {x:prog-primitives-help-help-count}.
+
+.h3 help_find [prog-primitives-help-help-find]
+Returns the number of the topic with the name or the alias, or 0.  Case does
+not matter and blanks count once: "help KEYS" finds "Help keys".
+.code
+help_find (string name)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:name} | a string
+.end
+Result: The number of the topic with the name or the alias, or 0.
+Messages: "help KEYS" "Help keys"
+Related: {c:help_filter}, {x:prog-primitives-help-help-filter}.
+
+.h3 help_for_command [prog-primitives-help-help-for-command]
+Returns the number of the topic of the command (as a key is assigned it, "mark
+3"): of the whole command, else of its first word; 0 if none.
+.code
+help_for_command (string command)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:command} | a string
+.end
+Result: The number of the topic of the command (as a key is assigned it, "mark
+3"): of the whole command, else of its first word; 0 if none.
+Messages: "mark 3"
+Related: {c:help_find}, {x:prog-primitives-help-help-find}.
+
+.h3 help_forward [prog-primitives-help-help-forward]
+Moves forward in the history.
+.code
+help_forward ()
+.end
+Arguments: none.
+Result: The topic there, or 0 at the last.
+Messages: none.
+Related: {c:help_for_command}, {x:prog-primitives-help-help-for-command}.
+
+.h3 help_group [prog-primitives-help-help-group]
+Returns the name of the group of the topic, or "".
+.code
+help_group (int topic)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:topic} | an int
+.end
+Result: The name of the group of the topic, or "".
+Messages: none.
+Related: {c:help_forward}, {x:prog-primitives-help-help-forward}.
+
+.h3 help_history [prog-primitives-help-help-history]
+Puts the topics seen, the oldest first, into the list.
+.code
+help_history (out list topics)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:topics} | a variable of type list, set by the primitive
+.end
+Result: The place of the current topic in it, from 1, or 0 when it is empty.
+Messages: none.
+Related: {c:help_group}, {x:prog-primitives-help-help-group}.
+
+.h3 help_link [prog-primitives-help-help-link]
+Finds the link which holds the column.  Puts its name into the last argument.
+.code
+help_link (string line, int column, out string name)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:line} | a string
+{c:column} | an int
+{c:name} | a variable of type string, set by the primitive
+.end
+Result: The column where it starts; 0 if there is none.
+Messages: none.
+Related: {c:help_link_next}, {x:prog-primitives-help-help-link-next}.
+
+.h3 help_link_next [prog-primitives-help-help-link-next]
+Finds the first link which starts after the column; with the column 0 it is
+the first link of the line.
+.code
+help_link_next (string line, int column, out string name)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:line} | a string
+{c:column} | an int
+{c:name} | a variable of type string, set by the primitive
+.end
+Result: The column where it starts, or 0 if there is none; the last argument
+gets its name.
+Messages: none.
+Related: {c:help_link}, {x:prog-primitives-help-help-link}.
+
+.h3 help_link_prev [prog-primitives-help-help-link-prev]
+Finds the last link which starts before the column.
+.code
+help_link_prev (string line, int column, out string name)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:line} | a string
+{c:column} | an int
+{c:name} | a variable of type string, set by the primitive
+.end
+Result: The column where that link starts, or 0 if there is no such link; the
+last argument gets its name.
+Messages: none.
+Related: {c:help_link_next}, {x:prog-primitives-help-help-link-next}.
+
+.h3 help_load [prog-primitives-help-help-load]
+Reads the help files again and makes the topics and the history anew.
+.code
+help_load ()
+.end
+Arguments: none.
+Result: The number of topics.
+Messages: none.
+Errors: A file which is wrong is reported as an error message with its name
+and line, and the topics before the wrong line stay.
+Related: {c:help_link_prev}, {x:prog-primitives-help-help-link-prev}.
+
+.h3 help_name [prog-primitives-help-help-name]
+Returns the name of the topic as it was first written.
+.code
+help_name (int topic)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:topic} | an int
+.end
+Result: The name of the topic as it was first written.
+Messages: none.
+Related: {c:help_load}, {x:prog-primitives-help-help-load}.
+
+.h3 help_page [prog-primitives-help-help-page]
+Puts the page of the topic into the list, one string for each line without its
+line end: the name, a line of equal signs, the title, the group, an empty
+line, the text and the related topics ("See also:").
+.code
+help_page (int topic, out list lines)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:topic} | an int
+{c:lines} | a variable of type list, set by the primitive
+.end
+Result: The number of lines.
+Messages: "See also:"
+Related: {c:help_name}, {x:prog-primitives-help-help-name}.
+
+.h3 help_title [prog-primitives-help-help-title]
+Returns the title of the topic, one line, or "".
+.code
+help_title (int topic)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:topic} | an int
+.end
+Result: The title of the topic, one line, or "".
+Messages: none.
+Related: {c:help_page}, {x:prog-primitives-help-help-page}.
+
+.h3 help_visit [prog-primitives-help-help-visit]
+Notes that the topic is shown.  The topic which is current stays as it is; any
+other drops the topics which lie ahead (after going back) and goes to the end.
+.code
+help_visit (int topic)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:topic} | an int
+.end
+Result: None; the value is void.
+Messages: none.
+Related: {c:help_title}, {x:prog-primitives-help-help-title}.
+
+.h3 inq_prior_command [prog-primitives-help-inq-prior-command]
+Returns the command which ran before the command which runs now, as it was
+assigned (with its arguments), or "" at the start; a key which repeats the
+command of the key before keeps it.  The help key uses it to know the command
+it is asked about.
+.code
+inq_prior_command ()
+.end
+Arguments: none.
+Result: The command which ran before the command which runs now, as it was
+assigned (with its arguments), or "" at the start; a key which repeats the
+command of the key before keeps it.
+Messages: none.
+Related: {c:help_for_command}, {x:prog-primitives-help-help-for-command}.

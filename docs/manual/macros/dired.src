@@ -1,0 +1,235 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module dired.
+.doc The dired module
+.h1 The dired module [mac-dired]
+.ix dired module
+.ix Directory editor
+.ix Directory listing
+.ix Marks of files
+The module {c:dired} shows a directory as a buffer and works on the files of
+the directory: it opens, views, renames, copies, deletes and changes the mode
+of files, and makes directories.  A listing of a directory is a buffer named
+{c:dired: PATH}.  The buffer is read only, so a key of the listing is always a
+command and never changes the text.  Leaving the buffer asks no question.
+The cursor keys, the search, the scrolling, the marks of a block, the windows
+and the buffer list work in it as in any buffer.  The module works on the
+local file system only.
+
+.h2 Commands [mac-dired-commands]
+{k:Alt-d} opens a listing.  The other keys of the table work in a listing
+only; in any other buffer they have their usual meaning.
+.table 22 14 24
+Command | Key | What it does
+{c:dired::here} | {k:Alt-d} | Show the directory of the file of the
+ | | current buffer.
+{c:dired::open} | none | Ask for a directory and show it.
+{c:dired::key_open} | {k:Enter}, {k:f} | Open the file or directory at the
+ | | cursor in this window.
+{c:dired::key_other} | {k:o} | Open it in another window.
+{c:dired::key_view} | {k:v} | View a file, read only.
+{c:dired::key_up} | {k:^} | Go to the parent directory.
+{c:dired::key_mark} | {k:m} | Mark the entry and go down.
+{c:dired::key_unmark} | {k:u} | Take the mark off and go down.
+{c:dired::key_flag} | {k:d} | Mark the entry for deletion and go
+ | | down.
+{c:dired::key_unmark_all} | {k:U} | Take every mark off.
+{c:dired::key_mark_pattern} | {k:%} {k:m} | Mark the names that match a
+ | | pattern.
+{c:dired::key_execute} | {k:x} | Delete the entries marked for
+ | | deletion.
+{c:dired::key_rename} | {k:R} | Rename or move.
+{c:dired::key_copy} | {k:C} | Copy.
+{c:dired::key_mkdir} | {k:+} | Make a directory.
+{c:dired::key_mode} | {k:M} | Change the mode.
+{c:dired::key_refresh} | {k:g} | Draw the listing again.
+{c:dired::key_sort} | {k:s} | Go to the next sort order.
+{c:dired::key_dirs_first} | {k:F} | Directories first, or not.
+{c:dired::key_hidden} | {k:.} | Show or hide the names that begin
+ | | with a dot.
+{c:dired::key_narrow} | {k:a} | Show only the names that match a
+ | | pattern.
+{c:dired::key_next} | {k:n}, {k:Down} | Go to the next entry.
+{c:dired::key_previous} | {k:p}, {k:Up} | Go to the previous entry.
+{c:dired::key_quit} | {k:q} | Close the listing.
+.end
+
+The keys of a listing belong to the buffer, not to the key table.  A key that
+a listing does not use goes on to the key table; a letter there changes the
+text, and the read only buffer answers "Buffer is read only."  The command
+prompt ({k:Shift-Alt-x}) runs any command of the table by name once the module
+has been used, for example with {k:Alt-d}; see {x:mac-execute}.
+
+.h3 The listing [mac-dired-listing]
+Line 1 holds the directory and the counts: "PATH  total N, M marked".  The
+text ", K to delete" follows when entries are marked for deletion,
+"  [sort: time]" (or size, or extension) when the order is not by name, and
+"  [narrow: PATTERN]" when a pattern is on.  N counts the entries that are
+shown, without "../".  A line follows for each entry:
+.code
+ mark mode       owner  size  date   time  name
+ * -rw-rw-r-- claude     3 2026-12-06 17:30 a.txt
+D drwxrwxr-x claude  4096 2026-12-06 17:28 subdir/
+.end
+The mark column holds a blank, {c:*} (marked) or {c:D} (marked for deletion).
+The mode has ten characters.  The size is in bytes, the time is the time of
+the last change, in local time.  A directory has a slash after its name, a
+symbolic link has " -> TARGET", and a line feed in a name is shown as {c:\n}.
+Each column is as wide as its widest entry, and the cursor is at the start of
+the name.  The names are listed in the order of their bytes; names that begin
+with a dot are listed, "." is not.  At most 20000 entries are shown.
+
+The first entry of every directory except the root is "../", the parent
+directory, whatever the order and the pattern.  It cannot be marked: {k:m},
+{k:u} and {k:d} show the error "The entry .. cannot be marked.", {k:%} {k:m}
+does not mark it, and a command that works on files refuses it.
+
+.h3 dired::here [mac-dired-here]
+The command shows the directory of the file of the current buffer in the
+current window, with the cursor on the name of the file.  In a listing it
+shows that directory again, drawn from the disk.  In a buffer that has no file
+it shows the directory in which lmsb runs.  A directory that is shown again
+uses its buffer.
+
+.h3 dired::open [mac-dired-open]
+The command asks "Dired directory: ".  The line starts with the directory of
+the current file, or of the listing, with a slash at the end.  {k:Tab}
+completes names, {k:Ctrl-u} empties the line, and {k:Esc} or an empty answer
+gives the error "Cancelled."  A name that is not a directory gives the error
+"PATH is not a directory."  A directory that cannot be read gives the reason
+of the system, for example "/nonexistent: No such file or directory", and
+nothing changes.
+
+.h3 Opening and leaving [mac-dired-opening]
+{k:Enter}, {k:f} and {k:Keypad-Enter} open what is on the cursor line in the
+current window.  A directory opens another listing, and a symbolic link is
+followed.  A file opens in a buffer; when it is open already, that buffer is
+shown.  On "../" the key goes to the parent directory.  {k:o} does the same in
+another window (a window is made when there is only one).  {k:v} views: a file
+that is not open becomes a buffer that is read only, with the message
+"Viewing NAME."  A line that is not an entry gives the error "There is no file
+on this line."  An entry that is not a file, a directory or a link to one
+gives "NAME is not a file or a directory."
+
+{k:^} shows the parent directory with the cursor on the name that was left;
+in the root directory the message "This is the root directory." is shown.
+{k:q} closes the listing, and the window shows another buffer.
+
+.h3 Marks [mac-dired-marks]
+{k:m} marks the entry with a star and goes to the next entry; {k:d} marks it
+for deletion with a D; {k:u} takes the mark off.  {k:U} takes every mark off
+and shows "All marks removed."  {k:%} {k:m} asks "Mark names matching: " and
+marks the names that match; the message is "N files marked." ("1 file
+marked.").  An empty answer or {k:Esc} gives "Cancelled."  The marks belong to
+the names: they stay when the listing is drawn again, and they stay after a
+command, so that the next command works on them again.  A mark of a name that
+a pattern hides is dropped.
+
+.h3 Patterns [mac-dired-patterns]
+A pattern that has a {c:*}, a {c:?} or a {c:[} is a shell pattern for the
+whole name.  Any other pattern matches the names that contain it.  The case
+of letters matters.  A regular expression is not understood.
+
+.h3 Order and view [mac-dired-view]
+{k:s} goes to the next order: name, time (newest first), size (largest first),
+extension, and shows "Sorted by time." and so on.  {k:F} puts directories
+first, or with the files again: "Directories first." or "Directories sorted
+with the files."  {k:.} hides or shows the names that begin with a dot: "Names
+with a dot hidden." or "Names with a dot shown."  {k:a} asks "Show names
+matching (empty for all): " with the present pattern as the initial text and
+shows only the names that match; the message is "N files shown." or, for an
+empty pattern, "All names shown."  {k:g} draws the listing again from the
+disk, with the cursor on the same name, and shows "Refreshed."  {k:n},
+{k:Down}, {k:p} and {k:Up} move the cursor from entry to entry and stay on
+the entries.
+
+.h3 Work on files [mac-dired-work]
+A command that works on files ({k:R}, {k:C}, {k:M}, and {k:x} for the entries
+marked D) works on all the entries marked with a star; when none is marked it
+works on the entry at the cursor.  After a command the listing is drawn again.
+A failure of one file does not stop the others.  After it, the message names
+what was done: "Renamed 2 files.", "Copied 1 file.", "Deleted 3 files.",
+"Changed the mode of 1 file."  When some files fail, the error is "N done, M
+failed: " with the whole name of the first file that failed and the reason of
+the system, and ", K skipped" when files were skipped; a file that failed
+stays where it was.
+
+{k:x} deletes the entries marked D.  With none marked it shows "No files are
+marked for deletion."  Otherwise it asks "Delete 2 files (one, two)? (y/n)":
+the names are in the question when there are at most three.  Any answer but
+{k:y} gives "Nothing deleted."  Then, for each directory, the question is
+"Delete the directory NAME with everything in it? (y/n)"; {k:n} skips that
+directory and the message counts it as skipped.  A symbolic link is deleted as
+a link, with no second question.  There is no undo and no trash.
+
+{k:R} renames.  With one file the question is "Rename NAME to: " and the line
+holds the old name; the answer is the new name, whole or relative to the
+directory of the listing.  With several files the question is "Rename N files
+to the directory: ", and the line starts empty; the answer is a directory
+that exists, whole or relative to the directory of the listing.  A name
+that exists as a directory takes the file into itself.  A name that exists as
+a file is never replaced: that file fails with the reason "the file exists".
+When several files are renamed and the answer is not a directory, the error is
+"PATH is not a directory."
+
+{k:C} copies in the same way, with "Copy NAME to: " and "Copy N files to the
+directory: ".  A directory is copied with everything in it.  When the target
+exists, the question "PATH exists.  Replace it? (y/n)" is asked first; {k:n}
+skips the file.
+
+{k:+} asks "Make directory: " (the line starts empty; the name is whole or
+relative to the directory of the listing) and makes the directory with the
+directories on the way to it.  A name that exists gives the error
+"PATH already exists."; success shows "Made the directory" and its whole
+name.
+
+{k:M} asks "Mode of N files (octal): " and sets the mode of the entries to the
+number typed, one to four octal digits.  Anything else gives the error "TEXT
+is not an octal mode (0 to 7777)."  A symbolic mode such as u+x is not
+understood.
+
+.h2 Settings [mac-dired-settings]
+The module reads no setting.
+
+.h2 Messages [mac-dired-messages]
+The messages are given with the commands above.  The errors that cover
+several commands are these:
+.table 28 32
+Message | When it appears
+"There is no file on this line." | The cursor is on the first line, or
+ | below the last entry.
+"The entry .. cannot be marked." | {k:m}, {k:u} or {k:d} on "../".
+"Cancelled." | {k:Esc} or an empty answer in a
+ | question.
+"Buffer is read only." | A letter that the listing does not use.
+"N done, M failed: ..." | A command failed for some files.
+"Block deleted." | A listing that exists already is shown
+ | again with {k:Alt-d} or {k:^}.
+.end
+
+.h2 Example [mac-dired-example]
+Delete two files of the directory of the current file.
+.code
+   Alt-d                   the listing, the cursor on the file
+   d  d                    mark the file and the next one for deletion
+   x                       the question "Delete 2 files (a.txt, b.txt)? (y/n)"
+   y                       the message "Deleted 2 files."
+   q                       back to the buffer
+.end
+
+.h2 Related [mac-dired-related]
+{x:mac-prompt} describes the question prompts.  {x:mac-execute} runs a
+command by name.  {x:mac-remote} reads a file of another system.

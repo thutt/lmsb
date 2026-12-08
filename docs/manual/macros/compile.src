@@ -1,0 +1,158 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module compile.
+.doc The compile module
+.h1 The compile module [mac-compile]
+.ix compile module
+.ix Build
+.ix Build command
+.ix Compile
+The module {c:compile} builds the file of the buffer: it runs a command for
+the type of the file in the background, asks for a command of the person's own
+choice, stops a build and says how the last build ended.  The output of the
+build is read as it comes in and the errors that it names make the error list,
+which {x:mac-errors} describes.  Only one build runs at a time.
+
+Before a build the module writes the buffer to its file when it has changes,
+because the tool reads the file from the disk; when the file cannot be
+written, no build starts.  lmsb keeps working while a build runs.  The build
+runs with the messages of the tools in English.
+
+.h2 Commands [mac-compile-commands]
+.table 24 14 22
+Command | Key | What it does
+{c:compile::build_key} | {k:Alt-F10} | Build the file of the buffer
+ | | in the background.
+{c:compile::build_ask} | none | Ask for a command and build
+ | | with it.
+{c:compile::stop} | none | Ask the running build to end.
+{c:compile::status} | none | Say how the last build ended.
+{c:compile::build_now} | none | Build and wait for the end.
+.end
+
+A command that has no key is run by name with {k:Shift-Alt-x}.  The name is
+known after the first command of the module has run, for example after
+{k:Alt-F10}; before that the message is "compile::status undefined.".
+
+.h3 compile::build_key [mac-compile-build]
+The command starts the build and shows "Build started.".  The command that
+runs comes from the table of commands (see {n:mac-compile-table}).  When the
+build ends, the message is "Build ended: exit status N, E errors, W
+warnings." with the counts of the errors and the warnings that the tool
+printed ("1 error", "1 warning" for one), shown as an error when the status
+is not 0.  A build that was ended by a signal gives "Build stopped: signal
+N, E errors, W warnings.".  {k:Ctrl-N} goes to the first error, also
+while the build runs.
+
+When no command fits the file, the error is "There is no build command for
+files without one." for a buffer whose file name has no extension, or "There
+is no build command for the extension EXT." for another.  A second build
+while one runs gives "A build is running; stop it first.".
+
+.h3 compile::build_ask [mac-compile-ask]
+The command asks "Build command: " and runs the answer as a command line of
+the shell in the directory of the file, as a build in the background, with the
+same messages as above.  An empty answer uses the command of the table for
+the file.  Esc gives the error "Cancelled.".
+
+.h3 compile::stop [mac-compile-stop]
+The command asks the running build to end and shows "Stopping the build.".
+The build ends with the message "Build stopped: signal 15, ...".  When no build
+runs, the error is "No build is running.".
+
+.h3 compile::status [mac-compile-status]
+The command shows one of three messages: "There has been no build.", "A
+build is running: E errors, W warnings so far." and "Last build: status N, E
+errors, W warnings.".
+
+.h3 compile::build_now [mac-compile-now]
+The command builds like {c:compile::build_key}, but waits for the end of the
+build before it takes another key.  When the build failed and the error
+list is not empty, the cursor goes to the first error.
+
+.h3 The table of commands [mac-compile-table]
+The command for a file comes from the file {c:tools/compile.txt} of the
+macro files.  A line has the form {c:EXTENSION CONDITION COMMAND}: the
+extension of the file name without the dot (the case matters), a condition
+and the rest of the line, which is the command.  The lines of an extension are
+tried in order and the first whose condition holds is used.  The conditions
+are {c:always}, {c:file NAME} (the file NAME is in the directory of the file or
+in a directory above it; the command then runs in the directory where it was
+found) and {c:program NAME} (the program is found in the {c:PATH}).  Without
+{c:file} the command runs in the directory of the file.
+
+The command may hold words that are replaced, each in single quotes for the
+shell: {c:%f} the name of the file relative to the directory of the command,
+{c:%F} its whole name, {c:%b} its name without directory and extension,
+{c:%d} the directory of the command, {c:%p} the directory of the program
+lmsb, and {c:%%} a percent sign.  The table is read again at each build.
+A file {c:tools/compile.txt} in a directory that comes first in the macro
+path (the environment variable {c:LMSB_MACRO_PATH}, or when it is not set
+the key {c:macro::path}) replaces the one that comes with lmsb.
+
+The table of lmsb has these lines.
+.table 12 48
+Extension | Command (first line whose condition holds)
+c, h | {c:make} when a Makefile is found, else {c:gcc}, else {c:cc},
+ | with the options {c:-Wall -Wextra -fsyntax-only}
+cc, cpp, cxx | {c:make} when a Makefile is found, else {c:g++} with the
+ | same options
+py | {c:python3 -m py_compile}, else {c:python -m py_compile}
+rs | {c:cargo build} when Cargo.toml is found
+go | {c:go build ./...} when go.mod is found, else {c:go build}
+cb | {c:lmsb} macro compiler, {c:lmsbcb}
+.end
+
+Each tool has a file {c:tools/NAME.fmt} that tells how its messages are read
+(for {c:gcc} and {c:clang}, {c:make}, {c:go}, {c:python}, {c:rust} and the
+macro compiler).
+
+.h2 Settings [mac-compile-settings]
+The module reads no setting of the configuration file.  The table of commands
+is found through the macro path.
+
+.h2 Messages [mac-compile-messages]
+.table 30 30
+Message | When it appears
+"Build started." | A background build began.
+"Build ended: exit status N, E | The build ended; an error when N is
+ errors, W warnings." | not 0.
+"Build stopped: signal N, E | A signal ended the build.
+ errors, W warnings." |
+"Stopping the build." | {c:compile::stop}.
+"No build is running." | {c:compile::stop} with no build.
+"A build is running; stop it | A build was asked for while one runs.
+ first." |
+"There is no build command for | The file has no extension.
+ files without one." |
+"There is no build command for | The table has no line for the
+ the extension EXT." | extension.
+"Build command: " | The prompt of {c:compile::build_ask}.
+"Cancelled." | Esc at that prompt.
+.end
+
+.h2 Example [mac-compile-example]
+Build the C file of the buffer and go through its errors.
+.code
+   Alt-F10      the file is written when it has changes, and the build starts
+   Ctrl-N       the cursor goes to the first error and its text is shown
+   Ctrl-N       the next error
+   Ctrl-P       back to the first
+.end
+
+.h2 Related [mac-compile-related]
+{x:mac-errors} moves in the list of errors of the build, and
+{x:mac-errors-keys} gives the keys.

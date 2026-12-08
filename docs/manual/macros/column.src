@@ -1,0 +1,92 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module column.
+.doc The column module
+.h1 The column module [mac-column]
+.ix column module
+.ix Column block
+.ix Copying columns
+The module {c:column} copies, cuts, deletes and pastes the marked area as a
+rectangle of columns, whatever kind of mark the person made.  A column
+which ends inside a tab takes the whole tab.
+
+.h2 Commands [mac-column-commands]
+.table 22 17 21
+Command | Key | What it does
+{c:column::copy} | none | Copy the marked area as columns to the
+ | | scrap.
+{c:column::cut} | none | Cut the marked area as columns to the
+ | | scrap.
+{c:column::delete} | none | Delete the marked area as columns
+ | | without the scrap.
+{c:column::paste} | none | Insert the scrap as a rectangle at the
+ | | cursor.
+.end
+No key of the default key table runs these commands.  Assign them to keys in
+the key table of the person, or run them with {k:Shift-Alt-x}
+({n:mac-execute}) after a key has loaded the module.  The key {k:Alt-C}
+marks columns, and the keys {k:Keypad-plus}, {k:Keypad-minus} and
+{k:Keypad-Ins} copy, cut and paste a block of any kind.
+
+.h3 column::copy, column::cut and column::delete [mac-column-copy]
+The commands take the marked area as a rectangle between the anchor and the
+cursor, also when the mark is of the kind characters or lines; the kind of the
+mark becomes columns and the anchor stays where it is.  Without a mark, the
+error "No block is marked." is shown and nothing changes.  The commands
+give the messages "Columns copied to scrap.", "Columns cut to scrap." and
+"Columns deleted.".  The copy ends the mark.  The cut and the delete leave
+the cursor at the top left corner of the rectangle.
+
+.h3 column::paste [mac-column-paste]
+The command inserts the scrap at the cursor as a rectangle: each row of the
+scrap goes to its own line, at the column of the cursor, and the rows are
+padded with blanks to the width of the longest row.  A scrap of characters or
+lines is cut into rows at its line ends.  The scrap itself does not change, and
+its kind stays as it was.  The message is "Columns inserted.".  Without a
+scrap, the error "No scrap to insert." is shown.
+
+.h2 Settings [mac-column-settings]
+The module reads no setting.
+
+.h2 Messages [mac-column-messages]
+.table 28 32
+Message | When it appears
+"No block is marked." | A command of the module ran without a mark.
+"Columns copied to scrap." | {c:column::copy} copied the columns.
+"Columns cut to scrap." | {c:column::cut} cut the columns.
+"Columns deleted." | {c:column::delete} deleted the columns.
+"Columns inserted." | {c:column::paste} inserted the scrap.
+"No scrap to insert." | {c:column::paste} ran with an empty scrap.
+.end
+
+.h2 Example [mac-column-example]
+Assign the copy and the paste to {k:Ctrl-K} and {k:Ctrl-L} (the key table of
+the person can hold the same lines), then copy 3 columns of 3 rows to the end
+of the buffer.  The buffer holds the lines abcdef, ghijkl, mnopqr and others.
+.code
+   Shift-Alt-x   assign_to_key <Ctrl-K> column::copy
+   Shift-Alt-x   assign_to_key <Ctrl-L> column::paste
+   Right Right   the cursor is in column 3 of line 1
+   Alt-M         mark characters
+   Down Down Right Right
+   Ctrl-K        "Columns copied to scrap.": cde, ijk and opq
+   Ctrl-End      the end of the buffer
+   Ctrl-L        "Columns inserted.": the 3 rows go below each other
+.end
+
+.h2 Related [mac-column-related]
+{x:mac-scrapper} keeps the last scraps.
+{x:mac-repeat} repeats the next command.

@@ -1,0 +1,59 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module call_varargs {
+    // The three dots take any number of further arguments.
+    int sum(int first, ...)
+    {
+        int total = first;
+        int n = 1;
+        int value;
+
+        while (get_parm(n, value)) {
+            total += value;
+            n++;
+        }
+        return total;
+    }
+
+    int use(void)
+    {
+        return sum(1) * 100 + sum(1, 2, 3);
+    }
+
+    // put_parm sets the variable which the caller passed.
+    void set_both(int a, int b)
+    {
+        put_parm(0, b);
+        put_parm(1, a);
+    }
+
+    string swap_demo(void)
+    {
+        int x = 1;
+        int y = 2;
+
+        set_both(x, y);
+        return sprintf_pair(x, y);
+    }
+
+    string sprintf_pair(int a, int b)
+    {
+        string text;
+
+        sprintf(text, "%d,%d", a, b);
+        return text;
+    }
+}

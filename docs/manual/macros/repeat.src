@@ -1,0 +1,69 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module repeat.
+.doc The repeat module
+.h1 The repeat module [mac-repeat]
+.ix repeat module
+.ix Repeat count
+The module {c:repeat} starts a repeat count for the next command: the next
+key that has a command runs the command that many times, as one step of
+undo.
+
+.h2 Commands [mac-repeat-commands]
+.table 22 17 21
+Command | Key | What it does
+{c:repeat::prefix} | {k:Ctrl-R} | Wait for a repeat count and a command.
+.end
+
+.h3 repeat::prefix [mac-repeat-prefix]
+The command shows the message "Repeat count = 1: type count or command." and
+waits for keys.
+.table 24 36
+Key | What happens
+A digit | It is a digit of the count.  The first digit replaces the 1; each
+ | further digit is appended.
+{k:Ctrl-R} again | The count is multiplied by 4: 1, 4, 16, 64, and so on.  A
+ | digit typed after it starts a new count.
+{k:Esc} | The message "Command cancelled." is shown and nothing runs.
+Any key with a command | The command runs as many times as the count says.
+.end
+After each digit and each {k:Ctrl-R} the message shows the new count in the
+form "Repeat count = N: type count or command.".  The count is at most
+1000000.  A key that has no command, for example a letter, is typed as many
+times as the count says.
+
+.h2 Settings [mac-repeat-settings]
+The module reads no setting.
+
+.h2 Messages [mac-repeat-messages]
+.table 34 26
+Message | When it appears
+"Repeat count = N: type count or command." | The count started, or a digit
+ | or {k:Ctrl-R} changed the count.
+"Command cancelled." | {k:Esc} ended the count.
+.end
+
+.h2 Example [mac-repeat-example]
+Move down 16 lines, then type 3 letters x.
+.code
+   Ctrl-R Ctrl-R    the count is 4
+   Ctrl-R           the count is 16
+   Down             the cursor goes down 16 lines
+   Ctrl-R 3 x       xxx is typed
+.end
+
+.h2 Related [mac-repeat-related]
+{x:mac-column} copies, cuts and pastes blocks of columns.

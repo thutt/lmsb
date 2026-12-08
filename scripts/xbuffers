@@ -1,0 +1,589 @@
+#!/bin/bash
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+#
+# Drives the buffer list (Alt-B) in the real window under a virtual display
+# (Xvfb), with the events of the XTEST extension (through xdotool): the keys
+# Down, Up, PgDn, Home, End, Enter and Esc, typing the first letters of a
+# name, the keys with the Alt state still held, a click on an entry (it
+# selects), a double click (it chooses), the wheel, a click on OK and on
+# Cancel, the list with the key bindings buffer (a scratch buffer which is
+# read only) as the second buffer, a list longer than the dialog, and the
+# choice shown in the current one of two windows, and Del and Ctrl-minus,
+# which delete the chosen buffer.  It also opens the directory editor (Alt-d)
+# and goes to the parent directory with Enter on "../".  The buffer which is
+# shown
+# is read from the title row of its window in the text of the screen which
+# a DEBUG build writes to LMSB_SCREEN_DUMP, and the highlight of the selected
+# entry from the pixels of the window.  It needs Xvfb, xdotool, xwd (package
+# x11-apps) and python3.  Usage:
+#
+#     source scripts/setup -b debug /tmp/lmsb-build
+#     lmsb-build
+#     scripts/xbuffers
+#
+# It prints what it checked and "xbuffers: ok", and exits with status 0 if
+# all was as expected.  Function keys are sent by their keycode, because
+# xdotool sends the function keys named F1 to F12 with the Alt state (worklist
+# item C31).  It makes a directory of its own under TMPDIR, never touches the
+# real configuration or state of the user, stops only the processes which it
+# started and removes the directory.
+#
+set -o pipefail;
+set -o nounset;
+set -o errexit;
+
+limit=300;
+readonly limit;
+# The defaults; measure_cells sets the real size from the window.
+cell_width=10;
+cell_height=19;
+keycode_f1=67;
+keycode_f3=69;
+bar=$'\xe2\x94\x82';
+work="";
+xvfb_pid="";
+lmsb_pid="";
+program="";
+
+
+function cleanup
+{
+    if [[ -n "${lmsb_pid}" ]] && kill -0 "${lmsb_pid}" 2>/dev/null; then
+        kill "${lmsb_pid}" 2>/dev/null || true;
+    fi;
+    if [[ -n "${xvfb_pid}" ]] && kill -0 "${xvfb_pid}" 2>/dev/null; then
+        kill "${xvfb_pid}" 2>/dev/null || true;
+    fi;
+    if [[ -n "${work}" ]]; then
+        rm -rf "${work}";
+    fi;
+}
+
+
+function fail
+{
+    echo "xbuffers: FAILED: ${*}" >&2;
+    if [[ -f "${work}/screen.txt" ]]; then
+        cat "${work}/screen.txt" >&2;
+    fi;
+    exit 1;
+}
+
+
+# Wait until the command succeeds, at most ${limit} tenths of a second.
+function wait_for
+{
+    local what="${1}";
+    local count=0;
+
+    shift;
+    until "${@}"; do
+        count=$((count + 1));
+        if (( count > limit )); then
+            fail "timed out waiting for ${what}";
+        fi;
+        sleep 0.1;
+    done;
+}
+
+
+function file_not_empty
+{
+    [[ -s "${1}" ]];
+}
+
+
+function screen_has
+{
+    grep -qF -- "${1}" "${work}/screen.txt" 2>/dev/null;
+}
+
+
+function screen_lacks
+{
+    ! grep -qF -- "${1}" "${work}/screen.txt" 2>/dev/null;
+}
+
+
+function has_exited
+{
+    ! kill -0 "${lmsb_pid}" 2>/dev/null;
+}
+
+
+# The title row of the first window: the name of the buffer it shows.
+function title
+{
+    head -n 1 "${work}/screen.txt";
+}
+
+
+function title_is
+{
+    local shown;
+
+    # A file opened with Alt-E has the whole path as its name now.
+    shown="$(title)";
+    [[ "${shown}" == " lmsb - ${1}"* || "${shown}" == " lmsb - "*"/${1}"* ]];
+}
+
+
+function list_closed
+{
+    screen_lacks "Filter: ";
+}
+
+
+function list_open
+{
+    screen_has "Filter: ";
+}
+
+
+# The row (from zero) and the column (from zero) of the text on the screen.
+function place_of
+{
+    python3 -I - "${work}/screen.txt" "${1}" <<'PY'
+import sys
+
+rows = open(sys.argv[1], encoding="utf-8").read().split("\n")
+for number, row in enumerate(rows):
+    at = row.find(sys.argv[2])
+    if at >= 0:
+        print(number, at)
+        break
+PY
+}
+
+
+# The color of the pixel at the place in the window, as six hex digits.
+function pixel
+{
+    xwd -root -silent -out "${work}/shot.xwd";
+    python3 -I - "${work}/shot.xwd" "${1}" "${2}" <<'PY'
+import struct
+import sys
+
+data = open(sys.argv[1], "rb").read()
+fields = struct.unpack(">25I", data[:100])
+header, bytes_per_line, ncolors = fields[0], fields[12], fields[19]
+base = header + ncolors * 12
+x, y = int(sys.argv[2]), int(sys.argv[3])
+start = base + y * bytes_per_line + x * 4
+value = struct.unpack("<I", data[start:start + 4])[0]
+print("%02x%02x%02x" % ((value >> 16) & 255, (value >> 8) & 255, value & 255))
+PY
+}
+
+
+# Move the pointer to a cell given as row and column, and click.
+function click_cell
+{
+    local row="${1}";
+    local column="${2}";
+    local count="${3}";
+
+    xdotool mousemove $((column * cell_width + 5)) \
+        $((row * cell_height + 9));
+    sleep 0.2;
+    if (( count == 1 )); then
+        xdotool click 1;
+    else
+        xdotool click --repeat "${count}" --delay 50 1;
+    fi;
+}
+
+
+# Click on the text (an entry, or a button) of the list.
+function click_text
+{
+    local place;
+
+    place="$(place_of "${1}")";
+    [[ -n "${place}" ]] || fail "no ${1} on the screen";
+    click_cell "${place% *}" $((${place#* } + 1)) "${2}";
+}
+
+
+# The list is opened with Alt-B and has the entry for the buffer first.
+function open_list
+{
+    xdotool key alt+b;
+    wait_for "the buffer list" list_open;
+}
+
+
+# Measure the size of a cell from the window and from the screen text, so
+# that the script does not depend on the font of the machine: the cell is the
+# width of the window divided by the columns of the screen dump, and the
+# height of the window divided by its rows.  The values set at the top of the
+# script are used only if the measurement is not possible.
+function measure_cells
+{
+    local window;
+    local geometry;
+    local width;
+    local height;
+    local rows;
+    local columns;
+    local code='import sys; print(len(sys.stdin.readline().rstrip("\n")))';
+
+    window="$(xdotool search --class Lmsb | head -n 1)";
+    if [[ -z "${window}" ]]; then
+        return 0;
+    fi;
+    geometry="$(xdotool getwindowgeometry --shell "${window}")";
+    width="$(sed -n 's/^WIDTH=//p' <<< "${geometry}")";
+    height="$(sed -n 's/^HEIGHT=//p' <<< "${geometry}")";
+    rows="$(wc -l < "${work}/screen.txt")";
+    columns="$(python3 -I -c "${code}" < "${work}/screen.txt")";
+    if [[ -n "${width}" && -n "${height}" ]] &&
+       (( columns > 0 && rows > 0 && width >= columns && height >= rows )); then
+        cell_width=$((width / columns));
+        cell_height=$((height / rows));
+    fi;
+}
+
+
+function start_b
+{
+    rm -f "${work}/screen.txt";
+    (cd "${work}/proj" && exec "${program}" "${@}") 2> "${work}/lmsb.err" &
+    lmsb_pid=${!};
+    wait_for "the first screen" screen_has " lmsb - ";
+    measure_cells;
+    xdotool mousemove 300 300;
+    sleep 1;
+}
+
+
+function stop_b
+{
+    kill "${lmsb_pid}" 2>/dev/null || true;
+    wait "${lmsb_pid}" 2>/dev/null || true;
+    lmsb_pid="";
+}
+
+
+# Edit the file in a buffer of its own (Alt-E) and wait for its title.
+function edit_file
+{
+    xdotool key alt+e;
+    wait_for "the question" screen_has "Edit file:";
+    xdotool type --delay 20 "${1}";
+    xdotool key Return;
+    wait_for "the buffer ${1}" title_is "${1}";
+}
+
+
+# Send the key bindings key (Shift-F1) by its keycode.
+function key_bindings
+{
+    xdotool keydown shift key "${keycode_f1}" keyup shift;
+    wait_for "the key bindings" title_is "Key bindings";
+}
+
+
+# Whether exactly one of the three entries of the list is drawn in colors
+# which the other two do not have: the first argument is the row of the first
+# entry and the second its column.
+function one_highlighted
+{
+    local first;
+    local second;
+    local third;
+
+    local x=$((${2} * cell_width + 1));
+    local y=$((${1} * cell_height + 1));
+
+    first="$(pixel "${x}" "${y}")";
+    second="$(pixel "${x}" $((y + cell_height)))";
+    third="$(pixel "${x}" $((y + 2 * cell_height)))";
+    if [[ "${first}" == "${second}" && "${third}" != "${first}" ]]; then
+        return 0;
+    fi;
+    if [[ "${first}" == "${third}" && "${second}" != "${first}" ]]; then
+        return 0;
+    fi;
+    if [[ "${second}" == "${third}" && "${first}" != "${second}" ]]; then
+        return 0;
+    fi;
+
+    return 1;
+}
+
+
+function main
+{
+    local place;
+    local row;
+    local column;
+    local selected;
+    local other;
+    local i;
+
+    if [[ -z "${LMSB_BUILD_DIR-}" || "${LMSB_BUILD_TYPE-}" != "debug" ]]; then
+        echo "xbuffers: needs a debug build; run: source scripts/setup -b" \
+            "debug /tmp/lmsb-build" >&2;
+        exit 1;
+    fi;
+    program="${LMSB_BUILD_DIR}/lmsb";
+    [[ -x "${program}" ]] || fail "no program ${program}; run lmsb-build first";
+    command -v Xvfb >/dev/null || fail "Xvfb is not installed";
+    command -v xdotool >/dev/null || fail "xdotool is not installed";
+    command -v xwd >/dev/null || fail "xwd is not installed (x11-apps)";
+
+    work="$(mktemp -d "${TMPDIR:-/tmp}/bbuf.XXXXXX")";
+    trap cleanup EXIT;
+    export HOME="${work}/home";
+    export LMSB_CONFIG="${work}/config";
+    export LMSB_STATE_DIR="${work}/state";
+    export LMSB_SCREEN_DUMP="${work}/screen.txt";
+    unset LMSB_STATE XDG_CONFIG_HOME XDG_STATE_HOME LMSB_MACRO_PATH;
+    mkdir -p "${HOME}" "${work}/proj/.git";
+    for i in $(seq 1 30); do
+        seq 1 5 | sed "s/^/file ${i} line /" > "${work}/proj/f${i}.txt";
+    done;
+    {
+        echo "window::columns = 80";
+        echo "window::rows = 30";
+        echo "autosave = false";
+    } > "${LMSB_CONFIG}";
+
+    Xvfb -screen 0 1280x800x24 -nolisten tcp -displayfd 3 \
+        3>"${work}/display" 2>"${work}/xvfb.log" &
+    xvfb_pid=${!};
+    wait_for "the display" file_not_empty "${work}/display";
+    export DISPLAY=":$(cat "${work}/display")";
+
+    # 1. A file and the key bindings buffer (the second buffer is a read
+    # only scratch buffer): Down and Enter choose the file, Enter alone keeps
+    # the current buffer, Esc leaves the list, Up and Down move the selection
+    # which is drawn in another color than the other entry.
+    start_b f1.txt;
+    key_bindings;
+    open_list;
+    place="$(place_of "f1.txt   /")";
+    row="${place% *}";
+    other="$(pixel 300 $((row * cell_height + 9)))";
+    xdotool key Down;
+    sleep 0.5;
+    selected="$(pixel 300 $((row * cell_height + 9)))";
+    [[ "${selected}" != "${other}" ]] ||
+        fail "the selected entry is not highlighted";
+    xdotool key Up;
+    sleep 0.5;
+    [[ "$(pixel 300 $((row * cell_height + 9)))" == "${other}" ]] ||
+        fail "the highlight did not leave the entry";
+    xdotool key Down;
+    xdotool key Return;
+    wait_for "the file" title_is "f1.txt";
+    wait_for "the list to close" list_closed;
+    echo "xbuffers: Down and Enter choose the second of two buffers";
+    key_bindings;
+    open_list;
+    xdotool key Return;
+    wait_for "the list to close" list_closed;
+    title_is "Key bindings" || fail "Enter alone did not keep the buffer";
+    open_list;
+    xdotool key Down;
+    xdotool key Escape;
+    wait_for "the list to close" list_closed;
+    title_is "Key bindings" || fail "Esc changed the buffer";
+    echo "xbuffers: Enter keeps the first entry, Esc changes nothing";
+
+    # 2. The Alt key still held after Alt-B.
+    xdotool keydown alt key b;
+    wait_for "the buffer list" list_open;
+    xdotool key Down;
+    xdotool key Return;
+    xdotool keyup alt;
+    wait_for "the file" title_is "f1.txt";
+    echo "xbuffers: Down and Enter with the Alt key still held choose";
+
+    # 3. A click on an entry of the list chooses it.
+    open_list;
+    click_text "Key bindings" 1;
+    wait_for "the key bindings" title_is "Key bindings";
+    list_closed || fail "a click did not close the list";
+    open_list;
+    click_text "f1.txt   /" 1;
+    wait_for "the file" title_is "f1.txt";
+    echo "xbuffers: a click on an entry chooses it";
+
+    # 4. Typing the first letters of the name of a buffer.
+    stop_b;
+    start_b f1.txt;
+    edit_file f2.txt;
+    edit_file f3.txt;
+    edit_file f12.txt;
+    open_list;
+    xdotool type --delay 40 "f1.";
+    sleep 0.5;
+    xdotool key Return;
+    wait_for "the list to close" list_closed;
+    title_is "f1.txt" || fail "f1. chose $(title)";
+    open_list;
+    xdotool type --delay 40 "f12";
+    xdotool key Return;
+    wait_for "the buffer f12" title_is "f12.txt";
+    open_list;
+    xdotool type --delay 40 "f3";
+    xdotool key Return;
+    wait_for "the buffer f3" title_is "f3.txt";
+    echo "xbuffers: typing the first letters of a name goes to that buffer";
+    stop_b;
+
+    # 5. More buffers than the list shows: the list scrolls with the
+    # selection and the wheel; Home, End and PgDn move.
+    start_b f1.txt;
+    for i in $(seq 2 30); do
+        edit_file "f${i}.txt";
+    done;
+    open_list;
+    xdotool key End;
+    sleep 0.5;
+    screen_has "f1.txt   /" || fail "End did not scroll to the last entry";
+    xdotool key Return;
+    wait_for "the first buffer" title_is "f1.txt";
+    open_list;
+    xdotool key Next;
+    xdotool key Next;
+    xdotool key Return;
+    wait_for "the list to close" list_closed;
+    title_is "f30.txt" && fail "PgDn did not move the choice";
+    open_list;
+    place="$(place_of "f30.txt   /")";
+    [[ -n "${place}" ]] || fail "the list is not at its start";
+    xdotool mousemove 300 300;
+    for i in $(seq 1 26); do
+        xdotool click 5;
+    done;
+    sleep 0.5;
+    screen_lacks "f30.txt   /" || fail "the wheel did not scroll the list";
+    xdotool key End;
+    xdotool key Home;
+    xdotool key Return;
+    wait_for "the list to close" list_closed;
+    echo "xbuffers: a long list scrolls with the keys and the wheel";
+    stop_b;
+
+    # 6. Two windows: the choice is shown in the current one.
+    start_b f1.txt;
+    edit_file f2.txt;
+    edit_file f3.txt;
+    xdotool key "${keycode_f3}";
+    wait_for "the menu" screen_has "Side by side";
+    xdotool key Return;
+    wait_for "two windows" screen_has "${bar}";
+    open_list;
+    xdotool key Down;
+    xdotool key Down;
+    xdotool key Return;
+    wait_for "the list to close" list_closed;
+    wait_for "the choice in the current window" screen_has "${bar} f1.txt";
+    head -n 1 "${work}/screen.txt" | grep -q "^ f3.txt" ||
+        fail "the other window changed: $(title)";
+    echo "xbuffers: the buffer is shown in the current one of two windows";
+    stop_b;
+
+    # 7. The text has a blue background (the colors of the role text), which
+    # is the color of the selection: the chosen entry is still seen, in the
+    # list and, when the focus is on the button OK, out of it (worklist C47).
+    echo "colors::role::text = #aaaaaa #0000aa" >> "${LMSB_CONFIG}";
+    start_b f1.txt;
+    edit_file f2.txt;
+    edit_file f3.txt;
+    open_list;
+    place="$(place_of "f3.txt   /")";
+    row="${place% *}";
+    column="${place#* }";
+    sleep 0.5;
+    for i in Down Down Up Up Down; do
+        xdotool key "${i}";
+        sleep 0.5;
+        one_highlighted "${row}" "${column}" ||
+            fail "no entry is highlighted after ${i} on a blue background";
+    done;
+    xdotool key Tab;
+    sleep 0.5;
+    one_highlighted "${row}" "${column}" ||
+        fail "no entry is highlighted with the focus on OK";
+    xdotool key Escape;
+    wait_for "the list to close" list_closed;
+    echo "xbuffers: the chosen entry is seen on a blue background too";
+    stop_b;
+
+    # 8. Del and Ctrl-minus delete the chosen buffer and the list stays; a
+    # buffer with changes asks first.
+    start_b f1.txt;
+    edit_file f2.txt;
+    edit_file f3.txt;
+    edit_file f4.txt;
+    open_list;
+    xdotool key Down;
+    xdotool key Delete;
+    wait_for "f3 to leave the list" screen_lacks "f3.txt   /";
+    list_open || fail "the list closed after Del";
+    screen_has "f2.txt   /" || fail "Del removed another buffer";
+    xdotool key ctrl+minus;
+    wait_for "f2 to leave the list" screen_lacks "f2.txt   /";
+    list_open || fail "the list closed after Ctrl-minus";
+    xdotool key Escape;
+    wait_for "the list to close" list_closed;
+    title_is "f4.txt" || fail "the current buffer changed: $(title)";
+    xdotool type --delay 20 "changed";
+    wait_for "the text" screen_has "changed";
+    open_list;
+    xdotool key Delete;
+    wait_for "the question" screen_has "Write them? (y/n/Esc)";
+    xdotool key Escape;
+    wait_for "the list to come back" list_open;
+    screen_has "f4.txt *" || fail "Esc did not keep the changed buffer";
+    xdotool key Delete;
+    wait_for "the question" screen_has "Write them? (y/n/Esc)";
+    xdotool key n;
+    wait_for "f4 to leave the list" screen_lacks "f4.txt";
+    list_open || fail "the list closed after the answer n";
+    xdotool key Escape;
+    wait_for "the list to close" list_closed;
+    title_is "f1.txt" || fail "the window shows $(title)";
+    grep -q changed "${work}/proj/f4.txt" && fail "n wrote the file";
+    echo "xbuffers: Del and Ctrl-minus delete in the list, asking for changes";
+    stop_b;
+
+    # 9. The directory editor lists "../", and Enter on it shows the parent
+    # with the cursor on the directory left.
+    start_b f1.txt;
+    xdotool key alt+d;
+    wait_for "the directory" screen_has "${work}/proj  total";
+    screen_has " ../" || fail "the directory lists no ../";
+    for i in $(seq 1 5); do
+        xdotool key Up;
+    done;
+    xdotool key Return;
+    wait_for "the parent" screen_has "${work}  total";
+    screen_has " proj/" || fail "the parent does not list proj/";
+    xdotool key Return;
+    wait_for "the directory again" screen_has "${work}/proj  total";
+    echo "xbuffers: Enter on ../ goes to the parent directory";
+    stop_b;
+
+    echo "xbuffers: ok";
+}
+
+
+main "${@}";

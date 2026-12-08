@@ -1,0 +1,165 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the program: building, errors, terminal windows and Claude.
+.doc Building and terminal windows
+.h1 Building and terminal windows [prog-build]
+.ix Build
+.ix Error list
+.ix Terminal window
+.ix Shell
+.ix Claude
+lmsb builds the file of the current buffer with the tool of its type and
+walks through the errors, runs a shell or any program in a terminal window,
+and starts the program claude in such a window.
+
+.h2 Building [prog-build-build]
+The build runs the command of the type of the file in the background, and the
+editor stays usable.  The output is read for errors while the tool runs.
+.table 22 14 24
+Command | Key | What it does
+{c:compile::build_key} | {k:Alt-F10} | Write the buffer if it has changes,
+ then start the build.
+{c:errors::go_next} | {k:Ctrl-n} | Go to the next error.
+{c:errors::go_previous} | {k:Ctrl-p} | Go to the previous error.
+.end
+{k:Alt-F10} shows "Build started."  At the end of the build the message is
+"Build ended: exit status N, N errors, N warnings.", for example "Build ended:
+exit status 1, 1 error, 1 warning."  The message is an error message when the
+status is not 0.  One build runs at a time; lmsb keeps 16 MB of output and
+100000 lines of the error list.
+
+The commands that have no key:
+.table 26 34
+Command | What it does
+{c:compile::build_ask} | Ask "Build command: " and run the command as a
+ build.  An empty answer uses the command of the table for the file.
+{c:compile::build_now} | Build, wait for the end, and go to the first error
+ when the build failed and found one.  The editor is held until the end, but
+ the window is drawn while it runs.  {k:Esc} and {k:Ctrl-Break} stop the
+ build ("Build stopped."); every other key typed meanwhile is kept and acted on
+ when the build is over.
+{c:compile::stop} | Ask the running build to end ("Stopping the build."), or
+ "No build is running."
+{c:compile::status} | Show "There has been no build.", "A build is running: N
+ errors, N warnings so far." or "Last build: status N, N errors, N warnings."
+.end
+
+.h3 The command of a type of file [prog-build-tools]
+The table {c:macros/tools/compile.txt} gives the command for each extension.
+A line is {c:EXTENSION always COMMAND}, {c:EXTENSION file NAME COMMAND} or
+{c:EXTENSION program NAME COMMAND}.  The lines of an extension are tried in
+order and the first whose condition holds is used.  {c:always} holds always;
+{c:file NAME} holds when the file NAME is in the directory of the file or in a
+directory above it, and the command then runs in the directory where it was
+found; {c:program NAME} holds when the program is found in {c:PATH}.  Otherwise
+the command runs in the directory of the file.  These words in the command are
+replaced, quoted for the shell:
+.table 10 50
+Word | Meaning
+{c:%f} | The name of the file, relative to the directory the command runs in.
+{c:%F} | The whole name of the file.
+{c:%b} | The name of the file without its directory and extension.
+{c:%d} | The directory the command runs in.
+{c:%p} | The directory of the program lmsb.
+{c:%%} | A percent sign.
+.end
+The shipped table builds with {c:make} when a Makefile is found, else with
+{c:gcc} or {c:cc} for C ({c:-Wall -Wextra -fsyntax-only}), {c:g++} for C++,
+{c:python3 -m py_compile} for Python, {c:cargo build} for Rust (with a
+{c:Cargo.toml}), {c:go build} for Go, and {c:lmsbcb} for the macro files.  A
+file of the same name in a directory that stands before the others in the macro
+path replaces the table.  The patterns of the messages of each tool are in
+{c:macros/tools/NAME.fmt}.
+
+.h2 The error list [prog-build-errors]
+{k:Ctrl-n} goes to the next error: it opens the file of the error when that is
+not the buffer shown, moves to its line and column, and shows the text of the
+error in the status line; the text is an error message for an error and a
+plain message for a warning.  {k:Ctrl-p} goes to the previous error.  The list
+stops at its ends: "There are no more errors." and "There is no previous
+error." say so, and "There are no errors." is shown when the list is empty.  A
+line that the tool did not give leaves the cursor where it is.  The command
+{c:errors::go_first} goes to the first error and has no key.
+
+.h2 Terminal windows [prog-build-terminal]
+A terminal runs the shell of the person, or another program, on a pseudo
+terminal in a window: what is typed goes to the program, and what it prints is
+shown with colors and with the cursor, so that programs that fill the screen,
+such as {c:vi}, {c:less} and {c:top}, work.  The shell is the program named by
+{c:SHELL}, else {c:/bin/sh}.  The terminal has a buffer named
+{c:*term:NAME*} and has the size of the smallest window that shows it.  A
+terminal starts in the directory of the file of the current buffer, or in the
+current directory when the buffer has no file.
+.table 24 16 20
+Command | Key | What it does
+{c:term::shell} | {k:Alt-F9} | A terminal with the shell.
+{c:term::command} | {k:Ctrl-F7} | Ask for a command line and run it in a
+ terminal.
+{c:term::scrollback} | {k:Ctrl-F8} | Switch the window between the live
+ terminal and its text.
+{c:term::close} | {k:Shift-F11} | End the terminal and close its buffer.
+.end
+In a terminal window every key goes to the program, except the command key
+{k:Ctrl-]}.  The key after it is a command of the editor (the keys above, the
+window keys, {k:Alt-w} and the rest), and {k:Ctrl-]} twice sends {k:Ctrl-]} to
+the program.  {k:Shift-PgUp}, {k:Shift-PgDn} and the mouse wheel scroll through
+the lines that went off the top (10000 are kept).  {k:Shift-Ins} pastes the
+scrap, with the markers of bracketed paste when the program asked for them.  A
+drag with the left button selects text; when the button is released the text
+goes to the scrap.  A click makes the window current.
+
+{k:Ctrl-F8} shows the whole text of the terminal, the scrollback and the
+screen, as an ordinary buffer, so that the text can be searched and marked and
+copied; the same key goes back to the live terminal.  The text is a copy: what
+the program writes later is not in it until the next switch.  When the program
+ends, the window shows "[Process exited with status N]" and the next key
+closes the terminal and its buffer without a question; N is 128 plus the number
+of the signal for a program that a signal ended.  {k:Shift-F11} asks before it
+ends a program that still runs.  Closing a window that shows a terminal does
+not end the program.  Nothing is typed into a terminal except by a key that the
+person presses, and never an Enter.
+
+A cell whose foreground has less contrast with its background than the setting
+{c:terminal::min_contrast} (0 to 21, default 3) is drawn with a foreground that
+can be read: the bright form of its color, else the text color, else white or
+black.  The value 0 turns this off.  The setting {c:SHELL} is described in
+{x:prog-starting-environment}.
+
+.h2 Claude [prog-build-claude]
+.table 24 16 20
+Command | Key | What it does
+{c:claude::run} | {k:Shift-F8} | Start claude in a terminal window.
+{c:claude::send_location} | {k:Ctrl-F12} | Type the file and line into the
+ terminal of claude.
+{c:claude::send_selection} | {k:Shift-F12} | Paste the marked text into the
+ terminal of claude.
+.end
+{k:Shift-F8} reads the setting {c:claude::command} (default {c:claude}), splits
+it at blanks into the program and its arguments (no shell and no quoting), and
+opens a terminal for it in the directory of the file of the current buffer.  A
+program that is not found gives the error message "claude: command not found"
+(the name as the setting has it) and nothing else.  {k:Ctrl-F12} types the
+whole name of the file of the current buffer and the line of the cursor as
+{c:path:line}; {k:Shift-F12} pastes the marked text.  Both go to the terminal
+that {k:Shift-F8} started while it runs, else to the newest terminal, and
+neither sends an Enter.
+
+The files that claude changes while lmsb has them open are noticed (see
+{n:prog-files-disk}).  {x:mac-claude} and {x:mac-term} describe the modules.
+
+.h2 Related [prog-build-related]
+{x:prog-files} describes files and the check of the disk.
+{x:prog-screen-colors} describes the colors of the terminal text.

@@ -1,0 +1,46 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module history_demo {
+    // The history of a kind of prompt counts from ONE, the oldest first.
+    string lines(void)
+    {
+        string first, last;
+
+        history_add("search", "alpha");
+        history_add("search", "beta");
+        history_add("search", "alpha");     // Moves to the end.
+        history_get("search", 1, first);
+        history_get("search", history_count("search"), last);
+        return first + " " + last;
+    }
+
+    int levels(void)
+    {
+        int old = set_msg_level(0);
+
+        return old * 10 + inq_msg_level();
+    }
+
+    string last_message(void)
+    {
+        string text;
+
+        set_msg_level(3);
+        message("shown %d", 5);
+        inq_message(text);
+        return text;
+    }
+}

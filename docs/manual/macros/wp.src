@@ -1,0 +1,116 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module wp.
+.doc The wp module
+.h1 The wp module [mac-wp]
+.ix wp module
+.ix Word processing
+.ix Right margin
+.ix Word wrap
+.ix Justification
+The module {c:wp} is the word processing of lmsb: it reformats a paragraph or
+the marked lines to the right margin, centers a line, sets the right margin,
+and turns word wrap and justification on and off.  The margin, the word wrap
+and the justification belong to the buffer, so every buffer has its own.  The
+wrapping of a line while the person types is done for every typed character
+by the program when word wrap is on, not by a command of this module.
+
+.h2 Commands [mac-wp-commands]
+.table 24 14 22
+Command | Key | What it does
+{c:wp::paragraph_key} | {k:Alt-F} | Reformat the marked lines, or the
+ | | paragraph of the cursor line.
+{c:wp::center_key} | {k:Alt-H} | Center the cursor line.
+{c:wp::margin_key} | {k:Alt-R} | Ask for the right margin.
+{c:wp::wrap_toggle} | {k:Alt-G} | Turn word wrap on or off.
+{c:wp::justify_toggle} | {k:Shift-F2} | Turn justification on or off.
+{c:wp::set_margin_from} | none | Set the margin from an answer
+ | | text.
+.end
+{c:wp::set_margin_from} takes the answer as text, because the answer of the
+prompt of {k:Alt-R} is text and an empty answer means the column of the
+cursor, which a number cannot say.  Run by name with {k:Shift-Alt-x}
+({n:mac-execute}) once a key of the module has loaded it, the argument is
+written in quotes: {c:wp::set_margin_from "20"} sets the margin to column 20
+and {c:wp::set_margin_from ""} sets it to the column of the cursor.  A number
+without quotes, as in {c:wp::set_margin_from 20}, gives the error "argument 1
+must be a string".  The macro language is typed: a function that takes text
+does not take a number.
+
+.h3 wp::paragraph_key [mac-wp-paragraph-key]
+The command reformats the marked lines when a block is marked, and
+otherwise the paragraph of the cursor line: the lines up to the next blank
+line.  The words are filled into lines that end at the right margin or before
+it.  When justification is on, the lines are padded with blanks between the
+words to end at the margin.  The cursor goes to the start of the line after
+the reformatted text.  On a blank line, the message "There is no paragraph
+here." is shown.
+
+.h3 wp::center_key [mac-wp-center-key]
+The command centers the cursor line between the first column and the right
+margin: it puts blanks before the text.  The setting {c:margins::left} moves
+the first column.
+
+.h3 wp::margin_key [mac-wp-margin-key]
+The command asks "Right margin (column): ".  The answer is a number of
+columns, from 2 to 1000.  An empty answer takes the column of the cursor.
+The message is "Right margin is column N.".  An answer that is not a column
+from 2 to 1000 gives the error "The margin is a column from 2 to 1000." and
+the margin stays.  {k:Esc} gives the error "Cancelled.".
+
+.h3 wp::wrap_toggle and wp::justify_toggle [mac-wp-toggle]
+{c:wp::wrap_toggle} turns word wrap of the buffer on or off and shows "Word
+wrap on, margin N." or "Word wrap off.".  {c:wp::justify_toggle} turns
+justification on or off and shows "Justify on." or "Justify off.".  The
+justification works when a paragraph is reformatted.
+
+.h2 Settings [mac-wp-settings]
+.table 20 10 30
+Setting | Default | Meaning
+{c:margins::right} | 70 | The right margin that a buffer has when it
+ | | first uses word processing: a column from 2
+ | | to 1000; any other value, or none, gives 70.
+{c:margins::left} | 0 | The columns that centering leaves empty at
+ | | the left, 0 to 1000.  It counts when it is
+ | | less than the right margin minus one.  The
+ | | reformatting and the word wrap know only the
+ | | right margin.
+.end
+
+.h2 Messages [mac-wp-messages]
+.table 34 26
+Message | When it appears
+"There is no paragraph here." | {c:wp::paragraph_key} on a blank line.
+"Right margin is column N." | The margin was set.
+"The margin is a column from 2 to 1000." | The margin was not a column.
+"Cancelled." | {c:wp::margin_key} ended with {k:Esc}.
+"Word wrap on, margin N." | Word wrap was turned on.
+"Word wrap off." | Word wrap was turned off.
+"Justify on." | Justification was turned on.
+"Justify off." | Justification was turned off.
+.end
+
+.h2 Example [mac-wp-example]
+Fill a paragraph to column 30 and center a title.
+.code
+   Alt-R 30 Enter   the message "Right margin is column 30."
+   Alt-F            the paragraph is filled to column 30
+   (go to the title line)
+   Alt-H            the title is centered between column 1 and 30
+.end
+
+.h2 Related [mac-wp-related]
+{x:mac-words} deletes words.

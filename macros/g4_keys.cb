@@ -1,0 +1,50 @@
+/*
+ * Copyright (c) 2026 Logic Magicians Software
+ *
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * The keys of the marks, the scrap, undo and the repeat prefix, as the
+ * original has them.  The keys are in the key table (keytables/default.keys),
+ * not assigned by this module, which holds only the macro of the Del key.
+ *
+ *   Alt-M  mark characters (again: unmark)   Alt-A  mark, non-inclusive
+ *   Alt-L  mark lines                        Alt-C  mark columns
+ *   Keypad-plus   copy to scrap              Keypad-minus  cut to scrap
+ *   Keypad-Ins paste (Ins: overwrite mode)   Del    delete the block, or
+ *                                                   the character
+ *   Alt-U and Keypad-star   undo             Ctrl-U redo
+ *   Ctrl-R repeat prefix
+ */
+
+module g4_keys {
+    /* Del: delete the marked block if there is one, else one character. */
+    void delete_key(void)
+    {
+        int first_line, first_column, last_line, last_column;
+
+        if (inq_marked(first_line, first_column, last_line, last_column)) {
+            delete_block();
+        } else {
+            delete_char(1);
+        }
+    }
+
+
+    void _init(void)
+    {
+        /* The keys are in keytables/default.keys now. */
+    }
+}

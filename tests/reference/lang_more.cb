@@ -1,0 +1,82 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module lang_more {
+    string names(void)
+    {
+        list names;
+        int count = language_names(names);
+
+        return sprintf_count(count) + " " +
+            sprintf_count(list_count(names));
+    }
+
+    string sprintf_count(int n)
+    {
+        string text;
+
+        sprintf(text, "%d", n);
+        return text;
+    }
+
+    // slide_in and slide_out move the indent of lines by one tab stop.
+    void sliding(void)
+    {
+        set_language("c");
+        slide_in(2, 3);
+        slide_out(3, 3);
+    }
+
+    void setting(void)
+    {
+        set_language("c");
+        set_indent(2, 6);
+    }
+
+    // The place of the partner of a bracket (in screen columns).
+    string partner(void)
+    {
+        int line, column;
+        int found;
+
+        found = match_bracket(2, 1, line, column);
+        return sprintf_count(found) + " " + sprintf_count(line) + "," +
+            sprintf_count(column);
+    }
+
+    // line_roles gives a letter for each byte of a line: . normal,
+    // c comment, s string, h character, k keyword, n number, p directive.
+    string roles(void)
+    {
+        string kinds;
+
+        line_roles(3, kinds);
+        return kinds;
+    }
+
+    string routines(void)
+    {
+        list found;
+
+        routine_list(found);
+        return list_join(found, ";");
+    }
+
+    void uncomment(void)
+    {
+        set_language("c");
+        uncomment_block(1, 3);
+    }
+}

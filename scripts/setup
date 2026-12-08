@@ -1,0 +1,94 @@
+#!/bin/bash
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+#
+# Set up the shell for building lmsb.  Source this file; never execute it:
+#
+#     source scripts/setup [-b|--build-type TYPE] [-o|--bod] BUILD_ROOT
+#
+# For example: source scripts/setup /tmp/lmsb-build, or the same with -o in
+# front of the directory.  The products of a build go to BUILD_ROOT/TYPE (see
+# lmsb-env), which must be outside the project directory.
+# This file only sets variables of the shell and puts the scripts directory
+# in PATH, once.  It installs nothing, needs no administrator, and changes
+# nothing on disk.  When the check fails, the shell is left as it was.
+#
+# The three lines "set -o pipefail", "set -o nounset" and "set -o errexit" of
+# the other scripts are not here: the file is read by the shell of the
+# developer, and these options would stay set in it.  The work is done by
+# lmsb-env, a program with the usual header.
+#
+# After it, these exist: LMSB_HOST_OS, LMSB_DIR, LMSB_ROOT, LMSB_SCRIPTS,
+# LMSB_BUILD_TYPE, LMSB_BUILD_ROOT and LMSB_BUILD_DIR, and the functions
+# lmsb-show-config and lmsb-set-build-type TYPE.
+
+
+function lmsb-show-config
+{
+    echo "b build environment";
+    echo "  LMSB_HOST_OS    = ${LMSB_HOST_OS-}";
+    echo "  LMSB_DIR        = ${LMSB_DIR-}";
+    echo "  LMSB_ROOT       = ${LMSB_ROOT-}";
+    echo "  LMSB_BUILD_TYPE = ${LMSB_BUILD_TYPE-}";
+    echo "  LMSB_BUILD_ROOT = ${LMSB_BUILD_ROOT-}";
+    echo "  LMSB_BUILD_DIR  = ${LMSB_BUILD_DIR-}";
+}
+
+
+# Change the build type in this shell; the build directory follows it.
+function lmsb-set-build-type
+{
+    case "${1-}" in
+        debug|release|asan|tsan|msan) ;;
+        *) echo "setup: the build type must be debug, release, asan, tsan" \
+                "or msan." >&2;
+           return 1;;
+    esac;
+    export LMSB_BUILD_TYPE="${1}";
+    export LMSB_BUILD_DIR="${LMSB_BUILD_ROOT}/${1}";
+    lmsb-show-config;
+}
+
+
+function _b_setup
+{
+    local self="${BASH_SOURCE[0]-}";
+    local directory;
+    local commands;
+
+    if [[ -z "${BASH_VERSION-}" ]]; then
+        echo "setup: this file needs bash." >&2;
+        return 1;
+    fi;
+    if [[ "${self}" == "${0}" ]]; then
+        echo "setup: this file must be sourced:" \
+            "source scripts/setup BUILD_ROOT" >&2;
+        return 1;
+    fi;
+    directory="$(cd "$(dirname "${self}")" && pwd -P)" || return 1;
+
+    # Nothing is exported unless lmsb-env succeeds.
+    commands="$("${directory}/lmsb-env" "${@}")" || return 1;
+    eval "${commands}";
+
+    case ":${PATH}:" in
+        *":${directory}:"*) ;;
+        *) export PATH="${directory}:${PATH}";;
+    esac;
+    lmsb-show-config;
+}
+
+
+_b_setup "${@}";

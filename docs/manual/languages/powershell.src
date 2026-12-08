@@ -1,0 +1,246 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the language powershell.
+.doc The language PowerShell
+.h1 The language PowerShell [lang-powershell]
+.ix PowerShell
+.ix powershell language
+The language {c:powershell} is the set of rules for PowerShell scripts, modules
+and data files: commands and functions in blocks of braces, variables with a
+dollar sign, pipelines, and strings with embedded code.
+
+.h2 How the language is chosen [lang-powershell-choice]
+.table 22 38
+Rule | Value
+Extensions | {c:ps1}, {c:psm1}, {c:psd1}
+Names and patterns | none
+First line | {c:#!} with the program {c:pwsh} or {c:powershell}
+Names of the language | {c:powershell}, {c:ps1}, {c:pwsh}
+Case of words | The words do not differ in case.
+.end
+The first of these rules that names a language decides: a modeline, the
+configuration ({c:lang::file::NAME}, then {c:lang::ext::EXTENSION}), the
+whole file name, a pattern, the extension, the first line.  A modeline is
+{c:-*- mode: powershell -*-}, {c:vim: ft=pwsh} or {c:lmsb: language=ps1} in
+the first or the last five lines; the names in the table are the names that a
+modeline may give.  The first line is read only when no other rule names a
+language, so a script with no extension and the first line
+{c:#!/usr/bin/env pwsh} is PowerShell; the program of the first line is
+compared with the case.  {k:Shift-F7} shows the rule that found the language;
+{x:mac-startup} and {x:prog-languages} describe the rules.
+
+.h2 Tab stops and indent [lang-powershell-indent]
+.table 20 12 28
+Parameter | Default | Setting
+Tab stops | 4 | {c:lang::powershell::tabs}
+Tabs in the indent | false | {c:lang::powershell::use-tabs}
+Indent mode | smart | {c:lang::powershell::indent-mode}
+Indent step | 4 | {c:lang::powershell::indent-width}
+Blanks at the end of a line are removed on save | true |
+ {c:lang::powershell::trim-on-save}
+.end
+The indent step is the tab interval when {c:indent-width} is not set.
+{k:Shift-F7} shows the values in force, for example "powershell (extension),
+tabs 4, indent 4, smart".  The language has no indent numbers.
+
+The rules of the smart indent for PowerShell are these.
+.table 26 34
+Case | The new line or the line typed
+A line ends in an opening brace | The lines the braces hold are one step in
+ from the line that holds the opening brace.
+A line starts with a closing brace | It takes the indent of the line that
+ opened the block.
+A bracket ends a line | The lines it holds are one step in from the line.
+A bracket is followed by text | The next line is under the first
+ character after the bracket.
+A line starts with a closing bracket | It takes the indent of the line
+ that opened the bracket.
+A line ends in {c:|}, {c:||}, {c:&&}, {c:+}, {c:-}, {c:=}, {c:,} or an
+ operator word such as {c:-and}, {c:-or}, {c:-eq} or {c:-replace} | The next
+ line goes on the statement and is one step in.
+A line ends in {c:*} or {c:/} after a value | The next line is one step in.
+A line starts with {c:|}, {c:||} or {c:&&} | It goes on the line above and
+ is one step in.
+A line ends in a backtick | The next line is one step in.
+A line is in a here string or in a block comment | It is not changed.
+.end
+A value is a number, a variable, a quoted text or a closing bracket; after
+a bare word the signs {c:*} and {c:/} are arguments of a command ({c:ls *})
+and the line does not go on.  The example types the lines without indent.
+.code
+   function Get-Foo {
+       param(${a})
+       if (${a} -eq 1) {
+           Write-Host "x"
+       } elseif (${a}) {
+           Write-Host "y"
+       } else {
+           Write-Host "z"
+       }
+       try {
+           Get-Item
+       } catch {
+           Write-Host "e"
+       }
+       ${r} = Get-Item |
+           Sort-Object |
+           Select-Object
+       ${h} = @{
+           a = 1
+       }
+   }
+.end
+
+.h2 Comments, strings and brackets [lang-powershell-marks]
+A comment starts with {c:#} and runs to the end of the line, except when the
+mark follows a letter, a digit or another character of a word: {c:x#y} is one
+word.  The marks {c:<#} and {c:#>} enclose a comment over lines.  The marks
+{c:"} and {c:'} start strings that go over lines.  In {c:"} the backtick is the
+escape character and {c:$(} starts code up to its closing parenthesis; in
+{c:'} nothing is special.  A here string starts with {c:@"} or {c:@'} at the
+end of a line and ends with {c:"@} or {c:'@} at the start of a line, and
+{c:@"} also takes code in {c:$(} and {c:)}.  The backtick takes away the
+meaning of the next character, also outside strings, and at the end of a line
+it goes on with the next line.  The brackets {c:( )}, {c:[ ]} and {c:{{ }}}
+match.  The keys {k:}}}, {k:)} and {k:]} are electric: a line that starts with
+the character is indented as the closing bracket when the key is typed.
+The key {k:{{} is electric too: a brace that stands alone on its line is
+put in place when it is typed.
+
+.h2 Words and colors [lang-powershell-words]
+The signs {c:$} and {c:-} are part of a word, so a name with a dollar sign is
+a variable even when the name is a keyword, {c:Where-Object} is one word and
+{c:-eq} is one word; before a digit the
+minus is a sign of its own ({c:-1}, {c:1-2}).  The keywords are the words of
+the statements ({c:function}, {c:if}, {c:foreach}, {c:try}, {c:catch},
+{c:param} and the others), the operators with a minus ({c:-eq}, {c:-like},
+{c:-and}, {c:-replace} and the others) and the variables true, false and
+null written with a dollar sign.  The words do not differ in case.  The names of
+cmdlets ({c:Write-Host}) have no role.  Strings, numbers and comments have
+their own roles; a variable inside a string has the role of the string, and
+the code inside {c:$(} and {c:)} has none.  The list of the words is the data
+file {c:macros/lang/powershell.lang}; the colors follow the color scheme of
+the person, as {x:mac-highlight} says.
+
+.h2 Templates [lang-powershell-templates]
+The abbreviations do not differ in case: {c:I} and {c:i} give the same
+text.  Each is typed on a line of its own and expanded with {k:Tab}.  The text
+takes the indent of the line.  The sign {c:|} in the text marks the place of
+the cursor, and a line that is shown empty holds only the indent of its place;
+the save removes that indent when {c:trim-on-save} is true.
+.code
+   i      if (|) {
+          (body, one step in)
+          }
+   ie     if (|) {
+          (body)
+          } else {
+          (body)
+          }
+   w      while (|) {
+          (body)
+          }
+   f      for (|; ; ) {
+          (body)
+          }
+   fe     foreach ($| in ) {
+          (body)
+          }
+   fn     function | {
+          (body)
+          }
+   sw     switch (|) {
+          (body)
+          }
+   try    try {
+              |
+          } catch {
+          (body)
+          }
+.end
+In the lines above, "(body)" stands for the empty line of one step in.  A line
+that holds an abbreviation and more text is not expanded: {k:Tab} types a tab.
+
+.h2 The routine list [lang-powershell-routines]
+{k:Ctrl-G} lists functions, classes, enumerations and methods; the rules
+do not differ in case.  The kinds are these.
+.table 14 46
+Kind | The line
+{c:function} | Starts with {c:function} or {c:filter} and a name; a scope
+ ({c:global:}, {c:script:} or {c:local:}) is not part of the name.
+{c:class} | Starts with {c:class} and a name.
+{c:enum} | Starts with {c:enum} and a name.
+{c:method} | Is indented and holds a name before a parenthesis: with a type
+ in brackets, with {c:hidden} or {c:static}, or with neither.
+.end
+Lines that start with a statement word ({c:if}, {c:while}, {c:foreach},
+{c:switch}, {c:catch}, {c:return} and the others) are not methods.  For
+example, a file that has {c:function Get-A {{} in line 1, {c:class Cls {{} in
+line 6 and the method {c:[int] M1()} in line 7 shows
+.code
+   function   Get-A  (line 1)
+   class      Cls  (line 6)
+   method     M1  (line 7)
+.end
+{x:mac-routines} describes the list.
+
+.h2 Keys [lang-powershell-keys]
+.table 22 38
+Key | What it does
+{k:Enter} | Break the line and indent the new line by the rules of
+ PowerShell above.
+{k:}}}, {k:)}, {k:]} | Type the character and put its line in the place of the
+ closing bracket.
+{k:Tab} | Expand the abbreviation before the cursor; with a block
+ marked, slide it in; else insert blanks up to the next tab stop ({c:use-tabs}
+ is false).
+{k:Shift-Tab} | Slide the marked lines, or the cursor line, out by one tab
+ stop (4 columns).
+{k:Ctrl-/} | Put {c:# } before the marked lines, or the cursor line, in the
+ column of the least indent.
+{k:Ctrl-\} | Take {c:#} and one blank away from the start of the marked
+ lines.
+{k:Ctrl-]} | Go to the matching bracket ({n:mac-brace}).
+{k:Ctrl-[} | Go to the first bracket with no partner ({n:mac-brace}).
+{k:Shift-F3} | Give the marked lines, or the cursor line, the indent of the
+ rules above.
+{k:Shift-F4} | Insert the scrap and indent the inserted lines.
+{k:Ctrl-G} | List the functions, classes, enumerations and methods and go to
+ the one chosen.
+{k:Ctrl-PgDn} | Go to the next entry of the list below the cursor.
+{k:Ctrl-PgUp} | Go to the previous entry of the list above the cursor.
+{k:Shift-F7} | Show the language of the buffer and its main parameters.
+{k:Ctrl-F3} | Choose the language of the buffer by its name.
+{k:Ctrl-F4} | Give the buffer the tab stops of its language again.
+.end
+
+.h2 Settings [lang-powershell-settings]
+The keys {c:lang::powershell::tabs} (1 to 32, default 4),
+{c:lang::powershell::indent-width} (1 to 32 or {c:tabs}, default 4),
+{c:lang::powershell::use-tabs} (default {c:false}),
+{c:lang::powershell::indent-mode} ({c:none}, {c:regular} or {c:smart}, default
+{c:smart}), {c:lang::powershell::trim-on-save} (default {c:true}),
+{c:lang::powershell::word-chars} (default {c:$-}) and
+{c:lang::powershell::hook} replace the values of the data file
+{c:macros/lang/powershell.lang}.  The key {c:tabs::EXTENSION} changes the tab
+stops of the files with that extension after them.
+
+.h2 Related [lang-powershell-related]
+{x:mac-indent} describes the indent keys, {x:mac-template} the templates,
+{x:mac-routines} the routine list, {x:mac-brace} the bracket keys,
+{x:mac-highlight} the colors and {x:mac-startup} the keys that show and choose
+the language.  {x:prog-languages} describes the languages in general and
+{x:lang-batch} another language of scripts for Windows.

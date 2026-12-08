@@ -1,0 +1,246 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the language perl.
+.doc The language Perl
+.h1 The language Perl [lang-perl]
+.ix Perl
+.ix perl language
+.ix POD
+The language {c:perl} is the set of rules for Perl programs and modules:
+statements in blocks of braces, with sigils on the names of variables, quoting
+operators, patterns, here documents and documentation in POD.
+
+.h2 How the language is chosen [lang-perl-choice]
+.table 22 38
+Rule | Value
+Extensions | {c:pl}, {c:pm}
+Names and patterns | none
+First line | {c:#!} with the program {c:perl}
+Names of the language | {c:perl}
+Case of words | The words differ in case.
+.end
+The first of these rules that names a language decides: a modeline, the
+configuration ({c:lang::file::NAME}, then {c:lang::ext::EXTENSION}), the
+whole file name, a pattern, the extension, the first line.  A modeline is
+{c:-*- mode: perl -*-}, {c:vim: ft=perl} or {c:lmsb: language=perl} in the
+first or the last five lines; the language has no other name for a modeline.
+The first line is read only when no other rule names a language, so a script
+with no extension and the first line {c:#!/usr/bin/perl} or
+{c:#!/usr/bin/env perl} is Perl.  The version at the end of the program name
+({c:perl5}) is cut off.  {k:Shift-F7} shows the rule that found the language;
+{x:mac-startup} and {x:prog-languages} describe the rules.
+
+.h2 Tab stops and indent [lang-perl-indent]
+.table 20 12 28
+Parameter | Default | Setting
+Tab stops | 4 | {c:lang::perl::tabs}
+Tabs in the indent | false | {c:lang::perl::use-tabs}
+Indent mode | smart | {c:lang::perl::indent-mode}
+Indent step | 4 | {c:lang::perl::indent-width}
+Blanks at the end of a line are removed on save | true |
+ {c:lang::perl::trim-on-save}
+.end
+The indent step is the tab interval when {c:indent-width} is not set.
+{k:Shift-F7} shows the values in force, for example "perl (extension), tabs
+4, indent 4, smart".  The language has no indent numbers.
+
+The rules of the smart indent for Perl are these.
+.table 26 34
+Case | The new line or the line typed
+A line ends in an opening brace | The lines the braces hold are one step in
+ from the line that holds the opening brace.
+A line starts with a closing brace | It takes the indent of the line that
+ opened the block.
+A bracket ends a line | The lines it holds are one step in from the line.
+A bracket is followed by text | The next line is under the first
+ character after the bracket.
+A line starts with a closing bracket | It takes the indent of the line
+ that opened the bracket.
+A statement does not end in {c:;}, {c:{{}, {c:}}} or {c:,} | The next line
+ goes on the statement and is one step in, also outside a block.
+A line starts with {c:if}, {c:unless}, {c:while}, {c:until}, {c:for} or
+ {c:foreach} and ends in {c:;} | It is one step in when the line before ends
+ in {c:,}.
+A line is in a here document, in POD or in a string over lines | It is not
+ changed.
+.end
+A {c:qw(} list that is open at the end of the line is handled like a bracket:
+its lines are one step in and the closing delimiter goes back to the opening
+line.  A line that ends in {c:}} or in {c:,} ends the statement for the
+indent, except in the chains of {c:map}, {c:grep} and {c:sort} and before a
+statement modifier that ends in {c:;}; so after {c:print "a",} the next line
+is not one step in.  A line {c:NAME:} (a label) ends a statement.  The
+example types the lines without indent.
+.code
+   sub f {
+       if (x) {
+           print "x";
+       } elsif (y) {
+           print "y";
+       } else {
+           print "z";
+       }
+       my %h = (
+           a => 1,
+           b => 2,
+       );
+       my @w = qw(
+           one
+           two
+       );
+       foo(1,
+           2)
+           + 3;
+   }
+.end
+
+.h2 Comments, strings and brackets [lang-perl-marks]
+A comment starts with {c:#} and runs to the end of the line.  A POD block is a
+comment: it starts with a line that has {c:=pod}, {c:=head1} to {c:=head4},
+{c:=over}, {c:=item}, {c:=begin}, {c:=for} or {c:=encoding} in the first
+column and ends with a line that has {c:=cut} in the first column.  The lines
+{c:__END__} and {c:__DATA__} in the first column make the rest of the file a
+comment.  The marks {c:"}, {c:'} and the backquote start strings that go over
+lines, with the backslash as the escape character; a variable inside {c:"}
+or the backquote has no role of its own.  The quoting operators {c:m},
+{c:q}, {c:qq}, {c:qr}, {c:qw} and {c:qx}, and {c:s}, {c:tr} and {c:y} with their
+two parts, make a string of what stands between their delimiters, over lines
+too; a pattern between slashes is a string where a slash cannot divide.
+A here document ({c:<<"EOT"}, {c:<<'EOT'}, {c:<<EOT} and {c:<<~EOT}) is a
+string up to its end word, and a {c:format} block is a string up to a line
+with a single dot.  The brackets {c:( )}, {c:[ ]} and {c:{{ }}} match.  The
+keys {k:}}}, {k:)} and {k:]} are electric: a line that starts with the
+character is indented as the closing bracket when the key is typed.
+The key {k:{{} is electric too: a brace that stands alone on its line is
+put in place when it is typed.
+
+.h2 Words and colors [lang-perl-words]
+The signs {c:$} and {c:@} are part of a word, so {c:${{length}}} is a variable
+and not the keyword {c:length}.  The keywords are the words of the statements
+({c:my}, {c:sub}, {c:if}, {c:foreach}, {c:return}, {c:package}, {c:use} and
+the others) and the built-in functions ({c:print}, {c:push}, {c:keys},
+{c:open} and the others).  Strings, numbers and comments have their own
+roles.  A word before {c:=>} is a name of a key and has no role.  The list of
+the words is the data file {c:macros/lang/perl.lang}; the colors follow the
+color scheme of the person, as {x:mac-highlight} says.  The scanner reads one
+file only, so it has limits that the data file lists: a slash at the end of a
+line after a bare word that is not a known operator is read as a division,
+a {c:?x?} without {c:m} whose text starts with {c::}, {c:=}, {c:!} or {c:<}
+does not go over lines, and of the here documents that start in one line
+four are followed.
+
+.h2 Templates [lang-perl-templates]
+The abbreviations are compared with the case.  Each is typed on a line of its
+own and expanded with {k:Tab}.  The text takes the indent of the line.  The
+sign {c:|} in the text marks the place of the cursor, and a line that is
+shown empty holds only the indent of its place, or nothing; the save removes
+that indent when {c:trim-on-save} is true.
+.code
+   pl     #!/usr/bin/env perl
+          use strict;
+          use warnings;
+
+          |
+   i      if (|) {
+          (body, one step in)
+          }
+   ie     if (|) {
+          (body)
+          } else {
+          (body)
+          }
+   un     unless (|) {
+          (body)
+          }
+   w      while (|) {
+          (body)
+          }
+   f      for (|; ; ) {
+          (body)
+          }
+   fe     foreach my $| () {
+          (body)
+          }
+   su     sub | {
+          (body)
+          }
+.end
+In the lines above, "(body)" stands for the empty line of one step in.  A
+line that holds an abbreviation and more text is not expanded: {k:Tab} types
+a tab.
+
+.h2 The routine list [lang-perl-routines]
+{k:Ctrl-G} lists the packages and the subroutines.  A line that starts (after
+blanks) with {c:package} gives an entry of the kind {c:package}, and a line
+that starts with {c:sub} gives an entry of the kind {c:sub}.  The name is the
+word after it, with {c:::} inside it ({c:Foo::Bar}).  An anonymous
+subroutine ({c:my ${{c}} = sub {{ }}}) is not listed; nor is a declaration
+without a body ({c:sub z;}, {c:sub z($$);}), nor a {c:sub} line inside POD,
+a string or a here document, as the rules read the line without its comments
+and strings.  For example, a file that has {c:package Foo::Bar;} in
+line 1 and {c:sub new {{ }}} in line 2 shows
+.code
+   package    Foo::Bar  (line 1)
+   sub        new  (line 2)
+.end
+{x:mac-routines} describes the list.
+
+.h2 Keys [lang-perl-keys]
+.table 22 38
+Key | What it does
+{k:Enter} | Break the line and indent the new line by the rules of
+ Perl above.
+{k:}}}, {k:)}, {k:]} | Type the character and put its line in the place of the
+ closing bracket.
+{k:Tab} | Expand the abbreviation before the cursor; with a block
+ marked, slide it in; else insert blanks up to the next tab stop ({c:use-tabs}
+ is false).
+{k:Shift-Tab} | Slide the marked lines, or the cursor line, out by one tab
+ stop (4 columns).
+{k:Ctrl-/} | Put {c:# } before the marked lines, or the cursor line, in the
+ column of the least indent.
+{k:Ctrl-\} | Take {c:#} and one blank away from the start of the marked
+ lines.
+{k:Ctrl-]} | Go to the matching bracket ({n:mac-brace}).
+{k:Ctrl-[} | Go to the first bracket with no partner ({n:mac-brace}).
+{k:Shift-F3} | Give the marked lines, or the cursor line, the indent of the
+ rules above.
+{k:Shift-F4} | Insert the scrap and indent the inserted lines.
+{k:Ctrl-G} | List the packages and subroutines and go to the one chosen.
+{k:Ctrl-PgDn} | Go to the next package or subroutine below the cursor.
+{k:Ctrl-PgUp} | Go to the previous package or subroutine above the cursor.
+{k:Shift-F7} | Show the language of the buffer and its main parameters.
+{k:Ctrl-F3} | Choose the language of the buffer by its name.
+{k:Ctrl-F4} | Give the buffer the tab stops of its language again.
+.end
+
+.h2 Settings [lang-perl-settings]
+The keys {c:lang::perl::tabs} (1 to 32, default 4),
+{c:lang::perl::indent-width} (1 to 32 or {c:tabs}, default 4),
+{c:lang::perl::use-tabs} (default {c:false}),
+{c:lang::perl::indent-mode} ({c:none}, {c:regular} or {c:smart}, default
+{c:smart}), {c:lang::perl::trim-on-save} (default {c:true}),
+{c:lang::perl::word-chars} (default {c:$@}) and {c:lang::perl::hook} replace
+the values of the data file {c:macros/lang/perl.lang}.  The key
+{c:tabs::EXTENSION} changes the tab stops of the files with that extension
+after them.
+
+.h2 Related [lang-perl-related]
+{x:mac-indent} describes the indent keys, {x:mac-template} the templates,
+{x:mac-routines} the routine list, {x:mac-brace} the bracket keys,
+{x:mac-highlight} the colors and {x:mac-startup} the keys that show and choose
+the language.  {x:prog-languages} describes the languages in general and
+{x:lang-shell} another language of scripts.

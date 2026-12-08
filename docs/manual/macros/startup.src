@@ -1,0 +1,156 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module startup.
+.doc The startup module
+.h1 The startup module [mac-startup]
+.ix startup module
+.ix Language of the buffer
+.ix Language parameters
+The module {c:startup} shows the language of the buffer and its main
+parameters, chooses another language for the buffer, changes a parameter of a
+language, and gives the buffer the parameters of its language again.
+
+When a file is opened, from the command line or later, lmsb itself chooses its
+language, in this order: a modeline in the first or last five lines of the file
+({c:-*- mode: NAME -*-}, {c:vim: ft=NAME} or {c:lmsb: language=NAME}), the
+key {c:lang::file::NAME} of the configuration file with the name of the file,
+the key {c:lang::ext::EXTENSION} with its extension, the file names, the
+patterns and the extensions that the data files of the languages list, and the
+interpreter of a first line that starts with {c:#!}.  A file for which no rule
+gives a language has the language {c:text}.  lmsb then gives the buffer the
+tab stops of the language, runs the hook of the language and shows the
+buffer.  The hook is a command that the data file of the language names, or
+the key {c:lang::NAME::hook} of the configuration file.  The commands of this
+module work on the result.
+
+.h2 Commands [mac-startup-commands]
+.table 22 14 24
+Command | Key | What it does
+{c:startup::show} | {k:Shift-F7} | Show the language of the buffer
+ | | and its parameters.
+{c:startup::choose} | {k:Ctrl-F3} | Ask for a language and choose it.
+{c:startup::reapply} | {k:Ctrl-F4} | Apply the parameters of the
+ | | language again.
+{c:startup::change} | none | Change one parameter of the
+ | | language of the buffer.
+{c:startup::choose_language} | none | Choose a language by its name.
+{c:startup::problems} | none | Say what is wrong in the
+ | | configuration of the languages.
+.end
+
+A command that has no key is run by name with {k:Shift-Alt-x}.  The name is
+known after the first command of the module has run, for example after
+{k:Shift-F7}; before that the message is "startup::change undefined.".
+
+.h3 startup::show [mac-startup-show]
+The command shows one message with the name of the language, the rule that
+found it in parentheses, and the parameters, for example
+"c (extension), tabs 3, indent 3, smart, trim true".  The rule is one of
+{c:modeline}, {c:config-name}, {c:config-extension}, {c:filename},
+{c:pattern}, {c:extension}, {c:interpreter}, {c:default}, {c:none} and
+{c:chosen} (the language was chosen by hand, for example with
+{k:Ctrl-F3}).  After {c:tabs}
+come the indent step ({c:indent-width}), the indent mode and
+{c:trim-on-save}.  The message has no
+room for more, because the status row also holds the name of the file and the
+position of the cursor: when it would be longer than 50 characters, the
+last parameters are left out (first {c:trim-on-save}, then the indent mode,
+then the indent step).  The
+names of the indent numbers that are {c:true} are in a box of their own, with
+the title "Indent numbers that are true", one name in each row and the button
+OK; the box comes first and the message stays after it.  A language with no
+indent number that is {c:true} has no box.  Without a language the message is
+"The buffer has no language.".
+
+.h3 startup::choose [mac-startup-choose]
+The command asks "Language (empty: by the file): ".  The answer is the name
+of a language ({c:c}, {c:python}, {c:text}, and so on) or one of its aliases.
+The language is chosen for the buffer, the buffer gets the tab stops and the
+hook of the language, and the message is "The language is NAME.".  An empty
+answer chooses the language that the rules above find for the file.  A name
+that no language has gives the error "There is no language NAME.".
+
+The line of the prompt starts empty, so that the name can be typed at once.
+
+.h3 startup::reapply [mac-startup-reapply]
+The command gives the buffer the tab stops of its language again and runs
+the hook with the event {c:reapply}.  The message is "The parameters of NAME
+are applied.".  Without
+a language the error is "The buffer has no language.".
+
+.h3 startup::change [mac-startup-change]
+The command takes two strings: the name of a parameter and its value, for
+example {c:startup::change "tabs" "4"}.  It changes the parameter of the
+language of the buffer, and the message is "NAME is VALUE.", for example
+"tabs is 4.".  A new value of {c:tabs} reaches the tab stops of the buffer at
+once.  The change holds until lmsb ends; it is not written to the
+configuration file.  A value that is not valid gives an error, for example
+"tabs must be from 1 to 32, not "99"." and a name that is not a parameter
+gives "unknown parameter "bogus"." and changes nothing.  The parameters are
+{c:tabs}, {c:indent-width}, {c:use-tabs}, {c:indent-mode}, {c:trim-on-save},
+the seven indent numbers, {c:word-chars} and {c:hook}.
+
+.h3 startup::choose_language [mac-startup-choose-language]
+The command takes the name of a language, chooses it as {c:startup::choose}
+does, and shows the same messages.  An empty name finds the language by the
+file.
+
+.h3 startup::problems [mac-startup-problems]
+The command shows "The languages are configured without problems." or, as an
+error, what is wrong in the keys {c:lang::...} of the configuration file or in
+a hook, one sentence for each fault.
+
+.h2 Settings [mac-startup-settings]
+The module reads these keys of the configuration file through the language
+registry.
+.table 24 36
+Key | Meaning
+{c:lang::ext::EXTENSION} | The language for a file whose extension
+ | is EXTENSION, in lower case.
+{c:lang::file::NAME} | The language for the file whose whole
+ | name is NAME.
+{c:lang::NAME::PARAMETER} | A parameter of the language NAME: one
+ | of those that {c:startup::change} lists.
+.end
+
+The manual of each language gives the default of its parameters.
+
+.h2 Messages [mac-startup-messages]
+.table 28 32
+Message | When it appears
+"The buffer has no language." | {c:startup::show} or
+ | {c:startup::reapply} (an error).
+"The language is NAME." | A language was chosen.
+"There is no language NAME." | The name is not a language (an error).
+"The parameters of NAME are applied." | {c:startup::reapply}.
+"NAME is VALUE." | {c:startup::change} changed a parameter.
+"The languages are configured without problems." | {c:startup::problems}
+ | found nothing.
+.end
+
+.h2 Example [mac-startup-example]
+Look at the language of a file, and give it tab stops of 4 columns for this
+session.
+.code
+   Shift-F7                     the message names the language
+   Shift-Alt-x                  the prompt "Command: " opens
+   startup::change "tabs" "4"   Enter
+   Ctrl-F4                      the parameters are applied again
+.end
+
+.h2 Related [mac-startup-related]
+{x:mac-indent} and {x:mac-template} use the parameters, {x:mac-routines} lists
+the routines of the language, and {x:mac-highlight} colors the text by it.

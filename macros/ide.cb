@@ -1,0 +1,78 @@
+/*
+ * Copyright (c) 2026 Logic Magicians Software
+ *
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * The control server for an IDE: start it, stop it and say how it is.  The
+ * primitives ide_start, ide_stop and ide_clients do the work; the protocol
+ * is in docs/IDE-PROTOCOL.txt.  No key is assigned: run the commands by
+ * name, for example "ide::start".
+ */
+
+module ide {
+    /* Start the server on the default socket (LMSB_SOCKET, or a name in
+     * XDG_RUNTIME_DIR) and say where it is. */
+    void start(void)
+    {
+        string path;
+
+        if (ide_start("", path)) {
+            message("Control server on %s.", path);
+        }
+    }
+
+
+    /* Start the server on a socket which the person names. */
+    void start_at(void)
+    {
+        string name;
+        string path;
+
+        if (read_string("Socket: ", name)) {
+            if (ide_start(name, path)) {
+                message("Control server on %s.", path);
+            }
+        } else {
+            error("Cancelled.");
+        }
+    }
+
+
+    /* Stop the server and disconnect its clients. */
+    void stop(void)
+    {
+        if (ide_stop()) {
+            message("The control server stopped.");
+        } else {
+            error("The control server is not running.");
+        }
+    }
+
+
+    /* Say how many programs are connected. */
+    void status(void)
+    {
+        int count;
+
+        count = ide_clients();
+        if (count == 1) {
+            message("1 client is connected to the control server.");
+        } else {
+            message("%d clients are connected to the control server.",
+                    count);
+        }
+    }
+}

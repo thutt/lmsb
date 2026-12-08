@@ -1,0 +1,354 @@
+Copyright (c) 2026 Logic Magicians Software
+
+lmsb is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option)
+any later version.
+
+lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+details.
+
+You should have received a copy of the GNU General Public License along
+with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+The control protocol of lmsb (items B5 and C14)
+===============================================
+
+Another program, such as an IDE, can read and change lmsb while it runs.  lmsb
+listens on a Unix domain socket and speaks a line protocol: every message,
+in each direction, is one JSON object on one line, ended by a line feed.
+The code is src/ide.[ch]; tests/test_ide.c tests every request.
+
+
+Starting
+--------
+
+  - The option --ide starts the server; --ide=PATH names the socket.
+  - The macro ide::start (primitive ide_start) starts it, ide::stop (primitive
+    ide_stop) stops it, ide::status and the primitive ide_clients say how
+    many programs are connected.
+  - The path of the socket, when none is given: the value of LMSB_SOCKET; else
+    $XDG_RUNTIME_DIR/lmsb-PID.sock; else $TMPDIR (or /tmp)/lmsb-UID-PID.sock.
+    PID is the process id of lmsb.  A path must be absolute.
+  - The socket is made with mode 0600 and removed when the server stops and
+    when lmsb ends normally (also when a client runs the command "exit"); a lmsb
+    which is killed leaves the file, and the next start replaces it (a
+    socket on which nothing listens is replaced; a socket in use is an
+    error).  A path which is longer
+    than a socket address allows (107 bytes) works for the server, which
+    changes to the directory for a moment; a client in C can use ide_connect
+    (src/ide.h), which does the same.  Use a short path for other clients.
+
+Security
+--------
+
+There is no authentication beyond the mode of the socket.  Only the user's
+own programs can connect, and whoever can connect can run any command of the
+editor: it can do what the user can do.  Do not put the socket in a directory
+which others can write to and do not forward it to another computer.
+
+The server never blocks the editor
+----------------------------------
+
+The server is polled from the idle loop of the editor (every 20 ms while it
+runs), and every socket is non-blocking.  Limits:
+
+  - A request line is at most 4 MiB (4194304 bytes).  A longer line gets an
+    error answer and the connection is closed.
+  - At most 8 clients.  A ninth is closed at once.
+  - At most 16 MiB of answers and notifications wait for a client which does
+    not read.  When more would wait, the client is disconnected; the editor
+    and the other clients go on.
+  - A client which sends half a line only fills its own input buffer.
+  - A text which a request reads or writes is at most 8 MiB.
+  - A request is run to its end before the next one; a long macro started by
+    "command" holds the editor, as it would with a key.
+
+Requests and answers
+--------------------
+
+A request is an object with the string "cmd" and the fields of that command.
+The values are strings, integers (at most 18 digits), true, false and null;
+an array or an object is not accepted.  An optional "id" (an integer or a
+string of at most 39 characters) is copied into the answer.
+
+An answer is
+    {"id":ID,"ok":true, ...fields of the command...}
+or
+    {"id":ID,"ok":false,"error":"sentence"}
+
+A bad request (not JSON, not an object, no "cmd", unknown command, a field
+which is missing or has the wrong type, a position which is not valid) gets
+an error answer and the connection stays open.  Empty lines are ignored.  A
+notification (below) can arrive between a request and its answer; tell them
+apart by the field "event".
+
+Numbers.  Lines and byte offsets count from ZERO.  An offset is a number of
+bytes in the text of a line; a column is a screen column (a tab counts as
+many as it covers).  A position is a line and an offset; the offset may be
+the length of the line.  The position after the last line (line N offset 0)
+is valid when the last line has an end or the buffer is empty.
+
+Text.  Text in JSON is UTF-8.  A byte of the buffer which is not part of a
+valid UTF-8 character is sent as U+FFFD (the buffer is not changed by that);
+the offsets are always bytes of the buffer.  Line ends are kept: a read gives
+LF, CR LF or CR as the line has it; text which is inserted may hold any of
+them, and they make lines the way the buffer rules say (src/buffer.h).  The
+text may hold a NUL (\u0000).
+
+Version.  The server counts the changes of each buffer since it first saw
+the buffer; the number is in answers and in notifications and is the version
+of that buffer alone (every buffer has its own).  A client which subscribes,
+reads the text and applies the notifications with a higher version has the
+text of the editor.
+
+Buffers and the rule for old clients.  The editor has a table of buffers
+(create_buffer, find_buffer, the buffer list).  Every buffer has a number,
+from 1, which is never used again.  The protocol is version 2 ("protocol":2
+in the answer of "hello"); version 1 knew one buffer, with the number 0.  The
+rule which keeps clients of version 1 working: the number 0, and a request
+which has no field "buffer", mean THE CURRENT BUFFER at the moment of the
+request.  With one buffer (the start of the editor) a client of version 1 sees
+exactly what it saw, except that the buffer and window numbers in answers
+are real ones (the first buffer is 1, the first window is 1), that the
+"name" of a buffer is its name and not its path ("path" has the path), and
+that notifications carry the real number of the buffer.  A client which
+works with several buffers uses the numbers of the answer of "buffers".  A
+number which is not a buffer is an error answer ("There is no buffer N.").
+The same holds for windows: the field "window" is the number of a window and
+a request without it means the current window.
+
+The commands
+------------
+
+  hello                        {"program":"lmsb","protocol":2,"pid":N}
+  ping                         {"version":V}
+        Field: buffer (optional).  V is the version of that buffer.
+  buffers                      {"buffers":[{"id":1,"name":NAME,"path":PATH,
+                               "lines":N,"bytes":N,"modified":BOOL,
+                               "version":V,"current":BOOL,
+                               "scratch":BOOL}, ...]}
+        One entry for each buffer, in the order they were made.  NAME is the
+        name of the buffer (the name of its file without the directory, or
+        the title it was given), PATH the name of its file ("" if none).  A
+        scratch buffer is one which is dropped without a question
+        (create_buffer with the third argument not zero, and the buffers made
+        for text from the network).
+  read                         {"text":TEXT,"version":V}
+        Fields: buffer, line, offset, end_line, end_offset (all optional; the
+        start of the buffer and the end of the text are the defaults; if
+        "line" is given "offset" is needed, and the same for the end).
+  insert                       {"end_line":N,"end_offset":N,"version":V}
+        Fields: buffer, line, offset, text.  The end is where the inserted
+        text ends.  The buffer may be any buffer, shown or not.
+  delete                       same answer
+        Fields: buffer, line, offset, end_line, end_offset.
+  replace                      same answer
+        Fields: buffer, line, offset, end_line, end_offset, text.
+  get_cursor                   {"line":N,"offset":N,"column":N}
+        Field: buffer.  The cursor of a buffer which is not current is the
+        cursor of the first window which shows it, or the place where it was
+        when the buffer was left.
+  set_cursor                   {"line":N,"column":N}
+        Fields: buffer, line, offset.  The offset must be valid in the line.
+        A buffer which is not current keeps the new place for when it is
+        shown again; the current buffer and window do not change.
+  get_mark                     {"kind":K} and, if there is a mark,
+                               "line" and "column" of its anchor
+        Field: buffer.  K is 0 (none), 1 (inclusive), 2 (column), 3 (line),
+        4 (non-inclusive), as drop_anchor of the macro language.  Every
+        buffer has its own mark.
+  set_mark                     {}
+        Fields: buffer, kind (1 to 4), line, offset.  The anchor goes there.
+  clear_mark                   {}
+        Field: buffer.
+  command                      {"status":N,"message":TEXT,"is_error":BOOL,
+                               "version":V,"buffer":B}
+        Field: command, the text which assign_to_key takes: a macro by its
+        full name ("lmsb::end_key", "ide::stop") or a primitive, with its
+        arguments separated by blanks, as in  insert "text"  or  undo 1  or
+        create_buffer "name" "" 0.  The status is zero if the command ran.
+        The message is the last message of the editor (an error of the macro
+        is the message too).  A command which asks the person something (a
+        prompt, a dialog) asks on the screen as always.  V is the version
+        of the current buffer after the command and B its number (the
+        command may have changed the current buffer).
+  open                         {"status":"ok"|"new"|"pending","message":T,
+                               "buffer":B}
+        Fields: path, force (optional).  Reads a file into the CURRENT buffer
+        (as edit_file does).  Refused while the buffer has changes which are
+        not saved, unless "force":true.  A remote name gives "pending": the
+        text arrives later (and a "reset" notification follows).
+  open_buffer                  {"buffer":B,"status":"ok"|"new"|"pending"|
+                               "existing","message":T}
+        Fields: path, show (optional, true or false).  Reads a file into a
+        buffer of its own, and the current buffer and window stay as they
+        were; with "show":true the current window shows the new buffer.  A
+        file which is a buffer already is not read again: its number comes
+        back with the status "existing".  A file which does not exist is
+        "new" (an empty buffer which will be written to that name).  A remote
+        name gives "pending": the buffer exists at once, empty, and is filled
+        when the text arrives (a "reset" notification follows; a failure
+        leaves it empty and the message of the editor says why).  A path
+        which cannot be read (a directory, no permission) is an error and no
+        buffer is made.
+  switch_buffer                {"buffer":B,"window":W}
+        Fields: buffer (needed, not 0), window (optional).  The window shows
+        the buffer.  Without "window" the current window shows it, so the
+        buffer becomes the current buffer.
+  close_buffer                 {"current":B}
+        Fields: buffer (needed, not 0), force (optional).  Removes the buffer
+        from the table.  Refused if it has changes which are not saved, unless
+        "force":true or it is a scratch buffer.  A window which showed it shows
+        the next buffer; the last buffer is replaced by an empty one.  The
+        answer has the number of the current buffer afterwards.
+  save                         {"status":"ok"|"changed"|"pending",
+                               "message":T}
+        Fields: buffer, force (optional).  "changed" means that another
+        program changed the file on the disk and nothing was written; send the
+        request again with "force":true to write anyway.
+  windows                      {"windows":[{"id":1,"buffer":B,"line":N,
+                               "column":N,"top":N,"left":N,"width":N,
+                               "height":N,"x":N,"y":N,"cols":N,"rows":N,
+                               "current":BOOL}, ...]}
+        One entry for each window, in the order of the layout (left to right,
+        top to bottom).  "x", "y", "cols" and "rows" are the rectangle of the
+        window in cells (with its title row and border column), "width" and
+        "height" the size of the text area, "line" and "column" the cursor.
+  split_window                 {"window":W}
+        Fields: window (optional), how (optional: "side", the default, or
+        "stacked").  Splits the window; the new window, the second half,
+        shows the same buffer and does not become current.  Refused when the
+        halves would be too small.  The answer has the number of the new
+        window.
+  close_window                 {"window":W,"current":C}
+        Field: window (optional).  Closes the window; its neighbour takes the
+        space (W is the window which did).  The only window is not closed.
+  focus_window                 {"window":W,"buffer":B}
+        Field: window (optional).  Makes the window the current one.
+  subscribe                    {"buffer":B,"version":V}  or  {"buffers":N}
+        Fields: buffer (optional), all (optional).  With "all":true the
+        client hears about every buffer there is and every buffer which is
+        made later (the answer says how many there are now).  Otherwise it
+        hears about one buffer (the current one when there is no field): the
+        answer has its number and its version.  At most 256 buffers can be
+        heard one by one by one client.
+  unsubscribe                  {"buffer":B,"version":V}  or  {"buffers":0}
+        Fields: buffer (optional), all (optional).  With a buffer number the
+        client stops hearing about that buffer; with "all":true, or with no
+        field at all (as in version 1), it stops hearing about everything.
+
+Change notification
+-------------------
+
+After "subscribe" the client gets a line for every change of the buffers it
+hears, as the buffer reports it, in order, whoever made it (a key, a macro,
+another client, loading a file).  The field "buffer" is the number of the
+buffer and "version" its own version:
+
+  {"event":"change","buffer":B,"version":V,"kind":"insert","line":N,
+   "offset":N,"end_line":N,"end_offset":N,"text":TEXT}
+  {"event":"change","buffer":B,"version":V,"kind":"delete","line":N,
+   "offset":N,"end_line":N,"end_offset":N,"text":TEXT}
+  {"event":"change","buffer":B,"version":V,"kind":"reset","lines":N}
+
+An insert puts the text at the position; the end is where it ends afterwards.
+A buffer which is read only (the flag of docs/PROGRAM-REFERENCE.txt, part 3)
+refuses insert, delete and replace: the answer is ok false with the error
+"Buffer is read only." and nothing changes; read, and the other commands which
+do not change the text, work.
+A delete removes the text from the position to the end (the positions are in
+the text as it was before); the text is what was removed.  A "reset" means
+that the whole text was replaced (a file was loaded): read it again.  A
+replace is a delete and an insert.  Versions of a buffer rise by one for every
+event of that buffer.  The marks and the undo of the editor go on working as
+before: the server is one more observer of each buffer (buffer_add_observer).
+
+Two more events tell of the table of buffers.  The server compares the table
+with what it knows after every request and in every poll (every 20 ms), so a
+buffer which was made or removed is noticed within a poll:
+
+  {"event":"buffer_opened","buffer":B,"name":NAME}
+  {"event":"buffer_closed","buffer":B}
+
+"buffer_opened" goes to the clients which hear about all buffers.  The
+versions of the new buffer start at zero when the server first sees it, and
+it may have text already: read it.  "buffer_closed" goes to the clients which
+heard about that buffer (one by one or all); the server forgets the buffer
+and the subscription to it, and a request for it is an error.  A buffer which
+is made and edited and removed between two looks of the server is not seen at
+all.
+
+Examples (the lines are folded here; each message is one line)
+---------------------------------------------------------------
+
+  client:  {"id":1,"cmd":"subscribe"}
+  lmsb:       {"id":1,"ok":true,"buffer":1,"version":0}
+  client:  {"id":2,"cmd":"insert","line":0,"offset":0,"text":"hi\n"}
+  lmsb:       {"event":"change","buffer":1,"version":1,"kind":"insert",
+            "line":0,"offset":0,"end_line":1,"end_offset":0,"text":"hi\n"}
+  lmsb:       {"id":2,"ok":true,"end_line":1,"end_offset":0,"version":1}
+
+Several buffers:
+
+  client:  {"id":3,"cmd":"open_buffer","path":"/home/me/notes.txt"}
+  lmsb:       {"id":3,"ok":true,"buffer":2,"status":"ok",
+            "message":"Read 120 bytes from /home/me/notes.txt."}
+  client:  {"id":4,"cmd":"buffers"}
+  lmsb:       {"id":4,"ok":true,"buffers":[{"id":1,"name":"untitled","path":"",
+            "lines":2,"bytes":3,"modified":true,"version":1,"current":true,
+            "scratch":false},{"id":2,"name":"notes.txt","path":
+            "/home/me/notes.txt","lines":6,"bytes":120,"modified":false,
+            "version":0,"current":false,"scratch":false}]}
+  client:  {"id":5,"cmd":"replace","buffer":2,"line":0,"offset":0,
+            "end_line":0,"end_offset":5,"text":"Notes"}
+  lmsb:       {"id":5,"ok":true,"end_line":0,"end_offset":5,"version":2}
+  client:  {"id":6,"cmd":"set_cursor","buffer":2,"line":3,"offset":0}
+  lmsb:       {"id":6,"ok":true,"line":3,"column":0}
+  client:  {"id":7,"cmd":"save","buffer":2}
+  lmsb:       {"id":7,"ok":true,"status":"ok","message":"Wrote 120 bytes to
+            /home/me/notes.txt."}
+  client:  {"id":8,"cmd":"switch_buffer","buffer":2}
+  lmsb:       {"id":8,"ok":true,"buffer":2,"window":1}
+  client:  {"id":9,"cmd":"close_buffer","buffer":1}
+  lmsb:       {"id":9,"ok":false,"error":"The buffer has changes which are not
+            saved; save first or give \"force\":true."}
+  client:  {"id":10,"cmd":"close_buffer","buffer":1,"force":true}
+  lmsb:       {"id":10,"ok":true,"current":2}
+
+Windows:
+
+  client:  {"id":11,"cmd":"split_window","how":"stacked"}
+  lmsb:       {"id":11,"ok":true,"window":2}
+  client:  {"id":12,"cmd":"switch_buffer","buffer":1,"window":2}
+  lmsb:       {"id":12,"ok":true,"buffer":1,"window":2}
+  client:  {"id":13,"cmd":"windows"}
+  lmsb:       {"id":13,"ok":true,"windows":[{"id":1,"buffer":2,"line":0,
+            "column":0,"top":0,"left":0,"width":80,"height":11,"x":0,"y":0,
+            "cols":80,"rows":12,"current":true},{"id":2,"buffer":1,...}]}
+  client:  {"id":14,"cmd":"focus_window","window":2}
+  lmsb:       {"id":14,"ok":true,"window":2,"buffer":1}
+  client:  {"id":15,"cmd":"close_window","window":2}
+  lmsb:       {"id":15,"ok":true,"window":1,"current":1}
+
+All buffers, with the events of the table:
+
+  client:  {"id":16,"cmd":"subscribe","all":true}
+  lmsb:       {"id":16,"ok":true,"buffers":2}
+  (a macro makes a buffer)
+  lmsb:       {"event":"buffer_opened","buffer":3,"name":"made"}
+  (the buffer is removed)
+  lmsb:       {"event":"buffer_closed","buffer":3}
+
+Text from the network
+---------------------
+
+The text of a URL, of a mail message and of a mailbox list goes into a new
+scratch buffer named by the address or the message ("mail NAME INBOX message
+3"); the editor shows it in the current window, and a client hears of it as
+of any new buffer (buffer_opened, then the text is there already: read it).
+A remote file (/ssh:HOST:/PATH) given to open_buffer, or to edit_file, has a
+buffer of its own from the start; it is empty until the text arrives, and
+then a "reset" is sent for that buffer.

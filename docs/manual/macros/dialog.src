@@ -1,0 +1,140 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module dialog.
+.doc The dialog module
+.h1 The dialog module [mac-dialog]
+.ix dialog module
+.ix Message box
+.ix Question with Yes and No
+.ix Pick list
+The module {c:dialog} gives the other modules five ready dialogs: a message
+with the button OK, a question with the buttons Yes and No, a line of text
+with OK and Cancel, a choice from a list, and a choice from a list with a
+filter.  A person does not run the module: it has no command and no key.
+Other modules open its dialogs, for example the key editor, the window
+commands, the bookmark list and the list of routines.
+
+.h2 Commands [mac-dialog-commands]
+No key runs the module and a person does not run a function of it by name.
+The functions below are for macros; each returns a number.
+
+.h3 Functions for macros [mac-dialog-functions]
+.table 22 14 24
+Function | Returns | What it does
+{c:dialog::message_box} | 1 | Show a message with the button OK.
+{c:dialog::confirm} | 1 or 0 | Ask a question; 1 for Yes, 0 for No.
+{c:dialog::ask_string} | 1 or 0 | Ask for a line of text; 1 for OK, 0
+ | | for Cancel.
+{c:dialog::ask_selected} | 1 or 0 | The same, with the initial text selected.
+{c:dialog::pick} | number or 0 | Choose one item of a list.
+{c:dialog::pick_filter} | number or 0 | Choose one item of a list with a
+ | | filter.
+{c:dialog::quote} | string | Put a text in double quotes for the
+ | | description of a dialog.
+.end
+
+.h3 dialog::message_box [mac-dialog-message-box]
+{c:dialog::message_box(title, text)} opens a dialog with the title, one line
+of text and the button OK.  The dialog is as wide as the longer of the text
+(plus 2 columns) and the title (plus 4 columns), and at least 12 columns.
+Enter presses OK and closes the dialog.  The function returns 1.
+
+.h3 dialog::confirm [mac-dialog-confirm]
+{c:dialog::confirm(title, text)} opens a dialog with the title, one line of
+text and the buttons Yes and No.  The dialog is at least 17 columns wide.
+.table 22 38
+Key | Result
+{k:Alt-Y} | The dialog closes; the function returns 1.
+{k:Enter} | The default button is Yes: the function returns 1.
+{k:Alt-N} | The dialog closes; the function returns 0.
+{k:Esc} | The dialog closes; the function returns 0.
+{k:Tab}, {k:Space} | Move to the button No and press it; 0.
+.end
+A plain {k:y} or {k:n} does not answer: the dialog stays open.
+
+.h3 dialog::ask_string [mac-dialog-ask-string]
+{c:dialog::ask_string(title, label, initial, answer)} opens a dialog with the
+label above a field that holds the initial text, and the buttons OK and
+Cancel.  The dialog is at least 30 columns wide.  The fourth argument is a
+variable: after OK the function puts the text of the field in it and returns
+1.  After Cancel or {k:Esc} the function returns 0 and the variable is not
+changed.  The field is edited as a line of text: {k:Backspace} removes the
+last character.
+
+.h3 dialog::ask_selected [mac-dialog-ask-selected]
+{c:dialog::ask_selected(title, label, initial, answer)} is
+{c:dialog::ask_string} with the initial text selected, as the key editor of
+{x:mac-keys} uses it: the text is drawn in the colors turned round, the first
+character typed replaces all of it, {k:Backspace} and {k:Del} clear it, and a
+cursor key takes the selection away and keeps the text to be edited.  An
+empty initial text has nothing to select.
+
+.h3 dialog::pick [mac-dialog-pick]
+{c:dialog::pick(title, items)} opens a dialog with a list box of the items
+and the buttons OK and Cancel.  The cursor starts on the first item.  The
+function returns the number of the item chosen, counting from 1, or 0 after
+Cancel or {k:Esc}.  An item has one line.
+
+.h3 dialog::pick_filter [mac-dialog-pick-filter]
+{c:dialog::pick_filter(title, items)} shows the title, a line "Filter:" and
+the items below it.  The letters that the person types narrow the list to the
+items that contain them, in any case; {k:Backspace} widens it again.  {k:Enter}
+chooses the first item shown.  The function returns the number of the item in
+the list that the macro gave (not in the narrowed list), counting from 1, or 0
+after {k:Esc}.
+
+.h2 Settings [mac-dialog-settings]
+The module reads no setting.
+
+.h2 Messages [mac-dialog-messages]
+The module gives no message of its own.  A dialog shows the text which the
+macro passes.
+
+.h2 Example [mac-dialog-example]
+A macro which asks for a name, with Joe as the initial text.  The file that
+holds it is loaded with {c:load_macro} (for example from the file {c:user.cb}
+in the directory of the configuration file).  Run it by name with
+{k:Shift-Alt-x}.
+.code
+module demo {
+    void name(void)
+    {
+        string a;
+
+        if (dialog::ask_string("Name", "Your name:", "Joe", a)) {
+            message("Got %s.", a);
+        } else {
+            message("Cancelled.");
+        }
+    }
+}
+.end
+Press {k:Shift-Alt-x}, type {c:demo::name} and press {k:Enter}.  The dialog
+shows:
+.code
+ +----------- Name -----------+
+ |  Your name:                |
+ |  Joe                       |
+ |         OK      Cancel     |
+ +----------------------------+
+.end
+{k:Backspace}, {c:Ann} and {k:Enter} give the message "Got JoAnn."; {k:Esc}
+gives the message "Cancelled.".
+
+.h2 Related [mac-dialog-related]
+{x:mac-prompt} describes the questions on the bottom row.  {x:mac-popup}
+describes the pop-up menu.  {x:mac-keys} and {x:mac-key} open these dialogs.
+{x:mac-colorcmd} has a dialog of its own.

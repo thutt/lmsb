@@ -1,0 +1,254 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The default key table of lmsb.  Each line gives a key (or a sequence of keys)
+# and the command it runs; see docs/KEY-DESIGN.txt.  The user's own table is
+# read after this one, and changes it (see the key editor, Shift-F9).
+#
+# No key of this table is one which a window manager takes by default: Alt-Tab,
+# Alt-F1 to Alt-F4, Alt-F7, Alt-F8, Alt-Space, Ctrl-Alt with any key, Alt-Left,
+# Alt-Right and the Super keys are all left to the window manager.  The survey
+# of twelve managers (keys/results/x-keys.txt, made by keys/xkeys) found that
+# a few of the keys below are still taken by some managers in their default
+# set-up: Alt-F10 (6 of 12), Alt-F9 (4), Ctrl-F1 (3) and Ctrl-F5 to Ctrl-F12
+# (2 each).  They reach the editor on a plain
+# X server and under most managers; where a manager takes one, free it in the
+# manager or assign the command to another key with the key editor (Shift-F9).
+# The survey of the sessions of five more desktops (keys/results/wm-report.txt)
+# adds: jwm takes Alt-1 to Alt-9 and Alt-F10; i3 takes Alt-w, Alt-e and Alt-r;
+# the whole xfce4 session takes Ctrl-F1, Ctrl-F3 to Ctrl-F12, Alt-F9 and
+# Alt-F10; GNOME Shell takes Alt-F10; KDE Plasma takes none of the keys below.
+# No key below is one which the X server itself takes (Ctrl+Alt with F1 to
+# F12, Keypad-minus and Keypad-plus).
+#
+# Cursor keys, and the keys of the keypad which do the same.
+<Left> left
+<Right> right
+<Up> up
+<Down> down
+<Home> beginning_of_line
+<End> lmsb::end_key
+<PgUp> page_up
+<PgDn> page_down
+<Ctrl-Left> prev_word
+<Ctrl-Right> next_word
+<Ctrl-Home> top_of_buffer
+<Ctrl-End> end_of_buffer
+<Keypad-Left> left
+<Keypad-Right> right
+<Keypad-Up> up
+<Keypad-Down> down
+<Keypad-Home> beginning_of_line
+<Keypad-End> lmsb::end_key
+<Keypad-PgUp> page_up
+<Keypad-PgDn> page_down
+<Ctrl-Keypad-Left> prev_word
+<Ctrl-Keypad-Right> next_word
+<Ctrl-Keypad-Home> top_of_buffer
+<Ctrl-Keypad-End> end_of_buffer
+<Backspace> backspace
+#
+# Words: delete the previous word and delete the next word.
+<Ctrl-Backspace> words::delete_previous
+<Alt-Backspace> words::delete_next
+#
+# Files, and leaving.
+<Alt-w> write_buffer
+<Alt-x> exit
+<Alt-e> lmsb::edit_key
+<Alt-o> lmsb::output_key
+<Alt-d> dired::here
+<Ctrl-w> lmsb::backup_toggle
+#
+# The build and the list of errors.
+<Ctrl-n> errors::go_next
+<Ctrl-p> errors::go_previous
+<Alt-F10> compile::build_key
+#
+# Marks, the scrap, undo and the repeat prefix.
+<Alt-m> mark 1
+<Alt-a> mark 4
+<Alt-l> mark 3
+<Alt-c> mark 2
+<Keypad-plus> copy 0
+<Keypad-minus> cut 0
+<Ins> lmsb::insert_key
+<Keypad-Ins> paste
+<Del> g4_keys::delete_key
+<Keypad-Del> g4_keys::delete_key
+<Alt-u> undo 1
+<Keypad-star> undo 1
+<Ctrl-u> redo 1
+<Ctrl-r> repeat::prefix
+#
+# Languages: indenting, templates, closing keys, comments and brackets.
+<Enter> indent::enter_key
+<Keypad-Enter> indent::enter_key
+<Tab> template::tab_key
+<space> template::space_key
+<{> indent::electric {
+<}> indent::electric }
+<)> indent::electric )
+<]> indent::electric ]
+<:> indent::electric :
+<Shift-Tab> indent::slide_out_key
+<Ctrl-slash> indent::comment_key
+<Ctrl-backslash> indent::uncomment_key
+<Shift-F3> indent::reindent_key
+<Shift-F4> indent::paste_key
+<Shift-F7> startup::show
+<Ctrl-F3> startup::choose
+<Ctrl-F4> startup::reapply
+<Ctrl-bracketright> brace::goto_match
+<Ctrl-bracketleft> brace::check
+#
+# Keystroke macros: F7 starts and stops the recording, F8 plays it.
+<F7> remember
+<F8> playback 1
+#
+# The font menu.
+<F10> font::choose
+#
+# The pop-up menu (Shift-F10 and the Menu key; also the right mouse button),
+# the key editor, and the key capture.
+<Shift-F10> popup::open
+<Menu> popup::open
+<Shift-F9> keys::edit
+<Ctrl-F9> key::show
+
+# Buffers, windows and bookmarks (package G1).  The keys which window managers
+# take (Alt-F2, Alt-Left and Alt-Right) are not used; a window is changed by
+# direction with Shift-Ctrl and an arrow, and the window menu (F2) resizes.
+<F1> next_window
+<Ctrl-F1> prev_window
+<Shift-F1> keys::bindings
+<Shift-Ctrl-F1> keys::bindings_full
+<F2> windows::resize_key
+<F3> windows::create_key
+<F4> windows::delete_key
+<Ctrl-z> windows::zoom_key
+<Shift-Ctrl-Left> windows::left_key
+<Shift-Ctrl-Right> windows::right_key
+<Shift-Ctrl-Up> windows::up_key
+<Shift-Ctrl-Down> windows::down_key
+<Alt-b> buffers::list_key
+<Ctrl-b> buffers::switch_key
+<Alt-slash> cwd::pwd_key
+<Ctrl-d> cwd::cd_key
+<Alt-n> buffers::next_key
+<Alt-minus> buffers::prev_key
+<Ctrl-minus> buffers::delete_key
+<Alt-j> bookmarks::jump_key
+<Alt-1> drop_bookmark 1
+<Alt-2> drop_bookmark 2
+<Alt-3> drop_bookmark 3
+<Alt-4> drop_bookmark 4
+<Alt-5> drop_bookmark 5
+<Alt-6> drop_bookmark 6
+<Alt-7> drop_bookmark 7
+<Alt-8> drop_bookmark 8
+<Alt-9> drop_bookmark 9
+<Alt-0> drop_bookmark 0
+
+# The scroll commands of the window (finding P09, macros/scroll.cb): the line
+# of the cursor to the middle, the top and the bottom of the window, the text
+# one line up and down, and the column of the cursor to the left and right
+# edge.
+<Ctrl-c> scroll::center_key
+<Ctrl-t> scroll::top_key
+<Shift-Ctrl-t> scroll::bottom_key
+<Ctrl-Up> scroll::up_key
+<Ctrl-Down> scroll::down_key
+<Alt-Home> scroll::left_key
+<Alt-End> scroll::right_key
+
+# The command prompt (finding P10, macros/execute.cb): the original key, F10,
+# opens the font menu here.
+<Shift-Alt-x> execute::prompt_key
+
+# Search and translate (package S1).  Alt-F5, Alt-F6, Alt-F7, Alt-F8 and Alt-F9
+# are taken by window managers, so backward search, backward translate,
+# incremental search and the block toggle are on letters.
+<F5> search::forward
+<Alt-s> search::forward
+<Alt-p> search::backward
+<Shift-F5> search::again
+<Alt-period> search::again_forward
+<Alt-comma> search::again_backward
+<Ctrl-F5> search::toggle_case
+<F6> search::translate_forward
+<Alt-t> search::translate_forward
+<Alt-y> search::translate_backward
+<Shift-F6> search::translate_repeat
+<Ctrl-F6> search::toggle_regexp
+<Alt-i> search::incremental
+<Alt-k> search::incremental_back
+<Alt-q> search::toggle_block
+
+# Word processing (package M1): reformat the paragraph or the marked lines,
+# center the line, set the right margin, and turn word wrap and justification
+# on or off.
+<Alt-f> wp::paragraph_key
+<Alt-h> wp::center_key
+<Alt-r> wp::margin_key
+<Alt-g> wp::wrap_toggle
+<Shift-F2> wp::justify_toggle
+
+# Syntax highlighting (item C27): Alt-v turns the colors of the text on or
+# off for the current buffer.
+<Alt-v> highlight::toggle_key
+
+# Colors (package C24): the command Color with its five questions, and the
+# menu of the color schemes.
+<Ctrl-F10> colorcmd::color
+<Ctrl-F11> colorcmd::scheme
+
+# Terminals and claude (items C41 and C42): Alt-F9 opens a shell in a window,
+# Ctrl-F7 runs a command line in one, Ctrl-F8 switches the window between the
+# live terminal and its scrollback as text, Shift-F11 ends a terminal, and
+# Shift-F8 starts claude.  Ctrl-F12 types the file name and line, and
+# Shift-F12 pastes the marked text, into the terminal of claude.  In a terminal
+# window these keys follow the prefix key Ctrl-] (docs/TERMINAL-DESIGN.txt).
+<Alt-F9> term::shell
+<Ctrl-F7> term::command
+<Ctrl-F8> term::scrollback
+<Shift-F11> term::close
+<Shift-F8> claude::run
+<Ctrl-F12> claude::send_location
+<Shift-F12> claude::send_selection
+
+# Session package: the recent files (Ctrl-E), the ring of the scrap
+# (Shift-Ins pastes from it, Ctrl-Ins chooses a scrap, Shift-Del empties it)
+# and the symbol list (Ctrl-G lists the routines, Ctrl-PgDn and Ctrl-PgUp go
+# to the next and the previous one).
+<Ctrl-e> history::recent_key
+<Shift-Ins> scrapper::paste_key
+<Ctrl-Ins> scrapper::pick_key
+<Shift-Del> scrapper::clear_key
+<Ctrl-g> routines::list_key
+<Ctrl-PgDn> routines::next_key
+<Ctrl-PgUp> routines::prev_key
+
+# Write the marked block to a file of its own (session_files::write_key).
+<Shift-Alt-w> session_files::write_key
+
+# Help (package HELP): Shift-Ctrl-F2 shows the help of the command which ran
+# last, Shift-Ctrl-F3 the index of the topics, Shift-Ctrl-F4 tells what a key
+# does and Shift-Ctrl-F5 which keys run a command.  Shift-F1 and Shift-Ctrl-F1
+# above list the key bindings.
+<Shift-Ctrl-F2> help::context
+<Shift-Ctrl-F3> help::topics
+<Shift-Ctrl-F4> help::key_lookup
+<Shift-Ctrl-F5> help::command_lookup

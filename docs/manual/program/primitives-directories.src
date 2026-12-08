@@ -1,0 +1,373 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The primitives of the group directories, one headline for each primitive.
+.doc Primitives for directories
+.h1 Primitives for directories [prog-primitives-directories]
+.ix primitives, directories
+The primitives for directories list a directory, look at a file and change the
+file system.  The module {x:mac-dired} is written on them.  The entries are in
+alphabetic order.
+
+A failure of the file system is never an error of the macro: the primitive
+returns 0 ({c:dir_list} returns -1 and {c:dir_absolute} returns "") and keeps
+the reason, which {c:inq_dir_error} returns.  {c:delete_file} and
+{c:copy_file} never follow a symbolic link: the link is removed as a link and
+copied as a link.  Remote directories are not provided.
+
+The mode of an entry is ten characters, as {c:ls -l} writes them: the type
+({c:d} directory, {c:l} link, {c:c} character device, {c:b} block device, {c:p}
+pipe, {c:s} socket, {c:-} any other, {c:?} an entry that could not be looked
+at), then {c:rwx} three times, with {c:s}, {c:S}, {c:t} and {c:T} for the
+set-user-ID, set-group-ID and sticky bits.  A time is "YYYY-MM-DD HH:MM" in the
+local time of the file.
+
+.h2 The primitives [prog-primitives-directories-list]
+.h3 chmod_file [prog-primitives-directories-chmod-file]
+Sets the permission bits to the mode, a number from 0 to 07777 (write octal
+numbers with a leading 0 in a command string, and atoi (text, 8) in a macro).
+.code
+chmod_file (string path, int mode)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:path} | a string
+{c:mode} | an int
+.end
+Result: 1, or 0 with the reason kept.
+Messages: none.
+Related: {c:copy_file}, {x:prog-primitives-directories-copy-file}.
+
+.h3 copy_file [prog-primitives-directories-copy-file]
+Copies a file, a symbolic link (as a link) or, with flag 2, a directory and
+everything in it (links in it are copied as links, never followed; a directory
+which is copied into itself does not copy the copy; more than 64 levels are
+refused).  "to" is the new name, not a directory to copy into.  The new file
+gets the mode of the old one, also a mode which cannot be written.  A copy
+which fails is removed again.
+.code
+copy_file (string from, string to, int flags)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:from} | a string
+{c:to} | a string
+{c:flags} | an int
+.end
+Result: 1, or 0 with the reason kept.
+Messages: none.
+Errors: A target which exists is an error unless flag 1 is given: a file or
+link is then replaced (a link is never written through) and a directory is
+merged.
+Related: {c:chmod_file}, {x:prog-primitives-directories-chmod-file}.
+
+.h3 delete_file [prog-primitives-directories-delete-file]
+Deletes a file, a symbolic link (the link, never what it points to) or an
+empty directory; flag 1 deletes a directory with everything in it (more than
+64 levels are refused).  No question is asked: a macro asks first.  The name
+"/", an empty name and any name which ends in "." or ".." are refused.
+.code
+delete_file (string path, int flags)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:path} | a string
+{c:flags} | an int
+.end
+Result: 1, or 0 with the reason kept.
+Messages: none.
+Related: {c:copy_file}, {x:prog-primitives-directories-copy-file}.
+
+.h3 dir_absolute [prog-primitives-directories-dir-absolute]
+The whole name of the path, made with the working directory when it is not
+absolute, with "." and ".." parts, empty parts and a slash at the end taken
+out by the text alone (links are not looked at; ".." at the root stays there).
+.code
+dir_absolute (string path)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:path} | a string
+.end
+Result: "" and keeps the reason if the name is too long.
+Messages: none.
+Related: {c:dir_layout}, {x:prog-primitives-directories-dir-layout}.
+
+.h3 dir_layout [prog-primitives-directories-dir-layout]
+Lays out a directory for a dired buffer.  The flags and the order are those of
+{c:dir_list}; only the names which {c:dir_match} accepts with the pattern are
+used.  Flag 32 puts the entry ".." first, except for the path "/", whatever
+the pattern and the order (the entry is counted).  The text is a list of
+strings, each of whole lines, one line for each entry: the mark, the mode, the
+owner, the size (right aligned), the time and the name (a line feed in it
+written \n, a "/" after a directory, " -> TARGET" after a link), with every
+column as wide as its widest entry.  The names are all the names joined with
+slashes (which no name has), the marks have one character for each entry: the
+mark which the name had in {c:old_names} (joined with slashes) and
+{c:old_marks}, else a blank.  The column is where the names start (from 1).
+More than 20000 entries, or names which together are longer than a million
+bytes, are refused.
+.code
+dir_layout (string path,
+            int flags,
+            string pattern,
+            string old_names,
+            string old_marks,
+            out list text,
+            out string names,
+            out string marks,
+            out int column)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:path} | a string
+{c:flags} | an int
+{c:pattern} | a string
+{c:old_names} | a string
+{c:old_marks} | a string
+{c:text} | a variable of type list, set by the primitive
+{c:names} | a variable of type string, set by the primitive
+{c:marks} | a variable of type string, set by the primitive
+{c:column} | a variable of type int, set by the primitive
+.end
+Result: The number of entries, or -1 with the reason kept.
+Messages: " -> TARGET"
+Related: {c:dir_list}, {x:prog-primitives-directories-dir-list}.
+
+.h3 dir_list [prog-primitives-directories-dir-list]
+Lists the directory.  The five lists have one string for each entry, in the
+same order: the name, the mode, the owner (the user name, or the number if
+there is none), the size in bytes and the time of the last change.  The flags
+are added: 1 the names which start with a dot are listed too (but not "." and
+".."), 16 "." and ".." are listed as well, 2 directories come first, and 4, 8
+or 12 sort by time (the newest first), by size (the largest first) or by
+extension; the name decides between equal keys.  The order is that of the
+bytes of the names.  At most 100000 entries are listed.
+.code
+dir_list (string path,
+          out list names,
+          out list modes,
+          out list owners,
+          out list sizes,
+          out list times,
+          int flags)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:path} | a string
+{c:names} | a variable of type list, set by the primitive
+{c:modes} | a variable of type list, set by the primitive
+{c:owners} | a variable of type list, set by the primitive
+{c:sizes} | a variable of type list, set by the primitive
+{c:times} | a variable of type list, set by the primitive
+{c:flags} | an int
+.end
+Result: The number of entries, or -1 with the reason kept (the lists are then
+empty).
+Messages: none.
+Related: {c:dir_layout}, {x:prog-primitives-directories-dir-layout}.
+
+.h3 dir_mark_match [prog-primitives-directories-dir-mark-match]
+The marks with a star for every name which {c:dir_match} accepts with the
+pattern, but never for ".."; a mark which is not a blank stays.
+.code
+dir_mark_match (string pattern,
+                string names,
+                string marks,
+                out string new_marks)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:pattern} | a string
+{c:names} | a string
+{c:marks} | a string
+{c:new_marks} | a variable of type string, set by the primitive
+.end
+Result: How many names match.
+Messages: none.
+Related: {c:dir_match}, {x:prog-primitives-directories-dir-match}.
+
+.h3 dir_match [prog-primitives-directories-dir-match]
+Returns 1 if the name matches.  A pattern with one of the characters * ?  [ is
+a shell pattern for the whole name (case matters); any other pattern matches a
+name which contains it; the empty pattern matches every name.
+.code
+dir_match (string pattern, string name)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:pattern} | a string
+{c:name} | a string
+.end
+Result: 1 if the name matches.
+Messages: none.
+Related: {c:dir_mark_match}, {x:prog-primitives-directories-dir-mark-match}.
+
+.h3 dir_pick [prog-primitives-directories-dir-pick]
+The names which have the mark kind (one character) in the marks, as
+{c:dir_layout} gives them.
+.code
+dir_pick (string names, string marks, string kind, out list picked)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:names} | a string
+{c:marks} | a string
+{c:kind} | a string
+{c:picked} | a variable of type list, set by the primitive
+.end
+Result: How many.
+Messages: none.
+Related: {c:dir_layout}, {x:prog-primitives-directories-dir-layout}.
+
+.h3 file_stat [prog-primitives-directories-file-stat]
+The fields of one file, a link not followed, as eight strings: the name (the
+last part of the path), the size, the mode, the owner, the time, the type
+letter, the target of a symbolic link (empty for any other file) and the type
+letter of what the path leads to after following links (? when it leads
+nowhere).
+.code
+file_stat (string path, out list fields)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:path} | a string
+{c:fields} | a variable of type list, set by the primitive
+.end
+Result: 1, or 0 with the reason kept.
+Messages: none.
+Related: {c:rename_file}, {x:prog-primitives-directories-rename-file}.
+
+.h3 inq_buffer_keyboard [prog-primitives-directories-inq-buffer-keyboard]
+Returns the key map of the current buffer, 0 if it has none.
+.code
+inq_buffer_keyboard ()
+.end
+Arguments: none.
+Result: The key map of the current buffer, 0 if it has none.
+Messages: none.
+Related: {c:set_buffer_keyboard},
+{x:prog-primitives-directories-set-buffer-keyboard}.
+
+.h3 inq_cwd [prog-primitives-directories-inq-cwd]
+Puts the current directory, the working directory of the editor, into text.
+Relative names of every primitive, the terminal window and the build are
+relative to it.
+.code
+inq_cwd (out string text)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:text} | a variable of type string, set by the primitive
+.end
+Result: 1, or 0 with the reason kept (the directory was removed, say).
+Messages: none.
+Related: {c:set_cwd}, {x:prog-primitives-directories-set-cwd}.
+
+.h3 inq_dir_error [prog-primitives-directories-inq-dir-error]
+Puts the reason of the last failure of a primitive of this manual into text:
+the path, a colon and a sentence, or "" if the last one worked.
+.code
+inq_dir_error (out string text)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:text} | a variable of type string, set by the primitive
+.end
+Result: 1 if there is a reason, else 0.
+Messages: none.
+Related: {c:dir_pick}, {x:prog-primitives-directories-dir-pick}.
+
+.h3 make_directory [prog-primitives-directories-make-directory]
+Makes a directory (mode 0777 less the umask).
+.code
+make_directory (string path, int parents)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:path} | a string
+{c:parents} | an int
+.end
+Result: 1, or 0 with the reason kept.
+Messages: none.
+Errors: With parents not 0 the directories on the way are made too, and one
+which exists is no error.
+Related: {c:rename_file}, {x:prog-primitives-directories-rename-file}.
+
+.h3 rename_file [prog-primitives-directories-rename-file]
+Renames or moves a file or directory.  Between two file systems the tree is
+copied and then deleted; the names "/", "." and ".." and any name which ends
+in them are refused.
+.code
+rename_file (string from, string to)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:from} | a string
+{c:to} | a string
+.end
+Result: 1, or 0 with the reason kept.
+Messages: none.
+Errors: A target which exists is an error (nothing is replaced).
+Related: {c:file_stat}, {x:prog-primitives-directories-file-stat}.
+
+.h3 set_buffer_keyboard [prog-primitives-directories-set-buffer-keyboard]
+The keys of the current buffer are looked up in this key map first after the
+maps of the stack, before the local map and the global map; 0 takes it away.
+The map belongs to the buffer, so a key assigned in it does nothing in another
+buffer.
+.code
+set_buffer_keyboard (int map)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:map} | an int
+.end
+Result: The old map.
+Messages: none.
+Errors: A map which does not exist is an error.
+Related: {c:inq_buffer_keyboard},
+{x:prog-primitives-directories-inq-buffer-keyboard}.
+
+.h3 set_cwd [prog-primitives-directories-set-cwd]
+Makes the path the current directory.  A leading tilde and {c:${{NAME}}} in
+the path are expanded.
+.code
+set_cwd (string path)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:path} | a string
+.end
+Result: 1, or 0 with the reason kept ({c:inq_dir_error}) when the path is
+empty, is not a directory or cannot be entered.
+Messages: none.
+Related: {c:inq_dir_error}, {x:prog-primitives-directories-inq-dir-error}.

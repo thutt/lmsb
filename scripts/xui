@@ -1,0 +1,349 @@
+#!/bin/bash
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+#
+# Shows the loose ends of the screen under a virtual display (Xvfb): the
+# error mark of the status row, the font menu on F10 (the size entries, the
+# choice kept in the configuration, Esc), the match of a search drawn in the
+# colors of the role match (read from the pixels of the window) until the
+# next key, the word commands and the completion of a command name.  It needs
+# Xvfb, xdotool, xwd (package x11-apps) and python3, and a DEBUG build in the
+# build directory of the environment (scripts/setup), because it reads the text
+# of the screen which a debug build writes to LMSB_SCREEN_DUMP.  Usage:
+#
+#     source scripts/setup -b debug /tmp/lmsb-build
+#     lmsb-build
+#     scripts/xui
+#
+# It prints what it saw and exits with status 0 if all was as expected.  It
+# makes a directory of its own under TMPDIR, never touches the real
+# configuration or state of the user, stops only the processes which it
+# started and removes the directory.
+#
+set -o pipefail;
+set -o nounset;
+set -o errexit;
+
+limit=300;
+readonly limit;
+# The defaults; measure_cells sets the real size from the window.
+cell_width=10;
+cell_height=19;
+work="";
+xvfb_pid="";
+lmsb_pid="";
+program="";
+
+
+function cleanup
+{
+    if [[ -n "${lmsb_pid}" ]] && kill -0 "${lmsb_pid}" 2>/dev/null; then
+        kill "${lmsb_pid}" 2>/dev/null || true;
+    fi;
+    if [[ -n "${xvfb_pid}" ]] && kill -0 "${xvfb_pid}" 2>/dev/null; then
+        kill "${xvfb_pid}" 2>/dev/null || true;
+    fi;
+    if [[ -n "${work}" ]]; then
+        rm -rf "${work}";
+    fi;
+}
+
+
+function fail
+{
+    echo "xui: FAILED: ${*}" >&2;
+    if [[ -f "${work}/screen.txt" ]]; then
+        cat "${work}/screen.txt" >&2;
+    fi;
+    exit 1;
+}
+
+
+# Wait until the command succeeds, at most ${limit} tenths of a second.
+function wait_for
+{
+    local what="${1}";
+    local count=0;
+
+    shift;
+    until "${@}"; do
+        count=$((count + 1));
+        if (( count > limit )); then
+            fail "timed out waiting for ${what}";
+        fi;
+        sleep 0.1;
+    done;
+}
+
+
+function file_not_empty
+{
+    [[ -s "${1}" ]];
+}
+
+
+function screen_has
+{
+    grep -qF -- "${1}" "${work}/screen.txt" 2>/dev/null;
+}
+
+
+function screen_lacks
+{
+    ! grep -qF -- "${1}" "${work}/screen.txt" 2>/dev/null;
+}
+
+
+function config_has
+{
+    grep -qF -- "${1}" "${LMSB_CONFIG}" 2>/dev/null;
+}
+
+
+function has_exited
+{
+    ! kill -0 "${lmsb_pid}" 2>/dev/null;
+}
+
+
+# The color of the pixel at the place in the window, as six hex digits.
+function pixel
+{
+    xwd -root -silent -out "${work}/shot.xwd";
+    python3 -I - "${work}/shot.xwd" "${1}" "${2}" <<'PY'
+import struct
+import sys
+
+data = open(sys.argv[1], "rb").read()
+fields = struct.unpack(">25I", data[:100])
+header, bytes_per_line, ncolors = fields[0], fields[12], fields[19]
+base = header + ncolors * 12
+x, y = int(sys.argv[2]), int(sys.argv[3])
+start = base + y * bytes_per_line + x * 4
+value = struct.unpack("<I", data[start:start + 4])[0]
+print("%02x%02x%02x" % ((value >> 16) & 255, (value >> 8) & 255, value & 255))
+PY
+}
+
+
+# The number of the row (from zero) of the screen which has the text.
+function row_of
+{
+    grep -nF -- "${1}" "${work}/screen.txt" | head -n 1 | cut -d: -f1 |
+        awk '{ print $1 - 1 }';
+}
+
+
+# Whether the row (from zero) of the screen starts with the text.
+function row_starts
+{
+    local text;
+
+    text="$(sed -n "$((${1} + 1))p" "${work}/screen.txt")";
+    [[ "${text:0:${#2}}" == "${2}" ]];
+}
+
+
+function last_row
+{
+    tail -n 1 "${work}/screen.txt";
+}
+
+
+# Start lmsb with the file in the project directory.
+# Measure the size of a cell from the window and from the screen text, so
+# that the script does not depend on the font of the machine: the cell is the
+# width of the window divided by the columns of the screen dump, and the
+# height of the window divided by its rows.  The values set at the top of the
+# script are used only if the measurement is not possible.
+function measure_cells
+{
+    local window;
+    local geometry;
+    local width;
+    local height;
+    local rows;
+    local columns;
+    local code='import sys; print(len(sys.stdin.readline().rstrip("\n")))';
+
+    window="$(xdotool search --class Lmsb | head -n 1)";
+    if [[ -z "${window}" ]]; then
+        return 0;
+    fi;
+    geometry="$(xdotool getwindowgeometry --shell "${window}")";
+    width="$(sed -n 's/^WIDTH=//p' <<< "${geometry}")";
+    height="$(sed -n 's/^HEIGHT=//p' <<< "${geometry}")";
+    rows="$(wc -l < "${work}/screen.txt")";
+    columns="$(python3 -I -c "${code}" < "${work}/screen.txt")";
+    if [[ -n "${width}" && -n "${height}" ]] &&
+       (( columns > 0 && rows > 0 && width >= columns && height >= rows )); then
+        cell_width=$((width / columns));
+        cell_height=$((height / rows));
+    fi;
+}
+
+
+function start_b
+{
+    rm -f "${work}/screen.txt";
+    (cd "${work}/proj" && exec "${program}" "${@}") 2> "${work}/lmsb.err" &
+    lmsb_pid=${!};
+}
+
+
+function exited_or_asked
+{
+    has_exited || screen_has "Write changes?";
+}
+
+
+# Leave lmsb with Alt-X; changes which were made are given up.
+function stop_b
+{
+    xdotool key alt+x;
+    wait_for "lmsb to exit or ask" exited_or_asked;
+    if ! has_exited; then
+        xdotool key n;
+    fi;
+    wait_for "lmsb to exit" has_exited;
+    wait "${lmsb_pid}" || fail "lmsb exited with a status which is not zero";
+    lmsb_pid="";
+}
+
+
+function main
+{
+    local row;
+
+    if [[ -z "${LMSB_BUILD_DIR-}" || "${LMSB_BUILD_TYPE-}" != "debug" ]]; then
+        echo "xui: needs a debug build; run: source scripts/setup -b" \
+            "debug /tmp/lmsb-build" >&2;
+        exit 1;
+    fi;
+    program="${LMSB_BUILD_DIR}/lmsb";
+    [[ -x "${program}" ]] || fail "no program ${program}; run lmsb-build first";
+    command -v Xvfb >/dev/null || fail "Xvfb is not installed";
+    command -v xdotool >/dev/null || fail "xdotool is not installed";
+    command -v xwd >/dev/null || fail "xwd is not installed (x11-apps)";
+
+    work="$(mktemp -d "${TMPDIR:-/tmp}/bui.XXXXXX")";
+    trap cleanup EXIT;
+    export HOME="${work}/home";
+    export LMSB_CONFIG="${work}/config";
+    export LMSB_STATE_DIR="${work}/state";
+    export LMSB_SCREEN_DUMP="${work}/screen.txt";
+    unset LMSB_STATE XDG_CONFIG_HOME XDG_STATE_HOME LMSB_MACRO_PATH;
+    mkdir -p "${HOME}" "${work}/proj/.git";
+    seq 1 40 | sed 's/^/line /' > "${work}/proj/a.txt";
+    {
+        echo "window::columns = 80";
+        echo "window::rows = 30";
+        echo "autosave = false";
+    } > "${LMSB_CONFIG}";
+
+    # Under xdotool every function key arrives with the Alt state (worklist
+    # item C31), so F10 is Alt-F10 here: the user's key file gives that key to
+    # the font menu, which is what F10 is on a keyboard which gives it plain.
+    echo "<Alt-F10> font::choose" > "${work}/keys.txt";
+
+    Xvfb -screen 0 1280x800x24 -nolisten tcp -displayfd 3 \
+        3>"${work}/display" 2>"${work}/xvfb.log" &
+    xvfb_pid=${!};
+    wait_for "the display" file_not_empty "${work}/display";
+    export DISPLAY=":$(cat "${work}/display")";
+
+    # 1. The status row: a message is plain, an error has a bang in the
+    # first column, and both go at the next key.
+    start_b a.txt;
+    wait_for "the first screen" screen_has "a.txt";
+    measure_cells;
+    xdotool mousemove 300 300;
+    [[ "$(last_row)" != "!"* ]] || fail "the status row starts with a bang";
+    xdotool key alt+s;
+    wait_for "the question" screen_has "for: ";
+    xdotool type --delay 30 "zzzz";
+    xdotool key Return;
+    wait_for "the error" screen_has "Pattern not found.";
+    [[ "$(last_row)" == "!"* ]] || fail "the error has no bang: $(last_row)";
+    [[ "$(last_row)" == *"Line: 1  Col: 1"* ]] ||
+        fail "the position is missing: $(last_row)";
+    xdotool key Down;
+    wait_for "the error to go" screen_lacks "Pattern not found.";
+    [[ "$(last_row)" != "!"* ]] || fail "the bang stays after a key";
+    echo "xui: the status row: an error has the bang, a key takes it away";
+
+    # 2. The match of a search is drawn in the colors of the role match, and
+    # goes at the next key which is not a search key.
+    xdotool key Home;
+    xdotool key alt+s;
+    wait_for "the question" screen_has "for: ";
+    xdotool type --delay 30 "line 7";
+    xdotool key Return;
+    wait_for "the message" screen_has "Search completed.";
+    row="$(row_of "line 7")";
+    # The text of a window starts one row below its title; the third
+    # character of the match is not the cell of the cursor.
+    [[ "$(pixel $((cell_width * 3 + 3)) $((row * cell_height + 3)))" == \
+        "aaaaaa" ]] || fail "the match is not drawn in the color of the role";
+    [[ "$(pixel $((cell_width * 10 + 3)) $((row * cell_height + 3)))" == \
+        "000000" ]] || fail "the text after the match is not plain";
+    echo "xui: the match is the text turned round, the text after it is not";
+    xdotool key Right;
+    wait_for "the screen to settle" screen_lacks "Search completed.";
+    [[ "$(pixel $((cell_width * 4 + 3)) $((row * cell_height + 3)))" == \
+        "000000" ]] || fail "the match is still drawn after a key";
+    echo "xui: the next key takes the match away";
+
+    # 3. The word commands: Alt-Backspace and Ctrl-Backspace.
+    xdotool key Home;
+    xdotool key alt+BackSpace;
+    wait_for "the next word to go" row_starts "${row}" "7     ";
+    xdotool key End;
+    xdotool key ctrl+BackSpace;
+    wait_for "the previous word to go" row_starts "${row}" "      ";
+    echo "xui: Alt-Backspace and Ctrl-Backspace delete words";
+    stop_b;
+
+    # 4. The font menu.
+    start_b a.txt;
+    wait_for "the first screen" screen_has "a.txt";
+    measure_cells;
+    xdotool mousemove 300 300;
+    xdotool key F10;
+    wait_for "the font menu" screen_has "Font, size 12";
+    screen_has "+ Larger" || fail "no entry for a larger size";
+    screen_has "- Smaller" || fail "no entry for a smaller size";
+    xdotool key plus;
+    wait_for "the larger size" screen_has "Font, size 13";
+    config_has "font::size = 13" || fail "the size is not in the configuration";
+    xdotool key minus;
+    xdotool key minus;
+    wait_for "the smaller size" screen_has "Font, size 11";
+    xdotool key Escape;
+    wait_for "the menu to close" screen_lacks "Font, size";
+    echo "xui: the font menu changes the size and Esc closes it";
+    xdotool key F10;
+    wait_for "the font menu again" screen_has "Font, size 11";
+    xdotool key Return;
+    wait_for "the menu to close" screen_lacks "Font, size";
+    config_has "font::family" || fail "the font is not in the configuration";
+    echo "xui: a font was chosen and kept";
+    stop_b;
+
+    echo "xui: ok";
+}
+
+
+main "${@}";

@@ -1,0 +1,71 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module readonly {
+    // The flag of a buffer: set_read_only gives the old flag, and
+    // inq_read_only the flag now.
+    string flags(void)
+    {
+        string trail;
+        int first;
+        int second;
+        int third;
+        int fourth;
+
+        first = inq_read_only();
+        second = set_read_only(1);
+        third = inq_read_only();
+        fourth = set_read_only(0);
+        sprintf(trail, "%d %d %d %d %d", first, second, third, fourth,
+                inq_read_only());
+
+        return trail;
+    }
+
+    // A read only buffer refuses every change of its text.  The macro is
+    // not stopped: the message is "Buffer is read only." and the editing
+    // primitive gives 0.
+    int refused(void)
+    {
+        int result;
+
+        set_read_only(1);
+        result = delete_char(1);
+        insert("x");
+        delete_line();
+        set_read_only(0);
+
+        return result;
+    }
+
+    // Everything but a change works in a read only buffer; the flag of
+    // a buffer is seen by its number.
+    string moves(void)
+    {
+        string trail;
+        int line;
+        int column;
+
+        set_read_only(1);
+        down();
+        end_of_line();
+        inq_position(line, column);
+        sprintf(trail, "%d,%d %d %d", line, column, inq_read_only(),
+                inq_buffer_read_only(inq_buffer()));
+        set_read_only(0);
+
+        return trail;
+    }
+}

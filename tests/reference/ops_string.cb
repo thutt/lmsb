@@ -1,0 +1,38 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module ops_string {
+    // Strings are compared byte by byte, as unsigned numbers.
+    int order(void)
+    {
+        int r = 0;
+
+        r = r + ("Z" < "a");                // Upper case first.
+        r = r + 2 * ("a" < "\xc3\xa9");     // e acute (UTF-8) after z.
+        r = r + 4 * ("\xc3\xa9" < "\xe2\x82\xac");   // Euro sign last.
+        r = r + 8 * ("ab" < "abc");         // A prefix is smaller.
+        r = r + 16 * ("abc" == "abc");
+        r = r + 32 * ("abc" != "abd");
+        return r;
+    }
+
+    string join(void)
+    {
+        string s = "a";
+
+        s += "b";
+        return s + "c" + "d";
+    }
+}

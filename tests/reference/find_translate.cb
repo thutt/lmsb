@@ -1,0 +1,54 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module find_translate {
+    string number(int n)
+    {
+        string text;
+
+        sprintf(text, "%d", n);
+        return text;
+    }
+
+    // translate (pattern, replacement, regexp, case, direction, block,
+    // mode): direction not 0 is forward; mode 0 first match only, 1 all,
+    // 2 ask.  It gives the number of replacements.
+    int first(void)
+    {
+        return translate("cat", "dog", 0, 1, 1, 0, 0);
+    }
+
+    int everything(void)
+    {
+        move_abs(1, 1);
+        return translate("cat", "dog", 0, 1, 1, 0, 1);
+    }
+
+    // The replacement has \0 to \9 for the tags: in the POSIX syntax tag
+    // 0 is the whole match and tag 1 the first group.
+    int groups(void)
+    {
+        move_abs(1, 1);
+        return translate("([a-z]+) ([a-z]+)", "\\2 \\1", 2, 1, 1, 0, 0);
+    }
+
+    // \U and \L change the case from there, and \E ends it.  The
+    // escapes are not used with the plain text syntax (0).
+    int upper(void)
+    {
+        move_abs(1, 1);
+        return translate("dog", "\\Udog\\E!", 1, 1, 1, 0, 1);
+    }
+}

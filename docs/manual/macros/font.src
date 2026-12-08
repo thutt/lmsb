@@ -1,0 +1,96 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module font.
+.doc The font module
+.h1 The font module [mac-font]
+.ix font module
+.ix Font menu
+.ix Font size
+The module {c:font} opens the font menu, in which a person chooses the font
+of the lmsb window and its size.  The menu lists the installed fonts of fixed
+pitch.  The choice is used at once and kept in the configuration.
+
+.h2 Commands [mac-font-commands]
+.table 22 12 24
+Command | Key | What it does
+{c:font::choose} | {k:F10} | Open the font menu.
+.end
+
+.h3 font::choose [mac-font-choose]
+The command opens a menu with the title "Font, size N", where N is the size in
+points.  The entries are:
+- one entry for each installed font of fixed pitch, in alphabetical order;
+  the font in use has " *" at the end of its label;
+- a separator;
+- the entries "+ Larger" and "- Smaller".
+
+The first entry is selected.  {k:Up}, {k:Down} and {k:Enter} choose; {k:Esc}
+closes the menu and changes nothing.
+.table 22 38
+Entry | Result
+A font | The window uses the font at the size in use, and the whole
+ | screen is drawn again.  The menu closes.
++ Larger | The size grows by 1 point, and the menu opens again with
+ | the new size in its title.
+- Smaller | The size shrinks by 1 point, and the menu opens again.
+.end
+The size is between 6 and 48 points: at 48 the entry "+ Larger" changes
+nothing and at 6 the entry "- Smaller" changes nothing; the menu opens again
+in both cases.  The window keeps its size in pixels, so a new font or size
+changes the number of rows and columns that it shows.  In a test with the
+fonts Liberation Mono, DejaVu Sans Mono and Nimbus Mono PS, the window
+showed 38 rows with the first and 36 rows with each of the others, at 12
+points.
+
+.h2 Settings [mac-font-settings]
+The module reads no setting.  It writes two, and the program reads them at the
+start:
+.table 20 18 22
+Setting | Values | Default
+{c:font::family} | a font family | The first installed of
+ | | Liberation Mono, Cousine,
+ | | Nimbus Mono PS, DejaVu
+ | | Sans Mono, FreeMono,
+ | | Noto Sans Mono, Courier
+ | | Prime
+{c:font::size} | 6 to 48 | 12
+.end
+After a choice the configuration file holds, for example:
+.code
+font::family = DejaVu Sans Mono
+font::size = 12
+.end
+
+.h2 Messages [mac-font-messages]
+.table 28 32
+Message | When it appears
+"There is no font to choose." | No installed font of fixed pitch is found,
+ | or the font in use is not known.
+"The font cannot be used." | The window cannot use the font chosen.
+.end
+
+.h2 Example [mac-font-example]
+Make the text one point larger and leave the menu.
+.code
+   F10               the menu opens with the title "Font, size 12"
+   Down (3 times)    "+ Larger" is selected (with three fonts installed)
+   Enter             the size is 13; the menu opens again
+   Esc               the menu closes
+.end
+
+.h2 Related [mac-font-related]
+{x:mac-colorcmd} describes the commands for the colors.  {x:mac-colors}
+describes the color schemes.

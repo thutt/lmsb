@@ -1,0 +1,336 @@
+Copyright (c) 2026 Logic Magicians Software
+
+lmsb is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option)
+any later version.
+
+lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+details.
+
+You should have received a copy of the GNU General Public License along
+with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+
+The language registry, the startup of a file and smart indent
+=============================================================
+
+Written for the package LANG (items M01, M03 and P02).  The data format of
+one language is in docs/LANGUAGE-DATA.txt; this document says how the program
+chooses a language for a file, what it does with the language when a file is
+set up, how a person overrides all that, and which rules were added to the
+indent engine.
+
+1  The registry (src/langreg.[ch])
+----------------------------------
+
+A language is chosen for a buffer by the first of these rules which gives a
+name that the program knows (a name or an alias of a language, with the case
+ignored).  The rule which decided is kept; language_setting ("", "source")
+and detect_language give it as a word.
+
+  1  modeline        A modeline in the first five or the last five lines of
+                     the text.  The forms are "-*- mode: NAME -*-" (also
+                     "-*- NAME -*-" and mode inside a longer list), "vim: ...
+                     ft=NAME" (vi: and ex: too; filetype and syntax are the
+                     same key) and "lmsb: language=NAME" (lang is the same
+                     key).  The tag must start the line or follow a blank.  A
+                     name which no language has is skipped, and the next rule
+                     decides.
+  2  config-name     The key lang::file::NAME of the configuration, with the
+                     whole name of the file.
+  3  config-extension  The key lang::ext::EXTENSION, with the extension in lower
+                     case.
+  4  filename        The "filenames" of the data: the whole name of the file,
+                     the case ignored.
+  5  pattern         The "patterns" of the data: globs (* ? [set]) matched
+                     against the name of the file, or against the whole path
+                     when the glob has a "/".  The glob with the most bytes
+                     which are not wild wins; a tie goes to the first language
+                     of the set.
+  6  extension       The "extensions" of the data, the case ignored.
+  7  interpreter     The first line "#!/path/prog" or "#!/usr/bin/env prog"
+                     (options and NAME=value words after env are skipped).  A
+                     version at the end of the name is cut off (python3.11 is
+                     python).  The name is compared with the "interpreters"
+                     of the data, with the case.
+  -  default         The language text.  (The registry returns none; the
+                     primitives choose text.)
+
+Why this order.  The person who wrote the file knows best, so a modeline is
+first.  What the person typed in the configuration is stronger than what the
+program ships, and a whole name is stronger than an extension.  In the data,
+the whole name says more than a glob, and a glob more than an extension (a
+name like config.h.in has the extension in, which tells nothing).  The
+interpreter comes last because it is guessed from the content; it exists for
+the files without an extension, and a file with an extension is never
+reclassified by its first line.
+
+A language with "unless-first-line make-rule" (d) or with "needs-first-lines
+systemc-include" (systemc, item C159) is passed over by the extension rule
+(and by the colors) for a file whose text does not fit it; systemc is taken
+before the other languages of its extensions (cpp, h and the like) when the
+first 100 lines include a header of SystemC (lang_registry_for_file and
+by_extension).  The engine finds the language when the file is read and keeps
+it; the colors look at the text each time.
+
+Where several languages name the same file name, glob or extension, the first
+language of the set wins.  The set holds the languages of the macro path in
+order (a file in a directory in front of the others replaces a language of the
+same name), and the files of one directory in the order of their names.  The
+data of the shipped languages have no such conflict.
+
+The code is a plain function of a set of languages, a file name, a buffer and
+a lookup function for the configuration (lang_registry_detect), so that it is
+tested without an editor (tests/test_langreg.c).
+
+2  Parameters (the package of a language)
+-----------------------------------------
+
+Each language has these parameters, as data in its file and as keys of the
+configuration:
+
+  tabs            The tab interval, 1 to 32, or a list of two or more
+                  rising stop columns counted from 1.
+  indent-width    The step of the smart indent, 1 to 32; the tab interval when
+                  it is not given.
+  use-tabs        Whether the engine writes tabs in an indent, and whether
+                  the Tab key inserts a tab character (true) or blanks up to
+                  the next tab stop (false).
+  indent-mode     none, regular or smart.
+  trim-on-save    Remove blanks at the end of the lines when the file is
+                  written.
+  indent-open-brace, indent-close-brace, indent-function-braces,
+  indent-begin-end, indent-block-contents, indent-block-end,
+                  indent-declarations
+                  The indent numbers of the original, each true or false
+                  (section 7).
+  word-chars      The bytes which are part of a word besides letters, digits
+                  and the underscore.
+  hook            A macro command which runs after the file is set up.
+
+The comment leaders (line-comment and block-comment) and the other facts of
+the language are in the data as before and are read with language_setting
+(comment, block-comment).
+
+Configuration.  lang::NAME::PARAMETER replaces the value of the data file for
+the language NAME.  The configuration is read when the languages are read (the
+first use), and a value which is not good is skipped and kept as a sentence
+for startup::problems (language_notes).  The key tabs::EXTENSION still applies
+afterwards to each file, so it wins over lang::NAME::tabs for the files with
+that extension.  A key lang::NAME::PARAMETER with a PARAMETER which does not
+exist is not a key of the configuration (it is reported at the start like any
+unknown key).  lang::ext::EXTENSION and lang::file::NAME give a language to a
+kind of file (the registry rules 2 and 3).
+
+The primitive language_param changes a parameter while the program runs; it
+is not written to the configuration file.
+
+3  The startup of a file
+------------------------
+
+One function does it, macro_lang_file_opened, which every way of reading a file
+calls: the command line (editor_open), edit_file, the buffer list and the
+restore of a session (all through macro_ui_file_opened).  The order is:
+
+  1  The file is read into the buffer.
+  2  The registry finds the language (the text of the buffer is there, so
+     the modeline and the first line can be read).
+  3  The tab stops of the language are given to the buffer (parameters are
+     applied; the configuration was applied when the languages were read),
+     and its setting of use_tab_char becomes the opposite of use-tabs.
+  4  tabs::EXTENSION of the configuration, if any, changes the tab stops.
+  5  The hook of the language runs, with the event as its last argument:
+     first (the first file of the run), new (the file does not exist yet),
+     existing, and reapply (from reapply_language and startup::reapply).
+  6  The buffer is drawn.
+
+A language which the person chose with set_language for the buffer stays when
+another file is read into that buffer, and no hook runs for it.  The hook is a
+command, so the module of the hook is loaded when it is needed; a hook which
+does not exist, or which stops with an error, leaves a sentence for
+language_notes, and the file is open all the same.  Run time errors of a hook
+reach the macro which opened the file (edit_file shows the error); the command
+line shows nothing, and startup::problems says it.
+
+Trailing blanks.  When a language says trim-on-save, the blanks at the end of
+the lines are removed just before the file is written (write_buffer, the save
+of other buffers, the save command of the control server); a line which ends
+inside a string is left alone, so that the text of a multi-line string does
+not change.  The text of the buffer changes, so undo works.  The write of the
+autosave and of the configuration does not trim.
+
+Commands: startup::show (Shift-F7), startup::choose (Ctrl-F3),
+startup::reapply (Ctrl-F4), startup::change (a macro, with a key and a value),
+startup::problems.
+
+4  Smart indent (P02)
+---------------------
+
+The engine and the data of the languages existed (docs/LANGUAGE-DATA.txt).
+What was added or changed here:
+
+  - indent_line makes a line of blanks empty (the reindent of a block never
+    leaves trailing blanks).
+  - Python: the words else, elif, except and finally line up with the line
+    which opens their block, found by the indent (block-match), also after
+    inner blocks were closed.  Before, they went one step out of the line
+    above.
+  - Shell: "(" and ")" are brackets, and a line which ends in a ")" that opens
+    nothing is the pattern of a case: the commands under it are one step in
+    (indent-after-unmatched).  The bracket check does not call that bracket
+    wrong.
+  - C, Java and JavaScript: default lines up with case.
+  - Pascal, Lazarus: var, const, type, label, uses, procedure, function,
+    constructor and destructor line up with the nearest one above, so that a
+    declaration section ends at the next section word, routine or begin and
+    no staircase grows (C154; the original's staircase, P02 section 7, is
+    gone).
+  - Modula-2 and Oberon-2: VAR, CONST, TYPE and PROCEDURE line up with the
+    nearest one above in the same way (C154).
+  - indent-width: the step of the indent may differ from the tab interval.
+  - Shift-F3 (indent::reindent_key) indents the marked lines or the cursor
+    line; Shift-F4 (indent::paste_key) pastes and indents the inserted
+    lines.  Only white space at the start of lines changes.
+
+Tests: tests/test_reindent.c has a sample program of each language with block
+structure.  Property 1: indenting every line of the well indented sample
+changes nothing (for Python only the lines which the rules can find are
+indented, see "What the data cannot say" in LANGUAGE-DATA.txt).  Property 2:
+taking the indent away and indenting every line gives the sample back.  The
+test also covers indent-width, the keys above, the case patterns of the shell
+and the else and elif of Python.  tests/test_indent.c has the cases typed key
+by key and the model test.
+
+5  Not done
+-----------
+
+  - The indent numbers act in every language which sets them: the three
+    brace numbers in any language, the other four in a language which has
+    begin-words.  The data files set them only in c, pascal, lazarus and
+    modula2, and a person can set them for another language with
+    lang::NAME::PARAMETER.  BASIC (where the numbers made no difference in
+    the original) and Ada set none.
+  - The first line event "on" of the original (a package is switched on) has
+    no counterpart: a language is chosen when the file is read, and
+    startup::reapply does the same again.
+  - Smart indent of the original was probed for Pascal only (item P02); the
+    rules for the other languages are decisions, written in the data.
+  - A write which does not come through the editor (autosave, the write of
+    the configuration) does not trim.
+
+
+6  What the screen showed
+------------------------
+
+A real run of the program in a display of its own (a debug build, the
+screen dump LMSB_SCREEN_DUMP, keys sent with xdotool).  Each file was
+opened with a bad indent.  Shift-F7 shows the language on the status row;
+then everything was marked (Alt-M, Ctrl-End) and Shift-F3 indented the
+marked lines.  The text area is shown as it was drawn, without the scroll
+bar, and only up to the last line of text.
+
+  demo.c, status row after Shift-F7:
+    demo.c  c (extension), tabs 3, indent 3, smart, trim true
+  before:                              after Shift-F3:
+    int sum(int *a, int n)               int sum(int *a, int n)
+    {                                    {
+    int t = 0;                              int t = 0;
+            int i;                          int i;
+      for (i = 0; i < n; i++) {             for (i = 0; i < n; i++) {
+    if (a[i] < 0) {                            if (a[i] < 0) {
+    continue;                                     continue;
+    }                                          }
+            t += a[i];                         t += a[i];
+      }                                     }
+    return t;                               return t;
+    }                                    }
+
+  demo.py, status row after Shift-F7:
+    demo.py  python (extension), tabs 4, indent 4, smart
+  before:                              after Shift-F3:
+    def pick(items):                     def pick(items):
+      for item in items:                     for item in items:
+              if item > 3:                       if item > 3:
+        return item                                  return item
+              else:                              else:
+        continue                                     continue
+      return None                                return None
+
+  demo.sh, status row after Shift-F7:
+    demo.sh  shell (extension), tabs 4, indent 4, smart
+  before:                              after Shift-F3:
+    #!/bin/sh                            #!/bin/sh
+    for f in "${@}"; do                  for f in "${@}"; do
+    case "${f}" in                           case "${f}" in
+    *.c)                                         *.c)
+    echo c                                           echo c
+    ;;                                               ;;
+    *)                                           *)
+    echo other                                       echo other
+    ;;                                               ;;
+    esac                                     esac
+    done                                 done
+
+The Python file shows the limit of the data: the line "return None" is one
+step out of "continue" (the rules do not know that the loop ended), so a
+person takes it out one more step by hand.  The shell file shows the
+lines of a case: the patterns one step in the case, the commands one step
+in the pattern, and ;; at the commands.
+
+7  The indent numbers
+---------------------
+
+The indent numbers of the original (item P02).  Each is a switch of two values,
+true or false, and the defaults are those of the original, so a person who
+sets nothing gets what the original gives.  They are the numbers which follow
+the letter s in "set bpackages=c:s 1 1 0" of the original.  The probes 55 and
+56 (the results, the probe notes) say what each does.  In the lines below
+"level" is one indent width.
+
+  C (c:s, defaults true true false; c.lang).  They act on a line which starts
+  with a brace:
+    indent-open-brace       An opening brace which is alone on its line is one
+                            level more than the statement above it, along with
+                            the code which it encloses; false: at the level of
+                            the statement.  The code inside is one level more
+                            than the statement in both cases.
+    indent-close-brace      The same for the closing brace; with the opening
+                            brace at the end of a line ("while (z) {") only
+                            this number shows: true puts "}" with the body,
+                            false at the "while".
+    indent-function-braces  The braces which are not inside other braces (those
+                            of a function) are left where they are, in the
+                            column of the heading, unless this number and the
+                            two above are all true; then they are treated like
+                            any other brace and so are one level in.
+  Pascal and Lazarus (pas:s, defaults true false true; pascal.lang,
+  lazarus.lang) and Modula-2 (mod:s, defaults true false false; modula2.lang):
+    indent-begin-end        Pascal: a BEGIN which is the body of a control
+                            statement (if, while, for, with, else) is one
+                            level more than the statement, and its contents and
+                            END go with it; false: level with the statement.
+    indent-block-contents   The statements of a BEGIN block are one level more
+                            than the BEGIN (Pascal default false, Modula-2
+                            default true: the original shows it as the first
+                            number of mod:s).
+    indent-block-end        Modula-2: the END of IF, WHILE, FOR, LOOP, CASE and
+                            the other blocks is one level more than its opener,
+                            with the contents (default false); the END of a
+                            BEGIN is always level with it.
+    indent-declarations     The declarations which follow program, unit or
+                            MODULE (var, const, type, label, uses, procedure
+                            and function) are one level in, the body of a
+                            routine is one level in from its heading, and the
+                            BEGIN of the program is one level less than that.
+                            False: the declarations are in column one, the body
+                            of a routine is level with its heading and the
+                            BEGIN of the program is one level less than the
+                            heading.  A section (var) always holds the line
+                            which follows it one level in, as in the original.
+  The numbers take effect at once.  They are the language parameters of
+  docs/LANGUAGE-DATA.txt; a language which does not use one ignores it.
+  BASIC and Ada are not covered: the numbers made no difference to BASIC in the
+  original, and Ada is not configurable there.

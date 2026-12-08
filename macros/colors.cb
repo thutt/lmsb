@@ -1,0 +1,147 @@
+/*
+ * Copyright (c) 2026 Logic Magicians Software
+ *
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * The colors module: choosing a color scheme by name, changing the colors of
+ * a role and saving them.  The schemes are the files NAME.scheme in the
+ * directory schemes of the macro path; the roles are text, cursor, status,
+ * title, border, border_inactive, block, match, message, error, menu,
+ * selected, dialog, hotkey, disabled, comment, string, keyword, number,
+ * character, preprocessor, scrollbar, scrollthumb and the six buttons.  A
+ * color is #rrggbb, #rgb or X11::name, the name of a color of the X Window
+ * System.  The change of colors::set is temporary: it lasts until another
+ * scheme is used or lmsb ends.  colors::save writes the scheme and the colors
+ * of all the roles to the configuration, as the dialog Color does for the
+ * roles it changes.  The primitives are in src/macro_config.c; the display is
+ * drawn again with the new colors by the program.  The module is loaded by its
+ * name on its first use.
+ */
+
+module colors {
+    /* Use the scheme of the given name. */
+    void use(string name)
+    {
+        if (color_scheme(name)) {
+            message("Color scheme " + name + ".");
+        }
+    }
+
+
+    void light(void)
+    {
+        use("light");
+    }
+
+
+    void dark(void)
+    {
+        use("dark");
+    }
+
+
+    /* Change from the light scheme to the dark one and back. */
+    void toggle(void)
+    {
+        string name;
+
+        color_scheme_name(name);
+        if (name == "light") {
+            use("dark");
+        } else {
+            use("light");
+        }
+    }
+
+
+    /* Set the foreground and the background of a role.  The change is
+     * temporary: colors::save keeps it. */
+    void set(string role, string foreground, string background)
+    {
+        color_set(role, foreground, background);
+    }
+
+
+    /* Write the scheme in use and the colors of all the roles to the
+     * configuration, in the keys which the dialog Color uses: colors::scheme
+     * and colors::role::NAME. */
+    void save(void)
+    {
+        list roles;
+        string name;
+        string foreground;
+        string background;
+        int at;
+
+        roles += "text";
+        roles += "cursor";
+        roles += "status";
+        roles += "title";
+        roles += "border";
+        roles += "border_inactive";
+        roles += "block";
+        roles += "match";
+        roles += "message";
+        roles += "error";
+        roles += "menu";
+        roles += "selected";
+        roles += "dialog";
+        roles += "hotkey";
+        roles += "disabled";
+        roles += "comment";
+        roles += "string";
+        roles += "keyword";
+        roles += "number";
+        roles += "character";
+        roles += "preprocessor";
+        roles += "scrollbar";
+        roles += "scrollthumb";
+        roles += "button";
+        roles += "button_edge";
+        roles += "button_default";
+        roles += "button_focus";
+        roles += "button_pressed";
+        roles += "button_disabled";
+        color_scheme_name(name);
+        config_set("colors::scheme", name);
+        at = 1;
+        while (at <= list_count(roles)) {
+            if (color_get(list_get(roles, at), foreground, background)) {
+                config_set("colors::role::" + list_get(roles, at),
+                           foreground + " " + background);
+            }
+            at = at + 1;
+        }
+        if (config_save()) {
+            message("Colors saved.");
+        }
+    }
+
+
+    /* The colors of a role as "#rrggbb on #rrggbb", or an empty string for a
+     * role which does not exist. */
+    string get(string role)
+    {
+        string foreground;
+        string background;
+
+        if (color_get(role, foreground, background)) {
+            return foreground + " on " + background;
+        }
+
+        return "";
+    }
+}

@@ -1,0 +1,437 @@
+#!/bin/bash
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+#
+# Shows the Color dialog (Ctrl-F10) under a virtual display (Xvfb) and reads
+# the pixels of the window: the grid of all 256 colors is there, every cell
+# is two columns of one color and the cells have many different colors (no
+# color is left out), the dialog fits in the window; the keyboard chooses the
+# background and the foreground (Alt-G, the arrows, Enter) and the sample of
+# the result shows those very colors, read as pixels; a click on a cell sets
+# the field the grid names; and each field shows its color and no number.  It
+# needs Xvfb, xdotool, xwd (package x11-apps) and python3, and a DEBUG build
+# in the build directory of the environment (scripts/setup), because it reads
+# the text of the screen which a debug build writes to LMSB_SCREEN_DUMP.
+# Usage:
+#
+#     source scripts/setup -b debug /tmp/lmsb-build
+#     lmsb-build
+#     scripts/xcolorgrid
+#
+# It prints what it saw and exits with status 0 if all was as expected.  It
+# makes a directory of its own under TMPDIR, never touches the real
+# configuration or state of the user, stops only the processes which it
+# started and removes the directory.
+#
+set -o pipefail;
+set -o nounset;
+set -o errexit;
+
+limit=300;
+readonly limit;
+cell_width=10;
+cell_height=19;
+work="";
+xvfb_pid="";
+lmsb_pid="";
+program="";
+
+
+function cleanup
+{
+    if [[ -n "${lmsb_pid}" ]] && kill -0 "${lmsb_pid}" 2>/dev/null; then
+        kill "${lmsb_pid}" 2>/dev/null || true;
+    fi;
+    if [[ -n "${xvfb_pid}" ]] && kill -0 "${xvfb_pid}" 2>/dev/null; then
+        kill "${xvfb_pid}" 2>/dev/null || true;
+    fi;
+    if [[ -n "${work}" ]]; then
+        rm -rf "${work}";
+    fi;
+}
+
+
+function fail
+{
+    echo "xcolorgrid: FAILED: ${*}" >&2;
+    if [[ -f "${work}/screen.txt" ]]; then
+        cat "${work}/screen.txt" >&2;
+    fi;
+    if [[ -s "${work}/lmsb.err" ]]; then
+        cat "${work}/lmsb.err" >&2;
+    fi;
+    exit 1;
+}
+
+
+# Wait until the command succeeds, at most ${limit} tenths of a second.
+function wait_for
+{
+    local what="${1}";
+    local count=0;
+
+    shift;
+    until "${@}"; do
+        count=$((count + 1));
+        if (( count > limit )); then
+            fail "timed out waiting for ${what}";
+        fi;
+        sleep 0.1;
+    done;
+}
+
+
+function file_not_empty
+{
+    [[ -s "${1}" ]];
+}
+
+
+function screen_has
+{
+    grep -qF -- "${1}" "${work}/screen.txt" 2>/dev/null;
+}
+
+
+function screen_lacks
+{
+    ! grep -qF -- "${1}" "${work}/screen.txt" 2>/dev/null;
+}
+
+
+function has_exited
+{
+    ! kill -0 "${lmsb_pid}" 2>/dev/null;
+}
+
+
+# The cell is the width of the window divided by the columns of the screen
+# dump, and the height of the window divided by its rows.
+function measure_cells
+{
+    local window;
+    local geometry;
+    local width;
+    local height;
+    local rows;
+    local columns;
+    local code='import sys; print(len(sys.stdin.readline().rstrip("\n")))';
+
+    window="$(xdotool search --class Lmsb | head -n 1)";
+    if [[ -z "${window}" ]]; then
+        return 0;
+    fi;
+    geometry="$(xdotool getwindowgeometry --shell "${window}")";
+    width="$(sed -n 's/^WIDTH=//p' <<< "${geometry}")";
+    height="$(sed -n 's/^HEIGHT=//p' <<< "${geometry}")";
+    rows="$(wc -l < "${work}/screen.txt")";
+    columns="$(python3 -I -c "${code}" < "${work}/screen.txt")";
+    if [[ -n "${width}" && -n "${height}" ]] &&
+       (( columns > 0 && rows > 0 && width >= columns && height >= rows )); then
+        cell_width=$((width / columns));
+        cell_height=$((height / rows));
+    fi;
+}
+
+
+function start_b
+{
+    rm -f "${work}/screen.txt";
+    (cd "${work}/proj" && exec "${program}" "${@}") 2> "${work}/lmsb.err" &
+    lmsb_pid=${!};
+}
+
+
+function exited_or_asked
+{
+    has_exited || screen_has "Write changes?";
+}
+
+
+function stop_b
+{
+    xdotool key alt+x;
+    wait_for "lmsb to exit or ask" exited_or_asked;
+    if ! has_exited; then
+        xdotool key n;
+    fi;
+    wait_for "lmsb to exit" has_exited;
+    wait "${lmsb_pid}" || fail "lmsb exited with a status which is not zero";
+    lmsb_pid="";
+}
+
+
+# Read the pixels of the window and the text of the screen, and check what the
+# word says.  The grid is found from the screen text: the row "Enter sets"
+# is the row 18 of the grid, and the text "Sample:" is at the column of the
+# sample.  "colors" checks the cells; "sample BG FG" checks that the first
+# line of the sample has the cell BG as its background and the cell FG among
+# its colors; "cell N" prints nothing and fails unless the cell N is as
+# wide as two columns of one color.
+function look
+{
+    xwd -root -silent -out "${work}/shot.xwd";
+    python3 -I - "${work}/shot.xwd" "${work}/screen.txt" "${cell_width}" \
+        "${cell_height}" "${@}" <<'PY'
+import struct
+import sys
+
+shot, screen, cw, ch = sys.argv[1], sys.argv[2], int(sys.argv[3]), \
+    int(sys.argv[4])
+what = sys.argv[5:]
+data = open(shot, "rb").read()
+fields = struct.unpack(">25I", data[:100])
+header, bytes_per_line, ncolors = fields[0], fields[12], fields[19]
+base = header + ncolors * 12
+rows = open(screen, encoding="utf-8", errors="replace").read().split("\n")
+
+
+def pixel(x, y):
+    start = base + y * bytes_per_line + x * 4
+    return struct.unpack("<I", data[start:start + 4])[0] & 0xffffff
+
+
+def find(text):
+    for r, line in enumerate(rows):
+        c = line.find(text)
+        if c >= 0:
+            return r, c
+    print("not on the screen: " + text)
+    sys.exit(1)
+
+
+caption_row, grid_column = find("Enter sets:")
+top = caption_row - 18
+cell = lambda n: (grid_column + (n % 16) * 2, top + n // 16)
+if what[0] == "colors":
+    colors = set()
+    for n in range(256):
+        column, row = cell(n)
+        left = pixel(column * cw + 1, row * ch + ch // 2)
+        right = pixel((column + 2) * cw - 2, row * ch + ch // 2)
+        up = pixel(column * cw + cw, row * ch + 1)
+        down = pixel(column * cw + cw, (row + 1) * ch - 2)
+        if not left == right == up == down:
+            print("cell %d is not one color: %06x %06x %06x %06x" %
+                  (n, left, right, up, down))
+            sys.exit(1)
+        colors.add(left)
+    print("%d different colors in 256 cells" % len(colors))
+    if len(colors) < 200:
+        sys.exit(1)
+elif what[0] == "field":
+    # The patch of the field in the row "which" (0 to 4) has the color of
+    # the cell "number" of the grid.
+    which, number = int(what[1]), int(what[2])
+    labels = ["Background", "Foreground", "Title", "Message", "Error"]
+    r, c = find(labels[which] + " color:")
+    start = rows[r].find("[", c)
+    column, row = cell(number)
+    want = pixel(column * cw + cw, row * ch + ch // 2)
+    got = pixel((start + 4) * cw, r * ch + ch // 2)
+    print("field %d: %06x, color %d of the grid is %06x" %
+          (which, got, number, want))
+    if got != want:
+        sys.exit(1)
+elif what[0] == "sample":
+    bg, fg = int(what[1]), int(what[2])
+    crow, ccol = find("Sample:")
+    row = crow + 1
+        # The middle of the tile: the cell of the cursor has a ring at its edge
+    # (worklist C94).
+    def middle(n):
+        c, r = cell(n)
+        return pixel(c * cw + cw, r * ch + ch // 2)
+
+    want_bg = middle(bg)
+    want_fg = middle(fg)
+    seen = {}
+    for y in range(row * ch, (row + 1) * ch):
+        for x in range(ccol * cw, (ccol + 31) * cw):
+            seen[pixel(x, y)] = seen.get(pixel(x, y), 0) + 1
+    background = max(seen, key=seen.get)
+    print("sample: background %06x (wanted %06x), text wanted %06x"
+          % (background, want_bg, want_fg))
+    if background != want_bg or want_fg not in seen:
+        sys.exit(1)
+PY
+}
+
+
+# The same, with nothing printed: for wait_for, because the window is drawn
+# a moment after the screen text is written.
+function look_quietly
+{
+    look "${@}" >/dev/null 2>&1;
+}
+
+
+# The place of the second letter of a label in the window, in pixels.
+function label_xy
+{
+    python3 -I - "${work}/screen.txt" "${cell_width}" "${cell_height}" \
+        "${1}" <<'PY'
+import sys
+
+rows = open(sys.argv[1], encoding="utf-8", errors="replace").read().split("\n")
+cw, ch = int(sys.argv[2]), int(sys.argv[3])
+for r, line in enumerate(rows):
+    c = line.find(sys.argv[4])
+    if c >= 0:
+        print((c + 1) * cw + cw // 2, r * ch + ch // 2)
+        sys.exit(0)
+sys.exit(1)
+PY
+}
+
+
+# The place of a cell of the grid in the window, in pixels (the middle).
+function cell_xy
+{
+    python3 -I - "${work}/screen.txt" "${cell_width}" "${cell_height}" \
+        "${1}" <<'PY'
+import sys
+
+rows = open(sys.argv[1], encoding="utf-8", errors="replace").read().split("\n")
+cw, ch, n = int(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4])
+for r, line in enumerate(rows):
+    c = line.find("Enter sets:")
+    if c >= 0:
+        top = r - 18
+        print((c + (n % 16) * 2 + 1) * cw, (top + n // 16) * ch + ch // 2)
+        sys.exit(0)
+sys.exit(1)
+PY
+}
+
+
+function main
+{
+    local at;
+
+    if [[ -z "${LMSB_BUILD_DIR-}" || "${LMSB_BUILD_TYPE-}" != "debug" ]]; then
+        echo "xcolorgrid: needs a debug build; run: source scripts/setup -b" \
+            "debug /tmp/lmsb-build" >&2;
+        exit 1;
+    fi;
+    program="${LMSB_BUILD_DIR}/lmsb";
+    [[ -x "${program}" ]] || fail "no program ${program}; run lmsb-build first";
+    command -v Xvfb >/dev/null || fail "Xvfb is not installed";
+    command -v xdotool >/dev/null || fail "xdotool is not installed";
+    command -v xwd >/dev/null || fail "xwd is not installed (x11-apps)";
+
+    work="$(mktemp -d "${TMPDIR:-/tmp}/bcg.XXXXXX")";
+    trap cleanup EXIT;
+    export HOME="${work}/home";
+    export LMSB_CONFIG="${work}/config";
+    export LMSB_STATE_DIR="${work}/state";
+    export LMSB_SCREEN_DUMP="${work}/screen.txt";
+    unset LMSB_STATE XDG_CONFIG_HOME XDG_STATE_HOME LMSB_MACRO_PATH;
+    mkdir -p "${HOME}" "${work}/proj/.git";
+    seq 1 40 | sed 's/^/line /' > "${work}/proj/a.txt";
+    {
+        echo "window::columns = 80";
+        echo "window::rows = 30";
+        echo "autosave = false";
+    } > "${LMSB_CONFIG}";
+
+    Xvfb -screen 0 1280x800x24 -nolisten tcp -displayfd 3 \
+        3>"${work}/display" 2>"${work}/xvfb.log" &
+    xvfb_pid=${!};
+    wait_for "the display" file_not_empty "${work}/display";
+    export DISPLAY=":$(cat "${work}/display")";
+
+    start_b a.txt;
+    wait_for "the first screen" screen_has "a.txt";
+    measure_cells;
+    xdotool mousemove 300 300; sleep 2;
+
+    # The command Color has the key Ctrl-F10.  It is sent by keycode (37 is
+    # the left Ctrl and 76 is F10 on an evdev keyboard), as a real keyboard
+    # sends it: what a keysym name arrives as differs between versions of
+    # xdotool (worklist item C31).
+    xdotool keydown 37 key 76 keyup 37;
+    wait_for "the dialog" screen_has "Enter sets: Background color";
+    screen_lacks "(0-255)" || fail "a field still asks for a number";
+    wait_for "the field of the foreground" look_quietly field 1 7;
+    look field 1 7 || fail "the foreground field does not show its color";
+    echo "xcolorgrid: the Color dialog shows the grid and the field colors";
+
+    # 1. The pixels: 256 cells of two columns each, one color for each cell,
+    # and many different colors.
+    look colors || fail "the cells of the grid are wrong";
+    echo "xcolorgrid: the 256 cells are two columns of one color each";
+
+    # 2. The keyboard chooses the background and then the foreground: the
+    # last color, then the color 80 (five rows down from the first).
+    xdotool key alt+g;
+    xdotool key ctrl+End;
+    xdotool key Return;
+    wait_for "the patch of the background" look_quietly field 0 255;
+    look field 0 255 || fail "the background is not 255";
+    screen_has "Enter sets: Background color" ||
+        fail "the dialog went on to another item by itself";
+    xdotool key Tab;
+    wait_for "the next item" screen_has "Enter sets: Foreground color";
+    xdotool key space;
+    xdotool key ctrl+Home;
+    for at in 1 2 3 4 5; do
+        xdotool key Down;
+    done;
+    xdotool key Return;
+    wait_for "the patch of the foreground" look_quietly field 1 80;
+    look field 1 80 || fail "the foreground is not 80";
+    wait_for "the sample in the chosen colors" look_quietly sample 255 80;
+    look sample 255 80;
+    echo "xcolorgrid: the arrows and Enter set the background and the" \
+        "foreground; the sample shows those colors";
+
+    # 3. The mouse: a click on a label chooses the item, and a click on a
+    # cell sets it and leaves it chosen.
+    xdotool mousemove $(label_xy "Title color:");
+    xdotool click 1;
+    wait_for "the label" screen_has "Enter sets: Title color";
+    xdotool mousemove $(cell_xy 100);
+    xdotool click 1;
+    wait_for "the patch of the title" look_quietly field 2 100;
+    look field 2 100 || fail "the title is not 100";
+    screen_has "Enter sets: Title color" ||
+        fail "the click went on to another item";
+    echo "xcolorgrid: a label chooses the item and a click on a cell sets it";
+
+    # 4. Digits typed on a field change nothing.
+    xdotool key alt+t;
+    xdotool type --delay 30 "9";
+    sleep 1;
+    look field 2 100 || fail "typing changed the title color";
+    echo "xcolorgrid: no number is typed into a color field";
+
+    # 5. The pointer over a cell names its color under the grid: the X11 name
+    # when there is one (cell 15 is white), else #rrggbb (cell 4 is dark red).
+    xdotool mousemove $(cell_xy 4);
+    wait_for "the hex form of a color with no X11 name" screen_has "#aa0000";
+    xdotool mousemove $(cell_xy 15);
+    wait_for "the X11 name of a color" screen_has "X11::white";
+    screen_lacks "#aa0000" || fail "the name of the last cell is still shown";
+    echo "xcolorgrid: the pointer names the color of the cell under it";
+
+    xdotool key Escape;
+    wait_for "the dialog to close" screen_lacks "Enter sets:";
+    stop_b;
+    echo "xcolorgrid: ok";
+}
+
+
+main "${@}";

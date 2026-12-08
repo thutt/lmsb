@@ -1,0 +1,52 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module lib_events {
+    int log;                // The digits of the macros which ran.
+
+    void first(void)
+    {
+        log = log * 10 + 1;
+    }
+
+    void second(void)
+    {
+        log = log * 10 + 2;
+    }
+
+    static void private_one(void)
+    {
+        log = log * 10 + 3;
+    }
+
+    // A macro is registered by its full name, for an event from 0 to 7.
+    void _init(void)
+    {
+        register_macro(2, "lib_events::first");
+        register_macro(2, "lib_events::second");
+        register_macro(5, "lib_events::private_one");
+    }
+
+    void drop_first(void)
+    {
+        unregister_macro(2, "lib_events::first");
+    }
+
+    // The same as the editor does when the event happens.
+    void fire(void)
+    {
+        call_registered_macro(2);
+    }
+}

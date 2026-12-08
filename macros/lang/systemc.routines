@@ -1,0 +1,39 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The symbol list rules of SystemC: those of C and C++ (c.routines) with the
+# macros SC_MODULE (a module, which is a type) and SC_CTOR (the constructor
+# of a module, with or without a list of initializers) in front.  Each rule is a kind and a regular expression whose
+# first group is the name.  A definition has its name at the start of a line
+# or after the return type on the same line; the name may be qualified
+# (Foo::bar, Foo::~Foo).  A line which ends in a semicolon after the
+# parameters is a declaration and is left out, and so is a line which starts
+# with a word of the control flow.  The first rule which matches a line
+# decides.  A function or a type is found at the top of the file and inside
+# the braces of a type or a namespace, but not inside the braces of a
+# function.
+container type
+outside-bodies function type
+rule skip ^\s*(if|while|for|switch|return|sizeof|else|do|case|catch|goto)\b
+rule scope ^\s*(namespace|extern)\s*(?:"[^"]*")?\s*(?:\{.*)?$
+rule type ^\s*SC_MODULE\s*\(\s*(\w+)\s*\)\s*(?:\{.*)?$
+rule function ^\s*SC_CTOR\s*\(\s*(\w+)\s*\)\s*(?::[^;{]*)?(?:\{.*)?$
+rule type ^\s*(?:typedef\s+)?(?:struct|union|enum|class|namespace)\s+ \
+    (?:class\s+|struct\s+)?([A-Za-z_][\w:]*)\s*(?:\{|:[^;]*)?$
+rule function ^\s*((?:[A-Za-z_]\w*::)*~?[A-Za-z_]\w*)\s*\( \
+    (?:[^;{]*|[^;{]*\)[^;]*\{.*)$
+rule function ^\s*[A-Za-z_][\w \t\*&:<>,~]*[ \t\*&] \
+    ((?:[A-Za-z_]\w*::)*~?[A-Za-z_]\w*)\s*\( \
+    (?:[^;{]*|[^;{]*\)[^;]*\{.*)$

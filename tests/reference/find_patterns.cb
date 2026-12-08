@@ -1,0 +1,38 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module find_patterns {
+    // inq_search_pattern gives the last patterns; set_search_pattern puts
+    // them back (a restored session).  Both return 1.
+    string patterns(void)
+    {
+        string search, translate, replacement;
+        int length;
+
+        set_search_pattern("find me", "old", "new");
+        inq_search_pattern(search, translate, replacement);
+        return search + "|" + translate + "|" + replacement;
+    }
+
+    // search_again uses the pattern which was put back.
+    string again(void)
+    {
+        string search, translate, replacement;
+
+        set_search_pattern("two", "", "");
+        inq_search_pattern(search, translate, replacement);
+        return search;
+    }
+}

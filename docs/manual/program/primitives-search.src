@@ -1,0 +1,383 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The primitives of the group search, one headline for each primitive.
+.doc Primitives for search and translate
+.h1 Primitives for search and translate [prog-primitives-search]
+.ix primitives, search
+The primitives for search find text, replace it and set the search options.
+The entries are in alphabetic order.
+
+A search names its syntax with a code, the argument {c:regexp} of the
+primitives.
+.table 10 51
+Code | Syntax
+0 | Plain text.
+1 | The lmsb syntax of patterns (below).
+2 | The conventional (POSIX extended) syntax.
+-2 | The lmsb syntax with closures that take as much as they can.
+.end
+Any other code is an error of the macro.  The argument {c:case} is 1 if upper
+and lower case differ, 0 if they do not.  The argument {c:block} is 1 to
+search only inside the marked block.  Positions count from 1.
+
+In plain text (0) every byte stands for itself, and a line feed in the pattern
+matches a line end.  Nothing else is special, and the replacement of a
+translate has no escapes.
+
+The lmsb syntax (1 and -2):
+.table 14 47
+Pattern | Meaning
+{c:x} | A character stands for itself.
+{c:?} | One character that is not a line end.
+{c:*} | Any number of characters that are not line ends, as few as possible.
+{c:@} | The item before it, zero or more times, as few as possible.
+{c:+} | The item before it, one or more times, as few as possible.
+{c:|} | The item before it or the item after it.
+{c:{{ }}} | A group, which is also a tag; at most ten, numbered from 0 by
+ | their opening brace.
+{c:[ ]} | A set; a {c:~} first means none of these; {c:a-z} is a range.
+{c:<} or {c:%} | The beginning of a line.
+{c:>} or {c:$} | The end of a line.
+{c:\n} {c:\t} {c:\xHH} | A line end, a tab, a byte.
+{c:\c} | The place where the cursor goes.
+{c:\} | Before any other character: that character, plain.
+.end
+The closures take as few characters as the rest of the pattern allows: {c:s*e}
+finds "she", not "she se".  The code -2 and the option {c:maximal} make {c:@},
+{c:+} and {c:*} take as many as they can.
+
+The conventional syntax (2) is POSIX extended.  It has the items {c:.},
+{c:^}, {c:$}, {c:[ ]}, {c:( )}, {c:(?: )}, {c:|}, {c:*}, {c:+}, {c:?},
+{c:{{m}}} and {c:{{m,n}}}, which are greedy (a {c:?} after a closure makes
+the closure lazy), the classes such as {c:[[:alpha:]]}, and the escapes
+{c:\d}, {c:\D}, {c:\w}, {c:\W}, {c:\s}, {c:\S}, {c:\b}, {c:\B}, {c:\n},
+{c:\t}, {c:\r} and {c:\xHH}.  Tag 0 is the whole match and tag n is the n-th
+pair of parentheses.  There are no back references.
+
+A match never crosses a line end unless the pattern says so ({c:\n}, or a
+negated set).  A bad pattern is not an error of the macro: the primitive
+returns 0, the status row shows a message, and {c:inq_search_status} returns 2.
+
+The state of search is one set of options for the editor, read with
+{c:inq_search} and set with {c:set_search}.
+.table 14 47
+Option | Meaning
+{c:regexp} | 1: the pattern syntax is on; 0: plain text.
+{c:syntax} | Which syntax "on" means: 1 lmsb, 2 POSIX.
+{c:case} | 1: case differs.
+{c:block} | The toggle of the block search.
+{c:wrap} | Go on from the other end of the buffer when nothing is found;
+ | off at first.
+{c:word} | A match must not touch a word character at either end.
+{c:maximal} | The closures take as much as they can.
+{c:keep_case} | Translate: a replacement follows the capitals of the text
+ | it replaces.
+{c:steps} | The limit of steps of one match; 0 is the default of 40
+ | million.
+{c:forward} | 1 if the last search went forward.
+.end
+The codes that {c:inq_search_status} returns: 0 found, 1 not found, 2 bad
+pattern, 3 too many steps, 4 no block is marked, 5 cancelled.
+
+The replacement of a translate has these escapes (not in plain text):
+.table 14 47
+Escape | Meaning
+{c:\0} to {c:\9} | The tags.
+{c:\n} | A line end.
+{c:\t} | A tab.
+{c:\xHH} | A byte.
+{c:\c} | The cursor goes here.
+{c:\\} | A backslash.
+{c:\U} {c:\L} | Upper or lower case from here on (the tags too).
+{c:\E} | Back to normal.
+.end
+Any other {c:\x} is x.  A number that the pattern has no group for is the
+error "No such group in pattern." (status 2, nothing changes).  The modes of
+translate are 0 (the first match only), 1 (all matches) and 2 (ask for each
+match).  The question is "Change [Yes|No|Global|One]?": {k:y} changes and goes
+on, {k:n} goes on, {k:g} changes all the others without asking, {k:o} changes
+this one and stops, {k:Esc} stops.  A whole translate is one step of undo.
+
+The keys of search are in the key table {c:macros/keytables/default.keys}:
+{k:F5} and {k:Alt-s} search forward, {k:Alt-p} backward, {k:Shift-F5} again in
+the direction of the last search, {k:Alt-.} again forward, {k:Alt-,} again
+backward, {k:Ctrl-F5} the case toggle; {k:F6} and {k:Alt-t} translate forward,
+{k:Alt-y} backward, {k:Shift-F6} translate again, {k:Ctrl-F6} the regular
+expression toggle; {k:Alt-i} and {k:Alt-k} incremental search forward and
+backward; {k:Alt-q} the block search toggle.
+
+.h2 The primitives [prog-primitives-search-list]
+.h3 inq_search [prog-primitives-search-inq-search]
+Returns the value of an option; an unknown name is an error.
+.code
+inq_search (string name)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:name} | a string
+.end
+Result: The value of an option; an unknown name is an error.
+Messages: none.
+Related: {c:inq_search_match}, {x:prog-primitives-search-inq-search-match}.
+
+.h3 inq_search_match [prog-primitives-search-inq-search-match]
+The place of the last match, from 1; the end is the first place after it.
+.code
+inq_search_match (out int start_line,
+                  out int start_column,
+                  out int end_line,
+                  out int end_column)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:start_line} | a variable of type int, set by the primitive
+{c:start_column} | a variable of type int, set by the primitive
+{c:end_line} | a variable of type int, set by the primitive
+{c:end_column} | a variable of type int, set by the primitive
+.end
+Result: 1 if there was one.
+Messages: none.
+Related: {c:inq_search}, {x:prog-primitives-search-inq-search}.
+
+.h3 inq_search_pattern [prog-primitives-search-inq-search-pattern]
+The last patterns.
+.code
+inq_search_pattern (out string search,
+                    out string translate,
+                    out string replacement)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:search} | a variable of type string, set by the primitive
+{c:translate} | a variable of type string, set by the primitive
+{c:replacement} | a variable of type string, set by the primitive
+.end
+Result: 1 if there has been a search.
+Messages: none.
+Related: {c:set_search_pattern},
+{x:prog-primitives-search-set-search-pattern}.
+
+.h3 inq_search_status [prog-primitives-search-inq-search-status]
+Returns how the last search or translate ended; the codes are listed in
+{x:prog-primitives-search}.  For a bad pattern the text of the message names
+what is wrong and position is the place in the pattern (from 1).
+.code
+inq_search_status (out string message, out int position)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:message} | a variable of type string, set by the primitive
+{c:position} | a variable of type int, set by the primitive
+.end
+Result: How the last search or translate ended; the codes are listed in
+{x:prog-primitives-search}.
+Messages: none.
+Related: {c:inq_search_pattern},
+{x:prog-primitives-search-inq-search-pattern}.
+
+.h3 inq_search_tag [prog-primitives-search-inq-search-tag]
+The text which the tag n (0 to 9) of the last match matched.
+.code
+inq_search_tag (int n, out string text)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:n} | an int
+{c:text} | a variable of type string, set by the primitive
+.end
+Result: 1 if the tag took part, else 0 and "".
+Messages: none.
+Related: {c:inq_search_status}, {x:prog-primitives-search-inq-search-status}.
+
+.h3 isearch [prog-primitives-search-isearch]
+Searches as the person types: the last row shows "I-search: text" and the
+cursor goes to the match after each key (Ctrl-s and Ctrl-r find the next one
+forward or backward, Backspace goes back, Enter keeps the place, Esc.  The
+examples have no screen, so they show only that result.
+.code
+isearch (int backward)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:backward} | an int
+.end
+Result: To where the search began). 1 if the person kept the place, 0 for Esc
+or when there is no screen.
+Messages: "I-search: text"
+Related: {c:search_fwd}, {x:prog-primitives-search-search-fwd}.
+
+.h3 search_again [prog-primitives-search-search-again]
+The last pattern again, in the direction of the last search, starting one
+character on.
+.code
+search_again ()
+.end
+Arguments: none.
+Result: The length of the match, or 0 with a message if there is none ("No
+previous search pattern." if there was no search).
+Messages: "No previous search pattern."
+Related: {c:search_back}, {x:prog-primitives-search-search-back}.
+
+.h3 search_back [prog-primitives-search-search-back]
+Finds the last match which starts at or before the cursor, and moves the
+cursor to its start (or to the place of \c).  With no match it.  The pattern
+is remembered for {c:search_again}.
+.code
+search_back (string pattern,
+             int regexp,
+             int case,
+             out int length,
+             int block)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:pattern} | a string
+{c:regexp} | an int
+{c:case} | an int
+{c:length} | a variable of type int, set by the primitive
+{c:block} | an int
+.end
+Result: The length of the match in characters, which is also put into length;
+an empty match gives the result 1 and the length 0. 0 and the cursor stays.
+Messages: none.
+Related: {c:search_again}, {x:prog-primitives-search-search-again}.
+
+.h3 search_fwd [prog-primitives-search-search-fwd]
+Finds the first match which starts at or after the cursor, and moves the
+cursor to its start (or to the place of \c).  The pattern is remembered for
+{c:search_again}.
+.code
+search_fwd (string pattern, int regexp, int case, out int length, int block)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:pattern} | a string
+{c:regexp} | an int
+{c:case} | an int
+{c:length} | a variable of type int, set by the primitive
+{c:block} | an int
+.end
+Result: The length of the match in characters (1 for an empty match, whose
+length is 0) and puts it into length; returns 0 and leaves the cursor if there
+is none.
+Messages: none.
+Related: {c:search_again}, {x:prog-primitives-search-search-again}.
+
+.h3 search_string [prog-primitives-search-search-string]
+Searches a string: its lines end at a line feed.  A bad pattern gives 0 and
+the message "{c:search_string}: invalid pattern: ...".
+.code
+search_string (string pattern,
+               string text,
+               int regexp,
+               int case,
+               out int length)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:pattern} | a string
+{c:text} | a string
+{c:regexp} | an int
+{c:case} | an int
+{c:length} | a variable of type int, set by the primitive
+.end
+Result: The position (from 1, in bytes) of the first match, or 0; length is
+the length in bytes.
+Messages: "{c:search_string}: invalid pattern: ..."
+Related: {c:search_fwd}, {x:prog-primitives-search-search-fwd}.
+
+.h3 set_search [prog-primitives-search-set-search]
+Sets the option with the name given.  The options are listed in
+{x:prog-primitives-search}.  A syntax other than 1 or 2, a negative limit of
+steps and an unknown name are errors of the macro.
+.code
+set_search (string name, int value)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:name} | a string
+{c:value} | an int
+.end
+Result: The old value.
+Messages: none.
+Related: {c:search_string}, {x:prog-primitives-search-search-string}.
+
+.h3 set_search_pattern [prog-primitives-search-set-search-pattern]
+Puts the last patterns back (for a restored session).
+.code
+set_search_pattern (string search, string translate, string replacement)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:search} | a string
+{c:translate} | a string
+{c:replacement} | a string
+.end
+Result: 1.
+Messages: none.
+Related: {c:inq_search_pattern},
+{x:prog-primitives-search-inq-search-pattern}.
+
+.h3 translate [prog-primitives-search-translate]
+Replaces the matches from the cursor, forward if direction is not 0, else
+backward, in the mode given; the modes are listed in
+{x:prog-primitives-search}.  A marked block limits it if block is not 0.  The
+cursor ends after the last replacement.
+.code
+translate (string pattern,
+           string replacement,
+           int regexp,
+           int case,
+           int direction,
+           int block,
+           int mode)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:pattern} | a string
+{c:replacement} | a string
+{c:regexp} | an int
+{c:case} | an int
+{c:direction} | an int
+{c:block} | an int
+{c:mode} | an int
+.end
+Result: The number of replacements.
+Messages: none.
+Related: {c:translate_again}, {x:prog-primitives-search-translate-again}.
+
+.h3 translate_again [prog-primitives-search-translate-again]
+The last translate again, in its direction and mode.
+.code
+translate_again ()
+.end
+Arguments: none.
+Result: The number of replacements ("No previous translate pattern." if there
+was none).
+Messages: "No previous translate pattern."
+Related: {c:translate}, {x:prog-primitives-search-translate}.

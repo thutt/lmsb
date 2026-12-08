@@ -1,0 +1,73 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# Skeleton of the manual of a language.  Copy it to languages/NAME.src,
+# replace NAME and every word in capitals, and keep the headlines and their
+# order: all language manuals have the same ones.
+.doc The language TITLE
+.h1 The language TITLE [lang-NAME]
+.ix TITLE
+.ix NAME language
+The language {c:NAME} is the set of rules for FILES OF THIS KIND.  ONE
+SENTENCE FOR THE KIND OF FILE.
+
+.h2 How the language is chosen [lang-NAME-choice]
+.table 22 38
+Rule | Value
+Extensions | {c:EXT EXT}
+Names and patterns | {c:"PATTERN"}
+First line | THE PROGRAMS, OR NONE.
+Case of words | WHETHER THE WORDS DIFFER IN CASE.
+.end
+
+.h2 Tab stops and indent [lang-NAME-indent]
+.table 20 14 26
+Parameter | Default | Setting
+Tab stops | 4 | {c:lang::NAME::tabs}
+Tabs in the indent | false | {c:lang::NAME::use-tabs}
+Indent mode | smart | {c:lang::NAME::indent-mode}
+Indent step | 4 | {c:lang::NAME::indent-width}
+Trailing blanks removed on save | true | {c:lang::NAME::trim-on-save}
+.end
+THE INDENT NUMBERS OF THE LANGUAGE, IF IT HAS ANY.
+
+.h2 Comments, strings and brackets [lang-NAME-marks]
+THE MARKS OF COMMENTS, THE STRING MARKS AND THE ESCAPE, THE BRACKETS THAT
+MATCH, AND THE ELECTRIC KEYS.
+
+.h2 Words and colors [lang-NAME-words]
+THE ROLES THAT THE COLORS USE.  THE LIST OF THE WORDS IS THE DATA FILE
+{c:macros/lang/NAME.lang}.
+
+.h2 Templates [lang-NAME-templates]
+.table 20 40
+Abbreviation | What Tab gives
+{c:ABBREVIATION} | THE TEXT.
+.end
+
+.h2 The routine list [lang-NAME-routines]
+WHAT Ctrl-G LISTS FOR THIS LANGUAGE, OR THAT THE LANGUAGE HAS NO LIST.
+
+.h2 Keys [lang-NAME-keys]
+.table 20 40
+Key | What it does
+{k:Enter} | ...
+.end
+
+.h2 Settings [lang-NAME-settings]
+THE KEYS lang::NAME::PARAMETER, THEIR VALUES AND DEFAULTS.
+
+.h2 Related [lang-NAME-related]
+{x:prog-languages} describes the languages in general.

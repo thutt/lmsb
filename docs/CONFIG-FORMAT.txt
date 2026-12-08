@@ -1,0 +1,468 @@
+Copyright (c) 2026 Logic Magicians Software
+
+lmsb is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option)
+any later version.
+
+lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+details.
+
+You should have received a copy of the GNU General Public License along
+with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+The configuration of lmsb, color scheme files, autosave and window size
+=======================================================================
+
+Worklist items C13, C24, C25, C26 and M14.  The code is src/config.[ch],
+src/colors.[ch], src/autosave.[ch] and src/macro_config.[ch]; the tests are
+tests/test_config.c, test_colors.c, test_autosave.c and test_macro_config.c.
+
+
+1  The configuration file
+------------------------
+
+Where it is.  The first of these which is set (not empty) is used:
+
+  1. The environment variable LMSB_CONFIG: the path of the file itself.
+  2. $HOME/.lmsb/config
+
+The state of the program (the places of the files, the sessions, the
+histories and the scrap) is not in this file but in the directory ~/.lms-b
+(the environment variable LMSB_STATE_DIR names another one); see
+docs/STATE-FORMAT.txt, which says why the two are apart.
+
+If none is set, lmsb has no configuration file: the settings are in memory for
+the session, config_save fails with a message, and nothing is written.  A
+file which does not exist is not an error: the configuration is empty, and the
+file (with the directories above it) is made by the first config_save.
+
+Read and written.  lmsb reads the file once, at the start, before the window is
+opened.  It is written when a value changed, by config_save (a primitive), when
+the person chooses a font in the font menu (F10, Enter), and once when lmsb ends
+normally (the size of the window and the font are kept then).  The write is
+atomic: the new text goes to a temporary file next to the old one, is flushed,
+and replaces it by a rename (src/files.[ch]).  If anything fails, the old file
+is whole and no temporary file stays.  A file is written only if a value
+changed, so lmsb never touches a file which it has no reason to change.
+
+
+2  The syntax
+-------------
+
+One line is one of:
+
+  - blank (spaces and tabs only);
+  - a comment: the first character which is not blank is #;
+  - a setting:  key = value
+
+A key is one to 80 of the characters a-z, A-Z, 0-9, dot, colon, dash,
+underscore and plus.  Blanks around the key and around the "=" are ignored,
+and so are the blanks at the end of the value.  The value is the rest of the
+line, as it is (a # inside a value is a part of it; there are no comments
+after a value), or a string in double quotes, with the escapes \\ \" \n \r \t
+and \xHH.  A value is written in quotes by lmsb when it begins or ends with a
+blank, begins with a quote or holds a control character, and unquoted
+otherwise.  Sections with brackets do not exist: the name of a key gives its
+scope with "::", as the macro language does (font::size).
+
+A line ending of CR LF is read as LF.  A line which holds a NUL byte is
+reported, and the byte is shown as a question mark.
+
+
+3  Errors, unknown keys and what is kept
+----------------------------------------
+
+lmsb never refuses a configuration file.  Every line which has a problem is
+reported with its number on the standard error when lmsb starts (one line of
+text "lmsb: configuration PATH line N: TEXT" for each) and is KEPT: the next
+write of the file gives it back as it was, with every comment, blank line and
+unknown key, in the order they had.  Only the settings which are changed are
+rewritten, in place; a new key goes to the end of the file.
+
+  The line is not a comment and has no '='.
+  The key is not a good name.
+  The quoted value of a key is not well formed.
+  The key is not known.  (An unknown key is kept; an IDE or a later lmsb may use
+      it.  The macro primitive config_unknown lists them.)
+  The value of a known key is not good (see the table); the default is used
+      for it, and the line is kept.
+  The key is repeated: the later value is used.
+  The line holds a NUL byte.
+
+A value which is not good for its key is not an error of the program: reading
+it with the key's type gives the default.
+
+
+4  The keys
+-----------
+
+  font::family       text      The font family of the window.  Chosen in the
+                               font menu.  Default: the first installed of
+                               Liberation Mono, Cousine, Nimbus Mono PS, DejaVu
+                               Sans Mono, FreeMono, Noto Sans Mono, Courier
+                               Prime.
+  font::size         number    Points, 6 to 48 (a decimal point is allowed).
+                               Default 12.
+  window::columns    whole     Columns of the window, 20 to 1000.  See 7.
+  window::rows       whole     Rows of the window, 5 to 1000.  See 7.
+  window::scrollbar  boolean   Whether every edit window has a scroll bar in
+                               its last column (src/scrollbar.h).  Default
+                               true.  Read every time the screen is drawn.
+  mouse::wheel_lines  whole    Lines which one notch of the scroll wheel
+                               scrolls, 1 to 20.  Default 3.  Shift or Ctrl
+                               with the wheel scrolls a page.
+  mouse::enable      boolean   Whether the mouse is used.  Default true.  With
+                               false the clicks, the drags and the scroll
+                               wheel do nothing.
+  mouse::double_click_ms  whole  The longest time in milliseconds between the
+                               presses of a double or triple click, 100 to
+                               2000.  Default 400.
+  backup             boolean   Whether a first save of a file in a session
+                               keeps the old file as NAME.bak (src/files.h).
+                               Default true.
+  backup::dir        text      The directory of the backups.  With a value,
+                               a backup goes there as NAME.HASH.bak (HASH:
+                               16 hexadecimal digits of the real path of the
+                               file), and the directory is made with the mode
+                               0700, with its parents, if it is missing
+                               (src/files.h).  Empty or missing: the backup
+                               stands next to the file as NAME.bak.
+  backup::policy     name      Which backups are made when backup is true:
+                               once (NAME.bak at the first write of a
+                               session), every (NAME.bak at every write) or
+                               numbered (NAME.~N~ copies).  Default once.
+  backup::keep       whole     How many numbered backups of a file stay, 1 to
+                               1000.  Default 5.
+  macro::path        text      The macro path (colon separated directories)
+                               used when the environment variable
+                               LMSB_MACRO_PATH is not set or is empty.
+  claude::command    text      The program which the macro claude::run starts
+                               in a terminal window, with its arguments (split
+                               at blanks; there is no shell, no quote and no
+                               variable).  Default: claude.
+  colors::scheme     name      The color scheme (see 6).  Letters, digits, dash
+                               and underscore.  Default: default.
+  colors::role::NAME  pair     A role which the command Color set (see 6).  Two
+                               colors, the foreground and the background, each
+                               X11::name (a color of the X Window System,
+                               for example X11::salmon) or #rrggbb; or the
+                               word none.  Read
+                               after the scheme.  An unknown role or a bad
+                               value is reported at the start and skipped.
+  autosave           boolean   Autosave (see 8).  Default true.
+  autosave::idle     whole     Seconds without a key before a changed buffer
+                               is written, 1 to 86400.  Default 30.
+  autosave::interval  whole    Seconds after which a changed buffer is written
+                               even while the person keeps typing, 1 to 86400.
+                               Default 300.
+  autosave::dir      text      The directory of the recovery files.  Default:
+                               $XDG_STATE_HOME/lmsb/recovery, or
+                               $HOME/.local/state/lmsb/recovery.
+  prompt::ignore_case  boolean  Whether Tab in a prompt for a file name ignores
+                               the case of the letters (the names of buffers
+                               never matter).  Default false.
+  window::show_dir   boolean   Whether the status row shows the directory of
+                               the file of the buffer when it is not the
+                               current directory.  Default false.
+  highlight::limit   whole     The size of text in bytes above which a buffer
+                               is not shown in syntax colors, 0 to
+                               1000000000; 0 means no limit.  Default
+                               4194304 (4 MiB).  See 6.
+  terminal::min_contrast  whole  The least ratio of contrast, 0 to 21, between
+                               the foreground and the background of a cell
+                               of a terminal window as it is drawn (1 is the
+                               same color, 21 black on white); 0 turns the
+                               correction off.  Default 3.  See
+                               docs/TERMINAL-DESIGN.txt, section 5.
+  state::prune_days  whole     The records of files (docs/STATE-FORMAT.txt)
+                               which were not used for this many days are
+                               removed, a few at each start; 0 keeps them
+                               all, 0 to 36500.  Default 365.
+  state::history_lines  whole  The lines kept in each history of history.txt
+                               (see STATE-FORMAT.txt), 1 to 10000.  Default 200.
+  files::recent      whole     How many recent files the list of Ctrl-E shows
+                               and records, 0 to 1000; 0 turns the list off.
+                               Default 50.
+  scrap::ring        whole     How many scraps the ring keeps, 0 to 100; 0
+                               turns the ring off.  Default 10.
+  scrap::ring_bytes  whole     The longest scrap which the ring keeps, in
+                               bytes, 1 to 1048576; a longer scrap is the
+                               scrap but not in the ring.  Default 65536.
+  margins::left      whole     0 to 1000.  The columns which centering leaves
+                               empty at the left (module wp, wrap_center_line).
+                               Used when it is less than the right margin
+                               minus one; the reformatting and the word wrap
+                               know only a right margin.  Default 0.
+  margins::right     whole     0 to 1000.  The right margin (2 to 1000) which a
+                               buffer has when it first uses word processing;
+                               another value, or none, is 70.
+  editor::line_length  whole   1 to 100000.  What the macro primitive
+                               inq_line_length reports, the maximum line
+                               length of the original: the number rounded up
+                               to a multiple of 16 and kept from 80 to 512.
+                               The editor does not limit lines.  Default 144.
+  tabs::EXTENSION    numbers   The tab stops of the files with that extension
+                               (the text after the last dot of the file name,
+                               as it is: tabs::c, tabs::py, tabs::c++).  One
+                               number is an interval ("4": a stop every 4
+                               columns).  More numbers are stop columns counted
+                               from ONE and rising ("5 9 13": stops at the
+                               columns 5, 9 and 13, and after the last one at
+                               the distance of the last two).  At most 32
+                               numbers, each 1 to 1000.  Applied when a file
+                               is read at the start or by the restore of the
+                               session; a file which is opened later by
+                               edit_file keeps the default tabs until the
+                               file layer calls session_env_apply_file.
+
+  lang::LANGUAGE::PARAMETER  text  A parameter of a language, which replaces
+                               the value of its data file (the languages are
+                               read at the first use, so this is read then).
+                               PARAMETER is tabs (1 to 32), indent-width (1 to
+                               32 or tabs), use-tabs, trim-on-save (true or
+                               false), indent-mode (none,
+                               regular, smart), the indent numbers of
+                               the original (indent-open-brace,
+                               indent-close-brace, indent-function-braces,
+                               indent-begin-end, indent-block-contents,
+                               indent-block-end, indent-declarations; each
+                               true or false, see docs/LANGUAGE-DESIGN.txt,
+                               section 7), word-chars (the bytes),
+                               hook (a command of the macro language) or
+                               jp4nt (batch only; true or false, default
+                               false: the command separator "^" of 4DOS and
+                               4NT).  A
+                               value which is not good is reported by the
+                               macro startup::problems and skipped.  The key
+                               tabs::EXTENSION, if there is one, is applied
+                               after these.
+  lang::ext::EXTENSION  language  The language of the files with that extension
+                               (lang::ext::h = cpp), stronger than the data of
+                               the languages and weaker than a modeline.
+  lang::file::NAME   language  The language of the file with that whole name
+                               (lang::file::Jamfile = shell).  Stronger than
+                               lang::ext::  A name of a language is one of its
+                               names or aliases.
+
+A boolean is written true or false; no other spelling is one.
+
+A key of the table is read with the function of its type (config_string,
+config_int, config_number, config_bool, config_tabs); another function gives
+the default.  So a number is never read as text by mistake.
+
+
+5  The macro primitives
+-----------------------
+
+Every argument is given (there are no optional arguments).  Each returns 1 on
+success and 0 when it failed or has nothing; a failure writes a message as an
+error (the status row shows it) and the macro goes on.
+
+  config_get (key, default, value)   The value goes to the variable, or the
+        default when the key is missing or its value is not good.  Returns 1
+        if the key has a good value.
+  config_set (key, value)            Sets a key in memory.  Returns 0, with a
+        message, for a key which is not a good name or a value which is not
+        good for a key which lmsb knows.
+  config_save ()                     Writes the file.
+  config_unknown (index, key)        The unknown key with the number (from
+        zero) goes to the variable; returns 0 when there is no such one.
+  config_path (path)                 The path of the file; returns 0 when
+        there is none.
+
+The macros of the modules session, colors and autosave (macros/session.cb,
+colors.cb and autosave.cb) call these and the primitives of the state, colors
+and autosave (docs/MACRO-PRIMITIVES.txt).
+
+
+6  Color schemes (C24)
+----------------------
+
+The cells of the screen hold a foreground and a background as palette numbers
+of 8 bits (src/screen.h).  A scheme gives each of the 256 numbers its RGB
+value.  The cell was not widened: 256 colors are enough, because the numbers
+16 to 73 are given to the roles, so that the core draws with the numbers of a
+role and the scheme says what the role looks like.
+
+  0 to 15     The sixteen colors of the text modes (a scheme may change them,
+              palette.0 to palette.15).
+  16 to 73    The roles: the role R has its foreground in 16 + 2 * R and its
+              background in 17 + 2 * R (COLOR_FG and COLOR_BG in colors.h).
+  74 to 231   The 6 by 6 by 6 color cube of the 256 color palette (without
+              the first 58 colors of it, which the roles replace).
+  232 to 255  Its 24 greys.
+
+The roles, in the order of their numbers:
+
+  text      the text and its background
+  cursor    the cell of the cursor
+  status    the status row
+  title     the title row
+  border    the borders (of the active window and of boxes)
+  border_inactive   the borders of a window which is not the active one
+  block     the marked block
+  match     the search match
+  message   a message on the status row
+  error     an error on the status row
+  menu      menus
+  selected  the selected item of a menu or a list
+  dialog    dialogs
+  hotkey    the hot key letter of a menu or dialog item
+  disabled  an item which cannot be chosen
+  comment, string, keyword, number    the colors a language may use
+  character, preprocessor             more of them: a character literal, and
+                                      a preprocessor line
+  scrollbar   the track of the scroll bar of a window
+  scrollthumb the thumb and the arrow buttons of the scroll bar of a window
+  button      the label (foreground) and the face (background) of a push
+              button of a dialog
+  button_edge the lit edge (foreground) and the shaded edge (background) of
+              the bevel of a button, also of the boxes of check boxes
+  button_default  the outline (foreground) and the face (background) of the
+              default button
+  button_focus    the label and the face of the button which has the focus
+  button_pressed  the label and the face while the mouse holds the button
+  button_disabled the label and the face of a button which cannot be used
+              A scheme which does not name them gets colors which are worked
+              out from dialog and selected (docs/CONTROLS.txt).
+
+The program draws with every role.  The block and the match are drawn by
+src/colordraw.c, the menus by the role menu, the dialogs by dialog, selected,
+hotkey, disabled, text (fields and lists), error and message (the prompt row),
+through the macros LAYER_ of src/layer.h; the six roles of the languages by
+the syntax highlighting (docs/LANGUAGE-DATA.txt).  A role of a language is
+drawn with its foreground over the background of the text, so a scheme which
+gives such a role another background does not stripe the text.
+
+A scheme file is plain text, named NAME.scheme, in the directory "schemes" of
+one of the macro directories (LMSB_MACRO_PATH, then the directory of the
+program; the first file found wins).  lmsb ships dark and light
+(macros/schemes).  The name "default" is built in: the look of the text modes
+(grey on black, white on blue).  The syntax is the one of section 2 with these
+keys; a line which is blank or begins with # is ignored; there are no quotes:
+
+  name = NAME                 Informational.  The scheme is named by its file.
+  palette.N = COLOR           The color of palette number N, 0 to 255.
+  ROLE = COLOR on COLOR       The foreground and the background of a role.
+  ROLE = COLOR                The foreground only; the background stays.
+  ... STYLE WORDS             Any of the three forms may end with style
+                              words: bold, italic, underline, plain (any
+                              case); "keyword = #ff0000 on #000000 bold".
+                              The words replace the style of the role (plain
+                              is none).  A line with no style word leaves the
+                              style as it is, and a line of style words only
+                              ("number = bold") changes the style alone.
+                              Old files, which have none, stay valid.
+
+A COLOR is #rrggbb, #rgb (each digit twice) or X11::name, where name is a
+color of the X Window System in lower case without blanks (X11::salmon,
+X11::lightsalmon, X11::darkseagreen; any case is read; the list is the file
+rgb.txt of X, kept in src/x11colors.c).  A scheme
+starts from the default, so a file may set only what it wants to change.  A
+bad line is reported (the first with its line number, in the start-up notes and
+in the message of color_scheme) and the rest of the file is used.  A scheme
+which does not exist leaves the colors as they are.
+
+Changing the scheme.  color_scheme (name) loads a scheme, remembers its name
+in the configuration (colors::scheme) and makes the program draw everything
+again, as the font menu does; color_set (role, foreground, background) changes
+one role.  The scheme in use is also read at the start from colors::scheme.
+
+  color_set (role, foreground, background)   Colors as above; returns 0 with a
+        message for a role which does not exist or a color which is not one.
+  color_get (role, foreground, background)   The colors as "#rrggbb".
+  color_palette (number, color)              The color of a palette number as
+        "#rrggbb"; returns 0 for a number outside 0 to 255.
+  color_scheme (name)                        Returns 0 with a message if the
+        scheme does not exist.
+  color_scheme_name (name)                   The name of the scheme in use.
+
+The command Color (macros/colorcmd.cb, Ctrl-F10) asks five questions, shown
+as colors of the palette, and sets those of the roles text, title, message and
+error which were changed.
+color_set_role (role, foreground, background) sets one role the same way and
+writes the key colors::role::NAME of the configuration, whose value is two
+colors "X11::name X11::name" (the foreground and the background, each
+X11::name or #rrggbb; "none" means no override).  The keys are applied at
+the start after
+the scheme file, and every color_scheme call, so the scheme menu too, sets
+them to none, because a scheme sets every role.  color_style (role, style),
+color_style_get, color_overrides_clear and color_scheme_list (index, name)
+are the other primitives (docs/MACRO-PRIMITIVES.txt).
+
+Shipped schemes: dark, light, brief (the sixteen DOS colors; the title white
+on black, the block and the match black on grey, as BRIEF turned the colors
+of the text round) and contrast (every pair of text and ground differs by a
+contrast of at least 7 to 1; the title, the error and the keywords are bold).
+
+The scheme is chosen in the configuration; the state directory does not hold it
+(the color scheme belongs to the person, not to the project).  A menu to
+choose a scheme is colorcmd::scheme (Ctrl-F11); colors::toggle changes between
+light and dark.
+
+
+7  The size of the window (C25 and C26)
+---------------------------------------
+
+The size is kept in the configuration (window::columns, window::rows), in
+columns and rows of cells, because it belongs to the person and not to the
+project.  The font is kept too, so the same number of cells is the same size
+in pixels.
+
+  - It is saved when lmsb ends normally, by a key (Alt-X) or by closing the
+    window, never after a crash.
+  - It is used at the start, unless the option --default-size is given.
+  - A saved size which is not good (a number missing, not a number, or outside
+    the range of the key) gives the default size, for both numbers.
+  - A size larger than the display is reduced to what fits: the display less
+    room for the frame of the window manager (SCREEN_FRAME_WIDTH 16 by
+    SCREEN_FRAME_HEIGHT 64 pixels).  A size below 20 columns by 5 rows is
+    raised to that.  (screen_fit_size in src/screen.c, used by src/xfront.c.)
+  - The default size is 80 columns by 50 rows.  It replaces the old start size
+    of 100 columns by 32 rows.
+
+The option --default-size starts lmsb with the default size and ignores the
+saved one, for the case when the saved size does not fit the display.  lmsb
+saves the size which it had when it ends, so one start with the option repairs
+the file.  The owner's text says "50 by 80" and does not give the order; it is
+read as 50 ROWS by 80 COLUMNS, as item C26 says.  The name of the option and the
+order of the numbers are for the owner to confirm.
+
+
+8  Autosave (M14)
+-----------------
+
+A buffer which has changes that are not saved is written to a recovery file,
+never to the file itself.
+
+  - When: the person has not touched a key for autosave::idle seconds, and in
+    any case when the changes are older than autosave::interval seconds, even
+    while the person keeps typing.  A buffer is written again only after a
+    new change.  The program waits for events with a time limit which is the
+    time to the next write (autosave_next_ms), so it needs no timer thread and
+    no signal.  After a failed write the next try waits 30 seconds, and the
+    message says "Autosave failed: ...".
+  - Where: autosave::dir/NAME.asv where NAME is the whole path of the file
+    with every byte which is not a letter, digit, dot, dash or underscore
+    written as %HH (a slash is %2F).  A name which would be too long keeps its
+    last 188 bytes and ends with "-" and 8 hex digits of a hash of the whole.
+    A buffer with no file name is written as unnamed-N.asv.
+  - The write is atomic, through the file layer.
+  - The message is "Autosave complete." on the status row.
+  - The recovery file is removed after a save (at the next look of the idle
+    hook, so at once in the program), by autosave_discard, and at a normal
+    exit.  It stays after a crash.
+  - At the next start, if a recovery file exists for the file which is opened
+    and is not older than the file (a later save replaced it), the status row
+    asks "A recovery file exists for FILE.  Recover it? (y/n/Esc)".  y puts
+    its text into the buffer, which then counts as modified; n removes the
+    recovery file; Esc leaves it for later.
+
+The primitives: autosave_now () writes the recovery file of the buffer now
+(returns the number written, 0 or 1, or -1 after a failure); autosave_set
+(enabled, idle, interval) and autosave_get (enabled, idle, interval) change
+and read the settings (seconds); autosave_discard () removes the recovery file
+of the buffer.  The module autosave has now, on, off and discard.

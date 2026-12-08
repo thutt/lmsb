@@ -1,0 +1,58 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module color_syntax {
+    string number(int n)
+    {
+        string text;
+
+        sprintf(text, "%d", n);
+        return text;
+    }
+
+    // color_syntax_roles gives the roles of the languages colors for a
+    // text with this background and text color: here a comment on blue
+    // with yellow text is bright green (green would be dark on dark).
+    string comment(void)
+    {
+        string foreground, background;
+
+        color_syntax_roles(1, 14);
+        color_get("comment", foreground, background);
+        return foreground + " " + background;
+    }
+
+    // No role has the color of the background or of the text, and the
+    // roles differ from one another.
+    string different(void)
+    {
+        string text, comment, string_color, keyword, number_color, other;
+
+        color_syntax_roles(0, 7);
+        color_get("text", text, other);
+        color_get("comment", comment, other);
+        color_get("string", string_color, other);
+        color_get("keyword", keyword, other);
+        color_get("number", number_color, other);
+        return number(comment != text && string_color != text &&
+                      comment != string_color && keyword != number_color);
+    }
+
+    // A number outside 0 to 255 is refused with a message.
+    int refused(void)
+    {
+        return color_syntax_roles(256, 7);
+    }
+}

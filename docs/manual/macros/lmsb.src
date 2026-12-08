@@ -1,0 +1,220 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module lmsb, the start-up module of the program.
+.doc The lmsb module
+.h1 The lmsb module [mac-lmsb]
+.ix lmsb module
+.ix Start of the program
+.ix Start-up file
+.ix Key file
+.ix User macro file
+The module {c:lmsb} is the start of the program: it is the first macro file
+that lmsb loads, it loads the key tables, and it has the commands of the End
+key, the Ins key and the file keys {k:Alt-e}, {k:Alt-o} and {k:Ctrl-w}.
+
+The order of the start, the key file of the person and the macro file
+{c:user.cb} are described after the commands.  A person changes the keys in
+the key file and adds macros and settings in {c:user.cb}; neither replaces
+the module {c:lmsb}.
+
+.h2 Commands [mac-lmsb-commands]
+.table 22 17 21
+Command | Key | What it does
+{c:lmsb::end_key} | {k:End} | Go to the end of the line, of the
+ | {k:Keypad-End} | screen or of the file.
+{c:lmsb::insert_key} | {k:Ins} | Switch between insert mode and
+ | | overwrite mode.
+{c:lmsb::backup_toggle} | {k:Ctrl-w} | Switch the backups on or off.
+{c:lmsb::edit_key} | {k:Alt-e} | Edit a file in a buffer of its own.
+{c:lmsb::output_key} | {k:Alt-o} | Change the name of the file to which
+ | | the buffer is written.
+.end
+
+.h3 lmsb::end_key [mac-lmsb-end-key]
+The command goes to the end of the line when the key is pressed once, to the
+end of the last line that the window shows when it is pressed twice in a row,
+and to the end of the last line of the buffer when it is pressed three or more
+times in a row.  Another command between the presses starts the count again.
+The keys {k:End} and {k:Keypad-End} run it.
+
+.h3 lmsb::insert_key [mac-lmsb-insert-key]
+The command switches between inserting and typing over.  In overwrite mode a
+typed character replaces the character at the cursor and the status row shows
+{c:Ovr}.  The message is "Overwrite mode." or "Insert mode."
+
+.h3 lmsb::backup_toggle [mac-lmsb-backup-toggle]
+The command switches the backups of files on or off.  When backups are on, it
+turns them off and shows "Backups off."  When they are off, it turns them on
+with the rule of the setting {c:backup::policy} and shows "Backups on."  With
+backups on, the old file is kept as {c:NAME.bak} before the first write of a
+session by the default rule.
+
+.h3 lmsb::edit_key [mac-lmsb-edit-key]
+The command asks "Edit file: " with the current directory in the answer line
+and edits the file in a buffer of its own, which the current window shows.
+The buffer which was shown stays as it is, with its changes.  A file which a
+buffer has already is shown in that buffer, with the message "NAME is in
+buffer BUFFER."  The message is "Read N bytes from NAME." for a file that
+exists and "New file." for a name that does not.  An
+empty answer, or Esc, ends with the error "Cancelled."
+
+.h3 lmsb::output_key [mac-lmsb-output-key]
+The command asks "Enter new output file name: " with the current directory in
+the answer line and uses the answer as the name of the file to which the
+buffer is written.  The next write, for example with {k:Alt-w}, goes to that
+name.  The message is "Output file is NAME."  A name that is a file already
+is refused with the error "Invalid output file name: NAME exists."  An empty
+answer, or Esc, ends with the error "Cancelled."
+
+.h3 lmsb::_invalid_key [mac-lmsb-invalid-key]
+The program runs this macro for a key that has no assignment and makes text:
+it types the text of the key.  When word wrap is on, the line is broken at
+the margin.  The macro has no key and a person does not run it.
+
+.h3 The order of the start [mac-lmsb-start]
+The program does these steps, in this order.
+.table 6 54
+Step | What happens
+1 | The configuration is read: the window size, the font, the backups
+ | and the limit of the syntax colors take their settings.
+2 | The module {c:lmsb} is loaded.  Its start loads the key table
+ | {c:keytables/default.keys}, then the key file of the person.
+3 | The macro file {c:user.cb} is loaded when it exists.
+4 | The file of the command line is opened.  Without a file the
+ | previous session is restored.
+5 | The state of the search is restored.
+.end
+The key table {c:default.keys} is found through the macro path: the
+directories of {c:LMSB_MACRO_PATH}, then the directory {c:macros} beside the
+program, then {c:../share/lmsb/macros} beside it.
+
+The module {c:lmsb} may fail to load.  If it is not found, lmsb writes
+on the standard error "The start-up file lmsb.cb was not found (looked in
+DIRECTORIES); using the built-in keys." and in the message row "lmsb.cb was
+not found; using the built-in keys."  If it fails, for example because the
+default key table is not found, the standard error has "The start-up file
+lmsb.cb failed: DETAIL; using the built-in keys." and the message row has the
+detail.  The program then has a small table of built-in keys; the key file
+and {c:user.cb} are not used.
+
+.h3 The key file [mac-lmsb-keyfile]
+The key file is {c:keys.txt} in the directory of the configuration file: the
+directory of the file that {c:LMSB_CONFIG} names, or {c:.lmsb} in the
+directory {c:HOME}.  It is read after {c:default.keys} and after
+{c:user.cb}, and its lines replace the assignments of the default table and of
+{c:user.cb} without a message.  The key editor writes it;
+{x:mac-keys-edit} describes the editor.  A person can also write it.  A line
+is one of:
+.table 30 30
+Line | Meaning
+{c:<Alt-z> undo 1} | The key and its command, a primitive or
+ | a macro with its arguments.
+{c:<Ctrl-k><x> mark 1} | A sequence of keys.
+{c:unassign <Alt-z>} | The key has no command.
+{c:# A comment.} | A line which begins with a number sign.
+.end
+A command is a primitive by its name or a macro by its module and name
+({c:brace::goto_match}).  There is no comment at the end of a line.  A line has
+at most 400 characters.  A bad line is skipped and the others count; the first
+bad line is shown as a message, with the file and the line number, for
+example "keys.txt:3: unknown command 'frob'".  The messages of the bad lines
+are these.
+.table 38 22
+Message | Case
+"unknown command 'WORD'" | The command does not exist.
+"the key has no command after it" | A key and no command.
+"duplicate key KEY (the first assignment stays)" | A key twice in the file.
+"the key KEY conflicts with another sequence of this file" | A sequence is
+ | the beginning of another.
+"the line is too long" | More than 400 characters.
+.end
+The key file is read after {c:user.cb} is loaded, so a line of the key file
+can name a command of {c:user.cb} ({c:user::hello}) and wins over a key which
+{c:user.cb} assigns; see {x:mac-lmsb-user}.
+
+.h3 The macro file user.cb [mac-lmsb-user]
+The file {c:user.cb} is in the same directory as {c:keys.txt}.  When it
+exists, the program loads it after the module {c:lmsb} (and the table
+{c:default.keys}), and before the key file, and runs the macro {c:_init} of its
+module.  The module is named {c:user}.  A person assigns keys
+with {c:assign_to_key}, changes a setting with {c:config_set} and writes
+macros of their own.  The file is read at the start only.  The settings of the
+window, the font, the backups and the limit of the syntax colors are read
+before it and are not changed by it.  When the file does not exist, nothing is
+said.
+.code
+module user {
+    void hello(void)
+    {
+        message("Hello from user.cb.");
+    }
+
+
+    void _init(void)
+    {
+        assign_to_key("<Alt-h>", "user::hello");
+    }
+}
+.end
+When the file has an error, or its {c:_init} fails, the standard error and the
+message row have the sentence "The macro file of the user failed: " with
+the file, the line, the column and the detail of the error.  The program
+starts without the file; what {c:_init} did before the error stays.  The file
+is not loaded when the module {c:lmsb} failed.
+
+.h2 Settings [mac-lmsb-settings]
+.table 24 36
+Setting | Meaning
+{c:backup::policy} | The rule of the backups when {k:Ctrl-w} turns them on:
+ | {c:once} (the default; any other value too), {c:every} or {c:numbered}.
+.end
+The program reads these settings in step 1 of the start: {c:window::columns},
+{c:window::rows}, {c:font::family}, {c:backup}, {c:backup::policy},
+{c:backup::keep}, {c:backup::dir} and {c:highlight::limit}.  They are not
+settings of the module.
+
+.h2 Messages [mac-lmsb-messages]
+.table 30 30
+Message | When it appears
+"Overwrite mode." | {k:Ins} switched to overwrite mode.
+"Insert mode." | {k:Ins} switched to insert mode.
+"Backups off." | {k:Ctrl-w} turned the backups off.
+"Backups on." | {k:Ctrl-w} turned the backups on.
+"Cancelled." | The prompt of {k:Alt-e} or {k:Alt-o} was left (an error).
+"Output file is NAME." | {k:Alt-o} changed the name.
+"Invalid output file name: NAME exists." | The name of {k:Alt-o} is a file
+ | already (an error).
+"Read N bytes from NAME." | {k:Alt-e} opened a file that exists.
+"NAME is in buffer BUFFER." | {k:Alt-e} named a file that a buffer has.
+"New file." | {k:Alt-e} named a file that does not exist.
+.end
+
+.h2 Example [mac-lmsb-example]
+Put the file {c:user.cb} in the directory of the configuration file and start
+lmsb.  The message "Hello from user.cb." is shown by {k:Alt-h}.  Write the
+file under another name with the output file key.
+.code
+   Alt-h            the message "Hello from user.cb."
+   Alt-o            the prompt "Enter new output file name: "
+   copy.txt  Return the message "Output file is /home/person/copy.txt."
+   Alt-w            the buffer is written to copy.txt
+.end
+
+.h2 Related [mac-lmsb-related]
+{x:mac-keys} lists the keys and edits the key file.  {x:mac-key} shows the name
+of a key.  {x:mac-g1-keys}, {x:mac-g4-keys} and {x:mac-s1-keys} list the keys
+of the groups of the key table.  {x:mac-session} restores the previous
+session.

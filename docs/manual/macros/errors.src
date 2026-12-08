@@ -1,0 +1,93 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module errors.
+.doc The errors module
+.h1 The errors module [mac-errors]
+.ix errors module
+.ix Error list
+.ix Next error
+.ix Previous error
+The module {c:errors} goes through the error list of the last build: it goes
+to the next, the previous or the first error, opens the file of the error when
+it is not the file of the buffer, moves the cursor to the line and the column
+of the error and shows its text.
+
+{x:mac-compile} describes the build.  The list is made while a build runs, from
+the lines that the tool prints; each entry has a file, a line, a column, a
+kind (error, warning or note) and a text.  The list stays until the next
+build.  The commands stop at its ends and do not wrap.
+
+.h2 Commands [mac-errors-commands]
+.table 22 14 24
+Command | Key | What it does
+{c:errors::go_next} | {k:Ctrl-N} | Go to the next error.
+{c:errors::go_previous} | {k:Ctrl-P} | Go to the previous error.
+{c:errors::go_first} | none | Go to the first error.
+{c:errors::show} | none | Show the message of the
+ | | current error.
+{c:errors::go_current} | none | Go to the place of the
+ | | current error.
+.end
+
+A command that has no key is run by name with {k:Shift-Alt-x}.  The name is
+known after the first command of the module has run, for example after
+{k:Ctrl-N}.
+
+.h3 errors::go_next, go_previous and go_first [mac-errors-go]
+The commands make another entry of the list the current one and go to it.
+With no current entry, {c:errors::go_next} goes to the first.  To go to an
+entry the command opens its file in a buffer, or switches to the buffer of
+the file when there is one, moves the cursor to the line and the column of
+the entry and shows its text.  An entry with column 0 puts the cursor in the
+first column; an entry with line 0 leaves the cursor where it is.  The text is
+shown as an error for an entry of the kind error and as a message for a
+warning or a note.  An entry that has no text shows "FILE:LINE: (no
+message)".
+
+At the ends of the list the commands stay where they are.  When the list is
+empty the error is "There are no errors."; at its end "There are no more
+errors." ({c:errors::go_next}) or "There is no previous error."
+({c:errors::go_previous}).
+
+.h3 errors::show and errors::go_current [mac-errors-show]
+{c:errors::show} shows the text of the current entry as described above, and
+{c:errors::go_current} goes to its place again.  With no entry the error is
+"There are no errors.".
+
+.h2 Settings [mac-errors-settings]
+The module reads no setting of the configuration file.
+
+.h2 Messages [mac-errors-messages]
+.table 30 30
+Message | When it appears
+"There are no errors." | The list is empty.
+"There are no more errors." | {c:errors::go_next} at the last entry.
+"There is no previous error." | {c:errors::go_previous} at the first.
+"FILE:LINE: (no message)" | The entry has no text.
+.end
+
+.h2 Example [mac-errors-example]
+Go through the errors of a build.
+.code
+   Alt-F10      build the file
+   Ctrl-N       the first error: its file opens and the cursor moves to it
+   Ctrl-N       the next error
+   Ctrl-P       the first error again
+.end
+
+.h2 Related [mac-errors-related]
+{x:mac-compile} runs the build and makes the list, and {x:mac-errors-keys}
+names the keys.

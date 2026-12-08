@@ -1,0 +1,121 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+# PowerShell.  The words are not case sensitive.  The sign $ and the "-" are
+# part of a word, so that $if is a variable, Where-Object is not the word
+# where, and -eq is one word; before a digit it is a sign of its own (-1,
+# 1-2).  The backtick takes the next byte away, and at the end of a line it
+# goes on with the next.  A line which ends in "|" or an operator goes on too.
+
+language powershell
+title "PowerShell"
+extensions ps1 psm1 psd1
+case-sensitive false
+tabs 4
+use-tabs false
+indent-mode smart
+
+# The registry: other names, file name globs, interpreters and the package
+# parameters (docs/LANGUAGE-DESIGN.txt).
+aliases ps1 pwsh
+interpreters pwsh powershell
+trim-on-save true
+
+line-comment #
+comment-not-in-word true
+number-break -
+block-comment <# #> keep
+string "\"" "\"" escape "`" multiline subexpression "$("
+string "'" "'" multiline raw
+# The here strings: @" at the end of a line up to "@ at the start of one.
+string "@\"" "\"@" verbatim subexpression "$("
+string "@'" "'@" verbatim
+escape-char "`"
+continuation "`"
+continue-after | || && + - = += -= == , -and -or -xor -eq -ne -gt -ge -lt -le
+continue-after -like -notlike -match -notmatch -contains -notcontains -in
+continue-after -notin -is -isnot -as -f -replace -split -join -band -bor -not
+# These are also arguments of commands (ls *): they go on after a value only.
+continue-after-value * /
+continue-before | || &&
+continue-aligned && ||
+word-chars "$-"
+keywords begin break catch class continue data do dynamicparam else elseif
+keywords end enum exit filter finally for foreach from function hidden if in
+keywords param process return static switch throw trap try until using while
+keywords -eq -ne -gt -ge -lt -le -like -notlike -match -notmatch -contains
+keywords -notcontains -in -notin -and -or -not -xor -replace -split -join -is
+keywords -isnot -as -f -band -bor $true $false $null
+
+bracket ( )
+bracket [ ]
+bracket { } block
+
+electric { } ) ]
+
+routine-words function filter
+
+template-keys tab
+
+template i
+    | if (\c) {
+    |>
+    | }
+end
+
+template ie
+    | if (\c) {
+    |>
+    | } else {
+    |>
+    | }
+end
+
+template w
+    | while (\c) {
+    |>
+    | }
+end
+
+template f
+    | for (\c; ; ) {
+    |>
+    | }
+end
+
+template fe
+    | foreach ($\c in ) {
+    |>
+    | }
+end
+
+template fn
+    | function \c {
+    |>
+    | }
+end
+
+template sw
+    | switch (\c) {
+    |>
+    | }
+end
+
+template try
+    | try {
+    |> \c
+    | } catch {
+    |>
+    | }
+end

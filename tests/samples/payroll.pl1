@@ -1,0 +1,65 @@
+/*
+ * Copyright (c) 2026 Logic Magicians Software
+ *
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+%INCLUDE SYSLIB(PAYREC);
+/* Payroll totals.  A comment does not nest: /* is plain here. */
+PAYROLL: PROCEDURE OPTIONS(MAIN);
+    DECLARE (I, COUNT) FIXED BINARY(31) INITIAL(0);
+    DCL TOTAL FIXED DECIMAL(9,2) STATIC INIT(0);
+    DCL NAME CHARACTER(20) VARYING;
+    DCL FLAGS BIT(8) INIT('10100000'B);
+    DCL P POINTER;
+    DCL 1 EMP BASED(P),
+        2 ID FIXED BINARY,
+        2 PAY FIXED DECIMAL(7,2);
+    ON ENDFILE(SYSIN) BEGIN;
+        COUNT = -1;
+    END;
+    NAME = 'O''Brien';
+    DO I = 1 TO 10 BY 2;
+        IF I > 5 THEN DO;
+            TOTAL = TOTAL + I * 1.5E0;
+        END;
+        ELSE DO;
+            CALL REPORT(I, NAME);
+        END;
+    END;
+    DO WHILE (COUNT < 3);
+        COUNT = COUNT + 1;
+    END;
+    SELECT (COUNT);
+        WHEN (1) DO;
+            CALL REPORT(1, 'one');
+        END;
+        WHEN (2, 3)
+            CALL REPORT(2, 'few');
+        OTHERWISE DO;
+            SIGNAL CONDITION(OVERFLOW);
+        END;
+    END;
+    IF TOTAL > 100
+        THEN GOTO DONE;
+    ELSE
+        TOTAL = P->EMP.PAY;
+    DONE:
+    RETURN;
+
+    REPORT: PROCEDURE(N, S);
+        DCL N FIXED BINARY, S CHAR(*) VARYING;
+        PUT SKIP LIST(N, S);
+    END REPORT;
+END PAYROLL;

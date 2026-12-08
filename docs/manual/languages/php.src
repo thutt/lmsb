@@ -1,0 +1,596 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the language php.
+.doc The language PHP
+.h1 The language PHP [lang-php]
+.ix PHP
+.ix php language
+The language {c:php} is the set of rules for PHP files: code between the tags
+{c:<?php}, {c:<?=} or {c:<?} and {c:?>}, and the HTML text around it.
+
+.h2 How the language is chosen [lang-php-choice]
+.table 22 38
+Rule | Value
+Extensions | {c:php}
+Names and patterns | none
+First line | {c:#!} with {c:php}, also after
+ | {c:/usr/bin/env}
+Case of words | The words do not differ in case.
+.end
+The first of these rules that names a language decides: a modeline, the
+settings {c:lang::file::NAME} and {c:lang::ext::EXTENSION}, the names and
+patterns of the data files, the extensions of the data files, the first line
+(see {n:prog-languages-choice}).  Extensions are compared without regard to
+case.  The interpreter rule decides only when no other rule names a language.
+The language has no other name: the modelines name it {c:php}.  The modelines
+{c:-*- mode: php -*-}, {c:vim: ft=php} and {c:lmsb: language=php} in the first
+or the last five lines of a file name this language.
+
+.h2 Tab stops and indent [lang-php-indent]
+.table 22 7 31
+Parameter | Default | Setting
+Tab stops | 4 | {c:lang::php::tabs}
+Tabs in the indent | false | {c:lang::php::use-tabs}
+Indent mode | smart | {c:lang::php::indent-mode}
+Indent step | 4 | {c:lang::php::indent-width}
+Blanks at the end of a | true | {c:lang::php::trim-on-save}
+ line are removed on |  |
+ save |  |
+Open-brace indent | false | {c:lang::php::indent-open-brace}
+Close-brace indent | false | {c:lang::php::indent-close-brace}
+Function-brace indent | false | {c:lang::php::indent-function-braces}
+.end
+
+The tab stops are every 4 columns.  The indent step is the tab interval,
+because the data file gives no {c:indent-width}.  The indent is made of
+blanks.  The indent mode {c:smart} gives the lines these indents:
+
+A line inside braces, parentheses or square brackets is one step in from the
+line that opens them.  The body of {c:if}, {c:else}, {c:elseif}, {c:for},
+{c:foreach}, {c:while} and {c:do} without braces is one step in, and the
+statement after it goes back.  {c:else} and {c:elseif} stand at the column of
+their {c:if}.  In the form with a colon, {c:if (...):}, the lines up to
+{c:endif} are one step in, and {c:endif}, {c:endforeach}, {c:endwhile},
+{c:endfor}, {c:endswitch} and {c:enddeclare} stand at the column of the line
+that opened the block.  The labels {c:case} and {c:default} are one step in
+from their {c:switch}, and the lines after them one step more.  A line that
+goes on after an operator such as {c:.}, {c:=}, {c:+}, {c:&&}, {c:||} or
+{c:??}, or that starts with {c:->}, {c:?->}, {c:::}, {c:.}, {c:&&}, {c:||} or
+{c:??}, is one step in.  The text outside the tags is indented as HTML: an
+element is one step in from the element that holds it, and a PHP block takes
+the indent of the text around it.
+
+Type these lines, each ended with {k:Enter}, with no indent:
+
+.code
+   <?php
+   function f()
+   {
+   if (ok()) {
+   return 1;
+   } else {
+   return 2;
+   }
+   switch (n()) {
+   case 1:
+   return 3;
+   default:
+   break;
+   }
+   if (ok()):
+   b();
+   elseif (no()):
+   d();
+   endif;
+   }
+.end
+
+The file holds:
+
+.code
+   <?php
+   function f()
+   {
+       if (ok()) {
+           return 1;
+       } else {
+           return 2;
+       }
+       switch (n()) {
+           case 1:
+               return 3;
+           default:
+               break;
+       }
+       if (ok()):
+           b();
+       elseif (no()):
+           d();
+       endif;
+   }
+.end
+
+A line that goes on is one step in:
+
+.code
+   <?php
+   echo 'a' .
+   'b';
+   obj()
+   ->m()
+   ->n();
+   while (go())
+   stop();
+   x([
+   1,
+   2,
+   ]);
+.end
+
+The file holds:
+
+.code
+   <?php
+   echo 'a' .
+       'b';
+   obj()
+       ->m()
+       ->n();
+   while (go())
+       stop();
+   x([
+       1,
+       2,
+   ]);
+.end
+
+HTML around the code, indented with {k:Shift-F3}:
+
+.code
+   <html>
+   <body>
+   <p>x</p>
+   <?php
+   if (a) {
+   b();
+   }
+   ?>
+   </body>
+   </html>
+.end
+
+The file holds:
+
+.code
+   <html>
+       <body>
+           <p>x</p>
+           <?php
+           if (a) {
+               b();
+           }
+           ?>
+       </body>
+   </html>
+.end
+
+The three indent numbers of braces act in PHP.  Each is {c:false} by default,
+so that a brace stands at the column of the statement above it.
+
+{c:indent-open-brace}: with {c:true}, a brace that stands alone on its line is
+one step in from the statement above it, and the lines inside the braces stand
+at the same column; with {c:false} the brace stands at the column of the
+statement above it.
+
+{c:indent-close-brace}: with {c:true}, a closing brace stands at the column of
+the lines inside the braces; with {c:false} it stands at the column of the
+line that opened the block.
+
+{c:indent-function-braces}: the braces that are not inside other braces (those
+of a function, a class or a namespace) stay in the first column unless this
+number and the other two are all {c:true}; then they are indented like any
+other brace.
+
+The numbers {c:indent-begin-end}, {c:indent-block-contents},
+{c:indent-block-end} and {c:indent-declarations} have no effect in this
+language.  {k:Shift-F7} shows the names of the numbers that are {c:true}.
+
+The effect of the numbers on this text, indented with {k:Shift-F3}:
+
+.code
+   <?php
+   function g()
+   {
+   if (ok())
+   {
+   b();
+   }
+   while (ok()) {
+   c();
+   }
+   }
+.end
+
+With the defaults:
+
+.code
+   <?php
+   function g()
+   {
+       if (ok())
+       {
+           b();
+       }
+       while (ok()) {
+           c();
+       }
+   }
+.end
+
+With {c:lang::php::indent-open-brace}, {c:lang::php::indent-close-brace} and
+{c:lang::php::indent-function-braces} all {c:true}:
+
+.code
+   <?php
+   function g()
+       {
+       if (ok())
+           {
+           b();
+           }
+       while (ok()) {
+           c();
+           }
+       }
+.end
+
+The indent mode {c:regular} gives a new line the indent of the line above that
+is not blank, and {c:none} never changes an indent.
+
+.h2 Comments, strings and brackets [lang-php-marks]
+A line comment starts with {c://} or with {c:#} and runs to the end of the
+line, or to a closing tag {c:?>}.  A block comment starts with {c:/*}, ends
+with {c:*/} and goes over lines; block comments do not nest.  The comment keys
+write {c://}.  An attribute {c:#[ ... ]} has the role of a directive and
+counts the square brackets inside it.
+
+A string starts and ends with {c:"} or {c:'} or {c:`}, goes over lines and has
+the backslash as its escape character; the variables in a string with {c:"} or
+{c:`} have the colors of code.  A here document starts with {c:<<<} and a
+word, which may be in quotes, and ends at the line that holds the word; its
+lines have the role of a string.  The language has no character constant.  The
+sign {c:$} is part of a word, so a variable is one word.  A word after {c:->},
+{c:?->} or {c:::} and the word after {c:function} or {c:const} is a name even
+when it is a keyword elsewhere.
+
+The brackets {c:( )}, {c:[ ]} and {c:{{ }}} match; the braces make blocks.
+Angle brackets do not match.  The tags {c:<?php}, {c:<?=} and {c:<?} open code
+and {c:?>} closes it; {c:<?xml} is no tag.  The tags have the role of a
+directive, and the text outside the tags is colored and indented by the rules
+of the language {c:html}.
+
+The key table binds the keys {c:{{}, {c:}}}, {c:)}, {c:]} and {c::} to
+{c:indent::electric}: they type the character and put the line in place.  A
+brace that stands alone on its line is put in place when it is typed, when the
+line is broken with {k:Enter} or when it is indented with {k:Shift-F3}.
+
+.h2 Words and colors [lang-php-words]
+The words of the language are the keywords of PHP, the values {c:true},
+{c:false} and {c:null}, and the names of types such as {c:int}, {c:string} and
+{c:void}.  The words do not differ in case: {c:FUNCTION} is a keyword like
+{c:function}.  The list is the data file {c:macros/lang/php.lang}.
+
+The colors follow these roles: {c:comment} for all kinds of comment,
+{c:string} for strings of every form and for here documents, {c:keyword} for
+the words of the list, {c:number} for a word that starts with a digit, and
+{c:preprocessor} for the tags and for an attribute.  A variable has the color
+of the text.  The language has no {c:character} role.
+
+.h2 Templates [lang-php-templates]
+{k:Tab} expands an abbreviation when the line holds only the abbreviation
+after its indent and the cursor is behind it.  The case does not matter:
+{c:IE} is the abbreviation {c:ie}.
+
+.table 14 46
+Abbreviation | What Tab gives
+{c:php} | The opening tag {c:<?php}, an empty line, and
+ | the cursor on the next line.
+{c:i} | An {c:if} with braces and an empty body line.
+{c:ie} | An {c:if} with braces, an {c:else} and two
+ | empty body lines.
+{c:w} | A {c:while} with braces and an empty body
+ | line.
+{c:f} | A {c:for} with braces and an empty body line.
+{c:fe} | A {c:foreach} with {c:as}, the cursor on the
+ | first name.
+{c:fn} | A {c:function} with an empty parameter list
+ | and braces on lines of their own.
+{c:cl} | A {c:class} with braces on lines of their own.
+{c:sw} | A {c:switch} with a {c:case} and a
+ | {c:default}.
+{c:try} | A {c:try} block and a {c:catch} block.
+.end
+
+The text of each template follows.  The character {c:@} marks the place of the
+cursor after the expansion and is not part of the text.  The empty body lines
+are indented one step and hold blanks until the file is written, when trailing
+blanks are removed.
+
+.code
+   php:
+      <?php
+
+      @
+   i:
+      if (@) {
+
+      }
+   ie:
+      if (@) {
+
+      } else {
+
+      }
+   w:
+      while (@) {
+
+      }
+   f:
+      for (@; ; ) {
+
+      }
+   fe:
+      foreach (@ as ) {
+
+      }
+   fn:
+      function @()
+      {
+
+      }
+   cl:
+      class @
+      {
+
+      }
+   sw:
+      switch (@) {
+          case :
+              break;
+          default:
+              break;
+      }
+   try:
+      try {
+
+      } catch (@) {
+
+      }
+.end
+
+The text is put in with the indent of the line that held the abbreviation; the
+body lines go one step in from it.  The templates work between the tags of
+PHP.
+
+.h2 The routine list [lang-php-routines]
+{k:Ctrl-G} lists the routines of the buffer by the rules of the data file
+{c:macros/lang/php.routines}; the rules do not differ in case.  The entries
+have the kinds {c:function}, {c:class}, {c:interface}, {c:trait} and {c:enum}.
+A {c:function} entry is a line with {c:function} and a name, after any of
+{c:public}, {c:private}, {c:protected}, {c:static}, {c:final} and
+{c:abstract}; the sign {c:&} before the name is skipped.  A {c:class} entry is
+a line with {c:class} and a name, after any of {c:abstract}, {c:final} and
+{c:readonly}.  The kinds {c:interface}, {c:trait} and {c:enum} are lines that
+start with that word and a name.  A function that is the value of a variable
+has no entry.
+
+Example, a text and its list:
+
+.code
+   <?php
+   namespace App;
+   abstract class Shape {
+   public function area() {
+   }
+   }
+   final class Box extends Shape {
+   private static function make() {
+   }
+   function &ref() {
+   }
+   }
+   interface I {
+   }
+   trait T {
+   }
+   enum Suit {
+   }
+   function add()
+   {
+   return 1;
+   }
+   FUNCTION upper() {
+   }
+.end
+
+{k:Ctrl-G} lists these entries, one on each line, in the order of the buffer:
+
+.code
+   class      Shape  (line 3)
+   function   area  (line 4)
+   class      Box  (line 7)
+   function   make  (line 8)
+   function   ref  (line 10)
+   interface  I  (line 13)
+   trait      T  (line 15)
+   enum       Suit  (line 17)
+   function   add  (line 19)
+   function   upper  (line 23)
+.end
+
+The function {c:ref} is written {c:function &ref()}, and {c:FUNCTION upper} is
+listed although it is written in capital letters.  The cursor goes to the
+first column of the line of the entry that is chosen.  {x:mac-routines}
+describes the dialog.
+
+.h2 Keys [lang-php-keys]
+.table 18 42
+Key | What it does
+{k:Enter} | Break the line and indent the new line by
+ | the rules of the language (see
+ | {n:lang-php-indent}).  The line that holds
+ | the cursor is put in place first when its
+ | indent depends on its text, as a line that
+ | starts with a brace.
+{k:Tab} | Expand the abbreviation before the cursor
+ | (see {n:lang-php-templates}).  With a
+ | block marked, slide its lines in to the
+ | next tab stop (4 columns).  In every other
+ | case insert blanks up to the next tab stop
+ | ({c:use-tabs} is false).
+{k:Shift-Tab} | Slide the marked lines, or the cursor
+ | line, out to the tab stop before (4
+ | columns).
+{k:}}} | Type the brace and put its line in place:
+ | a line that starts with a closing brace
+ | goes to the indent of the line that opened
+ | the block (see {n:lang-php-indent}).
+{k:)} | Type the parenthesis and put its line in
+ | place: a line that starts with it goes to
+ | the column of the line that opened the
+ | parenthesis.
+{k:]} | The same for a line that starts with a
+ | closing square bracket.
+{k::} | Type the colon and put its line in place:
+ | {c:case} and {c:default} stand one step in
+ | from the {c:switch}, and {c:default} lines
+ | up with the {c:case} before it.
+{k:Ctrl-/} | Comment the marked lines, or the cursor
+ | line, out: put {c://} and a blank at the
+ | start of each line that is not blank, in
+ | the column of the least indented of the
+ | lines.  Blank lines stay as they are.
+{k:Ctrl-\} | Take the comment away: remove {c://} or
+ | {c:#}, and the blank after it, from each
+ | marked line, or the cursor line, that has
+ | the mark.  A line without the mark stays.
+{k:Ctrl-]} | Go to the bracket that matches the bracket
+ | at the cursor, or the one just before it:
+ | {c:( )}, {c:[ ]} and {c:{{ }}}.  Brackets
+ | in strings and comments are not counted
+ | (see {n:mac-brace}).
+{k:Ctrl-[} | Go to the first bracket of the buffer that
+ | has no partner and show what is wrong, or
+ | show "All brackets match." (see
+ | {n:mac-brace}).
+{k:Shift-F3} | Give the marked lines, or the cursor line,
+ | the indent that the language says.  Only
+ | the blanks at the start of the lines
+ | change, and a line of blanks becomes
+ | empty.
+{k:Shift-F4} | Insert the scrap and indent the inserted
+ | lines by the rules of the language (see
+ | the example after this table).
+{k:Ctrl-G} | List the routines of the buffer and go to
+ | the one chosen (see
+ | {n:lang-php-routines}).
+{k:Ctrl-PgDn} | Go to the next routine below the cursor
+ | line; at the last one the message is
+ | "There is no next routine.".
+{k:Ctrl-PgUp} | Go to the previous routine above the
+ | cursor line; at the first one the message
+ | is "There is no previous routine.".
+{k:Shift-F7} | Show the language of the buffer and its
+ | main parameters (see {n:mac-startup}).
+{k:Ctrl-F3} | Ask for a language by name and choose it
+ | for the buffer; the prompt starts with the
+ | current directory, which must be erased
+ | first.
+{k:Ctrl-F4} | Give the buffer the tab stops of its
+ | language again; the message is "The
+ | parameters of php are applied.".
+.end
+
+Example of {k:Shift-F4}.  The line {c:foo();} of this text is copied into the
+scrap with {k:Keypad-plus}, and the cursor stands on the first line that is
+indented, which is the line above which the scrap goes:
+
+.code
+   <?php
+   foo();
+   function f()
+   {
+       return (1);
+   }
+.end
+
+A plain paste puts the line in as it was copied:
+
+.code
+   <?php
+   foo();
+   function f()
+   {
+   foo();
+       return (1);
+   }
+.end
+
+{k:Shift-F4} indents it as the language says:
+
+.code
+   <?php
+   foo();
+   function f()
+   {
+       foo();
+       return (1);
+   }
+.end
+
+{k:Shift-F7} shows, for a file of this language, the message
+{c:php (extension), tabs 4, indent 4, smart}.  The word in
+parentheses after the name of the language is the rule that finds the language
+of the file ({c:extension}, {c:pattern}, {c:modeline}, and so on).  After
+{k:Ctrl-F3} it still names the rule for the file, and not the choice made by
+hand.  {k:Ctrl-F3} asks "Language (empty: by the file): " and answers "The
+language is NAME." or, for a name that no language has, "There is no language
+NAME.".
+
+.h2 Settings [lang-php-settings]
+The keys {c:lang::php::tabs}, {c:lang::php::indent-width},
+{c:lang::php::use-tabs}, {c:lang::php::indent-mode},
+{c:lang::php::trim-on-save}, {c:lang::php::indent-open-brace},
+{c:lang::php::indent-close-brace} and {c:lang::php::indent-function-braces}
+replace the values of the data file {c:macros/lang/php.lang}.  {c:indent-mode}
+takes {c:none}, {c:regular} or {c:smart}; {c:tabs} and {c:indent-width} take 1
+to 32; the others take {c:true} or {c:false}.  A value that is not valid is
+skipped and {c:startup::problems} says so.  The keys {c:lang::php::word-chars}
+and {c:lang::php::hook} give the bytes that are part of a word besides
+letters, digits and the underscore, and a command that runs when a file is set
+up.
+
+The setting {c:tabs::EXTENSION} gives the tab stops of the files with an
+extension and wins over {c:lang::php::tabs}; {c:lang::ext::EXTENSION} and
+{c:lang::file::NAME} choose this language for a kind of file
+({c:lang::ext::txt = php}).
+
+.h2 Related [lang-php-related]
+{x:prog-languages} describes the languages in general.  {x:mac-indent},
+{x:mac-template}, {x:mac-routines}, {x:mac-brace}, {x:mac-highlight} and
+{x:mac-startup} describe the modules behind the keys.  {x:lang-html} describes
+the language of the text outside the tags, and {x:lang-javascript},
+{x:lang-java} and {x:lang-c} are other languages with braces.

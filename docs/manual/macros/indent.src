@@ -1,0 +1,159 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module indent.
+.doc The indent module
+.h1 The indent module [mac-indent]
+.ix indent module
+.ix Indent
+.ix Slide
+.ix Comment out
+.ix Enter key
+The module {c:indent} gives a line the indent that the language of the buffer
+asks for: when a line is broken with {k:Enter}, when a closing key is typed,
+when lines are indented again, when text is pasted, and it moves lines in and
+out by one tab stop and comments lines out and in.
+
+What the indent is comes from the language of the buffer: its tab stops, its
+indent mode ({c:none}, {c:regular} or {c:smart}), its indent step, its
+comment marks and its brackets.  The module does not depend on a language;
+{x:lang-c} and the other language manuals say what each language gives.  A
+buffer which has no language, or whose indent mode is {c:none}, keeps the
+indent that the person types.
+
+Commands which work on lines take the marked block, or the line of the cursor
+when no block is marked.  A line which is empty keeps no blanks.
+
+.h2 Commands [mac-indent-commands]
+.table 26 14 20
+Command | Key | What it does
+{c:indent::enter_key} | {k:Enter} | Break the line and indent
+ | | the new one.
+{c:indent::electric} | {k:{{}, {k:}}}, | Type the key and fix
+ | {k:)}, {k:]}, {k::} | the indent of its line.
+{c:indent::slide_out_key} | {k:Shift-Tab} | Move the lines out by
+ | | one tab stop.
+{c:indent::slide_in_key} | none | Move the lines in by
+ | | one tab stop.
+{c:indent::comment_key} | {k:Ctrl-/} | Comment the lines out.
+{c:indent::uncomment_key} | {k:Ctrl-\} | Take the comment away.
+{c:indent::reindent_key} | {k:Shift-F3} | Indent the lines by
+ | | the language.
+{c:indent::paste_key} | {k:Shift-F4} | Paste the scrap and
+ | | indent its lines.
+.end
+
+
+{k:Keypad-Enter} runs {c:indent::enter_key} too.
+The key {k:Tab} runs {c:template::tab_key}, which runs
+{c:indent::slide_in_key} when a block is marked; {x:mac-template} says more.
+
+.h3 indent::enter_key [mac-indent-enter]
+The command breaks the line at the cursor and gives the new line the indent
+that the language asks for.  A line which starts with a closing word is put
+in place first.  A line that held only blanks becomes empty.  Without a
+language, or with the indent mode {c:none}, the command only breaks the line.
+In the mode {c:regular} the new line takes the indent of the nearest line
+above which is not blank; in the mode {c:smart} the rules of the language
+decide (the open brackets, the control words, the continuation of a
+statement).
+
+.h3 indent::electric [mac-indent-electric]
+The command types the character of its key, then, if the character is one
+of the electric characters of the language and the line is one whose indent
+depends on its text, gives the line its indent.  The default key table gives
+the command to {k:{{}, {k:}}}, {k:)}, {k:]} and {k::}; the language says which
+of them are electric.  In a C file a {c:}}} typed on a line of its own moves
+to the column of the line that opened the block.
+
+.h3 indent::slide_in_key and indent::slide_out_key [mac-indent-slide]
+The commands move the indent of each line that is not blank to the next tab
+stop (in) or to the stop before (out).  An indent of 0 stays 0 when it
+moves out.  A line which starts inside a string stays.  The tab stops are
+those of the language: in a C file they are 3 columns apart, in a text file 8.
+The result is made of tab characters as far as the tab stops go when the
+language uses tabs, else of blanks.
+
+.h3 indent::comment_key and indent::uncomment_key [mac-indent-comment]
+{c:indent::comment_key} comments the lines out in the form of the language.
+With a line comment mark, the mark and a blank are put in the column of the
+least indent of the lines; blank lines stay as they are.  Where the language
+says to comment in blocks (C does), the opening mark goes on a line of its
+own above the lines and the closing mark on a line of its own below them,
+both in the column where the block opens.  A language with neither form
+(JSON, plain text) is not changed.
+
+{c:indent::uncomment_key} undoes it: it removes the two lines of a block
+comment (the marked lines must hold both of them), or the mark and the
+blank after it at the start of each line that has one.
+
+.h3 indent::reindent_key [mac-indent-reindent]
+The command gives each line of the block (or the cursor line) the indent that
+the language asks for, one line after the other, from the first.  The cursor
+stays.
+
+.h3 indent::paste_key [mac-indent-paste]
+The command pastes the scrap, like {c:paste}, and gives the pasted lines the
+indent of the language.  Only the blanks at the start of those lines change.
+A scrap of whole lines is pasted above the cursor line and all of its lines
+are indented.  A scrap of characters starts inside the cursor line, so that
+line is left alone unless the cursor was in its indent.  A column scrap is
+pasted as it is.  Without a scrap the message of the paste is "No scrap to
+insert.".
+
+.h3 For macro writers [mac-indent-macros]
+The module has also functions which other macros call: {c:indent::indent_lines},
+{c:indent::slide_lines_in}, {c:indent::slide_lines_out},
+{c:indent::comment_lines} and {c:indent::uncomment_lines} take the numbers of
+the first and the last line; {c:indent::indent_current} indents the cursor
+line; {c:indent::block_is_marked} tells whether a block is marked and
+{c:indent::detect} chooses the language of the buffer by its file name.  They
+use the primitives {c:indent_line}, {c:slide_in}, {c:slide_out},
+{c:comment_block} and {c:uncomment_block}.
+
+.h2 Settings [mac-indent-settings]
+The module reads no setting of its own.  The language of the buffer gives the
+parameters, and the configuration file changes them with the keys
+{c:lang::NAME::PARAMETER}: {c:tabs} (the tab stops, 1 to 32), {c:indent-width}
+(the step of the smart indent, 1 to 32), {c:use-tabs} ({c:true} or
+{c:false}), {c:indent-mode} ({c:none}, {c:regular} or {c:smart}),
+{c:trim-on-save} and the seven indent numbers {c:indent-open-brace},
+{c:indent-close-brace}, {c:indent-function-braces}, {c:indent-begin-end},
+{c:indent-block-contents}, {c:indent-block-end} and {c:indent-declarations}.
+The default of each is in the manual of the language, and
+{x:mac-startup} changes a parameter of the buffer.
+
+.h2 Messages [mac-indent-messages]
+.table 24 36
+Message | When it appears
+"No scrap to insert." | {c:indent::paste_key} and there is no scrap (an
+ | error).
+.end
+
+.h2 Example [mac-indent-example]
+Indent a block of a C file again, and comment it out.
+.code
+   (cursor on the first line of the block)
+   Alt-L        mark the lines
+   Down  Down   extend the mark to the third line
+   Shift-F3     the three lines get the indent of the language
+   Ctrl-/       the three lines are commented out
+   Ctrl-\       the comment is taken away again
+.end
+
+.h2 Related [mac-indent-related]
+{x:mac-template} expands the templates of a language, {x:mac-startup} shows
+and changes the parameters of the language, {x:mac-brace} finds the partner
+of a bracket, and {x:lang-c} describes the language of the example.

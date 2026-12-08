@@ -1,0 +1,242 @@
+#!/bin/bash
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+#
+# Checks the macro file of the user, user.cb, which lmsb runs at the start
+# after lmsb.cb, under a virtual display (Xvfb): no file leaves the start as
+# it was, a file which works has its _init run (it gives a key a command, and
+# the key is pressed), and a file with an error is reported with its file,
+# line and column on the standard error while lmsb still starts and works.
+# The file is in the directory of the configuration file, which is a folder of
+# this script (LMSB_CONFIG), so the file of the person is never read.  It
+# needs Xvfb, xdotool and a DEBUG build in the build directory of the
+# environment (scripts/setup), because it reads the text of the screen which a
+# debug build writes to LMSB_SCREEN_DUMP.  Usage:
+#
+#     source scripts/setup -b debug /tmp/lmsb-build
+#     lmsb-build
+#     scripts/xusermacro
+#
+# It prints what it saw and "xusermacro: ok" and exits with status 0 if all
+# was as expected.  It stops only the processes which it started and removes
+# its folder.
+#
+set -o pipefail;
+set -o nounset;
+set -o errexit;
+
+limit=300;
+readonly limit;
+work="";
+xvfb_pid="";
+lmsb_pid="";
+program="";
+
+
+function cleanup
+{
+    if [[ -n "${lmsb_pid}" ]] && kill -0 "${lmsb_pid}" 2>/dev/null; then
+        kill "${lmsb_pid}" 2>/dev/null || true;
+    fi;
+    if [[ -n "${xvfb_pid}" ]] && kill -0 "${xvfb_pid}" 2>/dev/null; then
+        kill "${xvfb_pid}" 2>/dev/null || true;
+    fi;
+    if [[ -n "${work}" ]]; then
+        rm -rf "${work}";
+    fi;
+}
+
+
+function fail
+{
+    echo "xusermacro: FAILED: ${*}" >&2;
+    if [[ -f "${work}/screen.txt" ]]; then
+        cat "${work}/screen.txt" >&2;
+    fi;
+    exit 1;
+}
+
+
+# Wait until the command succeeds, at most ${limit} tenths of a second.
+function wait_for
+{
+    local what="${1}";
+    local count=0;
+
+    shift;
+    until "${@}"; do
+        count=$((count + 1));
+        if (( count > limit )); then
+            fail "timed out waiting for ${what}";
+        fi;
+        sleep 0.1;
+    done;
+}
+
+
+function file_not_empty
+{
+    [[ -s "${1}" ]];
+}
+
+
+function screen_has
+{
+    grep -qF -- "${1}" "${work}/screen.txt" 2>/dev/null;
+}
+
+
+function screen_lacks
+{
+    ! grep -qF -- "${1}" "${work}/screen.txt" 2>/dev/null;
+}
+
+
+function has_exited
+{
+    ! kill -0 "${lmsb_pid}" 2>/dev/null;
+}
+
+
+function exited_or_asked
+{
+    has_exited || screen_has "Write changes?";
+}
+
+
+# Leave lmsb with Alt-X; changes which were made are given up.
+function stop_b
+{
+    xdotool key alt+x;
+    wait_for "lmsb to exit or ask" exited_or_asked;
+    if ! has_exited; then
+        xdotool key n;
+    fi;
+    wait_for "lmsb to exit" has_exited;
+    wait "${lmsb_pid}" || fail "lmsb exited with a status which is not zero";
+    lmsb_pid="";
+}
+
+
+# Type text slowly enough for the program to see every key.
+function type_text
+{
+    xdotool type --delay 30 "${1}";
+}
+
+
+# Start lmsb on a.txt with its standard error in the file err.txt.
+function start_lmsb
+{
+    : > "${work}/screen.txt";
+    (cd "${work}/proj" && exec "${program}" a.txt) 2> "${work}/err.txt" &
+    lmsb_pid=${!};
+    wait_for "the first screen" screen_has "line 1";
+    xdotool mousemove 300 300;
+}
+
+
+# The standard error holds nothing but the notes about fonts.
+function err_is_quiet
+{
+    ! grep -qv "^lmsb: font " "${work}/err.txt";
+}
+
+
+function main
+{
+    if [[ -z "${LMSB_BUILD_DIR-}" || "${LMSB_BUILD_TYPE-}" != "debug" ]]; then
+        echo "xusermacro: needs a debug build; run: source scripts/setup -b" \
+            "debug /tmp/lmsb-build" >&2;
+        exit 1;
+    fi;
+    program="${LMSB_BUILD_DIR}/lmsb";
+    [[ -x "${program}" ]] || fail "no program ${program}; run lmsb-build first";
+    command -v Xvfb >/dev/null || fail "Xvfb is not installed";
+    command -v xdotool >/dev/null || fail "xdotool is not installed";
+
+    work="$(mktemp -d "${TMPDIR:-/tmp}/busr.XXXXXX")";
+    trap cleanup EXIT;
+    export HOME="${work}/home";
+    export LMSB_CONFIG="${work}/cfg/config";
+    export LMSB_STATE_DIR="${work}/state";
+    export LMSB_SCREEN_DUMP="${work}/screen.txt";
+    unset LMSB_STATE XDG_CONFIG_HOME XDG_STATE_HOME LMSB_MACRO_PATH;
+    mkdir -p "${HOME}" "${work}/proj" "${work}/cfg";
+    seq 1 20 | sed 's/^/line /' > "${work}/proj/a.txt";
+    {
+        echo "window::columns = 80";
+        echo "window::rows = 30";
+        echo "autosave = false";
+    } > "${LMSB_CONFIG}";
+
+    Xvfb -screen 0 1280x800x24 -nolisten tcp -displayfd 3 \
+        3>"${work}/display" 2>"${work}/xvfb.log" &
+    xvfb_pid=${!};
+    wait_for "the display" file_not_empty "${work}/display";
+    export DISPLAY=":$(cat "${work}/display")";
+
+    # 1. No file: lmsb starts as before and says nothing.
+    start_lmsb;
+    xdotool key ctrl+alt+u;
+    sleep 0.5;
+    screen_lacks "hello from user" || fail "a key worked without the file";
+    stop_b;
+    err_is_quiet || fail "no file, but lmsb said: $(cat "${work}/err.txt")";
+    echo "xusermacro: no file, no message";
+
+    # 2. A file which works: its _init gives Ctrl-Alt-u a command.
+    cat > "${work}/cfg/user.cb" <<'EOF'
+module user {
+    void hello(void)
+    {
+        insert("hello from user ");
+    }
+
+
+    void _init(void)
+    {
+        assign_to_key("<Ctrl-Alt-u>", "user::hello");
+    }
+}
+EOF
+    start_lmsb;
+    xdotool key ctrl+alt+u;
+    wait_for "the text of the user macro" screen_has "hello from user";
+    stop_b;
+    err_is_quiet || fail "a good file, but lmsb said: $(cat "${work}/err.txt")";
+    echo "xusermacro: the file ran and its _init worked";
+
+    # 3. A file with an error: file, line and column, and lmsb works.
+    cat > "${work}/cfg/user.cb" <<'EOF'
+module user {
+    void _init(void)
+    {
+        no_such_primitive(1);
+    }
+}
+EOF
+    start_lmsb;
+    grep -q "user.cb:4:9:" "${work}/err.txt" ||
+        fail "the error has no file, line and column: $(cat "${work}/err.txt")";
+    type_text "typed ok ";
+    wait_for "typing" screen_has "typed ok";
+    stop_b;
+    echo "xusermacro: an error shows file, line and column; lmsb starts";
+    echo "xusermacro: ok";
+}
+
+
+main "${@}";

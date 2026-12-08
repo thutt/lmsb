@@ -1,0 +1,115 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the program: the routine rule files.
+.doc The routine rule files
+.h1 The routine rule files [prog-routines-data]
+.ix Routine rules
+.ix NAME.routines
+.ix Routine list
+A routine rule file {c:NAME.routines} tells lmsb how to find the routines of a
+language: the functions, procedures, classes and types that the list of
+{k:Ctrl-g} shows.  Each rule is a kind and a regular expression whose first
+group is the name.  {x:prog-languages-routines} describes the list.
+
+.h2 Where the file is [prog-routines-data-place]
+The file is {c:lang/NAME.routines} in a directory of the macro path
+(see {n:prog-macro-files-path}), where NAME is the name of the language
+(see {n:prog-lang-data}).  lmsb uses the first file of that name that the path
+has.  A language with no such file has the list of its data file, which is made
+from the words {c:routine-words} (see {n:prog-lang-data-routines}).  The file is
+read when the list is first asked for in a language, and again when the
+language of the buffer changes.
+
+.h2 The form of the file [prog-routines-data-form]
+A line is one of these.
+.table 26 34
+Line | Meaning
+Blank | Nothing.
+{c:# TEXT} | A comment.  The first character that is not blank is {c:#}.
+{c:fold true|false} | The rules after this line ignore the case of letters
+ ({c:true}), or do not ({c:false}).  A language in which a keyword can be
+ written in any case needs {c:true}.  Default {c:false}.
+{c:rule KIND EXPRESSION} | A rule.  KIND is one word of at most 23 bytes; the
+ expression is the rest of the line.
+.end
+A line that ends in a blank and a backslash goes on in the next line; the
+blanks at the start of that line are dropped, so that a long expression fits
+in a window.  A comment line does not continue.  A line, with its
+continuations, has at most 1023 bytes.  A file has at most 32 rules.
+
+.h2 The rules [prog-routines-data-rules]
+The expression is in the conventional syntax (see {n:prog-search-syntax-posix}):
+groups {c:( )}, {c:\d}, {c:\w} and {c:\s}, non-greedy closures, and groups of
+the form {c:(?:...)} that do not count.  It has no look-behind and no back
+reference.  The first group is the name of the routine; a name has at most 119
+bytes.  An expression with no group is not good.  A rule works on one line of
+the buffer at a time.
+
+lmsb tries each line of the buffer against the rules in the order of the file.
+The first rule that matches the line, with a group that is not empty, gives one
+entry: the kind, the name and the line number counted from 1.  A line that a
+rule of the kind {c:skip} matches has no entry, and no later rule is tried for
+it; the kind {c:skip} is used for a line that looks like a routine and is
+not, such as a keyword before a parenthesis.  The kinds {c:function},
+{c:procedure}, {c:class}, {c:type} and the like are shown in the list in front
+of the name.
+
+.code
+# The rules of Python: functions and methods, and classes.
+rule def ^\s*(?:async\s+)?def\s+(\w+)
+rule class ^\s*class\s+(\w+)
+.end
+
+.h2 The problems of a file [prog-routines-data-errors]
+A line with a bad rule is not used, and the other rules stay in use.  The
+macro primitive {c:routine_scan} returns the description of the first bad
+line, "line N: PROBLEM", where N is the first line of a rule that goes over
+lines; the list of {k:Ctrl-g} does not show it.  A language that has no file
+gives the result -1 to the primitive.
+.table 36 24
+Problem | Case
+"not a rule" | A line that is not {c:fold} and not {c:rule}.
+"fold is true or false" | {c:fold} with another word.
+"the kind is missing or too long" | {c:rule} with no kind, or a
+ | kind of 24 bytes or more.
+"the expression is missing" | {c:rule KIND} with nothing
+ | after it.
+"too many rules" | More than 32 rules.
+"bad expression: TEXT" | The expression is not good;
+ | the text says why.
+"the expression has no group" | The expression has no
+ | {c:( )} group.
+"the line is too long" | More than 1023 bytes.
+.end
+
+.h2 Example [prog-routines-data-example]
+These rules find the functions and the structures of a language whose
+functions start with {c:fn}, and skip the function {c:main}.  The file is
+{c:lang/zzz.routines}.
+.code
+fold true
+rule skip ^\s*fn\s+(main)
+rule function ^\s*fn\s+(\w+)
+rule type ^\s*(?:struct|enum)\s+(\w+)
+.end
+For the lines {c:fn alpha()}, {c:fn main()}, {c:struct Beta} and
+{c:enum Gamma {{} the list has {c:function alpha}, {c:type Beta} and
+{c:type Gamma}.
+
+.h2 Related [prog-routines-data-related]
+{x:prog-languages-routines} describes the list and its keys, {x:mac-routines}
+the module, {x:prog-lang-data} the data file of a language and
+{x:prog-search-syntax-posix} the syntax of the expressions.

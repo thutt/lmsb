@@ -1,0 +1,242 @@
+/* Copyright (c) 2026 Logic Magicians Software */
+/*
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * Indent, slide and comment: the macros of the keys and of the block
+ * operations.  The work is done by the primitives for languages
+ * (docs/MACRO-PRIMITIVES.txt) with the data of the language of the buffer
+ * (macros/lang, docs/LANGUAGE-DATA.txt); nothing here is specific to a
+ * language.  A block is given as the numbers of its first and last line;
+ * the macros which take the marked block ask the mark primitives (inq_marked)
+ * when the editor has them, and use the cursor line otherwise.
+ */
+
+module indent {
+    /*
+     * The first and last line of the marked block, or the cursor line twice
+     * when nothing is marked or the editor has no marks yet.  The results
+     * go to the two arguments.
+     */
+    static void marked_lines(int first, int last)
+    {
+        int line;
+        int column;
+        int end_line;
+        int end_column;
+        int kind;
+
+        inq_position(line, column);
+        end_line = line;
+        kind = 0;
+        if (inq_macro("inq_marked")) {
+            kind = inq_marked(line, column, end_line, end_column);
+            if (kind == 0) {
+                inq_position(line, column);
+                end_line = line;
+            }
+        }
+        put_parm(0, line);
+        put_parm(1, end_line);
+    }
+
+
+    /* The Enter key: break the line and indent the new one by the data. */
+    void enter_key(void)
+    {
+        lang_enter();
+    }
+
+
+    /* A key which may change the indent of its line: type it, then fix. */
+    void electric(string typed)
+    {
+        self_insert();
+        lang_electric(typed);
+    }
+
+
+    /* Give one line the indent which the language says; returns the width. */
+    int indent_current(void)
+    {
+        int line;
+        int column;
+
+        inq_position(line, column);
+        return indent_line(line);
+    }
+
+
+    /* Give the lines first to last the indent of the language, in turn. */
+    int indent_lines(int first, int last)
+    {
+        int line;
+        int count;
+
+        count = 0;
+        line = first;
+        while (line <= last) {
+            indent_line(line);
+            count++;
+            line++;
+        }
+        return count;
+    }
+
+
+    /* Slide the lines first to last in or out by one tab stop. */
+    int slide_lines_in(int first, int last)
+    {
+        return slide_in(first, last);
+    }
+
+
+    int slide_lines_out(int first, int last)
+    {
+        return slide_out(first, last);
+    }
+
+
+    /* Comment the lines out, or take the comment away. */
+    int comment_lines(int first, int last)
+    {
+        return comment_block(first, last);
+    }
+
+
+    int uncomment_lines(int first, int last)
+    {
+        return uncomment_block(first, last);
+    }
+
+
+    /* The same on the marked block (the cursor line without a mark). */
+    int slide_in_key(void)
+    {
+        int first;
+        int last;
+
+        marked_lines(first, last);
+        return slide_in(first, last);
+    }
+
+
+    int slide_out_key(void)
+    {
+        int first;
+        int last;
+
+        marked_lines(first, last);
+        return slide_out(first, last);
+    }
+
+
+    int comment_key(void)
+    {
+        int first;
+        int last;
+
+        marked_lines(first, last);
+        return comment_block(first, last);
+    }
+
+
+    int uncomment_key(void)
+    {
+        int first;
+        int last;
+
+        marked_lines(first, last);
+        return uncomment_block(first, last);
+    }
+
+
+    int reindent_key(void)
+    {
+        int first;
+        int last;
+
+        marked_lines(first, last);
+        return indent_lines(first, last);
+    }
+
+
+    /*
+     * Paste the scrap, then give the pasted lines the indent which the
+     * language says.  Only the white space at the start of those lines
+     * changes.  A scrap of lines is pasted as whole lines above the cursor
+     * line, and all of them are indented.  A scrap of characters starts in
+     * the middle of the cursor line, so that line is left alone unless the
+     * cursor was in its indent.  A column scrap is pasted as it is.  Returns
+     * the number of lines which were indented.
+     */
+    int paste_key(void)
+    {
+        int line;
+        int column;
+        int end_line;
+        int end_column;
+        int lines;
+        int kind;
+        int first;
+        int last;
+
+        if (inq_scrap(lines, kind) == 0) {
+            paste();
+            return 0;
+        }
+        inq_position(line, column);
+        first = line;
+        if (kind == 1 && column > line_indent(line) + 1) {
+            first = line + 1;
+        }
+        paste();
+        if (kind == 2) {
+            return 0;
+        }
+        inq_position(end_line, end_column);
+        last = end_line;
+        if (kind == 3) {
+            last = end_line - 1;
+        }
+        if (last < first) {
+            return 0;
+        }
+        return indent_lines(first, last);
+    }
+
+
+    /* Whether a block is marked: the Tab key then slides it in. */
+    int block_is_marked(void)
+    {
+        int line;
+        int column;
+        int end_line;
+        int end_column;
+
+        if (inq_macro("inq_marked")) {
+            return inq_marked(line, column, end_line, end_column) != 0;
+        }
+        return 0;
+    }
+
+
+    /* Make the language of the buffer known (by its file name); its name. */
+    string detect(void)
+    {
+        set_language("");
+        return inq_language();
+    }
+}

@@ -1,0 +1,150 @@
+/* Copyright (c) 2026 Logic Magicians Software */
+/*
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+
+/*
+ * The scrapper: the ring of the last scraps.  Every copy and cut puts the new
+ * scrap into a ring which keeps the last N of them (the key scrap::ring, 10 by
+ * default; scrap::ring_bytes is the longest scrap which is kept) and which is
+ * saved with the session.  A key shows the ring as a list which narrows as
+ * letters are typed, each line with the first line of the scrap and its size;
+ * the one chosen is pasted (Shift-Ins) or only made the current scrap
+ * (Ctrl-Ins).  The primitives are scrap_ring_count, scrap_ring_label,
+ * scrap_ring_use and scrap_ring_clear (src/session_prims.c).  The keys are in
+ * keytables/default.keys.
+ */
+
+module scrapper {
+    /* The lines of the list: one for each scrap of the ring, newest first. */
+    list labels(void)
+    {
+        list items;
+        string label;
+        int count;
+        int at;
+
+        count = scrap_ring_count();
+        at = 1;
+        while (at <= count) {
+            if (scrap_ring_label(at, label)) {
+                list_append(items, label);
+            }
+            at = at + 1;
+        }
+
+        return items;
+    }
+
+
+    /* Show the ring and let the person choose a scrap.  Returns the number
+     * of the scrap (1 is the newest) or 0 for Esc and for an empty ring. */
+    int choose(string title)
+    {
+        list items;
+        int choice;
+
+        if (scrap_ring_count() == 0) {
+            message("The scrap ring is empty.");
+
+            return 0;
+        }
+        items = labels();
+        choice = dialog::pick_filter(title, items);
+        if (choice == 0) {
+            message("Cancelled.");
+        }
+
+        return choice;
+    }
+
+
+    /* Shift-Ins: choose a scrap from the ring and paste it. */
+    int paste_key(void)
+    {
+        int choice;
+
+        choice = choose("Paste from the scrap ring");
+        if (choice == 0) {
+            return 0;
+        }
+        if (!scrap_ring_use(choice)) {
+            return 0;
+        }
+
+        return paste();
+    }
+
+
+    /* Ctrl-Ins: choose a scrap from the ring and make it the current scrap,
+     * so that the next paste inserts it. */
+    int pick_key(void)
+    {
+        int choice;
+
+        choice = choose("Scrap ring");
+        if (choice == 0) {
+            return 0;
+        }
+        if (!scrap_ring_use(choice)) {
+            return 0;
+        }
+        message("The scrap is now the one chosen.");
+
+        return 1;
+    }
+
+
+    /* Paste the scrap which came before the current one (number 2 of the
+     * ring). */
+    int paste_older(void)
+    {
+        if (scrap_ring_count() < 2) {
+            message("There is no older scrap.");
+
+            return 0;
+        }
+        scrap_ring_use(2);
+
+        return paste();
+    }
+
+
+    /* Empty the ring and the scrap. */
+    int clear(void)
+    {
+        int count;
+
+        count = scrap_ring_clear();
+        if (count == 1) {
+            message("The scrap ring is empty (1 scrap removed).");
+        } else {
+            message("The scrap ring is empty (%d scraps removed).", count);
+        }
+
+        return count;
+    }
+
+
+    /* Shift-Del: ask, then empty the ring and the scrap. */
+    void clear_key(void)
+    {
+        if (prompt::yes_no("Clear the scrap ring")) {
+            clear();
+        } else {
+            message("Cancelled.");
+        }
+    }
+}

@@ -1,0 +1,225 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the language fortran.
+.doc The language FORTRAN
+.h1 The language FORTRAN [lang-fortran]
+.ix FORTRAN
+.ix fortran language
+.ix Fixed form
+.ix Label
+The language {c:fortran} is the set of rules for FORTRAN source files in fixed
+form: statement labels in columns 1 to 5, the continuation mark in column 6,
+statements in columns 7 to 72 and comment lines marked in column 1.  The
+language is chosen for the files with the extensions {c:f}, {c:for}, {c:f77},
+{c:ftn} and {c:fpp}.
+
+.h2 How the language is chosen [lang-fortran-choice]
+.table 22 38
+Rule | Value
+Extensions | {c:f}, {c:for}, {c:f77}, {c:ftn}, {c:fpp}
+Names and patterns | none
+First line | none
+Other names | {c:f90}, {c:f95}, {c:fortran90}
+Case of words | The words do not differ in case.
+.end
+The first of these rules that names a language decides: a modeline, the
+configuration, the data files, the first line ({n:prog-languages-choice}).
+The other names are for a modeline such as {c:! -*- mode: f90 -*-}, for the
+command {c:startup::choose_language} and for the settings
+{c:lang::ext::EXTENSION} and {c:lang::file::NAME}.  A file with the extension
+{c:f90} or {c:f95} is plain text unless one of these rules names the language,
+for example {c:lang::ext::f90 = fortran}.  The extension of a file is compared
+without regard to case: a file {c:T.F} has the language {c:fortran}.
+
+.h2 Tab stops and indent [lang-fortran-indent]
+.table 22 12 26
+Parameter | Default | Setting
+Tab stops | columns 7, 10, 13 to 70 | {c:lang::fortran::tabs}
+Tabs in the indent | false | {c:lang::fortran::use-tabs}
+Indent mode | smart | {c:lang::fortran::indent-mode}
+Indent step | 3 | {c:lang::fortran::indent-width}
+Blanks at the end of a line are removed on save | true |
+ {c:lang::fortran::trim-on-save}
+.end
+The tab stops are the columns 7, 10, 13 and so on up to 70, and then every 3
+columns; {k:Tab} in an empty line goes to column 7, 10, 13 and so on.
+The indent step is the distance of the tab stops (3) when {c:indent-width} is
+not set.  The language has no indent numbers.  {k:Shift-F7} shows "fortran
+(extension), tabs 7 10 13 16 ..., indent 3": the tab stops and the indent
+step that {k:Tab} and {k:Enter} use.
+
+The columns of a line have these meanings:
+.table 16 44
+Columns | Meaning
+1 to 5 | The statement label.  The scanner and the indent skip it.
+6 | The continuation mark.  The scanner and the indent skip it.
+7 | Indent level zero; the indent never goes below it.
+7 to 72 | The statement.
+after 72 | Not text: the characters have the role comment.
+.end
+A line with {c:C}, {c:c}, {c:*} or {c:!} in column 1 is a comment line, and all
+of it has the role comment.  The language has no rule for a continuation
+line: a line with a mark in column 6 is indented like a statement, and
+{k:Enter} does not wrap a statement at column 72.
+
+The smart indent works from the words of the lines.  The line that follows a
+line that starts with {c:DO}, {c:ELSE}, {c:ELSEIF}, {c:PROGRAM},
+{c:SUBROUTINE} or {c:FUNCTION}, or that ends with {c:THEN}, is one step in.  A
+line that starts with {c:END}, {c:ELSE}, {c:ELSEIF}, {c:ENDIF} or {c:ENDDO} is
+put one step out when {k:Enter} ends it.  The words {c:ELSE IF} count as
+{c:ELSE}.  A line such as {c:IF (A) B = 1}, which does not end with {c:THEN},
+does not open a block.  The language does not pair the opening and the closing
+words: it counts steps only.  A {c:DO} with a label is closed by a statement
+with that label, and the line of the label is not put out: the lines after
+it stay one step in until {c:ENDDO}, so a loop that ends with a label needs
+the indent set by hand.  The first line of a file typed in column 1 stays
+there, and the lines after it start in column 7.
+
+The lines below are typed one after the other, after one {k:Tab}, each without
+a leading blank and each ended with {k:Enter}; the buffer holds this:
+.code
+        program t
+           integer i
+           do i = 1, 3
+              if (i .eq. 2) then
+                 x = 1
+              else if (i .eq. 3) then
+                 x = 3
+              else
+                 x = 2
+              endif
+           enddo
+           call foo(i)
+        end
+        subroutine foo(a)
+           x = 1
+           return
+        end
+.end
+
+.h2 Comments, strings and brackets [lang-fortran-marks]
+A comment is a line with {c:C}, {c:c}, {c:*} or {c:!} in column 1, or the text
+from a {c:!} to the end of the line, or the text after column 72.  A string
+starts and ends with {c:'} or with {c:"}; the language has no escape
+character.  The parentheses {c:( )} match; no other bracket is defined and no
+bracket makes a block.  The language has no electric key: {k:)} is typed as it
+is, and a line that starts with a closing parenthesis is put at the column of
+the line that opened it when {k:Enter} ends the line.
+
+.h2 Words and colors [lang-fortran-words]
+The words of the data file {c:macros/lang/fortran.lang} have the role keyword:
+the statements ({c:IF}, {c:DO}, {c:CALL}, {c:WRITE} and so on), the
+declarations ({c:INTEGER}, {c:REAL}, {c:COMMON} and so on) and the words that
+open and close a unit ({c:PROGRAM}, {c:SUBROUTINE}, {c:END}).  A comment, text
+after column 72, strings and numbers have their own roles.  Because the words
+do not differ in case, {c:end} and {c:END} have the same color.  The colors
+follow the color scheme of the person.
+
+.h2 Templates [lang-fortran-templates]
+{k:Tab} expands an abbreviation when the cursor is at its end and nothing else
+stands on the line after the indent.  The abbreviation may start in column 1 or
+later: the text then starts in column 7.  The abbreviation is written in either
+case; the text is in capitals.  The mark {c:|} below is the cursor.
+.table 14 46
+Abbreviation | What Tab gives
+{c:pro} | {c:PROGRAM |}, an empty line one step in, then {c:END}.
+{c:sub} | {c:SUBROUTINE |()}, an empty line one step in, then {c:RETURN} and
+ {c:END}.
+{c:do} | {c:DO |}, an empty line one step in, then {c:ENDDO}.
+{c:if} | {c:IF (|) THEN}, an empty line one step in, then {c:ENDIF}.
+.end
+The new lines have the indent of the line of the abbreviation.
+
+.h2 The routine list [lang-fortran-routines]
+{k:Ctrl-G} lists four kinds of entries, found by the rules of the file
+{c:macros/lang/fortran.routines}, without regard to case:
+.table 14 46
+Kind | Lines that give an entry
+{c:program} | A line that starts, after blanks, with {c:PROGRAM}.
+{c:subroutine} | A line that starts with {c:SUBROUTINE}, with
+ {c:RECURSIVE}, {c:PURE} or {c:ELEMENTAL} before it or not.
+{c:function} | A line that starts with {c:FUNCTION}, with those words and a
+ type before it or not: {c:INTEGER}, {c:REAL}, {c:LOGICAL}, {c:CHARACTER},
+ {c:COMPLEX} or {c:DOUBLE PRECISION}, with a length such as {c:*4} or
+ {c:(8)} after it or not.
+{c:module} | A line that starts with {c:MODULE}.
+.end
+The name is the word after the keyword.  The entries are in the order of
+the buffer, one line each, as in {c:subroutine Foo  (line 4)}.  A
+{c:BLOCK DATA} unit and an {c:ENTRY} statement have no entry.  The dialog is
+described in {x:mac-routines}.
+
+.h2 Keys [lang-fortran-keys]
+.table 22 38
+Key | What it does
+{k:Enter} | Break the line and indent the new line as the language says; a
+ | line that starts with a closing word is put one step out.
+{k:Tab} | Expand the abbreviation before the cursor; with a marked block,
+ | slide the lines in by one stop; otherwise insert blanks up to the next
+ | tab stop (7, 10, 13 and so on).
+{k:Shift-Tab} | Slide the marked lines, or the cursor line, out by one stop,
+ | not further than column 7.
+{k:)} | Type the character; the language has no electric key.
+{k:Ctrl-/} | Put {c:! } at the smallest indent of the marked lines, or at
+ | the indent of the cursor line, and make columns 1 to 6 of each of them
+ | blank.
+{k:Ctrl-\} | Take away the {c:! } at the start of the marked lines, or of the
+ | cursor line, keeping the indent.
+{k:Ctrl-]} | Go to the matching parenthesis ({n:mac-brace}).
+{k:Ctrl-[} | Go to the first parenthesis with no partner ({n:mac-brace}).
+{k:Shift-F3} | Give the marked lines the indent that the language says.
+{k:Shift-F4} | Insert the scrap and indent the inserted lines.
+{k:Ctrl-G} | List the entries and go to the one chosen.
+{k:Ctrl-PgDn} | Go to the next entry of the list.
+{k:Ctrl-PgUp} | Go to the previous entry of the list.
+{k:Shift-F7} | Show the language of the buffer and its main parameters.
+{k:Ctrl-F3} | Choose the language of the buffer by its name.
+{k:Ctrl-F4} | Give the buffer the tab stops of its language again.
+.end
+{k:Ctrl-/} and {k:Ctrl-\} work on the marked lines, or on the cursor line when
+nothing is marked.
+.caution {k:Ctrl-/} writes blanks over columns 1 to 6 of the lines that it
+changes: a label and a continuation mark are lost, and the first six
+characters of a comment line with {c:C} in column 1 are lost with them.  The
+line {c:   10 CONTINUE} becomes {c:         ! CONTINUE}.  {k:Ctrl-\} does
+not bring them back.
+
+{k:Shift-F3} leaves the comment lines of column 1 as they are.  The messages of
+{k:Ctrl-]} and {k:Ctrl-[} are "The cursor is not on a bracket.", "Unmatched (
+at line N, column M." and "All brackets match."; a parenthesis in a string or
+in a comment is not counted.  {k:Ctrl-G} shows "There are no routines in this
+buffer." when the buffer has no entry.
+
+.h2 Settings [lang-fortran-settings]
+The keys {c:lang::fortran::tabs}, {c:lang::fortran::use-tabs},
+{c:lang::fortran::indent-mode}, {c:lang::fortran::indent-width} and
+{c:lang::fortran::trim-on-save} replace the values of the data file
+{c:macros/lang/fortran.lang}.  The value of {c:tabs} is one number from 1 to
+32, which replaces the columns 7, 10 and so on by a stop every that many
+columns, or a list of two or more rising stop columns counted from column 1, as
+in {c:lang::fortran::tabs = 7 11 15}; the step of the indent is then the
+distance of the last two stops.  The setting {c:tabs::EXTENSION} gives the stops
+of the files with an extension and wins.  The values of the other
+keys are {c:true} or {c:false} for {c:use-tabs} and {c:trim-on-save}, {c:none},
+{c:regular} or {c:smart} for {c:indent-mode}, and a number from 1 to 32 for
+{c:indent-width}.
+
+.h2 Related [lang-fortran-related]
+{x:prog-languages} describes the languages in general.  {x:mac-indent} and
+{x:mac-template} describe the indent and the templates, {x:mac-routines} the
+routine list, {x:mac-brace} the bracket keys and {x:mac-startup} the keys
+{k:Shift-F7}, {k:Ctrl-F3} and {k:Ctrl-F4}.  {x:lang-cobol} describes the other
+language of fixed form.

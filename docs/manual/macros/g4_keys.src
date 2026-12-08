@@ -1,0 +1,140 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module g4_keys: the keys of the marks, the scrap, undo
+# and the repeat count.
+.doc The g4_keys module
+.h1 The g4_keys module [mac-g4-keys]
+.ix g4_keys module
+.ix Mark keys
+.ix Scrap keys
+.ix Undo keys
+.ix Delete key
+The module {c:g4_keys} stands for the keys that mark a block of text, copy,
+cut and paste it, delete, undo and redo, and repeat a command.  The keys are
+assigned in the default key table.  The module has one macro of its own, the
+command of the {k:Del} key; the other keys run primitives and the macro
+{c:repeat::prefix}.
+
+A block is marked from the place of the mark to the cursor.  There are four
+kinds of mark: characters, characters with the last character left out, whole
+lines and columns.  Pressing the key of the kind of the mark again takes the
+mark away; pressing the key of another kind changes the kind and keeps the
+place of the mark.  The copy and cut keys put the block into the scrap; the
+paste key inserts the scrap before the cursor.  With no mark, copy and cut
+take the line of the cursor.
+
+The key editor changes any of these keys; {x:mac-keys-edit} describes it.
+
+.h2 Commands [mac-g4-keys-commands]
+.table 22 17 21
+Command | Key | What it does
+{c:mark 1} | {k:Alt-m} | Mark characters.
+{c:mark 4} | {k:Alt-a} | Mark characters, the last one left out.
+{c:mark 3} | {k:Alt-l} | Mark whole lines.
+{c:mark 2} | {k:Alt-c} | Mark a block of columns.
+{c:copy 0} | {k:Keypad-plus} | Copy the block to the scrap.
+{c:cut 0} | {k:Keypad-minus} | Cut the block to the scrap.
+{c:paste} | {k:Keypad-Ins} | Insert the scrap.
+{c:lmsb::insert_key} | {k:Ins} | Switch between insert and
+ | | overwrite mode.
+{c:g4_keys::delete_key} | {k:Del}, | Delete the block, or the
+ | {k:Keypad-Del} | character at the cursor.
+{c:undo 1} | {k:Alt-u}, | Undo the last change.
+ | {k:Keypad-star} |
+{c:redo 1} | {k:Ctrl-u} | Redo the change that was undone.
+{c:repeat::prefix} | {k:Ctrl-r} | Run the next command a number of
+ | | times.
+.end
+
+.h3 mark [mac-g4-keys-mark]
+The four keys run the primitive {c:mark} with the kind 1 ({k:Alt-m},
+characters, the character under the cursor is in the block), 4 ({k:Alt-a},
+characters, the character under the cursor is not in the block), 3
+({k:Alt-l}, lines) and 2 ({k:Alt-c}, columns).  The first press drops the
+mark at the cursor.  The same key again takes the mark away.  Another key
+changes the kind of the mark.  Moving the cursor changes the block.
+
+.h3 copy, cut and paste [mac-g4-keys-scrap]
+{k:Keypad-plus} copies the block to the scrap and unmarks it; the cursor does
+not move.  The message is "Block copied to scrap."  {k:Keypad-minus} copies the
+block and deletes it from the buffer; the message is "Block cut to scrap." for
+characters, "Lines cut to scrap." for lines and "Columns cut to scrap." for
+columns, and "Line cut to scrap." when nothing is marked.  {k:Keypad-Ins}
+inserts the scrap before the cursor, as characters, as lines before the line
+of the cursor, or as columns, as the kind of the scrap says, and shows "Scrap
+inserted."  The argument 0 of {c:copy} and {c:cut} replaces the old scrap with
+the block.
+
+.h3 g4_keys::delete_key [mac-g4-keys-delete-key]
+The command deletes the marked block when there is one, with the message
+"Block deleted."  Otherwise it deletes the character at the cursor.  The keys
+{k:Del} and {k:Keypad-Del} run it.  The scrap does not change.
+
+.h3 undo and redo [mac-g4-keys-undo]
+{k:Alt-u} and {k:Keypad-star} undo one step of the buffer and show "Undo
+complete."; when there is nothing to undo the error "Nothing to undo." is
+shown.  {k:Ctrl-u} redoes one step that was undone and shows "Redo complete.";
+the error "Nothing to redo." is shown when there is none.  A step is what one
+command changed; the characters typed in a row are one step.  A new change
+discards the steps that were undone.
+
+.h3 repeat::prefix [mac-g4-keys-repeat]
+{k:Ctrl-r} starts a repeat count.  The status row shows "Repeat count = 1:
+type count or command."  Digits type the count.  The next key that has a
+command runs that command that many times, as one step of undo.  Esc cancels
+the count with the message "Command cancelled."  The key {k:Ctrl-r} again
+multiplies the count by four: the status row then shows "Repeat count = 4:
+type count or command."
+
+.h3 lmsb::insert_key [mac-g4-keys-insert]
+{k:Ins} is a command of the module {c:lmsb}: {x:mac-lmsb-insert-key}.
+
+.h2 Settings [mac-g4-keys-settings]
+The module reads no setting.
+
+.h2 Messages [mac-g4-keys-messages]
+.table 30 30
+Message | When it appears
+"Block copied to scrap." | {k:Keypad-plus} copied a block.
+"Block cut to scrap." | {k:Keypad-minus} cut characters.
+"Lines cut to scrap." | {k:Keypad-minus} cut lines.
+"Columns cut to scrap." | {k:Keypad-minus} cut columns.
+"Line cut to scrap." | {k:Keypad-minus} with no mark.
+"Scrap inserted." | {k:Keypad-Ins} inserted the scrap.
+"Block deleted." | {k:Del} deleted the marked block.
+"Undo complete." | {k:Alt-u} undid a step.
+"Nothing to undo." | {k:Alt-u} with nothing to undo (an error).
+"Redo complete." | {k:Ctrl-u} redid a step.
+"Nothing to redo." | {k:Ctrl-u} with nothing to redo (an error).
+"Repeat count = N: type count or command." | {k:Ctrl-r} started a count.
+"Command cancelled." | {k:Esc} cancelled the count.
+.end
+
+.h2 Example [mac-g4-keys-example]
+Copy two words to the end of the next line, then undo.
+.code
+   Alt-m            mark characters at the cursor
+   Right  Right     extend the block by two characters
+   Keypad-plus      the message "Block copied to scrap."
+   Down  End        go to the end of the next line
+   Keypad-Ins       the message "Scrap inserted."
+   Alt-u            the message "Undo complete."
+.end
+
+.h2 Related [mac-g4-keys-related]
+{x:mac-lmsb} loads the key table and has the {k:Ins} command.  {x:mac-repeat}
+describes the repeat count.  {x:mac-g1-keys} and {x:mac-s1-keys} list the keys
+of the windows and buffers and of the search.

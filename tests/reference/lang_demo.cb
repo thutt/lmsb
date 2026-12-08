@@ -1,0 +1,64 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module lang_demo {
+    string names(void)
+    {
+        return language_for_extension(".c") + " " +
+            language_for_extension("py") + " " +
+            language_for_extension("zzz") + "|";
+    }
+
+    string settings(void)
+    {
+        set_language("c");
+        return inq_language() + " " + language_setting("c", "tabs") +
+            " " + language_setting("python", "comment");
+    }
+
+    // Lines count from one; the width of an indent is in columns.
+    string indent(void)
+    {
+        string text;
+
+        set_language("c");
+        sprintf(text, "%d %d %d %d", line_indent(2), calc_indent(3),
+                indent_line(3), line_indent(3));
+        return text;
+    }
+
+    int comments(void)
+    {
+        return comment_block(1, 2);
+    }
+
+    string brackets(void)
+    {
+        int line, column;
+        string bracket;
+        int rc;
+
+        rc = check_brackets(0, line, column, bracket);
+        return sprintf_four(rc, line, column) + bracket;
+    }
+
+    string sprintf_four(int a, int b, int c)
+    {
+        string text;
+
+        sprintf(text, "%d %d %d ", a, b, c);
+        return text;
+    }
+}

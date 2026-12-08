@@ -1,0 +1,160 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# PHP.  The code stands between the tags "<?php", "<?=" or "<?" and "?>"; the
+# text outside them is colored and indented as HTML ("<?xml" is such text).
+# The words are not case sensitive, as the keywords of PHP are not.  The sign
+# $ is part of a word, so that a variable $list is not the keyword list.
+
+language php
+title "PHP"
+extensions php
+case-sensitive false
+tabs 4
+use-tabs false
+indent-mode smart
+
+# The registry: other names, file name globs, interpreters and the package
+# parameters (docs/LANGUAGE-DESIGN.txt).
+interpreters php
+trim-on-save true
+
+embedded "?>" "<?php" "<?=" "<?"
+embedded-not "<?xml"
+outer-language html
+line-comment // #
+block-comment /* */
+region "#[" "]" nest [
+string "\"" "\"" escape "\\" multiline interpolate "$"
+string "'" "'" escape "\\" multiline
+string "`" "`" escape "\\" multiline interpolate "$"
+heredoc <<< follow interpolate queue
+word-chars "$"
+# A word after these is a name, even if it is a keyword elsewhere.
+member-marks -> ?-> ::
+name-after function const
+keywords abstract and array as break callable case catch class clone const
+keywords continue declare default do echo else elseif empty enddeclare endfor
+keywords endforeach endif endswitch endwhile enum eval exit die extends final
+keywords finally fn for foreach function global goto if implements include
+keywords include_once instanceof insteadof interface isset list match
+keywords namespace new or print private protected public readonly require
+keywords require_once return static switch throw trait try unset use var
+keywords while xor yield true false null self parent int float bool string
+keywords void iterable object mixed never
+
+bracket ( )
+bracket [ ]
+bracket { } block
+
+control-words if else elseif for foreach while do
+statement-end ; { } , :
+continuation-indent true
+continue-after . = + - * / && || ?? ?: ? => .= += -= *= /= ??= and or
+continue-after == === != !== <= >=
+continue-before -> ?-> :: . && || ?? ?: ? : + and or == === != !==
+# Inside parentheses these line up with what is above them.
+continue-aligned && || and or == === != !==
+
+# The labels of a switch (a line which ends in ":"), and the other syntax of
+# the blocks: "if (x):" up to "endif".
+indent-after-end :
+outdent-words endif endforeach endwhile endfor endswitch enddeclare
+align-with case case default
+align-with default case default
+align-with else if elseif
+align-with elseif if elseif
+block-end endif if
+block-end endforeach foreach
+block-end endwhile while
+block-end endfor for
+block-end endswitch switch
+block-end enddeclare declare
+electric { } ) ] :
+
+routine-words function
+routine-exclude use
+routine-skip &
+
+template-keys tab
+
+template php
+    | <?php
+    |
+    | \c
+end
+
+template i
+    | if (\c) {
+    |>
+    | }
+end
+
+template ie
+    | if (\c) {
+    |>
+    | } else {
+    |>
+    | }
+end
+
+template w
+    | while (\c) {
+    |>
+    | }
+end
+
+template f
+    | for (\c; ; ) {
+    |>
+    | }
+end
+
+template fe
+    | foreach (\c as ) {
+    |>
+    | }
+end
+
+template fn
+    | function \c()
+    | {
+    |>
+    | }
+end
+
+template cl
+    | class \c
+    | {
+    |>
+    | }
+end
+
+template sw
+    | switch (\c) {
+    |> case :
+    |>> break;
+    |> default:
+    |>> break;
+    | }
+end
+
+template try
+    | try {
+    |>
+    | } catch (\c) {
+    |>
+    | }
+end

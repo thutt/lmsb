@@ -1,0 +1,148 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The help of the commands of default.keys, for the list of key bindings
+# (keys::bindings, Shift-F1).  A line has three fields separated by a bar:
+# the command as it is assigned (a command with arguments is given with
+# them, and a line for its first word alone serves any arguments), the group
+# of the list in which its keys stand, and a short description of at most 39
+# characters.  A command which has no line is listed in the group Other
+# without a description.  The groups, in the order of the list, are Cursor
+# movement, Editing, Search and replace, Windows and buffers, Files, Marks
+# and bookmarks, Macros and keystroke macros, Colors and fonts, Build and
+# errors, and Other.
+
+left|Cursor movement|Move one column left
+right|Cursor movement|Move one column right
+up|Cursor movement|Move one line up
+down|Cursor movement|Move one line down
+beginning_of_line|Cursor movement|Go to the start of the line
+lmsb::end_key|Cursor movement|Go to the end of the line
+page_up|Cursor movement|Show the previous page
+page_down|Cursor movement|Show the next page
+next_word|Cursor movement|Go to the next word
+prev_word|Cursor movement|Go to the previous word
+top_of_buffer|Cursor movement|Go to the first line
+end_of_buffer|Cursor movement|Go to the end of the text
+brace::goto_match|Cursor movement|Go to the matching bracket
+brace::check|Cursor movement|Check that the brackets match
+
+backspace|Editing|Delete the character before
+g4_keys::delete_key|Editing|Delete the character or block
+words::delete_previous|Editing|Delete the word before
+words::delete_next|Editing|Delete the word after
+copy|Editing|Copy the block to the scrap
+cut|Editing|Cut the block to the scrap
+paste|Editing|Insert the scrap
+undo|Editing|Undo the last change
+redo|Editing|Redo the change which was undone
+indent::enter_key|Editing|Break the line and indent
+indent::slide_out_key|Editing|Slide the lines to the left
+indent::comment_key|Editing|Comment out the lines
+indent::uncomment_key|Editing|Uncomment the lines
+indent::reindent_key|Editing|Indent the lines by the language
+indent::paste_key|Editing|Insert the scrap and fix its indent
+startup::show|Other|Show the language of the buffer
+startup::choose|Other|Choose the language of the buffer
+startup::reapply|Other|Apply the language parameters again
+indent::electric|Editing|Type a character, fix the indent
+template::space_key|Editing|Expand a template, or a blank
+template::tab_key|Editing|Expand a template or tab
+wp::paragraph_key|Editing|Reformat the paragraph
+wp::center_key|Editing|Center the line
+wp::margin_key|Editing|Set the right margin
+wp::wrap_toggle|Editing|Word wrap on or off
+wp::justify_toggle|Editing|Justification on or off
+repeat::prefix|Editing|Repeat the next command N times
+
+search::forward|Search and replace|Search forward
+search::backward|Search and replace|Search backward
+search::again|Search and replace|Search again, same direction
+search::again_forward|Search and replace|Search again forward
+search::again_backward|Search and replace|Search again backward
+search::incremental|Search and replace|Search as you type, forward
+search::incremental_back|Search and replace|Search as you type, backward
+search::translate_forward|Search and replace|Replace forward
+search::translate_backward|Search and replace|Replace backward
+search::translate_repeat|Search and replace|Replace again
+search::toggle_case|Search and replace|Case sensitive on or off
+search::toggle_regexp|Search and replace|Regular expressions on or off
+search::toggle_block|Search and replace|Search in the block on or off
+
+next_window|Windows and buffers|Go to the next window
+prev_window|Windows and buffers|Go to the previous window
+windows::create_key|Windows and buffers|Make a window
+windows::delete_key|Windows and buffers|Close the window
+windows::resize_key|Windows and buffers|Resize the window
+windows::zoom_key|Windows and buffers|Zoom the window, or back
+windows::up_key|Windows and buffers|Go to the window above
+windows::down_key|Windows and buffers|Go to the window below
+windows::left_key|Windows and buffers|Go to the window on the left
+windows::right_key|Windows and buffers|Go to the window on the right
+buffers::list_key|Windows and buffers|List the buffers: choose, delete
+buffers::switch_key|Windows and buffers|Switch to a buffer by typing its name
+cwd::pwd_key|Files|Show the current directory
+cwd::cd_key|Files|Change the current directory
+buffers::next_key|Windows and buffers|Show the next buffer
+buffers::prev_key|Windows and buffers|Show the previous buffer
+buffers::delete_key|Windows and buffers|Delete the buffer
+
+write_buffer|Files|Write the buffer to its file
+exit|Files|Leave the editor
+lmsb::edit_key|Files|Edit another file
+lmsb::output_key|Files|Change the output file name
+dired::here|Files|Show the directory of the file
+lmsb::backup_toggle|Files|Backup files on or off
+lmsb::insert_key|Editing|Switch insert and overwrite mode
+
+mark 1|Marks and bookmarks|Mark characters
+mark 2|Marks and bookmarks|Mark a column block
+mark 3|Marks and bookmarks|Mark whole lines
+mark 4|Marks and bookmarks|Mark characters, end excluded
+mark|Marks and bookmarks|Mark a block
+drop_bookmark 0|Marks and bookmarks|Drop bookmark 0
+drop_bookmark 1|Marks and bookmarks|Drop bookmark 1
+drop_bookmark 2|Marks and bookmarks|Drop bookmark 2
+drop_bookmark 3|Marks and bookmarks|Drop bookmark 3
+drop_bookmark 4|Marks and bookmarks|Drop bookmark 4
+drop_bookmark 5|Marks and bookmarks|Drop bookmark 5
+drop_bookmark 6|Marks and bookmarks|Drop bookmark 6
+drop_bookmark 7|Marks and bookmarks|Drop bookmark 7
+drop_bookmark 8|Marks and bookmarks|Drop bookmark 8
+drop_bookmark 9|Marks and bookmarks|Drop bookmark 9
+drop_bookmark|Marks and bookmarks|Drop a bookmark
+bookmarks::jump_key|Marks and bookmarks|Jump to a bookmark
+
+remember|Macros and keystroke macros|Start or stop recording keys
+playback|Macros and keystroke macros|Play back the recorded keys
+key::show|Macros and keystroke macros|Show the name of the next key
+keys::edit|Macros and keystroke macros|Change the key assignments
+keys::bindings|Macros and keystroke macros|List the key assignments
+keys::bindings_full|Macros and keystroke macros|List keys with their commands
+
+colorcmd::color|Colors and fonts|Choose the colors
+colorcmd::scheme|Colors and fonts|Choose a color scheme
+font::choose|Colors and fonts|Choose the font
+highlight::toggle_key|Colors and fonts|Syntax colors on or off
+
+compile::build_key|Build and errors|Build and show the errors
+errors::go_next|Build and errors|Go to the next error
+errors::go_previous|Build and errors|Go to the previous error
+
+popup::open|Other|Open the pop-up menu
+help::context|Other|Help for the last command
+help::topics|Other|Show the index of help topics
+help::key_lookup|Other|Tell what a key does
+help::command_lookup|Other|Tell which keys run a command

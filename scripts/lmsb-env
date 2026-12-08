@@ -1,0 +1,187 @@
+#!/bin/bash
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+#
+# Work out the build environment of lmsb and print it as shell commands, which
+# scripts/setup runs in the shell of the developer.  Usage:
+#
+#     lmsb-env [-b|--build-type TYPE] [-o|--bod] BUILD_ROOT
+#
+# BUILD_ROOT is the directory which holds all the builds.  It is given either
+# as the last argument or as the value of -o (the long form is --bod, for
+# build output directory); both forms work with an equals sign too, as in
+# --bod=/tmp/lmsb-build.  Giving it twice is an error.  The products of a build
+# go to BUILD_ROOT/TYPE, so that builds of several types can exist at the same
+# time.  The type is debug (the default), release, asan, tsan or msan.  A
+# BUILD_ROOT whose last component is a build type means that type, in the
+# directory above it, unless -b names a type, which then wins.
+#
+# The build directory must be outside the project directory, which holds the
+# source tree: the source tree is never changed by a build.  When anything is
+# wrong, a message goes to the standard error, nothing goes to the standard
+# output, and the exit status is not zero.
+#
+# This program changes nothing on disk.  It prints these variables:
+#
+#   LMSB_HOST_OS      linux
+#   LMSB_DIR          the source tree of lmsb (the directory editor)
+#   LMSB_ROOT         the project directory, which holds the source tree
+#   LMSB_SCRIPTS      the directory of the scripts
+#   LMSB_BUILD_TYPE   debug, release, asan, tsan or msan
+#   LMSB_BUILD_ROOT   the directory which holds the builds
+#   LMSB_BUILD_DIR    BUILD_ROOT/TYPE, where this build writes
+#
+set -o pipefail;
+set -o nounset;
+set -o errexit;
+
+scripts="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd -P)";
+readonly scripts;
+
+
+function usage
+{
+    echo "usage: source scripts/setup" \
+        "[-b|--build-type debug|release|asan|tsan|msan]" \
+        "[-o|--bod] BUILD_ROOT" >&2;
+    echo "       for example: source scripts/setup /tmp/lmsb-build" >&2;
+    echo "       The build goes to BUILD_ROOT/TYPE." >&2;
+}
+
+
+function fail
+{
+    echo "setup: ${*}" >&2;
+    exit 1;
+}
+
+
+function valid_type
+{
+    case "${1}" in
+        debug|release|asan|tsan|msan) return 0;;
+        *)                  return 1;;
+    esac;
+}
+
+
+# Succeed only if the directory is outside the project directory and does not
+# hold it.  Symbolic links and ".." are resolved first.  The directory need
+# not exist.
+function check_outside
+{
+    local target="${1}";
+    local root="${2}";
+
+    case "${target}/" in
+        "${root}"/*)
+            echo "setup: refusing to put the build in the source tree:" >&2;
+            echo "       ${target} is inside ${root}" >&2;
+            echo "       Choose a directory outside it, for example" \
+                "/tmp/lmsb-build." >&2;
+            exit 1;;
+    esac;
+    case "${root}/" in
+        "${target}"/*)
+            echo "setup: refusing a build directory which holds the" \
+                "source tree:" >&2;
+            echo "       ${target} holds ${root}" >&2;
+            exit 1;;
+    esac;
+}
+
+
+function main
+{
+    local build_type="";
+    local bod="";
+    local dir;
+    local root;
+    local build_root;
+    local base;
+
+    while (( ${#} > 0 )); do
+        case "${1}" in
+            -b|--build-type)
+                (( ${#} >= 2 )) || fail "${1} needs a value.";
+                build_type="${2}";
+                shift 2;;
+            --build-type=*)
+                build_type="${1#--build-type=}";
+                shift;;
+            -o|--bod)
+                (( ${#} >= 2 )) || fail "${1} needs a value.";
+                [[ -z "${bod}" ]] ||
+                    fail "more than one build directory given.";
+                bod="${2}";
+                shift 2;;
+            --bod=*)
+                [[ -z "${bod}" ]] ||
+                    fail "more than one build directory given.";
+                bod="${1#--bod=}";
+                shift;;
+            -h|--help)
+                usage;
+                exit 0;;
+            -*)
+                usage;
+                fail "unknown option ${1}.";;
+            *)
+                [[ -z "${bod}" ]] ||
+                    fail "more than one build directory given.";
+                bod="${1}";
+                shift;;
+        esac;
+    done;
+    if [[ -z "${bod}" ]]; then
+        usage;
+        fail "no build directory given.";
+    fi;
+    [[ "$(uname -s)" == "Linux" ]] ||
+        fail "only Linux is supported (uname -s is $(uname -s)).";
+
+    dir="$(cd "${scripts}/.." && pwd -P)";
+    root="$(cd "${dir}/.." && pwd -P)";
+    build_root="$(realpath -m -- "${bod}")" ||
+        fail "cannot resolve ${bod}.";
+    check_outside "${build_root}" "${root}";
+
+    # A last component that names a build type selects that type, unless a
+    # type was given with -b.
+    base="$(basename "${build_root}")";
+    if valid_type "${base}"; then
+        if [[ -z "${build_type}" ]]; then
+            build_type="${base}";
+        fi;
+        build_root="$(dirname "${build_root}")";
+    fi;
+    if [[ -z "${build_type}" ]]; then
+        build_type="debug";
+    fi;
+    valid_type "${build_type}" ||
+        fail "the build type must be debug, release, asan, tsan or msan" \
+            "(got ${build_type}).";
+
+    printf 'export LMSB_HOST_OS=%q\n' "linux";
+    printf 'export LMSB_DIR=%q\n' "${dir}";
+    printf 'export LMSB_ROOT=%q\n' "${root}";
+    printf 'export LMSB_SCRIPTS=%q\n' "${scripts}";
+    printf 'export LMSB_BUILD_TYPE=%q\n' "${build_type}";
+    printf 'export LMSB_BUILD_ROOT=%q\n' "${build_root}";
+    printf 'export LMSB_BUILD_DIR=%q\n' "${build_root}/${build_type}";
+}
+
+
+main "${@}";

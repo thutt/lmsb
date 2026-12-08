@@ -1,0 +1,144 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The primitives of the group network, one headline for each primitive.
+.doc Primitives for network and mail
+.h1 Primitives for network and mail [prog-primitives-network]
+.ix primitives, network
+The primitives for the network work with the control server, remote files, web
+addresses and mail.  The entries are in alphabetic order.
+
+The reading of remote files, addresses and mail runs in the background with
+{c:ssh} and {c:curl}, so that the editor goes on while the text comes.  The
+text appears in the buffer when it arrives, and the status row shows a
+message.  A primitive of this kind returns 1 when the job started, and 0 with
+an error message when it could not start (a name that is wrong, a program that
+is missing, a job that runs already).
+
+The control server lets another program, such as an IDE, read and change the
+editor through a Unix domain socket, with one JSON object on each line.  When
+no path is given, the path of the socket is the value of {c:LMSB_SOCKET}, else a
+name in {c:XDG_RUNTIME_DIR}, else a name in {c:TMPDIR}.  The only protection is
+the mode of the socket (0600): whoever can connect can run any command.
+
+.h2 The primitives [prog-primitives-network-list]
+.h3 ide_clients [prog-primitives-network-ide-clients]
+Returns the number of programs connected to the server; 0 when it does not
+run.
+.code
+ide_clients ()
+.end
+Arguments: none.
+Result: The number of programs connected to the server; 0 when it does not
+run.
+Messages: none.
+Related: {c:ide_start}, {x:prog-primitives-network-ide-start}.
+
+.h3 ide_start [prog-primitives-network-ide-start]
+Starts the control server on the socket at the path (an absolute path; an
+empty path chooses the default) and puts the path in use into actual.
+.code
+ide_start (string path, out string actual)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:path} | a string
+{c:actual} | a variable of type string, set by the primitive
+.end
+Result: 1 if the server runs now, 0 with a message if it could not start or
+runs already.
+Messages: A message is written in the cases named above.
+Related: {c:ide_clients}, {x:prog-primitives-network-ide-clients}.
+
+.h3 ide_stop [prog-primitives-network-ide-stop]
+Disconnects the clients, removes the socket and stops the server.
+.code
+ide_stop ()
+.end
+Arguments: none.
+Result: 1 if it ran, else 0.
+Messages: none.
+Related: {c:ide_start}, {x:prog-primitives-network-ide-start}.
+
+.h3 mail_fetch [prog-primitives-network-mail-fetch]
+Reads one message, counted from 1, into a new scratch buffer named "mail
+ACCOUNT MAILBOX message N".
+.code
+mail_fetch (string account, string mailbox, int number)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:account} | a string
+{c:mailbox} | a string
+{c:number} | an int
+.end
+Result: 1 if the job started, 0 with a message if not (a missing account, a
+number below 1).
+Messages: "mail ACCOUNT MAILBOX message N"
+Related: {c:mail_list}, {x:prog-primitives-network-mail-list}.
+
+.h3 mail_list [prog-primitives-network-mail-list]
+Lists the messages of the mailbox into a new scratch buffer named "mail
+ACCOUNT MAILBOX" (an empty mailbox on IMAP lists the mailboxes), with
+{c:curl}.  The account is the file mail-NAME next to the configuration file,
+with mode 0600 and the settings of the server.
+.code
+mail_list (string account, string mailbox)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:account} | a string
+{c:mailbox} | a string
+.end
+Result: 1 if the job started, 0 with a message if not (for example "There is
+no account file ...").
+Messages: "mail ACCOUNT MAILBOX" "There is no account file ..."
+Related: {c:mail_fetch}, {x:prog-primitives-network-mail-fetch}.
+
+.h3 remote_open [prog-primitives-network-remote-open]
+Reads the file of a name {c:/ssh:user@host:/path} into the current buffer,
+with {c:ssh} ({c:edit_file} makes a buffer of its own).
+.code
+remote_open (string name)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:name} | a string
+.end
+Result: 1 if the job started, 0 with a message if not (a name of another form:
+"not a remote name").  {c:edit_file} and {c:write_buffer} take remote names
+too.
+Messages: "not a remote name"
+Related: {c:url_read}, {x:prog-primitives-network-url-read}.
+
+.h3 url_read [prog-primitives-network-url-read]
+Reads an http or https address into a new scratch buffer named by the address,
+with {c:curl}.
+.code
+url_read (string url)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:url} | a string
+.end
+Result: 1 if the job started, 0 with a message if not (another kind of
+address: "Only http and https addresses are read.").
+Messages: "Only http and https addresses are read."
+Related: {c:remote_open}, {x:prog-primitives-network-remote-open}.

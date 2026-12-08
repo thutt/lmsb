@@ -1,0 +1,149 @@
+#!/bin/bash
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+#
+# Report which programs, libraries and fonts which lmsb needs are present.
+# Usage:
+#
+#     check-tools [--build] [--tests] [--run] [--quiet]
+#
+# The groups are build (to compile lmsb), tests (to run the tests) and run (to
+# use lmsb).  With none of them named, all are checked.  The list is in
+# prereqs.list.  The program names the Debian or Ubuntu package of each item
+# which is missing and ends with ONE apt-get command for them all.  It
+# installs nothing and changes nothing, so it is safe to run twice.  The
+# exit status is zero when no required item is missing; a missing item which
+# is not required is reported and does not change the status.
+#
+set -o pipefail;
+set -o nounset;
+set -o errexit;
+
+here="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")";
+readonly here;
+
+
+function usage
+{
+    echo "usage: check-tools [--build] [--tests] [--run] [--quiet]" >&2;
+}
+
+
+# Succeed if the item is present.  The arguments are the kind and the name.
+function present
+{
+    local kind="${1}";
+    local name="${2}";
+
+    case "${kind}" in
+        program)
+            command -v "${name}" > /dev/null 2>&1;;
+        package)
+            command -v pkg-config > /dev/null 2>&1 &&
+                pkg-config --exists "${name}";;
+        font)
+            # The output of grep is thrown away instead of using -q: grep -q
+            # may stop early, and with pipefail the pipe then reports the
+            # failure of the program before it.
+            command -v fc-list > /dev/null 2>&1 &&
+                fc-list --format '%{family}\n' | tr ',' '\n' |
+                    grep -ixF "${name}" > /dev/null;;
+        *)
+            echo "check-tools: unknown kind ${kind} in prereqs.list" >&2;
+            exit 2;;
+    esac;
+}
+
+
+function main
+{
+    local groups=();
+    local quiet=0;
+    local missing_required=0;
+    local missing_packages=();
+    local argument;
+    local group;
+    local required;
+    local kind;
+    local name;
+    local packages;
+    local lost;
+    local state;
+    local package;
+
+    for argument in "${@}"; do
+        case "${argument}" in
+            --build) groups+=("build");;
+            --tests) groups+=("tests");;
+            --run)   groups+=("run");;
+            --quiet) quiet=1;;
+            *)       usage; exit 2;;
+        esac;
+    done;
+    if (( ${#groups[@]} == 0 )); then
+        groups=("build" "tests" "run");
+    fi;
+
+    while IFS='|' read -r group required kind name packages lost; do
+        if [[ -z "${group}" || "${group}" == \#* ]]; then
+            continue;
+        fi;
+        if [[ " ${groups[*]} " != *" ${group} "* ]]; then
+            continue;
+        fi;
+
+        if present "${kind}" "${name}"; then
+            state="ok     ";
+        else
+            if [[ "${required}" == "yes" ]]; then
+                state="MISSING";
+                missing_required=1;
+            else
+                state="missing";
+            fi;
+            for package in ${packages}; do
+                if [[ " ${missing_packages[*]-} " != *" ${package} "* ]]; then
+                    missing_packages+=("${package}");
+                fi;
+            done;
+            if (( quiet == 0 )); then
+                printf '%s %-6s %-8s %-18s lost: %s\n' "${state}" "${group}" \
+                    "${kind}" "${name}" "${lost}";
+            fi;
+            continue;
+        fi;
+        if (( quiet == 0 )); then
+            printf '%s %-6s %-8s %s\n' "${state}" "${group}" "${kind}" \
+                "${name}";
+        fi;
+    done < "${here}/prereqs.list";
+
+    if (( ${#missing_packages[@]} != 0 )); then
+        echo;
+        echo "To install what is missing:";
+        echo "  sudo apt-get install -y --no-install-recommends" \
+            "${missing_packages[*]}";
+    fi;
+    if (( missing_required != 0 )); then
+        echo "check-tools: something required is missing." >&2;
+        exit 1;
+    fi;
+    if (( quiet == 0 )); then
+        echo "check-tools: nothing required is missing.";
+    fi;
+}
+
+
+main "${@}";

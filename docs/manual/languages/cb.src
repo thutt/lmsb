@@ -1,0 +1,172 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the language cb.
+.doc The language lmsb macro language
+.h1 The language lmsb macro language [lang-cb]
+.ix lmsb macro language
+.ix cb language
+.ix Macro files
+The language {c:cb} is the set of rules for the macro files of lmsb, the files
+{c:NAME.cb} of the directory {c:macros}: modules with functions, in a syntax
+that resembles C.
+
+.h2 How the language is chosen [lang-cb-choice]
+.table 22 38
+Rule | Value
+Extensions | {c:cb}
+Names and patterns | none
+First line | none
+Case of words | The words differ in case.
+.end
+The first of the rules of {x:prog-languages-choice} that names a language
+decides.  The language has no other name.
+
+.h2 Tab stops and indent [lang-cb-indent]
+.table 20 12 28
+Parameter | Default | Setting
+Tab stops | 4 | {c:lang::cb::tabs}
+Tabs in the indent | false | {c:lang::cb::use-tabs}
+Indent mode | smart | {c:lang::cb::indent-mode}
+Indent step | 4 | {c:lang::cb::indent-width}
+Blanks at the end of a line are removed on save | false |
+ {c:lang::cb::trim-on-save}
+.end
+The indent step is the tab interval when {c:indent-width} is not set.  The
+language has no indent numbers.  The data file does not name
+{c:trim-on-save}, so the value is the default, false.
+
+The smart indent goes by the brackets.  A line after a line that opens a brace
+is one step in, and a line that starts with a closing brace goes back one
+step.  Inside parentheses and square brackets a line that goes on is aligned
+with the text after the bracket.  A line that starts with {c:#} goes to the
+first column.  A line in a block comment takes the indent of the line above
+it, and one more column when it starts with a star after the line that opens
+the comment.  The lines after
+{c:case 1:} and after {c:while (i < 3)} get no extra step.
+
+.code
+#include "x.cb"
+module m {
+    int f(int a)
+    {
+        if (a > 0) {
+            return 1;
+        }
+        foo(a,
+            b);
+        x = [1,
+             2];
+    }
+}
+.end
+The indent of the example is what {k:Shift-F3} gives to the lines when they
+are marked, and what {k:Enter} gives while the lines are typed.  A bracket
+pair of a block may open on one line and close inside a later line: the lines
+after it have the indent of the line that opened it.  A line that starts with
+{c:#} inside a function (a directive with a string, {c:#include "a.cb"},
+too) does not change the indent of the lines after it.
+
+.h2 Comments, strings and brackets [lang-cb-marks]
+A line comment starts with {c://}.  A block comment starts with {c:/*}, ends
+with {c:*/} and may span lines.  A string starts and ends with {c:"} and the
+backslash is its escape character.  A line whose first character after the
+blanks is {c:#} is a directive of the loader ({c:#include "file"} and
+{c:#include <file>}); the whole line is drawn as a directive, and a comment or
+a string in it keeps its own role.
+
+The brackets {c:( )}, {c:[ ]} and {c:{{ }}} match, and the pair {c:{{ }}}
+makes a block.  A bracket in a string or a comment is not counted.  The data
+file names {c:{{}, {c:}}}, {c:)} and {c:]} as electric, and the keys {k:}}},
+{k:)} and {k:]} are electric: the line is indented again when the key is
+typed.  The key {k:{{} has no assignment of its own, so it types its character
+and does not indent the line; a line that starts with {c:{{} is indented when
+{k:Enter} leaves it.  The key {k::} types its character.
+
+.h2 Words and colors [lang-cb-words]
+The words {c:int}, {c:string}, {c:void}, {c:list}, {c:static}, {c:module},
+{c:if}, {c:else}, {c:while}, {c:do}, {c:for}, {c:switch}, {c:case},
+{c:default}, {c:break}, {c:continue}, {c:return} and {c:loop} have the role
+keyword.  Comments, strings and numbers (such as {c:12} and {c:0x1F}) have
+their own roles.  A directive line has the role preprocessor.  The names of
+functions and variables have the normal role.  The data file is
+{c:macros/lang/cb.lang}.
+
+.h2 Templates [lang-cb-templates]
+The language has no template.  {k:Tab} inserts blanks up to the next tab stop,
+because {c:use-tabs} is false.
+
+.h2 The routine list [lang-cb-routines]
+The routine list of a macro file names the modules of the file: each line
+that has the word {c:module} followed by a name is a routine.  The functions
+inside a module are not listed.  {k:Ctrl-G} opens a list with the title
+{c:Routines}, a field {c:Filter:} and one row for each module, such as
+"routine    startup  (line 34)".  The letters typed narrow the list.
+{k:Enter} chooses the row and puts the cursor in the first column of its
+line; {k:Esc} shows "Cancelled."  A file with no module gives the message
+"There are no routines in this buffer."  {k:Ctrl-PgDn} goes to the next
+module below the cursor and shows its row; {k:Ctrl-PgUp} goes to the module
+before the cursor.  The messages "There is no next routine." and "There is no
+previous routine." are shown at the ends.
+
+.h2 Keys [lang-cb-keys]
+.table 22 38
+Key | What it does
+{k:Enter} | Break the line and indent the new line as the language says.
+ | When the line that is left starts with a closing brace or a block
+ | opener, that line is indented again first.
+{k:)} | Type the character and indent the line as the closing bracket.
+{k:]} | Type the character and indent the line as the closing bracket.
+{k:}}} | Type the character and indent the line as the closing bracket.
+{k:Tab} | Insert blanks up to the next tab stop.  With a block marked, slide
+ | the marked lines in by one tab stop.
+{k:Shift-Tab} | Slide the marked lines, or the cursor line, out by one tab
+ | stop.
+{k:Ctrl-/} | Comment out the marked lines, or the cursor line: a line {c:/*}
+ | is put above them and a line {c:*/} below them, in the column of the
+ | least indented line.  When a marked line holds {c:*/}, each marked
+ | line that is not empty gets {c:// } instead.
+{k:Ctrl-\} | Take the comment away: both lines of a block comment, when the
+ | first marked line holds only {c:/*} and the last only {c:*/}; else
+ | the {c://} and one blank after it at the start of each marked line.
+{k:Ctrl-]} | Go to the bracket that matches the one at the cursor
+ | ({n:mac-brace}).
+{k:Ctrl-[} | Go to the first bracket with no partner, or show "All brackets
+ | match." ({n:mac-brace}).
+{k:Shift-F3} | Give the marked lines, or the cursor line, the indent that the
+ | language says.
+{k:Shift-F4} | Insert the scrap and indent the inserted lines.
+{k:Ctrl-G} | List the modules of the file and go to the one chosen.
+{k:Ctrl-PgUp} | Go to the module before the cursor.
+{k:Ctrl-PgDn} | Go to the module after the cursor.
+{k:Shift-F7} | Show the language of the buffer and its main parameters.
+{k:Ctrl-F3} | Choose the language of the buffer by its name.
+{k:Ctrl-F4} | Give the buffer the tab stops of its language again.
+.end
+{k:Shift-F7} shows "cb (extension), tabs 4, indent 4, smart" for a
+file {c:a.cb}.
+
+.h2 Settings [lang-cb-settings]
+The keys {c:lang::cb::tabs}, {c:lang::cb::use-tabs},
+{c:lang::cb::indent-mode}, {c:lang::cb::indent-width} and
+{c:lang::cb::trim-on-save} replace the values of the data file
+{c:macros/lang/cb.lang}.  The settings of all languages are in
+{x:prog-languages-parameters}.
+
+.h2 Related [lang-cb-related]
+{x:prog-languages} describes the languages in general.  {x:mac-indent}
+describes the indent and comment keys, {x:mac-routines} the routine list,
+{x:mac-brace} the bracket keys, {x:mac-highlight} the colors and
+{x:mac-startup} the commands of the language.

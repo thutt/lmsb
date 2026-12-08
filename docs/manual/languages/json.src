@@ -1,0 +1,105 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the language json.  This source is the finished sample of a
+# language manual (docs/MANUAL-STYLE.txt, section 6).
+.doc The language JSON
+.h1 The language JSON [lang-json]
+.ix JSON
+.ix json language
+The language {c:json} is the set of rules for JSON files: data in objects and
+arrays with strings, numbers and the words {c:true}, {c:false} and {c:null}.
+
+.h2 How the language is chosen [lang-json-choice]
+.table 22 38
+Rule | Value
+Extensions | {c:json}, {c:jsonl}, {c:geojson}
+Names and patterns | {c:*.code-workspace}, {c:.eslintrc}
+First line | none
+Case of words | The words differ in case.
+.end
+The first of these rules that names a language decides: a modeline, the
+configuration, the data files, the first line.
+
+.h2 Tab stops and indent [lang-json-indent]
+.table 20 12 28
+Parameter | Default | Setting
+Tab stops | 2 | {c:lang::json::tabs}
+Tabs in the indent | false | {c:lang::json::use-tabs}
+Indent mode | smart | {c:lang::json::indent-mode}
+Indent step | 2 | {c:lang::json::indent-width}
+Blanks at the end of a line are removed on save | true |
+ {c:lang::json::trim-on-save}
+.end
+The indent step is the tab interval when {c:indent-width} is not set.  The
+language has no indent numbers.  Every bracket opens a block: the lines after
+a line that opens {c:[} or {c:{{} are one step in, and a line that starts with
+the closing bracket goes back.  A bracket may close in the middle of a later
+line ({c:"a": [1, 2,} followed by {c:3],}): the lines after it are at the
+indent of the line that opened it.  {k:Shift-F7} shows "json
+(extension), tabs 2, indent 2, smart" for a file {c:a.json}.
+
+.h2 Comments, strings and brackets [lang-json-marks]
+The language has no comment mark: {k:Ctrl-/} and {k:Ctrl-\} change nothing.
+A string starts and ends with {c:"} and
+the backslash is its escape character.  The brackets {c:[ ]} and {c:{{ }}}
+match and each pair makes a block.  The keys {k:]} and {k:}}} are electric:
+the line is indented again when the key is typed.
+
+.h2 Words and colors [lang-json-words]
+The words {c:true}, {c:false} and {c:null} have the role keyword; {c:TRUE} is
+not a keyword.  Strings and numbers have their own roles.  The colors follow
+the color scheme of the person.  The data file is {c:macros/lang/json.lang}.
+
+.h2 Templates [lang-json-templates]
+The language has no template.  {k:Tab} inserts blanks up to the next tab stop,
+because {c:use-tabs} is false.
+
+.h2 The routine list [lang-json-routines]
+The language has no routine list.  {k:Ctrl-G} shows the message "There are no
+routines in this buffer."
+
+.h2 Keys [lang-json-keys]
+.table 22 38
+Key | What it does
+{k:Enter} | Break the line and indent the new line as the language says.
+{k:]} | Type the character and indent the line as the closing bracket.
+{k:}}} | Type the character and indent the line as the closing bracket.
+{k:Tab} | Insert blanks up to the next tab stop.  With a block marked, slide
+ | the marked lines in by one tab stop.
+{k:Shift-Tab} | Slide the marked lines, or the cursor line, out by one stop.
+{k:Ctrl-/} | Nothing: the language has no comment mark.
+{k:Ctrl-\} | Nothing: the language has no comment mark.
+{k:Ctrl-]} | Go to the matching bracket ({n:mac-brace}).
+{k:Ctrl-[} | Go to the first bracket with no partner, or show "All brackets
+ | match." ({n:mac-brace}).
+{k:Shift-F3} | Give the marked lines the indent that the language says.
+{k:Shift-F4} | Insert the scrap and indent the inserted lines.
+{k:Ctrl-G} | Show "There are no routines in this buffer."
+{k:Ctrl-PgUp} | Show "There is no previous routine."
+{k:Ctrl-PgDn} | Show "There is no next routine."
+{k:Shift-F7} | Show the language of the buffer and its main parameters.
+{k:Ctrl-F3} | Choose the language of the buffer by its name.
+{k:Ctrl-F4} | Give the buffer the tab stops of its language again.
+.end
+
+.h2 Settings [lang-json-settings]
+The keys {c:lang::json::tabs}, {c:lang::json::use-tabs},
+{c:lang::json::indent-mode}, {c:lang::json::indent-width} and
+{c:lang::json::trim-on-save} replace the values of the data file
+{c:macros/lang/json.lang}.
+
+.h2 Related [lang-json-related]
+{x:mac-brace} describes the bracket keys.

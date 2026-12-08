@@ -1,0 +1,183 @@
+#!/bin/bash
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+#
+# Checks that the scroll wheel does not move a pick list (the dialog with a
+# filter, src/picklist.c) while mouse::enable is false (worklist C155), and
+# that it does when the mouse is on (thirty notches take the selection past
+# the end of the view), under a virtual display (Xvfb) with real events
+# (xdotool, which uses the XTEST extension).  The list is the one of the
+# routines (Ctrl-g) of a file of sixty routines.  It needs Xvfb, xdotool and
+# a DEBUG build in the build directory of the environment (scripts/setup),
+# because it reads the text of the screen which a debug build writes to
+# LMSB_SCREEN_DUMP.
+# Usage:
+#
+#     source scripts/setup -b debug /tmp/lmsb-build
+#     lmsb-build
+#     scripts/xdialogwheel
+#
+# It prints what it saw and "xdialogwheel: ok" and exits with status 0 if all
+# was as expected.  It uses a folder of its own for the configuration and the
+# state, stops only the processes which it started and removes its folder.
+#
+set -o pipefail;
+set -o nounset;
+set -o errexit;
+
+limit=300;
+readonly limit;
+work="";
+xvfb_pid="";
+lmsb_pid="";
+program="";
+
+
+function cleanup
+{
+    if [[ -n "${lmsb_pid}" ]] && kill -0 "${lmsb_pid}" 2>/dev/null; then
+        kill "${lmsb_pid}" 2>/dev/null || true;
+    fi;
+    if [[ -n "${xvfb_pid}" ]] && kill -0 "${xvfb_pid}" 2>/dev/null; then
+        kill "${xvfb_pid}" 2>/dev/null || true;
+    fi;
+    if [[ -n "${work}" ]]; then
+        rm -rf "${work}";
+    fi;
+}
+
+
+function fail
+{
+    echo "xdialogwheel: FAILED: ${*}" >&2;
+    if [[ -f "${work}/screen.txt" ]]; then
+        cat "${work}/screen.txt" >&2;
+    fi;
+    exit 1;
+}
+
+
+# Wait until the command succeeds, at most ${limit} tenths of a second.
+function wait_for
+{
+    local what="${1}";
+    local count=0;
+
+    shift;
+    until "${@}"; do
+        count=$((count + 1));
+        if (( count > limit )); then
+            fail "timed out waiting for ${what}";
+        fi;
+        sleep 0.1;
+    done;
+}
+
+
+function file_not_empty
+{
+    [[ -s "${1}" ]];
+}
+
+
+function screen_has
+{
+    grep -qF -- "${1}" "${work}/screen.txt" 2>/dev/null;
+}
+
+
+function screen_lacks
+{
+    ! screen_has "${1}";
+}
+
+
+# Start lmsb with mouse::enable set to ${1}, open the list of the routines
+# and turn the wheel over it.  The first routine stays in view if the wheel
+# did nothing.
+function run_case
+{
+    local enable="${1}";
+
+    {
+        echo "window::columns = 80";
+        echo "window::rows = 30";
+        echo "autosave = false";
+        echo "mouse::enable = ${enable}";
+    } > "${LMSB_CONFIG}";
+    rm -f "${work}/screen.txt";
+    (cd "${work}/proj" && exec "${program}" a.py) 2> "${work}/err.txt" &
+    lmsb_pid=${!};
+    wait_for "the first screen" screen_has "def zz001";
+    xdotool key ctrl+g;
+    wait_for "the list of routines" screen_has "zz001  (line 1)";
+    xdotool mousemove 400 300;
+    xdotool click --repeat 30 --delay 20 5;
+    sleep 1;
+}
+
+
+function main
+{
+    local number;
+
+    if [[ -z "${LMSB_BUILD_DIR-}" || "${LMSB_BUILD_TYPE-}" != "debug" ]]; then
+        echo "xdialogwheel: needs a debug build; run: source scripts/setup" \
+            "-b debug /tmp/lmsb-build" >&2;
+        exit 1;
+    fi;
+    program="${LMSB_BUILD_DIR}/lmsb";
+    [[ -x "${program}" ]] || fail "no program ${program}; run lmsb-build first";
+    command -v Xvfb >/dev/null || fail "Xvfb is not installed";
+    command -v xdotool >/dev/null || fail "xdotool is not installed";
+
+    work="$(mktemp -d "${TMPDIR:-/tmp}/bdwh.XXXXXX")";
+    trap cleanup EXIT;
+    export HOME="${work}/home";
+    export LMSB_CONFIG="${work}/cfg/config";
+    export LMSB_STATE_DIR="${work}/state";
+    export LMSB_SCREEN_DUMP="${work}/screen.txt";
+    unset LMSB_STATE XDG_CONFIG_HOME XDG_STATE_HOME LMSB_MACRO_PATH;
+    mkdir -p "${HOME}" "${work}/proj" "${work}/cfg";
+    for number in $(seq 1 60); do
+        printf 'def zz%03d():\n    pass\n' "${number}";
+    done > "${work}/proj/a.py";
+
+    Xvfb -screen 0 1280x800x24 -nolisten tcp -displayfd 3 \
+        3>"${work}/display" 2>"${work}/xvfb.log" &
+    xvfb_pid=${!};
+    wait_for "the display" file_not_empty "${work}/display";
+    export DISPLAY=":$(cat "${work}/display")";
+
+    # 1. The mouse is on: the wheel scrolls the list (the control case).
+    run_case true;
+    screen_lacks "zz001  (line 1)" || fail "the wheel did not scroll the list";
+    echo "xdialogwheel: the wheel scrolls the list while the mouse is on";
+    kill "${lmsb_pid}" 2>/dev/null || true;
+    wait "${lmsb_pid}" 2>/dev/null || true;
+    lmsb_pid="";
+
+    # 2. The mouse is off: the wheel does nothing.
+    run_case false;
+    screen_has "zz001  (line 1)" || fail "the first routine is gone";
+    echo "xdialogwheel: the wheel does not scroll while the mouse is off";
+
+    kill "${lmsb_pid}" 2>/dev/null || true;
+    lmsb_pid="";
+    echo "xdialogwheel: ok";
+}
+
+
+main "${@}";

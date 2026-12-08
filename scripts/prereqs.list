@@ -1,0 +1,43 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+#
+# The programs, libraries and fonts which lmsb needs.  The list is read by
+# check-tools.  Each line has these fields, separated by a vertical bar:
+#
+#   group | required | kind | name | Debian packages | what is lost
+#
+# group     build, tests or run.
+# required  yes, or no for an item whose absence only costs something.
+# kind      program (found in PATH), package (known to pkg-config) or font
+#           (a family which fontconfig has).
+build|yes|program|gcc|gcc libc6-dev|lmsb cannot be compiled
+build|yes|program|make|make|lmsb cannot be built
+build|no|program|clang|clang|the clang checks and the msan type are not used
+build|yes|program|readelf|binutils|the hardening check cannot run
+build|yes|program|pkg-config|pkgconf|library flags are unknown
+build|yes|package|x11|libx11-dev|lmsb has no window
+build|yes|package|xft|libxft-dev|lmsb cannot draw text
+build|yes|package|fontconfig|libfontconfig-dev|lmsb cannot find fonts
+tests|yes|program|python3|python3|the source tree guard cannot run
+tests|no|program|Xvfb|xvfb|window tests cannot run
+tests|no|program|xdotool|xdotool|tests with keys cannot run
+tests|no|program|openbox|openbox|window manager tests cannot run
+tests|no|program|xwd|x11-apps|scripts/xsession cannot read pixels
+run|yes|program|fc-list|fontconfig|fonts cannot be listed
+run|no|font|Liberation Mono|fonts-liberation|another font is the first choice
+run|no|font|DejaVu Sans Mono|fonts-dejavu-mono|no donor of missing characters
+run|no|program|ssh|openssh-client|remote files (/ssh:host:/path) cannot be used
+run|no|program|curl|curl|URLs and mail cannot be read
+tests|no|program|curl|curl|the test of URLs cannot run

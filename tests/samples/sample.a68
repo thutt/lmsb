@@ -1,0 +1,88 @@
+#!/usr/bin/env a68g
+CO Copyright (c) 2026 Logic Magicians Software
+
+lmsb is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option)
+any later version.
+
+lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+details.
+
+You should have received a copy of the GNU General Public License along
+with lmsb.  If not, see <https://www.gnu.org/licenses/>. CO
+
+# A small inventory program in Algol 68 (upper case stropping). #
+
+PR read "prelude.a68" PR
+
+MODE KIND = INT;
+MODE ITEM = STRUCT (STRING name, KIND kind, REAL price, INT count);
+MODE LIST = FLEX [1 : 0] ITEM;
+
+INT limit = 100;
+REAL tax = 0.075, scale = 1.5e-3;
+INT mask = 16r1F;
+STRING title := "The ""stock"" list";
+
+OP VALUE = (ITEM i) REAL: price OF i * count OF i;
+
+OP +:= = (REF LIST list, ITEM i) REF LIST:
+BEGIN
+    [1 : UPB list + 1] ITEM grown;
+    grown[1 : UPB list] := list;
+    grown[UPB grown] := i;
+    list := grown;
+    list
+END;
+
+PRIO MAX = 9;
+
+OP MAX = (INT a, b) INT: IF a > b THEN a ELSE b FI;
+
+PROC total = (LIST list) REAL:
+BEGIN
+    REAL sum := 0;
+    FOR k FROM LWB list TO UPB list
+    DO
+        sum +:= VALUE list[k]
+    OD;
+    sum * (1 + tax)
+END;
+
+PROC describe = (ITEM i) STRING:
+BEGIN
+    CASE kind OF i
+    IN "tool", "part"
+    OUT "other"
+    ESAC
+END;
+
+PROC find = (LIST list, STRING wanted) INT:
+BEGIN
+    INT result := 0;
+    COMMENT The search stops at the first match. COMMENT
+    FOR k TO UPB list WHILE result = 0 DO
+        IF name OF list[k] = wanted
+        THEN
+            result := k
+        ELIF name OF list[k] < wanted
+        THEN
+            SKIP
+        ELSE
+            result := result
+        FI
+    OD;
+    result
+END;
+
+LIST stock := ((("hammer", 1, 12.5, 4), ("bolt", 2, 0.1, 500)));
+|| The report starts here. ||
+print (("Total: ", total (stock), newline));
+print ((describe (stock[1]), newline));
+IF find (stock, "bolt") /= 0 AND NOT (limit < 10)
+THEN
+    print (("found", newline))
+FI

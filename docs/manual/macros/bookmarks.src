@@ -1,0 +1,68 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module bookmarks.
+.doc The bookmarks module
+.h1 The bookmarks module [mac-bookmarks]
+.ix bookmarks module
+.ix Bookmark
+.ix Jump to a bookmark
+The module {c:bookmarks} shows the menu of the bookmarks and goes to the one
+that is chosen.  A bookmark is a numbered place in a buffer.  The number is
+from 0 to 99.  A bookmark follows the changes of the text and is kept in the
+state of the session, so that it is there after a restart.
+
+.h2 Commands [mac-bookmarks-commands]
+.table 22 17 21
+Command | Key | What it does
+{c:bookmarks::jump_key} | {k:Alt-J} | Show the menu of the bookmarks and
+ | | go to the one that is chosen.
+.end
+The keys {k:Alt-1} to {k:Alt-9} and {k:Alt-0} drop the bookmarks 1 to 9 and 0
+at the cursor; they run the primitive {c:drop_bookmark} and show the message
+"Bookmark N dropped.".  The command {c:drop_bookmark} with a number from 10 to
+99 is run by name with {k:Shift-Alt-x} ({n:mac-execute}).  A bookmark with a
+number that is used again moves to the new place.
+
+.h3 bookmarks::jump_key [mac-bookmarks-jump-key]
+The command opens the dialog "Bookmarks" with one line for each bookmark that
+is dropped, in the order of the numbers, in the form "N  NAME, line L" with
+the name of the buffer.  {k:Enter} chooses a bookmark: the buffer of the
+bookmark is shown in the current window and the cursor goes to the place.
+{k:Esc} closes the dialog and changes nothing.  When no bookmark is dropped,
+the error "There are no bookmarks." is shown.
+
+.h2 Settings [mac-bookmarks-settings]
+The module reads no setting.
+
+.h2 Messages [mac-bookmarks-messages]
+.table 28 32
+Message | When it appears
+"There are no bookmarks." | {c:bookmarks::jump_key} with no bookmark.
+"Bookmark N dropped." | A key dropped a bookmark.
+.end
+
+.h2 Example [mac-bookmarks-example]
+Mark a place, work elsewhere and come back.
+.code
+   Alt-1       the message "Bookmark 1 dropped."
+   (work in another place or another file)
+   Alt-J       the dialog "Bookmarks" lists "1  a.txt, line 5"
+   Enter       the cursor returns to line 5 of a.txt
+.end
+
+.h2 Related [mac-bookmarks-related]
+{x:mac-buffers} lists the buffers.
+{x:mac-session} keeps the state of the session.

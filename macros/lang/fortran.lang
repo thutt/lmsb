@@ -1,0 +1,81 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# FORTRAN, fixed form: columns 1 to 5 are the label, column 6 is the
+# continuation mark, the statements are in columns 7 to 72, and a line with C,
+# c, a star or an exclamation mark in column 1 is a comment.  The structure
+# is told by words only: the words which start a block indent the next line,
+# END, ELSE, ELSEIF, ENDIF and ENDDO go one step out.
+
+language fortran
+title "FORTRAN"
+extensions f for f77 ftn fpp
+case-sensitive false
+tab-columns 7 10 13 16 19 22 25 28 31 34 37 40 43 46 49 52 55 58 61 64 67 70
+use-tabs false
+indent-mode smart
+
+# The registry: other names, file name globs, interpreters and the package
+# parameters (docs/LANGUAGE-DESIGN.txt).
+aliases f90 f95 fortran90
+trim-on-save true
+code-column 7
+sequence-end 6
+text-end 72
+comment-column 1 "Cc*!"
+
+line-comment !
+string "'" "'"
+string "\"" "\""
+keywords ASSIGN BACKSPACE BLOCK CALL CHARACTER CLOSE COMMON COMPLEX CONTINUE
+keywords DATA DIMENSION DO DOUBLE ELSE ELSEIF END ENDDO ENDIF ENTRY
+keywords EQUIVALENCE EXTERNAL FORMAT FUNCTION GOTO IF IMPLICIT INCLUDE INQUIRE
+keywords INTEGER INTRINSIC LOGICAL NONE OPEN PARAMETER PAUSE PRECISION PRINT
+keywords PROGRAM READ REAL RETURN REWIND SAVE STOP SUBROUTINE THEN WRITE
+
+bracket ( )
+
+indent-after-end THEN
+indent-after-start DO ELSE ELSEIF PROGRAM SUBROUTINE FUNCTION
+outdent-words END ELSE ELSEIF ENDIF ENDDO
+
+routine-words PROGRAM SUBROUTINE FUNCTION
+
+template-keys tab
+
+template pro
+    | PROGRAM \c
+    |>
+    | END
+end
+
+template sub
+    | SUBROUTINE \c()
+    |>
+    | RETURN
+    | END
+end
+
+template do
+    | DO \c
+    |>
+    | ENDDO
+end
+
+template if
+    | IF (\c) THEN
+    |>
+    | ENDIF
+end

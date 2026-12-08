@@ -1,0 +1,292 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the language eiffel (docs/MANUAL-STYLE.txt, section 6).
+.doc The language Eiffel
+.h1 The language Eiffel [lang-eiffel]
+.ix Eiffel
+.ix eiffel language
+The language {c:eiffel} is the set of rules for Eiffel files: classes with
+{c:feature}, {c:create} and {c:inherit} parts, routines with {c:require},
+{c:local}, {c:do} and {c:ensure} parts, and instructions closed by {c:end}.  It
+is chosen for the files with the extension {c:e}.  Its indent is made of tab
+characters.
+
+.h2 How the language is chosen [lang-eiffel-choice]
+.table 22 38
+Rule | Value
+Extensions | {c:e}
+Names and patterns | {c:*.e.in}
+Other names | {c:ise-eiffel}, {c:eiffelstudio}
+First line | none
+Case of words | The words do not differ in case.
+.end
+The first of these rules that names a language decides: a modeline, the
+configuration, the data files, the first line.  A modeline names the language
+or one of its other names:
+.code
+-- -*- mode: eiffel -*-
+-- lmsb: language=eiffelstudio
+.end
+{k:Shift-F7} shows the rule that chose the language, as in
+{c:eiffel (extension)} for {c:demo.e} and {c:eiffel (pattern)} for
+{c:demo.e.in}.
+
+.h2 Tab stops and indent [lang-eiffel-indent]
+.table 20 14 26
+Parameter | Default | Setting
+Tab stops | 4 | {c:lang::eiffel::tabs}
+Tabs in the indent | true | {c:lang::eiffel::use-tabs}
+Indent mode | smart | {c:lang::eiffel::indent-mode}
+Indent step | 4 | {c:lang::eiffel::indent-width}
+Blanks at the end of a line are removed on save | true |
+ {c:lang::eiffel::trim-on-save}
+.end
+The indent step is the tab interval when {c:indent-width} is not set.  With
+{c:use-tabs} true the indent that the program makes ({k:Enter}, {k:Shift-F3},
+{k:Shift-Tab}, a marked block slid with {k:Tab}) is written with tab characters
+as far as the tab stops go.  {k:Shift-F7} shows the parameters of an Eiffel
+buffer:
+.code
+eiffel (extension), tabs 4, indent 4, smart
+.end
+
+.h3 What the smart indent does [lang-eiffel-indent-rules]
+The step is 4 columns.  The new line takes its indent from the lines above it
+by these rules.
+- The words {c:if}, {c:inspect}, {c:from}, {c:across}, {c:check} and {c:debug}
+ start a block closed by {c:end}, and so do the bodies of routines: {c:do},
+ {c:once}, {c:deferred}, {c:external} and {c:attribute}, and {c:redefine} in an
+ {c:inherit} part.  The lines inside a block are one step in, and the {c:end}
+ stands in the column of the line that opens the block.  The word {c:class}
+ opens no block: the last {c:end} of a class closes nothing.  The line of
+ {c:end} is put in place when {k:Enter} ends it, and not when the word is
+ typed.
+- The line after a line that starts with {c:class}, {c:inherit}, {c:feature},
+ {c:convert}, {c:note}, {c:indexing}, {c:invariant}, {c:require}, {c:local},
+ {c:ensure}, {c:rescue}, {c:then}, {c:else}, {c:elseif}, {c:when}, {c:until},
+ {c:loop}, {c:variant}, {c:rename}, {c:export}, {c:undefine} or {c:select} is
+ one step in.  The line after a line that ends in {c:create} or {c:creation} is
+ one step in too.
+- The clauses of a block stand in the column of the line that opens it:
+ {c:else}, {c:elseif} and {c:then} for an {c:if}, {c:when} and {c:else} for an
+ {c:inspect}, {c:until}, {c:loop} and {c:variant} for a {c:from} or {c:across},
+ {c:ensure} and {c:rescue} for the body of a routine.
+- The parts of a routine, {c:require}, {c:local}, {c:do}, {c:once},
+ {c:deferred}, {c:external} and {c:attribute}, stand in the column of each
+ other.  The parts of a class, {c:inherit}, {c:feature}, {c:create},
+ {c:invariant} and {c:convert}, stand in the column of the line {c:class}.
+- After an open parenthesis or bracket the next line stands under the first
+ character after it, or one step in when the bracket ends the line.  A line
+ that starts with a closing bracket stands in the column of the line that
+ opened it.
+
+The indent can not tell the heading of a routine from another line.  In the
+first routine of a class {c:require}, {c:local} and {c:do} stand one step in
+from the heading, and the heading of the routine after the {c:end} of a
+routine stands one step out from that {c:end}.  The last {c:end} of a class
+stands in the first column.  A condition over several lines, a {c:once}
+string and the {c:from} part of an {c:across} loop are not known.  {k:Shift-Tab}
+moves a line out by one step, and {k:Tab} on marked lines slides them in.
+.code
+class DEMO
+feature
+n: INTEGER
+run
+do
+if n > 0 then
+n := 1
+else
+n := 2
+end
+end
+end
+.end
+Typed without leading blanks, with {k:Enter} after each line, these lines give
+the following (each step of 4 columns is one tab character):
+.code
+class DEMO
+feature
+    n: INTEGER
+    run
+    do
+        if n > 0 then
+            n := 1
+        else
+            n := 2
+        end
+    end
+    end
+.end
+
+.h3 The indent numbers [lang-eiffel-numbers]
+.table 24 10 26
+Number | Default | Setting
+{c:indent-open-brace} | false | {c:lang::eiffel::indent-open-brace}
+{c:indent-close-brace} | false | {c:lang::eiffel::indent-close-brace}
+{c:indent-function-braces} | false |
+ {c:lang::eiffel::indent-function-braces}
+.end
+The language uses the three numbers for braces, and none of the other four
+({c:indent-begin-end}, {c:indent-block-contents}, {c:indent-block-end},
+{c:indent-declarations}).  They apply to a line that starts with one brace
+alone.  With {c:indent-close-brace} true a line that starts with {c:}}} is one
+step further in than the line that opened the brace.  The number
+{c:indent-open-brace} changes nothing here: the braces of this
+language hold no block, so an opening brace that stands alone on its line, and
+the lines after it, stay where the rules put them.  With
+{c:indent-close-brace} true the closing brace is moved as above.
+{k:Shift-F7} lists the numbers that are true.
+
+.h2 Comments, strings and brackets [lang-eiffel-marks]
+A comment starts with {c:--} and runs to the end of the line.  The language has
+no block comment.  The escape character of a string and of a character constant
+is {c:%} ({c:%N}, {c:%"}, {c:%/65/}).  A string starts and ends with {c:"}.  A
+string goes on in the next line when its line ends in {c:%} and the next line
+starts with {c:%}.  A verbatim string opens with {c:"[} or {c:"{{} at the end
+of a line and closes with {c:]"} or {c:}}"} at the start of a line; the lines
+between have the role string, and a {c:--} in them is no comment.  A character
+constant is a quote, one character or an escape and a quote.
+
+The brackets {c:( )}, {c:[ ]} and {c:{{ }}} match.  The words {c:if},
+{c:inspect}, {c:from}, {c:across}, {c:check}, {c:debug}, {c:do}, {c:once},
+{c:deferred}, {c:external}, {c:attribute} and {c:redefine} are pairs with
+{c:end}, for the indent.  {k:Ctrl-]} and {k:Ctrl-[} look at the bracket
+characters only; a bracket in a string or a comment is skipped, and a block
+word is not matched.  The keys {k:)}, {k:]} and {k:}}} are electric: the line
+is put at the column of the line that opened the bracket when the key is typed.
+The key {k::} is not electric in this language and types the character only.
+
+.h2 Words and colors [lang-eiffel-words]
+The roles are keyword, comment, string, character and number.  The keywords are
+the reserved words of the language ({c:class}, {c:feature}, {c:do}, {c:end},
+{c:require}, {c:ensure}, {c:Current}, {c:Result}, {c:Void} and the others) with
+{c:true} and {c:false}.  Words are found without regard to case.  A number is a
+word that starts with a digit.  The list of the words is the data file
+{c:macros/lang/eiffel.lang}.  The colors follow the color scheme of the person
+({n:mac-highlight}).
+
+.h2 Templates [lang-eiffel-templates]
+{k:Tab} expands an abbreviation when the line holds only the abbreviation after
+its indent, with the cursor behind it.  The abbreviations are found with either
+case: {c:i} and {c:I} both expand, and the text is in lower case.  The lines of
+the text take the indent of the line of the abbreviation.  In the table a slash
+ends a line, a {c:>} at the start of a line stands for one indent step more,
+and {i:cursor} is the place of the cursor.
+.table 14 46
+Abbreviation | Lines given
+{c:i} | {c:if} {i:cursor} {c:then} / > (empty) / {c:end}
+{c:ie} | {c:if} {i:cursor} {c:then} / > (empty) / {c:else} / > (empty) /
+ {c:end}
+{c:f} | {c:from} / > {i:cursor} / {c:until} / > (empty) / {c:loop} /
+ > (empty) / {c:end}
+{c:a} | {c:across} {i:cursor} {c:as} {c:ic} {c:loop} / > (empty) / {c:end}
+{c:n} | {c:inspect} {i:cursor} / {c:when} {c:then} / > (empty) / {c:else} /
+ > (empty) / {c:end}
+{c:ch} | {c:check} / > {i:cursor} / {c:end}
+{c:db} | {c:debug} / > {i:cursor} / {c:end}
+{c:r} | {i:cursor} / >> {c:--} / > {c:require} / >> (empty) / > {c:local} /
+ >> (empty) / > {c:do} / >> (empty) / > {c:ensure} / >> (empty) / > {c:end}
+{c:c} | {c:class} / > {i:cursor} / (empty) / {c:create} / > {c:make} /
+ (empty) / {c:feature} / (empty) / {c:end}
+.end
+The abbreviation {c:r} gives the parts of a routine: a comment line,
+{c:require}, {c:local}, {c:do}, {c:ensure} and {c:end}, with an empty line
+below each of {c:require}, {c:local}, {c:do} and {c:ensure}.  A word that is no
+abbreviation, or an abbreviation with other text before it on the line, is not
+expanded, and {k:Tab} acts as in {n:lang-eiffel-keys}.
+
+.h2 The routine list [lang-eiffel-routines]
+{k:Ctrl-g} lists, in the order of the buffer, two kinds of line.
+.table 14 46
+Kind | Lines
+{c:class} | A line {c:class NAME}, also after {c:deferred}, {c:expanded} or
+ {c:frozen}, where the name starts with a capital letter and is on the line
+ of the word {c:class}.
+{c:feature} | A name that starts with a small letter, one step in from the
+ margin (a tab, or 2, 3 or 4 blanks), after an optional {c:frozen}, followed
+ by an argument list, by a colon and a type, or by nothing: a procedure
+ without arguments and a name of a {c:create} clause that stands alone.
+.end
+A line of the list reads {c:feature    make  (line 7)}.  A buffer with none
+gives "There are no routines in this buffer."  The same name is listed again
+for each line that matches, as {c:make} in a {c:create} clause and as the
+routine {c:make}.  {x:mac-routines} describes the list.
+
+.h2 Keys [lang-eiffel-keys]
+.table 22 38
+Key | What it does
+{k:Enter}, {k:Keypad-Enter} | Break the line and give the new line the indent
+ of {x:lang-eiffel-indent}.  A line that starts with {c:end} is put in
+ place too.
+{k:Tab} | Slide the marked lines in by one tab stop; else expand the
+ abbreviation before the cursor; else insert a tab character ({c:use-tabs} is
+ true).
+{k:Shift-Tab} | Slide the marked lines, or the cursor line, out by one tab
+ stop.
+{k:)}, {k:]}, {k:}}} | Type the character and put the line at the column of the
+ line that opened the bracket.
+{k::} | Type the character only.
+{k:Space} | Type a space.  No template expands on this key.
+{k:Ctrl-/} | Comment out the marked lines, or the cursor line: {c:--} and a
+ blank at the start of the text, in the column of the least indented line.
+{k:Ctrl-\} | Take the comment away: the {c:--} and one blank after it at the
+ start of each marked line that has them.
+{k:Ctrl-]} | Go to the bracket that matches the one at the cursor
+ ({n:mac-brace}).
+{k:Ctrl-[} | Go to the first bracket with no partner ({n:mac-brace}).
+{k:Shift-F3} | Give the marked lines, or the cursor line, the indent that the
+ language says; a line of blanks becomes empty.
+{k:Shift-F4} | Insert the scrap and indent the inserted lines.
+{k:Ctrl-g} | List the routines and go to the one chosen.
+{k:Ctrl-PgDn} | Go to the next routine below the cursor.
+{k:Ctrl-PgUp} | Go to the routine above the cursor.
+{k:Shift-F7} | Show the language of the buffer and its main parameters.
+{k:Ctrl-F3} | Choose the language of the buffer by its name.
+{k:Ctrl-F4} | Apply the parameters of the language again.
+.end
+{k:Ctrl-/} on the line {c:n := n + i}, indented by 4 tabs, gives:
+.code
+                -- n := n + i
+.end
+{k:Ctrl-F3} asks "Language (empty: by the file): "; the name of a language
+gives "The language is NAME."  and an unknown name gives "There is no language
+NAME."  {k:Ctrl-F4} gives "The parameters of eiffel are applied."  {k:Ctrl-PgDn}
+and {k:Ctrl-PgUp} show the routine reached, or "There is no next routine."  and
+"There is no previous routine."  {k:Ctrl-g} shows the dialog "Routines".
+
+.h2 Settings [lang-eiffel-settings]
+.table 34 16 10
+Setting | Values | Default
+{c:lang::eiffel::tabs} | 1 to 32 | 4
+{c:lang::eiffel::indent-width} | 1 to 32 | tab interval
+{c:lang::eiffel::use-tabs} | true, false | true
+{c:lang::eiffel::indent-mode} | none, regular, smart | smart
+{c:lang::eiffel::trim-on-save} | true, false | true
+{c:lang::eiffel::indent-open-brace} | true, false | false
+{c:lang::eiffel::indent-close-brace} | true, false | false
+{c:lang::eiffel::indent-function-braces} | true, false | false
+{c:lang::eiffel::word-chars} | bytes | none
+{c:lang::eiffel::hook} | a command | none
+.end
+The settings replace the values of the data file {c:macros/lang/eiffel.lang}.
+{c:indent-mode} with the value {c:regular} gives each new line the indent of
+the line above, and with {c:none} the indent is not changed.
+
+.h2 Related [lang-eiffel-related]
+{x:prog-languages} describes the languages in general.  {x:lang-ada} and
+{x:lang-vhdl} are other languages whose blocks end with {c:end}.
+{x:mac-indent}, {x:mac-template}, {x:mac-routines}, {x:mac-brace},
+{x:mac-highlight} and {x:mac-startup} describe the modules behind the keys.

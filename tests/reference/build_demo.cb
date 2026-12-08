@@ -1,0 +1,62 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module build_demo {
+    // run_command runs a shell line and gives its output as a list of
+    // lines.  The result is the exit status.
+    string shell(void)
+    {
+        list output;
+        int status = run_command("echo one; echo two", output);
+
+        return list_join(output, "+") + sprint_int(status);
+    }
+
+    string sprint_int(int n)
+    {
+        string text;
+
+        sprintf(text, "/%d", n);
+        return text;
+    }
+
+    // error_parse builds the error list from the output of a tool.
+    int parse(void)
+    {
+        list lines = ["a.c:3:5: error: bad thing",
+                      "a.c:9:1: warning: odd",
+                      "a.c:12:1: error: worse"];
+
+        return error_parse(lines, "/work") * 100 + error_count(0) * 10 +
+            error_count(2);
+    }
+
+    string current(void)
+    {
+        string file, text;
+        int line, column, kind;
+
+        first_error();
+        error_current(file, line, column, kind, text);
+        return file + " " + sprint_int(line) + sprint_int(column) +
+            sprint_int(kind) + " " + text;
+    }
+
+    int walk(void)
+    {
+        first_error();
+        return next_error() * 10 + next_error();
+    }
+}

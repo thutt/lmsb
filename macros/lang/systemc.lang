@@ -1,0 +1,178 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# SystemC (IEEE 1666): C++ with the classes and the macros of the SystemC
+# library.  The files are ordinary C++ files, so the language has the
+# extensions of C++ and is chosen only for a file which includes <systemc>,
+# <systemc.h>, <tlm>, <tlm.h> or a header of tlm_utils/ in its first 100
+# lines ("needs-first-lines systemc-include"); any other file of these
+# extensions is C or C++.  A modeline, the configuration and set_language
+# choose it for any file.  The raw string R"(...)" has no escapes and goes
+# over lines; a raw string with a delimiter (R"x(...)x") is read up to its
+# first quote which follows a parenthesis.  The member after "." or "->" is a
+# name, so that ev.notify() and p->wait are not keywords.
+
+language systemc
+title "SystemC"
+extensions cpp cc cxx c++ h hh hpp hxx
+case-sensitive true
+tabs 4
+use-tabs false
+indent-mode smart
+
+# The registry: other names, file name globs, interpreters and the package
+# parameters (docs/LANGUAGE-DESIGN.txt).
+aliases sc system-c
+trim-on-save true
+needs-first-lines systemc-include
+
+line-comment //
+block-comment /* */
+string "\"" "\"" escape "\\"
+string "R\"(" ")\"" raw multiline
+string "LR\"(" ")\"" raw multiline
+string "uR\"(" ")\"" raw multiline
+string "UR\"(" ")\"" raw multiline
+string "u8R\"(" ")\"" raw multiline
+character "'" "'" escape "\\" max 12
+preprocessor #
+continuation "\\"
+member-marks . ->
+keywords alignas alignof and and_eq asm auto bitand bitor bool break case
+keywords catch char class compl const const_cast constexpr continue
+keywords decltype default delete do double dynamic_cast else enum explicit
+keywords export extern false final float for friend goto if inline int long
+keywords mutable namespace new noexcept not not_eq nullptr operator or or_eq
+keywords override private protected public register reinterpret_cast return
+keywords short signed sizeof static static_assert static_cast struct switch
+keywords template this throw true try typedef typeid typename union unsigned
+keywords using virtual void volatile while xor xor_eq NULL
+keywords SC_MODULE SC_CTOR SC_HAS_PROCESS SC_METHOD SC_THREAD SC_CTHREAD
+keywords sc_module sc_module_name sc_object sc_port sc_export sc_event
+keywords sc_event_queue sc_in sc_out sc_inout sc_in_clk sc_signal
+keywords sc_signal_resolved sc_signal_rv sc_buffer sc_fifo sc_fifo_in
+keywords sc_fifo_out sc_mutex sc_semaphore sc_vector sc_clock sc_time
+keywords sc_time_unit sc_int sc_uint sc_bigint sc_biguint sc_logic sc_lv
+keywords sc_bv sc_fixed sc_ufixed sc_fix sc_ufix sc_fixed_fast
+keywords sc_ufixed_fast sc_fix_fast sc_ufix_fast sc_trace_file sc_core sc_dt
+keywords sensitive sensitive_pos sensitive_neg dont_initialize wait
+keywords next_trigger notify sc_main sc_start sc_stop sc_pause sc_trace
+keywords sc_spawn sc_time_stamp sc_delta_count sc_get_curr_simcontext
+keywords sc_close_vcd_trace_file
+keywords sc_report_handler SC_REPORT_INFO SC_REPORT_WARNING SC_REPORT_ERROR
+keywords SC_REPORT_FATAL SC_ZERO_TIME SC_FS SC_PS SC_NS SC_US SC_MS SC_SEC
+keywords SC_ONE_OF_MANY SC_ALL_OF_MANY SC_LOGIC_0 SC_LOGIC_1 SC_LOGIC_Z
+keywords SC_LOGIC_X
+
+bracket ( )
+bracket [ ]
+bracket { } block
+
+# A line which goes on, and the body of if, else, for, while and do which has
+# no braces.
+control-words if else for while do
+statement-end ; { } , :
+continuation-indent true
+
+# The labels of a switch are one step in, and the next one lines up with the
+# one before.
+indent-after-start case default
+align-with case case default
+align-with default case default
+align-with else if else
+electric { } ) ] :
+
+routine-c true
+routine-depth 0 1
+routine-scope true
+routine-exclude if for while switch return sizeof catch else do typeof
+routine-exclude __attribute__ alignof defined static_assert decltype
+routine-exclude throw new delete case SC_MODULE SC_METHOD SC_THREAD
+routine-exclude SC_CTHREAD SC_HAS_PROCESS sensitive wait next_trigger
+
+template-keys tab
+
+template i
+    | if (\c) {
+    |>
+    | }
+end
+
+template ie
+    | if (\c) {
+    |>
+    | } else {
+    |>
+    | }
+end
+
+template w
+    | while (\c) {
+    |>
+    | }
+end
+
+template f
+    | for (\c; ; ) {
+    |>
+    | }
+end
+
+template d
+    | do {
+    |>
+    | } while (\c);
+end
+
+template sw
+    | switch (\c) {
+    |> case :
+    |>> break;
+    |> default:
+    |>> break;
+    | }
+end
+
+template mod
+    | SC_MODULE(\c)
+    | {
+    |>
+    | }
+end
+
+template ctor
+    | SC_CTOR(\c)
+    | {
+    |>
+    | }
+end
+
+template inc
+    | #include <\c>
+end
+
+template def
+    | #define \c
+end
+
+template m
+    | int
+    | main(int argc, char **argv)
+    | {
+    |> \c
+    |
+    |> return 0;
+    | }
+end

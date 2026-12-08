@@ -1,0 +1,87 @@
+/* Copyright (c) 2026 Logic Magicians Software */
+/*
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+
+/*
+ * The history of files: the files which were opened or written, newest first,
+ * kept in the state directory with the other histories (the history named
+ * "recent", docs/STATE-FORMAT.txt) so that it lasts between sessions and is
+ * shared by every lmsb of the person.  The key files::recent says how many are
+ * listed (50 by default; 0 turns the list off).  Ctrl-E shows the list as a
+ * filtered list of the files which still exist; the one chosen is opened in a
+ * buffer.
+ */
+
+module history {
+    /* How many recent files the list shows. */
+    int limit(void)
+    {
+        string text;
+
+        config_get("files::recent", "50", text);
+
+        return atoi(text, 10);
+    }
+
+
+    /* The recent files which still exist, newest first, at most limit(). */
+    list recent(void)
+    {
+        list found;
+        list information;
+        string path;
+        int wanted;
+        int count;
+        int at;
+
+        wanted = limit();
+        count = state_history_count("recent");
+        at = 0;
+        while (at < count && list_count(found) < wanted) {
+            if (state_history_get("recent", at, path) &&
+                file_stat(path, information)) {
+                list_append(found, path);
+            }
+            at = at + 1;
+        }
+
+        return found;
+    }
+
+
+    /* Ctrl-E: choose a file from the list and open it.  Returns 1 if a file
+     * is shown. */
+    int recent_key(void)
+    {
+        list found;
+        int choice;
+
+        found = recent();
+        if (list_count(found) == 0) {
+            message("There are no recent files.");
+
+            return 0;
+        }
+        choice = dialog::pick_filter("Recent files", found);
+        if (choice == 0) {
+            message("Cancelled.");
+
+            return 0;
+        }
+
+        return open_buffer(list_get(found, choice));
+    }
+}

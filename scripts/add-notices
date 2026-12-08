@@ -1,0 +1,114 @@
+#!/usr/bin/env python3
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# This program adds the license notice to every file of the tree which
+# should have one and has none (the release step that item 4 of the plan
+# for the export names).  The notice is the one at the top of this file,
+# written in the comment style of the file.  Usage:
+#
+#     python3 -I -B scripts/add-notices SOURCE-TREE [--dry-run]
+#
+# The files which are not given a notice are the license text, the results
+# of the probes and surveys, the pictures and the files of the tests which
+# are compared with a fixed text (the exempt list below).  tests/check_notices.py
+# finds the files at fault; this program repairs them.  It never changes a
+# file which has a notice already.
+
+import os
+import subprocess
+import sys
+
+BODY = (
+    "Copyright (c) 2026 Logic Magicians Software",
+    "",
+    "lmsb is free software: you can redistribute it and/or modify it under",
+    "the terms of the GNU General Public License as published by the Free",
+    "Software Foundation, either version 3 of the License, or (at your option)",
+    "any later version.",
+    "",
+    "lmsb is distributed in the hope that it will be useful, but WITHOUT ANY",
+    "WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS",
+    "FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more",
+    "details.",
+    "",
+    "You should have received a copy of the GNU General Public License along",
+    "with lmsb.  If not, see <https://www.gnu.org/licenses/>.",
+)
+
+EXEMPT_NAMES = {"COPYING"}
+EXEMPT_DIRS = ("terminals/screenshots/", "keys/results/", "tests/reference/")
+EXEMPT_SUFFIXES = (".png", ".bundle", ".expect", ".img", ".pdf")
+
+# The comment style of each suffix: a line prefix, or a pair for a block.
+HASH = ("# ", None)
+STYLES = {
+    ".src": HASH, ".allow": HASH, ".cpp": ("// ", None),
+    ".lisp": (";;;; ", None), ".pl1": ("/* ", " */"),
+}
+# Plain documents carry the notice as plain text with a blank line after.
+PLAIN = (".txt",)
+HASH_NAMES = {"master.txt"}
+
+
+def tracked(root):
+    out = subprocess.check_output(["git", "-C", root, "ls-files"])
+    return out.decode().split("\n")[:-1]
+
+
+def notice(name):
+    base = os.path.basename(name)
+    suffix = os.path.splitext(base)[1]
+    if base in HASH_NAMES or suffix in STYLES:
+        prefix, close = HASH if base in HASH_NAMES else STYLES[suffix]
+        if close is None:
+            lines = [(prefix + l).rstrip() for l in BODY]
+            return "\n".join(lines) + "\n\n"
+        lines = [(l) for l in BODY]
+        return "/*\n" + "\n".join(" * " + l if l != "" else " *"
+                                  for l in lines) + "\n */\n\n"
+    if suffix in PLAIN:
+        return "\n".join(BODY) + "\n\n\n"
+    return None
+
+
+def main():
+    root = sys.argv[1]
+    dry = "--dry-run" in sys.argv
+    count = 0
+    for name in tracked(root):
+        base = os.path.basename(name)
+        if base in EXEMPT_NAMES or name.endswith(EXEMPT_SUFFIXES) or \
+           name.startswith(EXEMPT_DIRS):
+            continue
+        path = os.path.join(root, name)
+        try:
+            text = open(path, encoding="utf-8").read()
+        except (UnicodeDecodeError, OSError):
+            continue
+        if "Copyright (c)" in text:
+            continue
+        head = notice(name)
+        if head is None:
+            print("no comment style for " + name)
+            continue
+        count += 1
+        print(("would add to " if dry else "added to ") + name)
+        if not dry:
+            open(path, "w", encoding="utf-8").write(head + text)
+    print("add-notices: %d files" % count)
+
+
+main()

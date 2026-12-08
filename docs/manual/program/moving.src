@@ -1,0 +1,129 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the program: moving the cursor, scrolling and bookmarks.
+.doc Moving the cursor
+.h1 Moving the cursor [prog-moving]
+.ix Cursor
+.ix Scrolling
+.ix Bookmarks
+The cursor keys move the cursor in the text, the scroll commands move the text
+under the cursor, and the bookmarks mark places to which the cursor returns.
+
+.h2 Cursor keys [prog-moving-keys]
+The keys of the keypad do the same as the keys of the same name.  With NumLock
+on, the keypad types digits.  Moving left at the first column stays there.
+The cursor may go past the end of a line (virtual space, up to 10000 columns),
+and {k:Up} and {k:Down} keep the wanted column.
+.table 22 20 18
+Command | Key | What it does
+{c:left} | {k:Left}, {k:Keypad-Left} | One character left.
+{c:right} | {k:Right}, {k:Keypad-Right} | One character right.
+{c:up} | {k:Up}, {k:Keypad-Up} | One line up.
+{c:down} | {k:Down}, {k:Keypad-Down} | One line down.
+{c:beginning_of_line} | {k:Home}, {k:Keypad-Home} | See below.
+{c:lmsb::end_key} | {k:End}, {k:Keypad-End} | See below.
+{c:page_up} | {k:PgUp}, {k:Keypad-PgUp} | The previous page.
+{c:page_down} | {k:PgDn}, {k:Keypad-PgDn} | The next page.
+{c:prev_word} | {k:Ctrl-Left}, {k:Ctrl-Keypad-Left} | The start of the
+ previous word.
+{c:next_word} | {k:Ctrl-Right}, {k:Ctrl-Keypad-Right} | The start of the
+ next word.
+{c:top_of_buffer} | {k:Ctrl-Home}, {k:Ctrl-Keypad-Home} | The first line of
+ the buffer.
+{c:end_of_buffer} | {k:Ctrl-End}, {k:Ctrl-Keypad-End} | The end of the
+ buffer.
+.end
+
+.h3 Home and end [prog-moving-home]
+{k:Home} goes to the first column of the line.  Pressed again at once, it goes
+to the first line shown in the window.  Pressed a third time, it goes to the
+start of the buffer.  {k:End} goes to the end of the line, then to the end of
+the last line shown, then to the end of the buffer.  Any other command in
+between starts the count again.
+
+.h3 Words [prog-moving-words]
+{k:Ctrl-Left} and {k:Ctrl-Right} move by words.  A word is a run of letters,
+digits and underscores (letters with accents and of other scripts included);
+punctuation and blanks are between words.  The rule is the same for every
+language.  The commands that delete a word are in {x:prog-editing-words}.
+
+.h3 Pages [prog-moving-pages]
+{k:PgUp} and {k:PgDn} show the previous and the next page of text.  In a window
+that shows 48 lines of a buffer of 120 lines, {k:PgDn} from line 1 moves the
+cursor to line 49.
+
+.h2 Brackets and routines [prog-moving-brackets]
+.table 22 20 18
+Command | Key | What it does
+{c:brace::goto_match} | {k:Ctrl-]} | Go to the bracket that matches the one at
+ the cursor.
+{c:brace::check} | {k:Ctrl-[} | Go to the first bracket of the buffer that
+ has no partner.
+{c:routines::list_key} | {k:Ctrl-g} | List the routines of the buffer.
+{c:routines::next_key} | {k:Ctrl-PgDn} | Go to the next routine below the
+ cursor.
+{c:routines::prev_key} | {k:Ctrl-PgUp} | Go to the routine above the cursor.
+.end
+Strings and comments are skipped when brackets are matched.  {x:mac-brace}
+describes the bracket commands, and {x:prog-languages-routines} describes the
+routine list.
+
+.h2 Scroll commands [prog-moving-scroll]
+The scroll commands move the text under the cursor and keep the cursor on its
+text.
+.table 22 20 18
+Command | Key | What it does
+{c:scroll::center_key} | {k:Ctrl-c} | Put the line of the cursor in the middle
+ of the window.  Near the start of the buffer the first line stays the first.
+{c:scroll::top_key} | {k:Ctrl-t} | Put the line of the cursor at the top of
+ the window.
+{c:scroll::bottom_key} | {k:Shift-Ctrl-t} | Put the line of the cursor at the
+ bottom of the window.
+{c:scroll::up_key} | {k:Ctrl-Up} | Scroll the text up by one line; the window
+ shows a later part of the buffer.
+{c:scroll::down_key} | {k:Ctrl-Down} | Scroll the text down by one line.
+{c:scroll::left_key} | {k:Alt-Home} | Put the column of the cursor at the left
+ edge of the window.
+{c:scroll::right_key} | {k:Alt-End} | Put the column of the cursor at the
+ right edge of the window.
+.end
+The scroll wheel and the scroll bar also scroll a window (see
+{n:prog-mouse-wheel}).
+
+.h2 Bookmarks [prog-moving-bookmarks]
+A bookmark has a number from 0 to 99 and follows the text when the text
+changes.  A number is held by one place at a time: dropping it again, in any
+buffer, moves it.  Bookmarks are kept in the session state (see
+{n:prog-sessions}); a bookmark of a buffer that has no file is not saved.
+.table 22 16 22
+Command | Key | What it does
+{c:drop_bookmark N} | {k:Alt-1} to {k:Alt-9}, {k:Alt-0} | Drop bookmark N at
+ the cursor.
+{c:bookmarks::jump_key} | {k:Alt-j} | Choose a bookmark and go there.
+.end
+{k:Alt-1} to {k:Alt-9} and {k:Alt-0} drop the bookmarks 1 to 9 and 0 and show
+"Bookmark N dropped."  {k:Alt-j} opens the dialog "Bookmarks", a list with one
+line for each bookmark that is dropped: the number, the buffer and the line, as
+in "3  f.txt, line 49".  The choice goes there and opens the file when it is
+not open.  Without a bookmark, the error message "There are no bookmarks." is
+shown.
+
+The window manager can take the keys Alt-1 to Alt-9; jwm does so (see
+{n:prog-keys-desktops}).
+
+.h2 Related [prog-moving-related]
+{x:prog-editing} describes editing.  {x:prog-search} describes the search
+commands, which also move the cursor.

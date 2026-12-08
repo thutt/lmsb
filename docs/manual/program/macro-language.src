@@ -1,0 +1,311 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the macro language: files, modules, loading and running.
+.doc The macro language
+.h1 The macro language [prog-macro-language]
+.ix macro language
+.ix Macros
+.ix Modules
+.ix user.cb
+Nearly everything that lmsb does with text is done by a macro.  A macro is a
+function that a key runs or that another macro calls.  A macro calls primitives
+(the functions inside lmsb, such as {c:insert}, {c:up} and {c:delete_line}) and
+other macros.  The macro language is the way to change the keys of lmsb, to add
+commands and to write programs that work on the text.  It is a small language of
+C style.
+
+The manuals of the macro language are these.
+.table 30 31
+Manual | Subject
+{x:prog-macro-language} | Files, modules, loading, running, user.cb.
+{x:prog-macro-types} | Text of a file, types, declarations, scope.
+{x:prog-macro-expressions} | Expressions and operators.
+{x:prog-macro-statements} | Statements.
+{x:prog-macro-functions} | Macros, calls, arguments, strings, messages.
+{x:prog-macro-keys} | Key names, key assignment, events.
+{x:prog-macro-errors} | Errors, messages and limits.
+.end
+The primitives are described in the manuals {x:prog-primitives-strings},
+{x:prog-primitives-macros}, {x:prog-primitives-text}, {x:prog-primitives-marks},
+{x:prog-primitives-windows}, {x:prog-primitives-files},
+{x:prog-primitives-directories}, {x:prog-primitives-dialogs},
+{x:prog-primitives-settings}, {x:prog-primitives-languages},
+{x:prog-primitives-build}, {x:prog-primitives-keys},
+{x:prog-primitives-network}, {x:prog-primitives-search},
+{x:prog-primitives-wp}, {x:prog-primitives-terminals},
+{x:prog-primitives-mouse} and {x:prog-primitives-help}.
+
+.h2 Files and modules [prog-macro-language-modules]
+A macro file is named NAME.cb and holds exactly one module with the same name.
+The module is the unit of everything: its macros, its variables, its {c:_init}
+and its {c:_final}.  Outside the module block only comments and lines that start
+with {c:#} may stand.  A module block does not nest.
+.code
+/* A module is a file.  This one is hello.cb, so it is called hello. */
+module hello {
+    // A macro which returns a string.
+    string greeting(void)
+    {
+        return "Hello, " + "world";
+    }
+
+    // A macro which shows a message.
+    void say(void)
+    {
+        message("%s!", greeting());
+    }
+}
+# hello::greeting returns "Hello, world".  hello::say shows the message
+# "Hello, world!".
+.end
+Inside the module a macro is named by its own name.  From outside it is named
+by the module name, two colons and its own name: {c:hello::say}.  The same
+holds for a variable of the module.  A macro or a variable that is declared
+{c:static} cannot be named from another module.
+.table 22 39
+Case | Error
+No module | "the file defines no module; a macro
+ | file holds exactly one 'module NAME
+ | {{ ... }}'".
+A second module | "a macro file holds exactly one
+ | module; a second module starts here".
+Text before the module | "a macro file holds only one module
+ | block; 'X' stands outside it (only
+ | preprocessor lines and comments may)".
+Text after the module | "only preprocessor lines and comments
+ | may stand outside the module block".
+Another name than the file | "the module is named 'X' but its file
+ | 'F' is named for 'Y'; the module must
+ | be named after the file".
+.end
+
+
+An error in a file stops the load, and nothing of the file is defined.
+
+.h3 Include [prog-macro-language-include]
+The line {c:#include "NAME"} outside the module block loads the module NAME
+before the module that includes it, unless NAME is loaded already.  The loader
+finds the file NAME.cb (or NAME, when the name has a period) in the macro path.
+The file that the loader finds is the identity of the module: the same file
+included again, or loaded before, is not loaded again, and another file that
+defines a module of the same name is the error "module 'X' is already defined in
+FILE".  A module that is included is read on its own: it receives none of the
+{c:#define} lines of the text that includes it.  All the modules of one load
+are compiled before any of them runs its initializers and its {c:_init}; when
+one of them fails, the ones that had run {c:_init} are unloaded, with their
+{c:_final}, in the reverse order, and none is left.  An include of a file that
+cannot be opened is the error "cannot open include file 'NAME'".
+
+.h3 Autoload [prog-macro-language-autoload]
+A call of {c:module::name}, or a use of {c:module::variable}, for a module that
+is not loaded loads the module by its name (the file NAME.cb).  When the file
+does not define that module, the call fails with "file defines module X, not
+Y".  Another module is used this way, with no include and no declaration.
+
+The primitive {c:autoload (file, name, ...)} makes a stub for each name, which
+must be a full name ({c:module::name}).  The first call of a stub loads the
+file, which must define that module, and then calls the macro.  A big module
+stays unread until it is needed, and {c:inq_macro} already finds the name.
+The primitive {c:load_macro (file)} loads a file at once; a failure is an
+error of the macro that calls it.  When there is no such file the message is
+"load_macro: there is no macro file 'NAME'.", and for a name with no extension
+it adds that the name of a macro file ends in {c:.cb}.
+
+.h3 The macros _init and _final [prog-macro-language-init]
+A macro named {c:_init} is not entered in the table of macros and cannot be
+called by name.  It runs once when the module is loaded, after the variables
+are set, so every module may have one.  The usual use of {c:_init} is to assign
+keys and to register macros for events.  When {c:_init} fails, the module is
+not loaded and gets no {c:_final}.
+
+A macro named {c:_final} runs when the module is unloaded: by a load of the same
+file again, by an unload, or when the editor ends.  An error in {c:_final} is
+written as an error message, with the file, the line, the column and
+{c:module::_final}, and the module is unloaded all the same.
+.code
+module mo_tools {
+    int uses;                   // Public: other modules may name it.
+    static int secret = 42;     // Private to this module.
+
+    int bump(void)
+    {
+        uses += 1;
+        return uses;
+    }
+
+    static int hidden(void)
+    {
+        return secret;
+    }
+
+    int open(void)
+    {
+        return hidden();
+    }
+
+    void _init(void)
+    {
+        message("mo_tools loaded");
+    }
+
+    void _final(void)
+    {
+        message("mo_tools unloaded");
+    }
+}
+.end
+The manual {x:prog-macro-functions} shows a module that calls this one.  Loading
+{c:mo_tools} shows the message "mo_tools loaded", and unloading it shows
+"mo_tools unloaded".
+
+.h2 How a macro is loaded [prog-macro-language-loading]
+lmsb looks for a module in the directories of the macro path.  The path is the
+directories of the environment variable {c:LMSB_MACRO_PATH}, a list separated
+by colons that is searched in order, so that the first file found wins; empty
+entries and entries that are no directory are left out, and at most 16 are used.
+The directory {c:macros} beside the program and the directory
+{c:../share/lmsb/macros} are always the last two.  The module NAME is the file
+NAME.cb in the first directory that has it.
+
+lmsb starts by loading the module lmsb (the file lmsb.cb), which assigns the
+keys.  A module is loaded
+- at the start, when lmsb.cb or a file that it loads says so;
+- at the start, the module user, when the file exists
+  ({n:prog-macro-language-user});
+- at once, by {c:load_macro ("NAME")};
+- when a text includes it with {c:#include "NAME"};
+- at the first use of a macro or a variable of it by its full name;
+- at the first call of a macro that {c:autoload} named.
+Loading a module compiles the whole text.  An error in it, with the file, the
+line and the column, stops the load and defines nothing.  Then the variables of
+the module are set in order, and the macro {c:_init} runs when there is one.  A
+module that is loaded again first runs its {c:_final} and is unloaded.
+
+.h2 How a macro runs and stops [prog-macro-language-running]
+A macro runs when
+- a key is pressed that has the macro as its command ({c:assign_to_key});
+- another macro calls it;
+- {c:execute_macro} runs a command string that names it;
+- an event happens that the macro is registered for ({c:register_macro}).
+A macro stops when it returns ({c:return} or {c:returns}), when it runs to its
+end, when an error ends it, or when the limit of steps is reached
+({n:prog-macro-errors-limits}).  An error in a macro ends that macro and every
+macro that called it, and the status row shows the message "file:line:column:
+message (in module::macro)", as {x:prog-macro-errors} shows.  The editor goes
+on.
+
+.h2 The macro file of the person: user.cb [prog-macro-language-user]
+A person adds macros and keys without changing lmsb.cb by writing the file
+user.cb.  After lmsb has loaded lmsb.cb, it loads the file user.cb from the
+directory of the configuration file and runs the macro {c:_init} of its
+module; then it reads {c:keys.txt}, which may name a command of {c:user.cb}.
+That directory is the directory of {c:LMSB_CONFIG}, or {c:~/.lmsb}
+when only {c:HOME} is set; the file is the one that is next to {c:keys.txt}.
+The file is not in the macro path.  The file holds one module named {c:user}.
+To add it, create the file and write the module, then start lmsb.
+.code
+module user {
+    void hello(void)
+    {
+        message("Hello from user.cb.");
+    }
+
+    void _init(void)
+    {
+        assign_to_key("<Alt-d>", "delete_line");
+        assign_to_key("<Ctrl-Alt-u>", "user::hello");
+    }
+}
+.end
+After the start, {k:Alt-D} deletes the line and {k:Ctrl-Alt-U} shows the message
+"Hello from user.cb.".  With no such file lmsb starts as usual and says nothing.
+A file that cannot be loaded (an error in the text or in {c:_init}) is reported
+on the standard error and in the status row with the file, the line and the
+column, in the form
+.code
+The macro file of the user failed: .../user.cb:5:9: ...
+.end
+and lmsb starts without it; what {c:_init} did before the error stays.  The
+file is not run when lmsb.cb itself failed to load.  A configuration with no
+directory (neither {c:LMSB_CONFIG} nor {c:HOME} is set) has no such file.  The
+file is read at the start only.  The settings that lmsb reads before it loads
+any macro (the window, the font, the backups and the highlight limit) are not
+changed by it.
+
+.h2 A complete macro [prog-macro-language-complete]
+This module removes the blanks at the end of every line of the buffer and shows
+how many lines it changed.  It reads the text of a line with {c:read}, cuts it
+with {c:trim}, replaces it, ends its loop with {c:break} and gives the key
+{k:Alt-T} to the macro in {c:_init}.
+.code
+module ex_trim {
+    // Remove the blanks at the end of every line of the buffer.  Gives
+    // the number of lines which changed.
+    int run(void)
+    {
+        int changed = 0;
+        int line = 1;
+        int where, column;
+        string text, body;
+
+        loop {
+            move_abs(line, 1);
+            inq_position(where, column);
+            if (where != line) {
+                break;              // The line is past the end.
+            }
+            text = read(1000000);
+            body = trim(text);
+            if (strlen(text) > 0 &&
+                substr(text, strlen(text), 1) == "\n") {
+                text = substr(text, 1, strlen(text) - 1);
+            }
+            if (text != body) {
+                delete_to_eol();
+                insert(body);
+                changed++;
+            }
+            line++;
+        }
+        top_of_buffer();
+        message("%d lines trimmed", changed);
+        return changed;
+    }
+
+    // The key which runs it, assigned when the module is loaded.
+    void _init(void)
+    {
+        assign_to_key("<Alt-t>", "ex_trim::run");
+    }
+}
+# With the text "one  <LF>two<LF>  three <TAB><LF>" in the buffer, run
+# returns 2, shows the message "2 lines trimmed" and leaves the text
+# "one<LF>two<LF>  three<LF>".
+.end
+
+.h2 Example [prog-macro-language-example]
+Check a macro file for errors before lmsb loads it with the macro compiler.
+.code
+lmsbcb user.cb
+.end
+The command loads each file given on the command line, runs its {c:_init},
+writes every error as "file:line:column: message (in module::macro)" on the
+standard error, and ends with status 1 when there was an error.
+
+.h2 Related [prog-macro-language-related]
+{x:prog-macro-keys} describes the keys of the macro language, and
+{x:prog-macro-errors} describes the errors.  The module {x:mac-lmsb} holds the
+keys of lmsb itself.

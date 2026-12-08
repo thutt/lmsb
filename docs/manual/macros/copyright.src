@@ -1,0 +1,87 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module copyright.
+.doc The copyright module
+.h1 The copyright module [mac-copyright]
+.ix copyright module
+.ix License notice
+.ix Copyright line
+The module {c:copyright} puts the license notice of the project at the top of
+the buffer when the notice is not there: the copyright line of Logic Magicians
+Software, then the notice of the GNU General Public License version 3, in the
+form of a comment that suits the type of the file.  The module is a sample of
+a macro that a person runs: it has one command and no key.
+
+.h2 Commands [mac-copyright-commands]
+.table 22 14 24
+Command | Key | What it does
+{c:copyright::add} | none | Put the license notice at the top
+ | | of the buffer.
+.end
+
+The command has no key in the default key table.  The key table of the person
+can give it one: the line {c:<Alt-F11> copyright::add} in the file
+{c:keys.txt} of the configuration directory assigns {k:Alt-F11}.  The command
+is run by name with {k:Shift-Alt-x} only when the module is loaded, which
+happens when its key runs the first time; before that {k:Shift-Alt-x} gives the
+error "copyright::add undefined.".
+
+.h3 copyright::add [mac-copyright-add]
+The command looks for the words "Logic Magicians Software" in the first
+forty lines of the buffer.  When they are there the message is "The license
+notice is there already." and nothing changes.  Otherwise the command puts the
+notice at the top of the buffer, followed by an empty line, and shows "The
+license notice is added.".  The cursor keeps its place in the text and the
+change is one step of undo.  A file of another owner gets the notice too: the
+command does not read the license.
+
+When the first line of the buffer starts with {c:#!}, the notice goes after
+that line, in the form of the hash comment, whatever the type of the file.
+The form of the comment comes from the name of the file.
+.table 12 48
+Form | Files
+Block comment | Extensions {c:c}, {c:h}, {c:cc}, {c:cpp}, {c:cxx}, {c:hh},
+ | {c:hpp}, {c:java}, {c:js}, {c:ts}, {c:css}, {c:go}, {c:rs}, {c:cs},
+ | {c:cb} and {c:swift}.  The notice is between {c:/*} and {c:*/}, with
+ | {c:*} at the start of each line.
+Hash comment | Extensions {c:sh}, {c:bash}, {c:py}, {c:pl}, {c:rb}, {c:mk},
+ | {c:cfg}, {c:conf}, {c:yml}, {c:yaml}, {c:toml}, {c:keys} and {c:tcl}, and
+ | the names {c:Makefile}, {c:GNUmakefile} and {c:setup}.  Each line starts
+ | with {c:#}.
+Plain lines | Every other file.  The lines are as they are.
+.end
+
+The case of the extension does not matter.
+
+.h2 Settings [mac-copyright-settings]
+The module reads no setting.
+
+.h2 Messages [mac-copyright-messages]
+.table 30 30
+Message | When it appears
+"The license notice is added." | The notice was put in.
+"The license notice is there | The first forty lines hold the words
+ already." | "Logic Magicians Software".
+.end
+
+.h2 Example [mac-copyright-example]
+Put the notice at the top of a new shell script.
+.code
+   (the buffer holds "#!/bin/sh" and "echo hi")
+   Alt-F11      the key of the person's table runs copyright::add
+.end
+The first line stays first, and the notice follows it as lines that start with
+{c:# }.

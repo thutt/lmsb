@@ -1,0 +1,27 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module ops_int {
+    int precedence(void) { return 2 + 3 * 4 - 10 / 5 % 3; }
+    int bits(void) { return (6 & 3) | (8 ^ 1) | ~0 & 16; }
+    int overflow(void) { return 9223372036854775807 + 1; }
+    int shifts(void) { return (1 << 62) + (-8 >> 1); }
+    int arithmetic_shift(void) { return -1 >> 63; }
+    int wrap_left(void) { return 1 << 63; }
+    int compare(void) { return (1 < 2) + (2 <= 2) + (3 == 4) + (3 != 4); }
+    int negate(void) { return -(-5) + +3 + !0 + !7; }
+    int ternary(int n) { return n > 0 ? 1 : n < 0 ? -1 : 0; }
+    int comma(void) { int a; a = (1, 2, 3); return a; }
+}

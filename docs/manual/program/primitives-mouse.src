@@ -1,0 +1,176 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The primitives of the group mouse, one headline for each primitive.
+.doc Primitives for the mouse
+.h1 Primitives for the mouse [prog-primitives-mouse]
+.ix primitives, mouse
+The primitives for the mouse tell a macro what a mouse event was and do parts
+of the default actions of the mouse.  The entries are in alphabetic order.
+
+A macro that is assigned to a mouse key ({c:<Mouse-1>}, {c:<Double-1>},
+{c:<Triple-1>}, {c:<Drag-1>}, {c:<Wheel-up>} and the others, with the buttons 1
+to 3 and the modifiers in front) calls these primitives.  The position of an
+event is a cell of the screen counted from 1, and a line or column of the text
+is counted from 1 too.  The details of an event are kept until the next one.  A
+drag runs its command for every movement into another cell, with the
+modifiers that were down at the press.  The selections of the X Window System
+are reached through the lmsb window; without it {c:mouse_paste} returns 0.
+
+.h2 The primitives [prog-primitives-mouse-list]
+.h3 inq_mouse [prog-primitives-mouse-inq-mouse]
+The cell of the last mouse event, its button (4 to 7 for the wheel: up, down,
+left, right; for a drag the button which is held), the number of the click (1
+to 3) and the modifiers (1 Shift, 2 Ctrl, 4 Alt).
+.code
+inq_mouse (out int column,
+           out int row,
+           out int button,
+           out int clicks,
+           out int mods)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:column} | a variable of type int, set by the primitive
+{c:row} | a variable of type int, set by the primitive
+{c:button} | a variable of type int, set by the primitive
+{c:clicks} | a variable of type int, set by the primitive
+{c:mods} | a variable of type int, set by the primitive
+.end
+Result: 1 if there has been an event, else 0.
+Messages: none.
+Related: {c:inq_mouse_text}, {x:prog-primitives-mouse-inq-mouse-text}.
+
+.h3 inq_mouse_text [prog-primitives-mouse-inq-mouse-text]
+The line and column of the text under the last event, or 0 and 0 when it was
+not on text.
+.code
+inq_mouse_text (out int line, out int column)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:line} | a variable of type int, set by the primitive
+{c:column} | a variable of type int, set by the primitive
+.end
+Result: What it hit: 0 nothing, 1 text, 2 a title row, 3 a border, 4 a scroll
+bar, 5 the status row.
+Messages: none.
+Related: {c:inq_mouse}, {x:prog-primitives-mouse-inq-mouse}.
+
+.h3 mouse_cell [prog-primitives-mouse-mouse-cell]
+What lies under a cell (counted from one), as {c:inq_mouse_text}.  A cell
+below the windows is the status row.
+.code
+mouse_cell (int column, int row)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:column} | an int
+{c:row} | an int
+.end
+Result: It. 0 for a number which is not a cell.
+Messages: none.
+Related: {c:inq_mouse_text}, {x:prog-primitives-mouse-inq-mouse-text}.
+
+.h3 mouse_drag [prog-primitives-mouse-mouse-drag]
+Carries the mark to the cell of the last event, scrolling when it is beyond
+the window.  If the mouse has no mark of this press yet, one is started at the
+place of the press, of the kind 1 inclusive, 2 column, 3 line or 4
+non-inclusive; 0 takes a column mark when Ctrl or Alt was down at the press
+and a non-inclusive mark otherwise.
+.code
+mouse_drag (int kind)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:kind} | an int
+.end
+Result: 1, or 0 for any other kind.
+Messages: none.
+Related: {c:mouse_cell}, {x:prog-primitives-mouse-mouse-cell}.
+
+.h3 mouse_extend [prog-primitives-mouse-mouse-extend]
+Extends the mark to the last event, or starts a non-inclusive mark at the
+cursor.
+.code
+mouse_extend ()
+.end
+Arguments: none.
+Result: 1.
+Messages: none.
+Related: {c:mouse_drag}, {x:prog-primitives-mouse-mouse-drag}.
+
+.h3 mouse_goto [prog-primitives-mouse-mouse-goto]
+Makes the window under the last event current and moves its cursor there; a
+mark which the mouse made is removed.
+.code
+mouse_goto ()
+.end
+Arguments: none.
+Result: 1 if the event was on a window or an edge, else 0.
+Messages: none.
+Related: {c:mouse_extend}, {x:prog-primitives-mouse-mouse-extend}.
+
+.h3 mouse_line [prog-primitives-mouse-mouse-line]
+Marks the line of the cursor as a line mark and makes it the primary
+selection.
+.code
+mouse_line ()
+.end
+Arguments: none.
+Result: 1.
+Messages: none.
+Related: {c:mouse_goto}, {x:prog-primitives-mouse-mouse-goto}.
+
+.h3 mouse_paste [prog-primitives-mouse-mouse-paste]
+Inserts the primary selection (1) or the clipboard (2) at the cursor as
+characters, as one step of undo, without changing the scrap.
+.code
+mouse_paste (int which)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:which} | an int
+.end
+Result: 1, or 0 if there is no such selection.
+Messages: none.
+Related: {c:mouse_line}, {x:prog-primitives-mouse-mouse-line}.
+
+.h3 mouse_primary [prog-primitives-mouse-mouse-primary]
+Makes the marked block the primary selection of the X Window System, as the
+release of the button does.
+.code
+mouse_primary ()
+.end
+Arguments: none.
+Result: 1.
+Messages: none.
+Related: {c:mouse_paste}, {x:prog-primitives-mouse-mouse-paste}.
+
+.h3 mouse_word [prog-primitives-mouse-mouse-word]
+Marks the word (or the blanks, or the run of one other character) under the
+cursor, inclusive, and makes it the primary selection.
+.code
+mouse_word ()
+.end
+Arguments: none.
+Result: 1, or 0 when the cursor is past the end of the line.
+Messages: none.
+Related: {c:mouse_primary}, {x:prog-primitives-mouse-mouse-primary}.

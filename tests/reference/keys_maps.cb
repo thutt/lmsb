@@ -1,0 +1,91 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module keys_maps {
+    void hello(void)
+    {
+        insert("hello");
+    }
+
+    string number(int n)
+    {
+        string text;
+
+        sprintf(text, "%d", n);
+        return text;
+    }
+
+    // A map is made, filled, put on the stack of maps, and taken off.
+    // assign_to_key assigns in the map on top of the stack.
+    string stack(void)
+    {
+        int map = new_keyboard();
+        string trail;
+
+        keyboard_push(map);
+        assign_to_key("<Alt-F12>", "keys_maps::hello");
+        trail = inq_assignment("<Alt-F12>");
+        trail += " " + number(inq_keyboard() == map);
+        trail += " " + number(keyboard_pop(0) == map);
+        trail += " [" + inq_assignment("<Alt-F12>") + "]";
+        return trail;
+    }
+
+    // copy_keyboard makes a map with the same assignments;
+    // keyboard_assignments lists a map as "<key> command".
+    string copies(void)
+    {
+        int map = new_keyboard();
+        int twin;
+        list lines;
+        int count;
+
+        keyboard_push(map);
+        assign_to_key("<Alt-F12>", "keys_maps::hello");
+        keyboard_pop(0);
+        twin = copy_keyboard(map);
+        count = keyboard_assignments(twin, lines);
+        return number(count) + " " + list_get(lines, 1);
+    }
+
+    // The local map comes after the stack and before the global map.
+    string local(void)
+    {
+        int map = new_keyboard();
+        int old;
+
+        keyboard_push(map);
+        assign_to_key("<Alt-F12>", "keys_maps::hello");
+        keyboard_pop(0);
+        old = use_local_keyboard(map);
+        return number(old) + number(inq_local_keyboard() == map) + " " +
+            inq_assignment("<Alt-F12>");
+    }
+
+    // keyboard_typeables makes every character key type itself.
+    string typeables(void)
+    {
+        keyboard_push(new_keyboard());
+        keyboard_typeables();
+        return inq_assignment("<q>");
+    }
+
+    // use_file_type_keyboard names the map of a file type; with none it
+    // gives 0.
+    int file_type(void)
+    {
+        return use_file_type_keyboard(".zzz");
+    }
+}

@@ -1,0 +1,229 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the keys of the macro language.
+.doc The keys of the macro language
+.h1 The keys of the macro language [prog-macro-keys]
+.ix keys
+.ix Key names
+.ix Key tables
+.ix Events
+.ix Macro language, keys
+A key runs a command, and a command is a primitive or a macro with its
+arguments.  This manual describes how a macro names a key, how a key gets its
+command, the key table files and the key maps, and the events.
+
+.h2 Key names [prog-macro-keys-names]
+A key is named in angle brackets: {c:<Alt-w>}, {c:<Ctrl-Home>}, {c:<Shift-F5>},
+{c:<Keypad-plus>} and {c:<}>}.  The modifiers are {c:Shift}, {c:Ctrl} and
+{c:Alt}.  A name is made canonical when it is read, with the modifiers in the
+order Shift, Ctrl, Alt, so {c:<Alt-Ctrl-x>} and {c:<Ctrl-Alt-x>} are one key.
+The base of a name is a named key or a printable character.
+.table 24 37
+Base | Names
+Cursor and edit keys | Left, Right, Up, Down, Home, End, PgUp, PgDn, Ins,
+ | Del, Backspace, Tab, Enter, Esc, space.
+Other named keys | Pause, PrtSc, Menu, ScrollLock, minus, equal, comma,
+ | period, slash, backslash, semicolon, apostrophe,
+ | grave, bracketleft, bracketright.
+Function keys | F1 to F12.
+Keypad | The names that start with Keypad-.
+Characters | Any printable Unicode character above the blank.
+.end
+The name of a key that makes a character, with neither Ctrl nor Alt, is the
+character: {c:<a>} is the key a, and {c:<Shift-a>} is a with Shift.  A name
+that is none of these ({c:<Foo>}, {c:<F13>}, {c:<ab>}) is an error with a
+sentence that says so.
+
+A sequence is one to four keys written one after the other:
+{c:<Alt-k><x>}.
+
+.h3 The integer of a key [prog-macro-keys-integer]
+The primitives {c:key_to_int}, {c:int_to_key}, {c:read_char} and {c:push_back}
+use the integer of a key.  For a key of one character it is the Unicode
+character.  For the other keys it is 2097152, plus the place of the named key in
+the list of names above, plus the modifier bits: 16777216 for Shift, 33554432
+for Ctrl and 67108864 for Alt.  The integer 0 is "no key", and a bad name gives
+0.
+.code
+module keys_names {
+    int numbers(void)
+    {
+        return key_to_int("<a>");
+    }
+
+    int alt(void)
+    {
+        return key_to_int("<Alt-a>");
+    }
+
+    int bad(void)
+    {
+        return key_to_int("<Foo>");
+    }
+
+    string back(void)
+    {
+        return int_to_key(97) + int_to_key(key_to_int("<Alt-Ctrl-x>")) +
+            "|" + int_to_key(0);
+    }
+}
+# numbers returns 97, alt returns 67108961, bad returns 0 and back
+# returns "<a><Ctrl-Alt-x>|".
+.end
+
+.h2 Assigning a key [prog-macro-keys-assign]
+The primitive {c:assign_to_key (key, command)} gives the key the command.  The
+command is a string: the name of a primitive with its arguments when it needs
+any ({c:"delete_char 1"}), or the full name of a macro ({c:"lmsb::end_key"})
+({n:prog-macro-functions-commands}).  A macro in a command always has its full
+name, and a plain name is always a primitive.  The names of keys are not checked
+when they are assigned; lmsb looks a key that was pressed up under its name in
+angle brackets.  A key that has no command and makes a character runs the macro
+{c:lmsb::_invalid_key}, which types the character.  Running the command of a key
+that has none is the error "key 'K' has no command".
+
+A static macro of a module can be named in a command only by that module.  The
+usual place for key assignments is the macro {c:_init} of a module.
+.code
+module ky_assign {
+    int pressed;
+
+    void hit(void)
+    {
+        pressed += 1;
+    }
+
+    void _init(void)
+    {
+        assign_to_key("<Alt-j>", "ky_assign::hit");
+        assign_to_key("<Ctrl-Alt-u>", "message \"typed by a key\"");
+    }
+}
+# After the module is loaded, each press of Alt-J adds 1 to
+# ky_assign::pressed, and Ctrl-Alt-U shows the message "typed by a key".
+.end
+
+.h2 Key tables [prog-macro-keys-tables]
+The keys of lmsb are listed in key table files.  A key table file is a text
+file with these lines.
+.table 26 35
+Line | Meaning
+{c:# text} | A comment.  A blank line is ignored.
+{c:<Alt-w> write_buffer} | A key and its command.
+{c:<Alt-k><x> mark 1} | A sequence and its command.
+{c:unassign <Alt-w>} | Takes the assignment away.
+{c:map NAME} | The lines that follow go to the map
+ | NAME, which is made when it is new.
+{c:map global} | Back to the global map.
+.end
+The command is the rest of the line, as {c:assign_to_key} takes it.  There is no
+comment at the end of a line, because the text of the line is the command.  A
+line has at most 400 characters.
+
+The file is found like a macro file, through the macro path.  At the start
+lmsb.cb loads the table {c:keytables/default.keys} with {c:load_key_table}; the
+program then loads {c:user.cb} and runs the macro {c:lmsb::user_keys}, which
+reads the key file of the person with {c:load_user_keys}, so that the key file
+may name a command of {c:user.cb}.  The key file of the
+person is {c:keys.txt} in the directory of the configuration file.  Its lines
+replace the assignments of the default table, and {c:unassign} takes
+assignments away.  The key editor ({k:Shift-F9}) changes it.  A second table,
+{c:keytables/common.keys}, gives the editing keys of common editors; the macro
+{c:keys::style ("common")} loads it.
+
+A bad line is reported with its line number ("{c:keys.txt}:7: unknown command
+'frob'") and skipped; the good lines count, and the first report is the message
+shown.  A line is bad in these cases.
+.table 36 25
+Case | Bad because
+A name that is not a key | The key is not valid.
+No command after the key | The command is missing.
+A command that does not exist | The primitive or macro is unknown.
+A key twice in one file | The first stays.
+A sequence that begins another | The two conflict.
+A {c:map} line with no name | The name is missing.
+{c:unassign} of a key with no assignment | There is nothing to remove.
+A line over 400 characters, or with a zero byte | The line is too long.
+.end
+
+.h2 Key maps [prog-macro-keys-maps]
+Assignments are kept in key maps.  There is the global map (id 1), any number of
+other maps ({c:new_keyboard}, {c:copy_keyboard}, a {c:map NAME} line), a stack
+of up to 16 maps ({c:keyboard_push}, {c:keyboard_pop}) and one local map
+({c:use_local_keyboard}).
+
+A key is looked up in the maps of the stack from the top, then in the local map,
+then in the global map.  A map decides for a key when it has an assignment with
+exactly the keys pressed so far, or one that begins with them; the first such
+map in that order wins.  A map on the stack shadows the keys of the maps below
+it, and a key that a map does not have is looked up in the next map.
+{c:assign_to_key} assigns in the map on top of the stack, or in the global map
+when the stack is empty.  A map made by a table file with the name {c:.c} is the
+map of the file type {c:.c}: it is the local map of the buffers of files with
+that extension, and {c:use_file_type_keyboard (".c")} makes it the local map.
+
+An assignment that would make another one unreachable replaces it: assigning
+{c:<Alt-k>} removes {c:<Alt-k><x>}, and assigning {c:<Alt-k><x>} removes
+{c:<Alt-k>}.  A table file reports the conflict instead.
+
+.h2 Events [prog-macro-keys-events]
+An event is a number from 0 to 7.  The primitive {c:register_macro} takes an
+event and a command and adds the command to the list of the event, at most 64
+for each event.  The primitive {c:call_registered_macro} takes an event and
+runs all the commands of the list, the one registered last first, and stops at
+the first error.  The primitive {c:unregister_macro} takes a command out.  A
+command of a list runs as the module that registered it. lmsb itself runs no
+event; a macro runs the list with {c:call_registered_macro}, and the meaning
+of the numbers is that of the macros that use them.  Another event number is
+an error ("bad event number N").
+.code
+module lib_events {
+    int log;                // The digits of the macros which ran.
+
+    void first(void)
+    {
+        log = log * 10 + 1;
+    }
+
+    void second(void)
+    {
+        log = log * 10 + 2;
+    }
+
+    void _init(void)
+    {
+        register_macro(2, "lib_events::first");
+        register_macro(2, "lib_events::second");
+    }
+
+    void drop_first(void)
+    {
+        unregister_macro(2, "lib_events::first");
+    }
+
+    void fire(void)
+    {
+        call_registered_macro(2);
+    }
+}
+# The first fire sets log to 21, because the macro registered last runs
+# first.  After drop_first a second fire makes it 212.
+.end
+
+.h2 Related [prog-macro-keys-related]
+{x:prog-primitives-keys} describes the primitives for keys, and
+{x:prog-primitives-macros} those for events.  The module {x:mac-keys} is the
+key editor, and {x:mac-lmsb} holds the key assignments of lmsb.

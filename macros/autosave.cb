@@ -1,0 +1,66 @@
+/*
+ * Copyright (c) 2026 Logic Magicians Software
+ *
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * The autosave module: the commands which switch the saving of recovery
+ * files on and off and write one at once.  The primitives are in
+ * src/macro_config.c; the timer itself is in the program, which writes a
+ * recovery file of a changed buffer when the person has been idle, and in any
+ * case after the forced interval.  The module is loaded by its name on its
+ * first use.
+ */
+
+module autosave {
+    /* Write the recovery file of the buffer now. */
+    void now(void)
+    {
+        if (autosave_now() == 0) {
+            message("Nothing to autosave.");
+        }
+    }
+
+
+    /* Switch autosave on, with the idle time and the forced interval in
+     * seconds. */
+    void on(int idle, int interval)
+    {
+        if (autosave_set(1, idle, interval)) {
+            message("Autosave is on.");
+        }
+    }
+
+
+    /* Switch autosave off and keep the times. */
+    void off(void)
+    {
+        int enabled;
+        int idle;
+        int interval;
+
+        autosave_get(enabled, idle, interval);
+        if (autosave_set(0, idle, interval)) {
+            message("Autosave is off.");
+        }
+    }
+
+
+    /* Remove the recovery file of the buffer. */
+    void discard(void)
+    {
+        autosave_discard();
+    }
+}

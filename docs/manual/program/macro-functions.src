@@ -1,0 +1,295 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the macros, the calls, the strings and the messages.
+.doc The macros, calls and messages of the macro language
+.h1 The macros, calls and messages of the macro language [prog-macro-functions]
+.ix macros
+.ix Calls
+.ix Arguments
+.ix Messages
+.ix Macro language, functions
+A macro is a function of a module.  This manual describes how a macro is
+defined and called, how arguments are passed, how a command string names a
+macro, and how the strings and the messages of a macro are formed.
+
+.h2 Definition [prog-macro-functions-definition]
+A macro is defined as
+.code
+[type] name (parameters) { body }
+.end
+The type is {c:void}, {c:int}, {c:string}, {c:list} or nothing.  A parameter is
+a type and a name, a name alone (any type), {c:...} (any number of further
+arguments) or {c:void} alone (no parameter).  The names of the parameters may be
+left out in a declaration.
+.table 34 27
+Case | Result
+A macro of a declared type that returns another type | The error "macro
+ | 'M::f' must return string, not int".
+A macro that ends without a return | The zero of its type: 0, "" or the
+ | empty list.
+A macro of type {c:void} or of no type | May return a value, which the caller
+ | may use.
+A macro of no type | May return any type.
+.end
+A macro may be declared before it is defined, with its header and a semicolon
+({c:int f(int n);}); the declaration has no effect.  A macro is defined once in
+its module: a second definition is the error "macro 'f' is defined twice in
+module 'M'".  A macro that has the name of a primitive hides the primitive
+inside its own module (see the end of this section).
+
+.h2 Calls and arguments [prog-macro-functions-calls]
+Every argument must be given, for macros and primitives alike.  There are no
+optional parameters, no default values and no omitted arguments.  An argument
+is passed by value, and a parameter with a type checks the type.
+.table 34 27
+Call | Result
+Fewer arguments than parameters | The error "too few arguments for
+ | 'M::f': it takes 2".
+More arguments than parameters | The error "too many arguments for
+ | 'M::f': it takes 2".
+An argument of the wrong type | The error "argument 2 of 'M::add' must
+ | be int, not string".
+{c:f (a, , c)}, {c:f (a, )}, {c:f (,)} | Syntax errors.
+.end
+A call is not checked when the file is loaded, because the macro may be loaded
+later.  The number and the types of the arguments are checked when the call
+runs.
+
+.h3 Further arguments [prog-macro-functions-varargs]
+A macro whose last parameter is {c:...} takes any number of further arguments.
+The primitive {c:get_parm (n, variable)} copies argument number n into the
+variable and returns 1, or returns 0 when there is no such argument.  The
+numbers start at 0 and count all the arguments, also the named ones.  The
+variable must have the type of the argument.  The primitive
+{c:put_parm (n, value)} sets argument n of the running macro and also the
+variable that the caller gave as that argument, so that a macro can hand a
+result back.  A macro that wants an answer from the person calls a primitive
+that asks.
+
+.h3 first_time and depth [prog-macro-functions-first-time]
+The primitive {c:first_time ()} returns 1 on the first run of the macro that
+calls it after its module was loaded, and 0 on the later runs.  The variables of
+a call are new at each call and keep nothing; a macro may call itself, up to 100
+calls deep.
+.code
+module fn_args {
+    int add(int a, int b)
+    {
+        return a + b;
+    }
+
+    int sum(...)
+    {
+        int total = 0, n = 0, value;
+
+        while (get_parm(n, value)) {
+            total += value;
+            n += 1;
+        }
+        return total;
+    }
+
+    int fact(int n);
+
+    int fact(int n)
+    {
+        if (n < 2) {
+            return 1;
+        }
+        return n * fact(n - 1);
+    }
+
+    int first(void)
+    {
+        return first_time();
+    }
+
+    int test(void)
+    {
+        return add(1, 2) * 1000 + sum(1, 2, 3, 4) * 100 + fact(5);
+    }
+
+    int twice_first(void)
+    {
+        return first() * 10 + first();
+    }
+}
+# test returns 4120.  twice_first returns 10 when the module was loaded
+# just before.
+.end
+
+.h2 Names and full names [prog-macro-functions-names]
+The full name of a macro is {c:module::name}, and the full name of a variable is
+{c:module::variable}.  A call looks the name up in this order, and nowhere else:
+.table 6 55
+Step | Where the name is looked for
+1 | A macro of the same module.
+2 | A primitive, by its plain name.
+3 | A macro of another module, by its full name only.
+.end
+A name that is a local variable or a parameter is a variable and not a call.
+A macro of another module that is called by its short name is the error
+"macro 'bump' is not defined in module 'X' and is no primitive".  When exactly
+one loaded module has a public macro of that name, the message adds the hint
+"module 'M' has a macro of that name: write M::bump".
+
+A macro or a variable that is declared {c:static} is private: another module
+cannot name it, and neither can a key assignment or {c:execute_macro} of
+another module.  The error is "macro 'M::f' is static: it is private to module
+'M'".  A macro without {c:static} is public.
+
+A macro may have the name of a primitive.  Inside its module a call of the plain
+name reaches the macro, and the two colons {c:::} in front of the name reach the
+primitive.  The form {c:::name} always means a primitive; for a name that is no
+primitive it is the error "'::name' is not a primitive".  The hiding holds only
+inside the module that defines the macro: other modules, and commands, still
+reach the primitive by its plain name and the macro by its full name.
+.code
+module mo_user {
+    // A macro of another module is called by its full name; the module is
+    // loaded by the first call.
+    int test(void)
+    {
+        mo_tools::bump();
+        mo_tools::uses += 10;
+        return mo_tools::bump() * 100 + mo_tools::open();
+    }
+
+    int short_name(void)
+    {
+        return bump();
+    }
+
+    int private_call(void)
+    {
+        return mo_tools::hidden();
+    }
+}
+# With the module mo_tools of the manual of the language: test
+# returns 1242, short_name is the error
+#   mo_user.cb:13:16: macro 'bump' is not defined in module 'mo_user'
+#   and is no primitive; module 'mo_tools' has a macro of that name:
+#   write mo_tools::bump (in mo_user::short_name)
+# and private_call is the error
+#   mo_user.cb:18:16: macro 'mo_tools::hidden' is static: it is private
+#   to module 'mo_tools' (in mo_user::private_call)
+.end
+
+.h2 Commands [prog-macro-functions-commands]
+A command is a string that names a macro and gives it arguments.  The commands
+of {c:assign_to_key}, {c:register_macro} and {c:execute_macro} are strings of
+this form.  A command is a name, then arguments separated by blanks.  The name
+is a primitive by its plain name or a macro by its full name; a plain name in a
+command is always a primitive.  An argument is a number, a string in double
+quotes (with {c:\"} and {c:\\}) or a word, which is a string.  A number is
+decimal, octal (with a leading zero) or hexadecimal; a hexadecimal number may
+fill 64 bits, and a decimal number that does not fit is taken as a string.
+{c:execute_macro} may be given more arguments after the string; they follow
+those of the string, and a variable passed that way can receive a value through
+{c:put_parm}.  The error for a plain name that is no primitive is "'f' is not a
+primitive; a macro is named module::name".
+.code
+module lib_execute {
+    int total;
+
+    void add(int n)
+    {
+        total = total + n;
+    }
+
+    int run_all(void)
+    {
+        execute_macro("lib_execute::add 5");
+        execute_macro("lib_execute::add", 7);
+        execute_macro("message \"added %d\" 12", 1);
+        return total;
+    }
+}
+# run_all returns 12 and shows the message "added 12".
+.end
+
+.h2 Strings [prog-macro-functions-strings]
+A string is a sequence of bytes without a zero byte, at most 1048576 bytes.
+The primitives that look inside a string count bytes and number the bytes from
+1; a character of UTF-8 that has more than one byte counts for each of them.
+The primitives for strings are in {x:prog-primitives-strings}.  A string that
+becomes longer than the limit is the error "string longer than N bytes".
+.code
+module fm_format {
+    string pieces(void)
+    {
+        string s = "hello world";
+
+        return substr(s, 7, 5) + "/" + upper(s) + "/" + trim("  x  ");
+    }
+}
+# pieces returns "world/HELLO WORLD/  x": trim takes the blanks away at
+# the end only.
+.end
+
+.h2 The format of messages [prog-macro-functions-format]
+The primitives {c:sprintf}, {c:message}, {c:error} and {c:insert} take a format
+string.  The conversions are described in {x:prog-primitives-strings}: after a
+percent sign come the flags, a width, a precision and the conversion letter.  A
+missing value is the error "the format needs more arguments", a value of the
+wrong type is the error "%d needs an int argument", and a letter that is no
+conversion is the error "bad conversion in format".
+.code
+module fm_format {
+    string numbers(void)
+    {
+        string text;
+
+        sprintf(text, "[%5d][%-5d][%05d][%+d][%x][%X][%o][%c][%u]", 42, 42,
+                42, 42, 255, 255, 8, 65, -1);
+        return text;
+    }
+
+    string words(void)
+    {
+        string text;
+
+        sprintf(text, "[%s][%.2s][%6s][%%]", "abc", "abc", "abc");
+        return text;
+    }
+
+    string bad(void)
+    {
+        string text;
+
+        sprintf(text, "%d", "x");
+        return text;
+    }
+}
+# numbers returns "[   42][42   ][00042][+42][ff][FF][10][A]
+#   [18446744073709551615]" (on one line).  words returns
+#   "[abc][ab][   abc][%]".  bad is the error
+#   fm_format.cb:39:9: %d needs an int argument (in fm_format::bad)
+.end
+
+.h2 Where messages go [prog-macro-functions-messages]
+A message of a macro, written with {c:message} or {c:error}, appears in the
+status row.  The last 256 messages are kept.  The primitive {c:inq_message}
+returns the last message that was shown.  The primitive {c:set_msg_level}
+chooses which messages are shown: level 0 shows only errors, and the levels 1
+to 3 show every message (3 is the level at the start).  With
+{c:pause_on_error} set to a number that is not 0, an error message waits for a
+key (the space bar, {k:Enter} or {k:Esc}) before the macro goes on.
+
+.h2 Related [prog-macro-functions-related]
+{x:prog-macro-language} describes modules and loading, {x:prog-macro-errors} the
+errors, {x:prog-primitives-macros} the primitives for macros and events, and
+{x:prog-primitives-strings} the primitives for strings and formats.

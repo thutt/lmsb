@@ -1,0 +1,55 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module words.
+.doc The words module
+.h1 The words module [mac-words]
+.ix words module
+.ix Delete a word
+The module {c:words} deletes the previous word and the next word.  A word is
+what {k:Ctrl-Left} and {k:Ctrl-Right} step over; the language of the buffer
+does not change it.
+
+.h2 Commands [mac-words-commands]
+.table 24 17 19
+Command | Key | What it does
+{c:words::delete_previous} | {k:Ctrl-Backspace} | Delete from the cursor
+ | | back to the start of the
+ | | previous word.
+{c:words::delete_next} | {k:Alt-Backspace} | Delete from the cursor
+ | | to the start of the next
+ | | word.
+.end
+The commands change the buffer.  Nothing happens at the start of the buffer
+for {c:words::delete_previous} and at the end of the buffer for
+{c:words::delete_next}.  In the middle of a word, {c:words::delete_previous}
+deletes the part of the word before the cursor.  At the start of a line it
+deletes the line break and the previous word.
+
+.h2 Settings [mac-words-settings]
+The module reads no setting.
+
+.h2 Messages [mac-words-messages]
+The module gives no message.
+
+.h2 Example [mac-words-example]
+The line holds "alpha beta, gamma." and the cursor is after "be".
+.code
+   Ctrl-Backspace    the line is "alpha ta, gamma."
+   Alt-Backspace     the line is "alpha gamma."
+.end
+
+.h2 Related [mac-words-related]
+{x:mac-wp} reformats paragraphs.

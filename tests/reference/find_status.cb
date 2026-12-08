@@ -1,0 +1,76 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module find_status {
+    string number(int n)
+    {
+        string text;
+
+        sprintf(text, "%d", n);
+        return text;
+    }
+
+    // inq_search_status gives how the last search ended: 0 found, 1 not
+    // found, 2 bad pattern (with the message and the place in the
+    // pattern), 3 too many steps, 4 no block, 5 cancelled.
+    string statuses(void)
+    {
+        int length, position;
+        string message;
+        string trail;
+
+        search_fwd("a", 0, 1, length, 0);
+        inq_search_status(message, position);
+        trail = number(inq_search_status(message, position));
+        return trail;
+    }
+
+    string statuses2(void)
+    {
+        int length, position;
+        string message;
+        string trail;
+
+        search_fwd("zzz", 0, 1, length, 0);
+        trail = number(inq_search_status(message, position));
+        search_fwd("[", 1, 1, length, 0);
+        trail += number(inq_search_status(message, position)) + " " +
+            message + " " + number(position);
+        return trail;
+    }
+
+    // A translate which names a tag the pattern has not is a bad pattern.
+    string bad_group(void)
+    {
+        int position;
+        string message;
+        int changed = translate("a", "\\5", 1, 1, 1, 0, 0);
+
+        return number(changed) + number(inq_search_status(message,
+                                                          position)) +
+            " " + message;
+    }
+
+    // A search in a block with no block marked finds nothing: status 4.
+    string no_block(void)
+    {
+        int length, position;
+        string message;
+        int found = search_fwd("a", 0, 1, length, 1);
+
+        return number(found) +
+            number(inq_search_status(message, position));
+    }
+}

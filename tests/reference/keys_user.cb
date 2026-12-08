@@ -1,0 +1,57 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module keys_user {
+    void hello(void)
+    {
+        insert("hello");
+    }
+
+    // The key file of the user: save_user_key assigns now and writes the
+    // line to the file; remove_user_key writes "unassign"; reset_user_key
+    // forgets the line of the user.  Each gives 1, or 0 with a message.
+    string changes(void)
+    {
+        string trail;
+
+        trail = number(save_user_key("<Alt-F12>", "keys_user::hello"));
+        trail += inq_assignment("<Alt-F12>") + " ";
+        trail += number(remove_user_key("<Alt-F12>"));
+        trail += "[" + inq_assignment("<Alt-F12>") + "] ";
+        trail += number(save_user_key("<Alt-F11>", "keys_user::hello"));
+        trail += number(reset_user_key("<Alt-F11>"));
+        return trail;
+    }
+
+    string number(int n)
+    {
+        string text;
+
+        sprintf(text, "%d", n);
+        return text;
+    }
+
+    string file(void)
+    {
+        return user_keys_file();
+    }
+
+    // load_user_keys reads the file again; it gives the number of bad
+    // lines.
+    int again(void)
+    {
+        return load_user_keys();
+    }
+}

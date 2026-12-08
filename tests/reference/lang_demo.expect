@@ -1,0 +1,29 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+buffer int main(void)\n{\nx = 1;\n}\n
+run lang_demo::names
+result "c python |"
+run lang_demo::settings
+result "c 3 #"
+run lang_demo::indent
+result "0 3 3 3"
+buffer-is int main(void)\n{\n   x = 1;\n}\n
+run lang_demo::comments
+result 4
+buffer-is /*\nint main(void)\n{\n*/\n   x = 1;\n}\n
+buffer int f(int a[)\n{\n}\n
+run lang_demo::brackets
+result "3 1 13 )"

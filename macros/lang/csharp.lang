@@ -1,0 +1,171 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# C#.  A verbatim string @"..." (also $@"..." and @$"...") may go over lines
+# and writes a quote twice ("doubled").  A raw string starts and ends with
+# three or four quotes.  The holes of an interpolated string are a part of
+# the string.  The @ is part of a word, so that @class is not the keyword.
+# A line which starts with # is a directive.  Braces stand on their own
+# lines.  The attributes [...] have no role of their own.
+
+language csharp
+title "C#"
+extensions cs csx
+case-sensitive true
+tabs 4
+use-tabs false
+indent-mode smart
+
+# The registry: other names, file name globs, interpreters and the package
+# parameters (docs/LANGUAGE-DESIGN.txt).
+aliases cs c#
+trim-on-save true
+
+line-comment //
+block-comment /* */
+string "\"" "\"" escape "\\"
+string "$\"" "\"" escape "\\" subexpression { format :
+string "@\"" "\"" raw multiline doubled
+string "$@\"" "\"" raw multiline doubled subexpression { format :
+string "@$\"" "\"" raw multiline doubled subexpression { format :
+# A raw string has three quotes or more, and as many close it.
+string "\"\"\"" "\"\"\"" raw multiline repeat
+string "$\"\"\"" "\"\"\"" raw multiline repeat subexpression { format :
+string "$$\"\"\"" "\"\"\"" raw multiline repeat subexpression {{ format :
+string "$$$\"\"\"" "\"\"\"" raw multiline repeat subexpression {{{ format :
+character "'" "'" escape "\\" max 12
+preprocessor #
+# "#region" is indented as the code around it; "#if" goes to column one.
+directive-indented region endregion
+# Attributes.
+region "[" "]" nest "[" attribute
+word-chars "@"
+keywords abstract as base bool break byte case catch char checked class
+keywords const continue decimal default delegate do double else enum event
+keywords explicit extern false finally fixed float for foreach goto if
+keywords implicit in int interface internal is lock long namespace new null
+keywords object operator out override params private protected public
+keywords readonly ref return sbyte sealed short sizeof stackalloc static
+keywords string struct switch this throw true try typeof uint ulong
+keywords unchecked unsafe ushort using virtual void volatile while
+keywords add alias and async await dynamic file get global init nameof nint
+keywords not notnull nuint or partial record remove required scoped set
+keywords unmanaged value var when where with yield
+
+bracket ( )
+bracket [ ]
+bracket { } block
+
+control-words if else for foreach while do using lock fixed
+statement-end ; { } ,
+indent-after-start case default
+align-with case case default
+align-with default case default
+align-with else if else
+electric { } ) ] :
+
+# Lines which go on: an operator at the end of one or the start of the next.
+continue-after = => && || + - * / % ?? ??= += -= *= /= |= &=
+continue-before . ?. && || ?? + ? : => where select orderby
+continue-not-after , ( [ { ;
+continue-level-after }
+continue-aligned && ||
+# A statement goes on past the end of a string of several lines.
+string-statements true
+
+# A method is one or two levels inside (a namespace and a class).
+routine-c true
+routine-depth 1 2
+# Not a method: "new T()", "[Name(" of an attribute and ".Where(".
+routine-not-after new [ .
+routine-exclude if for foreach while switch return catch else do lock using
+routine-exclude fixed throw new base this try case when nameof typeof
+routine-exclude sizeof default checked unchecked
+
+template-keys tab
+
+template i
+    | if (\c)
+    | {
+    |>
+    | }
+end
+
+template ie
+    | if (\c)
+    | {
+    |>
+    | }
+    | else
+    | {
+    |>
+    | }
+end
+
+template f
+    | for (\c; ; )
+    | {
+    |>
+    | }
+end
+
+template fe
+    | foreach (var \c in )
+    | {
+    |>
+    | }
+end
+
+template w
+    | while (\c)
+    | {
+    |>
+    | }
+end
+
+template try
+    | try
+    | {
+    |>
+    | }
+    | catch (\c)
+    | {
+    |>
+    | }
+end
+
+template sw
+    | switch (\c)
+    | {
+    |> case :
+    |>> break;
+    |> default:
+    |>> break;
+    | }
+end
+
+template cl
+    | class \c
+    | {
+    |>
+    | }
+end
+
+template main
+    | public static void Main(string[] args)
+    | {
+    |> \c
+    | }
+end

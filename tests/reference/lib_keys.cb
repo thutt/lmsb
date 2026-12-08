@@ -1,0 +1,39 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module lib_keys {
+    int presses;
+
+    void pressed(void)
+    {
+        presses = presses + 1;
+    }
+
+    // A static macro may be named in a key by its own module.
+    static void quiet(void)
+    {
+        presses = presses + 10;
+    }
+
+    // A key has a name in angle brackets and a command, which is a
+    // primitive (with arguments if it needs any) or a macro by its full
+    // name.
+    void _init(void)
+    {
+        assign_to_key("<Alt-j>", "lib_keys::pressed");
+        assign_to_key("<Alt-k>", "lib_keys::quiet");
+        assign_to_key("<Alt-m>", "message \"typed by a key\"");
+    }
+}

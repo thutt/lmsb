@@ -1,0 +1,82 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module edit_move {
+    int line, column;       // Filled in by where().
+
+    // Lines and columns count from ONE in the language.
+    string where(void)
+    {
+        string text;
+
+        inq_position(line, column);
+        sprintf(text, "%d,%d", line, column);
+        return text;
+    }
+
+    string walk(void)
+    {
+        string trail;
+
+        move_abs(2, 4);
+        trail = where();
+        up();
+        trail += " " + where();
+        down();
+        down();
+        trail += " " + where();
+        left();
+        left();
+        trail += " " + where();
+        right();
+        trail += " " + where();
+        beginning_of_line();
+        trail += " " + where();
+        end_of_line();
+        trail += " " + where();
+        top_of_buffer();
+        trail += " " + where();
+        end_of_buffer();
+        trail += " " + where();
+        goto_line(2);
+        trail += " " + where();
+        move_rel(1, 2);
+        trail += " " + where();
+        return trail;
+    }
+
+    // up, down, left and right give 1 if the cursor moved, else 0.
+    int stops(void)
+    {
+        top_of_buffer();
+        return up() * 10 + left() + down() * 100;
+    }
+
+    string positions(void)
+    {
+        string trail;
+
+        move_abs(2, 3);
+        save_position();
+        move_abs(1, 1);
+        restore_position(1);        // Go back to the saved place.
+        trail = where();
+        save_position();
+        move_abs(3, 1);
+        restore_position(0);        // Forget the place; do not move.
+        trail += " " + where();
+        return trail;
+    }
+}

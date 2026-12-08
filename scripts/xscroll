@@ -1,0 +1,355 @@
+#!/bin/bash
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+#
+# Checks the scroll wheel and the scroll bar of lmsb (worklist C49) under a
+# virtual display (Xvfb) with real events (xdotool, which uses the XTEST
+# extension): the wheel (buttons 4 and 5, with and without Shift, and the
+# horizontal wheel 6 and 7) over the text, a click on the arrows and on the
+# track of the bar, a drag of the thumb, and the wheel over the bar, in a file
+# of 300 lines.  What it sees is the text of the screen which a debug build
+# writes (LMSB_SCREEN_DUMP).  It needs Xvfb, xdotool, xwd (x11-apps) and a
+# DEBUG build in the build directory of the environment (scripts/setup).
+# Usage:
+#
+#     source scripts/setup -b debug /tmp/lmsb-build
+#     lmsb-build
+#     scripts/xscroll
+#
+# It prints one line for each step and "xscroll: ok" and exits with status 0
+# if all was as expected.  With the argument PICTURE.png it also saves a
+# picture of the window after the drag (it needs ImageMagick for this).  It
+# makes a directory of its own under TMPDIR, never touches the real
+# configuration or state of the user, stops only the processes which it
+# started and removes the directory.
+#
+set -o pipefail;
+set -o nounset;
+set -o errexit;
+
+limit=100;
+readonly limit;
+columns=80;
+readonly columns;
+rows=30;
+readonly rows;
+work="";
+xvfb_pid="";
+lmsb_pid="";
+program="";
+window="";
+cell_width=0;
+cell_height=0;
+
+
+function cleanup
+{
+    if [[ -n "${lmsb_pid}" ]] && kill -0 "${lmsb_pid}" 2>/dev/null; then
+        kill "${lmsb_pid}" 2>/dev/null || true;
+    fi;
+    if [[ -n "${xvfb_pid}" ]] && kill -0 "${xvfb_pid}" 2>/dev/null; then
+        kill "${xvfb_pid}" 2>/dev/null || true;
+    fi;
+    if [[ -n "${work}" ]]; then
+        rm -rf "${work}";
+    fi;
+}
+
+
+function fail
+{
+    echo "xscroll: FAILED: ${*}" >&2;
+    if [[ -f "${work}/screen.txt" ]]; then
+        cat "${work}/screen.txt" >&2;
+    fi;
+    exit 1;
+}
+
+
+# Wait until the command succeeds, at most ${limit} tenths of a second.
+function wait_for
+{
+    local what="${1}";
+    local count=0;
+
+    shift;
+    until "${@}"; do
+        count=$((count + 1));
+        if (( count > limit )); then
+            fail "timed out waiting for ${what}";
+        fi;
+        sleep 0.1;
+    done;
+}
+
+
+function file_not_empty
+{
+    [[ -s "${1}" ]];
+}
+
+
+# Row N of the screen (from zero).
+function screen_row
+{
+    sed -n "$((${1} + 1))p" "${work}/screen.txt" 2>/dev/null;
+}
+
+
+# Whether row N of the screen begins with the text.
+function row_begins
+{
+    [[ "$(screen_row "${1}")" == "${2}"* ]];
+}
+
+
+# Whether row N of the screen does not begin with the text and is not empty.
+function row_differs
+{
+    [[ -n "$(screen_row "${1}")" && "$(screen_row "${1}")" != "${2}"* ]];
+}
+
+
+# Whether the status row says the line.
+function at_line
+{
+    screen_row $((rows - 1)) | grep -q "Line: ${1} ";
+}
+
+
+# The code point of the last character of row N of the screen, as hexadecimal
+# digits without 0x (2588 is the thumb, 25b2 and 25bc are the arrows, 2591 is
+# the track).
+function bar_cell
+{
+    screen_row "${1}" | python3 -I -c '
+import sys
+text = sys.stdin.buffer.read().decode("utf-8").rstrip("\n")
+print("%x" % ord(text[-1]) if text else "")
+';
+}
+
+
+# The rows of the screen (from zero) in which the thumb of the bar is: its
+# first and its last row, as "FIRST LAST", or nothing.
+function thumb_rows
+{
+    local first="";
+    local last="";
+    local row;
+
+    for row in $(seq 1 $((rows - 2))); do
+        if [[ "$(bar_cell "${row}")" == "2588" ]]; then
+            if [[ -z "${first}" ]]; then
+                first="${row}";
+            fi;
+            last="${row}";
+        fi;
+    done;
+    echo "${first} ${last}";
+}
+
+
+# Whether row N starts with "line " and a number which is at most M.
+function number_at_most
+{
+    local number;
+
+    number="$(first_number "${1}")";
+    [[ -n "${number}" ]] && (( number <= ${2} ));
+}
+
+
+# Move the pointer to the middle of a cell of the window (column, row).
+function point
+{
+    xdotool mousemove --window "${window}" \
+        $((${1} * cell_width + cell_width / 2)) \
+        $((${2} * cell_height + cell_height / 2));
+}
+
+
+# The number after "line " at the start of row N, or nothing.
+function first_number
+{
+    screen_row "${1}" | sed -n 's/^line \([0-9]*\).*/\1/p';
+}
+
+
+function main
+{
+    local geometry;
+    local x;
+    local y;
+    local first;
+    local last;
+    local top;
+    local base;
+    local shown;
+    local WINDOW;
+    local X;
+    local Y;
+    local WIDTH;
+    local HEIGHT;
+    local SCREEN;
+
+    if [[ -z "${LMSB_BUILD_DIR-}" || "${LMSB_BUILD_TYPE-}" != "debug" ]]; then
+        echo "xscroll: needs a debug build; run: source scripts/setup -b" \
+            "debug /tmp/lmsb-build" >&2;
+        exit 1;
+    fi;
+    program="${LMSB_BUILD_DIR}/lmsb";
+    [[ -x "${program}" ]] || fail "no program ${program}; run lmsb-build first";
+    command -v Xvfb >/dev/null || fail "Xvfb is not installed";
+    command -v xdotool >/dev/null || fail "xdotool is not installed";
+
+    work="$(mktemp -d "${TMPDIR:-/tmp}/bscroll.XXXXXX")";
+    trap cleanup EXIT;
+    export HOME="${work}/home";
+    export LMSB_CONFIG="${work}/config";
+    export LMSB_STATE_DIR="${work}/state";
+    export LMSB_SCREEN_DUMP="${work}/screen.txt";
+    unset LMSB_STATE XDG_CONFIG_HOME XDG_STATE_HOME LMSB_MACRO_PATH;
+    mkdir -p "${HOME}" "${work}/proj/.git";
+    seq 1 300 | sed 's/$/ ................................................/' |
+        sed 's/^/line /' | sed 's/$/................................/' \
+        > "${work}/proj/a.txt";
+    {
+        echo "window::columns = ${columns}";
+        echo "window::rows = ${rows}";
+        echo "autosave = false";
+        echo "mouse::wheel_lines = 4";
+    } > "${LMSB_CONFIG}";
+
+    Xvfb -screen 0 1280x800x24 -nolisten tcp -displayfd 3 \
+        3>"${work}/display" 2>"${work}/xvfb.log" &
+    xvfb_pid=${!};
+    wait_for "the display" file_not_empty "${work}/display";
+    export DISPLAY=":$(cat "${work}/display")";
+
+    (cd "${work}/proj" && exec "${program}" a.txt) 2> "${work}/lmsb.err" &
+    lmsb_pid=${!};
+    wait_for "the first screen" row_begins 1 "line 1 ";
+    window="$(xdotool search --class Lmsb | head -n 1)";
+    [[ -n "${window}" ]] || fail "no window";
+    geometry="$(xdotool getwindowgeometry --shell "${window}")";
+    eval "${geometry}";
+    cell_width=$((WIDTH / columns));
+    cell_height=$((HEIGHT / rows));
+    (( cell_width > 0 && cell_height > 0 )) || fail "no cell size";
+
+    # 1. The bar is there: arrows at both ends, a thumb at the top.
+    [[ "$(bar_cell 1)" == "25b2" ]] || fail "no up arrow: $(bar_cell 1)";
+    [[ "$(bar_cell $((rows - 2)))" == "25bc" ]] || fail "no down arrow";
+    read -r first last <<< "$(thumb_rows)";
+    [[ "${first}" == "2" ]] || fail "the thumb is not at the top: ${first}";
+    echo "xscroll: the bar has arrows and the thumb is at the top";
+
+    # 2. The wheel down scrolls the lines of mouse::wheel_lines (four here),
+    # and the cursor goes along while it would leave the window.
+    point 20 10;
+    xdotool click 5;
+    wait_for "the wheel" row_begins 1 "line 5 ";
+    wait_for "the cursor" at_line 5;
+    xdotool click 4;
+    wait_for "the wheel" row_begins 1 "line 1 ";
+    wait_for "the cursor" at_line 5;
+    echo "xscroll: the wheel scrolls by four lines, the cursor stays";
+
+    # 3. Shift with the wheel scrolls a page (the height less one line).
+    xdotool keydown shift click 5 keyup shift;
+    wait_for "the page" row_begins 1 "line 28 ";
+    xdotool click 5;
+    xdotool click 5;
+    wait_for "the wheel" row_begins 1 "line 36 ";
+    echo "xscroll: Shift with the wheel scrolls a page";
+
+    # 4. The arrows of the bar scroll one line, the wheel works over the bar.
+    point $((columns - 1)) $((rows - 2));
+    xdotool click 1;
+    wait_for "the down arrow" row_begins 1 "line 37 ";
+    point $((columns - 1)) 1;
+    xdotool click 1;
+    xdotool click 1;
+    wait_for "the up arrow" row_begins 1 "line 35 ";
+    point $((columns - 1)) 10;
+    xdotool click 4;
+    wait_for "the wheel over the bar" row_begins 1 "line 31 ";
+    echo "xscroll: the arrows scroll one line, the wheel works over the bar";
+
+    # 5. A click on the track below the thumb scrolls a page; the thumb
+    # moves down with it.
+    base="$(first_number 1)";
+    read -r first last <<< "$(thumb_rows)";
+    [[ -n "${first}" ]] || fail "no thumb";
+    point $((columns - 1)) $((rows - 4));
+    xdotool mousedown 1;
+    xdotool mouseup 1;
+    wait_for "the page" row_begins 1 "line $((base + 27)) ";
+    wait_for "the cursor" at_line $((base + 27));
+    top="$(first_number 1)";
+
+    # 6. The thumb is dragged, and the text follows it.
+    read -r first last <<< "$(thumb_rows)";
+    point $((columns - 1)) "${first}";
+    xdotool mousedown 1;
+    point $((columns - 1)) $((first + 8));
+    xdotool mouseup 1;
+    wait_for "the drag" row_differs 1 "line ${top} ";
+    read -r x y <<< "$(thumb_rows)";
+    (( x == first + 8 )) || fail "the thumb is at ${x}, wanted $((first + 8))";
+    shown="$(first_number 1)";
+    (( shown > top )) || fail "the drag did not scroll: ${shown}";
+    echo "xscroll: the track scrolls a page, the thumb drag scrolls ${shown}"
+    if [[ -n "${1-}" ]]; then
+        command -v convert >/dev/null || fail "ImageMagick is not installed";
+        xwd -root -silent | convert xwd:- "${1}";
+    fi;
+
+    # 7. The horizontal wheel moves the text by eight columns.
+    xdotool click 7;
+    wait_for "the horizontal wheel" row_differs 1 "line ";
+    xdotool click 6;
+    wait_for "the horizontal wheel" row_begins 1 "line ";
+    echo "xscroll: the horizontal wheel scrolls by columns";
+
+    # 8. Drag the thumb to the end of the track: the last line is at the top.
+    read -r first last <<< "$(thumb_rows)";
+    point $((columns - 1)) "${first}";
+    xdotool mousedown 1;
+    point $((columns - 1)) $((rows - 3));
+    xdotool mouseup 1;
+    wait_for "the end" at_line 301;
+    read -r first last <<< "$(thumb_rows)";
+    (( last == rows - 3 )) || fail "the thumb is not at the end: ${last}";
+    row_begins 1 " " || fail "the first row is not the empty last line";
+    echo "xscroll: the thumb at the end shows the end of the text";
+
+    # 9. An arrow held down repeats: the text moves on after the line of the
+    # press (the time is the program's: 400 ms, then every 100 ms).
+    point $((columns - 1)) 1;
+    xdotool mousedown 1;
+    wait_for "the repeat" number_at_most 1 296;
+    xdotool mouseup 1;
+    echo "xscroll: an arrow held down repeats";
+
+    xdotool key alt+x;
+    wait_for "lmsb to exit" bash -c "! kill -0 ${lmsb_pid} 2>/dev/null";
+    lmsb_pid="";
+    echo "xscroll: ok";
+}
+
+
+main "${@}";

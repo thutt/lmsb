@@ -1,0 +1,164 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the expressions and the operators of the macro language.
+.doc The expressions and operators of the macro language
+.h1 The expressions and operators of the macro language [prog-macro-expressions]
+.ix expressions
+.ix operators
+.ix Macro language, operators
+An expression combines values with operators and calls.  The operators are
+those of C, with the rules for strings and lists that this manual gives.
+
+.h2 Precedence [prog-macro-expressions-precedence]
+The operators, from the loosest to the tightest:
+.table 30 31
+Operators | Kind
+{c:,} | Comma: the value of the last operand.
+{c:=} {c:+=} {c:-=} {c:*=} {c:/=} {c:%=} | Assignment, right to left.
+ {c:&=} {c:|=} {c:^=} {c:<<=} {c:>>=} |
+{c:?:} | Conditional, right to left.
+{c:||}, then {c:&&} | Logical; the right side runs only when needed.
+{c:|}, then {c:^}, then {c:&} | Bit operations.
+{c:==} {c:!=} | Equality.
+{c:<} {c:>} {c:<=} {c:>=} | Order.
+{c:<<} {c:>>} | Shifts.
+{c:+} {c:-} | Sum.
+{c:*} {c:/} {c:%} | Product.
+{c:-} {c:+} {c:!} {c:~} {c:++} {c:--} | Before the operand.
+{c:++} {c:--} | After the operand.
+.end
+The bit operators bind tighter than {c:&&} and {c:||} and looser than
+{c:==}, as in C.  A comma in an argument list separates the arguments; to use
+the operator there, put the expression in parentheses.
+
+.h2 Int operations [prog-macro-expressions-int]
+Int operations work on 64 bits and wrap around: an overflow is no error, also
+not the smallest int divided by -1.
+.table 26 35
+Operation | Result
+Division {c:/} | Truncates toward zero: {c:-7 / 2} is -3.
+Remainder {c:%} | Has the sign of the left side: {c:-7 % 3} is -1.
+Division or remainder by 0 | The error "division by zero".
+Shift {c:<<} | Shifts in zero bits and wraps.
+Shift {c:>>} | Arithmetic: copies the sign bit.  {c:-8 >> 1} is -4 and
+ | {c:-1 >> 63} is -1.
+A shift count outside 0 to 63 | The error "shift count N is not from 0 to 63".
+Complement {c:~} | The bit complement.
+Comparisons, {c:!}, {c:&&}, {c:||} | 0 or 1.  {c:&&} and {c:||} do not run the
+ | right side when the left side decides.
+.end
+
+.h2 Assignment [prog-macro-expressions-assignment]
+An assignment is an expression whose value is the assigned value.  A compound
+form such as {c:+=} computes its right side first and then reads the variable.
+Only a variable can be assigned or counted with {c:++} and {c:--}; anything
+else is the error "the left side of an assignment is not a variable".  The
+form {c:++a} gives the new value, and the form {c:a++} gives the old value.
+The compound forms work on ints; {c:+=} also joins strings and adds to lists.
+
+.h2 Strings [prog-macro-expressions-strings]
+The operator {c:+} joins two strings, and the comparisons compare them.  There
+is no other operator for strings: {c:"a" * 2} is the error "operator '*' cannot
+be applied to string and int".
+
+The order of strings is the order of the bytes, each taken as a number from 0 to
+255, from the first byte on.  A string that is the start of another is the
+smaller, and two strings are equal only when every byte is equal.  The order
+does not depend on the language of the system.  Upper case letters come before
+lower case letters, an accented letter comes after {c:z}, and there is no case
+folding and no dictionary order.  For text in UTF-8 the order is that of the
+code points.  A string that is not valid UTF-8 is compared by its bytes in the
+same way, without an error.  The {c:switch} statement uses the same equality.
+A comparison for a person, such as a sorted list of names, is a macro that the
+writer supplies.
+
+.h2 Lists [prog-macro-expressions-lists]
+The operator {c:+} with a list on the left adds an item or joins a list:
+{c:l + 3} and {c:l + [4, 5]}.  The operator {c:+=} does the same to the
+variable.  There are no subscripts and no comparison of lists; the primitives
+described in {x:prog-primitives-strings} read and change them.  The comparison
+of two lists is the error "operator '==' cannot be applied to a list".  The
+items are ints or strings.
+
+.h2 Conditions [prog-macro-expressions-conditions]
+A condition is the test of {c:if}, {c:while}, {c:do} and {c:?:}, and an operand
+of {c:!}, {c:&&} and {c:||}.  It must be an int: a string or a list there is the
+error "a condition must be an int, not string".  Every int that is not 0 is
+true.  The conditional {c:?:} gives the side that is taken, of any type.
+
+.h2 Calls in expressions [prog-macro-expressions-calls]
+A call is a name followed by arguments in parentheses.  The arguments are
+evaluated from left to right, and every one must be given
+({n:prog-macro-functions-calls}).  The value of a call is the value that the
+macro returned.  A macro that returns nothing gives void, and a void value
+cannot be used: the error is "a value which is void cannot be stored".
+
+.h2 Example [prog-macro-expressions-example]
+.code
+module ex_ops {
+    string numbers(void)
+    {
+        string text;
+
+        sprintf(text, "%d %d %d %d %d", 2 + 3 * 4, -7 / 2, -7 % 3,
+                -8 >> 1, 1 << 4);
+        return text;
+    }
+
+    string logic(void)
+    {
+        int a = 5;
+        string text;
+
+        sprintf(text, "%d %d %d %d", a > 3 && a < 10, a == 5 || 1 / 0,
+                !a, a ? 10 : 20);
+        return text;
+    }
+
+    string compare(void)
+    {
+        string text;
+
+        sprintf(text, "%d %d %d", "Z" < "a", "ab" < "abc", "x" == "x");
+        return text;
+    }
+
+    list build(void)
+    {
+        list l = [1];
+
+        l += 2;
+        l = l + [3, "four"];
+        return l;
+    }
+
+    int assign(void)
+    {
+        int a, b;
+
+        a = b = 4;
+        a += 2;
+        return (a++, a) * 10 + b;
+    }
+}
+# numbers returns "14 -3 -1 -4 16".  logic returns "1 1 0 10": the
+# division by 0 is never run.  compare returns "1 1 1".  build returns
+# [1, 2, 3, "four"].  assign returns 74.
+.end
+
+.h2 Related [prog-macro-expressions-related]
+{x:prog-macro-types} describes the types, {x:prog-macro-statements} the
+statements and {x:prog-macro-errors} the messages of the errors above.

@@ -1,0 +1,808 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The primitives of the group windows, one headline for each primitive.
+.doc Primitives for buffers, windows and bookmarks
+.h1 Primitives for buffers, windows and bookmarks [prog-primitives-windows]
+.ix primitives, windows
+The primitives for buffers, windows and bookmarks make, switch, split, show
+and delete them.  The entries are in alphabetic order.
+
+The editor holds up to 200 buffers and 64 windows.  A buffer has a number
+(from 1, never used again), a name, its text and its file, and a flag
+"scratch": a scratch buffer is not asked about when it is left with changes.
+A buffer takes the name of its file without the directory, or the name it was
+given; the text "<2>" is added to a name that is in use, and "untitled" is
+the name of a buffer that has none.  The primitives of the other manuals
+({c:insert}, {c:up}, {c:write_buffer}) work on the current buffer, which is
+the buffer that the current window shows.  One buffer may be shown in
+several windows, each with its own cursor.
+
+The screen is divided into tiled windows, side by side or one above the other.
+The first row of a window is its title row.  A window has a number.  A window
+is at least 8 columns wide and 3 rows high (the title row and two lines); a
+split that would make a smaller window is refused.  A direction is 0 left, 1
+right, 2 up or 3 down.  The columns and rows of windows count from 1.
+
+A bookmark is a number from 0 to 99 that one place holds at a time.  It
+follows the text and is kept in the state file of the session.
+
+.h2 The primitives [prog-primitives-windows-list]
+.h3 above [prog-primitives-windows-above]
+Returns 1 if window a lies wholly above window b, else 0 (also for a number
+which is no window).
+.code
+above (int a, int b)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:a} | an int
+{c:b} | an int
+.end
+Result: 1 if window a lies wholly above window b, else 0 (also for a number
+which is no window).
+Messages: none.
+Related: {c:above_eq}, {x:prog-primitives-windows-above-eq}.
+
+.h3 above_eq [prog-primitives-windows-above-eq]
+Returns 1 if a starts at the row of b or above.
+.code
+above_eq (int a, int b)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:a} | an int
+{c:b} | an int
+.end
+Result: 1 if a starts at the row of b or above.
+Messages: none.
+Related: {c:above}, {x:prog-primitives-windows-above}.
+
+.h3 attach_buffer [prog-primitives-windows-attach-buffer]
+Shows the buffer with this number in the current window, as {c:set_buffer}
+does.
+.code
+attach_buffer (int id)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int
+.end
+Result: 1, or 0 for a number which is no buffer.
+Messages: none.
+Related: {c:set_buffer}, {x:prog-primitives-windows-set-buffer}.
+
+.h3 below [prog-primitives-windows-below]
+Returns 1 if window a lies wholly below window b.
+.code
+below (int a, int b)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:a} | an int
+{c:b} | an int
+.end
+Result: 1 if window a lies wholly below window b.
+Messages: none.
+Related: {c:below_eq}, {x:prog-primitives-windows-below-eq}.
+
+.h3 below_eq [prog-primitives-windows-below-eq]
+Returns 1 if a starts at the row of b or below.
+.code
+below_eq (int a, int b)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:a} | an int
+{c:b} | an int
+.end
+Result: 1 if a starts at the row of b or below.
+Messages: none.
+Related: {c:below}, {x:prog-primitives-windows-below}.
+
+.h3 change_window [prog-primitives-windows-change-window]
+Goes to the window on that side.
+.code
+change_window (int direction)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:direction} | an int
+.end
+Result: Its number, or 0 if none.
+Messages: none.
+Related: {c:create_tiled_window},
+{x:prog-primitives-windows-create-tiled-window}.
+
+.h3 clear_bookmark [prog-primitives-windows-clear-bookmark]
+Takes the bookmark away.
+.code
+clear_bookmark (int number)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:number} | an int
+.end
+Result: 1, or 0.
+Messages: none.
+Related: {c:drop_bookmark}, {x:prog-primitives-windows-drop-bookmark}.
+
+.h3 create_buffer [prog-primitives-windows-create-buffer]
+Makes a buffer.  The title is the name; with none the name of the file; with
+neither "untitled".  A file which is not empty is read in.  A system which is
+not 0 makes a scratch buffer.
+.code
+create_buffer (string title, string file, int system)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:title} | a string
+{c:file} | a string
+{c:system} | an int
+.end
+Result: Its number (0 if it fails); it does not become current.
+Messages: none.
+Related: {c:create_edge}, {x:prog-primitives-windows-create-edge}.
+
+.h3 create_edge [prog-primitives-windows-create-edge]
+A new window on that side of the current one, which becomes current.
+.code
+create_edge (int direction)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:direction} | an int
+.end
+Result: Its number, or 0.
+Messages: none.
+Related: {c:create_buffer}, {x:prog-primitives-windows-create-buffer}.
+
+.h3 create_tiled_window [prog-primitives-windows-create-tiled-window]
+Makes a tiled window as {c:create_window} does.
+.code
+create_tiled_window (int left, int bottom, int right, int top, string title)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:left} | an int
+{c:bottom} | an int
+{c:right} | an int
+{c:top} | an int
+{c:title} | a string
+.end
+Result: Its number, or 0.
+Messages: none.
+Related: {c:create_window}, {x:prog-primitives-windows-create-window}.
+
+.h3 create_window [prog-primitives-windows-create-window]
+Makes a TILED window: the window which holds the cell (left, top) is split,
+side by side when the rectangle is narrower than that window, else one above
+the other.  The rectangle is a hint and the title is not kept.  The new window
+becomes current.
+.code
+create_window (int left, int bottom, int right, int top, string title)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:left} | an int
+{c:bottom} | an int
+{c:right} | an int
+{c:top} | an int
+{c:title} | a string
+.end
+Result: Its number, or 0.
+Messages: none.
+Related: {c:create_tiled_window},
+{x:prog-primitives-windows-create-tiled-window}.
+
+.h3 delete_buffer [prog-primitives-windows-delete-buffer]
+Removes the buffer with no question; windows which show it show the next
+buffer, and the last buffer is replaced by an empty one.
+.code
+delete_buffer (int id)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int
+.end
+Result: 1, or 0.
+Messages: none.
+Related: {c:delete_buffer_ask}, {x:prog-primitives-windows-delete-buffer-ask}.
+
+.h3 delete_buffer_ask [prog-primitives-windows-delete-buffer-ask]
+Deletes the buffer with this number, which need not be shown: with changes
+(and not scratch) the question is
+{c:"Buffer NAME has changes. Write them? (y/n/Esc)"}.  The buffer list (Alt-B)
+deletes with it.
+.code
+delete_buffer_ask (int id)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int
+.end
+Result: 1 if the buffer was removed, 0 if not or for a number which is no
+buffer.
+Messages: none.
+Related: {c:delete_buffer}, {x:prog-primitives-windows-delete-buffer}.
+
+.h3 delete_curr_buffer [prog-primitives-windows-delete-curr-buffer]
+The key Ctrl-minus: deletes the current buffer.  With changes (and not
+scratch) the question is {c:"Write them? (y/n/Esc)"}: y writes first, n drops,
+Esc cancels.
+.code
+delete_curr_buffer ()
+.end
+Arguments: none.
+Result: None; the value is void.
+Messages: none.
+Related: {c:delete_buffer_ask}, {x:prog-primitives-windows-delete-buffer-ask}.
+
+.h3 delete_window [prog-primitives-windows-delete-window]
+Closes the window; the neighbour takes the space.
+.code
+delete_window (int id)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int
+.end
+Result: 1, or 0 (the only window stays).
+Messages: none.
+Related: {c:delete_curr_buffer},
+{x:prog-primitives-windows-delete-curr-buffer}.
+
+.h3 display_windows [prog-primitives-windows-display-windows]
+0 draws no windows, 1 draws them.
+.code
+display_windows (int flag)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:flag} | an int
+.end
+Result: The old setting.
+Messages: none.
+Related: {c:refresh}, {x:prog-primitives-windows-refresh}.
+
+.h3 drop_bookmark [prog-primitives-windows-drop-bookmark]
+Puts bookmark 0 to 99 at the cursor; dropping a number again moves it, also
+from another buffer.
+.code
+drop_bookmark (int number)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:number} | an int
+.end
+Result: 1, or 0 for a bad number.
+Messages: none.
+Related: {c:goto_bookmark}, {x:prog-primitives-windows-goto-bookmark}.
+
+.h3 find_buffer [prog-primitives-windows-find-buffer]
+Returns the buffer which has this name or whose file has this name; 0 if none.
+.code
+find_buffer (string name)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:name} | a string
+.end
+Result: The buffer which has this name or whose file has this name; 0 if none.
+Messages: none.
+Related: {c:inq_buffer}, {x:prog-primitives-windows-inq-buffer}.
+
+.h3 goto_bookmark [prog-primitives-windows-goto-bookmark]
+Goes there, showing its buffer in the current window (a file of the session
+which is not open is opened).
+.code
+goto_bookmark (int number)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:number} | an int
+.end
+Result: 1, or 0.
+Messages: none.
+Related: {c:inq_bookmark}, {x:prog-primitives-windows-inq-bookmark}.
+
+.h3 inq_bookmark [prog-primitives-windows-inq-bookmark]
+Where the bookmark is.
+.code
+inq_bookmark (int number, out int line, out int column, out int buffer)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:number} | an int
+{c:line} | a variable of type int, set by the primitive
+{c:column} | a variable of type int, set by the primitive
+{c:buffer} | a variable of type int, set by the primitive
+.end
+Result: 1, or 0 if there is none.
+Messages: none.
+Related: {c:goto_bookmark}, {x:prog-primitives-windows-goto-bookmark}.
+
+.h3 inq_buffer [prog-primitives-windows-inq-buffer]
+Returns the number of the current buffer.
+.code
+inq_buffer ()
+.end
+Arguments: none.
+Result: The number of the current buffer.
+Messages: none.
+Related: {c:inq_buffer_at}, {x:prog-primitives-windows-inq-buffer-at}.
+
+.h3 inq_buffer_at [prog-primitives-windows-inq-buffer-at]
+Returns the number of the buffer which is the index-th in the order of use,
+from 1: the current buffer is 1, then the others, the most recently used first
+(a buffer which was made now counts as used).
+.code
+inq_buffer_at (int index)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:index} | an int
+.end
+Result: The number of the buffer which is the index-th in the order of use,
+from 1: the current buffer is 1, then the others, the most recently used first
+(a buffer which was made now counts as used).
+Messages: none.
+Related: {c:inq_buffer}, {x:prog-primitives-windows-inq-buffer}.
+
+.h3 inq_buffer_count [prog-primitives-windows-inq-buffer-count]
+Returns the number of buffers.
+.code
+inq_buffer_count ()
+.end
+Arguments: none.
+Result: The number of buffers.
+Messages: none.
+Related: {c:inq_buffer_at}, {x:prog-primitives-windows-inq-buffer-at}.
+
+.h3 inq_buffer_info [prog-primitives-windows-inq-buffer-info]
+Gives the name, the whole file name or "", and the flags of the buffer.
+.code
+inq_buffer_info (int id,
+                 out string name,
+                 out string file,
+                 out int modified,
+                 out int scratch,
+                 out int views)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int
+{c:name} | a variable of type string, set by the primitive
+{c:file} | a variable of type string, set by the primitive
+{c:modified} | a variable of type int, set by the primitive
+{c:scratch} | a variable of type int, set by the primitive
+{c:views} | a variable of type int, set by the primitive
+.end
+Result: The name, the whole file name or "", and the flags of the buffer. 1,
+or 0 if there is no such buffer.
+Messages: none.
+Related: {c:inq_buffer_count}, {x:prog-primitives-windows-inq-buffer-count}.
+
+.h3 inq_screen_size [prog-primitives-windows-inq-screen-size]
+Returns the size of the screen: the rows of the windows and the row of
+messages below them, and the columns.
+.code
+inq_screen_size (out int rows, out int columns)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:rows} | a variable of type int, set by the primitive
+{c:columns} | a variable of type int, set by the primitive
+.end
+Result: The size of the screen: the rows of the windows and the row of
+messages below them, and the columns.
+Messages: none.
+Related: {c:inq_window_size}, {x:prog-primitives-windows-inq-window-size}.
+
+.h3 inq_system [prog-primitives-windows-inq-system]
+Returns 1 if the buffer (the number given, else the current one) is a system
+buffer, one made with {c:create_buffer} for the use of a macro; else 0.
+.code
+inq_system (...)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+Further values | Any number of values.
+.end
+Result: 1 if the buffer (the number given, else the current one) is a system
+buffer, one made with {c:create_buffer} for the use of a macro; else 0.
+Messages: none.
+Related: {c:create_buffer}, {x:prog-primitives-windows-create-buffer}.
+
+.h3 inq_top_left [prog-primitives-windows-inq-top-left]
+Returns the line and column at the top left of the current window.
+.code
+inq_top_left (out int top, out int left)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:top} | a variable of type int, set by the primitive
+{c:left} | a variable of type int, set by the primitive
+.end
+Result: The line and column at the top left of the current window.
+Messages: none.
+Related: {c:set_top_left}, {x:prog-primitives-windows-set-top-left}.
+
+.h3 inq_views [prog-primitives-windows-inq-views]
+Returns the number of windows that show the buffer; 0 for a number which is no
+buffer.
+.code
+inq_views (int id)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int
+.end
+Result: The number of windows that show the buffer; 0 for a number which is no
+buffer.
+Messages: none.
+Related: {c:inq_buffer_count}, {x:prog-primitives-windows-inq-buffer-count}.
+
+.h3 inq_window [prog-primitives-windows-inq-window]
+Returns the number of the current window.
+.code
+inq_window ()
+.end
+Arguments: none.
+Result: The number of the current window.
+Messages: none.
+Related: {c:inq_window_color}, {x:prog-primitives-windows-inq-window-color}.
+
+.h3 inq_window_color [prog-primitives-windows-inq-window-color]
+Returns the background color of the current window, minus one for none.
+.code
+inq_window_color ()
+.end
+Arguments: none.
+Result: The background color of the current window, minus one for none.
+Messages: none.
+Related: {c:window_color}, {x:prog-primitives-windows-window-color}.
+
+.h3 inq_window_count [prog-primitives-windows-inq-window-count]
+Returns the number of windows.
+.code
+inq_window_count ()
+.end
+Arguments: none.
+Result: The number of windows.
+Messages: none.
+Related: {c:inq_window_color}, {x:prog-primitives-windows-inq-window-color}.
+
+.h3 inq_window_id [prog-primitives-windows-inq-window-id]
+Returns the number of the index-th window of the screen, from 1; 0 if none.
+.code
+inq_window_id (int index)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:index} | an int
+.end
+Result: The number of the index-th window of the screen, from 1; 0 if none.
+Messages: none.
+Related: {c:inq_window_count}, {x:prog-primitives-windows-inq-window-count}.
+
+.h3 inq_window_info [prog-primitives-windows-inq-window-info]
+The rectangle of the window on the screen, with the title row and the border,
+from 1.
+.code
+inq_window_info (int id,
+                 out int left,
+                 out int top,
+                 out int width,
+                 out int height)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int
+{c:left} | a variable of type int, set by the primitive
+{c:top} | a variable of type int, set by the primitive
+{c:width} | a variable of type int, set by the primitive
+{c:height} | a variable of type int, set by the primitive
+.end
+Result: 0 for a window which a zoom hides (and 1 otherwise).
+Messages: none.
+Related: {c:inq_window_id}, {x:prog-primitives-windows-inq-window-id}.
+
+.h3 inq_window_size [prog-primitives-windows-inq-window-size]
+Returns the text area of the current window, in columns and lines.
+.code
+inq_window_size (out int width, out int height)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:width} | a variable of type int, set by the primitive
+{c:height} | a variable of type int, set by the primitive
+.end
+Result: The text area of the current window, in columns and lines.
+Messages: none.
+Related: {c:inq_window_info}, {x:prog-primitives-windows-inq-window-info}.
+
+.h3 move_edge [prog-primitives-windows-move-edge]
+Moves the edge of the current window on that side by that many cells in that
+direction (negative: back); it stops at the minimum sizes.
+.code
+move_edge (int direction, int cells)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:direction} | an int
+{c:cells} | an int
+.end
+Result: The cells moved.
+Messages: none.
+Related: {c:create_edge}, {x:prog-primitives-windows-create-edge}.
+
+.h3 neighbor_window [prog-primitives-windows-neighbor-window]
+Returns the number of the window next to it on that side, or 0.
+.code
+neighbor_window (int id, int direction)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int
+{c:direction} | an int
+.end
+Result: The number of the window next to it on that side, or 0.
+Messages: none.
+Related: {c:inq_window_size}, {x:prog-primitives-windows-inq-window-size}.
+
+.h3 next_buffer [prog-primitives-windows-next-buffer]
+Shows the next buffer of the table (the order of making), round the end.
+.code
+next_buffer ()
+.end
+Arguments: none.
+Result: Its number.
+Messages: none.
+Related: {c:next_window}, {x:prog-primitives-windows-next-window}.
+
+.h3 next_window [prog-primitives-windows-next-window]
+The next window in the order of the screen, round the end.
+.code
+next_window ()
+.end
+Arguments: none.
+Result: Its number.
+Messages: none.
+Related: {c:next_buffer}, {x:prog-primitives-windows-next-buffer}.
+
+.h3 open_buffer [prog-primitives-windows-open-buffer]
+Edits a file in a buffer of its own, which the current window shows; the
+buffer which was shown stays with its changes.  A file which a buffer has
+already is shown in that buffer.
+.code
+open_buffer (string name)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:name} | a string
+.end
+Result: 1 if it worked, else 0.
+Messages: none.
+Related: {c:prev_buffer}, {x:prog-primitives-windows-prev-buffer}.
+
+.h3 prev_buffer [prog-primitives-windows-prev-buffer]
+Shows the previous buffer of the table (the order of making), round the end.
+.code
+prev_buffer ()
+.end
+Arguments: none.
+Result: Its number.
+Messages: none.
+Related: {c:open_buffer}, {x:prog-primitives-windows-open-buffer}.
+
+.h3 prev_window [prog-primitives-windows-prev-window]
+The previous window in the order of the screen, round the end.
+.code
+prev_window ()
+.end
+Arguments: none.
+Result: Its number.
+Messages: none.
+Related: {c:prev_buffer}, {x:prog-primitives-windows-prev-buffer}.
+
+.h3 refresh [prog-primitives-windows-refresh]
+Does nothing (the screen is drawn after every key).
+.code
+refresh ()
+.end
+Arguments: none.
+Result: 1.
+Messages: none.
+Related: {c:display_windows}, {x:prog-primitives-windows-display-windows}.
+
+.h3 resize_window [prog-primitives-windows-resize-window]
+Moves the right (else the left) and the bottom (else the top) edge to make the
+window bigger or, with a negative number, smaller.
+.code
+resize_window (int wider, int taller)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:wider} | an int
+{c:taller} | an int
+.end
+Result: The cells moved.
+Messages: none.
+Related: {c:prev_window}, {x:prog-primitives-windows-prev-window}.
+
+.h3 set_buffer [prog-primitives-windows-set-buffer]
+Shows the buffer in the current window; the place where its cursor was comes
+back.
+.code
+set_buffer (int id)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int
+.end
+Result: 1, or 0 for a number which is no buffer.
+Messages: none.
+Related: {c:set_buffer_name}, {x:prog-primitives-windows-set-buffer-name}.
+
+.h3 set_buffer_name [prog-primitives-windows-set-buffer-name]
+Renames the current buffer.
+.code
+set_buffer_name (string name)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:name} | a string
+.end
+Result: Void or 1; the name is used even if another buffer has it ("<2>" is
+added).
+Messages: none.
+Related: {c:set_buffer}, {x:prog-primitives-windows-set-buffer}.
+
+.h3 set_top_left [prog-primitives-windows-set-top-left]
+Scrolls the window.  The cursor stays if it is still shown, else it moves into
+the window.
+.code
+set_top_left (int top, int left)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:top} | an int
+{c:left} | an int
+.end
+Result: 1.
+Messages: none.
+Related: {c:inq_top_left}, {x:prog-primitives-windows-inq-top-left}.
+
+.h3 set_window [prog-primitives-windows-set-window]
+Makes the window current.
+.code
+set_window (int id)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int
+.end
+Result: 1, or 0 for no such window.
+Messages: none.
+Related: {c:split_window}, {x:prog-primitives-windows-split-window}.
+
+.h3 split_window [prog-primitives-windows-split-window]
+Splits the current window, side by side if how is 0, one above the other if 1.
+The new window shows the same buffer with a copy of the view, is to the right
+or below, and becomes current.
+.code
+split_window (int how)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:how} | an int
+.end
+Result: Its number, or 0 if the window is too small.
+Messages: none.
+Related: {c:set_window}, {x:prog-primitives-windows-set-window}.
+
+.h3 transfer [prog-primitives-windows-transfer]
+Copies the text of that buffer from the first position to the last one,
+both included, to the cursor of the current buffer.  Lines and columns
+count from 1.  The mark and the scrap are not used.
+.code
+transfer (int buffer,
+          int start_line,
+          int start_column,
+          int end_line,
+          int end_column)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:buffer} | an int
+{c:start_line} | an int
+{c:start_column} | an int
+{c:end_line} | an int
+{c:end_column} | an int
+.end
+Result: 1, or 0 with a message.
+Messages: A message is written in the cases named above.
+Related: {c:create_buffer}, {x:prog-primitives-windows-create-buffer}.
+
+.h3 window_color [prog-primitives-windows-window-color]
+Gives the current window the background color 0 to 7 (the palette number of
+the same value): the cells of its text are drawn on it.  A negative number
+takes the color away, so the window has the background of the scheme; a number
+above 7 is refused with a message and changes nothing.  A window made by a
+split has the color of the one it came from, and the layout of the state file
+keeps it.
+.code
+window_color (int number)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:number} | an int
+.end
+Result: The current window the background color 0 to 7 (the palette number of
+the same value): the cells of its text are drawn on it.  The old color, minus
+one for none.
+Messages: A message is written in the cases named above.
+Related: {c:inq_window_color}, {x:prog-primitives-windows-inq-window-color}.
+
+.h3 zoom_window [prog-primitives-windows-zoom-window]
+Zooms the current window to the whole screen, or ends the zoom.  A split or a
+close ends a zoom.
+.code
+zoom_window ()
+.end
+Arguments: none.
+Result: 1 if it is zoomed now.
+Messages: none.
+Related: {c:window_color}, {x:prog-primitives-windows-window-color}.

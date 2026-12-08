@@ -1,0 +1,262 @@
+#!/bin/bash
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+#
+# Shows a terminal window of lmsb at work under a virtual display (Xvfb):
+# starts lmsb, opens a shell in a window (Alt-F9), types echo hello, runs
+# ls --color and vi (when it is installed), takes screenshots (PNG files in
+# the directory named by the first argument, or in the directory of the
+# demo), lets the shell end, and leaves lmsb.  It needs Xvfb, xdotool and
+# import of ImageMagick (lmsb-build check-tools) and a DEBUG build, because
+# it reads the text of the screen which a debug build writes to
+# LMSB_SCREEN_DUMP.  Usage:
+#
+#     source scripts/setup -b debug /tmp/lmsb-build
+#     lmsb-build
+#     scripts/xterm_demo [DIRECTORY-FOR-THE-SCREENSHOTS]
+#
+# It prints what it saw and exits with status 0 if all was as expected.  It
+# stops only the processes which it started, and removes its directory.
+#
+set -o pipefail;
+set -o nounset;
+set -o errexit;
+
+limit=150;
+readonly limit;
+work="";
+xvfb_pid="";
+lmsb_pid="";
+shots="";
+
+
+function fail
+{
+    echo "xterm_demo: FAILED: ${*}" >&2;
+    if [[ -n "${shots}" && -s "${work}/screen.txt" ]]; then
+        cp "${work}/screen.txt" "${shots}/failed.txt";
+    fi;
+    exit 1;
+}
+
+
+function cleanup
+{
+    if [[ -n "${lmsb_pid}" ]] && kill -0 "${lmsb_pid}" 2>/dev/null; then
+        kill "${lmsb_pid}" 2>/dev/null || true;
+    fi;
+    if [[ -n "${xvfb_pid}" ]] && kill -0 "${xvfb_pid}" 2>/dev/null; then
+        kill "${xvfb_pid}" 2>/dev/null || true;
+    fi;
+    if [[ -n "${work}" ]]; then
+        rm -rf "${work}";
+    fi;
+}
+
+
+# Wait until the command succeeds, at most ${limit} tenths of a second.
+function wait_for
+{
+    local what="${1}";
+    local count=0;
+
+    shift;
+    until "${@}"; do
+        count=$((count + 1));
+        if (( count > limit )); then
+            fail "timed out waiting for ${what}";
+        fi;
+        sleep 0.1;
+    done;
+}
+
+
+function screen_has
+{
+    grep -qF -- "${1}" "${work}/screen.txt" 2>/dev/null;
+}
+
+
+# A line of the screen which is the text and then blanks.  The last column of
+# a terminal window is its scroll bar, a block character (U+2580 to U+25BF),
+# which may follow the blanks.
+function screen_has_line
+{
+    local lead=$'\xe2\x96';
+    local low=$'\x80';
+    local high=$'\xbf';
+
+    LC_ALL=C grep -qE -- "^${1} *(${lead}[${low}-${high}])?\$" \
+        "${work}/screen.txt" 2>/dev/null;
+}
+
+
+function file_has_display
+{
+    [[ -s "${work}/display" ]];
+}
+
+
+function has_exited
+{
+    ! kill -0 "${lmsb_pid}" 2>/dev/null;
+}
+
+
+# Type a line into the focused window and press Enter.
+function type_line
+{
+    xdotool type --delay 30 -- "${1}";
+    xdotool key Return;
+}
+
+
+function shot
+{
+    import -window root "${shots}/${1}.png";
+    cp "${work}/screen.txt" "${shots}/${1}.txt";
+}
+
+
+function main
+{
+    local program;
+    local display;
+    local has_vi=0;
+
+    if [[ -z "${LMSB_BUILD_DIR-}" || "${LMSB_BUILD_TYPE-}" != "debug" ]]; then
+        echo "xterm_demo: needs a debug build; run: source scripts/setup" \
+            "-b debug /tmp/lmsb-build" >&2;
+        exit 1;
+    fi;
+    program="${LMSB_BUILD_DIR}/lmsb";
+    [[ -x "${program}" ]] || fail "no program ${program}; run lmsb-build first";
+    command -v Xvfb >/dev/null || fail "Xvfb is not installed";
+    command -v xdotool >/dev/null || fail "xdotool is not installed";
+    command -v import >/dev/null || fail "import (ImageMagick) is not there";
+    if command -v vi >/dev/null; then
+        has_vi=1;
+    fi;
+
+    work="$(mktemp -d "${TMPDIR:-/tmp}/bxterm.XXXXXX")";
+    trap cleanup EXIT;
+
+    # The program must not read or change the data of the user.
+    export HOME="${work}/home";
+    export LMSB_CONFIG="${work}/config";
+    export LMSB_STATE_DIR="${work}/state";
+    unset XDG_CONFIG_HOME XDG_STATE_HOME LMSB_MACRO_PATH;
+    mkdir -p "${HOME}";
+
+    shots="${1:-${work}}";
+    mkdir -p "${shots}";
+
+    Xvfb -screen 0 1280x800x24 -nolisten tcp -displayfd 3 \
+        3>"${work}/display" 2>"${work}/xvfb.log" &
+    xvfb_pid=$!;
+    wait_for "the display" file_has_display;
+    display=":$(cat "${work}/display")";
+    export DISPLAY="${display}";
+
+    # A simple prompt, so that the screen is easy to read; the shell is bash
+    # when there is one.
+    cat > "${work}/bashrc" <<'RC'
+PS1='demo$ '
+RC
+    export SHELL="/bin/bash";
+    mkdir "${work}/files";
+    echo "text" > "${work}/files/readme.txt";
+    mkdir "${work}/files/subdir";
+    LMSB_SCREEN_DUMP="${work}/screen.txt" "${program}" \
+        "${work}/files/demo.txt" 2>"${work}/lmsb.err" &
+    lmsb_pid=$!;
+    wait_for "the first screen" screen_has "New file.";
+    xdotool mousemove 300 300;
+
+    # Alt-F9: a terminal with the shell, in the directory of the file.
+    xdotool key alt+F9;
+    wait_for "the terminal" screen_has "*term:";
+    sleep 0.5;
+    type_line "exec bash --noprofile --rcfile ${work}/bashrc";
+    wait_for "the prompt" screen_has "demo\$";
+    type_line "pwd";
+    wait_for "the directory of the file" screen_has_line "${work}/files";
+
+    # echo hello.
+    type_line "echo hello";
+    wait_for "the output of echo" screen_has_line "hello";
+    shot "01-echo";
+
+    # ls --color: the text of the screen has the names; the screenshot has the
+    # colors.
+    type_line "ls --color=always";
+    wait_for "the output of ls" screen_has_line "readme.txt *subdir";
+    shot "02-ls-color";
+
+    # A line which is longer than the window wraps.
+    type_line "echo $(printf 'long%.0s' $(seq 1 40))";
+    wait_for "the long line" screen_has "longlonglong";
+    shot "03-long-line";
+
+    # vi, if there is one: the alternate screen, and back.
+    if (( has_vi == 1 )); then
+        type_line "vi ${work}/files/vi.txt";
+        wait_for "vi" screen_has_line "~";
+        xdotool type --delay 30 "ihello from vi";
+        xdotool key Escape;
+        wait_for "the text in vi" screen_has "hello from vi";
+        shot "04-vi";
+
+        # vi waits a second after Esc for the rest of a key sequence.
+        sleep 1.5;
+        xdotool type --delay 30 ":q!";
+        xdotool key Return;
+        wait_for "the shell again" screen_has_line "demo\\\$";
+        screen_has "hello from vi" && fail "vi left its text on the screen";
+    fi;
+
+    # The prefix key and a command of the editor: Ctrl-] Alt-F9 opens a
+    # second terminal from a window which is a terminal; exit in it and a key
+    # close it, and the window shows the file again.  The first shell goes on
+    # running until lmsb ends, and no process is left after that.
+    xdotool key ctrl+bracketright;
+    xdotool key alt+F9;
+    wait_for "the second terminal" screen_has "*term:bash*<2>";
+    shot "05-second";
+    sleep 0.5;
+    type_line "exit";
+    wait_for "the exit line" screen_has "[Process exited with status 0]";
+    shot "06-exited";
+    xdotool key space;
+    wait_for "the file" screen_has "files/demo.txt";
+    ! screen_has "[Process exited" || fail "the terminal was not closed";
+    xdotool key alt+x;
+    wait_for "lmsb to exit" has_exited;
+    wait "${lmsb_pid}" || fail "lmsb exited with a status which is not zero";
+    lmsb_pid="";
+    if pgrep -f "${work}/bashrc" >/dev/null; then
+        fail "a shell is left after lmsb ended";
+    fi;
+
+    echo "xterm_demo: the screen after echo hello:";
+    sed -n '1,6p' "${shots}/01-echo.txt" | sed 's/^/  /';
+    echo "xterm_demo: the screen after ls --color:";
+    sed -n '1,8p' "${shots}/02-ls-color.txt" | sed 's/^/  /';
+    echo "xterm_demo: screenshots are in ${shots}";
+    echo "xterm_demo: ok";
+}
+
+
+main "${@}";

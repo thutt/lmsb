@@ -1,0 +1,102 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module ide.
+.doc The ide module
+.h1 The ide module [mac-ide]
+.ix ide module
+.ix Control server
+.ix IDE socket
+The module {c:ide} starts and stops the control server of lmsb and tells how
+many programs are connected to it.  Another program, an IDE for example,
+connects to the server through a Unix domain socket and reads and changes
+lmsb while it runs; the protocol is that of the IDE interface of the program.
+The server is off until a command of the module or the program option
+{c:--ide} starts it.
+
+.h2 Commands [mac-ide-commands]
+The key table has no key for the commands of the module.  Run one by name
+with {k:Shift-Alt-x}.
+.table 22 12 24
+Command | Key | What it does
+{c:ide::start} | none | Start the server on the default socket.
+{c:ide::start_at} | none | Start the server on a socket that the
+ | | person names.
+{c:ide::stop} | none | Stop the server.
+{c:ide::status} | none | Tell how many programs are connected.
+.end
+{k:Shift-Alt-x} runs a command only when its module is loaded; before that
+the message is "ide::start undefined.".  The file {c:user.cb} in the
+directory of the configuration file loads the module with
+{c:load_macro("ide.cb")}.
+
+.h3 ide::start [mac-ide-start]
+The command starts the server on the default socket and shows its path in the
+message "Control server on {i:path}.".  The default path is the value of the
+environment variable {c:LMSB_SOCKET}; when that is not set, the file
+{c:lmsb-}{i:pid}{c:.sock} in the directory {c:XDG_RUNTIME_DIR}; when that is
+not set, a file {c:lmsb-}{i:uid}{c:-}{i:pid}{c:.sock} in the directory
+{c:TMPDIR}, or {c:/tmp}.  When the server runs
+already, the command fails with the message "The control server runs already
+on {i:path}.".
+
+.h3 ide::start_at [mac-ide-start-at]
+The command asks "Socket: " on the bottom row, starts the server on the socket
+of that name and shows the message "Control server on {i:path}.".  {k:Esc} gives
+the error "Cancelled." and starts nothing.
+
+.h3 ide::stop [mac-ide-stop]
+The command stops the server, disconnects its clients and shows "The control
+server stopped.".  When no server runs, the error is "The control server is
+not running.".
+
+.h3 ide::status [mac-ide-status]
+The command shows "N clients are connected to the control server." where N is
+the number of connected programs.  With no server running, N is 0.  For N
+equal to 1 it shows "1 client is connected to the control server.".
+
+.h2 Settings [mac-ide-settings]
+The module reads no setting.  The environment variable {c:LMSB_SOCKET} names
+the default socket, as {c:ide::start} describes.
+
+.h2 Messages [mac-ide-messages]
+.table 32 28
+Message | When it appears
+"Control server on {i:path}." | The server started.
+"The control server runs already | {c:ide::start} or {c:ide::start_at}
+ on {i:path}." | while the server runs.
+"The control server stopped." | {c:ide::stop} stopped the server.
+"The control server is not | {c:ide::stop} while no server runs.
+ running." |
+"N clients are connected to the | {c:ide::status}.
+ control server." |
+"1 client is connected to the | {c:ide::status} with one program connected.
+ control server." |
+"Cancelled." | {c:ide::start_at} was ended with {k:Esc}.
+.end
+
+.h2 Example [mac-ide-example]
+Start the server, ask for its state and stop it.
+.code
+   Shift-Alt-x  ide::start   Control server on
+                              /run/user/1000/lmsb-11640.sock.
+   Shift-Alt-x  ide::status  0 clients are connected to the control server.
+   Shift-Alt-x  ide::stop    The control server stopped.
+.end
+With a program connected to the socket, {c:ide::status} shows "1 client is
+connected to the control server.".
+
+.h2 Related [mac-ide-related]
+{x:mac-execute} describes the command prompt of {k:Shift-Alt-x}.

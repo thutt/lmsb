@@ -1,0 +1,100 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module execute.
+.doc The execute module
+.h1 The execute module [mac-execute]
+.ix execute module
+.ix Command prompt
+.ix Running a command by name
+The module {c:execute} asks for the name of a command and runs it.  The line
+is a command name followed by its arguments, written as a key assignment
+writes them: a number as digits and a text in double quotes.  The command
+prompt also runs the primitives of the macro language.
+
+.h2 Commands [mac-execute-commands]
+.table 24 14 22
+Command | Key | What it does
+{c:execute::prompt_key} | {k:Shift-Alt-x} | Ask "Command: " and run the
+ | | line that is typed.
+.end
+
+.h3 execute::prompt_key [mac-execute-prompt-key]
+The command asks "Command: " on the message row.  A click of the left mouse
+button on the status row of a window runs the same command.  The line has no
+initial text.  Three keys work in the prompt:
+.table 14 38
+Key | What it does
+{k:Tab} | Complete the name at the start of the line from the names of the
+ | primitives and of the macros.
+{k:Up}, {k:Down} | Show the lines that were typed before, from the history of
+ | the kind "command".
+{k:Esc} | Cancel the prompt.  Nothing is run and no message is shown.
+.end
+
+An empty line runs nothing and shows no message.  Otherwise the first word
+of the line is the name of the command and the rest are its arguments.  The
+line is checked before it is run:
+.table 26 34
+Case | Result
+The name is not a command | The message "NAME undefined." is shown as an
+ | error.
+The number of arguments is wrong | The message "Wrong arguments.  Usage: NAME
+ | NUMBER" names what the command takes, a number as NUMBER and a text as
+ | TEXT.  A command with no arguments shows "Usage: NAME (no arguments)".
+An argument has the wrong type | The message "NAME: argument N must be a
+ | number." or "NAME: argument N must be a string (put it in quotes)." is
+ | shown.
+Every argument fits | The command is run, with the same effect as a key
+ | that has the command assigned.
+.end
+
+A command that does not run does nothing to the buffer.  Messages that the
+command itself shows are shown as usual.
+
+.note A command of a macro module is known to the prompt only after the
+ module is loaded.  lmsb loads a module when a key or a macro first uses it.
+ Before that the prompt answers "NAME undefined." for the commands of the
+ module.  The line {c:load_macro "NAME.cb"} loads the module NAME; after it
+ the commands of the module can be run by name.
+
+.h2 Settings [mac-execute-settings]
+The module reads no setting.
+
+.h2 Messages [mac-execute-messages]
+.table 28 32
+Message | When it appears
+"Command: " | The prompt.
+"NAME undefined." | NAME is not the name of a loaded command.
+"Wrong arguments.  Usage: NAME ..." | The number of arguments is wrong.
+"NAME: argument N must be a number." | A text was given where a number is
+ | needed.
+"NAME: argument N must be a string | A number was given where a text is
+ (put it in quotes)." | needed.
+.end
+
+.h2 Example [mac-execute-example]
+Go to line 20, then show a message, then run a command that is not known.
+.code
+   Shift-Alt-x   goto_line 20   Enter
+   Shift-Alt-x   message "Done."   Enter       the message Done. is shown
+   Shift-Alt-x   goto_line   Enter
+                 the message "Wrong arguments.  Usage: goto_line NUMBER"
+   Shift-Alt-x   nosuch   Enter                the message "nosuch undefined."
+.end
+
+.h2 Related [mac-execute-related]
+{x:mac-prompt} describes the prompts of the modules.  {x:mac-help} lists the
+keys and the commands.

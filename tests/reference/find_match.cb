@@ -1,0 +1,43 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module find_match {
+    string number(int n)
+    {
+        string text;
+
+        sprintf(text, "%d", n);
+        return text;
+    }
+
+    // inq_search_match gives the place of the last match, from 1; the end
+    // is the first place after it.  inq_search_tag gives the text of a
+    // group (0 to 9).
+    string last(void)
+    {
+        int length;
+        int a, b, c, d;
+        string tag, empty;
+
+        search_fwd("{b+}{c}", 1, 1, length, 0);
+        inq_search_match(a, b, c, d);
+        inq_search_tag(0, tag);
+        inq_search_tag(5, empty);
+        return number(a) + "," + number(b) + "-" + number(c) + "," +
+            number(d) + " " + tag + " [" + empty + "] " +
+            number(inq_search_tag(1, tag)) +
+            number(inq_search_tag(5, tag));
+    }
+}

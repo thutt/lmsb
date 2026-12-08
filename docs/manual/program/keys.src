@@ -1,0 +1,497 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the program: the keys.
+.doc The keys
+.h1 The keys [prog-keys]
+.ix Keys
+.ix Key table
+.ix Key list
+.ix Help
+Every key of lmsb is a line of a key table that names the command the key
+runs; the person changes the table with a file, with the key editor or with a
+macro, and the help system shows what a key does.
+
+.h2 How a key is named [prog-keys-names]
+A key is written in angle brackets, as in {c:<Alt-w>}, {c:<Shift-Ctrl-Left>},
+{c:<Keypad-plus>} and {c:<}}>}.  In running text the manuals show a keycap
+without the brackets: {k:Alt-w}.  The base of a name is one of these:
+.table 24 36
+Base | Names
+Cursor and edit keys | {c:Left}, {c:Right}, {c:Up}, {c:Down}, {c:Home},
+ {c:End}, {c:PgUp}, {c:PgDn}, {c:Ins}, {c:Del}
+Other named keys | {c:Backspace}, {c:Tab}, {c:Enter}, {c:Esc}, {c:space},
+ {c:Pause}, {c:PrtSc}, {c:Menu}, {c:ScrollLock}
+Function keys | {c:F1} to {c:F12}
+Punctuation | {c:minus}, {c:equal}, {c:comma}, {c:period}, {c:slash},
+ {c:backslash}, {c:semicolon}, {c:apostrophe}, {c:grave}, {c:bracketleft},
+ {c:bracketright}
+Keypad | {c:Keypad-} and a name, as in {c:Keypad-plus}, {c:Keypad-Enter}
+A character | One printable character, such as {c:}}} or {c:a}.
+.end
+The modifiers are Shift, Ctrl and Alt, written in front of the base with
+dashes, in this order: {c:Shift-Ctrl-Alt-x}.  A name that is written in
+another order is made canonical when it is read, so {c:<Alt-Ctrl-x>} and
+{c:<Ctrl-Alt-x>} are one key.  The name of a key that makes a character
+without Ctrl and Alt is the character itself: {c:<a>} is the key a, and
+{c:<Shift-a>} is a with Shift and neither Ctrl nor Alt.  A name that is none of
+these ({c:<Foo>}, {c:<F13>}, {c:<ab>}) is an error.
+
+A sequence is one to four keys written one after the other, as in
+{c:<Alt-k><x>}.  There is no timeout: the next key decides.  When the keys
+pressed so far are an assignment, the command runs.  When they begin a longer
+assignment, the key is kept and nothing is shown.  Otherwise, with no keys
+pending, a key that makes a character is typed and any other key does
+nothing; with keys pending, the error message "That key sequence is not
+assigned." is shown, the keys are dropped, and the last key is neither run
+nor typed.
+
+The mouse also makes keys: {c:<Mouse-1>}, {c:<Double-1>}, {c:<Triple-1>},
+{c:<Drag-1>}, the same with 2 and 3, {c:<Wheel-up>}, {c:<Wheel-down>},
+{c:<Wheel-left>} and {c:<Wheel-right>}, with the modifiers in front (see
+{n:prog-mouse-keys}).
+
+In the key list, a punctuation key with a modifier is shown with its
+character: {k:Ctrl-]} for {c:<Ctrl-bracketright>}, {k:Alt-,} for
+{c:<Alt-comma>}, and likewise for bracketleft, period, slash and backslash.
+The keys {c:minus} and the keys of the keypad keep their names.  The key table
+keeps the long names.  {k:Ctrl-F9} shows the name and the number of the next
+key that is pressed (see {n:prog-keys-assign}).
+
+.h2 The key table [prog-keys-table]
+The default key table is the data file {c:macros/keytables/default.keys}.  The
+full table is in {x:prog-keys-all}.  A key with no entry in the table that makes
+a character types the character.  A key with no entry that makes no character
+does nothing.  The table has no key that a window manager takes by default
+(see {n:prog-keys-desktops}).
+
+The key file of the person, {c:keys.txt} in the configuration directory (see
+{n:prog-starting-config}), is read after the default table and after
+the macro file {c:user.cb} (so it can name a command of {c:user.cb}).  Its lines
+replace the assignments of the default table and of {c:user.cb} without a
+message (also an
+assignment that begins a sequence or is one of its keys), and {c:unassign}
+takes assignments away.  A line is one of these:
+.table 30 30
+Line | Meaning
+{c:# A comment.} | A comment, or a blank line.
+{c:<Alt-d> delete_line} | A key and its command.
+{c:<Alt-g> goto_line 10} | A command may have arguments.
+{c:<Alt-k><x> mark 1} | A sequence of up to four keys.
+{c:unassign <Alt-w>} | Take an assignment away.
+{c:map NAME} | The lines that follow go to the key map NAME; {c:map global}
+ returns to the global map.
+.end
+The command is the rest of the line: a primitive by its name, or a macro by its
+full name {c:module::name}, and its arguments.  A line is at most 400
+characters and has no comment at its end.  A bad line is reported with its
+number, as in "keys.txt:7: unknown command 'frob'", and skipped; the good lines
+count, and the first report is the message.  A line is bad when its key is not
+a name, when it has no command, when its command does not exist, when its key
+is already assigned in the same file (the first stays), when its key makes a
+conflict (a sequence that begins another sequence of the file, such as
+{c:<Alt-k>} and {c:<Alt-k><x>}), when a {c:map} line has no name, when an
+{c:unassign} names a key without an assignment, and when the line is too long
+or has a zero byte.  The lines after a bad {c:map} line are skipped.
+
+.h3 Key maps [prog-keys-maps]
+There is the global map, any number of other maps, a stack of maps and one
+local map.  The lookup goes through the stack from the top, then the local map,
+then the global map.  A map that has an assignment for the keys pressed so far,
+or one that begins with them, decides; a key that a map does not have is looked
+up in the next map.  A map made by a key table file with a name such as
+{c:.c} is the map of the file type {c:.c}.  A dired buffer has a key map of its
+own (see {n:prog-files-dired-keys}).  An assignment that would make another
+unreachable replaces it: assigning {c:<Alt-k>} removes {c:<Alt-k><x>}.
+
+.h2 Assigning a key [prog-keys-assign]
+There are three ways.
+.table 22 38
+Way | How
+The key editor | {k:Shift-F9}.
+The key file | Write a line in {c:keys.txt}.
+A macro | {c:assign_to_key("<Alt-d>", "delete_line")} in {c:user.cb} (see
+ {n:prog-starting-user}).
+.end
+The key editor opens the dialog "Keys", a list of the assignments of the global
+map with "Add a key..." first.  "Add a key..." waits for a key ("Press a key.")
+and asks for its command in the dialog "Command"; the command must exist, else
+the dialog says "There is no command NAME."  A good answer is written to
+{c:keys.txt} and shown as "KEY now runs COMMAND."  A chosen assignment opens
+the dialog "Key KEY" with "Change the command", "Take the key away" and "Back to
+the system table".  The last one forgets the line of the person and shows "KEY
+is the system key again at the next start."  Changes are written to
+{c:keys.txt}, and the file keeps its comments, blank lines and other maps.  The
+list comes back until {k:Esc} leaves it.
+
+{k:Ctrl-F9} waits for a key ("Press a key.") and shows the dialog "Key" with the
+name and the number of the key, as in "<Ctrl-Home>   (number N, hexadecimal H)".
+Use it to find how a key is written.
+
+Commands that have no key in the default table can be given one in these ways,
+for example:
+.table 30 30
+Command | What it does
+{c:delete_line}, {c:delete_to_eol} | Delete the line, or to its end.
+{c:goto_line N} | Go to the line N; a number past the end goes to the last
+ line.
+{c:column::copy}, {c:column::cut}, {c:column::delete}, {c:column::paste} | The
+ block commands that treat any block as a rectangle.
+{c:colors::toggle} | Switch between the light and the dark scheme.
+{c:session::save} | Save the session.
+{c:compile::build_now}, {c:compile::stop}, {c:compile::status} | The build.
+{c:errors::go_first} | Go to the first error.
+{c:routines::count} | Count the routines.
+{c:autosave::now} | Write the recovery files now.
+{c:windows::wider_key}, {c:windows::narrower_key}, {c:windows::taller_key},
+ {c:windows::shorter_key} | Change the size of a window by one cell.
+{c:ide::start}, {c:ide::stop} | The control interface of an IDE.
+{c:remote::open}, {c:url::read}, {c:mail::list_messages}, {c:mail::fetch} | The
+ network commands.
+{c:dired::open} | Show a directory.
+{c:copyright::add} | Put the license notice at the top of the buffer.
+.end
+
+.h2 Running a command by name [prog-keys-run]
+{k:Shift-Alt-x} asks "Command:" and runs the command that is typed: the name of
+a primitive or a macro, with its arguments.  {k:Tab} completes the name, and
+{k:Up} and {k:Down} walk through the lines typed before.  A click on the status
+line opens the same prompt.  A name that is no command gives the error message
+"NAME undefined."  Arguments that do not fit are not run: the error message is
+"Wrong arguments.  Usage: NAME NUMBER", or a sentence such as
+"NAME: argument 1 must be a number."  The commands that have no key are run
+this way, as in {c:goto_line 100}.
+
+.h2 The key list [prog-keys-list]
+{k:Shift-F1} shows the key bindings in a read only buffer named "Key bindings",
+made again at every call.  The first line reads "Key bindings: N keys.
+Shift-Ctrl-F1 adds the commands."  The keys are in groups (Cursor movement,
+Editing, Search and replace, Windows and buffers, Files, Marks and bookmarks,
+Macros and keystroke macros, Colors and fonts, Build and errors, Other), each
+with a title line and its keys in the order of their names, in two columns: the
+key and a short description of the command.  The key column is as wide as the
+longest key and a key is never cut.  The description is cut with a tilde to the
+width that the window leaves, and is left out when the window leaves less than
+12 columns.  In a window of 160 columns or more the groups are in two columns.
+
+{k:Shift-Ctrl-F1} shows the same buffer in the full form, with three columns:
+the key, the command (at most 36 columns, cut with a tilde) and the
+description (at most 39 columns).  Pressing {k:Shift-F1} or {k:Shift-Ctrl-F1}
+while the buffer is shown makes it again, in the form of the key, with the
+cursor at the top.  The buffer has its own syntax colors: the key is a bold
+keyword, the command is a string and the description is a comment.
+
+.h2 The common style [prog-keys-common]
+The file {c:macros/keytables/common.keys} has the editing keys of common
+editors.  It is not loaded at the start.  Load it with the macro
+{c:keys::style("common")}, for example from {c:user.cb}.  It changes these keys
+and leaves the others:
+.table 20 22 18
+Key | Command | What it does
+{k:Ctrl-s} | {c:write_buffer} | Write the buffer.
+{k:Ctrl-z} | {c:undo 1} | Undo; the key no longer zooms.
+{k:Ctrl-y} | {c:redo 1} | Redo.
+{k:Ctrl-c} | {c:copy 0} | Copy.
+{k:Ctrl-x} | {c:cut 0} | Cut.
+{k:Ctrl-v} | {c:paste} | Paste.
+{k:Ctrl-q} | {c:exit} | Leave lmsb.
+{k:Ctrl-o} | {c:lmsb::edit_key} | Edit a file.
+.end
+
+.h2 The keyboard in X11 and the keys that desktops take [prog-keys-desktops]
+lmsb reads the key code and the state as the X server gives them.  The keys of
+the keypad have their own key codes, so lmsb tells the keypad from the cursor
+and edit keys: {c:Keypad-Home} is the 7 of the keypad with NumLock off.  The
+keys Insert and Delete are named {k:Ins} and {k:Del}.
+
+The X server takes 14 combinations in every window manager: Ctrl and Alt
+with {k:F1} to {k:F12} (the switch of the virtual terminal), and Ctrl and Alt
+with {k:Keypad-minus} and {k:Keypad-plus}.  No key of the default table is one
+of them.  A window manager or a desktop takes other keys before lmsb sees them.
+The default table leaves these keys free: Alt-Tab, Alt-F1 to Alt-F4, Alt-F7,
+Alt-F8, Alt-Space, Alt-Left, Alt-Right, every key with Ctrl and Alt together,
+and the keys with the Super key.  The survey of 12 window managers and 5 desktop
+sessions (720 combinations of keys and modifiers in each run) found that
+these keys of the default table are still taken in the default set-up of some
+of them:
+.table 22 38
+Taker | Keys of the default table that it takes
+12 window managers | {k:Alt-F10} (6 of 12), {k:Alt-F9} (4), {k:Ctrl-F1} (3), and
+ each of {k:Ctrl-F5} to {k:Ctrl-F12} (2).
+jwm | {k:Alt-1} to {k:Alt-9}, {k:Alt-F10}.
+i3 | {k:Alt-w}, {k:Alt-e}, {k:Alt-r}.
+xfce4 session | {k:Ctrl-F1}, {k:Ctrl-F3} to {k:Ctrl-F12}, {k:Alt-F9},
+ {k:Alt-F10}.
+GNOME Shell | {k:Alt-F10}.
+KDE Plasma | None.
+.end
+A key that a manager takes does not reach lmsb.  Free the key in the manager,
+or give the command another key with the key editor ({k:Shift-F9}).  A script
+that sends keys with {c:xdotool} must send {k:F1} to {k:F12} and the keypad
+keys {c:/}, {c:*}, {c:-} and {c:+} by key code: sent by the name of the key,
+the key reaches lmsb with the Alt modifier.
+
+.h2 Help [prog-keys-help]
+The help of lmsb is a set of topics.  There is a topic for every command that a
+key runs, every primitive and every macro of the library, every setting, the
+language data files and the general subjects.  A topic is shown in a read only
+buffer named Help, made again at every call, so that the text can be searched
+and copied like any text.  The words between double square brackets are links.
+{k:F1} stays "next window", so the help is on these keys, and {c:lmsb --help}
+prints the options.
+.table 22 38
+Key | What it does
+{k:Shift-Ctrl-F2} | Show the help of the command that ran just before this
+ key.  Press {k:Left}, then {k:Shift-Ctrl-F2}, to read about {c:left}.  The
+ topic shows the keys that run the command.  At the start, or for a command
+ with no topic, the topic {c:Help} has the links to everything else.
+{k:Shift-Ctrl-F3} | The list of all topics with a filter: the letters typed
+ narrow the list to the topics that hold them in the name or the title,
+ {k:Backspace} widens it, {k:Enter} shows the topic, {k:Esc} leaves.
+{k:Shift-Ctrl-F4} | Press a key and see what it does: the key is not run; the
+ topic of its command is shown, or the message "KEY is not assigned." says that
+ the key has no command.  {k:Ctrl-F9} shows the name of a key.
+{k:Shift-Ctrl-F5} | Name a command (the prompt completes with {k:Tab}) and see
+ its keys in the status line, as in "left runs: <Left> <Keypad-Left>", and its
+ topic.
+.end
+In the Help buffer these keys work besides every other key of the editor:
+.table 18 42
+Key | What it does
+{k:Enter} | Follow the link under the cursor, or the next one on the line.
+{k:Tab}, {k:Shift-Tab} | Move to the next and the previous link.
+{k:Backspace} | Go back to the topic before.
+{k:f} | Go forward again.
+{k:h} | List the topics seen.
+{k:i} | Show the topic list.
+{k:k}, {k:c} | The two lookups of {k:Shift-Ctrl-F4} and {k:Shift-Ctrl-F5}.
+{k:q} | Leave the help.
+.end
+
+.h2 The full key table [prog-keys-all]
+Every key of the default table, in the groups of the key list.  The table has
+155 keys.  A key that only a language gives its meaning is in the manual of the
+language as well.
+.h3 Cursor movement [prog-keys-table-cursor-movement]
+.table 20 22 16
+Key | Command | What it does
+{k:Left} | {c:left} | Move one column left
+{k:Right} | {c:right} | Move one column right
+{k:Up} | {c:up} | Move one line up
+{k:Down} | {c:down} | Move one line down
+{k:Home} | {c:beginning_of_line} | Go to the start of the line
+{k:End} | {c:lmsb::end_key} | Go to the end of the line
+{k:PgUp} | {c:page_up} | Show the previous page
+{k:PgDn} | {c:page_down} | Show the next page
+{k:Ctrl-Left} | {c:prev_word} | Go to the previous word
+{k:Ctrl-Right} | {c:next_word} | Go to the next word
+{k:Ctrl-Home} | {c:top_of_buffer} | Go to the first line
+{k:Ctrl-End} | {c:end_of_buffer} | Go to the end of the text
+{k:Keypad-Left} | {c:left} | Move one column left
+{k:Keypad-Right} | {c:right} | Move one column right
+{k:Keypad-Up} | {c:up} | Move one line up
+{k:Keypad-Down} | {c:down} | Move one line down
+{k:Keypad-Home} | {c:beginning_of_line} | Go to the start of the line
+{k:Keypad-End} | {c:lmsb::end_key} | Go to the end of the line
+{k:Keypad-PgUp} | {c:page_up} | Show the previous page
+{k:Keypad-PgDn} | {c:page_down} | Show the next page
+{k:Ctrl-Keypad-Left} | {c:prev_word} | Go to the previous word
+{k:Ctrl-Keypad-Right} | {c:next_word} | Go to the next word
+{k:Ctrl-Keypad-Home} | {c:top_of_buffer} | Go to the first line
+{k:Ctrl-Keypad-End} | {c:end_of_buffer} | Go to the end of the text
+{k:Ctrl-]} | {c:brace::goto_match} | Go to the matching bracket
+{k:Ctrl-[} | {c:brace::check} | Check that the brackets match
+.end
+
+.h3 Editing [prog-keys-table-editing]
+.table 20 22 16
+Key | Command | What it does
+{k:Backspace} | {c:backspace} | Delete the character before
+{k:Ctrl-Backspace} | {c:words::delete_previous} | Delete the word before
+{k:Alt-Backspace} | {c:words::delete_next} | Delete the word after
+{k:Keypad-plus} | {c:copy 0} | Copy the block to the scrap
+{k:Keypad-minus} | {c:cut 0} | Cut the block to the scrap
+{k:Ins} | {c:lmsb::insert_key} | Switch insert and overwrite mode
+{k:Keypad-Ins} | {c:paste} | Insert the scrap
+{k:Del} | {c:g4_keys::delete_key} | Delete the character or block
+{k:Keypad-Del} | {c:g4_keys::delete_key} | Delete the character or block
+{k:Alt-u} | {c:undo 1} | Undo the last change
+{k:Keypad-star} | {c:undo 1} | Undo the last change
+{k:Ctrl-u} | {c:redo 1} | Redo the change which was undone
+{k:Ctrl-r} | {c:repeat::prefix} | Repeat the next command N times
+{k:Enter} | {c:indent::enter_key} | Break the line and indent
+{k:Keypad-Enter} | {c:indent::enter_key} | Break the line and indent
+{k:Tab} | {c:template::tab_key} | Expand a template or tab
+{k:space} | {c:template::space_key} | Expand a template, or a blank
+{k:{{} | {c:indent::electric {{} | Type a character, fix the indent
+{k:}}} | {c:indent::electric }}} | Type a character, fix the indent
+{k:)} | {c:indent::electric )} | Type a character, fix the indent
+{k:]} | {c:indent::electric ]} | Type a character, fix the indent
+{k::} | {c:indent::electric :} | Type a character, fix the indent
+{k:Shift-Tab} | {c:indent::slide_out_key} | Slide the lines to the left
+{k:Ctrl-/} | {c:indent::comment_key} | Comment out the lines
+{k:Ctrl-\} | {c:indent::uncomment_key} | Uncomment the lines
+{k:Shift-F3} | {c:indent::reindent_key} | Indent the lines by the language
+{k:Shift-F4} | {c:indent::paste_key} | Insert the scrap and fix its indent
+{k:Alt-f} | {c:wp::paragraph_key} | Reformat the paragraph
+{k:Alt-h} | {c:wp::center_key} | Center the line
+{k:Alt-r} | {c:wp::margin_key} | Set the right margin
+{k:Alt-g} | {c:wp::wrap_toggle} | Word wrap on or off
+{k:Shift-F2} | {c:wp::justify_toggle} | Justification on or off
+.end
+
+.h3 Search and replace [prog-keys-table-search-and-replace]
+.table 20 22 16
+Key | Command | What it does
+{k:F5} | {c:search::forward} | Search forward
+{k:Alt-s} | {c:search::forward} | Search forward
+{k:Alt-p} | {c:search::backward} | Search backward
+{k:Shift-F5} | {c:search::again} | Search again, same direction
+{k:Alt-.} | {c:search::again_forward} | Search again forward
+{k:Alt-,} | {c:search::again_backward} | Search again backward
+{k:Ctrl-F5} | {c:search::toggle_case} | Case sensitive on or off
+{k:F6} | {c:search::translate_forward} | Replace forward
+{k:Alt-t} | {c:search::translate_forward} | Replace forward
+{k:Alt-y} | {c:search::translate_backward} | Replace backward
+{k:Shift-F6} | {c:search::translate_repeat} | Replace again
+{k:Ctrl-F6} | {c:search::toggle_regexp} | Regular expressions on or off
+{k:Alt-i} | {c:search::incremental} | Search as you type, forward
+{k:Alt-k} | {c:search::incremental_back} | Search as you type, backward
+{k:Alt-q} | {c:search::toggle_block} | Search in the block on or off
+.end
+
+.h3 Windows and buffers [prog-keys-table-windows-and-buffers]
+.table 20 22 16
+Key | Command | What it does
+{k:F1} | {c:next_window} | Go to the next window
+{k:Ctrl-F1} | {c:prev_window} | Go to the previous window
+{k:F2} | {c:windows::resize_key} | Resize the window
+{k:F3} | {c:windows::create_key} | Make a window
+{k:F4} | {c:windows::delete_key} | Close the window
+{k:Ctrl-z} | {c:windows::zoom_key} | Zoom the window, or back
+{k:Shift-Ctrl-Left} | {c:windows::left_key} | Go to the window on the left
+{k:Shift-Ctrl-Right} | {c:windows::right_key} | Go to the window on the right
+{k:Shift-Ctrl-Up} | {c:windows::up_key} | Go to the window above
+{k:Shift-Ctrl-Down} | {c:windows::down_key} | Go to the window below
+{k:Alt-b} | {c:buffers::list_key} | List the buffers: choose, delete
+{k:Ctrl-b} | {c:buffers::switch_key} | Switch to a buffer by typing its name
+{k:Alt-n} | {c:buffers::next_key} | Show the next buffer
+{k:Alt-minus} | {c:buffers::prev_key} | Show the previous buffer
+{k:Ctrl-minus} | {c:buffers::delete_key} | Delete the buffer
+.end
+
+.h3 Files [prog-keys-table-files]
+.table 20 22 16
+Key | Command | What it does
+{k:Alt-w} | {c:write_buffer} | Write the buffer to its file
+{k:Alt-x} | {c:exit} | Leave the editor
+{k:Alt-e} | {c:lmsb::edit_key} | Edit another file
+{k:Alt-o} | {c:lmsb::output_key} | Change the output file name
+{k:Alt-d} | {c:dired::here} | Show the directory of the file
+{k:Ctrl-w} | {c:lmsb::backup_toggle} | Backup files on or off
+{k:Alt-/} | {c:cwd::pwd_key} | Show the current directory
+{k:Ctrl-d} | {c:cwd::cd_key} | Change the current directory
+.end
+
+.h3 Marks and bookmarks [prog-keys-table-marks-and-bookmarks]
+.table 20 22 16
+Key | Command | What it does
+{k:Alt-m} | {c:mark 1} | Mark characters
+{k:Alt-a} | {c:mark 4} | Mark characters, end excluded
+{k:Alt-l} | {c:mark 3} | Mark whole lines
+{k:Alt-c} | {c:mark 2} | Mark a column block
+{k:Alt-j} | {c:bookmarks::jump_key} | Jump to a bookmark
+{k:Alt-1} | {c:drop_bookmark 1} | Drop bookmark 1
+{k:Alt-2} | {c:drop_bookmark 2} | Drop bookmark 2
+{k:Alt-3} | {c:drop_bookmark 3} | Drop bookmark 3
+{k:Alt-4} | {c:drop_bookmark 4} | Drop bookmark 4
+{k:Alt-5} | {c:drop_bookmark 5} | Drop bookmark 5
+{k:Alt-6} | {c:drop_bookmark 6} | Drop bookmark 6
+{k:Alt-7} | {c:drop_bookmark 7} | Drop bookmark 7
+{k:Alt-8} | {c:drop_bookmark 8} | Drop bookmark 8
+{k:Alt-9} | {c:drop_bookmark 9} | Drop bookmark 9
+{k:Alt-0} | {c:drop_bookmark 0} | Drop bookmark 0
+.end
+
+.h3 Macros and keystroke macros [prog-keys-table-macros-and-keystroke-macros]
+.table 20 22 16
+Key | Command | What it does
+{k:F7} | {c:remember} | Start or stop recording keys
+{k:F8} | {c:playback 1} | Play back the recorded keys
+{k:Shift-F9} | {c:keys::edit} | Change the key assignments
+{k:Ctrl-F9} | {c:key::show} | Show the name of the next key
+{k:Shift-F1} | {c:keys::bindings} | List the key assignments
+{k:Shift-Ctrl-F1} | {c:keys::bindings_full} | List keys with their commands
+.end
+
+.h3 Colors and fonts [prog-keys-table-colors-and-fonts]
+.table 20 22 16
+Key | Command | What it does
+{k:F10} | {c:font::choose} | Choose the font
+{k:Alt-v} | {c:highlight::toggle_key} | Syntax colors on or off
+{k:Ctrl-F10} | {c:colorcmd::color} | Choose the colors
+{k:Ctrl-F11} | {c:colorcmd::scheme} | Choose a color scheme
+.end
+
+.h3 Build and errors [prog-keys-table-build-and-errors]
+.table 20 22 16
+Key | Command | What it does
+{k:Ctrl-n} | {c:errors::go_next} | Go to the next error
+{k:Ctrl-p} | {c:errors::go_previous} | Go to the previous error
+{k:Alt-F10} | {c:compile::build_key} | Build and show the errors
+.end
+
+.h3 Other [prog-keys-table-other]
+.table 20 22 16
+Key | Command | What it does
+{k:Shift-F7} | {c:startup::show} | Show the language of the buffer
+{k:Ctrl-F3} | {c:startup::choose} | Choose the language of the buffer
+{k:Ctrl-F4} | {c:startup::reapply} | Apply the language parameters again
+{k:Shift-F10} | {c:popup::open} | Open the pop-up menu
+{k:Menu} | {c:popup::open} | Open the pop-up menu
+{k:Ctrl-c} | {c:scroll::center_key} | Put the cursor line in the middle
+{k:Ctrl-t} | {c:scroll::top_key} | Put the cursor line at the top
+{k:Shift-Ctrl-t} | {c:scroll::bottom_key} | Put the cursor line at the bottom
+{k:Ctrl-Up} | {c:scroll::up_key} | Scroll the text up one line
+{k:Ctrl-Down} | {c:scroll::down_key} | Scroll the text down one line
+{k:Alt-Home} | {c:scroll::left_key} | Cursor column to the left edge
+{k:Alt-End} | {c:scroll::right_key} | Cursor column to the right edge
+{k:Shift-Alt-x} | {c:execute::prompt_key} | Ask for a command and run it
+{k:Alt-F9} | {c:term::shell} | Open a terminal window with the shell
+{k:Ctrl-F7} | {c:term::command} | Run a command line in a terminal window
+{k:Ctrl-F8} | {c:term::scrollback} | Switch a terminal window to its text
+{k:Shift-F11} | {c:term::close} | End the terminal and close its buffer
+{k:Shift-F8} | {c:claude::run} | Start claude in a terminal window
+{k:Ctrl-F12} | {c:claude::send_location} | Type the file and line into claude
+{k:Shift-F12} | {c:claude::send_selection} | Paste the marked text into claude
+{k:Ctrl-e} | {c:history::recent_key} | List the recent files
+{k:Shift-Ins} | {c:scrapper::paste_key} | Choose a scrap from the ring and paste
+{k:Ctrl-Ins} | {c:scrapper::pick_key} | Choose a scrap from the ring
+{k:Shift-Del} | {c:scrapper::clear_key} | Empty the scrap ring
+{k:Ctrl-g} | {c:routines::list_key} | List the routines
+{k:Ctrl-PgDn} | {c:routines::next_key} | Go to the next routine
+{k:Ctrl-PgUp} | {c:routines::prev_key} | Go to the previous routine
+{k:Shift-Alt-w} | {c:session_files::write_key} |
+ | | Write the marked block to a file
+{k:Shift-Ctrl-F2} | {c:help::context} | Help for the last command
+{k:Shift-Ctrl-F3} | {c:help::topics} | Show the index of help topics
+{k:Shift-Ctrl-F4} | {c:help::key_lookup} | Tell what a key does
+{k:Shift-Ctrl-F5} | {c:help::command_lookup} | Tell which keys run a command
+.end
+
+
+.h2 Related [prog-keys-related]
+{x:prog-starting} describes the configuration directory and the macro file of
+the person.  {x:prog-mouse} describes the keys that the mouse makes.

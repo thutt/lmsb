@@ -1,0 +1,387 @@
+#!/bin/bash
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+#
+# Checks the session state, the configuration, the colors and the autosave of
+# lmsb under a virtual display (Xvfb): the size of the window from the
+# configuration and the option --default-size, a size which is too big or
+# bad, the colors of the light scheme (read from the pixels of the window),
+# the state directory (a record of the file, the session) and the restore
+# of the session, the ring of the scrap and the list of recent files at a
+# restart (the lists are shown on the screen), the recovery file which
+# the idle autosave writes, and the recovery after a crash (the process is
+# stopped by its PID).  It needs Xvfb, xdotool, xwd (package x11-apps) and
+# python3, and a DEBUG build in the build directory of the environment
+# (scripts/setup), because it reads the text of the screen which a debug
+# build writes to LMSB_SCREEN_DUMP.  Usage:
+#
+#     source scripts/setup -b debug /tmp/lmsb-build
+#     lmsb-build
+#     scripts/xsession
+#
+# It prints what it saw and exits with status 0 if all was as expected.  It
+# makes a directory of its own under TMPDIR, never touches the real
+# configuration or state of the user (HOME, LMSB_CONFIG and LMSB_STATE_DIR are
+# its own), stops
+# only the processes which it started and removes the directory.
+#
+set -o pipefail;
+set -o nounset;
+set -o errexit;
+
+limit=300;
+readonly limit;
+# The defaults; measure_cells sets the real size from the window.
+cell_width=10;
+cell_height=19;
+work="";
+xvfb_pid="";
+lmsb_pid="";
+program="";
+
+
+function cleanup
+{
+    if [[ -n "${lmsb_pid}" ]] && kill -0 "${lmsb_pid}" 2>/dev/null; then
+        kill "${lmsb_pid}" 2>/dev/null || true;
+    fi;
+    if [[ -n "${xvfb_pid}" ]] && kill -0 "${xvfb_pid}" 2>/dev/null; then
+        kill "${xvfb_pid}" 2>/dev/null || true;
+    fi;
+    if [[ -n "${work}" ]]; then
+        rm -rf "${work}";
+    fi;
+}
+
+
+function fail
+{
+    echo "xsession: FAILED: ${*}" >&2;
+    if [[ -f "${work}/screen.txt" ]]; then
+        cat "${work}/screen.txt" >&2;
+    fi;
+    if [[ -f "${work}/lmsb.err" ]]; then
+        cat "${work}/lmsb.err" >&2;
+    fi;
+    exit 1;
+}
+
+
+# Wait until the command succeeds, at most ${limit} tenths of a second.
+function wait_for
+{
+    local what="${1}";
+    local count=0;
+
+    shift;
+    until "${@}"; do
+        count=$((count + 1));
+        if (( count > limit )); then
+            fail "timed out waiting for ${what}";
+        fi;
+        sleep 0.1;
+    done;
+}
+
+
+function screen_has
+{
+    grep -qF -- "${1}" "${work}/screen.txt" 2>/dev/null;
+}
+
+
+function has_exited
+{
+    ! kill -0 "${lmsb_pid}" 2>/dev/null;
+}
+
+
+function file_not_empty
+{
+    [[ -s "${1}" ]];
+}
+
+
+# Measure the size of a cell from the window and from the screen text, so
+# that the script does not depend on the font of the machine: the cell is the
+# width of the window divided by the columns of the screen dump, and the
+# height of the window divided by its rows.  The values set at the top of the
+# script are used only if the measurement is not possible.
+function measure_cells
+{
+    local window;
+    local geometry;
+    local width;
+    local height;
+    local rows;
+    local columns;
+    local code='import sys; print(len(sys.stdin.readline().rstrip("\n")))';
+
+    window="$(xdotool search --class Lmsb | head -n 1)";
+    if [[ -z "${window}" ]]; then
+        return 0;
+    fi;
+    geometry="$(xdotool getwindowgeometry --shell "${window}")";
+    width="$(sed -n 's/^WIDTH=//p' <<< "${geometry}")";
+    height="$(sed -n 's/^HEIGHT=//p' <<< "${geometry}")";
+    rows="$(wc -l < "${work}/screen.txt")";
+    columns="$(python3 -I -c "${code}" < "${work}/screen.txt")";
+    if [[ -n "${width}" && -n "${height}" ]] &&
+       (( columns > 0 && rows > 0 && width >= columns && height >= rows )); then
+        cell_width=$((width / columns));
+        cell_height=$((height / rows));
+    fi;
+}
+
+
+# Start lmsb in the project directory, with the arguments.
+function start_b
+{
+    rm -f "${work}/screen.txt";
+    (cd "${work}/proj" && exec "${program}" "${@}") 2>"${work}/lmsb.err" &
+    lmsb_pid=${!};
+}
+
+
+# Leave lmsb with Alt-X and check that it ended well.
+function leave_b
+{
+    xdotool key alt+x;
+    wait_for "lmsb to exit" has_exited;
+    wait "${lmsb_pid}" || fail "lmsb exited with a status which is not zero";
+    lmsb_pid="";
+}
+
+
+# The columns and the rows of the last screen of lmsb, as "COLUMNSxROWS".
+function screen_size
+{
+    local rows;
+    local columns;
+
+    rows="$(wc -l < "${work}/screen.txt")";
+    columns="$(head -n 1 "${work}/screen.txt" | wc -m)";
+    echo "$((columns - 1))x${rows}";
+}
+
+
+# The color of the pixel at the place in the window, as six hex digits.
+function pixel
+{
+    xwd -root -silent -out "${work}/shot.xwd";
+    python3 -I - "${work}/shot.xwd" "${1}" "${2}" <<'PY'
+import struct
+import sys
+
+data = open(sys.argv[1], "rb").read()
+fields = struct.unpack(">25I", data[:100])
+header, bytes_per_line, ncolors = fields[0], fields[12], fields[19]
+base = header + ncolors * 12
+x, y = int(sys.argv[2]), int(sys.argv[3])
+start = base + y * bytes_per_line + x * 4
+value = struct.unpack("<I", data[start:start + 4])[0]
+print("%02x%02x%02x" % ((value >> 16) & 255, (value >> 8) & 255, value & 255))
+PY
+}
+
+
+function main
+{
+    local display;
+    local columns;
+    local rows;
+    local recovery;
+    local size;
+
+    if [[ -z "${LMSB_BUILD_DIR-}" || "${LMSB_BUILD_TYPE-}" != "debug" ]]; then
+        echo "xsession: needs a debug build; run: source scripts/setup" \
+            "-b debug /tmp/lmsb-build" >&2;
+        exit 1;
+    fi;
+    program="${LMSB_BUILD_DIR}/lmsb";
+    [[ -x "${program}" ]] || fail "no program ${program}; run lmsb-build first";
+    command -v Xvfb >/dev/null || fail "Xvfb is not installed";
+    command -v xdotool >/dev/null || fail "xdotool is not installed";
+    command -v xwd >/dev/null || fail "xwd is not installed (x11-apps)";
+
+    work="$(mktemp -d "${TMPDIR:-/tmp}/bsession.XXXXXX")";
+    trap cleanup EXIT;
+    export HOME="${work}/home";
+    export LMSB_CONFIG="${work}/config";
+    export LMSB_SCREEN_DUMP="${work}/screen.txt";
+    export LMSB_STATE_DIR="${work}/state";
+    unset XDG_CONFIG_HOME XDG_STATE_HOME LMSB_MACRO_PATH;
+    mkdir -p "${HOME}" "${work}/proj/.git";
+    seq 1 40 | sed 's/^/line /' > "${work}/proj/a.txt";
+
+    Xvfb -screen 0 1280x800x24 -nolisten tcp -displayfd 3 \
+        3>"${work}/display" 2>"${work}/xvfb.log" &
+    xvfb_pid=${!};
+    wait_for "the display" file_not_empty "${work}/display";
+    export DISPLAY=":$(cat "${work}/display")";
+
+    # 1. A size and a scheme from the configuration; an unknown key is
+    # reported and kept.
+    {
+        echo "window::columns = 90";
+        echo "window::rows = 30";
+        echo "colors::scheme = light";
+        echo "autosave::idle = 1";
+        echo "autosave::dir = ${work}/rec";
+        echo "mystery = 1";
+    } > "${LMSB_CONFIG}";
+    start_b a.txt;
+    wait_for "the first screen" screen_has "a.txt";
+    measure_cells;
+    xdotool mousemove 300 300;
+    size="$(screen_size)";
+    [[ "${size}" == "90x30" ]] || fail "the size is ${size}, not 90x30";
+    grep -q "mystery" "${work}/lmsb.err" ||
+        fail "the unknown key is not reported";
+    columns=90;
+    rows=30;
+    [[ "$(pixel 2 2)" == "c9d1d9" ]] || fail "the title is not light";
+    # The last column is the scroll bar: look two cells to the left of it.
+    [[ "$(pixel $(((columns - 2) * cell_width - 3)) 60)" == "fafafa" ]] ||
+        fail "the text ground is not light";
+    [[ "$(pixel 2 $((rows * cell_height - 3)))" == "2b5fa6" ]] ||
+        fail "the status row is not light";
+    echo "xsession: the size was ${size} and the colors those of light";
+    xdotool key Down Down Down Right Right Next;
+    wait_for "the place" screen_has "Line: 32  Col: 3";
+    leave_b;
+    grep -q "window::columns = 90" "${LMSB_CONFIG}" || fail "size not saved";
+    grep -q "mystery = 1" "${LMSB_CONFIG}" || fail "the unknown key was lost";
+    grep -q "font::family = " "${LMSB_CONFIG}" || fail "the font was not saved";
+    grep -q 'file="a.txt"' "${work}"/state/projects/*.txt ||
+        fail "no session file";
+    grep -q 'cursor=32,3' "${work}"/state/files/*/* ||
+        fail "no record of the file";
+    [[ ! -e "${work}/proj/.b" ]] || fail "a directory .b was made";
+    [[ ! -e "${HOME}/.lms-b" ]] || fail "the state is not in LMSB_STATE_DIR";
+    echo "xsession: the configuration and the state were written";
+
+    # 2. No file name: the session comes back.
+    start_b;
+    wait_for "the restored place" screen_has "Line: 32  Col: 3";
+    leave_b;
+    echo "xsession: the session was restored";
+
+    # 3. The default size, which is reduced to what the display holds.
+    start_b --default-size;
+    wait_for "the screen" screen_has "Line:";
+    size="$(screen_size)";
+    echo "xsession: --default-size gave ${size}";
+    columns="${size%x*}";
+    rows="${size#*x}";
+    [[ "${columns}" == "80" ]] || fail "the default has ${columns} columns";
+    (( rows >= 20 && rows <= 50 )) || fail "the default has ${rows} rows";
+    leave_b;
+    grep -q "window::columns = 80" "${LMSB_CONFIG}" || fail "size not repaired";
+
+    # 4. A size which is too big is reduced; a bad one gives the default.
+    echo "window::columns = 1000" > "${LMSB_CONFIG}";
+    echo "window::rows = 1000" >> "${LMSB_CONFIG}";
+    start_b a.txt;
+    wait_for "the screen" screen_has "Line:";
+    size="$(screen_size)";
+    echo "xsession: a size of 1000 by 1000 gave ${size}";
+    columns="${size%x*}";
+    rows="${size#*x}";
+    (( columns < 1000 && rows < 1000 && columns >= 20 )) ||
+        fail "the size was not reduced";
+    leave_b;
+    echo "window::columns = x" > "${LMSB_CONFIG}";
+    echo "window::rows = 40" >> "${LMSB_CONFIG}";
+    start_b a.txt;
+    wait_for "the screen" screen_has "Line:";
+    size="$(screen_size)";
+    columns="${size%x*}";
+    [[ "${columns}" == "80" ]] || fail "a bad size gave ${columns} columns";
+    leave_b;
+    echo "xsession: a bad size gave the default";
+
+    # 5. Autosave: written when idle, removed by a save, left by a crash,
+    # offered at the next start and removed by a normal exit.
+    # A file of its own: a.txt would come back at the place of its record.
+    seq 1 40 | sed 's/^/line /' > "${work}/proj/c.txt";
+    echo "autosave::idle = 1" > "${LMSB_CONFIG}";
+    echo "autosave::dir = ${work}/rec" >> "${LMSB_CONFIG}";
+    echo "window::columns = 80" >> "${LMSB_CONFIG}";
+    echo "window::rows = 24" >> "${LMSB_CONFIG}";
+    start_b c.txt;
+    wait_for "the screen" screen_has "Line:";
+    xdotool mousemove 300 300;
+    xdotool type --delay 30 "typed text ";
+    wait_for "the message of the autosave" screen_has "Autosave complete.";
+    recovery="$(ls "${work}/rec"/*.asv | head -n 1)";
+    grep -q "^typed text line 1" "${recovery}" ||
+        fail "the recovery file has other text";
+    [[ "$(head -n 1 "${work}/proj/c.txt")" == "line 1" ]] ||
+        fail "the file itself was changed";
+    xdotool key alt+w;
+    wait_for "the message of the write" screen_has "Wrote";
+    xdotool type --delay 30 "more ";
+    wait_for "the second autosave" screen_has "Autosave complete.";
+    kill -KILL "${lmsb_pid}";
+    wait "${lmsb_pid}" || true;
+    lmsb_pid="";
+    [[ -n "$(ls "${work}/rec")" ]] || fail "the crash lost the recovery file";
+    start_b c.txt;
+    wait_for "the question" screen_has "Recover it? (y/n/Esc)";
+    xdotool key y;
+    wait_for "the recovery" screen_has "Recovered the autosaved text.";
+    screen_has "typed text more line 1" || fail "the recovered text is wrong";
+    xdotool key alt+x;
+    wait_for "the question to save" screen_has "Write changes? (y/n/Esc)";
+    xdotool key n;
+    wait_for "lmsb to exit" has_exited;
+    wait "${lmsb_pid}" || fail "lmsb exited with a status which is not zero";
+    lmsb_pid="";
+    [[ -z "$(ls "${work}/rec")" ]] || fail "a recovery file stays after exit";
+    echo "xsession: the autosave and the recovery worked";
+
+    # 6. The ring of the scrap and the recent files come back at a start with
+    # no file name: the state directory is given a ring of two scraps and a
+    # list with one file, the session comes back, and the lists are shown with
+    # Shift-Ins and Ctrl-E.  The ring is written again at the exit.
+    seq 1 10 | sed 's/^/ring /' > "${work}/proj/d.txt";
+    printf '[ring]\nversion=1\n\n[entry]\nkind=3\nwidth=0\ntext="ring 2\\n"\n\n[entry]\nkind=3\nwidth=0\ntext="ring 1\\n"\n' \
+        > "${work}/state/ring.txt";
+    printf '[session]\nversion=1\n\n[history]\nrecent="%s"\n' \
+        "${work}/proj/d.txt" > "${work}/state/history.txt";
+    start_b;
+    wait_for "the restored session" screen_has "Restored";
+    xdotool mousemove 300 300;
+    xdotool key shift+Insert;
+    wait_for "the ring" screen_has "Paste from the scrap ring";
+    screen_has "ring 2  [lines" || fail "the newest scrap is not listed";
+    screen_has "ring 1  [lines" || fail "the older scrap is not listed";
+    xdotool key Escape;
+    wait_for "the end of the list" screen_has "Cancelled.";
+    xdotool key ctrl+e;
+    wait_for "the recent files" screen_has "Recent files";
+    ! screen_has "no recent files" || fail "the list of recent files is empty";
+    xdotool key Escape;
+    leave_b;
+    [[ "$(grep -c '^\[entry\]' "${work}/state/ring.txt")" == "2" ]] ||
+        fail "the ring file was not written again with two scraps";
+    echo "xsession: the scrap ring and the recent files came back";
+
+    echo "xsession: ok";
+}
+
+
+main "${@}";

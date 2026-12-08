@@ -1,0 +1,154 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+# Perl.  The sigils $ and @ are part of a word, so that a variable $length is
+# not the keyword length.  POD and the text after __END__ are comments.  A
+# pattern or a quoting operator (m//, s{}{}, qw()) is a string, over lines
+# too, and a variable inside a string which interpolates is plain.
+#
+# Known deficiencies.  Perl is too complex to be read fully from the text of
+# one file, so these limits are accepted (docs/PROGRAM-REFERENCE.txt, "Perl").
+#   - A "/" at the end of a line after a bare word which is not listed below
+#     as regex-words is read as a division.  Perl decides by the declaration
+#     of the sub, which may be in another file, so this cannot be fixed.
+#   - A ?x? written without "m" does not go over lines when its text starts
+#     with ":", "=", "!" or "<".
+#   - After a blank, the delimiters ":", ";", ",", "=" and "%" are not taken.
+#   - A "}" or "," at the end of a line ends the statement for the indent,
+#     except in map, grep and sort chains and before a statement modifier
+#     which ends in ";".
+#   - Of the here documents which start on one line, four are followed.
+
+language perl
+title "Perl"
+extensions pl pm
+case-sensitive true
+tabs 4
+use-tabs false
+indent-mode smart
+
+# The registry: other names, file name globs, interpreters and the package
+# parameters (docs/LANGUAGE-DESIGN.txt).
+interpreters perl
+trim-on-save true
+
+line-comment #
+block-comment =head1 =cut column1
+block-comment =head2 =cut column1
+block-comment =head3 =cut column1
+block-comment =head4 =cut column1
+block-comment =pod =cut column1
+block-comment =over =cut column1
+block-comment =item =cut column1
+block-comment =begin =cut column1
+block-comment =for =cut column1
+block-comment =encoding =cut column1
+# The rest of the file after these words: the closing mark never comes.
+block-comment __END__ "\x01" column1
+block-comment __DATA__ "\x01" column1
+string "\"" "\"" escape "\\" multiline variables
+string "'" "'" escape "\\" multiline
+string "`" "`" escape "\\" multiline variables
+quote-variables "$@" normal
+heredoc << indented ~ quoted queue
+text-block format . last = fields @^
+sigil "$"
+quote-words m q qq qr qw qx
+quote-pairs s tr y
+quote-multiline true
+quote-literal q qw tr y
+quote-patterns m qr s
+quote-list qw
+quote-names sub package method
+once-pattern ? m
+regex-after-word true
+key-mark =>
+regex-words split grep map if unless and or not when return while until
+word-chars "$@"
+keywords my our local state sub package use no require if elsif else unless
+keywords while until for foreach do last next redo return and or not xor eq
+keywords ne lt gt le ge cmp x print printf say sprintf die warn eval defined
+keywords undef delete exists each keys values push pop shift unshift splice
+keywords join split grep map sort reverse scalar wantarray ref bless new open
+keywords close read write chomp chop chdir mkdir unlink rename length substr
+keywords index rindex lc uc lcfirst ucfirst abs int exit exec system local
+keywords format BEGIN END __PACKAGE__ __FILE__ __LINE__
+
+bracket ( )
+bracket [ ]
+bracket { } block
+
+statement-end ; { } ,
+label-lines true
+chain-words map grep sort
+modifier-words if unless while until for foreach
+continuation-indent top
+electric { } ) ]
+
+routine-words sub
+routine-scope true
+
+template-keys tab
+
+template pl
+    | #!/usr/bin/env perl
+    | use strict;
+    | use warnings;
+    |
+    | \c
+end
+
+template i
+    | if (\c) {
+    |>
+    | }
+end
+
+template ie
+    | if (\c) {
+    |>
+    | } else {
+    |>
+    | }
+end
+
+template un
+    | unless (\c) {
+    |>
+    | }
+end
+
+template w
+    | while (\c) {
+    |>
+    | }
+end
+
+template f
+    | for (\c; ; ) {
+    |>
+    | }
+end
+
+template fe
+    | foreach my $\c () {
+    |>
+    | }
+end
+
+template su
+    | sub \c {
+    |>
+    | }
+end

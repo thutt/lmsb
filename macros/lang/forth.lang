@@ -1,0 +1,163 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+
+# Forth (regular Forth: the standard of ANS and Forth 2012, as Gforth and the
+# other systems read it).  A word is every run of bytes which are no blanks,
+# so all the printing bytes are word bytes (word-chars) and a word such as
+# 2dup, 1+, >r or [char] is one word.  The scanner does not tell it by the
+# first byte: a word is a number only as a whole (word-numbers).  The words
+# are not case sensitive.
+#
+# A comment is the word \ (to the end of the line) or the word ( (to the next
+# ")", over lines); either must be a word of its own, so "\x" and "(x)" are
+# words.  A string is opened by the word S" and the like (the case of the
+# letters is written both ways, as marks are compared with case), and ends at
+# the next quote; S\" reads escapes.  The word .( prints up to ")".  A
+# number has an optional sign and one of the prefixes # & $ % 0x or none; a
+# point at the end makes a double number; a number with an exponent
+# (1.5e-3, 1e) is a float.  A character literal is 'a'.  The words which
+# define (: ; VARIABLE CONSTANT CREATE DOES>), control the flow (IF ELSE THEN
+# DO LOOP BEGIN UNTIL WHILE REPEAT CASE) and the standard words are keywords.
+# A file foo.fs whose first line is F# (a comment //, an open, a module or a
+# namespace) is not Forth.
+
+language forth
+title "Forth"
+extensions fs fth 4th forth
+case-sensitive false
+tabs 4
+use-tabs false
+indent-mode smart
+
+# The registry: other names, interpreters and the package parameters
+# (docs/LANGUAGE-DESIGN.txt).
+aliases gforth fth
+interpreters gforth gforth-fast gforth-itc pfe vfx vfxlin swiftforth iforth
+interpreters sf
+trim-on-save true
+unless-first-line fsharp
+
+word-chars "!\"#$%&'()*+,-./:;<=>?@[\\]^`{|}~"
+word-numbers true
+
+line-comment "\\"
+block-comment ( ) keep
+string "s\"" "\""
+string "S\"" "\""
+string ".\"" "\""
+string "c\"" "\""
+string "C\"" "\""
+string "z\"" "\""
+string "Z\"" "\""
+string "abort\"" "\""
+string "ABORT\"" "\""
+string "s\\\"" "\"" escape "\\"
+string "S\\\"" "\"" escape "\\"
+string ".(" ")"
+
+keywords : ; :noname variable 2variable fvariable constant 2constant fconstant
+keywords create does> value 2value fvalue to is defer defer@ defer! action-of
+keywords buffer: user synonym marker code end-code ;code immediate postpone
+keywords literal 2literal fliteral sliteral [ ] ['] [char] char recurse exit
+keywords evaluate state , c, cell allot align aligned compile, [compile]
+keywords compile-only find ' >body execute alias if else then endif ahead
+keywords begin until again while repeat do ?do loop +loop leave unloop i j k
+keywords case of endof endcase [if] [else] [then] [defined] [undefined]
+keywords [ifdef] [ifundef] abort quit catch throw try endtry
+keywords restore dup drop swap over rot -rot nip tuck pick roll ?dup 2dup
+keywords 2drop 2swap 2over 2rot >r r> r@ 2>r 2r> 2r@ depth + - * / mod /mod */
+keywords */mod negate abs min max 1+ 1- 2* 2/ m* um* um/mod fm/mod sm/rem m+
+keywords m*/ d+ d- dnegate dabs d2* d2/ and or xor invert lshift rshift = <> <
+keywords > <= >= 0= 0<> 0< 0> u< u> u<= u>= within d= d< d0= d0< du< s>d d>s @
+keywords ! c@ c! 2@ 2! +! here cells cell+ chars char+ fill move erase cmove
+keywords cmove> pad unused . .r u. u.r .s ? emit type cr space spaces key key?
+keywords accept expect refill word parse parse-name source >in count bl page
+keywords at-xy base decimal hex <# #> # #s hold sign number >number words see
+keywords forget bye dump /string -trailing compare search blank str= string
+keywords include included require required include-file open-file close-file
+keywords read-file write-file read-line write-line create-file delete-file
+keywords file-size r/o w/o r/w true false on off f+ f- f* f/ f. f@ f! fdup
+keywords fdrop fswap fover fnegate fabs fsqrt fsin fcos fexp flog f< f> f= f0<
+keywords f0= s>f f>s d>f f>d floor fround falign faligned floats float+ fmax
+keywords fmin cell-
+
+# The pairs of words which hold a block for the indent.  Pairs share their
+# first word (BEGIN) and their last one; WHILE and ELSE are middle words.
+block : ;
+block :noname ;
+block if then
+block if endif
+block begin until
+block begin again
+block begin repeat
+block do loop
+block do +loop
+block ?do loop
+block ?do +loop
+block case endcase
+block of endof
+block [if] [then]
+block code end-code
+indent-after-start else while [else]
+middle else if
+middle while begin
+middle [else] [if]
+
+template-keys tab
+
+template i
+    | if \c
+    |>
+    | then
+end
+
+template ie
+    | if \c
+    |>
+    | else
+    |>
+    | then
+end
+
+template d
+    | : \c
+    |>
+    | ;
+end
+
+template do
+    | do \c
+    |>
+    | loop
+end
+
+template bu
+    | begin
+    |> \c
+    | until
+end
+
+template bw
+    | begin
+    |> \c
+    | while
+    |>
+    | repeat
+end
+
+template ca
+    | case
+    |> \c
+    | endcase
+end

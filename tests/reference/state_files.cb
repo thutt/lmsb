@@ -1,0 +1,53 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module state_files {
+    string number(int n)
+    {
+        string text;
+
+        sprintf(text, "%d", n);
+        return text;
+    }
+
+    // A file which was never edited has no record; state_file_put makes
+    // one, and state_file_get reads it back (line, column, top line).
+    string record(void)
+    {
+        int line, column, top;
+        int before = state_file_get("notes.txt", line, column, top);
+        int put = state_file_put("notes.txt", 7, 3, 2);
+        int after = state_file_get("notes.txt", line, column, top);
+
+        return number(before) + number(put) + number(after) + " " +
+            number(line) + "," + number(column) + "," + number(top);
+    }
+
+    // The records are young, so nothing is removed.
+    int prune(void)
+    {
+        return state_prune();
+    }
+
+    // The state is in a directory of its own, whose name ends in .lms-b
+    // when no other place was asked for.
+    string where(void)
+    {
+        string path;
+        int has_path = state_dir(path);
+
+        return number(has_path) + " " + substr(path, strlen(path) - 5, 6);
+    }
+}

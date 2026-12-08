@@ -1,0 +1,116 @@
+/*
+ * Copyright (c) 2026 Logic Magicians Software
+ *
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+/*
+ * Claude in the editor: claude::run starts the program of the configuration
+ * key claude::command (default "claude"; arguments are allowed, split at
+ * blanks, no shell) in a terminal window (macros/term.cb), in the directory
+ * of the current file.  claude::send_location and claude::send_selection type
+ * into the terminal of claude; nothing is ever sent but by a key which the
+ * person presses, and no Enter is ever sent.  The files which claude changes
+ * while the editor has them open are noticed by the editor itself (see
+ * docs/TERMINAL-DESIGN.txt, "Files changed on disk").
+ */
+
+module claude {
+    /* The terminal which claude::run made last. */
+    int session;
+
+
+    /* The terminal which gets what the send commands type: the one claude::run
+     * made if it still exists, else the last terminal there is.  0 if there
+     * is none. */
+    int target(void)
+    {
+        list ids;
+        int count, state, status;
+
+        if (session != 0) {
+            state = term_state(session, status);
+            if (state == 1) {
+                return session;
+            }
+        }
+        count = term_list(ids);
+        if (count == 0) {
+            return 0;
+        }
+
+        return list_get(ids, count);
+    }
+
+
+    /* The command of the key Shift-F8: start claude in a terminal window. */
+    void run(void)
+    {
+        string command, reason;
+        int id;
+
+        config_get("claude::command", "claude", command);
+        id = term_open(command, term::directory(), reason);
+        if (id == 0) {
+            error(reason);
+
+            return;
+        }
+        session = id;
+    }
+
+
+    /* The command of the key Ctrl-F12: type the path of the current file and
+     * the line of the cursor, as path:line, into the terminal of claude.  The
+     * Enter key is not sent. */
+    void send_location(void)
+    {
+        string full, extension, name, text;
+        int line, column, id;
+
+        inq_names(full, extension, name);
+        if (strlen(full) == 0) {
+            error("This buffer has no file.");
+
+            return;
+        }
+        id = target();
+        if (id == 0) {
+            error("There is no terminal; start claude with Shift-F8.");
+
+            return;
+        }
+        inq_position(line, column);
+        sprintf(text, "%s:%d", full, line);
+        term_send(id, text);
+    }
+
+
+    /* The command of the key Shift-F12: paste the marked text into the
+     * terminal of claude (as a paste, with the markers of bracketed paste if
+     * the program asked for them).  The Enter key is not sent. */
+    void send_selection(void)
+    {
+        int id;
+
+        id = target();
+        if (id == 0) {
+            error("There is no terminal; start claude with Shift-F8.");
+
+            return;
+        }
+        if (term_paste_marked(id) == 0) {
+            error("Nothing is marked.");
+        }
+    }
+}

@@ -1,0 +1,36 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module mouse_demo {
+    // No mouse event has been seen yet, so inq_mouse returns 0.
+    int unseen(void)
+    {
+        int column, row, button, clicks, mods;
+
+        return inq_mouse(column, row, button, clicks, mods);
+    }
+
+    // A cell far below the windows is the status row, which is area 5.
+    int areas(void)
+    {
+        return mouse_cell(500, 500) * 10 + mouse_cell(0, 3);
+    }
+
+    // With no selection and no kind of that number, these return 0.
+    int refused(void)
+    {
+        return mouse_paste(1) + mouse_paste(7) + mouse_drag(9);
+    }
+}

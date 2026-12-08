@@ -1,0 +1,102 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module prompt.
+.doc The prompt module
+.h1 The prompt module [mac-prompt]
+.ix prompt module
+.ix Command line
+.ix Prompt history
+The module {c:prompt} gives the other modules the questions that are asked
+on the bottom row of the screen: a line of text, a file name, the name of a
+command and a question that is answered with one key.  A person does not run
+the module: it has no command and no key.  The commands of other modules
+ask these questions, for example {k:Shift-Alt-x} and the commands that read a
+file name.
+
+.h2 Commands [mac-prompt-commands]
+The module has no command.  Its functions are for macros.
+
+.h3 Functions for macros [mac-prompt-functions]
+.table 22 14 24
+Function | Returns | What it does
+{c:prompt::line} | 1 or 0 | Ask for a line of text.
+{c:prompt::file} | 1 or 0 | Ask for a file name.
+{c:prompt::command} | 1 or 0 | Ask for the name of a command.
+{c:prompt::yes_no} | 1 or 0 | Ask a question for y or n.
+.end
+The first three return 1 when the person gave a line and put it in their
+last argument, a variable, and return 0 when the person pressed {k:Esc}.
+
+.h3 prompt::line [mac-prompt-line]
+{c:prompt::line(question, history, initial, answer)} shows the question on
+the bottom row with the initial text after it.  The second argument names the
+kind of prompt: the lines given to prompts of one name are remembered
+together, and {k:Up} and {k:Down} bring them back.  The line is not
+completed.
+
+.h3 prompt::file [mac-prompt-file]
+{c:prompt::file(question, initial, answer)} asks for a file name.  The
+history is that of the file prompts, and {k:Tab} completes the name as the
+prompt of a shell does.  Case matters in the names unless the setting
+{c:prompt::ignore_case} is true.
+
+.h3 prompt::command [mac-prompt-command]
+{c:prompt::command(question, initial, answer)} asks for the name of a
+command.  The history is that of the command prompts and {k:Tab} completes
+the name.  {c:execute::prompt_key}, on {k:Shift-Alt-x}, and the command lookup
+of {x:mac-help} use it.
+
+.h3 prompt::yes_no [mac-prompt-yes-no]
+{c:prompt::yes_no(question)} shows the question with " (y/n)" added.  The
+key {k:y} gives 1 and the key {k:n} gives 0, as does {k:Esc}.  Any other key
+is ignored.
+
+.h2 Settings [mac-prompt-settings]
+The module reads no setting itself.  The file prompts read one:
+.table 26 12 22
+Setting | Values | Default
+{c:prompt::ignore_case} | true, false | false
+.end
+With true, the completion of file names does not distinguish the case of
+letters.
+
+.h2 Messages [mac-prompt-messages]
+The module gives no message of its own.  A question shows the text which the
+macro passes.
+
+.h2 Example [mac-prompt-example]
+A macro that asks for a line, with x as the initial text:
+.code
+module demo {
+    void line(void)
+    {
+        string a;
+
+        if (prompt::line("Name: ", "demo", "x", a)) {
+            message("Line %s.", a);
+        } else {
+            message("No line.");
+        }
+    }
+}
+.end
+Run {c:demo::line} by name.  The bottom row shows "Name: x".  Typing {c:yz}
+and pressing {k:Enter} gives the message "Line xyz."; {k:Esc} gives "No
+line.".  The next call, with {k:Up}, brings back "xyz".
+
+.h2 Related [mac-prompt-related]
+{x:mac-dialog} describes the dialogs.  {x:mac-execute} describes the command
+prompt.  {x:mac-dired} and {x:mac-buffers} ask these questions.

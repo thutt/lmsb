@@ -1,0 +1,146 @@
+/*
+ * Copyright (c) 2026 Logic Magicians Software
+ *
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+/*
+ * Terminals in the editor: a shell, or any program, on a pseudo terminal in a
+ * window.  The terminals are in C (src/termwin.c, src/term.c, src/pty.c); the
+ * primitives term_open, term_send and the others are listed in
+ * docs/MACRO-PRIMITIVES.txt, and the design is in docs/TERMINAL-DESIGN.txt.
+ * The keys are in keytables/default.keys.
+ *
+ * In a window which shows a terminal every key goes to the program, except
+ * the prefix key (Ctrl-]): after it the next key is a command of the editor
+ * (the commands below are on keys for that), and the prefix key twice sends
+ * the prefix key itself to the program.
+ */
+
+module term {
+    /* The directory of the file of the current buffer, or an empty string,
+     * which is the directory the editor runs in. */
+    string directory(void)
+    {
+        string full, extension, name;
+        int slash;
+
+        inq_names(full, extension, name);
+        if (strlen(full) == 0) {
+            return "";
+        }
+        slash = rindex(full, "/");
+        if (slash == 0) {
+            return "";
+        }
+        if (slash == 1) {
+            return "/";
+        }
+
+        return substr(full, 1, slash - 1);
+    }
+
+
+    /* Open a terminal which runs the command (split at blanks, no shell; an
+     * empty command is the shell of the person) in the directory.  Shows the
+     * reason when it fails.  Returns the number of the terminal, or 0. */
+    int start(string command, string where)
+    {
+        string reason;
+        int id;
+
+        id = term_open(command, where, reason);
+        if (id == 0) {
+            error(reason);
+        }
+
+        return id;
+    }
+
+
+    /* The command of the key Alt-F9: a terminal with the shell, in the
+     * directory of the current file. */
+    void shell(void)
+    {
+        start("", directory());
+    }
+
+
+    /* The command of the key Ctrl-F7: ask for a command line and run it in a
+     * terminal. */
+    void command(void)
+    {
+        string line;
+
+        if (prompt_read("Run in a terminal:", "term", "none", "", line)) {
+            if (strlen(line) > 0) {
+                start(line, directory());
+            }
+        }
+    }
+
+
+    /* The command of the key Ctrl-F8: switch the window between the live
+     * terminal and its scrollback as text (to search it, mark and copy). */
+    void scrollback(void)
+    {
+        int id;
+
+        id = term_id();
+        if (id == 0) {
+            error("There is no terminal here.");
+
+            return;
+        }
+        if (term_live(id)) {
+            term_scrollback(id, 1);
+            message("Scrollback of the terminal: Ctrl-F8 goes back.");
+        } else {
+            term_scrollback(id, 0);
+        }
+    }
+
+
+    /* The command of the key Shift-F11: end the terminal of the current
+     * window and close its buffer.  A program which still runs is asked
+     * about first. */
+    void close(void)
+    {
+        int id, status;
+
+        id = term_id();
+        if (id == 0) {
+            error("There is no terminal here.");
+
+            return;
+        }
+        if (term_state(id, status) == 1) {
+            if (ask_key("The program still runs.  End it? (y/n)", "yn") != 'y') {
+                return;
+            }
+        }
+        term_close(id);
+    }
+
+
+    /* Copy the screen of the terminal to the scrap. */
+    void copy_screen(void)
+    {
+        int id;
+
+        id = term_id();
+        if (id == 0 || term_copy(id, 1) == 0) {
+            error("Nothing to copy.");
+        }
+    }
+}

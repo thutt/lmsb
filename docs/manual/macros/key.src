@@ -1,0 +1,101 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module key.  The module is the key capture: it tells a
+# person the name and the number of a key.
+.doc The key module
+.h1 The key module [mac-key]
+.ix key module
+.ix Key name
+.ix Key number
+The module {c:key} shows the name and the number of the next key which is
+pressed.  A person needs the name of a key to write the line of an assignment
+in the key file or in a macro.
+
+The key is not run: the command reads it as the program gets it, and so any
+key which the window gives to the program can be shown, also a key which has
+no assignment.
+
+.h2 Commands [mac-key-commands]
+.table 22 17 21
+Command | Key | What it does
+{c:key::show} | {k:Ctrl-F9} | Show the name and the number of the
+ | | next key in a box.
+.end
+
+.h3 key::show [mac-key-show]
+The command shows the message "Press a key." and waits for a key.  The next
+key is not run.  Then a box with the title {c:Key} and the button {c:OK}
+shows the name of the key in angle brackets, as the key table and the
+primitive {c:assign_to_key} write it, its number in decimal, and its number in
+hexadecimal.  Return closes the box.  The buffer does not change.
+.code
+<Ctrl-a>   (number 33554529, hexadecimal 2000061)
+.end
+A key of one character has the code of the character as its number: {k:a} is
+number 97, hexadecimal 61.  A key with a name, or with Shift, Ctrl or Alt, has
+a larger number: {k:Alt-x} is number 67108984, hexadecimal 4000078.  The
+primitives {c:key_to_int} and {c:int_to_key} convert between the two forms.
+
+.table 28 32
+Case | What happens
+A key is pressed | The box shows its name and its number.
+No key can be read (the lmsb window is | The message "No key could be read."
+ closed) | is an error.
+.end
+
+The name of a command which is run with {k:Shift-Alt-x} must be that of a
+command of a module which is loaded.  The module {c:key} is loaded the first
+time its key is pressed, so that {c:key::show} typed at the prompt before
+that gives the message "key::show undefined."  Press {k:Ctrl-F9} once, or
+assign another key to the command.
+
+.h3 Functions for macros [mac-key-macros]
+Two functions of the module serve a macro which needs a key from the person.
+They are not commands.
+.table 22 38
+Function | What it does
+{c:key::capture} | Shows "Press a key.", reads one key, puts its name
+ | into the argument (a string variable) and returns 1; returns 0 when
+ | no key can be read.  The key is not run.
+{c:key::describe} | Gives the text "NAME   (number N, hexadecimal X)"
+ | for a name and a number.
+.end
+The module {c:keys} uses {c:key::capture} to ask for the key of an
+assignment.
+
+.h2 Settings [mac-key-settings]
+The module reads no setting.
+
+.h2 Messages [mac-key-messages]
+.table 28 32
+Message | When it appears
+"Press a key." | The command waits for a key.
+"No key could be read." | The window was closed while the command waited.
+.end
+
+.h2 Example [mac-key-example]
+Find the name of a key before writing it in the key file.
+.code
+   Ctrl-F9          the message "Press a key."
+   Alt-x            the box shows
+                    <Alt-x>   (number 67108984, hexadecimal 4000078)
+   Return           the box closes
+.end
+The line of the key file is then {c:<Alt-x> exit} or another command.
+
+.h2 Related [mac-key-related]
+{x:mac-keys} changes the key assignments with the key editor and lists them.
+{x:mac-lmsb} loads the key table and the key file of the person.

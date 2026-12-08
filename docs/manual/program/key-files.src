@@ -1,0 +1,228 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the program: the key table files.
+.doc The key table files
+.h1 The key table files [prog-key-files]
+.ix Key table file
+.ix keys.txt
+.ix default.keys
+.ix Key name
+.ix unassign
+A key table file is a plain text file whose lines give a key, or a sequence of
+keys, and the command that it runs.  lmsb ships the table
+{c:macros/keytables/default.keys} and a second table
+{c:macros/keytables/common.keys}, and reads the file {c:keys.txt} of the person
+after the default table.  {x:prog-keys} describes the keys and the key editor.
+
+.h2 Which files are read [prog-key-files-which]
+.table 24 36
+File | Use
+{c:keytables/default.keys} | The default table.  The start-up file {c:lmsb.cb}
+ loads it through the macro path (see {n:prog-macro-files-path}).  When the file
+ is not found, the start-up file fails with the error that the key table was not
+ found, and lmsb uses its built-in keys.
+{c:keys.txt} | The table of the person, in the configuration directory
+ (see {n:prog-config-place}).  It is read after the default table.  A file that
+ does not exist is not an error.
+{c:keytables/common.keys} | The editing keys of common editors, loaded on top of
+ the keys that are assigned when the command {c:keys::style} runs with the
+ name {c:common} (see {n:mac-keys-style}).  Its keys are {k:Ctrl-s}, {k:Ctrl-z},
+ {k:Ctrl-y}, {k:Ctrl-c}, {k:Ctrl-x}, {k:Ctrl-v}, {k:Ctrl-q} and {k:Ctrl-o}.
+.end
+A macro loads another table with the primitive {c:load_key_table}, whose
+argument is a name that the macro path finds (see {n:prog-primitives-keys}).
+
+The lines of {c:keys.txt} replace the assignments of the default table without
+a message: also an assignment that begins a sequence, or one of its sequences.
+The lines {c:unassign} take assignments away.  The key editor ({k:Shift-F9})
+writes {c:keys.txt}: it keeps the comments, the blank lines and the maps other
+than the global one, replaces the line of a key that it changes, and adds the
+new lines at the end of the global part.  A line that it writes is the key,
+blanks up to the column 17, and the command; a key that it takes away is
+written as {c:unassign KEY}.  A new file begins with the comment
+"# The key assignments of the user, written by lmsb."
+
+.h2 The form of a line [prog-key-files-lines]
+A line is at most 400 characters.  Blanks and tabs at the start of a line are
+ignored.  A line is one of these.
+.table 28 32
+Line | Meaning
+{c:# TEXT} | A comment.  The first character that is not blank is {c:#}.
+Blank | Nothing.
+{c:KEY COMMAND} | Assign the command to the key.
+{c:<KEY><KEY> COMMAND} | Assign the command to a sequence of up to four keys,
+ written one after the other: {c:<Alt-k><x> mark 1}.
+{c:unassign KEY} | Take the assignment of the key away.
+{c:map NAME} | The lines that follow go to the key map NAME, which is made when
+ it is new.  The name has fewer than 32 characters.  A map named after an
+ extension, such as {c:.c}, is the local map of the buffers whose file has
+ that extension (when no macro has set another local map).
+{c:map global} | Back to the global map.
+.end
+A comment cannot follow a command: the command is the rest of the line,
+without the blanks at its end.  The file is read in the global map until a
+{c:map} line.  The lookup order of the maps is in {x:prog-keys-maps}.  The
+lines under {c:map .c} act in the buffers of files with the extension .c; a
+macro can also choose that map with the primitive {c:use_file_type_keyboard}
+(see {n:prog-primitives-keys-use-file-type-keyboard}).
+
+.code
+# Keys of the person.
+<Alt-d> delete_line
+<Alt-g> goto_line 10
+<Alt-q> insert "quoted text"
+unassign <Alt-w>
+map .c
+<Alt-e> right
+map global
+.end
+
+.h2 The key names [prog-key-files-names]
+A key is written in angle brackets: {c:<Alt-w>}.  The name has zero or more
+modifiers and then a base.  The modifiers are {c:Shift-}, {c:Ctrl-} and
+{c:Alt-}; a modifier given twice is an error.  A name is made canonical when it
+is read, with the modifiers in the order Shift, Ctrl, Alt, so {c:<Alt-Ctrl-x>}
+and {c:<Ctrl-Alt-x>} are one key.  The base is one of these names, spelled as
+shown, or one printable character.
+.table 20 40
+Group | Names
+Cursor and edit | {c:Left}, {c:Right}, {c:Up}, {c:Down}, {c:Home}, {c:End},
+ {c:PgUp}, {c:PgDn}, {c:Ins}, {c:Del}, {c:Backspace}
+Other | {c:Tab}, {c:Enter}, {c:Esc}, {c:space}, {c:Pause}, {c:PrtSc},
+ {c:Menu}, {c:ScrollLock}
+Punctuation | {c:minus}, {c:equal}, {c:comma}, {c:period}, {c:slash},
+ {c:backslash}, {c:semicolon}, {c:apostrophe}, {c:grave}, {c:bracketleft},
+ {c:bracketright}
+Function | {c:F1} to {c:F12}
+Keypad | {c:Keypad-Left}, {c:Keypad-Right}, {c:Keypad-Up}, {c:Keypad-Down},
+ {c:Keypad-Home}, {c:Keypad-End}, {c:Keypad-PgUp}, {c:Keypad-PgDn},
+ {c:Keypad-Ins}, {c:Keypad-Del}, {c:Keypad-Center}, {c:Keypad-Enter},
+ {c:Keypad-plus}, {c:Keypad-minus}, {c:Keypad-star}, {c:Keypad-slash},
+ {c:Keypad-equal}, {c:Keypad-period}, {c:Keypad-0} to {c:Keypad-9}
+Mouse | {c:Mouse-1}, {c:Mouse-2}, {c:Mouse-3}, {c:Double-1}, {c:Double-2},
+ {c:Double-3}, {c:Triple-1}, {c:Triple-2}, {c:Triple-3}, {c:Drag-1},
+ {c:Drag-2}, {c:Drag-3}, {c:Wheel-up}, {c:Wheel-down}, {c:Wheel-left},
+ {c:Wheel-right}
+.end
+A printable character is one character that is above the blank and not a
+control character: {c:<a>}, {c:<}}>}, {c:<7>}.  The name of a key that makes a
+character without Ctrl and Alt is that character, so {c:<a>} is the key a, and
+{c:<Shift-a>} is the key a with Shift and no other modifier.  The key
+{c:>} is written {c:<>>}.  A name that is none of these is an error:
+{c:<Foo>}, {c:<F13>}, {c:<ab>}.  {k:Ctrl-F9} shows the name of the next key
+that is pressed.
+
+.h2 The command [prog-key-files-commands]
+The command is the rest of the line after the key.  Its first word is the name
+of a primitive (see {n:prog-macro-language}), or of a macro with the name of
+its module: {c:module::name} (see {n:prog-keys-assign}).  The rest of the words
+are the arguments, written as in the prompt {k:Shift-Alt-x} (see
+{n:prog-keys-run}): a number is a number, and a word or a text in double quotes
+is a string.
+.table 28 32
+Command | Effect
+{c:goto_line 10} | An argument that is a number.
+{c:insert "hi there"} | An argument that is a string in quotes.
+{c:insert hi} | An argument that is a string with no blank.
+{c:lmsb::edit_key} | A macro of a module.
+.end
+A line is accepted when the first word names a primitive, a macro that is
+loaded, or a macro of a module whose file {c:MODULE.cb} the macro path finds.
+The macro name after the module is not looked up when the file is read.  The
+arguments are not checked either: the checks are made when the key runs, and
+give messages such as these, which show on the status line.
+.table 40 20
+Message | Case
+"module 'lmsb' has no macro 'nosuch'" | The macro is not in the module.
+"too many arguments for 'up': it takes 0" | Too many arguments.
+"too few arguments for 'goto_line': argument 1 is required" |
+ | An argument is missing.
+"argument 1 of 'goto_line' must be int, not string" |
+ | An argument of the wrong type.
+.end
+
+.h2 Sequences [prog-key-files-sequences]
+A sequence is from one to four keys.  A table file that has a sequence and
+one of its beginnings gives the error "the key KEY conflicts with another
+sequence of this file" for the later line, in whichever order the lines are.
+A line of {c:keys.txt} with a sequence that begins with a key of the default
+table takes that key away: {c:<Alt-k><x>} replaces the default {c:<Alt-k>}.
+
+.h2 The errors of the file [prog-key-files-errors]
+A bad line is skipped, and the good lines count.  lmsb shows the first problem
+as the message of the editor and has the others in the report of the load.
+The text of a report is "FILE:N: TEXT", where FILE is the whole name of the
+file and N the number of the line.  An example is "FILE:6: unknown key name
+'Foo'".  The problems are these.
+.table 36 24
+Problem | Case
+"a key must be written in angle brackets,
+ like <Alt-x>" | The line does not begin
+ | with {c:<}.
+"a key name has no closing '>'" | A {c:<} without a {c:>}, also
+ | {c:<>}.
+"unknown key name 'NAME'" | The base is not a name.
+"unknown key name 'Alt-'" | A modifier with no base.
+"the modifier Alt- is given twice" | {c:<Alt-Alt-x>}.
+"a sequence has too many keys" | More than four keys.
+"the key sequence is too long" | A sequence with long names.
+"the key has no command after it" | A key and nothing else.
+"unknown command 'NAME'" | The first word is no
+ | command, or a macro of a
+ | module which has no such
+ | macro.
+"duplicate key KEY (the first assignment
+ stays)" | The key is assigned twice in
+ | one file.
+"the key KEY conflicts with another
+ sequence of this file" | A sequence and its
+ | beginning are both in
+ | one file.
+"KEY is not assigned" | {c:unassign} of a key that
+ | has no assignment.
+"unassign takes a key and nothing else" | Words after the key of
+ | {c:unassign}.
+"a map line needs a name of fewer than 32
+ characters" | {c:map} with no name or a
+ | long one.
+"skipped, the map line above it was bad" | A line under a bad
+ | {c:map} line.
+"the line is too long" | More than 400
+ | characters.
+"the line has a zero byte" | A NUL byte.
+.end
+A key that is assigned twice in different files is not a problem: the later
+file replaces the earlier one.  A key table that the loader does not find
+gives the error "The key table NAME was not found."
+
+.h2 Example [prog-key-files-example]
+Give {k:Alt-d} the command that deletes a line, free {k:Alt-w}, and give the C
+files a key of their own.
+.code
+# The file keys.txt of a person.
+<Alt-d> delete_line
+unassign <Alt-w>
+map .c
+<Alt-g> goto_line 1
+map global
+.end
+After the next start {k:Alt-d} deletes a line and {k:Alt-w} has no command.  The
+line under {c:map .c} acts in a buffer of a file with the extension .c.
+
+.h2 Related [prog-key-files-related]
+{x:prog-keys} describes the keys and the key editor, {x:mac-keys} the module of
+the key editor, {x:mac-key} the key capture, and {x:prog-macro-files} the files
+of the macro path.

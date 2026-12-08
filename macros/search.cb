@@ -1,0 +1,353 @@
+/*
+ * Copyright (c) 2026 Logic Magicians Software
+ *
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * The module search: the commands of searching and translating with their
+ * prompts (item C10, M06).  The primitives are in src/macro_search.c
+ * (search_fwd, search_back, search_again, translate, translate_again,
+ * isearch and the ones which set and ask the options); the keys are
+ * assigned by macros/s1_keys.cb.
+ *
+ *   forward, backward         Search forward or backward: ask for a pattern
+ *                             (the history "search"; Enter alone takes the
+ *                             last one) and go to the match.
+ *   again                     Search again, in the direction of the last
+ *                             search, from one character on.
+ *   again_forward, again_backward
+ *                             Search again with the last pattern in the
+ *                             direction named, whatever the last search did.
+ *   translate_forward, translate_backward
+ *                             Ask for a pattern (the history "translate")
+ *                             and a replacement (the history "replace"), then
+ *                             ask for each match: y changes it, n leaves it,
+ *                             g changes it and all the others, o changes it
+ *                             and stops, Esc cancels.  A marked block limits
+ *                             the translate.  The whole translate is one step
+ *                             of undo.
+ *   translate_repeat          The last translate again, in its direction.
+ *   toggle_case, toggle_regexp, toggle_block
+ *                             The three toggles of the original.
+ *   incremental, incremental_back
+ *                             Search as the person types.
+ *   save_state, restore_state Keep the options and the last pattern in the
+ *                             session state, and take them back.
+ */
+
+module search {
+    /* The question of a prompt: the setting of the regular expressions is
+     * part of it, as in the original. */
+    static string question(string what, string tail)
+    {
+        if (inq_search("regexp") == 0) {
+            return what + " (RE off)" + tail;
+        }
+
+        return what + tail;
+    }
+
+
+    /* The code of the syntax for the primitives: 0 for plain text, else the
+     * syntax which is chosen (1 for BRIEF, 2 for POSIX). */
+    static int syntax_code(void)
+    {
+        if (inq_search("regexp") == 0) {
+            return 0;
+        }
+
+        return inq_search("syntax");
+    }
+
+
+    /* Ask for a line with a history.  The line starts empty (what is typed is
+     * not added to an old pattern), Up brings the old ones back, and an empty
+     * answer is the default, the last pattern.  Returns 1 and puts the answer
+     * into the last argument, or 0 if the person pressed Esc. */
+    static int ask(string label, string history, string default_text,
+                   string answer)
+    {
+        string text;
+
+        if (prompt_read(label, history, "none", "", text)) {
+            if (text == "") {
+                text = default_text;
+            }
+            put_parm(3, text);
+
+            return 1;
+        }
+
+        return 0;
+    }
+
+
+    /* Tell the person how a search ended. */
+    static void report(int found)
+    {
+        string text;
+        int where;
+
+        if (found) {
+            if (inq_search("wrapped")) {
+                message("Search wrapped.");
+            } else {
+                message("Search completed.");
+            }
+        } else if (inq_search_status(text, where) == 1) {
+            error("Pattern not found.");
+        }
+    }
+
+
+    static void run(int forward)
+    {
+        string last, last_translate, last_replacement, text;
+        int length;
+        int found;
+
+        inq_search_pattern(last, last_translate, last_replacement);
+        if (!ask(question("Search", " for: "), "search", last, text)) {
+            error("Cancelled.");
+
+            return;
+        }
+        if (text == "") {
+            error("No previous search pattern.");
+
+            return;
+        }
+        state_history_add("search", text);
+        if (forward) {
+            found = search_fwd(text, syntax_code(), inq_search("case"), length,
+                               inq_search("block"));
+        } else {
+            found = search_back(text, syntax_code(), inq_search("case"),
+                                length, inq_search("block"));
+        }
+        report(found);
+    }
+
+
+    /* F5: search forward. */
+    void forward(void)
+    {
+        run(1);
+    }
+
+
+    /* Alt-p: search backward. */
+    void backward(void)
+    {
+        run(0);
+    }
+
+
+    /* Shift-F5: search again. */
+    void again(void)
+    {
+        report(search_again());
+    }
+
+
+    /* The last pattern again, one character on, in the direction which the
+     * caller names, whatever the direction of the last search was; the
+     * direction then stays the one of the last search. */
+    static void again_in(int forward)
+    {
+        string last, last_translate, last_replacement;
+
+        inq_search_pattern(last, last_translate, last_replacement);
+        if (last == "") {
+            error("No previous search pattern.");
+
+            return;
+        }
+        set_search("forward", forward);
+        report(search_again());
+    }
+
+
+    /* Alt-period: search again forward. */
+    void again_forward(void)
+    {
+        again_in(1);
+    }
+
+
+    /* Alt-comma: search again backward. */
+    void again_backward(void)
+    {
+        again_in(0);
+    }
+
+
+    /* The message at the end of a translate. */
+    static void translated(int count)
+    {
+        string text;
+        int where;
+        int status;
+
+        status = inq_search_status(text, where);
+        if (count == 0 && status == 1) {
+            error("Pattern not found.");
+        } else if (status == 5) {
+            message("Translation cancelled; %d occurrences changed.", count);
+        } else if (count == 1) {
+            message("Translation complete; 1 occurrence changed.");
+        } else if (count > 0) {
+            message("Translation complete; %d occurrences changed.", count);
+        }
+    }
+
+
+    static void translate_run(int forward)
+    {
+        string last, last_translate, last_replacement, pattern, replacement;
+        int count;
+        int marked, a, b, c, d;
+
+        inq_search_pattern(last, last_translate, last_replacement);
+        if (!ask(question("Pattern", ": "), "translate", last_translate,
+                 pattern)) {
+            error("Cancelled.");
+
+            return;
+        }
+        if (pattern == "") {
+            error("No previous translate pattern.");
+
+            return;
+        }
+        if (!ask("Replacement: ", "replace", last_replacement, replacement)) {
+            error("Cancelled.");
+
+            return;
+        }
+        state_history_add("translate", pattern);
+        state_history_add("replace", replacement);
+        marked = inq_marked(a, b, c, d) != 0;
+        count = translate(pattern, replacement, syntax_code(),
+                          inq_search("case"), forward, marked, 2);
+        translated(count);
+    }
+
+
+    /* F6: translate forward. */
+    void translate_forward(void)
+    {
+        translate_run(1);
+    }
+
+
+    /* Alt-y: translate backward. */
+    void translate_backward(void)
+    {
+        translate_run(0);
+    }
+
+
+    /* Shift-F6: translate again. */
+    void translate_repeat(void)
+    {
+        translated(translate_again());
+    }
+
+
+    /* Ctrl-F5: upper and lower case count or not. */
+    void toggle_case(void)
+    {
+        if (inq_search("case")) {
+            set_search("case", 0);
+            message("Case sensitivity off.");
+        } else {
+            set_search("case", 1);
+            message("Case sensitivity on.");
+        }
+    }
+
+
+    /* Ctrl-F6: the special characters of a pattern count or not. */
+    void toggle_regexp(void)
+    {
+        if (inq_search("regexp")) {
+            set_search("regexp", 0);
+            message("Regular expressions off.");
+        } else {
+            set_search("regexp", 1);
+            message("Regular expressions on.");
+        }
+    }
+
+
+    /* The search is limited to the marked block or not. */
+    void toggle_block(void)
+    {
+        if (inq_search("block")) {
+            set_search("block", 0);
+            message("Block search off.");
+        } else {
+            set_search("block", 1);
+            message("Block search on.");
+        }
+    }
+
+
+    /* Alt-s on a key of its own: search as the person types. */
+    void incremental(void)
+    {
+        if (isearch(0)) {
+            message("Search completed.");
+        }
+    }
+
+
+    void incremental_back(void)
+    {
+        if (isearch(1)) {
+            message("Search completed.");
+        }
+    }
+
+
+    /* Keep the settings and the last pattern in the state of the session. */
+    void save_state(void)
+    {
+        string pattern, last_translate, replacement;
+
+        inq_search_pattern(pattern, last_translate, replacement);
+        state_search_set(pattern, replacement, inq_search("regexp"),
+                         inq_search("case"), inq_search("block"),
+                         !inq_search("forward"));
+    }
+
+
+    /* Take the settings and the last pattern back from the state. */
+    void restore_state(void)
+    {
+        string pattern, replacement;
+        int regexp, sensitive, block, backward;
+
+        if (state_search_get(pattern, replacement, regexp, sensitive, block,
+                             backward)) {
+            set_search_pattern(pattern, "", replacement);
+            set_search("regexp", regexp);
+            set_search("case", sensitive);
+            set_search("block", block);
+            set_search("forward", !backward);
+        }
+    }
+}

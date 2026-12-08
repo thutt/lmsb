@@ -1,0 +1,118 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# Modula-2 (.mod and .def).  The language is case sensitive: the words are in
+# upper case and so are the abbreviations of the templates (B, WH, PRO), which
+# do not expand when typed in lower case.  Every block is closed by END.
+
+language modula2
+title "Modula-2"
+extensions mod def mi md
+case-sensitive true
+tabs 2
+use-tabs false
+indent-mode smart
+
+# The registry: other names, file name globs, interpreters and the package
+# parameters (docs/LANGUAGE-DESIGN.txt).
+aliases modula-2 m2
+trim-on-save true
+# The indent numbers of the original (mod:s 1 0 0, docs/LANGUAGE-DATA.txt).
+indent-block-contents true
+indent-block-end false
+indent-declarations false
+
+block-comment (* *) nested
+string "'" "'"
+string "\"" "\""
+keywords AND ARRAY BEGIN BY CASE CONST DEFINITION DIV DO ELSE ELSIF END EXIT
+keywords EXPORT FOR FROM IF IMPLEMENTATION IMPORT IN LOOP MOD MODULE NOT OF OR
+keywords POINTER PROCEDURE QUALIFIED RECORD REPEAT RETURN SET THEN TO TYPE
+keywords UNTIL VAR WHILE WITH TRUE FALSE NIL INTEGER CARDINAL REAL BOOLEAN
+keywords CHAR
+
+bracket ( )
+bracket [ ]
+block IF END
+block WHILE END
+block FOR END
+block LOOP END
+block CASE END
+block RECORD END
+block WITH END
+block BEGIN END
+block REPEAT UNTIL
+
+indent-after-start VAR CONST TYPE ELSE ELSIF
+middle ELSE IF CASE
+middle ELSIF IF
+align-with BEGIN VAR CONST TYPE PROCEDURE MODULE
+align-with VAR VAR CONST TYPE PROCEDURE
+align-with CONST VAR CONST TYPE PROCEDURE
+align-with TYPE VAR CONST TYPE PROCEDURE
+align-with PROCEDURE VAR CONST TYPE PROCEDURE
+electric )
+
+routine-words PROCEDURE
+
+# The words of the indent numbers (indent-block-contents and the others).
+declare-words VAR CONST TYPE
+header-words MODULE
+begin-words BEGIN
+
+template-keys tab
+
+template B
+    | BEGIN
+    |> \c
+    | END;
+end
+
+template I
+    | IF \c THEN
+    |>
+    | END;
+end
+
+template WH
+    | WHILE \c DO
+    |>
+    | END;
+end
+
+template FOR
+    | FOR \c := TO DO
+    |>
+    | END;
+end
+
+template LO
+    | LOOP
+    |> \c
+    | END;
+end
+
+template CAS
+    | CASE \c OF
+    |> | :
+    | END;
+end
+
+template PRO
+    | PROCEDURE \c;
+    | BEGIN
+    |>
+    | END ;
+end

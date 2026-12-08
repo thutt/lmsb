@@ -1,0 +1,129 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# Common Lisp.  The case of the words does not count.  A comment is a line
+# comment from ";" or a block comment #| |# which nests.  A string "..." has
+# the escape "\" and may go over lines; so has a symbol |a b|.  A character
+# constant is #\ with one character and, when that is a letter, the rest of
+# its name (#\a, #\Space, #\U+00E9, #\( ).  A keyword :name has the role
+# directive and a quoted symbol 'name or #'name the role character, up to the
+# end of the word.  The bytes of a Lisp name besides letters and digits are
+# listed as word bytes, so that with-open-file and *standard-output* are one
+# word.  A number may begin with a sign.  The dialect of Emacs Lisp (el) has
+# no data here: it is another language.
+
+language lisp
+title "Lisp (Common Lisp)"
+extensions lisp lsp cl asd
+case-sensitive false
+tabs 2
+use-tabs false
+indent-mode smart
+
+# The registry: other names, file names, interpreters and the package
+# parameters (docs/LANGUAGE-DESIGN.txt).
+aliases common-lisp commonlisp cl
+filenames .sbclrc .clisprc .eclrc .ccl-init
+interpreters sbcl clisp ecl ccl ccl64 abcl
+trim-on-save true
+
+line-comment ;
+block-comment #| |# nested
+string "\"" "\"" escape "\\" multiline
+string "|" "|" escape "\\" multiline
+character-name "#\\"
+escape-char "\\"
+symbol-mark : directive
+symbol-mark ' character
+word-chars "-+*/<>=!?%&$^~@"
+number-prefix "+-"
+
+bracket ( ) block
+
+# The words of the special operators, of the standard macros and functions,
+# of the constants and of the lambda lists.
+keywords t nil
+keywords &allow-other-keys &aux &body &environment &key &optional &rest
+keywords &whole
+keywords block catch eval-when flet function go if labels let let*
+keywords load-time-value locally macrolet multiple-value-call
+keywords multiple-value-prog1 progn progv quote return-from setq
+keywords symbol-macrolet tagbody the throw unwind-protect
+keywords and assert case ccase check-type cond ctypecase decf defclass
+keywords defconstant defgeneric define-compiler-macro define-condition
+keywords define-modify-macro define-setf-expander define-symbol-macro
+keywords defmacro defmethod defpackage defparameter defsetf defstruct deftype
+keywords defun defvar destructuring-bind do do* do-all-symbols
+keywords do-external-symbols do-symbols dolist dotimes ecase etypecase
+keywords formatter handler-bind handler-case ignore-errors in-package incf
+keywords lambda loop loop-finish multiple-value-bind multiple-value-list
+keywords multiple-value-setq nth-value or pop prog prog* prog1 prog2 psetf
+keywords psetq push pushnew remf restart-bind restart-case return rotatef
+keywords setf shiftf step time trace typecase unless untrace when
+keywords with-accessors with-compilation-unit with-condition-restarts
+keywords with-input-from-string with-open-file
+keywords with-open-stream with-output-to-string with-package-iterator
+keywords with-simple-restart with-slots with-standard-io-syntax
+keywords declaim declare ignore ignorable inline notinline optimize special
+keywords dynamic-extent type ftype
+keywords abort apply getf append assoc car cdr cons consp list list* length nth
+keywords nthcdr first second third rest last reverse nreverse remove
+keywords remove-if remove-if-not delete find find-if position member mapc
+keywords mapcar mapcan mapcon maplist mapl mapcap reduce sort stable-sort
+keywords subseq concatenate coerce funcall identity values values-list
+keywords not null atom eq eql equal equalp error warn signal cerror format
+keywords print prin1 princ terpri write write-string write-line read
+keywords read-line read-char peek-char make-array make-hash-table
+keywords make-instance make-list make-string make-symbol gethash remhash
+keywords maphash aref elt svref char schar string intern symbol-name
+keywords symbol-value symbol-function boundp fboundp
+keywords eval compile load require provide min max abs mod rem floor
+keywords ceiling round truncate expt sqrt exp log sin cos tan zerop plusp
+keywords minusp evenp oddp numberp integerp stringp symbolp listp functionp
+keywords typep type-of slot-value slot-boundp call-next-method
+keywords next-method-p invoke-restart find-restart compute-restarts
+keywords string= string-equal string-upcase
+keywords string-downcase char= parse-integer open close probe-file
+keywords directory pathname namestring merge-pathnames
+
+# Every line which ends in a parenthesis may end a form: the next line then
+# starts a new form, one step in when a parenthesis is still open.
+statement-end )
+
+# A line which opens a string of several lines goes on with the line which
+# closes it (a documentation string).
+string-statements true
+
+template-keys tab
+
+template df
+    | (defun \c ()
+    |> nil)
+end
+
+template dm
+    | (defmacro \c ()
+    |> nil)
+end
+
+template lt
+    | (let ((\c))
+    |> nil)
+end
+
+template cd
+    | (cond ((\c)
+    |>> nil))
+end

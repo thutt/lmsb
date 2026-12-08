@@ -1,0 +1,549 @@
+/* Copyright (c) 2026 Logic Magicians Software */
+/*
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * The help system.  The text is data (macros/help/*.hlp; the format is in
+ * docs/HELP-DESIGN.txt) and the lookup is in the primitives help_*; this
+ * module is the screen of it.  A topic is shown in a read only buffer named
+ * "Help", made again at every call; the buffer has a key map of its own
+ * (Enter follows a link, Backspace goes back, and so on), set with
+ * set_buffer_keyboard, so every other key works as in any buffer.
+ */
+
+module help {
+    static int keys_map;
+
+
+    /* Load the topics once. */
+    static void ensure(void)
+    {
+        if (help_count() == 0) {
+            help_load();
+        }
+    }
+
+
+    /* Whether the text starts with the prefix. */
+    static int starts_with(string text, string prefix)
+    {
+        return substr(text, 1, strlen(prefix)) == prefix;
+    }
+
+
+    /* The key of an assignment "<key> command". */
+    static string key_of(string assignment)
+    {
+        return substr(assignment, 1, index(assignment, " ") - 1);
+    }
+
+
+    /* The command of an assignment "<key> command". */
+    static string command_of(string assignment)
+    {
+        int blank;
+
+        blank = index(assignment, " ");
+
+        return substr(assignment, blank + 1, strlen(assignment) - blank);
+    }
+
+
+    /*
+     * The lines which tell the keys which run the commands of a topic, as
+     * the key table has them now: "Keys:", a line for each key and an empty
+     * line.  No line at all when no key runs one of the commands.
+     */
+    static list key_lines(int topic)
+    {
+        list out;
+        list commands;
+        list assignments;
+        string line;
+        int count;
+        int i;
+
+        help_commands(topic, commands);
+        count = keyboard_assignments(1, assignments);
+        i = 1;
+        while (i <= count) {
+            string assignment;
+
+            assignment = list_get(assignments, i);
+            if (list_find(commands, command_of(assignment)) != 0) {
+                if (list_count(out) == 0) {
+                    list_append(out, "Keys:");
+                }
+                sprintf(line, "  %-22s  %s", key_of(assignment),
+                        command_of(assignment));
+                list_append(out, line);
+            }
+            i++;
+        }
+        if (list_count(out) > 0) {
+            list_append(out, "");
+        }
+
+        return out;
+    }
+
+
+    /*
+     * The lines of the page of a topic: the text of help_page with the keys
+     * (key_lines) put in after the heading, which ends at the first empty
+     * line, so that they are seen without scrolling.
+     */
+    static list page_lines(int topic)
+    {
+        list page;
+        list keys;
+        int at;
+        int i;
+
+        help_page(topic, page);
+        keys = key_lines(topic);
+        if (list_count(keys) == 0) {
+            return page;
+        }
+        at = list_count(page) + 1;
+        i = 1;
+        while (i <= list_count(page)) {
+            if (list_get(page, i) == "") {
+                at = i + 1;
+                break;
+            }
+            i++;
+        }
+        i = 1;
+        while (i <= list_count(keys)) {
+            list_insert(page, at, list_get(keys, i));
+            at++;
+            i++;
+        }
+
+        return page;
+    }
+
+
+    /*
+     * The text of the current line, without the line end.  The cursor stays
+     * where it was.
+     */
+    static string current_line(void)
+    {
+        string text;
+        int line;
+        int column;
+
+        inq_position(line, column);
+        move_abs(line, 1);
+        text = read(1000000);
+        move_abs(line, column);
+        if (strlen(text) > 0 && substr(text, strlen(text), 1) == "\n") {
+            text = substr(text, 1, strlen(text) - 1);
+        }
+
+        return text;
+    }
+
+
+    /* The keys of the buffer of a topic. */
+    static void ensure_map(void)
+    {
+        if (keys_map != 0) {
+            return;
+        }
+        keys_map = new_keyboard();
+        keyboard_push(keys_map);
+        assign_to_key("<Enter>", "help::follow");
+        assign_to_key("<Keypad-Enter>", "help::follow");
+        assign_to_key("<Tab>", "help::next_link");
+        assign_to_key("<Shift-Tab>", "help::prev_link");
+        assign_to_key("<Backspace>", "help::back");
+        assign_to_key("<f>", "help::forward");
+        assign_to_key("<h>", "help::history");
+        assign_to_key("<i>", "help::topics");
+        assign_to_key("<k>", "help::key_lookup");
+        assign_to_key("<c>", "help::command_lookup");
+        assign_to_key("<q>", "help::quit");
+        keyboard_pop(0);
+    }
+
+
+    /*
+     * Show a topic (from 1) in the buffer "Help", which is made again, and
+     * note it in the history.  The cursor is at the top.
+     */
+    static void show(int topic)
+    {
+        list lines;
+        int id;
+        int i;
+
+        id = find_buffer("Help");
+        if (id != 0) {
+            set_buffer(id);
+            set_read_only(0);
+            delete_curr_buffer();
+        }
+        id = create_buffer("Help", "", 1);
+        if (id == 0) {
+            error("There is no room for a buffer of the help.");
+            return;
+        }
+        set_buffer(id);
+        ensure_map();
+        set_buffer_keyboard(keys_map);
+        lines = page_lines(topic);
+        i = 1;
+        while (i <= list_count(lines)) {
+            insert("%s\n", list_get(lines, i));
+            i++;
+        }
+        top_of_buffer();
+        set_read_only(1);
+        help_visit(topic);
+        message("Help: %s", help_name(topic));
+    }
+
+
+    /* Show the topic of a name; false (with a message) if there is none. */
+    int show_topic(string name)
+    {
+        int topic;
+
+        ensure();
+        topic = help_find(name);
+        if (topic == 0) {
+            error("There is no help topic %s.", name);
+
+            return 0;
+        }
+        show(topic);
+
+        return 1;
+    }
+
+
+    /* Shift-Ctrl-F2: the topic of the command which ran before this key. */
+    void context(void)
+    {
+        string command;
+        int topic;
+
+        ensure();
+        command = inq_prior_command();
+        topic = 0;
+        if (command != "") {
+            topic = help_for_command(command);
+        }
+        if (topic == 0) {
+            topic = help_find("Help");
+        }
+        if (topic == 0) {
+            error("The help files were not found.");
+            return;
+        }
+        show(topic);
+    }
+
+
+    /*
+     * The items of the index: for every topic, in the order of the numbers,
+     * the name, blanks to column 33, and the title.
+     */
+    list topic_items(void)
+    {
+        list items;
+        string line;
+        int count;
+        int i;
+
+        ensure();
+        count = help_count();
+        i = 1;
+        while (i <= count) {
+            sprintf(line, "%-32s %s", help_name(i), help_title(i));
+            list_append(items, line);
+            i++;
+        }
+
+        return items;
+    }
+
+
+    /* Shift-Ctrl-F3: every topic in a list with a filter; typing narrows it. */
+    void topics(void)
+    {
+        list items;
+        int chosen;
+
+        items = topic_items();
+        if (list_count(items) == 0) {
+            error("The help files were not found.");
+            return;
+        }
+        chosen = dialog::pick_filter("Help topics", items);
+        if (chosen != 0) {
+            show(chosen);
+        }
+    }
+
+
+    /* The keys which run a command, as a list of key names. */
+    list keys_of(string command)
+    {
+        list out;
+        list assignments;
+        int count;
+        int i;
+
+        count = keyboard_assignments(1, assignments);
+        i = 1;
+        while (i <= count) {
+            if (command_of(list_get(assignments, i)) == command) {
+                list_append(out, key_of(list_get(assignments, i)));
+            }
+            i++;
+        }
+
+        return out;
+    }
+
+
+    /* Shift-Ctrl-F4: press a key; the topic of its command is shown. */
+    void key_lookup(void)
+    {
+        string key;
+        string command;
+        int topic;
+
+        ensure();
+        if (!key::capture(key)) {
+            error("No key could be read.");
+            return;
+        }
+        command = inq_assignment(key);
+        if (command == "") {
+            if (strlen(key) == 3) {
+                message("%s is not assigned: it types the character.", key);
+            } else {
+                message("%s is not assigned.", key);
+            }
+            return;
+        }
+        topic = help_for_command(command);
+        if (topic == 0) {
+            message("%s runs %s, which has no help topic.", key, command);
+            return;
+        }
+        show(topic);
+        message("%s runs %s.", key, command);
+    }
+
+
+    /* Shift-Ctrl-F5: name a command; its keys are told and its topic is shown. */
+    void command_lookup(void)
+    {
+        string command;
+        string text;
+        list keys;
+        int topic;
+        int i;
+
+        ensure();
+        if (!prompt::command("Command: ", "", command) || command == "") {
+            return;
+        }
+        keys = keys_of(command);
+        text = "";
+        i = 1;
+        while (i <= list_count(keys)) {
+            text = text + " " + list_get(keys, i);
+            i++;
+        }
+        topic = help_for_command(command);
+        if (topic != 0) {
+            show(topic);
+        }
+        if (text == "") {
+            message("No key runs %s.", command);
+        } else {
+            message("%s runs:%s", command, text);
+        }
+    }
+
+
+    /* Enter: follow the link at the cursor, else the next one on the line,
+     * else the first one on the line. */
+    void follow(void)
+    {
+        string line;
+        string name;
+        int column;
+        int row;
+        int start;
+        int topic;
+
+        line = current_line();
+        inq_position(row, column);
+        start = help_link(line, column, name);
+        if (start == 0) {
+            start = help_link_next(line, column, name);
+        }
+        if (start == 0) {
+            start = help_link_next(line, 0, name);
+        }
+        if (start == 0) {
+            message("There is no link on this line.");
+            return;
+        }
+        topic = help_find(name);
+        if (topic == 0) {
+            error("There is no help topic %s.", name);
+            return;
+        }
+        show(topic);
+    }
+
+
+    /* Tab: move to the next link, from line to line.  The cursor stays when
+     * there is none. */
+    void next_link(void)
+    {
+        string line;
+        string name;
+        int column;
+        int row;
+        int start;
+
+        inq_position(row, column);
+        line = current_line();
+        start = help_link_next(line, column, name);
+        if (start != 0) {
+            move_abs(row, start);
+            return;
+        }
+        while (down()) {
+            line = current_line();
+            start = help_link_next(line, 0, name);
+            if (start != 0) {
+                inq_position(row, column);
+                move_abs(row, start);
+                return;
+            }
+        }
+        move_abs(row, column);
+        message("There is no next link.");
+    }
+
+
+    /* Shift-Tab: move to the previous link, from line to line. */
+    void prev_link(void)
+    {
+        string line;
+        string name;
+        int column;
+        int row;
+        int start;
+
+        inq_position(row, column);
+        line = current_line();
+        start = help_link_prev(line, column, name);
+        if (start != 0) {
+            move_abs(row, start);
+            return;
+        }
+        while (up()) {
+            line = current_line();
+            start = help_link_prev(line, 100000, name);
+            if (start != 0) {
+                inq_position(row, column);
+                move_abs(row, start);
+                return;
+            }
+        }
+        move_abs(row, column);
+        message("There is no previous link.");
+    }
+
+
+    /* Backspace: the topic before the one shown. */
+    void back(void)
+    {
+        int topic;
+
+        topic = help_back();
+        if (topic == 0) {
+            message("This is the first topic seen.");
+            return;
+        }
+        show(topic);
+    }
+
+
+    /* f: the topic after the one shown, after going back. */
+    void forward(void)
+    {
+        int topic;
+
+        topic = help_forward();
+        if (topic == 0) {
+            message("This is the last topic seen.");
+            return;
+        }
+        show(topic);
+    }
+
+
+    /* h: the topics seen, oldest first; the one chosen is shown. */
+    void history(void)
+    {
+        list seen;
+        list items;
+        string line;
+        int place;
+        int chosen;
+        int i;
+
+        place = help_history(seen);
+        if (place == 0) {
+            message("No topic has been shown.");
+            return;
+        }
+        i = 1;
+        while (i <= list_count(seen)) {
+            if (i == place) {
+                sprintf(line, "> %s", help_name(list_get(seen, i)));
+            } else {
+                sprintf(line, "  %s", help_name(list_get(seen, i)));
+            }
+            list_append(items, line);
+            i++;
+        }
+        chosen = dialog::pick("Topics seen", items);
+        if (chosen != 0) {
+            show(list_get(seen, chosen));
+        }
+    }
+
+
+    /* q: leave help; the buffer is thrown away. */
+    void quit(void)
+    {
+        set_read_only(0);
+        delete_curr_buffer();
+    }
+}

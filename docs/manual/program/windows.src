@@ -1,0 +1,108 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the program: windows.
+.doc Windows
+.h1 Windows [prog-windows]
+.ix Windows
+.ix Split
+.ix Zoom
+The tiled area of the screen is divided into windows; each window shows one
+buffer, and several windows may show the same buffer, each with its own
+cursor.
+
+.h2 Commands [prog-windows-commands]
+.table 20 20 20
+Command | Key | What it does
+{c:next_window} | {k:F1} | Go to the next window.
+{c:prev_window} | {k:Ctrl-F1} | Go to the previous window.
+{c:windows::create_key} | {k:F3} | Split the current window.
+{c:windows::delete_key} | {k:F4} | Close the current window.
+{c:windows::resize_key} | {k:F2} | Resize the current window.
+{c:windows::zoom_key} | {k:Ctrl-z} | Zoom the window, or end the zoom.
+{c:windows::left_key} | {k:Shift-Ctrl-Left} | Go to the window on the left.
+{c:windows::right_key} | {k:Shift-Ctrl-Right} | Go to the window on the
+ right.
+{c:windows::up_key} | {k:Shift-Ctrl-Up} | Go to the window above.
+{c:windows::down_key} | {k:Shift-Ctrl-Down} | Go to the window below.
+.end
+Window managers take the keys Alt-F2, Alt-Left and Alt-Right, so a window is
+changed by direction with Shift-Ctrl and an arrow key.
+
+.h2 The layout [prog-windows-layout]
+The tiled area is all rows of the screen but the last.  A split makes a
+vertical edge (windows side by side) or a horizontal edge (one above the
+other), again and again.  The first row of a window is its title row.  The cells
+under it show the text.  A window that does not touch the right side of the
+area has a border column as its last column, and the title row of the window
+below is the border between windows one above the other.  The windows always
+cover the area with no gap and no overlap.
+
+A window is at least 8 columns wide and 3 rows high (the title row and two
+lines of text).  lmsb holds up to 64 windows.  When the screen is smaller than
+the windows need, some windows get no cells; the layout comes back when the
+screen grows.  A split keeps its proportion when the window is resized.
+
+Each window has its own cursor and top line.  An edit moves the cursors and
+the top lines of the other windows that show the same buffer with the text.
+The buffer that a window shows is changed by the commands of the buffers (see
+{n:prog-files-buffers}); the cursor place that the buffer had last in that
+window comes back.
+
+.h2 Split a window [prog-windows-split]
+{k:F3} opens the dialog "Create window" with the entries "Side by side
+(vertical edge)" and "One above the other (horizontal edge)".  The new window
+shows the buffer of the window that was split.  A split is refused when the
+halves would be smaller than the minimum.
+
+.h2 Close a window [prog-windows-close]
+{k:F4} closes the current window.  The neighbour takes the space, with all its
+windows.  When the window that is closed was the current one, the window next
+to it becomes current.  The last window is not closed: the error message "This
+is the only window." is shown.
+
+.h2 Resize a window [prog-windows-resize]
+{k:F2} opens the dialog "Resize window" with the entries Wider and Narrower
+(by 4 columns) and Taller and Shorter (by 2 lines).  An edge cannot be moved
+below the minimum size of what is on either side.  The mouse drags an edge
+(see {n:prog-mouse-windows}).  The macros {c:windows::wider_key},
+{c:windows::narrower_key}, {c:windows::taller_key} and
+{c:windows::shorter_key} change the size by one cell; they have no key, because
+window managers take Shift-Alt with the arrow keys.  A key can be given to
+them (see {n:prog-keys-assign}).
+
+.h2 Zoom [prog-windows-zoom]
+{k:Ctrl-z} zooms the current window to the whole tiled area and shows "Window
+zoomed."  Pressed again it ends the zoom.  While a window is zoomed the other
+windows have no cells.  Changing the window while a window is zoomed zooms the
+new window; a split and a close end the zoom.  A double click on a title row
+also zooms.
+
+.h2 Go to another window [prog-windows-go]
+{k:F1} goes to the next window and {k:Ctrl-F1} to the previous one.
+{k:Shift-Ctrl-Left}, {k:Shift-Ctrl-Right}, {k:Shift-Ctrl-Up} and
+{k:Shift-Ctrl-Down} go to the window in that direction.  A click with the
+mouse in a window makes it current.
+
+.h2 The state of the windows [prog-windows-state]
+The layout of the windows, the zoom and the cursor of each window are part of
+the session of the project (see {n:prog-sessions-restore}).  The layout of a
+buffer that has no file is not restored: a window of it shows the current
+buffer.
+
+.h2 Related [prog-windows-related]
+{x:prog-screen} describes the title row and the scroll bar.  {x:prog-mouse}
+describes the mouse actions on windows.  {x:prog-moving} describes the scroll
+commands.

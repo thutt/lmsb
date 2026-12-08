@@ -1,0 +1,161 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the language html.
+.doc The language HTML
+.h1 The language HTML [lang-html]
+.ix HTML
+.ix html language
+The language {c:html} is the set of rules for HTML files: text with elements
+in tags, such as {c:<p>} and {c:</p>}, with attributes, comments and
+elements that have no closing tag.
+
+.h2 How the language is chosen [lang-html-choice]
+.table 22 38
+Rule | Value
+Extensions | {c:html}, {c:htm}, {c:xhtml}
+Names and patterns | {c:"*.shtml"}, {c:"*.html.in"}
+Other names | {c:htm}, {c:xhtml}
+First line | none
+Case of words | The words do not differ in case.
+.end
+The other names are the names that a modeline and {k:Ctrl-F3} accept.  The
+first of the rules of {x:prog-languages-choice} that names a language
+decides.  The case of an element name does not matter: {c:<BR>} has no closing
+tag, as {c:<br>} has none.  {x:lang-xml} is the language of the
+files that follow the rules of XML, where the case matters.
+
+.h2 Tab stops and indent [lang-html-indent]
+.table 20 12 28
+Parameter | Default | Setting
+Tab stops | 2 | {c:lang::html::tabs}
+Tabs in the indent | false | {c:lang::html::use-tabs}
+Indent mode | smart | {c:lang::html::indent-mode}
+Indent step | 2 | {c:lang::html::indent-width}
+Blanks at the end of a line are removed on save | true |
+ {c:lang::html::trim-on-save}
+.end
+The indent step is the tab interval when {c:indent-width} is not set.  The
+language has no indent numbers.
+
+The smart indent counts the tags.  A line that opens an element and does not
+close it on the same line makes the lines after it one step deeper, and a line
+that starts with a closing tag goes back one step.  These tags have no body
+and do not change the indent: a tag that ends in {c:/>}, and the elements
+{c:area}, {c:base}, {c:br}, {c:col}, {c:embed}, {c:hr}, {c:img}, {c:input},
+{c:link}, {c:meta}, {c:param}, {c:source}, {c:track} and {c:wbr}.  A line in
+a comment takes the indent of the line above it.  The lines of a tag that
+goes on in the next line are one step in from the line of the tag, and the
+elements inside are one step in from the tag.
+
+.code
+<html>
+  <body>
+    <p>text<br>
+      <img src="a">
+      <!--
+      note
+      -->
+      <ul>
+        <li>one</li>
+      </ul>
+    </p>
+  </body>
+</html>
+.end
+The indent of the example is what {k:Shift-F3} gives to the lines when they
+are marked, and what {k:Enter} gives while the lines are typed.  A tag that
+starts in one line and ends in a later line, with {c:>} or {c:/>}, is one
+element: with {c:/>} (and for a tag without a body) it is closed there and the
+lines after it are at its indent.
+
+.h2 Comments, strings and brackets [lang-html-marks]
+A comment starts with {c:<!--} and ends with {c:-->}, and may span lines.  A
+string starts and ends with {c:"}; the language has no escape character.  No
+bracket pair is declared: the tags are matched as tags.  A bracket in a
+comment or a string is not counted.  {k:Ctrl-]} goes from the {c:<} of
+{c:<p>} to the {c:<} of {c:</p>} and back, from its {c:>} to the {c:>} of the
+other tag, and from the {c:<} of an element without a closing tag ({c:<br>},
+{c:<br/>}) to its own {c:>}.  The names are compared without regard to case.
+A lone {c:>} or {c:<} in the text, such as in "a > b", is no bracket.
+{k:Ctrl-[} goes to the first closing tag that does not close the element open
+before it, to a closing tag with nothing open, and to an opening tag that is
+never closed; the end tags which HTML lets a page leave out ({c:</li>},
+{c:</p>}) are not known, so a page without them is reported.  No key is
+electric: the indent of a
+line that starts with a closing tag is corrected when {k:Enter} leaves the
+line, or when {k:Shift-F3} indents it.
+
+.h2 Words and colors [lang-html-words]
+The language has no keywords.  A comment has the role comment, a text in
+double quotes has the role string, and a number, such as {c:123} in the text
+of an element or {c:3} in {c:b=3}, has the role number.  The names of the
+elements, the attributes and the other text have the normal role.  The colors
+follow the color scheme of the person.  The data file
+{c:macros/lang/html.lang} names the elements with no closing tag.
+
+.h2 Templates [lang-html-templates]
+The language has no template.  {k:Tab} inserts blanks up to the next tab stop,
+because {c:use-tabs} is false.
+
+.h2 The routine list [lang-html-routines]
+The language has no routine list.  {k:Ctrl-G} shows the message "There are no
+routines in this buffer."
+
+.h2 Keys [lang-html-keys]
+.table 22 38
+Key | What it does
+{k:Enter} | Break the line and indent the new line as the tags above say.
+ | When the line that is left starts with a closing tag, that line is
+ | indented again first.
+{k:Tab} | Insert blanks up to the next tab stop.  With a block marked, slide
+ | the marked lines in by one tab stop.
+{k:Shift-Tab} | Slide the marked lines, or the cursor line, out by one tab
+ | stop.
+{k:Ctrl-/} | Comment out the marked lines, or the cursor line: a line {c:<!--}
+ | is put above them and a line {c:-->} below them, in the column of the
+ | least indented line.
+{k:Ctrl-\} | Take the comment away when the first marked line holds only
+ | {c:<!--} and the last holds only {c:-->}: both lines are deleted.
+{k:Ctrl-]} | Go to the matching tag: from a {c:<} or {c:>} of a tag to the
+ | same bracket of the other tag of the element ({n:mac-brace}).
+{k:Ctrl-[} | Go to the first tag with no partner, or show "All brackets
+ | match." ({n:mac-brace}).
+{k:Shift-F3} | Give the marked lines, or the cursor line, the indent that the
+ | tags say.
+{k:Shift-F4} | Insert the scrap and indent the inserted lines.
+{k:Ctrl-G} | Show "There are no routines in this buffer."
+{k:Ctrl-PgUp} | Show "There is no previous routine."
+{k:Ctrl-PgDn} | Show "There is no next routine."
+{k:Shift-F7} | Show the language of the buffer and its main parameters.
+{k:Ctrl-F3} | Choose the language of the buffer by its name.
+{k:Ctrl-F4} | Give the buffer the tab stops of its language again.
+.end
+The keys {k:)}, {k:]}, {k:}}} and {k::} type their character and do not change
+the indent in this language.  {k:Shift-F7} shows "html (extension), tabs 2,
+indent 2, smart" for a file {c:a.html}.
+
+.h2 Settings [lang-html-settings]
+The keys {c:lang::html::tabs}, {c:lang::html::use-tabs},
+{c:lang::html::indent-mode}, {c:lang::html::indent-width} and
+{c:lang::html::trim-on-save} replace the values of the data file
+{c:macros/lang/html.lang}.  The settings of all languages are in
+{x:prog-languages-parameters}.  With {c:lang::html::use-tabs} set to true, the
+commands that write an indent use tab characters.
+
+.h2 Related [lang-html-related]
+{x:prog-languages} describes the languages in general.  {x:lang-xml} is the
+language of XML files.  {x:mac-brace} describes the bracket keys, {x:mac-indent}
+the indent and comment keys.

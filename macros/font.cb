@@ -1,0 +1,115 @@
+/* Copyright (c) 2026 Logic Magicians Software */
+/*
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * The font menu (F10).  It is a menu of the menu toolkit: one entry for each
+ * installed font of fixed pitch (the font in use has a star at its end), a
+ * separator, and the entries "+ Larger" and "- Smaller" for the size.  An
+ * entry of a font uses it; the whole display is drawn again and the choice is
+ * kept in the configuration (font::family and font::size).  An entry of the
+ * size changes it by one point and opens the menu again, so that the size
+ * can be changed in steps.  Esc closes the menu.
+ */
+
+module font {
+    /* The smallest and the largest size which the menu offers. */
+    static int smallest = 6;
+    static int largest = 48;
+
+
+    /* The label of a font in the menu: an ampersand is doubled, and the font
+     * in use has a star. */
+    static string label(string name, string current)
+    {
+        string out;
+        string one;
+        int at;
+
+        out = "";
+        at = 1;
+        while (at <= strlen(name)) {
+            one = substr(name, at, 1);
+            if (one == "&") {
+                out = out + "&";
+            }
+            out = out + one;
+            at = at + 1;
+        }
+        if (name == current) {
+            out = out + " *";
+        }
+
+        return out;
+    }
+
+
+    /* Open the menu once.  Returns 1 if the person asked for another size
+     * (the menu is then to be opened again), and 0 if the menu is done. */
+    static int once(void)
+    {
+        list names;
+        list entries;
+        string family;
+        string title;
+        int size;
+        int count;
+        int chosen;
+        int at;
+
+        count = font_names(names);
+        if (count == 0 || inq_font(family, size) == 0) {
+            message("There is no font to choose.");
+
+            return 0;
+        }
+        at = 1;
+        while (at <= count) {
+            list_append(entries, label(list_get(names, at), family));
+            at = at + 1;
+        }
+        list_append(entries, "-");
+        list_append(entries, "&+ Larger");
+        list_append(entries, "&- Smaller");
+        sprintf(title, "Font, size %d", size);
+        chosen = menu_run(title, entries);
+        if (chosen == 0) {
+            return 0;
+        }
+        if (chosen <= count) {
+            if (set_font(list_get(names, chosen), size) == 0) {
+                error("The font cannot be used.");
+            }
+
+            return 0;
+        }
+        if (chosen == count + 2 && size < largest) {
+            set_font(family, size + 1);
+        }
+        if (chosen == count + 3 && size > smallest) {
+            set_font(family, size - 1);
+        }
+
+        return 1;
+    }
+
+
+    /* The command of the key F10. */
+    void choose(void)
+    {
+        while (once()) {
+        }
+    }
+}

@@ -1,0 +1,125 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module mouse.
+.doc The mouse module
+.h1 The mouse module [mac-mouse]
+.ix mouse module
+.ix Mouse commands
+.ix Mouse keys
+The module {c:mouse} has nine commands for the mouse, ready to be assigned to
+mouse keys.  The default actions of the mouse are part of the program and need
+none of them: the module is for a person who wants a mouse key to do
+something else, or the same thing on another key.  A command that is assigned
+to a mouse key takes the place of the default action of that key.
+
+.h2 Commands [mac-mouse-commands]
+No key of the key table runs a command of the module.  A command is assigned
+to a mouse key with {c:assign_to_key} (in the file {c:user.cb} of the
+person, or in a macro).  The names of the mouse keys are {c:<Mouse-1>},
+{c:<Double-1>}, {c:<Triple-1>} and {c:<Drag-1>}, and the same with the
+buttons 2 and 3, with the modifiers in front in the order of the other keys:
+{c:<Shift-Drag-1>}, {c:<Alt-Drag-1>}, {c:<Ctrl-Drag-1>}.  The commands use the
+place of the last mouse event, so that they work only when a mouse key runs
+them.
+.table 24 10 26
+Command | Key | What it does
+{c:mouse::place} | none | Put the cursor at the mouse.
+{c:mouse::word_here} | none | Mark the word at the mouse.
+{c:mouse::line_here} | none | Mark the line at the mouse.
+{c:mouse::extend} | none | Extend the mark to the mouse.
+{c:mouse::drag_stream} | none | Drag an inclusive mark.
+{c:mouse::drag_column} | none | Drag a column mark.
+{c:mouse::drag_line} | none | Drag a line mark.
+{c:mouse::paste_primary} | none | Paste the primary selection.
+{c:mouse::paste_clipboard} | none | Paste the clipboard.
+.end
+
+.h3 mouse::place [mac-mouse-place]
+The command makes the window under the mouse the current window and puts
+its cursor on the cell of the mouse.  A mark that the mouse made is removed.
+
+.h3 mouse::word_here [mac-mouse-word-here]
+The command puts the cursor at the mouse and marks the word there as an
+inclusive mark.  A word is a run of letters, digits and underscores, a run of
+blanks, or a run of one other character.  The cursor is at the last character
+of the word, and the word is the primary selection of the X Window System.
+With the cursor on "beta" of "alpha beta gamma", the command marks the four
+letters, and {k:Keypad-minus} then leaves "alpha  gamma".
+
+.h3 mouse::line_here [mac-mouse-line-here]
+The command puts the cursor at the mouse and marks its line as a line mark.
+The cursor stays in its column.  The line is the primary selection.
+
+.h3 mouse::extend [mac-mouse-extend]
+The command extends the mark to the cell of the mouse.  When there is no
+mark, it starts a non-inclusive mark at the cursor.  The cell of the mouse
+itself is not part of the mark.
+
+.h3 mouse::drag_stream, mouse::drag_column and mouse::drag_line [mac-mouse-drag]
+The three commands are for a drag key.  Each carries a mark to the cell of the
+mouse; when the mouse is beyond the window, the window scrolls.  The first
+press of the drag starts the mark at the place of the press.
+.table 24 36
+Command | Kind of mark
+{c:mouse::drag_stream} | A stream of characters, inclusive: the cell of
+ | the mouse is part of it.
+{c:mouse::drag_column} | A column mark.
+{c:mouse::drag_line} | A line mark.
+.end
+A drag runs its command at every movement of the mouse into another cell.
+
+.h3 mouse::paste_primary and mouse::paste_clipboard [mac-mouse-paste]
+Both commands put the cursor at the mouse and insert text there as
+characters.  {c:mouse::paste_primary} inserts the primary selection of the X
+Window System, the text last marked in any program.  {c:mouse::paste_clipboard}
+inserts the clipboard.  The scrap is not changed, and one undo takes the
+insertion back.
+
+.h2 Settings [mac-mouse-settings]
+The module reads no setting.  The program reads three settings for the mouse
+and the scroll wheel:
+.table 26 14 18
+Setting | Values | Default
+{c:mouse::enable} | true, false | true
+{c:mouse::wheel_lines} | 1 to 20 | 3
+{c:mouse::double_click_ms} | 100 to 2000 | 400
+.end
+With {c:mouse::enable} false the program ignores the mouse apart from the
+scroll bar (the wheel does nothing either).  {c:mouse::wheel_lines} is the
+number of lines of one notch of the wheel.  {c:mouse::double_click_ms} is the
+longest time in milliseconds between the presses of a double click.
+
+.h2 Messages [mac-mouse-messages]
+The module gives no message.
+
+.h2 Example [mac-mouse-example]
+Put these lines in the macro {c:_init} of the file {c:user.cb}:
+.code
+assign_to_key("<Double-1>", "mouse::word_here");
+assign_to_key("<Triple-1>", "mouse::line_here");
+assign_to_key("<Alt-Drag-1>", "mouse::drag_column");
+assign_to_key("<Ctrl-Drag-1>", "mouse::drag_line");
+assign_to_key("<Mouse-2>", "mouse::paste_primary");
+assign_to_key("<Mouse-3>", "mouse::paste_clipboard");
+.end
+After a restart, a double click on a word marks it, a triple click marks its
+line, a drag with {k:Alt} down marks a block of columns and a drag with
+{k:Ctrl} down marks whole lines.  With the mouse on column 2 of the third
+line, the middle button inserts the primary selection there.
+
+.h2 Related [mac-mouse-related]
+{x:mac-popup} describes the pop-up menu, which the right mouse button opens
+by default.  {x:mac-scrapper} describes the scrap.

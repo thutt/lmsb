@@ -1,0 +1,703 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The primitives of the group languages, one headline for each primitive.
+.doc Primitives for languages and indent
+.h1 Primitives for languages and indent [prog-primitives-languages]
+.ix primitives, languages
+The primitives for languages read and set the language of a buffer, the
+indent, the highlighting of the text, the font and the words.  The entries are
+in alphabetic order.
+
+The language of a buffer is found from its file name (the language "text" when
+the buffer has no file) or chosen with {c:set_language}.  The data of a
+language are tab stops, indent rules, comments, brackets, keywords,
+templates and the shape of routines.  Lines and columns count from 1, and a
+width of indent is in columns.
+
+The text of a buffer is shown in colors by the role of each part of it:
+comment, string, character, keyword, number or preprocessor line.  The rules
+are those of the language of the buffer, and the colors are those of the color
+scheme.  A buffer with no language, or with the language "text", is shown in
+the color of the text.
+
+Each buffer has a highlight switch, on at first; the key {k:Alt-V} runs
+{c:highlight::toggle}.  A buffer is not highlighted when the switch is off,
+when it has no language, and when its text is larger than the size limit (4
+megabytes at first); the editor then says so once in the status row.  The limit
+is one for all buffers.
+
+The font of the lmsb window belongs to the program, not to the text.  The
+command {c:font::choose} ({k:F10}) is the font menu: a menu of the fonts, then
+"+ Larger" and "- Smaller".  A program with no window has no fonts:
+{c:font_names} gives an empty list, and {c:inq_font} and {c:set_font} return 0.
+The words are those of {k:Ctrl-Left} and {k:Ctrl-Right}.
+
+.h2 The primitives [prog-primitives-languages-list]
+.h3 calc_indent [prog-primitives-languages-calc-indent]
+Returns the indent which the language gives to the line (it may be the line
+after the last), by the rules of its indent mode.  Changes nothing.
+.code
+calc_indent (int line)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:line} | an int
+.end
+Result: The indent which the language gives to the line (it may be the line
+after the last), by the rules of its indent mode.
+Messages: none.
+Related: {c:indent_line}, {x:prog-primitives-languages-indent-line}.
+
+.h3 check_brackets [prog-primitives-languages-check-brackets]
+Returns 0 if every bracket of the buffer has its partner.  Otherwise the first
+wrong bracket is given, and the result is 1 for an opening bracket which is
+never closed, 2 for a closing bracket with nothing open, 3 for a closing
+bracket which does not belong to the open one.  Strings and comments are
+skipped.  A nonzero angles counts < and > as a pair.
+.code
+check_brackets (int angles,
+                out int line,
+                out int column,
+                out string bracket)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:angles} | an int
+{c:line} | a variable of type int, set by the primitive
+{c:column} | a variable of type int, set by the primitive
+{c:bracket} | a variable of type string, set by the primitive
+.end
+Result: 0 if every bracket of the buffer has its partner.
+Messages: none.
+Related: {c:match_bracket}, {x:prog-primitives-languages-match-bracket}.
+
+.h3 command_names [prog-primitives-languages-command-names]
+Puts the names which a command may have into names, sorted: the primitives by
+their plain names and the macros by their full names, {c:module::name}.  A
+static macro, _init and _final are not commands and are left out.  A prompt
+for a command (prompt:: command) completes from this list unless
+{c:prompt_names} gave another.
+.code
+command_names (out list names)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:names} | a variable of type list, set by the primitive
+.end
+Result: How many.
+Messages: none.
+Related: {c:font_names}, {x:prog-primitives-languages-font-names}.
+
+.h3 comment_block [prog-primitives-languages-comment-block]
+Comments the lines out: line comment marks in the column of the least indent,
+or a block comment with its marks on lines of their own.  The cursor stays.
+.code
+comment_block (int first, int last)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:first} | an int
+{c:last} | an int
+.end
+Result: The number of lines changed or added, 0 if nothing was done.
+Messages: none.
+Related: {c:uncomment_block}, {x:prog-primitives-languages-uncomment-block}.
+
+.h3 delete_next_word [prog-primitives-languages-delete-next-word]
+Deletes the text from the cursor to the place where {c:next_word} would take
+it (the start of the next word; at the end of a line the line end and the
+blanks go, so the next line joins).  The cursor stays.
+.code
+delete_next_word ()
+.end
+Arguments: none.
+Result: 1, or 0 at the end of the buffer (nothing to delete).
+Messages: none.
+Related: {c:delete_previous_word},
+{x:prog-primitives-languages-delete-previous-word}.
+
+.h3 delete_previous_word [prog-primitives-languages-delete-previous-word]
+Deletes the text from the place where {c:prev_word} would take the cursor to
+the cursor, which then stands there.
+.code
+delete_previous_word ()
+.end
+Arguments: none.
+Result: 1, or 0 at the start of the buffer.
+Messages: none.
+Related: {c:delete_next_word}, {x:prog-primitives-languages-delete-next-word}.
+
+.h3 detect_language [prog-primitives-languages-detect-language]
+Returns the name of the language which the registry finds for the buffer now,
+"" if no rule gives one, without changing anything.  The source gets the rule
+which decided, or none.
+.code
+detect_language (out string source)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:source} | a variable of type string, set by the primitive
+.end
+Result: The name of the language which the registry finds for the buffer now,
+"" if no rule gives one, without changing anything.
+Messages: none.
+Related: {c:inq_language}, {x:prog-primitives-languages-inq-language}.
+
+.h3 expand_template [prog-primitives-languages-expand-template]
+Expands the abbreviation before the cursor if the line holds only it and it is
+a template of the language; the cursor goes to the place the template gives.
+.code
+expand_template ()
+.end
+Arguments: none.
+Result: 1 if it expanded.
+Messages: none.
+Related: {c:font_names}, {x:prog-primitives-languages-font-names}.
+
+.h3 font_names [prog-primitives-languages-font-names]
+Puts the names of the installed fonts of fixed pitch into names, sorted.
+.code
+font_names (out list names)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:names} | a variable of type list, set by the primitive
+.end
+Result: How many.
+Messages: none.
+Related: {c:command_names}, {x:prog-primitives-languages-command-names}.
+
+.h3 highlight_inq [prog-primitives-languages-highlight-inq]
+Returns 1 if the current buffer is highlighted now: the switch is on, the
+buffer has a language other than text, and its text is not larger than the
+limit.  Otherwise 0.
+.code
+highlight_inq ()
+.end
+Arguments: none.
+Result: 1 if the current buffer is highlighted now: the switch is on, the
+buffer has a language other than text, and its text is not larger than the
+limit.
+Messages: none.
+Related: {c:highlight_inq_limit},
+{x:prog-primitives-languages-highlight-inq-limit}.
+
+.h3 highlight_inq_limit [prog-primitives-languages-highlight-inq-limit]
+Returns the limit in bytes.
+.code
+highlight_inq_limit ()
+.end
+Arguments: none.
+Result: The limit in bytes.
+Messages: none.
+Related: {c:highlight_set_limit},
+{x:prog-primitives-languages-highlight-set-limit}.
+
+.h3 highlight_role [prog-primitives-languages-highlight-role]
+Returns the role of the character at a place (a column is a screen column):
+one of "comment", "string", "character", "keyword", "number" and
+"preprocessor".  The result is "" for plain text, for a place which is not in
+the text, and when the buffer is not highlighted.  The primitive
+{c:line_roles} gives the roles of a whole line as letters, whatever the switch
+and the limit say.
+.code
+highlight_role (int line, int column)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:line} | an int
+{c:column} | an int
+.end
+Result: The role of the character at a place (a column is a screen column):
+one of "comment", "string", "character", "keyword", "number" and
+"preprocessor".
+Messages: none.
+Related: {c:line_roles}, {x:prog-primitives-languages-line-roles}.
+
+.h3 highlight_set [prog-primitives-languages-highlight-set]
+Turns highlighting of the current buffer on (any value but 0) or off.
+.code
+highlight_set (int on)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:on} | an int
+.end
+Result: The old state of the switch, 0 or 1.
+Messages: none.
+Related: {c:highlight_role}, {x:prog-primitives-languages-highlight-role}.
+
+.h3 highlight_set_limit [prog-primitives-languages-highlight-set-limit]
+Sets the size of text above which buffers are not highlighted; 0 means no
+limit.  A negative number is 0.
+.code
+highlight_set_limit (int bytes)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:bytes} | an int
+.end
+Result: The old limit.
+Messages: none.
+Related: {c:highlight_inq_limit},
+{x:prog-primitives-languages-highlight-inq-limit}.
+
+.h3 indent_line [prog-primitives-languages-indent-line]
+Sets the indent of the line to {c:calc_indent}.  A line which holds only
+blanks is made empty (the width is 0).
+.code
+indent_line (int line)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:line} | an int
+.end
+Result: The width.
+Messages: none.
+Related: {c:calc_indent}, {x:prog-primitives-languages-calc-indent}.
+
+.h3 inq_font [prog-primitives-languages-inq-font]
+Puts the family and the size in points of the font in use into the variables.
+.code
+inq_font (out string family, out int size)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:family} | a variable of type string, set by the primitive
+{c:size} | a variable of type int, set by the primitive
+.end
+Result: 1, or 0 when there is no window.
+Messages: none.
+Related: {c:font_names}, {x:prog-primitives-languages-font-names}.
+
+.h3 inq_language [prog-primitives-languages-inq-language]
+Returns the name of the language of the buffer, "" if there is none.
+.code
+inq_language ()
+.end
+Arguments: none.
+Result: The name of the language of the buffer, "" if there is none.
+Messages: none.
+Related: {c:language_for_extension},
+{x:prog-primitives-languages-language-for-extension}.
+
+.h3 lang_electric [prog-primitives-languages-lang-electric]
+After a key made its text: if it is one of the "electric" bytes of the
+language and the line is one whose indent depends on its text, the line gets
+its indent.
+.code
+lang_electric (string typed)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:typed} | a string
+.end
+Result: 1 if the indent changed.
+Messages: none.
+Related: {c:lang_enter}, {x:prog-primitives-languages-lang-enter}.
+
+.h3 lang_enter [prog-primitives-languages-lang-enter]
+The Enter key with indent: a line which starts with a closing word is put in
+place, the line is broken, the new line gets its indent, and a line which was
+only blank becomes empty.
+.code
+lang_enter ()
+.end
+Arguments: none.
+Result: 1.
+Messages: none.
+Related: {c:lang_electric}, {x:prog-primitives-languages-lang-electric}.
+
+.h3 language_for_extension [prog-primitives-languages-language-for-extension]
+Returns the name of the language of a file name or an extension (with or
+without the dot), or "".
+.code
+language_for_extension (string text)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:text} | a string
+.end
+Result: The name of the language of a file name or an extension (with or
+without the dot), or "".
+Messages: none.
+Related: {c:language_names}, {x:prog-primitives-languages-language-names}.
+
+.h3 language_names [prog-primitives-languages-language-names]
+The names of the known languages.
+.code
+language_names (out list names)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:names} | a variable of type list, set by the primitive
+.end
+Result: How many.
+Messages: none.
+Related: {c:language_for_extension},
+{x:prog-primitives-languages-language-for-extension}.
+
+.h3 language_notes [prog-primitives-languages-language-notes]
+What is wrong in the configuration of the languages (a lang::NAME::KEY with a
+value which is not good), in a data file of a language (a .lang file with an
+error: the name of the file and the line) or of its routines (a bad rule of a
+routine rule file, told after the first scan of the routines), or in a hook, a
+sentence on each line.
+.code
+language_notes (out string notes)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:notes} | a variable of type string, set by the primitive
+.end
+Result: 1 if there is something.
+Messages: none.
+Related: {c:language_names}, {x:prog-primitives-languages-language-names}.
+
+.h3 language_param [prog-primitives-languages-language-param]
+Changes a parameter of the language (an empty name is the language of the
+buffer): tabs, indent-width, use-tabs, indent-mode, trim-on-save, the seven
+indent numbers (indent-open-brace and the like, true or false), word-chars,
+hook or, for batch files, jp4nt (true or false: the rules of 4NT for "^").  A
+new tabs reaches the tab stops of the buffer at once.  The change lasts until
+the program ends.
+.code
+language_param (string name, string key, string value)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:name} | a string
+{c:key} | a string
+{c:value} | a string
+.end
+Result: 1, or 0 with a message when the language, the key or the value is
+wrong.
+Messages: A message is written in the cases named above.
+Related: {c:language_notes}, {x:prog-primitives-languages-language-notes}.
+
+.h3 language_setting [prog-primitives-languages-language-setting]
+Returns a value of the data as a string: name, title, tabs, indent-width (the
+tab step when the data give none), use-tabs, indent-mode, trim-on-save,
+indent-open-brace, indent-close-brace, indent-function-braces,
+indent-begin-end, indent-block-contents, indent-block-end, indent-declarations
+(each true or false), word-chars, hook, extensions, filenames, patterns,
+interpreters, aliases, template-keys, electric, comment (the line comment
+marks), block-comment (the first pair, "/* */"), case-sensitive, and source
+(the rule which found the language of the buffer: modeline, config-name,
+config-extension, filename, pattern, extension, interpreter, default or
+chosen).  An empty name is the language of the buffer.  "" for an unknown
+language or key.
+.code
+language_setting (string name, string key)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:name} | a string
+{c:key} | a string
+.end
+Result: A value of the data as a string: name, title, tabs, indent-width (the
+tab step when the data give none), use-tabs, indent-mode, trim-on-save,
+indent-open-brace, indent-close-brace, indent-function-braces,
+indent-begin-end, indent-block-contents, indent-block-end, indent-declarations
+(each true or false), word-chars, hook, extensions, filenames, patterns,
+interpreters, aliases, template-keys, electric, comment (the line comment
+marks), block-comment (the first pair, "/* */"), case-sensitive, and source
+(the rule which found the language of the buffer: modeline, config-name,
+config-extension, filename, pattern, extension, interpreter, default or
+chosen).
+Messages: none.
+Related: {c:language_param}, {x:prog-primitives-languages-language-param}.
+
+.h3 line_indent [prog-primitives-languages-line-indent]
+Returns the width of the white space which starts the line; 0 for a line which
+does not exist.
+.code
+line_indent (int line)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:line} | an int
+.end
+Result: The width of the white space which starts the line; 0 for a line which
+does not exist.
+Messages: none.
+Related: {c:indent_line}, {x:prog-primitives-languages-indent-line}.
+
+.h3 line_roles [prog-primitives-languages-line-roles]
+One letter for each byte of the line: . normal, c comment, s string, h
+character, k keyword, n number, p directive.
+.code
+line_roles (int line, out string roles)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:line} | an int
+{c:roles} | a variable of type string, set by the primitive
+.end
+Result: The length of the line.
+Messages: none.
+Related: {c:line_indent}, {x:prog-primitives-languages-line-indent}.
+
+.h3 match_bracket [prog-primitives-languages-match-bracket]
+Returns 1 and the place of the partner of the bracket at the place, 0 if there
+is none there, -1 if the bracket has no partner.  The column is in screen
+columns.
+.code
+match_bracket (int line,
+               int column,
+               out int match_line,
+               out int match_column)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:line} | an int
+{c:column} | an int
+{c:match_line} | a variable of type int, set by the primitive
+{c:match_column} | a variable of type int, set by the primitive
+.end
+Result: 1 and the place of the partner of the bracket at the place, 0 if there
+is none there, -1 if the bracket has no partner.
+Messages: none.
+Related: {c:check_brackets}, {x:prog-primitives-languages-check-brackets}.
+
+.h3 reapply_language [prog-primitives-languages-reapply-language]
+Gives the buffer the tab stops of its language again and runs the hook of the
+language with the event reapply.
+.code
+reapply_language ()
+.end
+Arguments: none.
+Result: The buffer the tab stops of its language again and runs the hook of
+the language with the event reapply. 1 if the buffer has a language.
+Messages: none.
+Related: {c:language_setting}, {x:prog-primitives-languages-language-setting}.
+
+.h3 routine_list [prog-primitives-languages-routine-list]
+The routines of the buffer as name, line, name, line, ...
+.code
+routine_list (out list routines)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:routines} | a variable of type list, set by the primitive
+.end
+Result: How many routines.
+Messages: none.
+Related: {c:routine_scan}, {x:prog-primitives-languages-routine-scan}.
+
+.h3 routine_scan [prog-primitives-languages-routine-scan]
+The routines of the buffer by the rules of the language, which are the file
+{c:lang/NAME.routines} of the macro path: a list of kind, name, line, kind,
+name, line, ...  Each line of the buffer is tried against the rules in order
+and the first which matches gives one entry (the name is the first group of
+its expression).  "problem" is the description of the first bad rule of the
+file, or "".  The scan is kept until the buffer changes.
+.code
+routine_scan (string language, out list routines, out string problem)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:language} | a string
+{c:routines} | a variable of type list, set by the primitive
+{c:problem} | a variable of type string, set by the primitive
+.end
+Result: How many routines, or -1 when the language has no rules file
+({c:routine_list} is then the way).
+Messages: none.
+Related: {c:routine_list}, {x:prog-primitives-languages-routine-list}.
+
+.h3 routine_scans [prog-primitives-languages-routine-scans]
+Returns the number of scans which {c:routine_scan} made since the start; a
+second call on a buffer which did not change makes none.
+.code
+routine_scans ()
+.end
+Arguments: none.
+Result: The number of scans which {c:routine_scan} made since the start; a
+second call on a buffer which did not change makes none.
+Messages: none.
+Related: {c:routine_scan}, {x:prog-primitives-languages-routine-scan}.
+
+.h3 scrap_ring_clear [prog-primitives-languages-scrap-ring-clear]
+Empties the ring and the scrap.
+.code
+scrap_ring_clear ()
+.end
+Arguments: none.
+Result: The number of scraps which the ring held.
+Messages: none.
+Related: {c:scrap_ring_count}, {x:prog-primitives-languages-scrap-ring-count}.
+
+.h3 scrap_ring_count [prog-primitives-languages-scrap-ring-count]
+The number of scraps in the ring of the scrap (the last {c:scrap::ring}
+scraps, the newest first), after the ring has noted the scrap.
+.code
+scrap_ring_count ()
+.end
+Arguments: none.
+Result: The number.
+Messages: none.
+Related: {c:scrap_ring_clear}, {x:prog-primitives-languages-scrap-ring-clear}.
+
+.h3 scrap_ring_label [prog-primitives-languages-scrap-ring-label]
+The line which a list shows for scrap number n (1 is the newest): its first
+line, cut at 48 columns with "..." if longer, then the kind (chars, column or
+lines) and the size in bytes in brackets.
+.code
+scrap_ring_label (int n, out string text)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:n} | an int
+{c:text} | a variable of type string, set by the primitive
+.end
+Result: 1, or 0 for a number out of range.
+Messages: none.
+Related: {c:scrap_ring_count}, {x:prog-primitives-languages-scrap-ring-count}.
+
+.h3 scrap_ring_use [prog-primitives-languages-scrap-ring-use]
+Makes scrap number n of the ring the scrap, and moves it to the front of the
+ring; paste then inserts it.
+.code
+scrap_ring_use (int n)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:n} | an int
+.end
+Result: 1, or 0 for a number out of range.
+Messages: none.
+Related: {c:scrap_ring_label}, {x:prog-primitives-languages-scrap-ring-label}.
+
+.h3 set_font [prog-primitives-languages-set-font]
+Uses another font and draws everything again; the choice is kept in the
+configuration ({c:font::family} and {c:font::size}).
+.code
+set_font (string family, int size)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:family} | a string
+{c:size} | an int
+.end
+Result: 1, or 0 when the font cannot be used or the size is not from 6 to 48.
+Messages: none.
+Related: {c:inq_font}, {x:prog-primitives-languages-inq-font}.
+
+.h3 set_indent [prog-primitives-languages-set-indent]
+Gives the line that indent (tabs as far as the tab stops go if the language
+wants them, then spaces).
+.code
+set_indent (int line, int width)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:line} | an int
+{c:width} | an int
+.end
+Result: The line that indent (tabs as far as the tab stops go if the language
+wants them, then spaces). 1, or 0 if there is no language, no such line or the
+width is negative.
+Messages: none.
+Related: {c:line_indent}, {x:prog-primitives-languages-line-indent}.
+
+.h3 set_language [prog-primitives-languages-set-language]
+Chooses the language of the buffer and gives the buffer its tab stops.  An
+empty name goes back to the language of the file name.
+.code
+set_language (string name)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:name} | a string
+.end
+Result: 1; 0 for an unknown name.
+Messages: none.
+Related: {c:reapply_language}, {x:prog-primitives-languages-reapply-language}.
+
+.h3 slide_in [prog-primitives-languages-slide-in]
+Moves the indent of each line which is not blank in the range to the next tab
+stop (a line which starts inside a string stays).
+.code
+slide_in (int first, int last)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:first} | an int
+{c:last} | an int
+.end
+Result: The number of lines changed.
+Messages: none.
+Related: {c:slide_out}, {x:prog-primitives-languages-slide-out}.
+
+.h3 slide_out [prog-primitives-languages-slide-out]
+Moves the indent of each line which is not blank in the range to the previous
+tab stop (a line which starts inside a string stays); an indent of 0 stays.
+.code
+slide_out (int first, int last)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:first} | an int
+{c:last} | an int
+.end
+Result: The number of lines changed.
+Messages: none.
+Related: {c:slide_in}, {x:prog-primitives-languages-slide-in}.
+
+.h3 uncomment_block [prog-primitives-languages-uncomment-block]
+Undoes {c:comment_block}.
+.code
+uncomment_block (int first, int last)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:first} | an int
+{c:last} | an int
+.end
+Result: The number of lines changed or removed.
+Messages: none.
+Related: {c:comment_block}, {x:prog-primitives-languages-comment-block}.

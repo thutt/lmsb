@@ -1,0 +1,1444 @@
+/*
+ * Copyright (c) 2026 Logic Magicians Software
+ *
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+/*
+ * Dired: a directory as a buffer, with Emacs-like keys (worklist C44; the
+ * keys and the decisions are in docs/DIRED.txt).
+ *
+ * The buffer is named "dired: PATH", is a scratch buffer (no question when it
+ * is left) and is read only; the module makes it writable only while it
+ * draws.  Line 1 has the directory and the counts; line N + 1 is entry N.
+ * The module keeps what the text cannot say in lists, one item for each
+ * dired buffer (found by the number of the buffer): the directory, the sort,
+ * the pattern which narrows, whether hidden names show, whether directories
+ * come first, the names of the entries (joined with a slash, which no name
+ * has), their count, the column of the names and the marks (one character for
+ * each entry: a blank, "*" or "D").  The keys are in a key map of the buffer
+ * (set_buffer_keyboard); every key is a command, so a letter never changes
+ * the text.
+ */
+
+module dired {
+    static int keys_map;
+    static list ids;
+    static list dirs;
+    static list sorts;
+    static list narrows;
+    static list hide;
+    static list firsts;
+    static list blobs;
+    static list counts;
+    static list columns;
+    static list marks;
+    static string blanks = "                                                  "
+        + "                                                  ";
+
+
+    /* Blanks to fill a column: n of them, at most 100. */
+    static string spaces(int n)
+    {
+        if (n <= 0) {
+            return "";
+        }
+        if (n > 100) {
+            n = 100;
+        }
+
+        return substr(blanks, 1, n);
+    }
+
+
+    static string pad_right(string text, int width)
+    {
+        return text + spaces(width - strlen(text));
+    }
+
+
+    static string pad_left(string text, int width)
+    {
+        return spaces(width - strlen(text)) + text;
+    }
+
+
+    /* A name as it is shown: a line feed in it is written as \n. */
+    static string shown(string name)
+    {
+        string text;
+        string c;
+        int i;
+
+        if (index(name, "\n") == 0) {
+            return name;
+        }
+        text = "";
+        i = 1;
+        while (i <= strlen(name)) {
+            c = substr(name, i, 1);
+            if (c == "\n") {
+                text += "\\n";
+            } else {
+                text += c;
+            }
+            i++;
+        }
+
+        return text;
+    }
+
+
+    /* The path of an entry of the directory. */
+    static string path_of(string dir, string name)
+    {
+        if (dir == "/") {
+            return "/" + name;
+        }
+
+        return dir + "/" + name;
+    }
+
+
+    /* The place of the buffer in the lists, 0 if it is not a dired buffer. */
+    static int slot_of(int id)
+    {
+        return list_find(ids, id);
+    }
+
+
+    /* The place of the current buffer, 0 if it is not a dired buffer. */
+    static int current_slot(void)
+    {
+        return slot_of(inq_buffer());
+    }
+
+
+    static string sort_name(int sort)
+    {
+        if (sort == 1) {
+            return "time";
+        }
+        if (sort == 2) {
+            return "size";
+        }
+        if (sort == 3) {
+            return "extension";
+        }
+
+        return "name";
+    }
+
+
+    /* The number of marks of a kind in a string of marks. */
+    static int count_marks(string text, string kind)
+    {
+        int i;
+        int n;
+
+        n = 0;
+        i = 1;
+        while (i <= strlen(text)) {
+            if (substr(text, i, 1) == kind) {
+                n++;
+            }
+            i++;
+        }
+
+        return n;
+    }
+
+
+    /* A text made from a format and one number. */
+    static string sprintf_text(string format, int n)
+    {
+        string text;
+
+        sprintf(text, format, n);
+
+        return text;
+    }
+
+
+    /* The number of entries ".." in the buffer: one, and none at the root.
+     * It is the first entry. */
+    static int parents(int k)
+    {
+        if (list_get(dirs, k) == "/") {
+            return 0;
+        }
+
+        return 1;
+    }
+
+
+    /* The line where the cursor starts: the first entry after "..", if there
+     * is one. */
+    static int first_line(int k)
+    {
+        return 2 + parents(k);
+    }
+
+
+    /* The first line: the directory and the counts. */
+    static string header(int k)
+    {
+        string line;
+        string text;
+        int deleting;
+
+        text = list_get(marks, k);
+        sprintf(line, "%s  total %d, %d marked", list_get(dirs, k),
+                list_get(counts, k) - parents(k), count_marks(text, "*"));
+        deleting = count_marks(text, "D");
+        if (deleting > 0) {
+            line += sprintf_text(", %d to delete", deleting);
+        }
+        if (list_get(sorts, k) != 0) {
+            line += "  [sort: " + sort_name(list_get(sorts, k)) + "]";
+        }
+        if (list_get(narrows, k) != "") {
+            line += "  [narrow: " + list_get(narrows, k) + "]";
+        }
+
+        return line;
+    }
+
+
+    /* Put the cursor on an entry line, at the name. */
+    static void place(int k, int line)
+    {
+        move_abs(line, list_get(columns, k));
+    }
+
+
+    /* Draw line 1 again. */
+    static void paint_header(int k)
+    {
+        set_read_only(0);
+        goto_line(1);
+        beginning_of_line();
+        delete_to_eol();
+        insert("%s", header(k));
+        set_read_only(1);
+    }
+
+
+    /* Show the mark of an entry (its line is the entry + 1). */
+    static void paint_mark(int k, int entry)
+    {
+        set_read_only(0);
+        goto_line(entry + 1);
+        beginning_of_line();
+        delete_char(1);
+        insert("%s", substr(list_get(marks, k), entry, 1));
+        set_read_only(1);
+        paint_header(k);
+    }
+
+
+    /* Change one mark of the string of marks. */
+    static void set_mark(int k, int entry, string kind)
+    {
+        string text;
+
+        text = list_get(marks, k);
+        text = substr(text, 1, entry - 1) + kind
+            + substr(text, entry + 1, strlen(text) - entry);
+        list_set(marks, k, text);
+    }
+
+
+    /* The entry on the cursor line, 0 on the first line or below the last. */
+    static int cursor_entry(int k)
+    {
+        int line;
+        int column;
+
+        inq_position(line, column);
+        if (line < 2 || line - 1 > list_get(counts, k)) {
+            return 0;
+        }
+
+        return line - 1;
+    }
+
+
+    /* The name of an entry. */
+    static string name_of(int k, int entry)
+    {
+        list names;
+
+        names = list_split(list_get(blobs, k), "/");
+
+        return list_get(names, entry);
+    }
+
+
+    /* The name of the entry on the cursor line, or "". */
+    static string cursor_name(int k)
+    {
+        int entry;
+
+        entry = cursor_entry(k);
+        if (entry == 0) {
+            return "";
+        }
+
+        return name_of(k, entry);
+    }
+
+
+    /*
+     * Make the text of a dired buffer from the directory.  The marks of
+     * names which are still there stay.  The cursor goes to the name "keep"
+     * if there is one, else to the line "line" (or the last entry).  Returns
+     * 1, or 0 with the reason shown (the directory cannot be read).  The
+     * primitive dir_layout does the work for every entry, because a loop
+     * over a list of thousands of names in the macro language is slow.
+     */
+    static int build(int k, string keep, int line)
+    {
+        string text;
+        string blob;
+        string new_marks;
+        list chunks;
+        list names;
+        int flags;
+        int count;
+        int column;
+        int found;
+        int i;
+
+        /* 32 asks dir_layout for the entry "..". */
+        flags = list_get(sorts, k) * 4 + 32;
+        if (list_get(hide, k) == 0) {
+            flags = flags + 1;
+        }
+        if (list_get(firsts, k) != 0) {
+            flags = flags + 2;
+        }
+        count = dir_layout(list_get(dirs, k), flags, list_get(narrows, k),
+                           list_get(blobs, k), list_get(marks, k), chunks,
+                           blob, new_marks, column);
+        if (count < 0) {
+            error("%s", reason());
+
+            return 0;
+        }
+        list_set(counts, k, count);
+        list_set(columns, k, column);
+        list_set(marks, k, new_marks);
+        list_set(blobs, k, blob);
+
+        /* Clear the buffer and draw it. */
+        set_read_only(0);
+        top_of_buffer();
+        drop_anchor(1);
+        end_of_buffer();
+        delete_block();
+        insert("%s\n", header(k));
+        i = 1;
+        while (i <= list_count(chunks)) {
+            insert("%s", list_get(chunks, i));
+            i++;
+        }
+        set_read_only(1);
+
+        /* The cursor. */
+        found = 0;
+        if (keep != "" && count > 0) {
+            names = list_split(blob, "/");
+            found = list_find(names, keep);
+        }
+        if (found > 0) {
+            line = found + 1;
+        } else if (line > count + 1) {
+            line = count + 1;
+        }
+        if (count == 0) {
+            move_abs(1, 1);
+        } else {
+            if (line < 2) {
+                line = 2;
+            }
+            place(k, line);
+        }
+
+        return 1;
+    }
+
+
+    /* The words "1 file" or "3 files". */
+    static string files_text(int n)
+    {
+        if (n == 1) {
+            return "1 file";
+        }
+
+        return sprintf_text("%d files", n);
+    }
+
+
+    /* The directory of a path (the root stays the root), and its last part. */
+    static string parent_of(string path)
+    {
+        int at;
+
+        at = rindex(path, "/");
+        if (at <= 1) {
+            return "/";
+        }
+
+        return substr(path, 1, at - 1);
+    }
+
+
+    static string base_of(string path)
+    {
+        int at;
+
+        at = rindex(path, "/");
+
+        return substr(path, at + 1, strlen(path) - at);
+    }
+
+
+    /* The whole name of what the person typed, a name which is not absolute
+     * being taken from the directory of the buffer. */
+    static string full_name(string dir, string answer)
+    {
+        if (substr(answer, 1, 1) == "/") {
+            return dir_absolute(answer);
+        }
+
+        return dir_absolute(path_of(dir, answer));
+    }
+
+
+    /* The reason of the last failure of a directory primitive. */
+    static string reason(void)
+    {
+        string text;
+
+        inq_dir_error(text);
+
+        return text;
+    }
+
+
+    /* Show the result of a command which worked on files: what was done, or
+     * how many were done and how many failed, with the first reason. */
+    static void report(string verb, int done, int failed, int skipped,
+                       string first)
+    {
+        string text;
+
+        if (failed == 0) {
+            sprintf(text, "%s %s.", verb, files_text(done));
+            if (skipped > 0) {
+                text += sprintf_text("  %d skipped.", skipped);
+            }
+            message("%s", text);
+
+            return;
+        }
+        sprintf(text, "%d done, %d failed: %s", done, failed, first);
+        if (skipped > 0) {
+            text += sprintf_text(", %d skipped", skipped);
+        }
+        error("%s", text);
+    }
+
+
+    /* The names of the entries to work on: those marked with a star, else the
+     * entry on the cursor line. */
+    static list targets(int k)
+    {
+        list names;
+        string name;
+
+        dir_pick(list_get(blobs, k), list_get(marks, k), "*", names);
+        if (list_count(names) == 0) {
+            name = cursor_name(k);
+            if (name != "" && name != "..") {
+                list_append(names, name);
+            }
+        }
+
+        return names;
+    }
+
+
+    /* The keys, in a map of their own for the dired buffers. */
+    static void ensure_map(void)
+    {
+        if (keys_map != 0) {
+            return;
+        }
+        keys_map = new_keyboard();
+        keyboard_push(keys_map);
+        assign_to_key("<Enter>", "dired::key_open");
+        assign_to_key("<Keypad-Enter>", "dired::key_open");
+        assign_to_key("<f>", "dired::key_open");
+        assign_to_key("<o>", "dired::key_other");
+        assign_to_key("<v>", "dired::key_view");
+        assign_to_key("<^>", "dired::key_up");
+        assign_to_key("<m>", "dired::key_mark");
+        assign_to_key("<u>", "dired::key_unmark");
+        assign_to_key("<d>", "dired::key_flag");
+        assign_to_key("<U>", "dired::key_unmark_all");
+        assign_to_key("<x>", "dired::key_execute");
+        assign_to_key("<R>", "dired::key_rename");
+        assign_to_key("<C>", "dired::key_copy");
+        assign_to_key("<+>", "dired::key_mkdir");
+        assign_to_key("<M>", "dired::key_mode");
+        assign_to_key("<g>", "dired::key_refresh");
+        assign_to_key("<s>", "dired::key_sort");
+        assign_to_key("<a>", "dired::key_narrow");
+        assign_to_key("<%><m>", "dired::key_mark_pattern");
+        assign_to_key("<F>", "dired::key_dirs_first");
+        assign_to_key("<.>", "dired::key_hidden");
+        assign_to_key("<n>", "dired::key_next");
+        assign_to_key("<p>", "dired::key_previous");
+        assign_to_key("<Down>", "dired::key_next");
+        assign_to_key("<Up>", "dired::key_previous");
+        assign_to_key("<q>", "dired::key_quit");
+        keyboard_pop(0);
+    }
+
+
+    /*
+     * Show a directory in a dired buffer in the current window; the buffer of
+     * the directory is used again if there is one.  The cursor goes to the
+     * name "keep" if it is listed.  Returns 1, or 0 with the reason shown.
+     */
+    static int show(string path, string keep)
+    {
+        list information;
+        string whole;
+        string name;
+        int id;
+        int k;
+        int fresh;
+        int old;
+
+        whole = dir_absolute(path);
+        if (whole == "" || !file_stat(whole, information)) {
+            error("%s", reason());
+
+            return 0;
+        }
+        if (list_get(information, 8) != "d") {
+            error("%s is not a directory.", whole);
+
+            return 0;
+        }
+        name = "dired: " + whole;
+        old = inq_buffer();
+        fresh = 0;
+        id = find_buffer(name);
+        if (id == 0) {
+            id = create_buffer(name, "", 1);
+            fresh = 1;
+            if (id == 0) {
+                error("There is no room for a buffer of the directory.");
+
+                return 0;
+            }
+        }
+        set_buffer(id);
+        k = slot_of(id);
+        if (k == 0) {
+            list_append(ids, id);
+            list_append(dirs, whole);
+            list_append(sorts, 0);
+            list_append(narrows, "");
+            list_append(hide, 0);
+            list_append(firsts, 0);
+            list_append(blobs, "");
+            list_append(counts, 0);
+            list_append(columns, 1);
+            list_append(marks, "");
+            k = list_count(ids);
+        }
+        ensure_map();
+        set_buffer_keyboard(keys_map);
+        list_set(dirs, k, whole);
+        if (!build(k, keep, first_line(k))) {
+            set_buffer(old);
+            if (fresh) {
+                delete_buffer(id);
+            }
+
+            return 0;
+        }
+        message("Directory %s.", whole);
+
+        return 1;
+    }
+
+
+    /* The directory to start from: that of the file of the current buffer,
+     * the directory of a dired buffer, else the working directory. */
+    static string start_directory(void)
+    {
+        string full;
+        string extension;
+        string buffer_name;
+        int k;
+
+        k = current_slot();
+        if (k != 0) {
+            return list_get(dirs, k);
+        }
+        inq_names(full, extension, buffer_name);
+        if (full != "") {
+            return parent_of(full);
+        }
+
+        return dir_absolute(".");
+    }
+
+
+    /* Open dired on the directory of the file of the current buffer (Alt-d),
+     * with the cursor on the name of the file. */
+    void here(void)
+    {
+        string full;
+        string extension;
+        string buffer_name;
+
+        inq_names(full, extension, buffer_name);
+        if (current_slot() == 0 && full != "") {
+            show(parent_of(full), base_of(full));
+        } else {
+            show(start_directory(), "");
+        }
+    }
+
+
+    /* Ask for a directory (the directory of the current file at first, with
+     * completion of names), and open dired on it. */
+    void open(void)
+    {
+        string answer;
+        string start;
+
+        start = start_directory();
+        if (start != "/") {
+            start += "/";
+        }
+        if (!prompt::file("Dired directory: ", start, answer) || answer == "") {
+            error("Cancelled.");
+
+            return;
+        }
+        show(answer, "");
+    }
+
+
+    /* Show the parent of a directory, the cursor on the name we came from. */
+    static void show_parent(string dir)
+    {
+        show(parent_of(dir), base_of(dir));
+    }
+
+
+    /* Another window: the next one, or a new one if there is only one. */
+    static void other_window(void)
+    {
+        if (inq_window_count() < 2) {
+            split_window(1);
+        } else {
+            next_window();
+        }
+    }
+
+
+    /* Open what is on the cursor line.  how: 0 in this window, 1 in another
+     * window, 2 to view (a file is then read only). */
+    static void open_entry(int how)
+    {
+        list information;
+        string name;
+        string path;
+        string kind;
+        int k;
+        int id;
+
+        k = current_slot();
+        if (k == 0) {
+            return;
+        }
+        name = cursor_name(k);
+        if (name == "") {
+            error("There is no file on this line.");
+
+            return;
+        }
+        if (name == "..") {
+            if (how == 1) {
+                other_window();
+            }
+            show_parent(list_get(dirs, k));
+
+            return;
+        }
+        path = path_of(list_get(dirs, k), name);
+        if (!file_stat(path, information)) {
+            error("%s", reason());
+
+            return;
+        }
+        kind = list_get(information, 8);
+        if (kind != "d" && kind != "-") {
+            error("%s is not a file or a directory.", name);
+
+            return;
+        }
+        if (how == 1) {
+            other_window();
+        }
+        if (kind == "d") {
+            show(path, "");
+
+            return;
+        }
+        id = find_buffer(path);
+        if (id != 0) {
+            set_buffer(id);
+
+            return;
+        }
+        if (open_buffer(path) && how == 2) {
+            set_read_only(1);
+            message("Viewing %s.", name);
+        }
+    }
+
+
+    void key_open(void)
+    {
+        open_entry(0);
+    }
+
+
+    void key_other(void)
+    {
+        open_entry(1);
+    }
+
+
+    void key_view(void)
+    {
+        open_entry(2);
+    }
+
+
+    /* ^: the parent directory, the cursor on the directory we came from. */
+    void key_up(void)
+    {
+        string dir;
+        int k;
+
+        k = current_slot();
+        if (k == 0) {
+            return;
+        }
+        dir = list_get(dirs, k);
+        if (dir == "/") {
+            message("This is the root directory.");
+
+            return;
+        }
+        show_parent(dir);
+    }
+
+
+    /* Draw the directory again; the cursor stays on the name (or the line). */
+    static void redraw(int k, string keep)
+    {
+        int line;
+        int column;
+
+        inq_position(line, column);
+        build(k, keep, line);
+    }
+
+
+    void key_refresh(void)
+    {
+        int k;
+
+        k = current_slot();
+        if (k == 0) {
+            return;
+        }
+        redraw(k, cursor_name(k));
+        message("Refreshed.");
+    }
+
+
+    void key_next(void)
+    {
+        int k;
+        int line;
+        int column;
+
+        k = current_slot();
+        if (k == 0) {
+            return;
+        }
+        inq_position(line, column);
+        if (list_get(counts, k) == 0) {
+            return;
+        }
+        if (line < list_get(counts, k) + 1) {
+            line++;
+        }
+        if (line < 2) {
+            line = 2;
+        }
+        place(k, line);
+    }
+
+
+    void key_previous(void)
+    {
+        int k;
+        int line;
+        int column;
+
+        k = current_slot();
+        if (k == 0) {
+            return;
+        }
+        inq_position(line, column);
+        if (list_get(counts, k) == 0) {
+            return;
+        }
+        if (line > 2) {
+            line--;
+        }
+        if (line < 2) {
+            line = 2;
+        }
+        place(k, line);
+    }
+
+
+    /* Put a mark on the entry of the cursor line and go to the next one. */
+    static void mark_entry(string kind)
+    {
+        int k;
+        int entry;
+
+        k = current_slot();
+        if (k == 0) {
+            return;
+        }
+        entry = cursor_entry(k);
+        if (entry == 0) {
+            error("There is no file on this line.");
+
+            return;
+        }
+        if (name_of(k, entry) == "..") {
+            error("The entry .. cannot be marked.");
+
+            return;
+        }
+        set_mark(k, entry, kind);
+        paint_mark(k, entry);
+        if (entry < list_get(counts, k)) {
+            place(k, entry + 2);
+        } else {
+            place(k, entry + 1);
+        }
+    }
+
+
+    void key_mark(void)
+    {
+        mark_entry("*");
+    }
+
+
+    void key_unmark(void)
+    {
+        mark_entry(" ");
+    }
+
+
+    void key_flag(void)
+    {
+        mark_entry("D");
+    }
+
+
+    void key_unmark_all(void)
+    {
+        string blank;
+        int k;
+        int i;
+
+        k = current_slot();
+        if (k == 0) {
+            return;
+        }
+        blank = "";
+        i = 1;
+        while (i <= list_get(counts, k)) {
+            blank += " ";
+            i++;
+        }
+        list_set(marks, k, blank);
+        redraw(k, cursor_name(k));
+        message("All marks removed.");
+    }
+
+
+    /* % m: mark every entry whose name matches a pattern typed. */
+    void key_mark_pattern(void)
+    {
+        string answer;
+        string new_marks;
+        int k;
+        int n;
+
+        k = current_slot();
+        if (k == 0) {
+            return;
+        }
+        if (!prompt::line("Mark names matching: ", "dired", "", answer)
+            || answer == "") {
+            error("Cancelled.");
+
+            return;
+        }
+        n = dir_mark_match(answer, list_get(blobs, k), list_get(marks, k),
+                           new_marks);
+        list_set(marks, k, new_marks);
+        redraw(k, cursor_name(k));
+        message("%s marked.", files_text(n));
+    }
+
+
+    /* s: the next sort, in the order name, time, size, extension. */
+    void key_sort(void)
+    {
+        int k;
+        int sort;
+
+        k = current_slot();
+        if (k == 0) {
+            return;
+        }
+        sort = (list_get(sorts, k) + 1) % 4;
+        list_set(sorts, k, sort);
+        redraw(k, cursor_name(k));
+        message("Sorted by %s.", sort_name(sort));
+    }
+
+
+    /* a: show only the names which match a pattern (empty: all). */
+    void key_narrow(void)
+    {
+        string answer;
+        int k;
+
+        k = current_slot();
+        if (k == 0) {
+            return;
+        }
+        if (!prompt::line("Show names matching (empty for all): ", "dired",
+                          list_get(narrows, k), answer)) {
+            error("Cancelled.");
+
+            return;
+        }
+        list_set(narrows, k, answer);
+        redraw(k, cursor_name(k));
+        if (answer == "") {
+            message("All names shown.");
+        } else {
+            message("%s shown.",
+                    files_text(list_get(counts, k) - parents(k)));
+        }
+    }
+
+
+    /* F: directories first, or not. */
+    void key_dirs_first(void)
+    {
+        int k;
+        int first;
+
+        k = current_slot();
+        if (k == 0) {
+            return;
+        }
+        first = !list_get(firsts, k);
+        list_set(firsts, k, first);
+        redraw(k, cursor_name(k));
+        if (first) {
+            message("Directories first.");
+        } else {
+            message("Directories sorted with the files.");
+        }
+    }
+
+
+    /* The dot: show or hide the names which start with a dot. */
+    void key_hidden(void)
+    {
+        int k;
+        int flag;
+
+        k = current_slot();
+        if (k == 0) {
+            return;
+        }
+        flag = !list_get(hide, k);
+        list_set(hide, k, flag);
+        redraw(k, cursor_name(k));
+        if (flag) {
+            message("Names with a dot hidden.");
+        } else {
+            message("Names with a dot shown.");
+        }
+    }
+
+
+    /* The question before a deletion: the names are in it when there are at
+     * most three of them ("names" is the list joined with commas). */
+    string delete_question(int n, string names)
+    {
+        string text;
+
+        if (n <= 3) {
+            sprintf(text, "Delete %s (%s)?", files_text(n), names);
+        } else {
+            sprintf(text, "Delete %s?", files_text(n));
+        }
+
+        return text;
+    }
+
+
+    /* x: delete the entries marked D, after a question, and a second question
+     * for each directory. */
+    void key_execute(void)
+    {
+        list names;
+        list information;
+        string text;
+        string name;
+        string path;
+        string first;
+        string kind;
+        int k;
+        int i;
+        int n;
+        int done;
+        int failed;
+        int skipped;
+        int ok;
+        int asked;
+
+        k = current_slot();
+        if (k == 0) {
+            return;
+        }
+        dir_pick(list_get(blobs, k), list_get(marks, k), "D", names);
+        n = list_count(names);
+        if (n == 0) {
+            message("No files are marked for deletion.");
+
+            return;
+        }
+        text = delete_question(n, list_join(names, ", "));
+        if (!prompt::yes_no(text)) {
+            message("Nothing deleted.");
+
+            return;
+        }
+        done = 0;
+        failed = 0;
+        skipped = 0;
+        first = "";
+        i = 1;
+        while (i <= n) {
+            name = list_get(names, i);
+            path = path_of(list_get(dirs, k), name);
+            ok = 0;
+            asked = 1;
+            if (!file_stat(path, information)) {
+                kind = "?";
+            } else {
+                kind = list_get(information, 6);
+            }
+            if (kind == "d") {
+                asked = prompt::yes_no("Delete the directory " + shown(name)
+                                       + " with everything in it?");
+                if (asked) {
+                    ok = delete_file(path, 1);
+                }
+            } else {
+                ok = delete_file(path, 0);
+            }
+            if (!asked) {
+                skipped++;
+            } else if (ok) {
+                done++;
+            } else {
+                failed++;
+                if (first == "") {
+                    first = reason();
+                }
+            }
+            i++;
+        }
+        redraw(k, "");
+        report("Deleted", done, failed, skipped, first);
+    }
+
+
+    /* The new name of an entry which moves or is copied: "to" is the name
+     * typed, and a directory takes the entry into itself. */
+    static string destination(string to, int into, string name)
+    {
+        if (into) {
+            return path_of(to, name);
+        }
+
+        return to;
+    }
+
+
+    /* Ask where the entries go.  Returns the whole name, or "" if the person
+     * gave none.  A directory which exists is "into" (put into the second
+     * argument), and then every entry goes into it. */
+    static string ask_target(int k, string verb, list names, string into)
+    {
+        list information;
+        string answer;
+        string whole;
+        string question;
+        int n;
+
+        n = list_count(names);
+        if (n == 1) {
+            sprintf(question, "%s %s to: ", verb, shown(list_get(names, 1)));
+            if (!prompt::file(question, list_get(names, 1), answer)) {
+                return "";
+            }
+        } else {
+            sprintf(question, "%s %d files to the directory: ", verb, n);
+            if (!prompt::relative(question, "", answer)) {
+                return "";
+            }
+        }
+        if (answer == "") {
+            return "";
+        }
+        whole = full_name(list_get(dirs, k), answer);
+        put_parm(3, "0");
+        if (file_stat(whole, information)) {
+            if (list_get(information, 8) == "d") {
+                put_parm(3, "1");
+            }
+        }
+
+        return whole;
+    }
+
+
+    /* R: rename the entries (or move them into a directory). */
+    void key_rename(void)
+    {
+        list names;
+        string target;
+        string into;
+        string name;
+        string to;
+        string first;
+        string keep;
+        int k;
+        int i;
+        int n;
+        int done;
+        int failed;
+
+        k = current_slot();
+        if (k == 0) {
+            return;
+        }
+        names = targets(k);
+        n = list_count(names);
+        if (n == 0) {
+            error("There is no file on this line.");
+
+            return;
+        }
+        target = ask_target(k, "Rename", names, into);
+        if (target == "") {
+            error("Cancelled.");
+
+            return;
+        }
+        if (n > 1 && into != "1") {
+            error("%s is not a directory.", target);
+
+            return;
+        }
+        done = 0;
+        failed = 0;
+        first = "";
+        keep = "";
+        i = 1;
+        while (i <= n) {
+            name = list_get(names, i);
+            to = destination(target, into == "1", name);
+            if (rename_file(path_of(list_get(dirs, k), name), to)) {
+                done++;
+                if (parent_of(to) == list_get(dirs, k)) {
+                    keep = base_of(to);
+                }
+            } else {
+                failed++;
+                if (first == "") {
+                    first = reason();
+                }
+            }
+            i++;
+        }
+        redraw(k, keep);
+        report("Renamed", done, failed, 0, first);
+    }
+
+
+    /* C: copy the entries (a directory with all that is in it); a target
+     * which exists is replaced only after a question. */
+    void key_copy(void)
+    {
+        list names;
+        list information;
+        string target;
+        string into;
+        string name;
+        string to;
+        string first;
+        string keep;
+        int k;
+        int i;
+        int n;
+        int done;
+        int failed;
+        int skipped;
+        int flags;
+        int go;
+
+        k = current_slot();
+        if (k == 0) {
+            return;
+        }
+        names = targets(k);
+        n = list_count(names);
+        if (n == 0) {
+            error("There is no file on this line.");
+
+            return;
+        }
+        target = ask_target(k, "Copy", names, into);
+        if (target == "") {
+            error("Cancelled.");
+
+            return;
+        }
+        if (n > 1 && into != "1") {
+            error("%s is not a directory.", target);
+
+            return;
+        }
+        done = 0;
+        failed = 0;
+        skipped = 0;
+        first = "";
+        keep = "";
+        i = 1;
+        while (i <= n) {
+            name = list_get(names, i);
+            to = destination(target, into == "1", name);
+            flags = 0;
+            go = 1;
+            if (file_stat(path_of(list_get(dirs, k), name), information)) {
+                if (list_get(information, 6) == "d") {
+                    flags = 2;
+                }
+            }
+            if (file_stat(to, information)) {
+                go = prompt::yes_no(shown(to) + " exists.  Replace it?");
+                flags += 1;
+            }
+            if (!go) {
+                skipped++;
+            } else if (copy_file(path_of(list_get(dirs, k), name), to,
+                                 flags)) {
+                done++;
+                if (parent_of(to) == list_get(dirs, k)) {
+                    keep = base_of(to);
+                }
+            } else {
+                failed++;
+                if (first == "") {
+                    first = reason();
+                }
+            }
+            i++;
+        }
+        redraw(k, keep);
+        report("Copied", done, failed, skipped, first);
+    }
+
+
+    /* +: make a directory (and the directories on the way to it). */
+    void key_mkdir(void)
+    {
+        list information;
+        string answer;
+        string whole;
+        string keep;
+        int k;
+
+        k = current_slot();
+        if (k == 0) {
+            return;
+        }
+        if (!prompt::relative("Make directory: ", "", answer) ||
+            answer == "") {
+            error("Cancelled.");
+
+            return;
+        }
+        whole = full_name(list_get(dirs, k), answer);
+        if (file_stat(whole, information)) {
+            error("%s already exists.", whole);
+
+            return;
+        }
+        if (!make_directory(whole, 1)) {
+            error("%s", reason());
+
+            return;
+        }
+        keep = "";
+        if (parent_of(whole) == list_get(dirs, k)) {
+            keep = base_of(whole);
+        }
+        redraw(k, keep);
+        message("Made the directory %s.", whole);
+    }
+
+
+    /* Whether the text is an octal number of one to four digits. */
+    static int is_mode(string text)
+    {
+        int i;
+
+        if (strlen(text) < 1 || strlen(text) > 4) {
+            return 0;
+        }
+        i = 1;
+        while (i <= strlen(text)) {
+            if (index("01234567", substr(text, i, 1)) == 0) {
+                return 0;
+            }
+            i++;
+        }
+
+        return 1;
+    }
+
+
+    /* M: change the mode of the entries to an octal number typed. */
+    void key_mode(void)
+    {
+        list names;
+        string answer;
+        string first;
+        int k;
+        int i;
+        int n;
+        int mode;
+        int done;
+        int failed;
+
+        k = current_slot();
+        if (k == 0) {
+            return;
+        }
+        names = targets(k);
+        n = list_count(names);
+        if (n == 0) {
+            error("There is no file on this line.");
+
+            return;
+        }
+        if (!prompt::line("Mode of " + files_text(n) + " (octal): ", "dired",
+                          "", answer)) {
+            error("Cancelled.");
+
+            return;
+        }
+        if (!is_mode(answer)) {
+            error("%s is not an octal mode (0 to 7777).", answer);
+
+            return;
+        }
+        mode = atoi(answer, 8);
+        done = 0;
+        failed = 0;
+        first = "";
+        i = 1;
+        while (i <= n) {
+            if (chmod_file(path_of(list_get(dirs, k), list_get(names, i)),
+                           mode)) {
+                done++;
+            } else {
+                failed++;
+                if (first == "") {
+                    first = reason();
+                }
+            }
+            i++;
+        }
+        redraw(k, cursor_name(k));
+        report("Changed the mode of", done, failed, 0, first);
+    }
+
+
+    /* q: close the buffer (the window shows another one). */
+    void key_quit(void)
+    {
+        int k;
+
+        k = current_slot();
+        if (k == 0) {
+            return;
+        }
+        list_set(ids, k, 0);
+        delete_curr_buffer();
+    }
+}

@@ -1,0 +1,313 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the program: languages in general.
+.doc Languages
+.h1 Languages [prog-languages]
+.ix Languages
+.ix Indent
+.ix Templates
+.ix Comment keys
+.ix Routine list
+A language is a set of rules for a kind of file: tab stops, indent, comments,
+brackets, templates, words and the routines of the text.  Every buffer has a
+language, and this manual describes how the language is chosen and what the
+keys do that depend on it; the manual of each language lists its own values.
+
+.h2 The languages of lmsb [prog-languages-list]
+The data file of a language is {c:macros/lang/NAME.lang}.  The languages are:
+.table 16 44
+Language | Manual
+{c:ada} | {x:lang-ada}
+{c:algol68} | {x:lang-algol68}
+{c:basic} | {x:lang-basic}
+{c:batch} | {x:lang-batch}
+{c:c} | {x:lang-c}
+{c:cb} | {x:lang-cb}
+{c:cobol} | {x:lang-cobol}
+{c:csharp} | {x:lang-csharp}
+{c:d} | {x:lang-d}
+{c:dart} | {x:lang-dart}
+{c:eiffel} | {x:lang-eiffel}
+{c:forth} | {x:lang-forth}
+{c:fortran} | {x:lang-fortran}
+{c:go} | {x:lang-go}
+{c:html} | {x:lang-html}
+{c:java} | {x:lang-java}
+{c:javascript} | {x:lang-javascript}
+{c:json} | {x:lang-json}
+{c:keys} | {x:lang-keys}
+{c:lazarus} | {x:lang-lazarus}
+{c:lisp} | {x:lang-lisp}
+{c:modula2} | {x:lang-modula2}
+{c:oberon} | {x:lang-oberon}
+{c:pascal} | {x:lang-pascal}
+{c:perl} | {x:lang-perl}
+{c:php} | {x:lang-php}
+{c:pl1} | {x:lang-pl1}
+{c:powershell} | {x:lang-powershell}
+{c:prolog} | {x:lang-prolog}
+{c:python} | {x:lang-python}
+{c:r} | {x:lang-r}
+{c:rust} | {x:lang-rust}
+{c:shell} | {x:lang-shell}
+{c:swift} | {x:lang-swift}
+{c:systemc} | {x:lang-systemc}
+{c:text} | {x:lang-text}
+{c:verilog} | {x:lang-verilog}
+{c:vhdl} | {x:lang-vhdl}
+{c:xml} | {x:lang-xml}
+{c:zig} | {x:lang-zig}
+.end
+A file for which no rule gives a language is plain text ({c:text}).
+
+.h2 How a language is chosen [prog-languages-choice]
+The language of a buffer is found when its file is read, the same way for the
+file on the command line and for every file read later.  The first of these
+rules that names a language that lmsb knows decides.
+.table 6 20 34
+Rule | Source | Detail
+1 | Modeline | A modeline in the first five or the last five lines of the
+ text: {c:-*- mode: python -*-} (also {c:-*- python -*-}), {c:vim: ft=python}
+ ({c:vi:} and {c:ex:} too; {c:filetype} and {c:syntax} mean the same), and
+ {c:lmsb: language=python} ({c:lang} means the same).  The tag starts the
+ line or follows a blank.
+2 | Setting {c:lang::file::NAME} | The whole name of the file.
+3 | Setting {c:lang::ext::EXTENSION} | The extension, in lower case.
+4 | File names | The whole name of the file in the data files, without
+ regard to case.
+5 | Patterns | The globs of the data files ({c:*}, {c:?}, {c:[set]}), matched
+ against the name of the file, or against the whole path when the glob has a
+ slash.  The glob with the most bytes that are not wild wins.
+6 | Extensions | The extensions of the data files, without regard to case.
+ A language that has the data line {c:unless-first-line make-rule} ({c:d})
+ is passed over when the first line of the file is a rule of make: the
+ list of dependencies that {c:gcc -MD} writes under the name {c:foo.d} is
+ not D.  A language that has the data line
+ {c:extensions-if-first-line clause pl P} ({c:prolog}) is asked first for
+ those extensions, and takes the file when its first line is a comment, a
+ clause or a directive of Prolog or a {c:#!} line that names an interpreter
+ of Prolog; otherwise the other languages of the extension decide
+ ({c:perl} for {c:pl}, {c:pascal} for {c:P}).
+ not D.
+ A language that has the data line {c:needs-first-lines systemc-include}
+ ({c:systemc}) is given to a file of its extensions only when one of the
+ first 100 lines includes a header of SystemC; the file goes to the next
+ language of the extension ({c:c}) otherwise.
+ not D.  A language that has {c:unless-first-line fsharp} ({c:forth}) is
+ passed over when the first line is the first line of an F# file.
+7 | Interpreter | The first line {c:#!/path/prog} or {c:#!/usr/bin/env prog}.
+ A version at the end of the name is cut off ({c:python3.11} is
+ {c:python}).
+.end
+A name that no language has is skipped, and the next rule decides.  When
+several languages name the same file name, glob or extension, the first
+language of the set wins.  A person changes a language by putting a file of
+the same name in a directory that stands before the others in the macro path
+(see {n:prog-starting-environment}).  An example of the settings:
+.code
+lang::ext::h = cpp
+lang::file::Jamfile = shell
+.end
+After the language is chosen the buffer gets the tab stops of the language,
+the setting {c:tabs::EXTENSION} changes them, and the hook of the language, a
+command named in the data of the language, runs before the file is shown.  A
+language chosen by hand with {k:Ctrl-F3} stays when another file is read into
+the buffer.
+
+.h2 Language commands [prog-languages-commands]
+.table 22 16 22
+Command | Key | What it does
+{c:startup::show} | {k:Shift-F7} | Show the language of the buffer and its
+ main parameters.
+{c:startup::choose} | {k:Ctrl-F3} | Choose the language by name.
+{c:startup::reapply} | {k:Ctrl-F4} | Apply the parameters of the language
+ again.
+.end
+{k:Shift-F7} shows a message with the name of the language, the rule that
+chose it in parentheses, the tab stops, the indent step, the indent mode and
+the trim setting, for example "c (extension), tabs 3, indent 3, smart, trim
+true".  The indent numbers of the language which are true are in a box of
+their own, when it has any (the status row has no room for them).  A message
+longer than 50 characters leaves out the last parameters (the trim setting
+first), so that it fits in a window of 80 columns.  A buffer
+with no language gives "The buffer has no language."
+
+{k:Ctrl-F3} asks "Language (empty: by the file): " and chooses the language
+named.  An empty answer finds the language again from the file.  The prompt
+starts empty, although the word "file" is in its text (see
+{n:prog-files-prompt}).  The message is "The language is NAME." and an
+unknown name gives the error message "There is no language NAME."
+
+{k:Ctrl-F4} shows "The parameters of NAME are applied."  The commands
+{c:startup::choose_language NAME}, {c:startup::change KEY VALUE} and
+{c:startup::problems} are run by name (see {n:prog-keys-run});
+{c:startup::problems} shows "The languages are configured without problems."
+or the faults found in the settings.  {x:mac-startup} describes the module.
+
+.h2 Parameters [prog-languages-parameters]
+Each language has these parameters, as data in its file.  The setting
+{c:lang::LANGUAGE::PARAMETER} replaces the value of the data file, as in
+{c:lang::python::tabs = 2}.
+.table 24 36
+Parameter | Meaning
+{c:tabs} | The tab interval, 1 to 32, or a list of two or more rising stop
+ columns counted from 1 (up to 32 of them, from 1 to 1000), as in
+ {c:lang::fortran::tabs = 7 10 13}.
+{c:indent-width} | The step of the smart indent, 1 to 32; the tab interval
+ when it is not given.
+{c:use-tabs} | Whether tabs are written in an indent, and whether {k:Tab}
+ inserts a tab character.
+{c:indent-mode} | {c:none}, {c:regular} (the indent of the line above) or
+ {c:smart}.
+{c:trim-on-save} | Remove the blanks at the end of the lines when the file is
+ written.
+{c:indent-open-brace}, {c:indent-close-brace}, {c:indent-function-braces},
+ {c:indent-begin-end}, {c:indent-block-contents}, {c:indent-block-end},
+ {c:indent-declarations} | The indent numbers, each true or false.  They act
+ in every language that sets them; the data files set them only for C, Pascal,
+ Lazarus and Modula-2, and {c:lang::NAME::PARAMETER} sets one for another
+ language.
+{c:word-chars} | The bytes that are part of a word besides letters, digits
+ and the underscore.
+{c:hook} | A macro command that runs after the file is set up.
+{c:jp4nt} | The language batch only: with true, {c:^} in batch files is the
+ command separator of 4DOS and 4NT; with false (the default) it is the escape
+ of cmd.
+.end
+The setting {c:tabs::EXTENSION} gives the tab stops of the files with an
+extension, as in {c:tabs::c = 4}.  One number is an interval: a stop every 4
+columns.  More numbers are stop columns counted from one and rising: {c:5 9 13}
+gives stops at 5, 9 and 13 and then at the distance of the last two.  At most
+32 numbers from 1 to 1000 are taken.  The setting applies to every file read
+into a buffer, after the tab stops of its language, and wins over
+{c:lang::NAME::tabs} for the files with that extension.  The command {c:tabs}
+sets the stops of the buffer, as in {c:tabs 5 9 13}, and is run with
+{k:Shift-Alt-x}.
+
+When trim-on-save is true, the blanks at the end of the lines are removed just
+before the file is written; a line that ends inside a string is left alone, so
+that the text of a multi-line string does not change.  The change is a step of
+undo.  The write of the recovery file does not trim.
+
+.h2 Indent [prog-languages-indent]
+The indent mode {c:none} gives no indent, {c:regular} gives the new line the
+indent of the line above, and {c:smart} works out the indent from the
+structure of the text with the rules of the language.  The commands:
+.table 24 16 20
+Command | Key | What it does
+{c:indent::enter_key} | {k:Enter}, {k:Keypad-Enter} | Break the line and
+ indent the new line.
+{c:indent::electric} | {k:{{}, {k:}}}, {k:)}, {k:]}, {k::} | Type the character
+ and fix the indent of its line.
+{c:indent::slide_out_key} | {k:Shift-Tab} | Slide the lines of the marked
+ block, or the cursor line, out by one tab stop.
+{c:indent::reindent_key} | {k:Shift-F3} | Give the lines of the marked block,
+ or the cursor line, the indent that the language says.
+{c:indent::paste_key} | {k:Shift-F4} | Paste the scrap and indent the
+ inserted lines.
+.end
+{k:Enter} breaks the line and indents the new line as the mode says.
+{k:}}} puts its line at the indent that the language gives a closing brace;
+{k:)} and {k:]} fix the indent of the line, and {k::} does so for labels and
+for case in C.  {k:Tab} slides a marked block in by one tab stop (see
+{n:prog-languages-templates}).  {k:Shift-F3} changes only the white space at
+the start of the lines, and a line of blanks becomes empty.  {k:Shift-F4}
+inserts the scrap as {k:Keypad-Ins} does and then indents the inserted lines;
+a scrap of characters leaves the line it starts in alone, unless the cursor was
+in the indent, and a scrap of columns is inserted as it is.  {x:mac-indent}
+describes the module.
+
+.h2 Templates [prog-languages-templates]
+.table 22 16 22
+Command | Key | What it does
+{c:template::tab_key} | {k:Tab} | Slide a marked block in, or expand a
+ template, or insert a tab.
+{c:template::space_key} | {k:Space} | Insert a space; in a language that says
+ so, expand a template first.
+.end
+{k:Tab} does one of three things.  When a block is marked, the lines of the
+block slide in by one tab stop.  Otherwise, when the text before the cursor is
+the abbreviation of a template of the language, the template is expanded: in C
+the letter {c:i} becomes an {c:if} with its braces and the cursor inside.
+Otherwise a tab character is inserted when the language has {c:use-tabs}
+true, or blanks up to the next tab stop when it is false.  The abbreviations
+of each language are in its manual.  {x:mac-template} describes the module.
+
+.h2 Comments [prog-languages-comments]
+.table 24 18 18
+Command | Key | What it does
+{c:indent::comment_key} | {k:Ctrl-/} | Comment out the lines.
+{c:indent::uncomment_key} | {k:Ctrl-\} | Take the comment away.
+.end
+{k:Ctrl-/} comments out the lines of the marked block, or the cursor line.  A
+language with a line comment mark, such as Python and the shell, gets the mark
+at the start of each line.  C gets a line {c:/*} above and a line {c:*/} below
+the lines.  {k:Ctrl-\} takes the comment away again: the marked lines must
+include both lines of a block comment, or lines that start with the mark.
+
+.h2 Brackets [prog-languages-brackets]
+{k:Ctrl-]} goes to the bracket that matches the one at the cursor, and
+{k:Ctrl-[} goes to the first bracket of the buffer that has no partner and
+shows what is wrong.  The brackets are those of the language, and brackets in
+strings and comments are skipped (see {n:mac-brace}).
+
+.h2 The routine list [prog-languages-routines]
+The routines of a buffer (functions, procedures, classes) are found by the
+rules of the language: a data file {c:macros/lang/NAME.routines} has rules of a
+kind and a regular expression whose first group is the name; a line that a rule
+of the kind {c:skip} matches has no entry.  A rule reads the line without the
+parts which the language says are a comment, a string or a character, so a
+definition in a comment, in a string, in POD or in a here document is not
+listed; the file can say which of the three are masked ({c:mask}).  A rule file
+of C also says which kinds are found only outside the braces of a function
+({c:outside-bodies}) and which kinds open a scope ({c:container}).  A rule file
+of Prolog says {c:join-same true}: an entry with the same kind and name as the
+entry before it is not listed again, so a predicate of several clauses is one
+entry, at its first clause.  A language
+without such a file uses the routine words of its {c:.lang} file.
+.table 24 16 20
+Command | Key | What it does
+{c:routines::list_key} | {k:Ctrl-g} | List the routines and go to one.
+{c:routines::next_key} | {k:Ctrl-PgDn} | Go to the next routine below the
+ cursor.
+{c:routines::prev_key} | {k:Ctrl-PgUp} | Go to the routine above the cursor.
+.end
+{k:Ctrl-g} opens the dialog "Routines", with one line for each routine: the
+kind, the name and the line, as in {c:routine    name  (line 12)}.  The
+letters typed narrow the list (case does not matter), {k:Backspace} widens it,
+{k:Up}, {k:Down}, {k:PgUp}, {k:PgDn}, {k:Home} and {k:End} move the choice,
+{k:Enter} takes it and the cursor goes to its line, and {k:Esc} gives up.  A
+buffer without routines gives "There are no routines in this buffer."  The
+other two keys show the routine reached, or "There is no next routine." and
+"There is no previous routine."  The command {c:routines::count} has no key.
+{x:mac-routines} describes the module.
+
+.h2 Syntax colors [prog-languages-colors]
+The language gives the roles {c:comment}, {c:string}, {c:character},
+{c:keyword}, {c:number} and {c:preprocessor} to the parts of the text (see
+{n:prog-screen-syntax}).  {k:Alt-v} turns the colors of the buffer on or off.
+
+.h2 The keys that depend on the language [prog-languages-keys]
+These keys give different results in different languages: {k:Enter},
+{k:Keypad-Enter}, {k:Tab}, {k:Shift-Tab}, the space bar, the closing keys
+{k:}}}, {k:)}, {k:]} and {k::}, {k:Ctrl-/}, {k:Ctrl-\}, {k:Ctrl-]}, {k:Ctrl-[},
+{k:Shift-F3}, {k:Shift-F4}, {k:Ctrl-g}, {k:Ctrl-PgDn}, {k:Ctrl-PgUp},
+{k:Shift-F7}, {k:Ctrl-F3} and {k:Ctrl-F4}.  Each manual of a language says what
+they do in that language.
+
+.h2 Related [prog-languages-related]
+{x:prog-editing} describes word wrap and the word commands.
+{x:prog-screen-colors} describes the colors.

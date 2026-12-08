@@ -1,0 +1,33 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# Plain text: the new line takes the indent of the line above.  There are no
+# comments, strings or brackets, so the scanner finds nothing and the bracket
+# matcher has nothing to match.  The tab stops are every 8 columns, with tab
+# characters, as the original editor has them by default.
+
+language text
+title "Plain text"
+extensions txt text log rst readme
+filenames README INSTALL COPYING NEWS TODO ChangeLog
+tabs 8
+use-tabs true
+indent-mode regular
+
+# The registry: other names, file name globs, interpreters and the package
+# parameters (docs/LANGUAGE-DESIGN.txt).
+aliases plain plaintext txt
+patterns "README.*" "LICENSE*" "COPYING*"
+trim-on-save false

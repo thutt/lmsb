@@ -1,0 +1,85 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# BASIC.  The structure is told by words only, no block is paired: the words
+# which start a block indent the next line, and END, NEXT, LOOP, WEND, ELSE,
+# ELSEIF and CASE go one step out.  The words are not case sensitive, and
+# the templates are in upper case, as in the original.
+
+language basic
+title "BASIC"
+extensions bas bi bm
+case-sensitive false
+tabs 4
+use-tabs false
+indent-mode smart
+
+# The registry: other names, file name globs, interpreters and the package
+# parameters (docs/LANGUAGE-DESIGN.txt).
+aliases vb vbasic
+trim-on-save true
+
+line-comment ' REM
+string "\"" "\""
+keywords AND AS CALL CASE CLOSE CONST DATA DECLARE DEFINT DEFSTR DIM DO ELSE
+keywords ELSEIF END EXIT FOR FUNCTION GOSUB GOTO IF INPUT LET LOOP MOD NEXT
+keywords NOT ON OPEN OR PRINT READ REM RETURN SELECT STEP STOP SUB THEN TO
+keywords UNTIL WEND WHILE XOR INTEGER LONG SINGLE DOUBLE STRING
+
+bracket ( )
+
+indent-after-end THEN
+indent-after-start FOR WHILE DO SUB FUNCTION SELECT ELSE ELSEIF CASE
+outdent-words END NEXT LOOP WEND ELSE ELSEIF CASE
+
+routine-words SUB FUNCTION
+
+template-keys tab
+
+template sel
+    | SELECT CASE \c
+    |> CASE ELSE
+    | END SELECT
+end
+
+template su
+    | SUB \c
+    |>
+    | END SUB
+end
+
+template f
+    | FOR \c = TO
+    |>
+    | NEXT
+end
+
+template w
+    | WHILE \c
+    |>
+    | WEND
+end
+
+template i
+    | IF \c THEN
+    |>
+    | END IF
+end
+
+template d
+    | DO
+    |> \c
+    | LOOP
+end

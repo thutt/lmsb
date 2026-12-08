@@ -1,0 +1,132 @@
+/* Copyright (c) 2026 Logic Magicians Software */
+/*
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+
+/*
+ * The error list of the last build: go to the next, the previous or the first
+ * error, and show the current one.  The list is made while a build runs (see
+ * compile.cb and docs/BUILD-DESIGN.txt); the primitives next_error,
+ * previous_error, first_error, error_count and error_current work on it, and
+ * this module opens the file, moves the cursor and shows the message.  The
+ * keys are assigned in errors_keys.cb.
+ */
+
+module errors {
+    /* The current error, as set by refresh: the kind is 1 (error), 2
+     * (warning) or 3 (note). */
+    string file;
+    int line;
+    int column;
+    int kind;
+    string text;
+
+    /* Read the current error into the variables of the module.  Returns its
+     * number in the list from 1, or 0 if there is none. */
+    int refresh(void)
+    {
+        return error_current(file, line, column, kind, text);
+    }
+
+
+    /* Say why there is no error to go to. */
+    static void none(string what)
+    {
+        if (error_count(0) == 0) {
+            error("There are no errors.");
+        } else {
+            error(what);
+        }
+    }
+
+
+    /* Show the message of the current error: an error as an error, the rest
+     * as a message. */
+    void show(void)
+    {
+        if (refresh() == 0) {
+            error("There are no errors.");
+        } else if (text == "") {
+            message("%s:%d: (no message)", file, line);
+        } else if (kind == 1) {
+            error("%s", text);
+        } else {
+            message("%s", text);
+        }
+    }
+
+
+    /* Go to the place of the current error: open or switch to its file, move
+     * the cursor to the line and column, and show the message.  A line which
+     * the tool did not give (0) leaves the cursor where it is. */
+    void go_current(void)
+    {
+        string whole;
+        string extension;
+        string base;
+
+        if (refresh() == 0) {
+            error("There are no errors.");
+            return;
+        }
+        inq_names(whole, extension, base);
+        if (whole != file) {
+            if (!edit_file(file)) {
+                return;
+            }
+        }
+        if (line > 0) {
+            if (column > 0) {
+                move_abs(line, column);
+            } else {
+                move_abs(line, 1);
+            }
+        }
+        show();
+    }
+
+
+    /* Ctrl-N: go to the next error. */
+    void go_next(void)
+    {
+        if (next_error()) {
+            go_current();
+        } else {
+            none("There are no more errors.");
+        }
+    }
+
+
+    /* Ctrl-P: go to the previous error. */
+    void go_previous(void)
+    {
+        if (previous_error()) {
+            go_current();
+        } else {
+            none("There is no previous error.");
+        }
+    }
+
+
+    /* Go to the first error. */
+    void go_first(void)
+    {
+        if (first_error()) {
+            go_current();
+        } else {
+            none("There are no errors.");
+        }
+    }
+}

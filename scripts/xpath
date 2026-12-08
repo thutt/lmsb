@@ -1,0 +1,319 @@
+#!/bin/bash
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+#
+# Shows the completion of path names and the switch of buffers by name under
+# a virtual display (Xvfb): Alt-E starts with the current directory, a typed
+# prefix and Tab complete the name, a second Tab shows the list of the
+# entries, Esc closes the list and again cancels the prompt; Ctrl-D changes
+# the current directory; Ctrl-B shows the matches of the buffers under the
+# prompt as the name is typed, and switches to the chosen one.  A screenshot
+# of the prompt with the list is written to the file in the variable
+# XPATH_SHOT when it is set.  It needs Xvfb, xdotool, xwd (package x11-apps),
+# python3 and ImageMagick (for the screenshot only), and a DEBUG build in the
+# build directory of the environment (scripts/setup), because it reads the
+# text of the screen which a debug build writes to LMSB_SCREEN_DUMP.  Usage:
+#
+#     source scripts/setup -b debug /tmp/lmsb-build
+#     lmsb-build
+#     scripts/xpath
+#
+# It prints what it saw and "xpath: ok" and exits with status 0 if all was as
+# expected.  It makes a directory of its own under TMPDIR, never touches the
+# real configuration or state of the user, stops only the processes which it
+# started and removes the directory.
+#
+set -o pipefail;
+set -o nounset;
+set -o errexit;
+
+limit=300;
+readonly limit;
+work="";
+xvfb_pid="";
+lmsb_pid="";
+program="";
+
+
+function cleanup
+{
+    if [[ -n "${lmsb_pid}" ]] && kill -0 "${lmsb_pid}" 2>/dev/null; then
+        kill "${lmsb_pid}" 2>/dev/null || true;
+    fi;
+    if [[ -n "${xvfb_pid}" ]] && kill -0 "${xvfb_pid}" 2>/dev/null; then
+        kill "${xvfb_pid}" 2>/dev/null || true;
+    fi;
+    if [[ -n "${work}" ]]; then
+        rm -rf "${work}";
+    fi;
+}
+
+
+function fail
+{
+    echo "xpath: FAILED: ${*}" >&2;
+    if [[ -f "${work}/screen.txt" ]]; then
+        cat "${work}/screen.txt" >&2;
+    fi;
+    exit 1;
+}
+
+
+# Wait until the command succeeds, at most ${limit} tenths of a second.
+function wait_for
+{
+    local what="${1}";
+    local count=0;
+
+    shift;
+    until "${@}"; do
+        count=$((count + 1));
+        if (( count > limit )); then
+            fail "timed out waiting for ${what}";
+        fi;
+        sleep 0.1;
+    done;
+}
+
+
+function file_not_empty
+{
+    [[ -s "${1}" ]];
+}
+
+
+function screen_has
+{
+    grep -qF -- "${1}" "${work}/screen.txt" 2>/dev/null;
+}
+
+
+function screen_lacks
+{
+    ! grep -qF -- "${1}" "${work}/screen.txt" 2>/dev/null;
+}
+
+
+function has_exited
+{
+    ! kill -0 "${lmsb_pid}" 2>/dev/null;
+}
+
+
+function last_row
+{
+    tail -n 1 "${work}/screen.txt";
+}
+
+
+# Whether the last row of the screen has the text in it.
+function last_row_has
+{
+    [[ "$(last_row)" == *"${1}"* ]];
+}
+
+
+# Start lmsb in the project directory with the files.
+function start_b
+{
+    rm -f "${work}/screen.txt";
+    (cd "${work}/proj" && exec "${program}" "${@}") 2> "${work}/lmsb.err" &
+    lmsb_pid=${!};
+}
+
+
+function exited_or_asked
+{
+    has_exited || screen_has "Write changes?";
+}
+
+
+# Leave lmsb with Alt-X; changes which were made are given up.
+function stop_b
+{
+    xdotool key alt+x;
+    wait_for "lmsb to exit or ask" exited_or_asked;
+    if ! has_exited; then
+        xdotool key n;
+    fi;
+    wait_for "lmsb to exit" has_exited;
+    wait "${lmsb_pid}" || fail "lmsb exited with a status which is not zero";
+    lmsb_pid="";
+}
+
+
+# Type text slowly enough for the program to see every key.
+function type_text
+{
+    xdotool type --delay 30 "${1}";
+}
+
+
+# Take a screenshot of the whole display into the file, as a PNG.
+function shot
+{
+    xwd -root -silent -out "${work}/shot.xwd";
+    convert "${work}/shot.xwd" "${1}";
+}
+
+
+function main
+{
+    local proj;
+
+    if [[ -z "${LMSB_BUILD_DIR-}" || "${LMSB_BUILD_TYPE-}" != "debug" ]]; then
+        echo "xpath: needs a debug build; run: source scripts/setup -b" \
+            "debug /tmp/lmsb-build" >&2;
+        exit 1;
+    fi;
+    program="${LMSB_BUILD_DIR}/lmsb";
+    [[ -x "${program}" ]] || fail "no program ${program}; run lmsb-build first";
+    command -v Xvfb >/dev/null || fail "Xvfb is not installed";
+    command -v xdotool >/dev/null || fail "xdotool is not installed";
+    command -v xwd >/dev/null || fail "xwd is not installed (x11-apps)";
+
+    work="$(mktemp -d "${TMPDIR:-/tmp}/bpth.XXXXXX")";
+    trap cleanup EXIT;
+    export HOME="${work}/home";
+    export LMSB_CONFIG="${work}/config";
+    export LMSB_STATE_DIR="${work}/state";
+    export LMSB_SCREEN_DUMP="${work}/screen.txt";
+    unset LMSB_STATE XDG_CONFIG_HOME XDG_STATE_HOME LMSB_MACRO_PATH;
+    proj="${work}/proj";
+    mkdir -p "${HOME}" "${proj}/.git" "${proj}/src" "${proj}/doc";
+    seq 1 20 | sed 's/^/line /' > "${proj}/a.txt";
+    echo "int main(void) { return 0; }" > "${proj}/src/main.c";
+    echo "int main(void);" > "${proj}/src/main.h";
+    echo "notes" > "${proj}/doc/notes.txt";
+    echo "other" > "${proj}/zebra.txt";
+    {
+        echo "window::columns = 80";
+        echo "window::rows = 30";
+        echo "autosave = false";
+    } > "${LMSB_CONFIG}";
+
+    Xvfb -screen 0 1280x800x24 -nolisten tcp -displayfd 3 \
+        3>"${work}/display" 2>"${work}/xvfb.log" &
+    xvfb_pid=${!};
+    wait_for "the display" file_not_empty "${work}/display";
+    export DISPLAY=":$(cat "${work}/display")";
+
+    start_b a.txt;
+    wait_for "the first screen" screen_has "a.txt";
+    xdotool mousemove 300 300;
+
+    # 1. Alt-E starts with the current directory, Tab completes, a second
+    # Tab lists the entries, Esc closes the list and then the prompt.
+    xdotool key alt+e;
+    wait_for "the prompt" screen_has "Edit file: ";
+    last_row_has "Edit file: ${proj}/" ||
+        fail "the prompt does not start with the directory: $(last_row)";
+    echo "xpath: the prompt starts with the current directory";
+    type_text "sr";
+    xdotool key Tab;
+    wait_for "the directory" last_row_has "Edit file: ${proj}/src/";
+    type_text "ma";
+    xdotool key Tab;
+    wait_for "the common start" last_row_has "Edit file: ${proj}/src/main.";
+    echo "xpath: Tab completes the name as far as it is unique";
+    xdotool key Tab;
+    wait_for "the list" screen_has "src/main.h";
+    screen_has "src/main.c" || fail "the list has no main.c";
+    echo "xpath: a second Tab shows the list of the matches";
+    if [[ -n "${XPATH_SHOT-}" ]]; then
+        shot "${XPATH_SHOT}";
+    fi;
+    xdotool key Escape;
+    wait_for "the list to close" screen_lacks "src/main.h";
+    last_row_has "Edit file: " || fail "Esc closed the prompt as well";
+    xdotool key Tab;
+    wait_for "the list again" screen_has "src/main.h";
+    xdotool key Down;
+    xdotool key Return;
+    wait_for "the choice" last_row_has "Edit file: ${proj}/src/main.h";
+    echo "xpath: Down and Enter choose an entry of the list";
+    xdotool key Return;
+    wait_for "the new buffer" last_row_has "main.h";
+    echo "xpath: Enter opens the file";
+
+    # 2. A slash at the start replaces the directory, and Ctrl-G cancels.
+    xdotool key alt+e;
+    wait_for "the prompt" last_row_has "Edit file: ${proj}/";
+    type_text "/etc/host";
+    wait_for "the whole name" last_row_has "Edit file: /etc/host";
+    last_row_has "${proj}" && fail "the directory was not replaced";
+    xdotool key ctrl+g;
+    wait_for "the prompt to close" screen_lacks "Edit file: ";
+    echo "xpath: a slash replaces the directory and Ctrl-G cancels";
+
+    # 3. Ctrl-D changes the current directory; the next prompt shows it.
+    xdotool key ctrl+d;
+    wait_for "the prompt" screen_has "Change directory: ";
+    type_text "do";
+    xdotool key Tab;
+    wait_for "the directory" last_row_has "Change directory: ${proj}/doc/";
+    xdotool key Return;
+    wait_for "the message" screen_has "Directory is now ${proj}/doc";
+    xdotool key alt+e;
+    wait_for "the prompt" last_row_has "Edit file: ${proj}/doc/";
+    xdotool key Escape;
+    wait_for "the prompt to close" screen_lacks "Edit file: ";
+    echo "xpath: Ctrl-D changes the current directory";
+
+    # 4. Ctrl-B: the matches of the buffers are shown as the name is typed;
+    # Enter switches to the first one, Down to the next, and an empty answer
+    # goes back to the buffer used before.
+    xdotool key alt+e;
+    wait_for "the prompt" screen_has "Edit file: ";
+    type_text "${proj}/zebra.txt";
+    xdotool key Return;
+    wait_for "the file" last_row_has "zebra.txt";
+    xdotool key ctrl+b;
+    wait_for "the buffer prompt" last_row_has "Buffer: ";
+    screen_has "a.txt" || fail "the list of the buffers has no a.txt";
+    type_text "ma";
+    wait_for "the matches" screen_has "src/main.h";
+    echo "xpath: the buffer prompt shows the matches while typing";
+    if [[ -n "${XPATH_SHOT-}" ]]; then
+        shot "${XPATH_SHOT%.png}-buffers.png";
+    fi;
+    xdotool key Return;
+    wait_for "the first match" last_row_has "main.";
+    xdotool key ctrl+b;
+    wait_for "the buffer prompt" last_row_has "Buffer: ";
+    type_text "src/";
+    wait_for "the path match" screen_has "main.h";
+    xdotool key Down;
+    xdotool key Return;
+    wait_for "the second match" last_row_has "main.";
+    xdotool key ctrl+b;
+    wait_for "the buffer prompt" last_row_has "Buffer: ";
+    xdotool key Return;
+    wait_for "the buffer used before" screen_lacks "Buffer: ";
+    echo "xpath: Enter switches to the buffer, an empty answer to the last";
+    xdotool key ctrl+b;
+    wait_for "the buffer prompt" last_row_has "Buffer: ";
+    type_text "notes";
+    wait_for "the name list" screen_has "notes";
+    xdotool key Escape;
+    wait_for "the prompt to close" screen_lacks "Buffer: ";
+    echo "xpath: Esc closes the buffer prompt";
+    stop_b;
+
+    echo "xpath: ok";
+}
+
+
+main "${@}";

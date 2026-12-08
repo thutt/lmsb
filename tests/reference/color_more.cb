@@ -1,0 +1,91 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module color_more {
+    string number(int n)
+    {
+        string text;
+
+        sprintf(text, "%d", n);
+        return text;
+    }
+
+    // color_set_role gives a role two colors by their numbers,
+    // 0 to 255, as the command Color does.
+    string dos(void)
+    {
+        string foreground, background;
+
+        color_set_role("text", 14, 1);
+        color_get("text", foreground, background);
+        return foreground + " " + background;
+    }
+
+    // A number outside 0 to 255 is refused with a message, and the colors
+    // stay as they were.
+    int refused(void)
+    {
+        return color_set_role("text", 256, 1);
+    }
+
+    // color_overrides_clear forgets the choices which color_set_role kept
+    // in the configuration, and says how many there were.
+    int cleared(void)
+    {
+        color_set_role("text", 14, 1);
+        color_set_role("title", 15, 1);
+        return color_overrides_clear();
+    }
+
+    // The style of a role is a list of words; color_style_get gives it
+    // back.
+    string styles(void)
+    {
+        string text;
+
+        color_style("keyword", "bold underline");
+        color_style_get("keyword", text);
+        return text;
+    }
+
+    string bad_style(void)
+    {
+        return number(color_style("keyword", "blink"));
+    }
+
+    // color_scheme_list gives the names of the schemes, the built-in
+    // default first, one at a time from zero; 0 past the last.
+    string schemes(void)
+    {
+        string first, last;
+
+        color_scheme_list(0, first);
+        return first + " " + number(color_scheme_list(500, last));
+    }
+
+    // The two checks of the command Color, as the module colorcmd gives
+    // them: an empty text when the numbers are good.
+    string checks(void)
+    {
+        return colorcmd::problem(0, 7, 15, 7, 12) + "|" +
+            colorcmd::problem(256, 7, 15, 7, 12) + "|" +
+            colorcmd::problem(0, 256, 15, 7, 12);
+    }
+
+    string same(void)
+    {
+        return colorcmd::problem(3, 7, 3, 7, 12);
+    }
+}

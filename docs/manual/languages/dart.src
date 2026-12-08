@@ -1,0 +1,513 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the language dart.
+.doc The language Dart
+.h1 The language Dart [lang-dart]
+.ix Dart
+.ix dart language
+The language {c:dart} is the set of rules for Dart source files, also those of
+Flutter programs.
+
+.h2 How the language is chosen [lang-dart-choice]
+.table 22 38
+Rule | Value
+Extensions | {c:dart}
+Names and patterns | none
+First line | {c:#!} with {c:dart}, also after
+ | {c:/usr/bin/env}
+Case of words | The words differ in case.
+.end
+The first of these rules that names a language decides: a modeline, the
+settings {c:lang::file::NAME} and {c:lang::ext::EXTENSION}, the names and
+patterns of the data files, the extensions of the data files, the first line
+(see {n:prog-languages-choice}).  Extensions are compared without regard to
+case.  The interpreter rule decides only when no other rule names a language.
+The language has no other name: the modelines name it {c:dart}.  The modelines
+{c:-*- mode: dart -*-}, {c:vim: ft=dart} and {c:lmsb: language=dart} in the
+first or the last five lines of a file name this language.
+
+.h2 Tab stops and indent [lang-dart-indent]
+.table 22 7 31
+Parameter | Default | Setting
+Tab stops | 2 | {c:lang::dart::tabs}
+Tabs in the indent | false | {c:lang::dart::use-tabs}
+Indent mode | smart | {c:lang::dart::indent-mode}
+Indent step | 2 | {c:lang::dart::indent-width}
+Blanks at the end of a | true | {c:lang::dart::trim-on-save}
+ line are removed on |  |
+ save |  |
+Open-brace indent | false | {c:lang::dart::indent-open-brace}
+Close-brace indent | false | {c:lang::dart::indent-close-brace}
+Function-brace indent | false | {c:lang::dart::indent-function-braces}
+.end
+
+The tab stops are every 2 columns, and the indent step is 2 columns, the step
+of the formatter of Dart.  The indent step is the tab interval, because the
+data file gives no {c:indent-width}.  The indent is made of blanks.  The
+indent mode {c:smart} gives the lines these indents:
+
+A line inside braces, parentheses or square brackets is one step in from the
+line that opens them.  The body of {c:if}, {c:else}, {c:for}, {c:while} and
+{c:do} without braces is one step in, and the statement after it goes back.
+{c:else} stands at the column of its {c:if}.  The labels {c:case} and
+{c:default} are one step in from their {c:switch}, and the lines after them
+one step more.  A line that goes on after an operator such as {c:=}, {c:=>},
+{c:&&}, {c:||}, {c:+}, {c:??} or {c:==}, or that starts with {c:.}, {c:?.},
+{c:&&}, {c:||}, {c:??}, {c:?}, {c::} or {c:=>}, is 4 columns in from its
+statement; a line that starts with a cascade {c:..} is one step in.
+
+Type these lines, each ended with {k:Enter}, with no indent:
+
+.code
+   void main() {
+   if (a) {
+   b();
+   } else {
+   c();
+   }
+   switch (a) {
+   case 1:
+   b();
+   break;
+   default:
+   break;
+   }
+   }
+.end
+
+The file holds:
+
+.code
+   void main() {
+     if (a) {
+       b();
+     } else {
+       c();
+     }
+     switch (a) {
+       case 1:
+         b();
+         break;
+       default:
+         break;
+     }
+   }
+.end
+
+A line that goes on after an operator is 4 columns in:
+
+.code
+   class A {
+   int f(int a) {
+   var x = a +
+   b;
+   var s = '${a}';
+   return x;
+   }
+   }
+.end
+
+The file holds:
+
+.code
+   class A {
+     int f(int a) {
+       var x = a +
+           b;
+       var s = '${a}';
+       return x;
+     }
+   }
+.end
+
+The three indent numbers of braces act in Dart.  Each is {c:false} by default,
+so that a brace stands at the column of the statement above it.
+
+{c:indent-open-brace}: with {c:true}, a brace that stands alone on its line is
+one step in from the statement above it, and the lines inside the braces stand
+at the same column; with {c:false} the brace stands at the column of the
+statement above it.
+
+{c:indent-close-brace}: with {c:true}, a closing brace stands at the column of
+the lines inside the braces; with {c:false} it stands at the column of the
+line that opened the block.
+
+{c:indent-function-braces}: the braces that are not inside other braces (those
+of a function, a class or a namespace) stay in the first column unless this
+number and the other two are all {c:true}; then they are indented like any
+other brace.
+
+The numbers {c:indent-begin-end}, {c:indent-block-contents},
+{c:indent-block-end} and {c:indent-declarations} have no effect in this
+language.  {k:Shift-F7} shows the names of the numbers that are {c:true}.
+
+The effect of the numbers on this text, indented with {k:Shift-F3}:
+
+.code
+   void g(int a)
+   {
+   if (a)
+   {
+   b();
+   }
+   while (a) {
+   c();
+   }
+   }
+.end
+
+With the defaults:
+
+.code
+   void g(int a)
+   {
+     if (a)
+     {
+       b();
+     }
+     while (a) {
+       c();
+     }
+   }
+.end
+
+With {c:lang::dart::indent-open-brace}, {c:lang::dart::indent-close-brace} and
+{c:lang::dart::indent-function-braces} all {c:true}:
+
+.code
+   void g(int a)
+     {
+     if (a)
+       {
+       b();
+       }
+     while (a) {
+       c();
+       }
+     }
+.end
+
+The indent mode {c:regular} gives a new line the indent of the line above that
+is not blank, and {c:none} never changes an indent.
+
+.h2 Comments, strings and brackets [lang-dart-marks]
+A line comment starts with {c://} and runs to the end of the line.  A block
+comment starts with {c:/*}, ends with {c:*/} and goes over lines; block
+comments nest.  The comment keys write line comments.
+
+A string starts and ends with {c:"} or with {c:'}, and the backslash is its
+escape character.  A string with three quotes goes over lines.  An {c:r}
+before the quote makes a raw string, which has no escape character.  In a
+string that is not raw, {c:${{ }}} holds code, which has the colors of code.
+The language has no character constant.  The sign {c:$} is part of a word, so
+a name may start with it.
+
+The brackets {c:( )}, {c:[ ]} and {c:{{ }}} match; the braces make blocks.
+Angle brackets do not match.
+
+The key table binds the keys {c:{{}, {c:}}}, {c:)}, {c:]} and {c::} to
+{c:indent::electric}: they type the character and put the line in place.  A
+brace that stands alone on its line is put in place when it is typed, when the
+line is broken with {k:Enter} or when it is indented with {k:Shift-F3}.
+
+.h2 Words and colors [lang-dart-words]
+The words of the language are the keywords of Dart, the built in and
+contextual words ({c:async}, {c:await}, {c:late}, {c:required}, {c:sealed},
+{c:yield} and others) and {c:true}, {c:false} and {c:null}.  The list is the
+data file {c:macros/lang/dart.lang}.
+
+The colors follow these roles: {c:comment} for both kinds of comment,
+{c:string} for strings of every form, {c:keyword} for the words of the list
+and {c:number} for a word that starts with a digit.  The language has no
+{c:character} or {c:preprocessor} role.
+
+.h2 Templates [lang-dart-templates]
+{k:Tab} expands an abbreviation when the line holds only the abbreviation
+after its indent and the cursor is behind it.  The case matters.
+
+.table 14 46
+Abbreviation | What Tab gives
+{c:i} | An {c:if} with braces and an empty body line.
+{c:ie} | An {c:if} with braces, an {c:else} and two
+ | empty body lines.
+{c:f} | A {c:for} with braces and an empty body line.
+{c:fin} | A {c:for} with {c:final} and {c:in}, the
+ | cursor on the name.
+{c:w} | A {c:while} with braces and an empty body
+ | line.
+{c:try} | A {c:try} block and a {c:catch} block.
+{c:sw} | A {c:switch} with a {c:case} and a
+ | {c:default}.
+{c:cl} | A {c:class} with braces.
+{c:main} | The function {c:main}.
+.end
+
+The text of each template follows.  The character {c:@} marks the place of the
+cursor after the expansion and is not part of the text.  The empty body lines
+are indented one step and hold blanks until the file is written, when trailing
+blanks are removed.
+
+.code
+   i:
+      if (@) {
+
+      }
+   ie:
+      if (@) {
+
+      } else {
+
+      }
+   f:
+      for (@; ; ) {
+
+      }
+   fin:
+      for (final @ in ) {
+
+      }
+   w:
+      while (@) {
+
+      }
+   try:
+      try {
+
+      } catch (@) {
+
+      }
+   sw:
+      switch (@) {
+        case :
+          break;
+        default:
+          break;
+      }
+   cl:
+      class @ {
+
+      }
+   main:
+      void main() {
+        @
+      }
+.end
+
+The text is put in with the indent of the line that held the abbreviation; the
+body lines go one step in from it.
+
+.h2 The routine list [lang-dart-routines]
+{k:Ctrl-G} lists the routines of the buffer by the rules of the data file
+{c:macros/lang/dart.routines}.  The entries have the kinds {c:type},
+{c:extension} and {c:function}.  A {c:type} entry is a line with {c:class},
+{c:mixin class}, {c:mixin} or {c:enum} and a name, after any of {c:abstract},
+{c:base}, {c:final}, {c:sealed} and {c:interface}.  An {c:extension} entry is
+a line with {c:extension}, a name and {c:on}.  A {c:function} entry is a line
+with a return type ({c:void}, {c:int}, {c:double}, {c:num}, {c:bool},
+{c:dynamic}, a name that starts with a capital letter, or a record type),
+optionally {c:get}, the name, a parameter list if there is one, and then
+{c:{{} or {c:=>}; also a line that has no return type, at the first column or
+one step in.  A line that starts with {c:if}, {c:for}, {c:while}, {c:switch},
+{c:catch}, {c:assert}, {c:else}, {c:return}, {c:await}, {c:throw} or {c:new}
+has no entry.
+
+Example, a text and its list:
+
+.code
+   import 'dart:io';
+   abstract class Shape {
+   }
+   class Box extends Shape {
+   int area() {
+   return 1;
+   }
+   static Box make() => Box();
+   Box(this.x);
+   int get size => 2;
+   }
+   mixin M {
+   }
+   enum Color { red }
+   extension Ext on String {
+   }
+   void main() {
+   }
+   String name(int a) => 'x';
+   Future<void> run() async {
+   }
+.end
+
+{k:Ctrl-G} lists these entries, one on each line, in the order of the buffer:
+
+.code
+   type       Shape  (line 2)
+   type       Box  (line 4)
+   function   area  (line 5)
+   function   make  (line 8)
+   function   size  (line 10)
+   type       M  (line 12)
+   type       Color  (line 14)
+   extension  Ext  (line 15)
+   function   main  (line 17)
+   function   name  (line 19)
+   function   run  (line 20)
+.end
+
+The constructor {c:Box(this.x);} ends with a semicolon and has no entry.  The
+cursor goes to the first column of the line of the entry that is chosen.
+{x:mac-routines} describes the dialog.
+
+.h2 Keys [lang-dart-keys]
+.table 18 42
+Key | What it does
+{k:Enter} | Break the line and indent the new line by
+ | the rules of the language (see
+ | {n:lang-dart-indent}).  The line that
+ | holds the cursor is put in place first
+ | when its indent depends on its text, as a
+ | line that starts with a brace.
+{k:Tab} | Expand the abbreviation before the cursor
+ | (see {n:lang-dart-templates}).  With a
+ | block marked, slide its lines in to the
+ | next tab stop (2 columns).  In every other
+ | case insert blanks up to the next tab stop
+ | ({c:use-tabs} is false).
+{k:Shift-Tab} | Slide the marked lines, or the cursor
+ | line, out to the tab stop before (2
+ | columns).
+{k:}}} | Type the brace and put its line in place:
+ | a line that starts with a closing brace
+ | goes to the indent of the line that opened
+ | the block (see {n:lang-dart-indent}).
+{k:)} | Type the parenthesis and put its line in
+ | place: a line that starts with it goes to
+ | the column of the line that opened the
+ | parenthesis.
+{k:]} | The same for a line that starts with a
+ | closing square bracket.
+{k::} | Type the colon and put its line in place:
+ | {c:case} and {c:default} stand one step in
+ | from the {c:switch}, and {c:default} lines
+ | up with the {c:case} before it.
+{k:Ctrl-/} | Comment the marked lines, or the cursor
+ | line, out: put {c://} and a blank at the
+ | start of each line that is not blank, in
+ | the column of the least indented of the
+ | lines.  Blank lines stay as they are.
+{k:Ctrl-\} | Take the comment away: remove {c://} and
+ | the blank after it from each marked line,
+ | or the cursor line, that has the mark.  A
+ | line without the mark stays.
+{k:Ctrl-]} | Go to the bracket that matches the bracket
+ | at the cursor, or the one just before it:
+ | {c:( )}, {c:[ ]} and {c:{{ }}}.  Brackets
+ | in strings and comments are not counted
+ | (see {n:mac-brace}).
+{k:Ctrl-[} | Go to the first bracket of the buffer that
+ | has no partner and show what is wrong, or
+ | show "All brackets match." (see
+ | {n:mac-brace}).
+{k:Shift-F3} | Give the marked lines, or the cursor line,
+ | the indent that the language says.  Only
+ | the blanks at the start of the lines
+ | change, and a line of blanks becomes
+ | empty.
+{k:Shift-F4} | Insert the scrap and indent the inserted
+ | lines by the rules of the language (see
+ | the example after this table).
+{k:Ctrl-G} | List the routines of the buffer and go to
+ | the one chosen (see
+ | {n:lang-dart-routines}).
+{k:Ctrl-PgDn} | Go to the next routine below the cursor
+ | line; at the last one the message is
+ | "There is no next routine.".
+{k:Ctrl-PgUp} | Go to the previous routine above the
+ | cursor line; at the first one the message
+ | is "There is no previous routine.".
+{k:Shift-F7} | Show the language of the buffer and its
+ | main parameters (see {n:mac-startup}).
+{k:Ctrl-F3} | Ask for a language by name and choose it
+ | for the buffer; the prompt starts with the
+ | current directory, which must be erased
+ | first.
+{k:Ctrl-F4} | Give the buffer the tab stops of its
+ | language again; the message is "The
+ | parameters of dart are applied.".
+.end
+
+Example of {k:Shift-F4}.  The line {c:foo();} of this text is copied into the
+scrap with {k:Keypad-plus}, and the cursor stands on the first line that is
+indented, which is the line above which the scrap goes:
+
+.code
+   foo();
+   void f(int a) {
+     return (1);
+   }
+.end
+
+A plain paste puts the line in as it was copied:
+
+.code
+   foo();
+   void f(int a) {
+   foo();
+     return (1);
+   }
+.end
+
+{k:Shift-F4} indents it as the language says:
+
+.code
+   foo();
+   void f(int a) {
+     foo();
+     return (1);
+   }
+.end
+
+{k:Shift-F7} shows, for a file of this language, the message
+{c:dart (extension), tabs 2, indent 2, smart}.  The word in
+parentheses after the name of the language is the rule that finds the language
+of the file ({c:extension}, {c:pattern}, {c:modeline}, and so on).  After
+{k:Ctrl-F3} it still names the rule for the file, and not the choice made by
+hand.  {k:Ctrl-F3} asks "Language (empty: by the file): " and answers "The
+language is NAME." or, for a name that no language has, "There is no language
+NAME.".
+
+.h2 Settings [lang-dart-settings]
+The keys {c:lang::dart::tabs}, {c:lang::dart::indent-width},
+{c:lang::dart::use-tabs}, {c:lang::dart::indent-mode},
+{c:lang::dart::trim-on-save}, {c:lang::dart::indent-open-brace},
+{c:lang::dart::indent-close-brace} and {c:lang::dart::indent-function-braces}
+replace the values of the data file {c:macros/lang/dart.lang}.
+{c:indent-mode} takes {c:none}, {c:regular} or {c:smart}; {c:tabs} and
+{c:indent-width} take 1 to 32; the others take {c:true} or {c:false}.  A value
+that is not valid is skipped and {c:startup::problems} says so.  The keys
+{c:lang::dart::word-chars} and {c:lang::dart::hook} give the bytes that are
+part of a word besides letters, digits and the underscore, and a command that
+runs when a file is set up.
+
+The setting {c:tabs::EXTENSION} gives the tab stops of the files with an
+extension and wins over {c:lang::dart::tabs}; {c:lang::ext::EXTENSION} and
+{c:lang::file::NAME} choose this language for a kind of file
+({c:lang::ext::txt = dart}).
+
+.h2 Related [lang-dart-related]
+{x:prog-languages} describes the languages in general.  {x:mac-indent},
+{x:mac-template}, {x:mac-routines}, {x:mac-brace}, {x:mac-highlight} and
+{x:mac-startup} describe the modules behind the keys.  {x:lang-java},
+{x:lang-swift} and {x:lang-javascript} are other languages with braces.

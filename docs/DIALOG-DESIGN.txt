@@ -1,0 +1,530 @@
+Copyright (c) 2026 Logic Magicians Software
+
+lmsb is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option)
+any later version.
+
+lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+details.
+
+You should have received a copy of the GNU General Public License along
+with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+Dialogs, menus, prompts and messages: design
+=============================================
+
+Items M04 (dialog and menu toolkit), M05 (prompt) and C08 (command line and
+messages), package G2.  Files:
+
+  src/layer.[ch]         The layers and the stack of layers.
+  src/menu.[ch]          Pop-up menus.
+  src/dialog.[ch]        Dialog boxes and their data format.
+  src/prompt.[ch]        The line editor, the history, the completion, the
+                         message line, and the widgets of the command line.
+  src/macro_dialog.[ch]  The primitives of the macro language and the hooks
+                         which replace the placeholder prompts.
+  macros/dialog.cb       Module dialog: message box, question, text, choice.
+  macros/prompt.cb       Module prompt: lines with history and completion.
+  tests/test_layer.c, test_menu.c, test_dialog.c, test_prompt.c,
+  test_macro_dialog.c, events.h (scripted keys and mouse for the tests).
+
+Nothing in these files knows X.  They draw into cells (struct screen of
+screen.h) and read events in the form of struct layer_event.  The front end
+(src/main.c) draws the composition and converts its events.
+
+
+1  Layers
+---------
+
+A layer is a rectangle of cells with its own contents, composed over the
+screen.  It is a struct screen (the grid of screen.h) with a place (x, y on
+the screen) and a set of functions, so that screen_text, screen_fill and
+screen_put draw into it.  A cell whose character is LAYER_TRANSPARENT lets the
+screen below show through (layer_make_transparent clears a layer to that).
+A layer which reaches outside the screen is cut by the screen.
+
+A layer has four optional functions (struct layer_ops): key, mouse, close
+(the window asks to close; with none, the layer is finished) and release
+(frees what the layer's data holds; called by layer_free).  "finished" is set
+by the layer when it is done.
+
+A STACK of layers (struct layer_stack, at most 16) holds the open layers.  The
+top layer is modal: it gets every key and mouse event, also a mouse event
+outside its rectangle (a menu uses that to close).  The stack does not own the
+layers; the object which made a layer (menu, dialog, prompt widget) frees it.
+After an event the stack takes every finished layer off.
+
+The interface which main.c uses is small:
+
+  layer_stack_compose (stack, screen)
+      Draw all layers over the screen, the lowest first.  main.c calls it
+      after it drew the editor, before fe_refresh.
+
+  layer_stack_event (stack, event)
+      Give a key, mouse or close event to the top layer.  Returns 0 if the
+      stack is empty (the caller handles the event itself).
+
+  layer_host_run (host, layer)
+      Put the layer on the stack of the host and give it events, got from
+      host->next_event, until it is finished; then take it off.  The host is
+      struct layer_host: the stack, a function which draws, waits and gives
+      the next event (zero when there are no more: the layer is then
+      finished and counts as cancelled), and a function which gives the
+      size of the screen.  A primitive of the macro language waits for a
+      dialog this way, so the macro goes on after the person answered.
+
+main.c does this: layer_next_event draws the editor and the stack, waits for
+an event of the front end and converts it (a key release and a resize are not
+events of a layer); layer_size gives the size of the screen of the front end;
+macro_dialog_install puts the state of the dialogs into the macro editor and
+makes the hooks "ask" and "prompt" use the command line.  The font menu (F10)
+of main.c is not converted; it works as before.
+
+Events (struct layer_event): a key has its name (keynames.h: Left, Alt-x,
+Shift-Tab, space), the text it makes (UTF-8) and the modifiers (MOD_SHIFT,
+MOD_CTRL, MOD_ALT).  A mouse event has the action (press, release, move),
+the button (1 left, 2 middle, 3 right, 4 wheel up, 5 wheel down) and the
+column and row ON THE SCREEN.  Where the text says "Keypad-X" is also
+accepted for the key X (Left, Enter, Home, Del, PgUp ...).
+
+Colours come from layer.h (LAYER_TEXT_FG and so on): dialogs and menus are
+black on grey, the highlight is black on cyan, a field is white on blue (black
+when it has the focus), the focus of other controls is white on green, a hot
+key is red, an error is light red, the prompt is white on blue.
+
+
+2  Menus
+--------
+
+A menu is described by text, one entry on each line (menu_parse):
+
+    &Open            "&" marks the hot key (the next character); "&&" is "&".
+    ~&Save           a leading "~" disables the entry.
+    -                a separator.
+    Edit             an entry with a sub-menu: the lines under it which are
+      &Copy          indented by two more blanks are its sub-menu.
+      Paste
+    Quit
+
+Errors have the form "line N: what is wrong": no entries, an empty line, a tab,
+an indentation which is not two blanks for each level, an indentation of more
+than one level more than the line above, a first entry which is indented, a
+separator with a sub-menu, an empty label or one longer than 63 bytes, more than
+256 entries.  menu_def_from_strings makes a menu of plain labels (no marks).
+
+The result of a menu is the NUMBER OF THE LINE of the chosen entry (counting
+from 1, separators and entries with sub-menus included), or 0 if the person
+gave up.  For the primitive menu_run with a list the line is the place in the
+list.
+
+Keys: Up, Down (they skip separators and disabled entries and wrap around),
+Home, End, PgUp, PgDn, Enter (choose, or open the sub-menu), Right (open the
+sub-menu), Left (close the sub-menu; nothing in the first menu), Esc (close
+the sub-menu, or the whole menu if it is the first), the hot key (the letter
+without Ctrl and Alt, in either case; a disabled entry does not answer).
+Mouse: a click with the left button chooses an entry (it opens a sub-menu); a
+click on a separator, on a disabled entry or on the border does nothing; moving
+over an entry highlights it; a click outside closes the menu (a click on a
+menu which is below a sub-menu closes the sub-menu and then works on the menu
+below); the wheel scrolls a menu which is taller than the screen, one entry for
+each step.  The window close event closes the menus.
+
+Look: a single line box, the title in the top border, the highlighted entry on
+cyan with its hot key red, a separator is a line which joins the border, the
+mark of a sub-menu is ">", "^" and "v" in the right border show that there are
+entries above or below.  The menu is as wide as its longest label, the mark and
+the title; as high as its entries but at most the screen less two rows.  A
+sub-menu opens at the right of its entry (at the left if there is no room).
+
+menu_new gives the menu; push menu_layer (menu) on a stack or give it to
+layer_host_run.  menu_set_done registers a function which is called once when
+the menu (or a sub-menu) is done.
+
+
+3  Dialogs
+----------
+
+3.1  The data format
+
+A description is lines of text; the parser is dialog_parse in
+src/dialog.c.  A blank line and a line whose first word starts
+with "#" are ignored.  A line is a keyword and its words.  A word is a run of
+characters which are not blanks, or a string in double quotes in which \" is a
+quote and \\ a backslash.  A string is at most 127 bytes.  A line is at most
+511 bytes.  Numbers are decimal, 0 to 9999.  Names are letters, digits and
+underscores, at most 31, and are unique in the dialog (a radio group is one
+name).  Positions are in cells from the top left corner of the INTERIOR of the
+dialog.  The first line which counts must be the dialog line.
+
+    dialog WIDTH HEIGHT "Title"
+        The size of the interior (at least 4 by 1).  The layer is 4 cells
+        wider (the frame and a blank on each side) and 3 higher (the frame
+        and one row at the bottom for the message of a field which is wrong).
+    text X Y "Text"
+        Static text.  "&" marks a hot key: Alt with it goes to the next
+        control which can have the focus (the caption of a field).
+    edit NAME X Y WIDTH KIND "initial" ["choice" ...]
+        An edit field.  KIND is
+          string     any text;
+          file       a file name; Tab completes it (see below);
+          int        a whole number (a minus sign, at most 18 digits); only
+                     the keys which keep a number are taken;
+          nonblank   any text, which must not be only blanks;
+          list       one of the choices (they follow the initial text, which
+                     is one of them or empty for the first); the field shows
+                     an arrow at its right end.
+        The text is at most 255 bytes.  After the initial text of a field
+        which is not a list the word select (not in quotes) may stand: the
+        text is then selected, and drawn with the colors turned round.  The
+        first key which types a character replaces all of it, Backspace and
+        Del clear it, and any other key (a cursor key, Enter, a click) takes
+        the selection away and acts on the text as usual.  An empty text has
+        nothing to select (C127).
+    check NAME X Y "Label" [on]
+        A check box.
+    radio GROUP VALUE X Y "Label" [on]
+        A radio button.  Buttons with the same GROUP are one group; VALUE is
+        the text which the group gives when this button is chosen.  If none
+        is on, the first is.
+    button NAME X Y "Label" [default] [cancel]
+        A push button, drawn as a control (docs/CONTROLS.txt); its cells
+        hold the label between two blanks on each side, so a front end
+        which draws no controls still shows it.
+        Enter presses the default button; Esc and the button with "cancel"
+        end the dialog without the check of the fields.
+    list NAME X Y WIDTH HEIGHT ["item" ...]
+        A list box with a scroll bar at its right (at least 3 by 3).  The
+        items may also be set later (dialog_set_items).
+    grid NAME X Y
+        The color grid (C54), 32 cells wide and 19 high: the 256 palette
+        numbers as 16 columns and 16 rows of cells of two columns in their
+        own colors (the cell of a number is at row N / 16 and column N mod
+        16), a row of marks under it with ^ at the column of the cursor,
+        a row "Color N" and a row "Enter sets: FIELD".  The mark > at the
+        row of the cursor is in the column at the left of the grid, so X is
+        at least 1.  The grid has the focus like an edit field; the value of
+        the grid is the number of the cursor (dialog_get_int and
+        dialog_set_int, 0 to 255; there is no text value).  Left, Right, Up
+        and Down move the cursor by a cell or a row (not round the edges),
+        Home and End go to the ends of the row, PgUp and PgDn by four rows,
+        Ctrl-Home and Ctrl-End to the first and last number.  Enter or the
+        space bar sets the int field which has or had the focus last (the
+        first int field when none had it) to the number of the cursor; it
+        stays the one which is set.  The dialog
+        does not end.  The caption is the label (a text control) at the left
+        of that field in its row, without the hot key mark, the words in
+        parentheses and the colon, or the name of the field.  A grid which
+        gets the focus from a field puts its cursor on the color of that
+        field.  A click on a cell moves the cursor and does not give the
+        grid the focus: with an int field in focus the number is its answer
+        and the focus stays, with the grid in focus the field it names is
+        set, with another control in focus nothing is set.  A click on the
+        label of an int or color field chooses the field.  Tab and Shift-Tab
+        in a grid which sets a color field go to the control after and
+        before that field.
+    color NAME X Y WIDTH [VALUE]
+        A color field (C106): a palette number 0 to 255 shown as a patch of
+        its color between brackets (WIDTH at least 3), with no number.  It
+        has the focus like a field; the arrows go to the neighbor, the space
+        bar goes to the grid.  The grid sets it as it sets an int field and
+        puts its cursor on its color when it gets the focus; the row "Color
+        N" of the grid is then blank.  dialog_get_int, dialog_set_int,
+        dialog_get_text and dialog_set_text give and take the number.
+    swatch NAME X Y WIDTH "Text" FG BG [press]
+        A text drawn on WIDTH cells in two colors (the text is at most
+        WIDTH cells wide, the rest of the cells are blank in the background
+        color).  FG and BG are each a number from 0 to 15 (the DOS color of
+        that number: the palette entry of the same number, so the scheme may
+        change what it looks like), the word dialog (the text color and the
+        background of the dialog), or the name of an int field defined
+        above: the swatch then has the color the field holds, read at every
+        draw, so it changes as the field is typed in (a field which holds no
+        number from 0 to 15 gives the dialog color).  A swatch never has the
+        focus, Tab skips it, and it has no value (dialog_get_text and the
+        others refuse it).  With "press" a click of the left button on it
+        ends the dialog at once, like a button which is not a cancel button
+        but without the check of the fields, with the name of the swatch as
+        the button; the focus is left where it was, which is how the macro
+        knows the field which is being answered (dialog_focus_name).
+
+dialog_focus_name gives the name of the control which has the focus, and
+dialog_set_focus names the control which has it in the next run (the focus
+of dialog_open is otherwise the first control which can have it); the
+primitives dialog_focus and dialog_set_focus are the same for macros.
+
+A control must lie inside the dialog.  The errors have the form "line N: what is
+wrong"; they are: the dialog line missing, not first or twice, an unknown
+keyword, a string which does not end or is too long, a number which is missing
+or out of range, a name which is not valid or is used twice, a radio group name
+which another control uses, two buttons of a group with the same value or both
+"on", a control outside the dialog, an unknown kind of field, an initial text
+of an int field which is not a number, a list field with no choices or with an
+initial text which is not one of them, choices on another kind of field, a list
+box which is too small, an unknown flag, a label which is empty, more than 128
+controls.
+
+3.2  Keys
+
+Tab and Shift-Tab move the focus (around the end).  A group of radio buttons has
+one place: the button which is on.  In a FILE field Tab completes the text
+before the cursor; it moves on when the cursor is at the start of the field or
+when there is nothing to complete.  Alt with the hot key of a label goes to the
+control (a check box is switched, a radio button chosen, a button pressed).
+Enter presses the focused button, or the default button when another control has
+the focus.  Esc presses the cancel button (the name of the button is "" if there
+is none).  Space switches a check box, chooses a radio button, presses a button;
+in an edit field it is a character.
+
+An edit field uses the line editor of the prompt (Left, Right, Home, End, Del,
+Backspace, Ctrl-U, Ctrl-Left, Ctrl-Right; UTF-8 by character).  A list field:
+Up and Down change the choice (they stop at the ends), Space goes to the next
+(around), a letter goes to the next choice which starts with it, Alt-Down opens
+a menu of the choices.  Radio buttons: the cursor keys move to the neighbour in
+the group and choose it.  A list box: Up, Down, PgUp, PgDn, Home, End; typing
+letters goes to the first item which starts with all the letters typed since
+the last other key (capitals and small letters are the same; a letter which no
+item can follow is not taken; Backspace takes the last one back; Tab, a click
+or any other key starts again).  With the Alt key still held (after Alt-B, for
+example) the moving keys and Enter of a list box, and Enter in any control,
+work as without Alt.
+
+The chosen item of a list box (and of a menu) is drawn in the colors of the
+role selected (with no focus in a list box: the colors of the role dialog).
+When the background of those colors hardly differs from the background of the
+other items (the ratio of contrast of rolepick_ratio is under 1.5; the owner
+had given the text a blue background, which is the color of the role
+selected), the chosen item is drawn with the colors of the other items turned
+round (layer_highlight in src/layer.c, with the palette which main.c gives by
+layer_set_palette), so that it can always be seen.
+
+A button which is not a cancel button checks the fields first: an int field
+must hold a number and a nonblank field some text.  If not, the dialog stays,
+the first field which is wrong gets the focus and a message in light red in the
+last row says which ("Field count needs a number.").  The message goes at the
+next key.
+
+3.3  Mouse
+
+A click on an edit field puts the cursor there; on a list field it opens the
+menu of the choices; on a check box it switches it; on a radio button it
+chooses it; on a button it presses it; on an item of a list box it selects it
+(below the last item nothing happens).  Every click which hits a control gives
+it the focus.  A double click on an item of a list box selects it and
+presses the default button (the front end counts a press of the same button in
+the same cell within 400 milliseconds of the one before).  In a list box the
+wheel scrolls the view (not the selection);
+the arrows of the scroll bar scroll by one, a click on the track above or below
+the thumb scrolls by a page, and the thumb can be dragged.  A click outside the
+dialog does nothing (the dialog is modal).  The window close event cancels.
+
+3.4  Values and the result
+
+dialog_get_text and dialog_get_int read a field: an edit field gives its text
+(an int field also its number, 0 if empty); a list field also the number of the
+choice (from 1); a check box "1" or "0"; a radio group the VALUE of the button
+which is on and its number in the group; a list box the selected item and its
+number (0 for none).  dialog_set_text, dialog_set_int and dialog_set_items set
+them (a list field, a list box and a radio group take only a text which is one
+of their items; an int field only a number; the text of an edit field is cut at
+255 bytes).  A dialog which is open shows a new value at once.  After the dialog
+ran, dialog_done, dialog_accepted (a button which is not a cancel button) and
+dialog_button (its name) say how it ended.  If the host had no more events the
+dialog is not done: not accepted, button "".
+
+Look: a double line frame with the title in the top border.  A field is white on
+blue, black when it has the focus, with the cursor drawn in the colours turned.
+A text which is longer than the field scrolls to keep the cursor in view.  A
+control which is not a field is shown with the focus in white on green.  The
+scroll bar of a list box has "^" and "v" at its ends, a shaded track and a
+solid thumb.
+
+
+4  The prompt and the message line
+----------------------------------
+
+4.1  The line editor
+
+prompt_key edits a struct prompt_line (text, length, cursor in bytes).  Enter
+ends the line (PROMPT_DONE), Esc gives it up.  Backspace and Del remove a
+character, Left and Right move by a character, Home and End go to the ends,
+Ctrl-Left and Ctrl-Right move by a word (letters, digits, underscores and
+characters of several bytes make a word), Ctrl-U removes everything before the
+cursor.  A character is always a whole UTF-8 sequence.  A key which makes a
+printable character inserts it at the cursor if it fits (255 bytes); any other
+key is ignored.  The interface of the placeholder (prompt_start, prompt_key,
+prompt_keys, prompt_choice) is kept.
+
+4.2  History
+
+struct history keeps one list of lines for each KIND of prompt (a name of at
+most 31 bytes, 32 kinds, 50 lines in each by default).  history_add does not
+keep an empty line, moves a line which is there already to the end, and drops
+the oldest line at the limit.  history_kind_count, history_kind_name,
+history_count and history_entry (index 0 is the oldest) read it, for the state
+file of package G5.  In a prompt Up goes to the older line, Down to the newer
+one, and Down after the newest gives back what was typed.  A key which changes
+the text ends the walk.  A line which ends with Enter goes into the history of
+its kind.  The mouse wheel is Up and Down.
+
+4.3  Completion
+
+Tab completes the text before the cursor.  completion_files gives the files
+and directories whose names start with it (the text is a path; a directory ends
+with a slash; a name which starts with a dot is a choice only if the part
+typed starts with a dot; "~/" is the home directory; the choices are sorted).
+completion_names gives the names of an array which start with it; it works only
+while the text has no blank (the first word is the name of the command).  One
+choice is completed whole.  Several are completed as far as they are the same
+(cut at the start of a character).  A second Tab in a row, when there are
+several choices, makes the session ask for a menu (want_menu, choices): the
+widget opens a menu of the choices just above the row, and the one which is
+chosen replaces the text before the cursor.  Any other key between the two Tab
+keys starts again.  A Tab which can add nothing (the choices are the same as
+far as the text goes) asks for the menu at once (job PATH, C50).
+
+The code of the matching is in src/complete.[ch], which needs no display.
+complete_path lists the entries of a path: the part typed is kept as typed (a
+tilde and $NAME or ${NAME} are expanded only to find the directory), a
+relative path is relative to the working directory, "." and ".." complete to
+"../", the names with a dot first need a dot typed, a link to a directory has a
+slash, the case matters unless asked (struct completion has "fold" for the
+common part), and a directory which cannot be read gives nothing.
+complete_expand expands for the macros and for Enter.  The session kinds are
+PROMPT_COMPLETE_FILES, PROMPT_COMPLETE_DIRS, PROMPT_COMPLETE_NAMES and
+PROMPT_COMPLETE_BUFFERS.
+
+The default text of a prompt for a file.  macro_dialog_prompt and prompt_read
+with the completion "file" or "dir" start an empty initial text with the
+current directory and a slash and call prompt_session_default_text: the first
+key replaces the text if it makes a slash, a tilde or a dollar sign (the start
+of a whole name), and any other key keeps it and adds to it.  A line which
+ends with Enter in such a session has the tilde and the variables expanded.
+Ctrl-G gives up a line and a question of one key like Esc.
+
+The buffer prompt.  prompt_session_buffers makes the session keep the matches
+of the line live (complete_buffers: class prefix, substring, path; an exact
+name first; the current buffer last; then the order of use) in session->ranked.
+The widget gives its layer the height of the line and PROMPT_LIVE_LINES rows
+above it, transparent where there is no match, and draws the matches there,
+best first, with the chosen one in the selected colors; the list scrolls with
+the choice.  Up and Down choose among all the matches (the history is not
+walked), Enter replaces the line with the name of the chosen buffer unless the
+line is empty and no key chose, and an empty line is the request for the
+previous buffer.
+
+4.4  The command line widgets
+
+A widget is a layer of one row at the bottom of the screen.  prompt_widget_line
+shows the question and the line (it scrolls so that the cursor is in view; the
+cursor is a cell in turned colours; a click puts the cursor there).
+prompt_widget_choice is a question of one key: the letters of "choices" answer
+it (a capital gives the small letter), Esc answers 0, any other key is ignored.
+Both are cancelled by the window close event.
+
+4.5  The message line
+
+struct message_line keeps the last message and whether it is an error.
+message_line_key is called at every key and clears it ("a message stays until
+the next key"); message_line_draw draws it in a row of the screen, an error with
+a bang in the first column and in yellow.  The status row is drawn by
+src/statusrow.c (statusrow_draw): it takes the message of the editor
+(editor->message, which the editor clears at the next key) as a message line,
+and draws, from the left, the name of the file with a star for changes, the
+message (in the colors of the role message, or of the role error with a bang in
+the first column for an error), and "Line: n  Col: n" at the right end.  A
+message which does not fit is cut where the position starts, at a whole UTF-8
+character.  tests/test_statusrow.c tests the drawing.
+
+4.6  Message level, pause on error, inq_message
+
+The messages of the macro language (message, error, the messages of the file
+primitives) go through macro_dialog_message before the editor shows them.  The
+message level 0 shows only errors; a level from 1 to 3 shows everything (start:
+3).  pause_on_error makes an error wait for a key (space, Enter or Esc)
+before the macro goes on.  inq_message gives the last message which was shown.
+
+
+5  The primitives and modules
+-----------------------------
+
+The list, with the arguments and what each returns, is in
+docs/MACRO-PRIMITIVES.txt.  The macros of macros/dialog.cb are message_box,
+confirm, ask_string, pick and quote; those of macros/prompt.cb are line, file,
+command and yes_no.  The hooks of macro_edit.h are filled by
+macro_dialog_install: "ask" is a question of one key on the command line
+(edit_file and exit use it), and "prompt" is a line of text with history and
+completion.  So that read_string needs no change, the hook keeps the history
+under the TEXT of the prompt without its colon and blanks ("Edit file"), and
+completes file names when the text of the prompt has the word "file" in it
+(Alt-E and Alt-O of lmsb.cb).
+
+
+6  Decisions where the design was silent
+----------------------------------------
+
+ 1. A layer is a struct screen with a place; layers are modal and the stack
+    does not own them (section 1).
+ 2. The look (box drawing characters, colours, the forms of buttons) is ours
+    (section 3.4).
+ 3. The hot key of a dialog is Alt with the letter; in a menu it is the
+    letter alone.
+ 4. A menu result is the number of the line of the entry, not an id.
+ 5. The text of a dialog is a list of lines with explicit positions; it has no
+    automatic layout.
+ 6. Tab in a file field completes only when there is text before the cursor
+    and something to complete; otherwise it moves the focus (the dialog must
+    stay usable from the keyboard).
+ 7. A click below the last item of a list box selects nothing.
+ 8. The message level is 0 (errors only) or 1 to 3 (all).  The manual
+    describes no values; the macros of the original use 0 for quiet and 3 for
+    loud.
+ 9. The history is kept under the text of the prompt for read_string, so the
+    macros which exist need no history name.
+10. Completion of command names works from a list which a macro gives with
+    prompt_names, and, when it gave none, from the list of the engine:
+    macro_names (macro_vm.c) calls a function for every macro which a command
+    may name (full names; static macros, _init and _final are left out) and
+    every primitive, and the primitive command_names gives the same list to a
+    macro (job UI, C30).
+11. The status row is drawn through the message line since job UI (C30):
+    see 4.5.  The F10 font menu is a menu_run menu (macros/font.cb): one entry
+    for each font, a separator, and the entries "+ Larger" and "- Smaller",
+    which change the size by one point and open the menu again.
+12. Double clicks are not recognised (they would need the clock; the tests
+    must not depend on it).
+13. The swatch (C38) is a control of its own, not a variant of the text,
+    because it needs colors which are not the roles and a click.  The
+    colors are palette numbers 0 to 15, the same as the numbers which the
+    command Color gives to color_set_role, so the sample is what the command
+    would make.  A swatch whose color is the color of the dialog (white
+    on the grey of the built-in scheme) cannot be seen: the list of colors
+    of the command Color draws brackets around the patch for that reason.
+    Reverse: a role color for a swatch instead of a number needs a new color
+    word, not a new control.
+14. The buffer names are compared without regard to case, the file names
+    only when prompt::ignore_case is on (job PATH).  The previous buffer is the
+    second of the order of use.  A buffer whose name is exactly the text is
+    put first among those of its class, so that choosing "a" from a list of
+    "a" and "ab" gives "a".  The buffer prompt does not walk the history; Up
+    and Down choose among the matches.  The directory of the terminal window
+    and of the build is left as it was (the directory of the file of the
+    buffer, or the current directory).  Reverse: remove the line in
+    macro_dialog.c which starts the file prompts with the current directory.
+15. The filter of the buffer list is a layer of its own (src/picklist.[ch],
+    primitive choice_filter) and dialog::pick is left as it was, because
+    dialog.c belongs to another job; only buffers::list_key uses the new
+    list.  The match is a plain search of the text of the line (name and
+    file), without regard to case.
+16. The color grid (C54) is a control of its own: the 256 colors do not
+    fit in the 128 controls of a dialog as swatches, and the cursor and the
+    arrow keys need a control which has the focus.  Enter in it does not end
+    the dialog (the old way, a click on a swatch, ended the dialog and the
+    macro set the field); the grid sets the int field itself, and the macro
+    reads the fields after OK as for the typed numbers.  The grid is the last
+    control of the Color dialog so that Tab from the error color still goes
+    to OK; a text with a hot key (Alt-G) just before it takes the focus
+    there.  Reverse: the macro could read dialog_get_int of the grid and
+    set the field itself, if the grid ended the dialog on Enter.

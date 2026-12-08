@@ -1,0 +1,183 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+
+# VHDL.  A tick after a word or a closing parenthesis starts an attribute
+# (clk'event), not a character literal.  A number may be based (16#FF#).
+# The blocks are begin, case, loop, record, units and protected, which end
+# with end, and then and generate, which end with end or elsif (so that
+# elsif stands under its if).  The words entity, package, component,
+# configuration and context open a block only where the conditions below
+# say ("entity work.name" has no end), and for does so only in a
+# configuration.  The words are not case sensitive.
+
+language vhdl
+title "VHDL"
+extensions vhd vhdl
+case-sensitive false
+tabs 2
+use-tabs false
+indent-mode smart
+
+# The registry: other names, file name globs, interpreters and the package
+# parameters (docs/LANGUAGE-DESIGN.txt).
+aliases vhd
+trim-on-save true
+
+line-comment --
+block-comment /* */
+string "\"" "\""
+character "'" "'" tick
+number-chars #
+
+keywords abs access after alias all and architecture array assert assume
+keywords attribute begin block body buffer bus case component configuration
+keywords constant context cover default disconnect downto else elsif end
+keywords entity exit fairness file for force function generate generic group
+keywords guarded if impure in inertial inout is label library linkage
+keywords literal loop map mod nand new next nor not null of on open or
+keywords others out package parameter port postponed procedure process
+keywords property protected pure range record register reject release rem
+keywords report restrict return rol ror select sequence severity shared
+keywords signal sla sll sra srl strong subtype then to transport type
+keywords unaffected units until use variable vmode vprop vunit wait when
+keywords while with xnor xor
+keywords bit bit_vector boolean character integer natural positive real
+keywords signed std_logic std_logic_vector std_ulogic std_ulogic_vector
+keywords string time unsigned true false
+
+bracket ( )
+bracket [ ]
+block begin end
+block then end
+block then elsif
+block generate end
+block generate elsif
+block case end
+block loop end
+block record end
+block units end
+block entity end
+block package end
+block component end
+block configuration end
+block context end
+block for end
+block protected end
+
+opens-only-with entity is
+opens-only-with package is
+opens-only-with configuration is
+opens-only-with context is
+opens-not-after entity :
+opens-not-after package :
+opens-not-after component :
+opens-not-after configuration :
+opens-not-before package new
+opens-not-before case generate
+opens-only-in for configuration for
+opens-section begin generate entity
+closes-with else generate
+
+labels true
+header if then generate
+header elsif then generate
+header while loop
+header for loop generate
+header case is generate
+goes-on and or nand nor xor xnor & + - * / <= := else | , select
+clause-words generic port report severity
+opens-part process block
+nested-blocks component package context entity configuration for
+suffix end if loop case process generate record entity architecture package
+suffix end function procedure component block units protected configuration
+suffix end context for
+
+indent-after-end is =>
+indent-after-start else
+middle else then
+align-with when case when
+align-with begin architecture process function procedure impure pure block
+align-also begin postponed
+align-skip-closed begin
+align-declaration is function procedure impure pure
+middle begin generate entity
+align-with architecture entity architecture library use package
+align-with entity entity architecture library use package
+electric )
+
+routine-words entity architecture function procedure
+
+template-keys tab
+
+template ent
+    | entity \c is
+    |> port (
+    |>>
+    |> );
+    | end entity;
+end
+
+template arch
+    | architecture rtl of \c is
+    | begin
+    |>
+    | end architecture;
+end
+
+template proc
+    | process (\c)
+    | begin
+    |>
+    | end process;
+end
+
+template if
+    | if \c then
+    |>
+    | end if;
+end
+
+template ife
+    | if \c then
+    |>
+    | else
+    |>
+    | end if;
+end
+
+template case
+    | case \c is
+    |> when others =>
+    |>> null;
+    | end case;
+end
+
+template for
+    | for \c in loop
+    |>
+    | end loop;
+end
+
+template wh
+    | while \c loop
+    |>
+    | end loop;
+end
+
+template fn
+    | function \c return is
+    | begin
+    |>
+    | end function;
+end

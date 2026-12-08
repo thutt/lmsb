@@ -1,0 +1,107 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module claude.
+.doc The claude module
+.h1 The claude module [mac-claude]
+.ix claude module
+.ix Claude in a terminal
+The module {c:claude} starts the program claude in a terminal window and
+types into that terminal on request: the file name and line of the cursor, or
+the marked text.  The module sends nothing on its own; every text that it
+sends is sent by a key that the person presses, and the key {k:Enter} is never
+sent, so the person reads the line before it is submitted.
+
+The terminal is that of {x:mac-term}: while it is shown, the keys go to the
+program, and a command of lmsb needs the command key {k:Ctrl-]} first.  A file
+that the program changes while lmsb has it open is read again by lmsb: an
+unchanged buffer is reloaded with the message "File changed on disk: reloaded
+NAME", and a buffer with changes asks "NAME changed on disk; reload (y/n)?".
+
+.h2 Commands [mac-claude-commands]
+.table 22 14 24
+Command | Key | What it does
+{c:claude::run} | {k:Shift-F8} | Start the program of the setting in a
+ | | terminal window.
+{c:claude::send_location} | {k:Ctrl-F12} | Type the file name and the line into
+ | | the terminal.
+{c:claude::send_selection} | {k:Shift-F12} | Paste the marked text into the
+ | | terminal.
+.end
+
+.h3 claude::run [mac-claude-run]
+The command reads the setting {c:claude::command} and starts that program in
+a terminal window, in the directory of the file of the current buffer (for a
+buffer with no file, the directory in which lmsb runs).  The terminal is the
+one that the two send commands use afterward.  A program that is not found
+gives the error "NAME: command not found", where NAME is the first word of the
+setting, and no terminal is made.
+
+.h3 claude::send_location [mac-claude-send-location]
+The command types the whole name of the file of the current buffer, a colon
+and the number of the line of the cursor, for example
+{c:/home/me/src/main.txt:42}, into a terminal.  The text is typed as if keys
+had been pressed; no {k:Enter} follows.  Nothing is sent, and an error is
+shown, when the buffer has no file ("This buffer has no file.") or when there
+is no terminal ("There is no terminal; start claude with Shift-F8.").
+
+.h3 claude::send_selection [mac-claude-send-selection]
+The command pastes the marked text into a terminal, as a paste (the program
+gets the markers of a bracketed paste when it asked for them).  No {k:Enter}
+follows.  The error "There is no terminal; start claude with Shift-F8." is
+shown when there is no terminal, and the error "Nothing is marked." when no
+text is marked.
+
+.h3 The terminal that gets the text [mac-claude-target]
+Both send commands use the terminal that {c:claude::run} made last, while it
+still runs; otherwise the terminal that was made last.  The commands work from
+a window that shows a buffer.  In a window that shows a terminal, press
+{k:Ctrl-]} before the key.
+
+.h2 Settings [mac-claude-settings]
+.table 18 14 28
+Setting | Values | What it does
+{c:claude::command} | text | The program that {c:claude::run} starts, with
+ | | its arguments.  The text is split at
+ | | blanks; there is no shell and no
+ | | quoting.  The default is {c:claude}.
+.end
+The setting is read each time {c:claude::run} runs, from the configuration
+that lmsb read at the start.
+
+.h2 Messages [mac-claude-messages]
+.table 28 32
+Message | When it appears
+"NAME: command not found" | The program of the setting is not found.
+"This buffer has no file." | {c:claude::send_location} in a buffer with
+ | no file.
+"There is no terminal; start claude | A send command found no terminal.
+ with Shift-F8." |
+"Nothing is marked." | {c:claude::send_selection} with no marked
+ | text.
+.end
+
+.h2 Example [mac-claude-example]
+Start claude, then send the place of the cursor.  The text appears in the
+input line of the program, without {k:Enter}.
+.code
+   Shift-F8                 the terminal with claude
+   Ctrl-]  Alt-minus        go to the previous buffer, a file
+   (move the cursor to line 42)
+   Ctrl-F12                 types /path/to/file:42 into the terminal
+.end
+
+.h2 Related [mac-claude-related]
+{x:mac-term} describes the terminal windows and their keys.

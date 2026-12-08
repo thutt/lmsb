@@ -1,0 +1,48 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+
+# The messages of gcc, clang and cc: "file:line:column: kind: text", also
+# without the column, and the messages of the linker which name a line.
+
+tool gcc
+
+rule with-column
+    action emit
+    regex ^([^[:space:]:][^:]*):([0-9]+):([0-9]+): \
+        (fatal error|error|warning|note|remark|info): (.*)$
+    file 1
+    line 2
+    column 3
+    kind 4
+    text 5
+
+rule without-column
+    action emit
+    regex ^([^[:space:]:][^:]*):([0-9]+): \
+        (fatal error|error|warning|note|remark|info): (.*)$
+    file 1
+    line 2
+    kind 3
+    text 4
+
+rule linker
+    action emit
+    regex ^([^[:space:]:][^:]*):([0-9]+): \
+        ((undefined|multiple) (reference|definition) .*)$
+    file 1
+    line 2
+    kind error
+    text 3

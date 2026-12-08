@@ -1,0 +1,145 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# Algol 68.  The bold words are in upper case (the upper case stropping, where
+# the names are in lower case) or in lower case (the reserved word stropping);
+# both forms of every word are keywords, and the language is case sensitive.
+# The comments are CO ... CO, COMMENT ... COMMENT, # ... # and || ... ||, in
+# either case, and they go over lines; the pragmat PR ... PR and PRAGMAT ...
+# PRAGMAT has the role of a directive.  A string is "..." with a doubled quote
+# for a quote.  A line which starts with "#!" is a comment of one line.  A
+# bold word which the standard prelude does not know (a mode of the program)
+# is plain.
+
+language algol68
+title "Algol 68"
+extensions a68 alg
+case-sensitive true
+tabs 4
+use-tabs false
+indent-mode smart
+
+# The registry: other names, file name globs, interpreters and the package
+# parameters (docs/LANGUAGE-DESIGN.txt).
+aliases algol-68 algol a68g
+interpreters a68g algol68g
+trim-on-save true
+comment-block true
+
+line-comment #!
+comment-start true
+block-comment CO CO
+block-comment co co
+block-comment COMMENT COMMENT
+block-comment comment comment
+block-comment # #
+block-comment || ||
+block-comment PR PR directive
+block-comment pr pr directive
+block-comment PRAGMAT PRAGMAT directive
+block-comment pragmat pragmat directive
+string "\"" "\"" doubled
+keywords BEGIN END IF THEN ELIF ELSE FI CASE IN OUT ESAC FOR FROM BY TO WHILE
+keywords DO OD PROC OP MODE STRUCT UNION REF HEAP LOC LONG SHORT INT REAL BOOL
+keywords CHAR STRING BITS BYTES COMPL FORMAT FILE CHANNEL SKIP NIL AND OR NOT
+keywords XOR MOD OVER ABS ARG BIN ENTIER LENG LEVEL LWB UPB ODD REPR ROUND SHL
+keywords SHR SHORTEN SIGN UP DOWN ELEM IS ISNT EQ NE LT LE GT GE DIV PLUSAB
+keywords MINUSAB TIMESAB DIVAB OVERAB MODAB PLUSTO PRIO FLEX GEN OF AT PAR
+keywords GOTO GO EXIT TRUE FALSE VOID SEMA CONJ IM RE EMPTY SIMPLIN
+keywords SIMPLOUT NUMBER
+keywords begin end if then elif else fi case in out esac for from by to while
+keywords do od proc op mode struct union ref heap loc long short int real bool
+keywords char string bits bytes compl format file channel skip nil and or not
+keywords xor mod over abs arg bin entier leng level lwb upb odd repr round shl
+keywords shr shorten sign up down elem is isnt eq ne lt le gt ge div plusab
+keywords minusab timesab divab overab modab plusto prio flex gen of at par
+keywords goto go exit true false void sema conj im re empty simplin
+keywords simplout number
+
+bracket ( )
+bracket [ ]
+block BEGIN END
+block begin end
+block IF FI
+block if fi
+block CASE ESAC
+block case esac
+block DO OD
+block do od
+
+middle THEN IF ELIF
+middle then if elif
+middle ELIF IF ELIF
+middle elif if elif
+middle ELSE IF ELIF
+middle else if elif
+middle IN CASE
+middle in case
+middle OUT CASE
+middle out case
+indent-after-start THEN ELIF ELSE IN OUT then elif else in out
+statement-end ;
+electric ) ]
+
+routine-words PROC proc
+
+template-keys tab
+
+template b
+    | BEGIN
+    |> \c
+    | END
+end
+
+template i
+    | IF \c THEN
+    |>
+    | FI
+end
+
+template ie
+    | IF \c THEN
+    |>
+    | ELSE
+    |>
+    | FI
+end
+
+template c
+    | CASE \c IN
+    |>
+    | OUT
+    |>
+    | ESAC
+end
+
+template f
+    | FOR \c FROM 1 TO DO
+    |>
+    | OD
+end
+
+template w
+    | WHILE \c DO
+    |>
+    | OD
+end
+
+template p
+    | PROC \c = () VOID:
+    | BEGIN
+    |>
+    | END
+end

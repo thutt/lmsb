@@ -1,0 +1,189 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the program: the configuration file.
+.doc The configuration file
+.h1 The configuration file [prog-config]
+.ix Configuration file
+.ix LMSB_CONFIG
+.ix Comment
+.ix Unknown key
+The configuration file is a plain text file of {c:key = value} lines that
+holds the settings of a person: the font, the size of the window, the color
+scheme, the backups, and the parameters of the languages.  {x:prog-settings}
+lists every key.
+
+.h2 Where the file is [prog-config-place]
+lmsb uses the first of these that is set and not empty.
+.table 24 36
+Source | File
+The variable {c:LMSB_CONFIG} | The path that the variable holds.
+The variable {c:HOME} | {c:HOME/.lmsb/config}.
+.end
+When neither variable is set, lmsb has no configuration file: the settings
+exist in memory for the session, the macro primitive {c:config_save} fails
+with the message "There is no configuration file name.", and nothing is
+written.  A file that does not exist is an empty configuration.  The first
+write makes the file and the directories above it.
+
+The directory of the file is the configuration directory.  It holds these
+files of the person.
+.table 22 38
+File | Content
+{c:config} | The settings, as described here.
+{c:keys.txt} | The key assignments of the person (see {n:prog-key-files}).
+{c:user.cb} | The macro file of the person (see {n:prog-macro-files}).
+{c:mail-NAME} | The account NAME for the mail commands
+ (see {n:prog-mail-accounts}).
+.end
+The names {c:keys.txt}, {c:user.cb} and {c:mail-NAME} are looked for in the
+directory of the configuration file, and the directory is the one of
+{c:LMSB_CONFIG} when that variable is set.  The state of the program is in
+another directory (see {n:prog-state-files}).
+
+.h2 Reading and writing [prog-config-io]
+lmsb reads the file once, at the start, before the window opens.  It writes
+the file when a value changed:
+- When the person chooses a font in the font menu ({k:F10}).
+- When the macro primitive {c:config_save} runs ({c:colorcmd} and other
+  macros call it).
+- Once when lmsb ends normally: the size of the window and the font are saved
+  then.  A crash saves nothing.
+
+A file is written only when a value changed.  The write is atomic: the new
+text goes to a temporary file next to the old one, which it replaces by a
+rename.  When anything fails, the old file is whole.
+
+The write keeps every comment, blank line, unknown key and line with a
+problem in its place and in its order.  A changed value is rewritten in its
+line, and a key that was not in the file goes to the end of the file.  For
+example, a file with the line {c:window::columns = 5}, a value that is not
+good, has the line {c:window::columns = 80} after the first normal exit.
+
+.h2 The form of a line [prog-config-form]
+One line is one of these.
+.table 22 38
+Line | Meaning
+Blank | Only spaces and tabs.
+Comment | The first character that is not blank is {c:#}.
+Setting | {c:key = value}.
+.end
+A key has from 1 to 80 of the characters a-z, A-Z, 0-9, dot, colon, dash,
+underscore and plus.  Keys are case sensitive: {c:X::Seven} and {c:x::seven}
+are two keys.  The name of a key gives its scope with {c:::}, as in
+{c:font::size}; the file has no sections.  Blanks and tabs around the key,
+around the {c:=} and at the end of the value are ignored.
+
+The value is the rest of the line as it is.  A {c:#} inside a value is a part
+of the value, and a comment cannot follow a value on the same line.  A value
+that begins with a double quote is a quoted string; its escapes are these.
+.table 14 46
+Escape | Character
+{c:\\} | A backslash.
+{c:\"} | A double quote.
+{c:\n} | A line feed.
+{c:\r} | A carriage return.
+{c:\t} | A tab.
+{c:\xHH} | The byte with the two hexadecimal digits HH.
+.end
+Only blanks may follow the closing quote.  lmsb writes a value in quotes when
+it begins or ends with a blank, begins with a quote, or holds a control
+character, and without quotes otherwise.  A line that ends with CR LF is read
+as if it ended with LF.  A NUL byte in a line is read as a question mark.
+
+.code
+# A comment.
+font::size = 14
+backup::dir = "  a directory with blanks at its ends  "
+tabs::c = 5 9 13
+.end
+
+.h2 The types of the values [prog-config-types]
+Each known key has a type.  {x:prog-settings} gives the type of each key.
+.table 14 46
+Type | Values
+text | Any text.  An empty value is the empty text.
+name | One or more of the characters a-z, A-Z, 0-9, dash and underscore.
+number | A decimal number in the range of the key, with a decimal point
+ | allowed: {c:13.5}.
+whole | A whole decimal number in the range of the key.
+boolean | {c:true} or {c:false}.  No other word is a boolean.
+numbers | A rising list of whole numbers separated by blanks, at most 32,
+ | each from 1 to 1000.
+colors | Two colors, or the word {c:none} (see {n:prog-settings-colors}).
+.end
+A value that is not good for its key is not an error of the program.  lmsb
+reports it when it starts and uses the default of the key.
+
+.h2 Problems in the file [prog-config-problems]
+lmsb never refuses a configuration file.  Each line with a problem is
+reported on the standard error when lmsb starts, in the form
+"lmsb: configuration PATH line N: TEXT", and the line is kept in the file.
+The reports and the cases are these.
+.table 34 26
+Report | Case
+"the line is not a comment and has no '=' (kept)" | A line that is not
+ | blank, not a comment, and has no {c:=}.
+"the key 'KEY' is not a good name (kept)" | The key has a character that
+ | a key may not have, or is longer
+ | than 80 characters.
+"the quoted value of 'KEY' is not well
+ formed (kept)" | The value begins with a
+ | quote and is not a good quoted
+ | string.
+"the key 'KEY' is not known (kept)" | The key is not in
+ | {x:prog-settings}.
+"the value of 'KEY' is not good; the
+ default is used (kept)" | The value does not fit the
+ | type or the range of a known
+ | key.
+"the key 'KEY' is repeated (line N); the
+ later value is used" | The key stands in two lines.
+ | The report names the later
+ | line, and N is the earlier.
+"the line holds a NUL byte, shown as a
+ question mark" | The line has a NUL byte.
+.end
+A line with a key that is not a good name, or with a bad quoted value, is
+kept as text and is not a setting.  An unknown key is a setting that no part
+of lmsb reads: lmsb keeps it with its value, so that an IDE or another version
+may use it.  The macro primitive {c:config_unknown} lists the unknown keys, and
+{c:config_get} reads any key.  The primitives are described in
+{x:prog-primitives-settings}.
+
+.h2 Example [prog-config-example]
+This file sets a font, a small window, and a wider tab for C files.  The
+second setting is not good (the range of {c:font::size} is 6 to 48): lmsb
+reports it and uses the size 12.
+.code
+# My settings.
+font::family = DejaVu Sans Mono
+font::size = 60
+window::columns = 100
+window::rows = 40
+tabs::c = 8
+.end
+The start gives this report on the standard error.
+.code
+lmsb: configuration /home/me/.lmsb/config line 3: the value of 'font::size'
+is not good; the default is used (kept)
+.end
+The report is one line.
+
+.h2 Related [prog-config-related]
+{x:prog-settings} lists every key.  {x:prog-state-files} describes the files
+that the program writes for itself, {x:prog-environment} the variables that
+choose the places, and {x:prog-starting-config} the directory in the manual of
+the start.

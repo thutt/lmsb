@@ -1,0 +1,689 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the language d.
+.doc The language D
+.h1 The language D [lang-d]
+.ix D
+.ix d language
+.ix Dependency file
+The language {c:d} is the set of rules for source files of the language D
+(version 2) and for D interface files.
+
+.h2 How the language is chosen [lang-d-choice]
+.table 22 38
+Rule | Value
+Extensions | {c:d}, {c:di}
+Names and patterns | none
+Other names | {c:dlang}: for a modeline and for
+ | {k:Ctrl-F3}
+First line | {c:#!} with {c:rdmd}, {c:dub}, {c:dmd},
+ | {c:ldc} or {c:gdc}; a rule of make
+ | stops the extension rule
+Case of words | The words differ in case.
+.end
+The first of these rules that names a language decides: a modeline, the
+settings {c:lang::file::NAME} and {c:lang::ext::EXTENSION}, the names and
+patterns of the data files, the extensions of the data files, the first line
+(see {n:prog-languages-choice}).  Extensions are compared without regard to
+case, so that {c:Main.D} is a D file.  The modelines {c:-*- mode: d -*-},
+{c:vim: ft=d} and {c:lmsb: language=d}, and the same with {c:dlang}, in the
+first or the last five lines of a file name this language.
+
+The interpreters of the first line are the names {c:rdmd}, {c:dub}, {c:dmd},
+{c:ldc} and {c:gdc}.  A version at the end of the name is cut off, so that
+{c:#!/usr/bin/env ldc2 -run} names {c:ldc}.  The interpreter counts only for
+a file to which no name rule gives a language: a file named {c:run} that
+starts with {c:#!/usr/bin/env rdmd} is a D file, and {k:Shift-F7} shows it as
+{c:d (interpreter)}.
+
+The extension {c:d} is also what {c:gcc -MD} gives the file of dependencies
+that it writes next to an object file, a list that starts with a rule of
+make:
+
+.code
+   foo.o: foo.c /usr/include/stdio.h \
+     foo.h
+.end
+
+Such a file is not D.  The language {c:d} says that a file whose first line is
+a rule of make does not fit the extension rule.  A first line is a rule of
+make when it starts in the first column with one or more targets, each of
+them a file name that holds a point or a slash, followed by a colon that a
+blank or the end of the line follows, and when no semicolon stands after the
+colon.  A first line that starts with a blank, with {c:#}, or with a slash
+and a slash, a star or a plus (a comment) is not a rule.  So are
+{c:import std.stdio : writeln;}, {c:private:} and {c:module a.b;}.
+
+The file of dependencies is then plain text: {k:Shift-F7} shows
+{c:text (none), tabs 8, indent 8, regular, trim false}, and the text has no
+colors.  A modeline in the first or the last five lines, the setting
+{c:lang::file::NAME}, and {k:Ctrl-F3} are stronger than this rule and give
+the language {c:d} to the file all the same.  The rule looks at the first
+line only: a file that starts with an empty line, a comment or {c:module} is
+D, whatever stands in the lines below.
+
+.h2 Tab stops and indent [lang-d-indent]
+.table 22 7 31
+Parameter | Default | Setting
+Tab stops | 4 | {c:lang::d::tabs}
+Tabs in the indent | false | {c:lang::d::use-tabs}
+Indent mode | smart | {c:lang::d::indent-mode}
+Indent step | 4 | {c:lang::d::indent-width}
+Blanks at the end of a | true | {c:lang::d::trim-on-save}
+ line are removed on |  |
+ save |  |
+Open-brace indent | false | {c:lang::d::indent-open-brace}
+Close-brace indent | false | {c:lang::d::indent-close-brace}
+Function-brace indent | false | {c:lang::d::indent-function-braces}
+.end
+
+The tab stops are every 4 columns.  The indent step is the tab interval,
+because the data file gives no {c:indent-width}.  The indent is made of
+blanks.  The indent mode {c:smart} gives the lines these indents:
+
+A line inside braces is one step in from the line that opens them.  The body
+of {c:if}, {c:else}, {c:for}, {c:foreach}, {c:foreach_reverse}, {c:while},
+{c:do}, {c:with}, {c:synchronized}, {c:version} and {c:debug} without braces
+is one step in, and the statement after it goes back.  {c:else} stands at the
+column of its {c:if}, {c:static if}, {c:version} or {c:debug}.  A statement
+that does not end with {c:;}, {c:{{}, {c:}}}, {c:,} or {c::} goes on in the
+next line, one step in; this holds inside a block, and not at the top level of
+the file, where a return type may stand alone on a line.  The labels
+{c:case} and {c:default} are one step in from their {c:switch}, and the lines
+after them one step more; {c:default} lines up with {c:case}.  A line inside
+parentheses stands under the first character after the open parenthesis; a
+bracket that ends its line puts the lines inside one step in.
+
+A brace that stands alone on its line stands at the column of the statement
+above it, so that both styles of braces keep their form.  Type these lines,
+each ended with {k:Enter}, with no indent:
+
+.code
+   module m;
+   class A
+   {
+   void f(int a)
+   {
+   if (a)
+   {
+   b();
+   }
+   else
+   {
+   c();
+   }
+   switch (a)
+   {
+   case 1:
+   b();
+   break;
+   default:
+   break;
+   }
+   }
+   }
+.end
+
+The file holds:
+
+.code
+   module m;
+   class A
+   {
+       void f(int a)
+       {
+           if (a)
+           {
+               b();
+           }
+           else
+           {
+               c();
+           }
+           switch (a)
+           {
+               case 1:
+                   b();
+                   break;
+               default:
+                   break;
+           }
+       }
+   }
+.end
+
+The same rules keep a brace at the end of a line.  A list, a chain of calls
+and an operator at the end of a line go on one step in:
+
+.code
+   class B {
+   int f(int a) {
+   if (a) {
+   b();
+   } else if (a > 1) {
+   c();
+   } else {
+   d();
+   }
+   while (a)
+   a--;
+   foo(a,
+   b);
+   int x = a +
+   b;
+   auto t = x
+   .map!(y => y)
+   .array;
+   return x;
+   }
+   }
+.end
+
+The file holds:
+
+.code
+   class B {
+       int f(int a) {
+           if (a) {
+               b();
+           } else if (a > 1) {
+               c();
+           } else {
+               d();
+           }
+           while (a)
+               a--;
+           foo(a,
+               b);
+           int x = a +
+               b;
+           auto t = x
+               .map!(y => y)
+               .array;
+           return x;
+       }
+   }
+.end
+
+The three indent numbers of braces act in D.  Each is {c:false} by default,
+so that a brace stands at the column of the statement above it.
+
+{c:indent-open-brace}: with {c:true}, a brace that stands alone on its line is
+one step in from the statement above it, and the lines inside the braces stand
+at the same column; with {c:false} the brace stands at the column of the
+statement above it.
+
+{c:indent-close-brace}: with {c:true}, a closing brace stands at the column of
+the lines inside the braces; with {c:false} it stands at the column of the
+line that opened the block.
+
+{c:indent-function-braces}: the braces that are not inside other braces (those
+of a function, a class or a template) stay in the first column unless this
+number and the other two are all {c:true}; then they are indented like any
+other brace.
+
+The numbers {c:indent-begin-end}, {c:indent-block-contents},
+{c:indent-block-end} and {c:indent-declarations} have no effect in this
+language.  {k:Shift-F7} shows the names of the numbers that are {c:true}.
+
+The effect of the numbers on this text, indented with {k:Shift-F3}:
+
+.code
+   class A
+   {
+   void g(int a)
+   {
+   if (a)
+   {
+   b();
+   }
+   while (a) {
+   c();
+   }
+   }
+   }
+.end
+
+With the defaults:
+
+.code
+   class A
+   {
+       void g(int a)
+       {
+           if (a)
+           {
+               b();
+           }
+           while (a) {
+               c();
+           }
+       }
+   }
+.end
+
+With {c:lang::d::indent-open-brace}, {c:lang::d::indent-close-brace} and
+{c:lang::d::indent-function-braces} all {c:true}:
+
+.code
+   class A
+       {
+       void g(int a)
+           {
+           if (a)
+               {
+               b();
+               }
+           while (a) {
+               c();
+               }
+           }
+       }
+.end
+
+The indent mode {c:regular} gives a new line the indent of the line above that
+is not blank, and {c:none} never changes an indent.  A line that starts inside
+a string, a block comment or a delimited string is never changed by the
+indent or by a slide.
+
+.h2 Comments, strings and brackets [lang-d-marks]
+A line comment starts with {c://} and runs to the end of the line.  A block
+comment starts with {c:/*}, ends with {c:*/} and goes over lines; these
+comments do not nest.  A nesting comment starts with {c:/+}, ends with
+{c:+/} and goes over lines; a {c:/+} inside it opens a comment that must be
+closed too, and a {c:/*} inside it is plain comment text.  The doc comments
+{c:///}, {c:/** */} and {c:/++ +/} are comments of these forms.  The comment
+keys write line comments.
+
+A string that starts and ends with {c:"} has the backslash as its escape
+character and may go over lines.  These strings have no escape character and
+go over lines:
+
+.table 18 42
+Form | Text
+{c:r"..."} | A wysiwyg string.
+{c:`...`} | A wysiwyg string in back quotes.
+{c:x"..."} | A hex string.
+{c:q"(...)"} | A delimited string; also {c:q"[...]"},
+ | {c:q"{{...}}"} and {c:q"<...>"}.  The
+ | brackets inside count: the string ends at the
+ | closing bracket and the quote that match the
+ | opening bracket.
+{c:q"ID} | A delimited string with an identifier: the
+ | identifier ends the line of the opening; the
+ | lines that follow are the string, and it ends
+ | with the line that starts with the identifier
+ | and a quote.  Code may follow the quote.
+{c:q"/.../"} | A delimited string with one of the
+ | characters listed below as its delimiter;
+ | the string ends at the next delimiter and
+ | quote.
+{c:q{{...}}} | A token string; the braces inside count.
+.end
+
+The delimiters of the form {c:q"/.../"} are the characters {c:/}, {c:|},
+{c:!}, {c:#}, {c:'}, {c:~}, {c:+}, {c:=}, {c:*}, {c:@}, {c:^}, {c:%}, {c:&},
+{c:-}, {c:.}, {c:,}, {c::}, {c:;}, {c:?} and {c:$}; a string with another
+delimiter is not known.
+
+The delimited strings with brackets and the token strings keep the depth of
+their brackets from one line to the next.  A token string holds tokens, and
+the data read only its braces: a {c:}} that stands in a string inside it ends
+it.  The letter after a string ({c:"abc"w}) is plain text.
+
+A character constant starts and ends with {c:'}; it holds one character or an
+escape sequence of at most 12 bytes: {c:'a'}, {c:'\n'}, {c:'\u00e9'}.
+
+The brackets {c:( )}, {c:[ ]} and {c:{{ }}} match; the braces make blocks.
+Angle brackets do not match.  A bracket in a string, a character constant or
+a comment is not counted: {k:Ctrl-]} and {k:Ctrl-[} skip the {c:{{} of
+{c:q"{{ }}"}, of a back-quoted string and of a {c:/+ +/} comment.
+
+The electric keys of the data file are {c:{{}, {c:}}}, {c:)}, {c:]} and {c::}.
+The key table binds all five to {c:indent::electric}: they type the
+character and put the line in place.  A brace that stands alone on its line is
+put in place when it is typed, when the line is broken with {k:Enter} or when
+it is indented with {k:Shift-F3}.
+
+.h2 Words and colors [lang-d-words]
+The words of the language are the keywords of D 2, among them the types
+{c:void}, {c:bool}, {c:byte} to {c:ulong}, {c:cent}, {c:ucent}, {c:float},
+{c:double}, {c:real}, {c:ifloat} to {c:creal} and {c:char}, {c:wchar} and
+{c:dchar}, the constants {c:true}, {c:false} and {c:null}, the words
+{c:foreach_reverse}, {c:immutable}, {c:shared}, {c:pure}, {c:nothrow},
+{c:scope}, {c:mixin}, {c:template}, {c:unittest}, {c:version} and {c:debug},
+and the special words {c:__FILE__}, {c:__LINE__}, {c:__MODULE__},
+{c:__gshared} and {c:__traits}.  A word after a point is plain text, so that
+{c:x.init}, {c:x.length} and {c:x.is} have no keyword.  The list is the data
+file {c:macros/lang/d.lang}.
+
+The colors follow these roles:
+
+.table 18 42
+Role | Text
+{c:comment} | The three kinds of comment and the doc
+ | comments.
+{c:string} | Every string, delimited string and token
+ | string, with its quotes and with the
+ | identifier lines of {c:q"ID}.
+{c:character} | A character constant.
+{c:keyword} | A word of the list.
+{c:number} | A word that starts with a digit, with its
+ | underscores, its start {c:0x} or {c:0b}, its
+ | point, its exponent ({c:e} or {c:p}, with a
+ | sign) and its suffix ({c:L}, {c:u}, {c:f}, {c:i}).
+{c:preprocessor} | A line that starts with {c:#} (the line
+ | {c:#line} and the first line {c:#!}), and an
+ | attribute: {c:@} and the name after it.
+.end
+
+A number ends at a point that a name follows, so that the {c:10} of
+{c:10.to!int} is a number and the rest is not, and the range {c:1..5} holds
+two numbers.  An attribute is {c:@} and one name: {c:@safe}, {c:@nogc},
+{c:@property}, {c:@disable} and a user attribute such as {c:@myAttr}.  In
+{c:@mod.attr} only {c:@mod} has the role, and the arguments of
+{c:@name(1)} are code.  The indent takes a line that starts with an
+attribute for code, so that it stands at the indent of the statement.  A
+line that starts with {c:#} stands in the first column.
+
+.h2 Templates [lang-d-templates]
+{k:Tab} expands an abbreviation when the line holds only the abbreviation
+after its indent and the cursor is behind it.  The case matters.
+
+.table 14 46
+Abbreviation | What Tab gives
+{c:i} | An {c:if} with braces and an empty body line.
+{c:ie} | An {c:if} with braces, an {c:else} and two
+ | empty body lines.
+{c:f} | A {c:for} with braces and an empty body line.
+{c:fe} | A {c:foreach} with braces and an empty body
+ | line.
+{c:w} | A {c:while} with braces and an empty body
+ | line.
+{c:sw} | A {c:switch} with a {c:case} and a
+ | {c:default}.
+{c:try} | A {c:try} block and a {c:catch} block.
+{c:ut} | A {c:unittest} block.
+{c:main} | The function {c:main}.
+.end
+
+The text of each template follows.  The character {c:@} marks the place of the
+cursor after the expansion and is not part of the text.  The braces stand on
+lines of their own.  The empty body lines are indented one step and hold
+blanks until the file is written, when trailing blanks are removed.
+
+.code
+   i:
+      if (@)
+      {
+
+      }
+   ie:
+      if (@)
+      {
+
+      }
+      else
+      {
+
+      }
+   f:
+      for (@; ; )
+      {
+
+      }
+   fe:
+      foreach (@; )
+      {
+
+      }
+   w:
+      while (@)
+      {
+
+      }
+   sw:
+      switch (@)
+      {
+          case :
+              break;
+          default:
+              break;
+      }
+   try:
+      try
+      {
+
+      }
+      catch (@)
+      {
+
+      }
+   ut:
+      unittest
+      {
+          @
+      }
+   main:
+      void main()
+      {
+          @
+      }
+.end
+
+The text is put in with the indent of the line that held the abbreviation; the
+body lines go one step in from it.
+
+.h2 The routine list [lang-d-routines]
+{k:Ctrl-g} lists the routines of the buffer by the rules of the data file
+{c:macros/lang/d.routines}.  The entries have the kinds {c:type}, {c:fn},
+{c:ctor} and {c:test}, and the rules apply to a line at any depth:
+
+.table 14 46
+Kind | Line
+{c:ctor} | {c:this} or {c:~this}, after any attributes, and an
+ | open parenthesis with no semicolon before the first
+ | brace.  {c:static this} and {c:shared static this}
+ | are constructors.
+{c:fn} | A return type and a name followed by an open
+ | parenthesis, with no semicolon before the first
+ | brace; or attributes, an optional type and a name.
+ | A template parameter list ({c:(T)}) may stand
+ | between the name and the parameters.
+{c:type} | {c:class}, {c:struct}, {c:union}, {c:interface},
+ | {c:enum} or {c:template}, after any attributes and
+ | {c:mixin}, and a name that a colon, a brace, an open
+ | parenthesis, a comment or the end of the line
+ | follows.
+{c:test} | {c:unittest}; the name of the entry is
+ | {c:unittest}.
+.end
+
+The attributes are {c:public}, {c:private}, {c:protected}, {c:package},
+{c:export}, {c:static}, {c:final}, {c:abstract}, {c:override},
+{c:synchronized}, {c:pure}, {c:nothrow}, {c:shared}, {c:immutable},
+{c:const}, {c:inout}, {c:ref}, {c:auto}, {c:__gshared}, {c:extern},
+{c:deprecated}, {c:align} and the {c:@} attributes.  A type is a basic type,
+a name that starts with a capital letter ({c:Item}, {c:Foo.Bar}), a template
+instance ({c:Tuple!(int)}), a qualified type ({c:immutable(char)}) or a name
+with {c:[]} or {c:*} after it.  A function whose return type is a lower-case
+name with no {c:[]} or {c:*} ({c:foo_t f()}) has no entry, with or without
+attributes before it, except the attribute {c:auto} in place of the type.  A
+manifest constant ({c:enum limit = 10;}) has no entry.
+
+Example, a text and its list:
+
+.code
+   module app;
+   import std.stdio;
+   enum Color : ubyte { red }
+   struct Item
+   {
+       int count;
+       @property int total() const
+       {
+           return count;
+       }
+   }
+   class Stock(T) : Base
+   {
+       this(size_t n) { }
+       ~this() { }
+       void add(T item)
+       {
+           foo(item);
+       }
+   }
+   T[] filtered(T)(T[] xs) pure
+   {
+       return xs;
+   }
+   interface I { }
+   template Twice(T) { }
+   unittest
+   {
+   }
+   void helper() { }
+.end
+
+{k:Ctrl-g} lists these entries, one on each line, in the order of the buffer:
+
+.code
+   type       Color  (line 3)
+   type       Item  (line 4)
+   fn         total  (line 7)
+   type       Stock  (line 12)
+   ctor       this  (line 14)
+   ctor       ~this  (line 15)
+   fn         add  (line 16)
+   fn         filtered  (line 21)
+   type       I  (line 25)
+   type       Twice  (line 26)
+   test       unittest  (line 27)
+   fn         helper  (line 30)
+.end
+
+The call {c:foo(item);} has no entry.  The cursor goes to the first column of
+the line of the entry that is chosen.  {x:mac-routines} describes the dialog.
+
+.h2 Keys [lang-d-keys]
+.table 18 42
+Key | What it does
+{k:Enter} | Break the line and indent the new line by
+ | the rules of the language (see
+ | {n:lang-d-indent}).  The line that holds
+ | the cursor is put in place first when its
+ | indent depends on its text, as a line that
+ | starts with a brace.
+{k:Tab} | Expand the abbreviation before the cursor
+ | (see {n:lang-d-templates}).  With a block
+ | marked, slide its lines in to the next tab
+ | stop (4 columns).  In every other case
+ | insert a tab character, which the screen
+ | shows as the distance to the next tab stop.
+{k:Shift-Tab} | Slide the marked lines, or the cursor
+ | line, out to the tab stop before (4
+ | columns).
+{k:}}} | Type the brace and put its line in place:
+ | a line that starts with a closing brace
+ | goes to the indent of the line that opened
+ | the block (see {n:lang-d-indent}).
+{k:)} | Type the parenthesis and put its line in
+ | place: a line that starts with it goes to
+ | the column of the line that opened the
+ | parenthesis.
+{k:]} | The same for a line that starts with a
+ | closing square bracket.
+{k::} | Type the colon and put its line in place:
+ | {c:case} and {c:default} stand one step in
+ | from the {c:switch}, and {c:default} lines
+ | up with the {c:case} before it.
+{k:Ctrl-/} | Comment the marked lines, or the cursor
+ | line, out: put {c://} and a blank at the
+ | start of each line that is not blank, in
+ | the column of the least indented of the
+ | lines.  Blank lines stay as they are.
+{k:Ctrl-\} | Take the comment away: remove {c://} and
+ | the blank after it from each marked line,
+ | or the cursor line, that has the mark.  A
+ | line without the mark stays.
+{k:Ctrl-]} | Go to the bracket that matches the bracket
+ | at the cursor, or the one just before it:
+ | {c:( )}, {c:[ ]} and {c:{{ }}}.  Brackets
+ | in strings and comments are not counted
+ | (see {n:mac-brace}).
+{k:Ctrl-[} | Go to the first bracket of the buffer that
+ | has no partner and show what is wrong, or
+ | show "All brackets match." (see
+ | {n:mac-brace}).
+{k:Shift-F3} | Give the marked lines, or the cursor line,
+ | the indent that the language says.  Only
+ | the blanks at the start of the lines
+ | change, and a line of blanks becomes
+ | empty.
+{k:Shift-F4} | Insert the scrap and indent the inserted
+ | lines by the rules of the language.
+{k:Ctrl-g} | List the routines of the buffer and go to
+ | the one chosen (see
+ | {n:lang-d-routines}).
+{k:Ctrl-PgDn} | Go to the next routine below the cursor
+ | line; at the last one the message is
+ | "There is no next routine.".
+{k:Ctrl-PgUp} | Go to the previous routine above the
+ | cursor line; at the first one the message
+ | is "There is no previous routine.".
+{k:Shift-F7} | Show the language of the buffer and its
+ | main parameters (see {n:mac-startup}).
+{k:Ctrl-F3} | Ask for a language by name and choose it
+ | for the buffer; the prompt starts with the
+ | current directory, which must be erased
+ | first.
+{k:Ctrl-F4} | Give the buffer the tab stops of its
+ | language again; the message is "The
+ | parameters of d are applied.".
+.end
+
+{k:Shift-F7} shows, for a file of this language, the message
+{c:d (extension), tabs 4, indent 4, smart, trim true}.  The word in
+parentheses after the name of the language is the rule that finds the language
+of the file ({c:extension}, {c:interpreter}, {c:modeline}, and so on).  After
+{k:Ctrl-F3} it still names the rule for the file, and not the choice made by
+hand.  {k:Ctrl-F3} asks "Language (empty: by the file): " and answers "The
+language is NAME." or, for a name that no language has, "There is no language
+NAME.".
+
+.h2 Settings [lang-d-settings]
+The keys {c:lang::d::tabs}, {c:lang::d::indent-width},
+{c:lang::d::use-tabs}, {c:lang::d::indent-mode}, {c:lang::d::trim-on-save},
+{c:lang::d::indent-open-brace}, {c:lang::d::indent-close-brace} and
+{c:lang::d::indent-function-braces} replace the values of the data file
+{c:macros/lang/d.lang}.  {c:indent-mode} takes {c:none}, {c:regular} or
+{c:smart}; {c:tabs} and {c:indent-width} take 1 to 32; the others take
+{c:true} or {c:false}.  A value that is not valid is skipped and
+{c:startup::problems} says so.  The keys {c:lang::d::word-chars} and
+{c:lang::d::hook} give the bytes that are part of a word besides letters,
+digits and the underscore, and a command that runs when a file is set up.
+
+The setting {c:tabs::EXTENSION} gives the tab stops of the files with an
+extension and wins over {c:lang::d::tabs}; {c:lang::ext::EXTENSION} and
+{c:lang::file::NAME} choose this language for a kind of file
+({c:lang::ext::txt = d}, {c:lang::file::deps.d = d}).
+
+.h2 Related [lang-d-related]
+{x:prog-languages} describes the languages in general.  {x:mac-indent},
+{x:mac-template}, {x:mac-routines}, {x:mac-brace}, {x:mac-highlight} and
+{x:mac-startup} describe the modules behind the keys.  {x:lang-c},
+{x:lang-java} and {x:lang-csharp} are other languages with braces.

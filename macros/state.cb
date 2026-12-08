@@ -1,0 +1,59 @@
+/*
+ * Copyright (c) 2026 Logic Magicians Software
+ *
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * The state module: the state directory of lmsb (docs/STATE-FORMAT.txt).  The
+ * primitives are in src/macro_config.c.  The module is loaded by its name on
+ * its first use.
+ */
+
+module state {
+    /* Remove the records of files which were not used for the number of
+     * days which state::prune_days says (zero keeps them all).  A bounded
+     * number of records is looked at in each call; lmsb makes the same call
+     * at each start.  Gives the number of records removed. */
+    int prune(void)
+    {
+        int removed = state_prune();
+        string text;
+
+        if (removed == 1) {
+            message("Removed 1 old file record.");
+        } else if (removed > 1) {
+            sprintf(text, "Removed %d old file records.", removed);
+            message(text);
+        }
+
+        return removed;
+    }
+
+
+    /* Show where the state is kept and give the directory (an empty string
+     * when there is none). */
+    string where(void)
+    {
+        string path;
+
+        if (state_dir(path)) {
+            message("The state is kept in " + path + ".");
+            return path;
+        }
+        message("There is no state directory.");
+
+        return "";
+    }
+}

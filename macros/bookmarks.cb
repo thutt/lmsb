@@ -1,0 +1,96 @@
+/*
+ * Copyright (c) 2026 Logic Magicians Software
+ *
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+/*
+ * The bookmarks: ten keys to drop them (Alt-1 to Alt-9 and Alt-0 are the
+ * numbers 1 to 9 and 0), Alt-J to go to one, and a menu of the bookmarks.  A
+ * bookmark has a number from 0 to 99, follows the changes of the text and is
+ * kept in the session state.  The primitives are drop_bookmark,
+ * goto_bookmark, inq_bookmark and clear_bookmark.
+ */
+
+module bookmarks {
+    static string sprintf_number(int number)
+    {
+        string text;
+
+        sprintf(text, "%d", number);
+
+        return text;
+    }
+
+
+    /* The line of the menu for a bookmark. */
+    static string describe(int number)
+    {
+        int line;
+        int column;
+        int buffer;
+        string name;
+        string file;
+        int unused;
+
+        if (!inq_bookmark(number, line, column, buffer)) {
+            return "";
+        }
+        inq_buffer_info(buffer, name, file, unused, unused, unused);
+
+        return sprintf_number(number) + "  " + name + ", line " +
+            sprintf_number(line);
+    }
+
+
+    /* Alt-J: the menu of the bookmarks which are dropped; the person chooses
+     * one and goes there.  Returns 1 if a bookmark was chosen. */
+    int jump_key(void)
+    {
+        list items;
+        list numbers;
+        int number;
+        int choice;
+        string line;
+
+        number = 0;
+        while (number < 100) {
+            line = describe(number);
+            if (line != "") {
+                items += line;
+                numbers += number;
+            }
+            number = number + 1;
+        }
+        if (list_count(items) == 0) {
+            error("There are no bookmarks.");
+
+            return 0;
+        }
+        choice = dialog::pick("Bookmarks", items);
+
+        return go(numbers, choice);
+    }
+
+
+    /* Go to the bookmark which is the choice-th of the list of numbers (from
+     * 1).  Returns 1 if the cursor moved, and 0 for no choice. */
+    int go(list numbers, int choice)
+    {
+        if (choice < 1) {
+            return 0;
+        }
+
+        return goto_bookmark(list_get(numbers, choice));
+    }
+}

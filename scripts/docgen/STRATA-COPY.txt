@@ -1,0 +1,51 @@
+Copyright (c) 2026 Logic Magicians Software
+
+lmsb is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option)
+any later version.
+
+lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+details.
+
+You should have received a copy of the GNU General Public License along
+with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+
+THE COPIES OF THE TOOLS OF STRATA IN THIS DIRECTORY
+
+The files mkmanual.py, checkeditorial.py and checkstyle.py (and the lists
+checkeditorial.allow and checkstyle.allow) are copies of tools of the Strata
+project (Logic Magicians Software, GNU General Public License version 3, the
+notice is at the top of each file and is kept).  They make the Strata
+documents of the manuals of lmsb (the generator) and check their editorial
+rules.  The owner allowed the copy on 2026-12-06 (item C117b); the Strata
+coordinator described the tools and asked for the confirmation.
+
+Source:     the repository of Strata, branch development-2
+Commit:     b14294655e0fdff0a05719d0da0201517c2af9e5
+Files:      manual/mkmanual.py, manual/checkeditorial.py,
+            manual/checkstyle.py (and the lists beside them)
+How made:   git show COMMIT:manual/FILE; nothing was run or written in the
+            tree of Strata.
+
+Changes for lmsb (everything else is as it was):
+  checkeditorial.py  default_files() and the file of the wrong terms look at
+                     docs/manual (TERMS.txt) of the lmsb tree.
+  checkstyle.py      the default files are those of docs/manual.
+  checkeditorial.py  rule E13 (the same sentence twice) reports a sentence
+                     only when both places are in one document; a sentence
+                     in two documents (a manual of the program and a manual
+                     of a module) is allowed.  The index of the sentences
+                     names a source with its directory.
+  *.allow            the entries of Strata were removed; they said what is
+                     allowed in the sources of Strata.
+
+The rules of lmsb are in checkmanual.py, which is not a copy: it runs the
+two checks above and has its own rules L1 to L7.  The tools of Strata can
+still change until release 2.0.0 of Strata; after it, take them again from
+the tag v2.0.0 (git show v2.0.0:manual/FILE) and make the changes above
+again.  This directory is not checked for the notice of lmsb
+(tests/check_notices.py).

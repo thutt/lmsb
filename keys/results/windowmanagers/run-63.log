@@ -1,0 +1,31 @@
+metacity: done
+mutter: done
+kwin: done
+Traceback (most recent call last):
+  File "/data/keys/keymatrix.py", line 359, in <module>
+    sys.argv[4:] if len(sys.argv) > 4 else None).run()
+                                                 ~~~^^
+  File "/data/keys/keymatrix.py", line 317, in run
+    self.say("window manager: %s" % self.window_manager())
+                                    ~~~~~~~~~~~~~~~~~~~^^
+  File "/data/keys/keymatrix.py", line 349, in window_manager
+    text = self.command("xprop", "-root", "_NET_SUPPORTING_WM_CHECK")
+  File "/data/keys/keymatrix.py", line 120, in command
+    done = subprocess.run(words, capture_output=True, text=True,
+                          timeout=30, check=False)
+  File "/usr/lib/python3.13/subprocess.py", line 556, in run
+    stdout, stderr = process.communicate(input, timeout=timeout)
+                     ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.13/subprocess.py", line 1222, in communicate
+    stdout, stderr = self._communicate(input, endtime, timeout)
+                     ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.13/subprocess.py", line 2129, in _communicate
+    self._check_timeout(endtime, orig_timeout, stdout, stderr)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.13/subprocess.py", line 1269, in _check_timeout
+    raise TimeoutExpired(
+    ...<2 lines>...
+            stderr=b''.join(stderr_seq) if stderr_seq else None)
+subprocess.TimeoutExpired: Command '('xprop', '-root', '_NET_SUPPORTING_WM_CHECK')' timed out after 30 seconds
+twm: done
+X connection to :63 broken (explicit kill or server shutdown).

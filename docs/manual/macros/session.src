@@ -1,0 +1,132 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module session.
+.doc The session module
+.h1 The session module [mac-session]
+.ix session module
+.ix Session, saving and restoring
+.ix State
+.ix Backup policy
+The module {c:session} saves what a person wants back at the next start in
+the same project, and restores it.  A session holds the open files with the
+place of the cursor in each, the bookmarks, the layout of the windows, the
+current directory, the color scheme, a language that was chosen by hand for
+the current file, the histories of the prompts, the scrap and the settings of
+the search.  The session of a project is kept in the state directory of the
+person ({c:~/.lms-b}, or the directory named by {c:LMSB_STATE_DIR}).
+
+lmsb restores the session at the start when no file name is given on the
+command line, and saves it at every normal exit and each time the autosave
+writes its recovery files.  The module has three commands that a person can
+run by name and no key.  The project is the directory in which lmsb was
+started, or the first directory above it that has a directory {c:.b} or an
+entry {c:.git}.
+
+.h2 Commands [mac-session-commands]
+.table 22 14 24
+Command | Key | What it does
+{c:session::save} | none | Save the session and show "Session saved."
+{c:session::save_quiet} | none | Save the session and show no message.
+{c:session::restore} | none | Open the files of the saved session and
+ | | use its settings.
+.end
+
+The module is loaded when lmsb starts without a file name (the start
+restores the session) and when the autosave or the exit saves it.  In
+a session of lmsb that has not used it yet, the command prompt answers
+"session::save undefined."  Run {c:load_macro "session.cb"} first, as
+{x:mac-execute} describes.
+
+.h3 session::save [mac-session-save]
+The command writes the state file of the project and shows the message
+"Session saved."  It writes the search settings too.  When the write fails,
+the message of the failure is shown as an error.
+
+.h3 session::save_quiet [mac-session-save-quiet]
+The command does what {c:session::save} does and shows no message.  lmsb runs
+it at every normal exit and after each write of the autosave.
+
+.h3 session::restore [mac-session-restore]
+The command opens the files of the saved session that still exist, each at
+the place where it was left, and uses the settings of the session: the
+current directory, the color scheme and the language that was chosen by hand
+for a file (the language is used when that file is current).  The first file
+of the session that exists is shown in the current window; the others are in
+buffers.  lmsb runs the command at the start when no file name is given.
+
+The result is shown as a message:
+.table 28 32
+Message | When it appears
+"Restored PATH." | A file of the session was shown.
+"Restored PATH.  Missing: PATH2" | The same, and a file of the session
+ | that comes before it does not exist.
+"The file ... of the session is | No file of the session exists.
+ missing." |
+"The buffer has changes; the | The current buffer has unsaved changes;
+ session is not restored." | nothing is restored.
+.end
+
+The color scheme in use is not read again when it has the name of the saved
+one, so that colors that were set with the command Color are kept.
+
+.h3 What the module offers to other macros [mac-session-macros]
+{c:session::backup_policy()} returns the policy of the backup that the
+setting {c:backup::policy} names: 1 for once, 2 for every, 3 for numbered.
+{c:session::remember(name, text)} adds a line to the history of that name
+(a name that holds pass, secret, token, cred or auth is refused),
+{c:session::newest(name)} returns the newest line of a history, or an empty
+string, and {c:session::count(name)} returns the number of its lines.  The
+primitives under them are {c:state_save}, {c:state_restore},
+{c:state_history_add}, {c:state_history_get}, {c:state_history_count},
+{c:state_section_set} and {c:state_section_get}.
+
+.h2 Settings [mac-session-settings]
+.table 18 16 26
+Setting | Values | What it does
+{c:backup::policy} | {c:once}, | The kind of backup that {k:Ctrl-w}
+ | {c:every}, | turns on again: {c:once} keeps the old
+ | {c:numbered} | file at the first write of a
+ | | session, {c:every} at every write,
+ | | {c:numbered} keeps numbered copies.
+ | | Default {c:once}; another value gives
+ | | {c:once}.
+.end
+The key {k:Ctrl-w} belongs to {x:mac-lmsb}; it reads the setting through
+{c:session::backup_policy}.  The program reads the same setting at the start.
+
+.h2 Messages [mac-session-messages]
+.table 28 32
+Message | When it appears
+"Session saved." | {c:session::save} wrote the state.
+"Restored PATH." | {c:session::restore} showed a file.
+.end
+The other messages of {c:session::restore} are in the table of that command.
+
+.h2 Example [mac-session-example]
+Leave lmsb with two files open and find them again.
+.code
+   lmsb a.txt          open the first file
+   Alt-e  b.txt  Enter open the second file; move the cursor
+   Alt-x               leave lmsb; the session is saved
+   lmsb                no file name: the message "Restored ..." is shown
+                       and both files are open, the cursor where it was
+.end
+
+.h2 Related [mac-session-related]
+{x:mac-session-files} writes the marked block to a file.  {x:mac-history}
+keeps the list of the recent files.  {x:mac-autosave} writes the recovery files
+that trigger a quiet save.  {x:mac-search} keeps the search settings.
+{x:mac-colors} sets the color scheme.

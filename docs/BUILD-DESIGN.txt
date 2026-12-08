@@ -1,0 +1,537 @@
+Copyright (c) 2026 Logic Magicians Software
+
+lmsb is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option)
+any later version.
+
+lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+details.
+
+You should have received a copy of the GNU General Public License along
+with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+The build and the error list of lmsb: design
+==========================================
+
+Written for the items M28 (COMPILE) and M29 (ERRORFIX), package G7.  The
+errors are a list and "go to the error" acts on the current buffer; the
+window which shows the list needs the windows package and is not here.
+
+Contents
+  1  Parts and files
+  2  Jobs
+  3  The store of lines
+  4  The build
+  5  The table of commands (tools/compile.txt)
+  6  The error list and the format files (tools/NAME.fmt)
+  7  lmsbcb, the macro compiler of lmsb as a program
+  8  The primitives
+  9  The modules and the keys
+ 10  What the shared files got
+ 11  Decisions where the task was silent
+ 12  Limits
+ 13  Tests
+ 14  Open questions
+
+
+1  Parts and files
+-------------------
+
+  src/jobs.[ch]         Background processes with their output captured
+                        through a pipe; the store of lines.  No threads, no
+                        signal handlers, no knowledge of the editor.
+  src/errors.[ch]       The error list, the parser of the lines of a tool's
+                        output, the loader of the format files.
+  src/build.[ch]        The command for a file (the table), the build (a job
+                        whose output is kept and read for errors while it
+                        runs), the message at its end, a synchronous run.
+                        This file is not in the task's list; it keeps jobs.c
+                        and errors.c free of each other.
+  src/macro_build.[ch]  The primitives of the macro language.
+  src/buildkeys.[ch]    The keys while a foreground build waits (decision 16).
+  src/lmsbcb.c             The macro compiler as a program (see 7).  Not in the
+                        task's list either.
+  macros/compile.cb     Module compile: the macros of a build.
+  macros/errors.cb      Module errors: go to the next, previous, first error.
+  macros/errors_keys.cb Module errors_keys: assigns Ctrl-N, Ctrl-P, Alt-F10.
+  macros/tools/         compile.txt (the table of commands) and one NAME.fmt
+                        for each tool: lmsbcb, gcc (gcc and clang), go, make,
+                        python, rust.
+  tests/test_jobs.c, tests/test_errors.c, tests/test_macro_build.c
+  tests/test_tmp.h      Helpers of the three tests (a directory in TMPDIR of
+                        any length, files, removal).
+
+The data files are found as every macro file is: the directories of
+LMSB_MACRO_PATH in order, then the directory macros beside the program, then
+../share/lmsb/macros.  "make all" copies them to the directory macros of the
+build directory (the Makefile finds them by wildcard).  A user changes a tool
+by putting a compile.txt or a NAME.fmt of the same name in a directory which
+comes first in LMSB_MACRO_PATH.
+
+
+2  Jobs
+-------
+
+struct jobs is a table of JOBS_MAX (16) jobs.  jobs_start starts one:
+
+  - A program as an argument vector (looked for in PATH) or a line for
+    /bin/sh -c; a working directory; "NAME=value" strings which are added to
+    the environment and replace a variable of the same name; a limit of the
+    bytes which are delivered; the callbacks (output, done) and a context.
+  - Standard input is /dev/null.  Standard output and standard error are one
+    pipe, so the lines come in the order in which they were written, unless the
+    caller gives an error callback: the remote files do, and then the standard
+    error is a pipe of its own, delivered to that callback only.
+  - The child makes a process group of its own (the parent does it too, so
+    there is no race), resets SIGPIPE and SIGCHLD to the default, and
+    unblocks every signal, so that an editor which ignores or blocks a signal
+    does not hand that on to a compiler.
+  - If the program cannot run (no such program, no such directory) the child
+    tells the parent through a second pipe (close-on-exec: it is closed by a
+    successful exec) and jobs_start returns zero with a sentence: "Cannot run
+    NAME: No such file or directory." or "Cannot change to the directory D:
+    ...".  Nothing is left open.
+  - Descriptors are never 0, 1 or 2 and are close-on-exec, so that a job does
+    not hold the pipe of another.
+
+jobs_poll (jobs, timeout) is called from the idle loop.  It waits at most
+JOBS_SLICE_MS (25 ms; none for a timeout of zero, or when no job runs) for
+output with poll(2), reads what is there (at most 16 reads of 64 KB for each
+job, so that a job which never stops writing cannot keep the editor from its
+keys), calls the output callback with each piece (a piece may end anywhere,
+also inside a line or a UTF-8 character), and looks with waitpid(WNOHANG)
+whether the process has ended (it looks at the process first: once it has
+ended nothing more can be written).  When it has, the rest of the pipe is read
+(at most 256 reads), the slot is freed, and the done callback gets the exit
+status (or the signal number, with the flag "signaled"), whether output was
+dropped, and the number of bytes delivered.  The slot is free before the
+callback runs, so a callback may start another job.  The end of the output
+is not waited for: a process which ended and left a grandchild holding the
+pipe is done.
+
+SIGCHLD.  There is no handler: nothing runs behind the back of the editor.
+waitpid cannot report a status if SIGCHLD is ignored, so jobs_init sets an
+ignored SIGCHLD back to the default.
+
+The limit.  Bytes beyond the limit are read and dropped (the job is never
+blocked by a full pipe) and the result says "truncated".  Exactly the limit
+is not truncated.
+
+Stopping.  jobs_stop (jobs, id, force) sends SIGTERM (SIGKILL if force) to
+the process group of the job and to the job's process, by the process id which
+the table holds.  The process is not reaped until jobs_poll, so the id cannot
+belong to another process.  Ids below 2 are never signalled.  There is no way
+to stop a job by name.  The job ends in a later jobs_poll.
+
+jobs_free (at exit of the editor: editor_free) sends SIGKILL to the groups
+of the jobs which still run, waits for each process and closes the pipes.  No
+callback is called.
+
+
+3  The store of lines
+---------------------
+
+struct linestore is a plain struct of lines (an array of C strings) which a
+buffer can show later.  lines_feed adds bytes: it splits at the line feed,
+drops a carriage return in front of it, keeps the bytes as they are (UTF-8 or
+not) except that a zero byte becomes a question mark (a line is a C string),
+and keeps the text after the last line feed apart as a partial line.
+lines_finish makes the partial line a line.  The build finishes the store when
+the job ends, so a last line without a line end is read like the others.
+
+
+4  The build
+------------
+
+struct build holds the jobs, the store of the output, the error list, the
+parser with its rules, the table of commands and the state of the last build.
+build_start (command, directory, modes) starts a job, drops the old output and
+errors, and gives the parser the directory as the place where relative names
+are resolved.  Every complete line which arrives is given to the parser at
+once, so next_error works while the build still runs.  The environment of the
+job gets LC_MESSAGES=C and TERM=dumb, so that the messages are in English (the
+patterns match English words: "Entering directory") and have no colors.
+
+The state (the numbers are those of compile_status): 0 none yet, 1 running, 2
+ended with status 0, 3 ended with another status, 4 ended by a signal (asked
+for by stop_job or not).  Only one build runs at a time; a second compile is
+refused with "A build is running; stop it first."
+
+The message at the end (given to the editor's message row, and an error unless
+the build succeeded):
+
+    Build ended: exit status 2, 1 error, 3 warnings.
+    Build stopped: signal 15, 0 errors, 0 warnings.
+
+with "  The output was cut." added when the limit dropped bytes.  The counts are
+of everything the tool printed, also what the list does not keep (warnings
+only mode).
+
+Modes.  Background (1): compile returns at once, and the editor goes on; the
+idle loop (main.c) reads the output.  Not background: compile waits for the end
+(the editor does not handle keys meanwhile) and returns the state.  Warnings
+only (2): the list keeps the warnings and nothing else; see decision 1.
+
+The idle hook.  main.c waits for an event with a time of build_wait_ms
+(50 ms while a job runs, for ever otherwise) and calls build_poll after it
+(see 10).  A build costs the idle loop a redraw every 50 ms while it runs, and
+nothing when none runs.
+
+build_run runs a command to its end in a table of its own and keeps its output
+as lines, with no state and no message (the primitive run_command).
+
+
+5  The table of commands (tools/compile.txt)
+--------------------------------------------
+
+A line is EXTENSION CONDITION [NAME] COMMAND, and the rest of the line is the
+command.  The extension is the text after the last dot of the name of the
+file, without the dot; case matters.  The conditions:
+
+    always          Holds always.
+    file NAME       Holds if the file NAME exists in the directory of the file
+                    or in a directory above it (NAME may have a slash, as in
+                    sub/marker).  The command runs where it was found: this is
+                    the project directory, for example the one with the
+                    Makefile.  In the other cases it runs in the directory of
+                    the file.
+    program NAME    Holds if the program is found: by its path if NAME has a
+                    slash, in the directories of PATH if not; a file which is
+                    not a regular file or not executable does not count.
+
+The lines of an extension are tried in order; the first whose condition holds
+is used.  The default table has, for C, make (if a Makefile is found), then
+gcc, then cc; for C++ make or g++; for Python python3 -m py_compile (or
+python); for Rust cargo build (if Cargo.toml is found); for Go go build (if
+go.mod is found, else go build of the file); and for .cb files lmsbcb.
+
+The words of a command: %f the name of the file (relative to the directory
+the command runs in when it is inside it, else whole), %F the whole name, %b
+the name without directory and extension, %d the directory the command runs
+in, %p the directory of the program (where lmsbcb is), %% a percent
+sign.  Each is
+put into single quotes for the shell (a quote becomes '\''), so a name with
+blanks, quotes or $ is one word and nothing is run by accident.  An unknown
+word, a file word with no file, and a command longer than BUILD_LINE are
+errors ("The command has an unknown word %z.").
+
+A buffer without a name has the working directory and the extension "", for
+which the table has no line: "There is no build command for files without
+one."  compile_command (extension, command) puts a command of the user before
+the table (at most 16), until the configuration (C13) has a place for it.
+
+The table is read again at every compile (a few small files), so a change takes
+effect without a restart.  A mistake in a file is reported once as an error
+message "PATH:LINE: sentence"; the lines before it stay, and the build goes on.
+
+
+6  The error list and the format files (tools/NAME.fmt)
+-------------------------------------------------------
+
+struct error_list: the entries (file, line, column, kind, text, and the line
+of the output), the current one, and the counts of everything found.  Next and
+previous move, and stop at the ends (no wrap-around); with no current error,
+next goes to the first.  The names of files are made whole: a relative name is
+joined to the directory which make last entered (a stack, popped by "Leaving
+directory"), or else to the directory of the build, and the result is made
+plain (no "//", "./" or "x/.." parts).  The line and the column are those the
+tool printed; zero means that it printed none; a number is clamped to
+1000000000.
+A line longer than 4096 bytes is not looked at.  Bytes above 127 are replaced
+by question marks for the match only (the groups are cut from the original
+line), so a line which is not valid UTF-8 matches in any locale and the text
+keeps its bytes.
+
+A format file is plain text.  Blank lines and lines starting with # are
+skipped.  A line ending in a backslash goes on in the next line (the backslash
+goes, and so do the blanks in front of the next line), so a long expression can
+be written in parts.  A line is a word and the rest of the line:
+
+    tool NAME       The tool of the rules which follow (default: the file).
+    rule NAME       A new rule.  Its lines follow, in any order:
+      action A      emit, hold, finish, attach, enter or leave.
+      regex RE      A POSIX extended expression (the rest of the line, blanks
+                    inside it are part of it).
+      file N        The group (0 to 9) which is the file name.
+      line N        The group of the line number.
+      column N      The group of the column number.
+      kind K        A group whose words give the kind, or one of the words
+                    error, warning, note (always that kind).
+      text N        The group which is the text (0 is the whole line).
+      dir N         The group which is a directory (enter and leave).
+      open true|falseAn emitted error waits for an attach rule.
+
+The first rule of all the files (in the order of the file names, and of the
+rules in a file) whose expression matches the line decides, also if it does
+nothing.  The actions:
+
+    emit    Add an error: file and line are needed, the rest may be left out.
+    hold    The line has the kind and the text of an error whose place comes
+            later (rustc: "error[E0425]: ...").  A later hold replaces it.
+    finish  The line has the place; add the error which was held (nothing is
+            added if none is held).  The file and the line are needed.
+    attach  The line gives the text, and the kind, of the last error which an
+            "open" rule emitted, if no other error came after it (a Python
+            traceback: each "File" line is a note, the exception line makes
+            the last one an error).  Needs a text.
+    enter   make went into the directory (dir needed).
+    leave   make left a directory.
+
+The kind of a group which was matched: the text starts (any case) with "warn"
+for a warning; "note", "info", "remark", "help" or "hint" for a note; anything
+else is an error.  A kind group which took no part in the match, or no kind
+at all, gives an error.
+
+Mistakes in a file are found when it is read and are said with the name of the
+file and the line of the rule: no regex, no action, a wrong action or regex, a
+group number larger than the expression has groups, an action without what it
+needs, too many rules (64), a line too long (1087 bytes after joining).
+
+The files of the project:
+
+  gcc.fmt      gcc and clang: file:line:column: kind: text, also without the
+               column; the linker's "file:line: undefined reference ...".
+  make.fmt     "Entering directory" and "Leaving directory" with ' or ` as
+               quotes (GNU make), and "Makefile:12: *** text".
+  go.fmt       file.go:line:column: text, also without the column (always an
+               error).
+  python.fmt   Tracebacks and the form of py_compile for a syntax error.
+  rust.fmt     rustc and cargo: "error[E0425]: text" then " --> file:l:c".
+  lmsbcb.fmt      file.cb:line:column: text, as lmsbcb and macro errors print.
+
+
+7  lmsbcb, the macro compiler of lmsb as a program
+-----------------------------------------------
+
+lmsbcb FILE.cb... loads each file into a fresh editor (the language library, the
+editor and the file primitives), the same load which lmsb does at start, and
+writes each error as "file:line:column: message (in module::macro)" on the
+standard error; the exit status is 1 if there was one.  The directory of the
+file is searched first for the modules it includes.  The file is loaded, not
+only compiled, so its _init runs; it runs in an engine which is dropped, so
+nothing stays.  The table runs it as %p/lmsbcb %F.  The Makefile builds it
+next to lmsb.  The engine keeps the last 79 bytes of a file name in its errors;
+lmsbcb shows the file which it was given whole, so a long name can be found
+again.
+
+
+8  The primitives
+-----------------
+
+compile, compile_status, compile_output, compile_command, stop_job,
+next_error, previous_error, first_error, error_count, error_current,
+error_clear, error_parse and run_command.  Every argument is required.  The
+list, the arguments and the results are in docs/MACRO-PRIMITIVES.txt.  They
+find the build through struct macro_editor (the field "build").  A failure of
+a build is a message marked as an error and a returned zero, never an error of
+the macro.
+
+
+9  The modules and the keys
+---------------------------
+
+  compile::build_key      Alt-F10.  Writes the file if it has changes, then
+                          starts the table's command in the background.
+  compile::build_now      Writes the file, builds and waits, and goes to the
+                          first error if the build failed and found one.
+  compile::build_ask      Asks for a command (empty: the table's), then as
+                          build_key.
+  compile::stop           Asks the running build to end.
+  compile::status         Says how the last build ended, or that one runs.
+  errors::go_next         Ctrl-N.  Next error, then go_current.
+  errors::go_previous     Ctrl-P.
+  errors::go_first
+  errors::go_current      Opens the file of the current error (edit_file) if
+                          it is not the file of the buffer, moves to the line
+                          and column, shows the text in the message row (an
+                          error as an error, a warning or note as a message).
+  errors::show, errors::refresh, and the variables errors::file, line,
+  column, kind and text (set by refresh): the current error as variables.
+
+The messages "There are no errors.", "There are no more errors." and "There is
+no previous error." say why a move did nothing.  If the file cannot be opened
+(edit_file says why) the cursor stays and the current error is the one which
+could not be opened; go_current tries it again, which is what one does after
+saving the buffer which edit_file asked about.
+
+macros/errors_keys.cb assigns the keys.  lmsb.cb loads it with one line in
+_init, load_macro ("errors_keys.cb"); if the main session collects the key files
+in another way, that line goes.
+
+
+10  What the shared files got
+-----------------------------
+
+  Makefile           Objects jobs, errors, build and macro_build in
+                     PROGRAM_OBJECTS and CORE_OBJECTS (a line each); tests
+                     test_jobs, test_errors and test_macro_build in TESTS; the
+                     block "lmsbcb ..." before the rules of the tests
+                     (lmsbcb and an order-only dependency of
+                     test_macro_build on it; the macros and tools are copied
+                     to the directory macros of the build directory with the
+                     other macro files); clean removes them too.
+  src/main.c         In the main loop: the timeout of fe_wait_event is
+                     build_wait_ms (&editor->build) (it was -1), and
+                     build_poll (&editor->build) follows it.
+  src/editor.h       #include "build.h" and the field "struct build build".
+  src/editor.c       #include "macro_build.h"; editor_init: build_init and
+                     editor->macros.build = &editor->build, and
+                     macro_build_register in the registration; editor_free:
+                     build_free; editor_set_dirs: build_set_dirs.
+  src/macro_edit.h   "struct build;" and the field "struct build *build" in
+                     struct macro_editor.
+  macros/lmsb.cb    load_macro ("errors_keys.cb"); at the end of _init.
+  docs/MACRO-PRIMITIVES.txt  The rows of the 13 primitives.
+  worklist.txt       The state of M28 and M29.
+
+
+11  Decisions where the task was silent
+---------------------------------------
+
+ 1  Warnings only.  The task names the mode and no meaning.  Here the error
+    list keeps only the warnings, for a person who wants to go through them;
+    the message at the end still counts every error and warning.  (The
+    other reading, that the build counts as good when only warnings came, is
+    what the exit status already says.)  Ask the owner.
+ 2  Foreground and background.  compile blocks the editor until the build ends
+    unless the mode has the background bit; the key Alt-F10 builds in the
+    background.  A foreground build can be stopped with Esc or Ctrl-Break
+    (decision 16 below).
+ 3  compile returns the state of the build (0 not started, 1 background
+    started, 2 succeeded, 3 failed, 4 stopped), so a macro can tell "did not
+    start" from "failed".
+ 4  The file is written before a build which the keys start (compile::
+    saved), because the tool reads it from the disk; the primitive itself
+    never writes.  If the write fails the build does not start.
+ 5  The table is data (compile.txt); a command may depend on a file in the
+    directory or above (Makefile, Cargo.toml, go.mod) and on a program in
+    PATH.  The command of "c" is make if a Makefile is found above the file,
+    else gcc, else cc, with -fsyntax-only (no output file).
+ 6  Names from the tool are made whole and plain; relative names are resolved
+    against the directory of make, or of the build.
+ 7  Python: each frame of a traceback is a note and the exception line turns
+    the last frame into the error (its text is the line of the exception).
+ 8  No wrap-around of next and previous.  A move which could not open the
+    file leaves the current error on that error.
+ 9  The error text is shown as an error for kind error and as a message for
+    warnings and notes, with no prefix.
+10  The environment of a build: LC_MESSAGES=C, TERM=dumb.
+11  Zero bytes in output become question marks; lines longer than 8192 bytes
+    are cut in the list which compile_output gives.
+12  Keys: Ctrl-N, Ctrl-P as in the original; Alt-F10 for the build (the
+    original's compile key; to be confirmed with the key table, G3).
+13  A format file is read at every compile, and a mistake in it is a message,
+    not a stop.
+14  The key files: macros/errors_keys.cb is loaded from lmsb.cb (see 10).
+15  jobs.c has no signal handler, because a handler would be the only code
+    which runs behind the back of the editor, and poll with a slice of 25 ms
+    notices an ended process soon enough.
+
+
+16  The interruptible foreground build (C29).  While compile waits for a
+    foreground build, build_wait (src/build.c) works in slices of 20 ms and
+    calls the idle function which build_set_idle installed.  In the program
+    that function is buildkeys_idle (src/buildkeys.[ch]): it draws the window
+    (so the message row shows "Building: N lines of output; Esc stops it.",
+    renewed when the output grows), then reads the events which are waiting
+    with fe_wait_event and a timeout of 0, which does not wait.  Esc, and
+    Ctrl-Break (Ctrl-Pause as the keyboard names it), ask to stop the
+    build: the job is stopped by its process id (jobs_stop, SIGTERM, with
+    the process group); a second request while it is still running kills it
+    (SIGKILL).  The message is "Build stopped." and the state is 4, as for
+    any stopped build.  Every other event (keys, mouse, resize, close) is
+    kept in a queue of 256 entries and main.c handles them, in order, when
+    the build is over, before it waits for the next event; an event beyond
+    256 is dropped and counted.  The key which started the build is not
+    kept.  A background build does not poll: the main loop sees the keys.
+    Tests: tests/test_macro_build.c (test_interrupt) drives the idle
+    function with a script of events and no display.
+
+12  Limits
+----------
+
+  16 jobs at a time; 16 MB of captured output of a build (4 MB for
+  run_command) unless build.limit is set; 100000 lines and 8192 bytes of a
+  line in a list; 64 lines in the table and 64 rules in the format files; 16
+  overrides of compile_command; 32 nested directories of make; a line of
+  output of up to 4096 bytes is parsed; a command of up to 20480 bytes.
+
+
+13  Tests
+---------
+
+  tests/test_jobs.c         Jobs and the store of lines: statuses, merged
+                            output, no output, 5 MB of output, a 300000 byte
+                            line, a job which waits for the test (a fifo)
+                            so that output comes in two reads, a partial
+                            line at the end, a job which never ends and is
+                            stopped by its process id (SIGTERM, a job which
+                            catches it, SIGKILL; its child ends too), 16
+                            jobs and the 17th refused, start failures, the
+                            environment and directory, argv without a shell,
+                            the limit, UTF-8 and other bytes, a zero byte,
+                            CR LF, the process group, SIGCHLD ignored by the
+                            caller, SIGPIPE and the signal mask in the child,
+                            callbacks left out, a job started by a done
+                            callback, jobs_free, no descriptor left open.
+  tests/test_errors.c       The patterns of every tool on recorded outputs,
+                            make's directories, absolute and relative
+                            names, python, rust, go and lmsbcb, bytes and
+                            limits, warnings only, the list movement, the
+                            path normaliser, the loader with every message,
+                            the kind words.
+  tests/test_macro_build.c  Through the real editor and lmsb.cb: the primitives
+                            (foreground, background, incremental errors,
+                            stop, warnings only, output and bytes, the limit),
+                            the table (conditions, words, quoting, overrides),
+                            lmsbcb on a good and a bad file, run_command,
+                            error_parse, the keys and go to the error (files
+                            opened and switched, cursor, message, the
+                            question about changes), the compile macros,
+                            the build killed when the editor is freed, and
+                            direct tests of the table and the plan.
+
+Check of the tests.  The code was changed 102 times in a copy outside the
+project (one change at a time: a comparison, an off by one, a swapped or
+removed statement, a changed constant, a changed line of a data file, a
+removed line of the wiring in editor.c and lmsb.cb), and the three tests were
+run on each with a time limit.  Every change was found by a failing check, a
+timeout or (for two) the address checks, except three which do not change
+what the program does: "poll: unbounded wait" (a timeout of minus one in
+jobs_poll makes it skip the wait, so it spins instead of sleeping), "apply:
+unmatched kind group" (the kind of a group which took no part in the match is
+the default kind, an error, as the code which tests for it also says), and
+"go: column 0 moves to 0" (move_abs clamps column 0 to 1).  The tests which
+were added because a change had survived: a standard input which never ends
+(a job whose stdin is not /dev/null hangs), a job which leaves a process
+holding the pipe, the callback of a job in a full table, the state of a
+signal mask and of SIGPIPE seen by a program which is started directly (a
+shell changes them), no zombie after jobs_free, a variable whose name starts
+like another, the real compile.txt for every type, a directory which is not a
+program, a line which the tool did not give, a warning class in python.fmt.
+
+No test waits a fixed time or depends on the clock.  A test waits for a
+condition (a poll loop, a fifo) and a watchdog alarm ends the program if a
+job hangs.  The tests work with any TMPDIR (the directory is made with
+mkdtemp, with buffers of PATH_MAX).
+
+
+14  Open questions
+------------------
+
+  1  The meaning of "warnings only" (decision 1).
+  2  (Answered by C29: the foreground build polls the keys, decision 16.)
+  3  The error window and the output buffer wait for the windows package
+     (G1); struct linestore is the store a buffer can show.
+  4  Where the user's choice of the compile command is kept (C13, G5); today
+     compile_command, per run.
+  5  Alt-F10 for the build: confirm with the key table.
+
+Note of 2026-12-03 (the merge of the keys package): the keys of this package
+(Ctrl-N, Ctrl-P and Alt-F10) are in the key table macros/keytables/default.keys
+now; macros/errors_keys.cb has an empty _init and lmsb.cb no longer loads it.
+Alt-F10 is taken by some window managers; the build key stays as it is until
+the key survey of the desktop sessions says otherwise.

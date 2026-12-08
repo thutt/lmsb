@@ -1,0 +1,222 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the language shell.
+.doc The language Shell
+.h1 The language Shell [lang-shell]
+.ix Shell
+.ix shell language
+.ix bash
+.ix sh
+The language {c:shell} is the set of rules for scripts of the shells sh, bash,
+ksh and zsh: commands, quoted text and the blocks of {c:if}, {c:case} and the
+loops.
+
+.h2 How the language is chosen [lang-shell-choice]
+.table 22 38
+Rule | Value
+Extensions | {c:sh}, {c:bash}, {c:ksh}, {c:zsh}
+Names and patterns | {c:.bashrc}, {c:.profile}, {c:.bash_profile},
+ {c:.zshrc}, {c:.kshrc}; the patterns {c:.bash_*}, {c:.zsh*}, {c:PKGBUILD},
+ {c:*.ebuild}
+First line | {c:#!} with the program {c:sh}, {c:bash}, {c:dash}, {c:ash},
+ {c:ksh}, {c:mksh} or {c:zsh}
+Names of the language | {c:shell}, {c:sh}, {c:bash}, {c:zsh}, {c:ksh},
+ {c:posix-shell}
+Case of words | The words differ in case.
+.end
+The first of these rules that names a language decides: a modeline, the
+configuration ({c:lang::file::NAME}, then {c:lang::ext::EXTENSION}), the
+whole file name, a pattern, the extension, the first line.  A modeline is
+{c:-*- mode: sh -*-}, {c:vim: ft=bash} or {c:lmsb: language=zsh} in the first
+or the last five lines; the names in the table are the names that a modeline
+may give.  The first line is read only when no other rule names a language,
+so a file with no extension and the first line {c:#!/bin/sh} is Shell.  The
+program of the first line may follow {c:env} ({c:#!/usr/bin/env bash});
+it is compared with the case, so {c:#!/bin/BASH} gives no language.
+{k:Shift-F7} shows the rule that found the language; {x:mac-startup} and
+{x:prog-languages} describe the rules.
+
+.h2 Tab stops and indent [lang-shell-indent]
+.table 20 12 28
+Parameter | Default | Setting
+Tab stops | 4 | {c:lang::shell::tabs}
+Tabs in the indent | false | {c:lang::shell::use-tabs}
+Indent mode | smart | {c:lang::shell::indent-mode}
+Indent step | 4 | {c:lang::shell::indent-width}
+Blanks at the end of a line are removed on save | true |
+ {c:lang::shell::trim-on-save}
+.end
+The indent step is the tab interval when {c:indent-width} is not set.
+{k:Shift-F7} shows the values in force, for example "shell (extension),
+tabs 4, indent 4, smart".  The language has no indent numbers.
+
+The rules of the smart indent for the blocks of the shell are these.
+.table 26 34
+Case | The new line or the line typed
+A line starts with {c:then}, {c:else} or {c:elif} | The line lines up with
+ the {c:if} that opened the block, and the next line is one step in.
+A line starts with {c:fi}, {c:esac}, {c:done} or {c:}}} | It lines up with the
+ line that opened the block.
+A line starts with {c:do} | It lines up with the {c:for}, {c:while},
+ {c:until} or {c:select} above.
+A line ends in {c:)} that opens no bracket | The line is a pattern of a
+ {c:case}, and the next line is one step in.
+A line starts with {c:;} | The next line is one step out.
+A line ends in a backslash | The next line is one step in.
+A bracket ends a line | The lines it holds are one step in from the line.
+A bracket is followed by text | The next line is under the first
+ character after the bracket.
+A line is inside a string over lines | It is not changed.
+.end
+The blocks are the pairs {c:if} and {c:fi}, {c:case} and {c:esac}, {c:do} and
+{c:done}, and the braces.  The patterns of a {c:case} are one step in from
+the {c:case}, the commands of a pattern one step in from the pattern, and the
+line {c:;;} stands at the commands; the line after it is one step out, so it
+is the next pattern.  A line that follows a line which ends a string over
+lines is indented as the statement that holds the string.  The example types
+the lines without indent.
+.code
+   for f in a b; do
+       case "${f}" in
+           a)
+               echo a
+               ;;
+           *.c)
+               echo c
+               ;;
+       esac
+   done
+.end
+
+.h2 Comments, strings and brackets [lang-shell-marks]
+A comment starts with {c:#} and runs to the end of the line.  The mark starts
+a comment only at the start of a word: it is no comment inside a word
+({c:a#b}) or after a dollar sign, so {c:echo $# $?} has no comment.  The
+{c:#} of {c:${{#x}} is no comment either.  The mark {c:"} starts a string with
+the backslash as its escape character, and the mark {c:'} a string with no
+escape; both go over lines until they are closed.  A backslash at the end of a
+line goes on with the
+next line.  Here documents are not known: their lines are text like any
+other line.  The brackets {c:( )}, {c:[ ]} and {c:{{ }}} match; the closing
+parenthesis of a {c:case} pattern is not reported as a bracket with no partner.
+The words of the pairs ({c:if} and {c:fi} and the others) are not brackets
+for {k:Ctrl-]} and {k:Ctrl-[}.  The key {k:}}} is electric: a line that
+starts with it is indented as the closing brace when the key is typed.  The
+words {c:fi}, {c:esac} and {c:done} take their place when {k:Enter} breaks
+the line.
+
+.h2 Words and colors [lang-shell-words]
+The keywords are the words of the blocks ({c:if}, {c:then}, {c:fi}, {c:case},
+{c:for}, {c:do}, {c:done}, {c:function} and the others) and the commands
+built into the shells that scripts use most ({c:echo}, {c:read}, {c:export},
+{c:local}, {c:set}, {c:test}, {c:exit} and the others).  Strings and numbers
+have their own roles, and so do comments.  Variables such as {c:${{x}}} have
+no role.  The list of the words is the data file {c:macros/lang/shell.lang};
+the colors follow the color scheme of the person, as {x:mac-highlight} says.
+
+.h2 Templates [lang-shell-templates]
+The abbreviations are compared with the case.  Each is typed on a line of its
+own and expanded with {k:Tab}.  The text takes the indent of the line.  The
+sign {c:|} in the text marks the place of the cursor, and a line that is
+shown empty holds only the indent of its place; the save removes that indent
+when {c:trim-on-save} is true.
+.code
+   if     if |; then
+          (body, one step in)
+          fi
+   ife    if |; then
+          (body)
+          else
+          (body)
+          fi
+   for    for | in ; do
+          (body)
+          done
+   wh     while |; do
+          (body)
+          done
+   case   case | in
+              *)
+                  (body, two steps in)
+                  ;;
+          esac
+   fn     |() {
+          (body)
+          }
+.end
+In the lines above, "(body)" stands for the empty line of one step in.  A
+line that holds an abbreviation and more text is not expanded: {k:Tab} types
+a tab.
+
+.h2 The routine list [lang-shell-routines]
+{k:Ctrl-G} lists the functions.  All entries have the kind {c:function}.  A
+line that starts (after blanks) with {c:function} and a name gives an entry;
+so does a line that holds only a name, {c:()} and, if there is one, {c:{{}.
+The name is made of letters, digits and the underscore: {c:function f-g} is
+listed as {c:f}.  A function defined in one line ({c:name() {{ echo; }}}) is not
+listed.  For example, a file with {c:function a {{ :; }}} in the first line and
+{c:b() {{} in the second shows
+.code
+   function   a  (line 1)
+   function   b  (line 2)
+.end
+{x:mac-routines} describes the list.
+
+.h2 Keys [lang-shell-keys]
+.table 22 38
+Key | What it does
+{k:Enter} | Break the line and indent the new line by the rules of
+ the shell above.
+{k:}}} | Type the brace and put its line in the place of the closing
+ brace.
+{k:Tab} | Expand the abbreviation before the cursor; with a block
+ marked, slide it in; else insert blanks up to the next tab stop ({c:use-tabs}
+ is false).
+{k:Shift-Tab} | Slide the marked lines, or the cursor line, out by one tab
+ stop (4 columns).
+{k:Ctrl-/} | Put {c:# } before the marked lines, or the cursor line, in the
+ column of the least indent.
+{k:Ctrl-\} | Take {c:#} and one blank away from the start of the marked
+ lines.
+{k:Ctrl-]} | Go to the matching bracket ({n:mac-brace}).
+{k:Ctrl-[} | Go to the first bracket with no partner ({n:mac-brace}).
+{k:Shift-F3} | Give the marked lines, or the cursor line, the indent of the
+ rules above.
+{k:Shift-F4} | Insert the scrap and indent the inserted lines.
+{k:Ctrl-G} | List the functions and go to the one chosen.
+{k:Ctrl-PgDn} | Go to the next function below the cursor.
+{k:Ctrl-PgUp} | Go to the previous function above the cursor.
+{k:Shift-F7} | Show the language of the buffer and its main parameters.
+{k:Ctrl-F3} | Choose the language of the buffer by its name.
+{k:Ctrl-F4} | Give the buffer the tab stops of its language again.
+.end
+
+.h2 Settings [lang-shell-settings]
+The keys {c:lang::shell::tabs} (1 to 32, default 4),
+{c:lang::shell::indent-width} (1 to 32 or {c:tabs}, default 4),
+{c:lang::shell::use-tabs} (default {c:false}),
+{c:lang::shell::indent-mode} ({c:none}, {c:regular} or {c:smart}, default
+{c:smart}), {c:lang::shell::trim-on-save} (default {c:true}),
+{c:lang::shell::word-chars} and {c:lang::shell::hook} replace the values of
+the data file {c:macros/lang/shell.lang}.  The key {c:tabs::EXTENSION}
+changes the tab stops of the files with that extension after them.
+
+.h2 Related [lang-shell-related]
+{x:mac-indent} describes the indent keys, {x:mac-template} the templates,
+{x:mac-routines} the routine list, {x:mac-brace} the bracket keys,
+{x:mac-highlight} the colors and {x:mac-startup} the keys that show and choose
+the language.  {x:prog-languages} describes the languages in general and
+{x:lang-python} another language of scripts.

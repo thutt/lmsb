@@ -1,0 +1,468 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the language go.
+.doc The language Go
+.h1 The language Go [lang-go]
+.ix Go
+.ix go language
+The language {c:go} is the set of rules for Go source files and for the module
+files {c:go.mod} and {c:go.sum}.
+
+.h2 How the language is chosen [lang-go-choice]
+.table 22 38
+Rule | Value
+Extensions | {c:go}
+Names and patterns | the names {c:go.mod}, {c:go.sum}
+Other names | {c:golang}: for a modeline and for
+ | {k:Ctrl-F3}
+First line | none
+Case of words | The words differ in case.
+.end
+The first of these rules that names a language decides: a modeline, the
+settings {c:lang::file::NAME} and {c:lang::ext::EXTENSION}, the names and
+patterns of the data files, the extensions of the data files, the first line
+(see {n:prog-languages-choice}).  Extensions are compared without regard to
+case.  The names of files are compared without regard to case too, so
+{c:GO.MOD} is a Go file.  The language has no interpreter.  The modelines
+{c:-*- mode: go -*-}, {c:vim: ft=go} and {c:lmsb: language=go} in the first or
+the last five lines of a file name this language.
+
+.h2 Tab stops and indent [lang-go-indent]
+.table 22 7 31
+Parameter | Default | Setting
+Tab stops | 4 | {c:lang::go::tabs}
+Tabs in the indent | true | {c:lang::go::use-tabs}
+Indent mode | smart | {c:lang::go::indent-mode}
+Indent step | 4 | {c:lang::go::indent-width}
+Blanks at the end of a | true | {c:lang::go::trim-on-save}
+ line are removed on |  |
+ save |  |
+Open-brace indent | false | {c:lang::go::indent-open-brace}
+Close-brace indent | false | {c:lang::go::indent-close-brace}
+Function-brace indent | false | {c:lang::go::indent-function-braces}
+.end
+
+The tab stops are every 4 columns, and the indent is made of tab characters as
+far as the tab stops go, as the files of Go are written.  The indent step is
+the tab interval, because the data file gives no {c:indent-width}.  The
+examples of this manual show a tab character as 4 blanks.  The indent mode
+{c:smart} gives the lines these indents:
+
+A line inside braces, parentheses or square brackets is one step in from the
+line that opens them.  The labels {c:case} and {c:default} stand at the column
+of their {c:switch}, and the lines after a label are one step in; a label is a
+line that ends with a colon.  A line that goes on after an operator, as
+{c:x := a +}, or that starts with {c:.}, {c:&&}, {c:||} or {c:+}, is one step
+in from its statement.  Go has no word that makes the next line the body
+of a statement without braces, so {c:if} and {c:for} have no such rule.
+
+Type these lines, each ended with {k:Enter}, with no indent:
+
+.code
+   func f(a int) int {
+   if a > 0 {
+   return 1
+   } else {
+   return 2
+   }
+   switch a {
+   case 1:
+   return 3
+   default:
+   break
+   }
+   }
+.end
+
+The file holds:
+
+.code
+   func f(a int) int {
+       if a > 0 {
+           return 1
+       } else {
+           return 2
+       }
+       switch a {
+       case 1:
+           return 3
+       default:
+           break
+       }
+   }
+.end
+
+Lists and bodies go one step in:
+
+.code
+   type T struct {
+   x int
+   }
+   var y = []int{
+   1,
+   2,
+   }
+   for i := 0; i < 3; i++ {
+   foo(i)
+   }
+.end
+
+The file holds:
+
+.code
+   type T struct {
+       x int
+   }
+   var y = []int{
+       1,
+       2,
+   }
+   for i := 0; i < 3; i++ {
+       foo(i)
+   }
+.end
+
+The three indent numbers of braces act in Go.  Each is {c:false} by default,
+so that a brace stands at the column of the statement above it.
+
+{c:indent-open-brace}: with {c:true}, a brace that stands alone on its line is
+one step in from the statement above it, and the lines inside the braces stand
+at the same column; with {c:false} the brace stands at the column of the
+statement above it.
+
+{c:indent-close-brace}: with {c:true}, a closing brace stands at the column of
+the lines inside the braces; with {c:false} it stands at the column of the
+line that opened the block.
+
+{c:indent-function-braces}: the braces that are not inside other braces (those
+of a function, a class or a namespace) stay in the first column unless this
+number and the other two are all {c:true}; then they are indented like any
+other brace.
+
+The numbers {c:indent-begin-end}, {c:indent-block-contents},
+{c:indent-block-end} and {c:indent-declarations} have no effect in this
+language.  {k:Shift-F7} shows the names of the numbers that are {c:true}.
+
+The effect of the numbers on this text, indented with {k:Shift-F3}:
+
+.code
+   func g(a int)
+   {
+   if a
+   {
+   b()
+   }
+   for a {
+   c()
+   }
+   }
+.end
+
+With the defaults:
+
+.code
+   func g(a int)
+   {
+       if a
+       {
+           b()
+       }
+       for a {
+           c()
+       }
+   }
+.end
+
+With {c:lang::go::indent-open-brace}, {c:lang::go::indent-close-brace} and
+{c:lang::go::indent-function-braces} all {c:true}:
+
+.code
+   func g(a int)
+       {
+       if a
+           {
+           b()
+           }
+       for a {
+           c()
+           }
+       }
+.end
+
+The indent mode {c:regular} gives a new line the indent of the line above that
+is not blank, and {c:none} never changes an indent.
+
+.h2 Comments, strings and brackets [lang-go-marks]
+A line comment starts with {c://} and runs to the end of the line.  A block
+comment starts with {c:/*}, ends with {c:*/} and goes over lines; block
+comments do not nest.  The comment keys write line comments.
+
+A string starts and ends with {c:"}, and the backslash is its escape
+character.  A raw string starts and ends with {c:`}, goes over lines and has
+no escape character.  A rune constant starts and ends with {c:'}, has the
+backslash as its escape character and holds at most 12 bytes between its
+quotes.
+
+The brackets {c:( )}, {c:[ ]} and {c:{{ }}} match; the braces make blocks.
+Angle brackets do not match.
+
+The electric keys of the data file are {c:}}}, {c:)}, {c:]} and {c::}.  The
+key table binds all four to {c:indent::electric}: they type the character and
+put the line in place.  A brace that stands alone on its line is put in place
+when the line is broken with {k:Enter} or indented with {k:Shift-F3}.
+
+.h2 Words and colors [lang-go-words]
+The words of the language are the keywords of Go and the values {c:true},
+{c:false}, {c:nil} and {c:iota}.  The list is the data file
+{c:macros/lang/go.lang}.
+
+The colors follow these roles: {c:comment} for both kinds of comment,
+{c:string} for strings and raw strings, {c:character} for rune constants,
+{c:keyword} for the words of the list and {c:number} for a word that starts
+with a digit.  The language has no {c:preprocessor} role.
+
+.h2 Templates [lang-go-templates]
+{k:Tab} expands an abbreviation when the line holds only the abbreviation
+after its indent and the cursor is behind it.  The case matters.
+
+.table 14 46
+Abbreviation | What Tab gives
+{c:fn} | A {c:func} with an empty parameter list and
+ | braces.
+{c:if} | An {c:if} with braces and an empty body line.
+{c:for} | A {c:for} with braces and an empty body line.
+{c:sw} | A {c:switch} with a {c:case} and a
+ | {c:default}, each with an empty body line.
+{c:iferr} | An {c:if err != nil} with a body line
+ | {c:return}, the cursor after it.
+.end
+
+The text of each template follows.  The character {c:@} marks the place of the
+cursor after the expansion and is not part of the text.  The empty body lines
+hold a tab character until the file is written, when trailing blanks are
+removed.  The examples show a tab character as 4 blanks.
+
+.code
+   fn:
+      func @() {
+
+      }
+   if:
+      if @ {
+
+      }
+   for:
+      for @ {
+
+      }
+   sw:
+      switch @ {
+      case :
+
+      default:
+
+      }
+   iferr:
+      if err != nil {
+          return @
+      }
+.end
+
+The text is put in with the indent of the line that held the abbreviation; the
+body lines go one step in from it.
+
+.h2 The routine list [lang-go-routines]
+{k:Ctrl-G} lists the routines of the buffer by the rules of the data file
+{c:macros/lang/go.routines}.  The entries have the kinds {c:func} and
+{c:type}.  A {c:func} entry is a line that starts in the first column with
+{c:func}, an optional receiver in parentheses, and a name; a method and a
+generic function have an entry.  A {c:type} entry is a line that starts in the
+first column with {c:type}, a name and {c:struct} or {c:interface}.  A type of
+another kind, such as {c:type ID int}, has no entry.
+
+Example, a text and its list:
+
+.code
+   package main
+   import "fmt"
+   type Point struct {
+   X int
+   }
+   type Shape interface {
+   Area() int
+   }
+   type ID int
+   func add(a, b int) int {
+   return a + b
+   }
+   func (p *Point) Move(dx int) {
+   }
+   func main() {
+   }
+.end
+
+{k:Ctrl-G} lists these entries, one on each line, in the order of the buffer:
+
+.code
+   type       Point  (line 3)
+   type       Shape  (line 6)
+   func       add  (line 10)
+   func       Move  (line 13)
+   func       main  (line 15)
+.end
+
+The type {c:ID} is not listed.  The cursor goes to the first column of the
+line of the entry that is chosen.  {x:mac-routines} describes the dialog.
+
+.h2 Keys [lang-go-keys]
+.table 18 42
+Key | What it does
+{k:Enter} | Break the line and indent the new line by
+ | the rules of the language (see
+ | {n:lang-go-indent}).  The line that holds
+ | the cursor is put in place first when its
+ | indent depends on its text, as a line that
+ | starts with a brace.
+{k:Tab} | Expand the abbreviation before the cursor
+ | (see {n:lang-go-templates}).  With a block
+ | marked, slide its lines in to the next tab
+ | stop (4 columns, one tab character).  In
+ | every other case insert a tab character,
+ | up to the next tab stop on the screen
+ | ({c:use-tabs} is true).
+{k:Shift-Tab} | Slide the marked lines, or the cursor
+ | line, out to the tab stop before (4
+ | columns, one tab character).
+{k:}}} | Type the brace and put its line in place:
+ | a line that starts with a closing brace
+ | goes to the indent of the line that opened
+ | the block (see {n:lang-go-indent}).
+{k:)} | Type the parenthesis and put its line in
+ | place: a line that starts with it goes to
+ | the column of the line that opened the
+ | parenthesis.
+{k:]} | The same for a line that starts with a
+ | closing square bracket.
+{k::} | Type the colon and put its line in place:
+ | {c:case} and {c:default} stand at the
+ | column of the {c:switch}.
+{k:Ctrl-/} | Comment the marked lines, or the cursor
+ | line, out: put {c://} and a blank at the
+ | start of each line that is not blank, in
+ | the column of the least indented of the
+ | lines.  Blank lines stay as they are.
+{k:Ctrl-\} | Take the comment away: remove {c://} and
+ | the blank after it from each marked line,
+ | or the cursor line, that has the mark.  A
+ | line without the mark stays.
+{k:Ctrl-]} | Go to the bracket that matches the bracket
+ | at the cursor, or the one just before it:
+ | {c:( )}, {c:[ ]} and {c:{{ }}}.  Brackets
+ | in strings and comments are not counted
+ | (see {n:mac-brace}).
+{k:Ctrl-[} | Go to the first bracket of the buffer that
+ | has no partner and show what is wrong, or
+ | show "All brackets match." (see
+ | {n:mac-brace}).
+{k:Shift-F3} | Give the marked lines, or the cursor line,
+ | the indent that the language says.  Only
+ | the blanks at the start of the lines
+ | change, and a line of blanks becomes
+ | empty.
+{k:Shift-F4} | Insert the scrap and indent the inserted
+ | lines by the rules of the language (see
+ | the example after this table).
+{k:Ctrl-G} | List the routines of the buffer and go to
+ | the one chosen (see {n:lang-go-routines}).
+{k:Ctrl-PgDn} | Go to the next routine below the cursor
+ | line; at the last one the message is
+ | "There is no next routine.".
+{k:Ctrl-PgUp} | Go to the previous routine above the
+ | cursor line; at the first one the message
+ | is "There is no previous routine.".
+{k:Shift-F7} | Show the language of the buffer and its
+ | main parameters (see {n:mac-startup}).
+{k:Ctrl-F3} | Ask for a language by name and choose it
+ | for the buffer; the prompt starts with the
+ | current directory, which must be erased
+ | first.
+{k:Ctrl-F4} | Give the buffer the tab stops of its
+ | language again; the message is "The
+ | parameters of go are applied.".
+.end
+
+Example of {k:Shift-F4}.  The line {c:foo();} of this text is copied into the
+scrap with {k:Keypad-plus}, and the cursor stands on the first line that is
+indented, which is the line above which the scrap goes:
+
+.code
+   foo();
+   func f(a int) int {
+       return (1)
+   }
+.end
+
+A plain paste puts the line in as it was copied:
+
+.code
+   foo();
+   func f(a int) int {
+   foo();
+       return (1)
+   }
+.end
+
+{k:Shift-F4} indents it as the language says:
+
+.code
+   foo();
+   func f(a int) int {
+       foo();
+       return (1)
+   }
+.end
+
+{k:Shift-F7} shows, for a file of this language, the message
+{c:go (extension), tabs 4, indent 4, smart, trim true}.  The word in
+parentheses after the name of the language is the rule that finds the language
+of the file ({c:extension}, {c:pattern}, {c:modeline}, and so on).  After
+{k:Ctrl-F3} it still names the rule for the file, and not the choice made by
+hand.  {k:Ctrl-F3} asks "Language (empty: by the file): " and answers "The
+language is NAME." or, for a name that no language has, "There is no language
+NAME.".
+
+.h2 Settings [lang-go-settings]
+The keys {c:lang::go::tabs}, {c:lang::go::indent-width},
+{c:lang::go::use-tabs}, {c:lang::go::indent-mode}, {c:lang::go::trim-on-save},
+{c:lang::go::indent-open-brace}, {c:lang::go::indent-close-brace} and
+{c:lang::go::indent-function-braces} replace the values of the data file
+{c:macros/lang/go.lang}.  {c:indent-mode} takes {c:none}, {c:regular} or
+{c:smart}; {c:tabs} and {c:indent-width} take 1 to 32; the others take
+{c:true} or {c:false}.  A value that is not valid is skipped and
+{c:startup::problems} says so.  The keys {c:lang::go::word-chars} and
+{c:lang::go::hook} give the bytes that are part of a word besides letters,
+digits and the underscore, and a command that runs when a file is set up.
+
+The setting {c:tabs::EXTENSION} gives the tab stops of the files with an
+extension and wins over {c:lang::go::tabs}; {c:lang::ext::EXTENSION} and
+{c:lang::file::NAME} choose this language for a kind of file
+({c:lang::ext::txt = go}).
+
+.h2 Related [lang-go-related]
+{x:prog-languages} describes the languages in general.  {x:mac-indent},
+{x:mac-template}, {x:mac-routines}, {x:mac-brace}, {x:mac-highlight} and
+{x:mac-startup} describe the modules behind the keys.  {x:lang-rust},
+{x:lang-swift} and {x:lang-zig} are other languages with braces.

@@ -1,0 +1,22 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+
+# The symbol list rules of R: a function is a name to which one is assigned,
+# and the classes and methods of S4.
+# The rules read the strings (the name of a class), so only comments are
+# masked.
+mask comment
+rule function ^\s*([\w.]+)\s*(?:<<-|<-|=)\s*function\s*\(
+rule class ^\s*setClass\(\s*["']([\w.]+)
+rule method ^\s*setMethod\(\s*["']([\w.]+)

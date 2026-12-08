@@ -1,0 +1,70 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module history.
+.doc The history module
+.h1 The history module [mac-history]
+.ix history module
+.ix Recent files
+The module {c:history} lists the files that were opened or written lately and
+opens the one that is chosen.  The list is kept in the state directory of
+lmsb, so that it lasts between sessions, and every lmsb of the person shares
+it.  The newest file is the first.
+
+.h2 Commands [mac-history-commands]
+.table 22 17 21
+Command | Key | What it does
+{c:history::recent_key} | {k:Ctrl-E} | Show the recent files and open the
+ | | one that is chosen.
+.end
+
+.h3 history::recent_key [mac-history-recent-key]
+The command opens the dialog "Recent files" with one line for each recent file
+that still exists, as a complete name, the file opened or written last first.
+Restoring the session ({c:session::restore}) opens its files without changing
+that order; a file of the session which the list does not have yet is added.
+Files that no longer exist are left out.  Letters that are typed narrow the
+list to the names that contain them.  {k:Enter} opens the chosen file in a
+buffer, as {k:Alt-E} does; a file that is open already is shown, and the
+message "NAME is in buffer BUFFER." tells so.  {k:Esc} shows the message
+"Cancelled.".  When the list is empty, the message "There are no recent
+files." is shown.
+
+.h2 Settings [mac-history-settings]
+.table 20 10 30
+Setting | Default | Meaning
+{c:files::recent} | 50 | How many files the list shows and records, 0 to
+ | | 1000; 0 turns the list off.
+.end
+
+.h2 Messages [mac-history-messages]
+.table 32 28
+Message | When it appears
+"There are no recent files." | The list is empty or turned off.
+"Cancelled." | The dialog ended with {k:Esc}.
+.end
+
+.h2 Example [mac-history-example]
+Open a file of an earlier session.
+.code
+   Ctrl-E       the dialog "Recent files"
+   notes        the list shows the names that contain "notes"
+   Enter        the file opens in a buffer
+.end
+
+.h2 Related [mac-history-related]
+{x:mac-buffers} lists and switches the open buffers.
+{x:mac-session} saves the session.
+{x:mac-state} describes the state directory.

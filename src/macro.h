@@ -1,0 +1,489 @@
+/* Copyright (c) 2026 Logic Magicians Software */
+/*
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+
+/*
+ * The macro language of lmsb: the public interface of the engine.
+ *
+ * The engine compiles source text in the language derived from CBRIEF and
+ * runs it.  It knows nothing of X,
+ * of the screen or of the buffers: the editor gives it primitives (functions
+ * written in C, registered by name with the types of their arguments), and
+ * the engine calls them.  See docs/MACRO-DESIGN.txt for the language, the
+ * design and the limits, and docs/MACRO-PRIMITIVES.txt for the primitives.
+ *
+ * Use.  Make an engine with macro_engine_new, register primitives with
+ * macro_register_primitives (macro_lib_register adds the language library,
+ * macro_edit_register the primitives which act on a buffer and a view), load
+ * source text with macro_load_string, and run a macro by name with
+ * macro_call or macro_execute.  Every function which can fail returns zero
+ * on success and nonzero on failure, and fills a struct macro_error if one
+ * is given.  Nothing here aborts, whatever the macro does.
+ *
+ * Numbering.  Lines of source text and columns in errors count from ONE, as
+ * a compiler shows them.  A column counts bytes.
+ */
+
+#ifndef MACRO_H
+#define MACRO_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __GNUC__
+#define MACRO_PRINTF(fmt_arg, first_arg) \
+    __attribute__((format(printf, fmt_arg, first_arg)))
+#else
+#define MACRO_PRINTF(fmt_arg, first_arg)
+#endif
+
+/* The types of values and of declarations.  ANY is only a declared type. */
+enum macro_type {
+    MACRO_VOID,
+    MACRO_INT,
+    MACRO_STRING,
+    MACRO_LIST,
+    MACRO_ANY
+};
+
+struct macro_list;
+
+/*
+ * A value.  An int is a signed 64 bit number, a string is a NUL terminated
+ * string of bytes (it never holds a zero byte), and a list is a sequence of
+ * ints and strings.  A value owns its string or list; copy it with
+ * macro_value_copy and free it with macro_value_clear.  A zeroed struct is a
+ * void value.
+ */
+struct macro_value {
+    enum macro_type type;
+    int64_t i;
+    char *s;
+    struct macro_list *list;
+};
+
+struct macro_list {
+    size_t count;
+    size_t capacity;
+    struct macro_value *items;
+};
+
+/* Where and why something failed. */
+struct macro_error {
+    char message[200];
+    char file[80];
+    int line;
+    int column;
+    char function[96];      /* The macro as module::macro, or empty. */
+};
+
+/* The limits of one engine; macro_limits_default gives the usual ones. */
+struct macro_limits {
+    size_t max_depth;           /* Nested calls of macros. */
+    unsigned long max_steps;    /* Evaluation steps of one top level run. */
+    size_t max_string;          /* Bytes of one string. */
+    size_t max_list;            /* Items of one list. */
+    size_t max_source;          /* Bytes of one source text. */
+    size_t max_include_depth;   /* Nested includes. */
+    size_t max_parse_depth;     /* Nested statements and expressions. */
+    size_t max_locals;          /* Variables of one function. */
+};
+
+struct macro_engine;
+struct macro_call;
+struct macro_var;
+
+/*
+ * A primitive.  The string "args" says which arguments it takes, with one item
+ * for each argument, in order.  The letter i stands for an int, s for a
+ * string, l for a list and v for a value of any type.  The capital letters I,
+ * S, L and V stand for the same types, but the argument is then a variable
+ * which the primitive sets; the capital L is also read.  A star at the end
+ * says that any number of further values, also none, may follow.  Every
+ * argument which is described must be given: there is no mark for an
+ * optional one.
+ *
+ * The engine checks the number and the types before it calls the function,
+ * so the function only reads what it declared.  The function returns zero on
+ * success, and nonzero after macro_fail on an error.
+ */
+typedef int (*macro_primitive_fn)(struct macro_call *call);
+
+struct macro_primitive {
+    const char *name;
+    const char *args;
+    macro_primitive_fn function;
+};
+
+/*
+ * Gets the text of a source file or an included file by its name.  Returns
+ * zero and a block from malloc (the engine frees it), or nonzero if there is
+ * no such file.  "system" is nonzero for the form #include <name>.
+ */
+typedef int (*macro_loader)(void *context, const char *name, int system,
+                            char **text, size_t *length);
+
+/* Gets a message which a macro wrote; "is_error" is nonzero for error. */
+typedef void (*macro_message_sink)(void *context, int is_error,
+                                   const char *text);
+
+/* The number of events a macro can register for (register_macro). */
+#define MACRO_EVENTS 8
+
+
+/* Values. */
+
+/*
+ * The conversions between an int of the language and its 64 bits.  The bits
+ * are the two's complement form, so that an operation on ints can be
+ * computed on unsigned numbers, where overflow is defined and wraps.  Neither
+ * conversion needs a cast, and neither depends on how the compiler converts
+ * a number which does not fit.
+ */
+int64_t
+macro_int_from_bits(uint64_t bits);
+
+
+uint64_t
+macro_int_bits(int64_t number);
+
+
+void
+macro_value_clear(struct macro_value *value);
+
+
+/* Copy a value (also a string or list); returns nonzero if memory is short,
+ * and then "to" is void. */
+int
+macro_value_copy(struct macro_value *to, const struct macro_value *from);
+
+
+void
+macro_value_set_int(struct macro_value *value, int64_t number);
+
+
+/* Returns nonzero if memory is short. */
+int
+macro_value_set_string(struct macro_value *value, const char *text);
+
+
+/* Makes an empty list value; returns nonzero if memory is short. */
+int
+macro_value_set_list(struct macro_value *value);
+
+
+/* Append a copy of an int or string value; returns nonzero if memory is short
+ * or the value is not an int or string. */
+int
+macro_list_append(struct macro_list *list, const struct macro_value *value);
+
+
+/* The engine. */
+
+void
+macro_limits_default(struct macro_limits *limits);
+
+
+/* Returns NULL if memory is short. */
+struct macro_engine *
+macro_engine_new(void);
+
+
+void
+macro_engine_free(struct macro_engine *engine);
+
+
+void
+macro_set_limits(struct macro_engine *engine,
+                 const struct macro_limits *limits);
+
+
+void
+macro_set_loader(struct macro_engine *engine, macro_loader loader,
+                 void *context);
+
+
+void
+macro_set_message_sink(struct macro_engine *engine, macro_message_sink sink,
+                       void *context);
+
+
+/*
+ * Tell the engine how to see that a primitive was refused a change of text
+ * (a read only buffer).  "refusals" returns a count which only rises, at
+ * every refusal.  When it is higher after a primitive than before, the
+ * engine does not treat what the primitive did as an error: it writes "text"
+ * as an error message, once for every refusal, and the primitive gives the
+ * result 0.  NULL turns this off.
+ */
+void
+macro_set_refusal(struct macro_engine *engine,
+                  unsigned long (*refusals)(void), const char *text);
+
+
+/* The pointer which primitives get with macro_call_user. */
+void
+macro_set_user(struct macro_engine *engine, void *user);
+
+
+/*
+ * Register primitives.  A name which is already registered is an error, and
+ * nothing of the table is registered.  Returns nonzero on an error.
+ */
+int
+macro_register_primitives(struct macro_engine *engine,
+                          const struct macro_primitive *table, size_t count);
+
+
+/* Register the primitives of the language library: strings, lists, formats,
+ * messages, arguments by number, events, key assignment, autoload and
+ * execute_macro.  Returns nonzero on an error. */
+int
+macro_lib_register(struct macro_engine *engine);
+
+
+/* Writes "file:line:column: message (in function)" into a buffer. */
+void
+macro_error_format(const struct macro_error *error, char *text, size_t size);
+
+
+/*
+ * Compile the text of a macro file, which holds exactly one "module NAME {
+ * ... }" where NAME is the base name of the file (t.cb defines the module
+ * t), define its macros and variables, run the initializers of its variables
+ * and then its macro _init, if it has one.  "file" is the name of the file,
+ * which errors show; loading a file again first unloads the earlier module
+ * of that file, with its _final.  _init and _final belong to the module and
+ * are not entered in the table of macros, so every module may have them.
+ *
+ * A module which the text includes (#include outside the module block) is
+ * loaded first, unless it is loaded already.  Nothing is defined if there is
+ * an error: the modules which the text brought in are unloaded again.
+ */
+int
+macro_load_string(struct macro_engine *engine, const char *file,
+                  const char *text, size_t length, struct macro_error *error);
+
+
+/* The same for a file which the loader gives. */
+int
+macro_load_file(struct macro_engine *engine, const char *name,
+                struct macro_error *error);
+
+
+/*
+ * Unload a module by its name: run its _final, if it has one, and remove it
+ * and its macros.  An error in _final is written as an error message and
+ * does not stop the unloading.  Returns nonzero if there is no such module
+ * or a macro is running.
+ */
+int
+macro_unload(struct macro_engine *engine, const char *module);
+
+
+/*
+ * Run the macro "name", which is a full name, module::name (or the plain name
+ * of a primitive), with arguments (values; none is a variable, so a macro
+ * cannot hand a result back through an argument).  A module which is not
+ * loaded is loaded through the loader by its name.  A static macro cannot be
+ * named from here.  The result is the value the macro returns, void if it
+ * returns none.  The caller clears it.
+ */
+int
+macro_call(struct macro_engine *engine, const char *name,
+           const struct macro_value *args, size_t count,
+           struct macro_value *result, struct macro_error *error);
+
+
+/*
+ * Run a command in the form execute_macro and a key assignment take: a name
+ * and arguments, separated by blanks.  The name is a full name,
+ * module::name, or the plain name of a primitive.  An argument is a number, a
+ * string in double quotes, or a word which is taken as a string.
+ */
+int
+macro_execute(struct macro_engine *engine, const char *command,
+              struct macro_value *result, struct macro_error *error);
+
+
+/* Whether a macro (by its full name), a primitive (by its plain name) or an
+ * autoload of the name exists. */
+int
+macro_exists(const struct macro_engine *engine, const char *name);
+
+
+/* Call every macro registered for the event, most recently registered first.
+ * Stops at the first error. */
+int
+macro_fire_event(struct macro_engine *engine, int event,
+                 struct macro_error *error);
+
+
+/* The primitive with the number "index" and its description of the
+ * arguments, or NULL if there are not so many; the order is not defined.
+ * For the check that the reference names every primitive. */
+const char *
+macro_primitive_at(const struct macro_engine *engine, size_t index,
+                   const char **args);
+
+
+/* Called by macro_names for every name. */
+typedef void (*macro_name_function)(void *context, const char *name,
+                                    int is_primitive);
+
+
+/*
+ * Call the function for the name of every macro which a command may name
+ * (its full name, module::name; static macros are left out, and _init and
+ * _final are not macros of the table; a macro of a module which loads on
+ * first use is included) and of
+ * every primitive (its plain name, "is_primitive" is then nonzero).  The
+ * order is not defined, and a name is given once.
+ */
+void
+macro_names(const struct macro_engine *engine, macro_name_function function,
+            void *context);
+
+
+/* The command assigned to a key name by assign_to_key, or NULL. */
+const char *
+macro_key_command(const struct macro_engine *engine, const char *key);
+
+
+/*
+ * Run the command assigned to a key name, as the module which assigned it
+ * (which may name its own static macros in it).  Fails if the key has no
+ * command.
+ */
+int
+macro_key_execute(struct macro_engine *engine, const char *key,
+                  struct macro_value *result, struct macro_error *error);
+
+
+/*
+ * Run a command (as macro_execute does) as the module "module", which may be
+ * NULL: the command may name the static macros of that module.  When a
+ * primitive calls it and the command fails, the error is returned (and set in
+ * "error") but the macro which called the primitive goes on.
+ */
+int
+macro_execute_in(struct macro_engine *engine, const char *module,
+                 const char *command, struct macro_value *result,
+                 struct macro_error *error);
+
+
+/* The messages written by message and error since the last clear. */
+size_t
+macro_message_count(const struct macro_engine *engine);
+
+
+const char *
+macro_message_text(const struct macro_engine *engine, size_t index,
+                   int *is_error);
+
+
+void
+macro_message_clear(struct macro_engine *engine);
+
+
+/* The value of a variable of a module, by its full name module::name (also a
+ * static one), or NULL if there is none. */
+const struct macro_value *
+macro_variable(const struct macro_engine *engine, const char *name);
+
+
+/* Writing a primitive. */
+
+void *
+macro_call_user(const struct macro_call *call);
+
+
+size_t
+macro_call_count(const struct macro_call *call);
+
+
+/* Whether argument "n" (from zero) was given: n is less than the count. */
+int
+macro_arg_present(const struct macro_call *call, size_t n);
+
+
+int64_t
+macro_arg_int(const struct macro_call *call, size_t n);
+
+
+const char *
+macro_arg_string(const struct macro_call *call, size_t n);
+
+
+const struct macro_list *
+macro_arg_list(const struct macro_call *call, size_t n);
+
+
+const struct macro_value *
+macro_arg_value(const struct macro_call *call, size_t n);
+
+
+/* Set the variable of an out argument.  Returns nonzero (after macro_fail) on
+ * a failure. */
+int
+macro_out_int(struct macro_call *call, size_t n, int64_t number);
+
+
+int
+macro_out_string(struct macro_call *call, size_t n, const char *text);
+
+
+int
+macro_out_value(struct macro_call *call, size_t n,
+                const struct macro_value *value);
+
+
+int
+macro_return_int(struct macro_call *call, int64_t number);
+
+
+int
+macro_return_string(struct macro_call *call, const char *text);
+
+
+int
+macro_return_value(struct macro_call *call, const struct macro_value *value);
+
+
+/*
+ * Format the arguments of a call from the argument "fmt" on (a format string,
+ * then the values it uses), the way sprintf and message do: %d %i %u %x %X
+ * %o %c take an int, %s a string, %% is a percent sign; a flag (- 0 + space),
+ * a width and a precision may stand between.  Returns zero and a block from
+ * malloc, or nonzero after macro_fail.
+ */
+int
+macro_format(struct macro_call *call, size_t fmt, char **text);
+
+
+/* Write a message (or an error message) as the message and error primitives
+ * do. */
+void
+macro_call_message(struct macro_call *call, int is_error, const char *text);
+
+
+/* Report an error of the primitive; returns 1 so that one can write
+ * "return macro_fail (...)". */
+int
+macro_fail(struct macro_call *call, const char *format, ...)
+    MACRO_PRINTF(2, 3);
+
+#endif

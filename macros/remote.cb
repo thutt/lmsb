@@ -1,0 +1,49 @@
+/*
+ * Copyright (c) 2026 Logic Magicians Software
+ *
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * Remote files.  A name of the form /ssh:user@host:/path is a file on
+ * another computer; edit_file and write_buffer take such names, and the
+ * primitive remote_open reads one in the background.  The text appears in the
+ * buffer when it arrives.  The design is in docs/NETWORK-DESIGN.txt.  No key
+ * is assigned: run "remote::open" by name.
+ */
+
+module remote {
+    /*
+     * Ask for a remote name, and read that file into the buffer.  A buffer
+     * with changes is replaced only after a "y" to the question.
+     */
+    void open(void)
+    {
+        string name;
+
+        if (inq_modified()) {
+            if (!prompt::yes_no("The buffer has changes.  Replace its text?")) {
+                error("Cancelled.");
+
+                return;
+            }
+        }
+        if (prompt_read("Remote file (/ssh:user@host:/path): ", "remote",
+                        "none", "", name)) {
+            remote_open(name);
+        } else {
+            error("Cancelled.");
+        }
+    }
+}

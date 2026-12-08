@@ -1,0 +1,150 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the program: the files of the macro path.
+.doc The files of the macro path
+.h1 The files of the macro path [prog-macro-files]
+.ix Macro path
+.ix LMSB_MACRO_PATH
+.ix user.cb
+.ix lmsb.cb
+.ix Start-up file
+lmsb finds its macros and its data files through the macro path, a list of
+directories that it searches in order.  A person changes a macro, a key table,
+a language or a color scheme by putting a file of the same name in a directory
+that stands before the others.  {x:prog-macro-language} describes the macro
+language.
+
+.h2 The macro path [prog-macro-files-path]
+The directories of the macro path, in the order of the search, are these.
+.table 6 54
+No. | Directory
+1 | The directories named by the environment variable {c:LMSB_MACRO_PATH},
+ in the order written, separated by colons.  When the variable is not set or
+ is empty, the directories named by the setting {c:macro::path}.
+2 | The directory {c:macros} beside the program {c:lmsb}.
+3 | The directory {c:../share/lmsb/macros} of the directory of the program.
+.end
+An empty entry in the list and an entry that is not a directory are skipped.
+At most 16 directories are used in all; the two of the program are always
+kept, so that the list of the person has room for 14.  The first directory
+that has a file of the name wins: a file {c:hello.cb} in the first directory
+hides every other {c:hello.cb}.  The search is by the name of the file, which
+may have a directory part, as in {c:keytables/default.keys}.  A name that
+begins with a slash is a path and is not searched.
+
+.code
+LMSB_MACRO_PATH=/home/me/lmsb-macros:/usr/local/lmsb lmsb main.c
+.end
+
+.h2 What is found through the path [prog-macro-files-kinds]
+.table 26 34
+File | Content
+{c:lmsb.cb} | The start-up file.  Its module {c:lmsb} has the commands of a few
+ keys; its {c:_init} loads the key tables.
+{c:NAME.cb} | One module of macros.  The module {c:NAME} is loaded when a
+ command {c:NAME::COMMAND} is first used.
+{c:keytables/NAME.keys} | A key table (see {n:prog-key-files}).
+{c:keytables/default.help} | The groups and descriptions of the keys that
+ the key list shows (see {n:mac-keys}).
+{c:lang/NAME.lang} | The data of a language (see {n:prog-lang-data}).
+{c:lang/NAME.routines} | The rules of the routine list of a language
+ (see {n:prog-routines-data}).
+{c:schemes/NAME.scheme} | A color scheme (see {n:prog-scheme-files}).
+{c:tools/compile.txt} | The table of the build commands, one for each
+ extension (see {n:prog-build}).
+{c:tools/NAME.fmt} | The patterns of the messages of a build tool
+ (see {n:prog-build}).
+{c:help/files.txt} | The names of the help files, in the order that lmsb reads
+ them; the files {c:general.hlp} and {c:language.hlp} are in the same
+ directory.
+{c:popup.txt} | The entries of the pop-up menu (see {n:mac-popup}).
+.end
+The files {c:user.cb}, {c:keys.txt}, {c:config} and {c:mail-NAME} are not found
+through the path.  They are in the configuration directory of the person
+(see {n:prog-config-place}).
+
+.h2 The start-up file lmsb.cb [prog-macro-files-startup]
+{c:lmsb.cb} is looked for in the macro path when lmsb starts.  Its module
+{c:lmsb} is loaded and its {c:_init} runs; that macro loads the default key
+table and then the key file of the person (see {n:prog-key-files-which}).  A key
+that has no assignment and makes a character types it.
+
+When the file is not found, lmsb says on the standard error "The start-up file
+lmsb.cb was not found (looked in DIRECTORIES); using the built-in keys.", shows
+"lmsb.cb was not found; using the built-in keys." as an error on the status
+line, and works with a small table of keys of its own.  When the file has an
+error, the standard error has "The start-up file lmsb.cb failed: DETAIL; using
+the built-in keys.", the status line has "DETAIL; using the built-in keys." and
+the table is the same.  The detail names the file, the line and the column.
+
+.h2 The macro file of the person [prog-macro-files-user]
+The file {c:user.cb} is in the configuration directory.  lmsb loads it after
+{c:lmsb.cb} and before it opens the file of the command line or restores the
+session, and it runs the macro {c:_init} of its module.  A file that does not
+exist is not an error.  The rules of the file are these.
+- The module must be named {c:user}.
+- The file holds exactly one module.
+- A file with an error gives one sentence on the standard error and on the
+  status line, as shown below.  lmsb starts without the file; what {c:_init}
+  did before the error stays.
+- The file is read at the start only.  It is not run when {c:lmsb.cb} failed.
+
+The message begins "The macro file of the user failed: FILE:LINE:COLUMN: " and
+ends with the detail.  Two details are these.
+.table 40 20
+Detail | Case
+"the module is named 'other' but its file
+ 'FILE' is named for 'user'; the module must
+ be named after the file" | The module has another
+ | name.
+"a macro file holds exactly one module; a
+ second module starts here" | A second module.
+.end
+.code
+module user {
+    void hello(void)
+    {
+        message("Hello from user.cb.");
+    }
+
+
+    void _init(void)
+    {
+        assign_to_key("<Ctrl-Alt-u>", "user::hello");
+    }
+}
+.end
+
+.h2 The order of the start [prog-macro-files-order]
+lmsb does these steps in this order.
+1.  It reads the configuration file (see {n:prog-config}) and finds the macro
+   path.
+2.  It reads the colors and the autosave settings, and the state directory.
+3.  It loads {c:lmsb.cb}, which loads {c:keytables/default.keys} and then
+   {c:keys.txt}.
+4.  It loads {c:user.cb}.
+5.  It starts the IDE interface when {c:--ide} is given.
+6.  It opens the file of the command line, or restores the session
+   (see {n:prog-sessions-restore}).
+7.  It opens the window with the size and the font of the settings.
+
+A module other than {c:lmsb} is loaded when its name is first used, from the
+first directory of the macro path that has {c:NAME.cb}.
+
+.h2 Related [prog-macro-files-related]
+{x:prog-macro-language} describes the language of the macros,
+{x:prog-starting-user} the file {c:user.cb} in the manual of the start, and
+{x:prog-environment} the variable {c:LMSB_MACRO_PATH}.

@@ -1,0 +1,27 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The symbol list rules of Prolog: the module and the test suites of the
+# directives, and the predicates, which are the clauses that start in the
+# first column.  A predicate of several clauses in a row is listed once, at
+# its first clause (join-same).  A grammar rule (-->) has the kind dcg.  The
+# comments and the quoted texts are masked, so a clause head is found by its
+# name, a "(" or ":-" or a point which ends the line.
+
+join-same true
+rule module ^:-\s*module\(\s*([a-z]\w*)
+rule suite ^:-\s*begin_tests\(\s*([a-z]\w*)
+rule dcg ^([a-z]\w*)(?:\(.*\))?\s*-->
+rule pred ^([a-z]\w*)\s*(?:\(|:-|\.\s*$)

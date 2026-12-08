@@ -1,0 +1,534 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The primitives of the group keys, one headline for each primitive.
+.doc Primitives for keys and key maps
+.h1 Primitives for keys and key maps [prog-primitives-keys]
+.ix primitives, keys
+The primitives for keys assign keys, make and use key maps and record
+keystroke macros.  The entries are in alphabetic order.
+
+A key is named in angle brackets: {c:<Alt-w>}, {c:<Ctrl-Home>},
+{c:<Shift-F5>}, {c:<Keypad-plus>}, {c:<}>}.  The modifiers are Shift, Ctrl and
+Alt, and a name is made canonical when it is read ({c:<Alt-Ctrl-x>} is
+{c:<Ctrl-Alt-x>}).  The name of a key that makes a character is the character
+({c:<a>}).  A sequence is written as one to four keys one after another, for
+example {c:<Alt-k><x>}.  The integer of a key is the Unicode character for a
+key of one character.  For the other keys it is 2097152 plus the place of the
+named key plus the modifier bits (Shift 16777216, Ctrl 33554432, Alt
+67108864).  The integer 0 is "no key".
+
+The assignments are in key maps.  There is the global map (id 1), any number of
+other maps, a stack of up to 16 maps and one local map.  A key is looked up in
+the maps of the stack from the top, then in the local map, then in the global
+map; the first map that has the key, or a sequence that begins with it, decides.
+{c:assign_to_key} assigns in the map on top of the stack, or in the global map
+when the stack is empty.  The default table is the file
+{c:macros/keytables/default.keys}, which the start-up loads with
+{c:load_key_table}.  A key table file has lines "{c:<key> command}",
+"{c:unassign <key>}", "{c:map NAME}", "{c:map global}" and comments.
+
+A keystroke macro is a recording of keys that can be played back.  A key that
+is pushed back is handled after the command that pushed it.
+
+.h2 The primitives [prog-primitives-keys-list]
+.h3 copy_keyboard [prog-primitives-keys-copy-keyboard]
+Makes a map with the assignments of the map.
+.code
+copy_keyboard (int map)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:map} | an int
+.end
+Result: Its id, or 0 if there is no such map.
+Messages: none.
+Related: {c:inq_keyboard}, {x:prog-primitives-keys-inq-keyboard}.
+
+.h3 inq_assignment [prog-primitives-keys-inq-assignment]
+Returns the command of the key in the maps in use, or "".
+.code
+inq_assignment (string key)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:key} | a string
+.end
+Result: The command of the key in the maps in use, or "".
+Messages: none.
+Related: {c:inq_command}, {x:prog-primitives-keys-inq-command}.
+
+.h3 inq_command [prog-primitives-keys-inq-command]
+Returns the command which is running, as it was assigned (with its arguments),
+or "".
+.code
+inq_command ()
+.end
+Arguments: none.
+Result: The command which is running, as it was assigned (with its arguments),
+or "".
+Messages: none.
+Related: {c:inq_assignment}, {x:prog-primitives-keys-inq-assignment}.
+
+.h3 inq_idle_default [prog-primitives-keys-inq-idle-default]
+Returns the idle time which counts as idle: 2.
+.code
+inq_idle_default ()
+.end
+Arguments: none.
+Result: The idle time which counts as idle: 2.
+Messages: none.
+Related: {c:inq_idle_time}, {x:prog-primitives-keys-inq-idle-time}.
+
+.h3 inq_idle_time [prog-primitives-keys-inq-idle-time]
+Returns the seconds since the last key.
+.code
+inq_idle_time ()
+.end
+Arguments: none.
+Result: The seconds since the last key.
+Messages: none.
+Related: {c:inq_idle_default}, {x:prog-primitives-keys-inq-idle-default}.
+
+.h3 inq_kbd_char [prog-primitives-keys-inq-kbd-char]
+Returns the next pushed back key as an integer, 0 if none; it stays in the
+queue.
+.code
+inq_kbd_char ()
+.end
+Arguments: none.
+Result: The next pushed back key as an integer, 0 if none; it stays in the
+queue.
+Messages: none.
+Related: {c:read_char}, {x:prog-primitives-keys-read-char}.
+
+.h3 inq_keyboard [prog-primitives-keys-inq-keyboard]
+Returns the map on top of the stack, 1 (the global map) if the stack is empty.
+.code
+inq_keyboard ()
+.end
+Arguments: none.
+Result: The map on top of the stack, 1 (the global map) if the stack is empty.
+Messages: none.
+Related: {c:inq_local_keyboard}, {x:prog-primitives-keys-inq-local-keyboard}.
+
+.h3 inq_keystroke_macro [prog-primitives-keys-inq-keystroke-macro]
+Returns 0 idle, 1 recording, 2 playing back.
+.code
+inq_keystroke_macro ()
+.end
+Arguments: none.
+Result: 0 idle, 1 recording, 2 playing back.
+Messages: none.
+Related: {c:load_keystroke_macro},
+{x:prog-primitives-keys-load-keystroke-macro}.
+
+.h3 inq_line_length [prog-primitives-keys-inq-line-length]
+Returns the number 144, or the value of the configuration key
+{c:editor::line_length} rounded up to a multiple of 16 and kept from 80
+to 512. lmsb does not limit the length of a line; the number is the value
+that a macro reads.
+.code
+inq_line_length ()
+.end
+Arguments: none.
+Result: The number 144, or the value of the configuration key
+{c:editor::line_length} rounded up to a multiple of 16 and kept from 80
+to 512. lmsb does not limit the length of a line; the number is the value
+that a macro reads.
+Messages: none.
+Related: {c:inq_mode}, {x:prog-primitives-keys-inq-mode}.
+
+.h3 inq_local_keyboard [prog-primitives-keys-inq-local-keyboard]
+Returns the local map, 0 if none.
+.code
+inq_local_keyboard ()
+.end
+Arguments: none.
+Result: The local map, 0 if none.
+Messages: none.
+Related: {c:use_local_keyboard}, {x:prog-primitives-keys-use-local-keyboard}.
+
+.h3 inq_mode [prog-primitives-keys-inq-mode]
+Returns 1 when typing inserts and 0 when it types over: the same number as
+{c:insert_mode} ().
+.code
+inq_mode ()
+.end
+Arguments: none.
+Result: 1 when typing inserts and 0 when it types over: the same number as
+{c:insert_mode} ().
+Messages: none.
+Related: {c:insert_mode}, {x:prog-primitives-keys-insert-mode}.
+
+.h3 insert_mode [prog-primitives-keys-insert-mode]
+Reads or sets the insert mode: with an argument n it sets the mode (0 is
+overwrite, any other number insert).  The mode is one for the whole editor and
+starts as insert; insert () always inserts.  In overwrite mode {c:self_insert}
+replaces the character under the cursor (it adds at the end of a line and
+inside a tab), Tab only goes to the next tab stop, Enter to the first column
+of the next line, and backspace leaves blanks where the character was (a tab
+is passed over; at the first column the cursor goes to the end of the line
+above).
+.code
+insert_mode (...)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+Further values | Any number of values.
+.end
+Result: 1 when typing inserts and 0 in overwrite mode when there is no
+argument, and the mode before when there is one.
+Messages: none.
+Related: {c:inq_mode}, {x:prog-primitives-keys-inq-mode}.
+
+.h3 int_to_key [prog-primitives-keys-int-to-key]
+Returns the name of the key with that integer, "" if there is none.
+.code
+int_to_key (int n)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:n} | an int
+.end
+Result: The name of the key with that integer, "" if there is none.
+Messages: none.
+Related: {c:key_to_int}, {x:prog-primitives-keys-key-to-int}.
+
+.h3 key_to_int [prog-primitives-keys-key-to-int]
+Returns the integer of the key (one key, not a sequence), 0 if the text is no
+key name.
+.code
+key_to_int (string key)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:key} | a string
+.end
+Result: The integer of the key (one key, not a sequence), 0 if the text is no
+key name.
+Messages: none.
+Related: {c:int_to_key}, {x:prog-primitives-keys-int-to-key}.
+
+.h3 keyboard_assignments [prog-primitives-keys-keyboard-assignments]
+The strings "<key> command" of the map go into the list.
+.code
+keyboard_assignments (int map, out list lines)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:map} | an int
+{c:lines} | a variable of type list, set by the primitive
+.end
+Result: How many.
+Messages: "<key> command"
+Related: {c:keyboard_flush}, {x:prog-primitives-keys-keyboard-flush}.
+
+.h3 keyboard_flush [prog-primitives-keys-keyboard-flush]
+Throws the pushed back keys and any pending sequence away.
+.code
+keyboard_flush ()
+.end
+Arguments: none.
+Result: None; the value is void.
+Messages: none.
+Related: {c:keyboard_assignments},
+{x:prog-primitives-keys-keyboard-assignments}.
+
+.h3 keyboard_pop [prog-primitives-keys-keyboard-pop]
+Takes the map on top off the stack.
+.code
+keyboard_pop (int delete)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:delete} | an int
+.end
+Result: Its id, 0 if the stack was empty; if delete is not 0 the map is thrown
+away too.
+Messages: none.
+Related: {c:keyboard_flush}, {x:prog-primitives-keys-keyboard-flush}.
+
+.h3 keyboard_push [prog-primitives-keys-keyboard-push]
+Puts the map on the stack.
+.code
+keyboard_push (int map)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:map} | an int
+.end
+Result: 1, or 0 if there is no such map or the stack is full.
+Messages: none.
+Related: {c:keyboard_pop}, {x:prog-primitives-keys-keyboard-pop}.
+
+.h3 keyboard_typeables [prog-primitives-keys-keyboard-typeables]
+Assigns {c:self_insert} to every character key (printable ASCII and space) in
+the map on top.
+.code
+keyboard_typeables ()
+.end
+Arguments: none.
+Result: None; the value is void.
+Messages: none.
+Related: {c:keyboard_push}, {x:prog-primitives-keys-keyboard-push}.
+
+.h3 load_key_table [prog-primitives-keys-load-key-table]
+Reads a key table file found in the macro path into the global map.
+.code
+load_key_table (string file)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:file} | a string
+.end
+Result: The number of lines which were wrong (the first of them is the
+message).
+Messages: none.
+Errors: A file which is not found is an error.
+Related: {c:load_keystroke_macro},
+{x:prog-primitives-keys-load-keystroke-macro}.
+
+.h3 load_keystroke_macro [prog-primitives-keys-load-keystroke-macro]
+Reads a recording from such a file; a bad file changes nothing.
+.code
+load_keystroke_macro (string file)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:file} | a string
+.end
+Result: 1, or 0 with a message.
+Messages: A message is written in the cases named above.
+Related: {c:save_keystroke_macro},
+{x:prog-primitives-keys-save-keystroke-macro}.
+
+.h3 load_user_keys [prog-primitives-keys-load-user-keys]
+Reads the key file of the user, if there is one.
+.code
+load_user_keys ()
+.end
+Arguments: none.
+Result: The number of bad lines.
+Messages: none.
+Related: {c:user_keys_file}, {x:prog-primitives-keys-user-keys-file}.
+
+.h3 new_keyboard [prog-primitives-keys-new-keyboard]
+Makes an empty map.
+.code
+new_keyboard ()
+.end
+Arguments: none.
+Result: Its id.
+Messages: none.
+Related: {c:keyboard_typeables}, {x:prog-primitives-keys-keyboard-typeables}.
+
+.h3 playback [prog-primitives-keys-playback]
+Plays the recording that many times, each key as if it was pressed.
+.code
+playback (int times)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:times} | an int
+.end
+Result: 0 if all keys worked, 1 if a key failed, 2 if nothing was recorded, 3
+if recording is on or playbacks are nested more than four deep, 4 if the count
+is below one.
+Messages: none.
+Related: {c:remember}, {x:prog-primitives-keys-remember}.
+
+.h3 push_back [prog-primitives-keys-push-back]
+Puts the key (an integer) in front of the queue of keys.
+.code
+push_back (int key)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:key} | an int
+.end
+Result: 1, or 0 for a bad integer.
+Messages: none.
+Related: {c:keyboard_push}, {x:prog-primitives-keys-keyboard-push}.
+
+.h3 read_char [prog-primitives-keys-read-char]
+Returns the next key as an integer, from the queue or from the keyboard; 0 if
+it cannot be read.
+.code
+read_char ()
+.end
+Arguments: none.
+Result: The next key as an integer, from the queue or from the keyboard; 0 if
+it cannot be read.
+Messages: none.
+Related: {c:read_data_file}, {x:prog-primitives-keys-read-data-file}.
+
+.h3 read_data_file [prog-primitives-keys-read-data-file]
+The lines of a data file of the macro path, without blank lines and comments,
+go into the list.
+.code
+read_data_file (string name, out list lines)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:name} | a string
+{c:lines} | a variable of type list, set by the primitive
+.end
+Result: How many, 0 if the file is not there.
+Messages: none.
+Related: {c:read_char}, {x:prog-primitives-keys-read-char}.
+
+.h3 remember [prog-primitives-keys-remember]
+Starts the recording of a keystroke macro (an old one is thrown away), or
+stops it.
+.code
+remember ()
+.end
+Arguments: none.
+Result: 1 while recording.
+Messages: none.
+Related: {c:playback}, {x:prog-primitives-keys-playback}.
+
+.h3 remove_user_key [prog-primitives-keys-remove-user-key]
+Takes the key away now and writes "unassign" to the key file of the user.
+.code
+remove_user_key (string key)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:key} | a string
+.end
+Result: 1, or 0 with a message.
+Messages: A message is written in the cases named above.
+Related: {c:reset_user_key}, {x:prog-primitives-keys-reset-user-key}.
+
+.h3 reset_user_key [prog-primitives-keys-reset-user-key]
+Forgets the line of the user for the key (the key of the system table is back
+at the next start).
+.code
+reset_user_key (string key)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:key} | a string
+.end
+Result: 1, or 0 with a message.
+Messages: A message is written in the cases named above.
+Related: {c:remove_user_key}, {x:prog-primitives-keys-remove-user-key}.
+
+.h3 save_keystroke_macro [prog-primitives-keys-save-keystroke-macro]
+Writes the recording to a file, one key on each line.
+.code
+save_keystroke_macro (string file)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:file} | a string
+.end
+Result: 1, or 0 with a message.
+Messages: A message is written in the cases named above.
+Related: {c:load_keystroke_macro},
+{x:prog-primitives-keys-load-keystroke-macro}.
+
+.h3 save_user_key [prog-primitives-keys-save-user-key]
+Assigns the key now and keeps the line in the key file of the user, replacing
+a line of the same key.
+.code
+save_user_key (string key, string command)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:key} | a string
+{c:command} | a string
+.end
+Result: 1, or 0 with a message.
+Messages: A message is written in the cases named above.
+Related: {c:reset_user_key}, {x:prog-primitives-keys-reset-user-key}.
+
+.h3 set_ctrl_state [prog-primitives-keys-set-ctrl-state]
+Stores n.
+.code
+set_ctrl_state (int n)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:n} | an int
+.end
+Result: The old value; nothing else happens, since the X server owns the state
+of Ctrl.
+Messages: none.
+Related: {c:use_file_type_keyboard},
+{x:prog-primitives-keys-use-file-type-keyboard}.
+
+.h3 use_file_type_keyboard [prog-primitives-keys-use-file-type-keyboard]
+The map named ".extension" (made by a table file with "map .c") becomes the
+local map; the dot may be left out.
+.code
+use_file_type_keyboard (string extension)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:extension} | a string
+.end
+Result: Its id, 0 (and no local map) if there is none.
+Messages: "map .c"
+Related: {c:use_local_keyboard}, {x:prog-primitives-keys-use-local-keyboard}.
+
+.h3 use_local_keyboard [prog-primitives-keys-use-local-keyboard]
+Makes the map the local map; 0 for none.
+.code
+use_local_keyboard (int map)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:map} | an int
+.end
+Result: The old one.
+Messages: none.
+Errors: A map which does not exist is an error.
+Related: {c:use_file_type_keyboard},
+{x:prog-primitives-keys-use-file-type-keyboard}.
+
+.h3 user_keys_file [prog-primitives-keys-user-keys-file]
+Returns the path of the key file of the user (in the configuration directory),
+or "".
+.code
+user_keys_file ()
+.end
+Arguments: none.
+Result: The path of the key file of the user (in the configuration directory),
+or "".
+Messages: none.
+Related: {c:load_user_keys}, {x:prog-primitives-keys-load-user-keys}.

@@ -1,0 +1,251 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the program: editing text.
+.doc Editing text
+.h1 Editing text [prog-editing]
+.ix Editing
+.ix Marked block
+.ix Scrap
+.ix Undo
+Typing inserts text; the commands in this manual delete words, mark blocks of
+text, move them through the scrap, undo and redo changes, repeat commands,
+record keystrokes and fill paragraphs.
+
+.h2 Typing and overwrite mode [prog-editing-typing]
+A key that makes a character types the character.  A key that makes no
+character and has no assignment does nothing.  {k:Ins} switches between insert
+mode and overwrite mode and shows "Overwrite mode." or "Insert mode."  The
+mode is one for all buffers, and lmsb starts in insert mode.  In overwrite mode
+the status line shows "Ovr" before the position.
+
+In overwrite mode a typed character replaces the one under the cursor.  At the
+end of a line, past it, and inside the cells of a tab, the character is added.
+{k:Enter} goes to the first column of the next line and breaks nothing; in a
+language with smart indent it opens a new, indented line after the end of the
+line instead.  {k:Tab} goes to the next tab stop and puts nothing in; a marked
+block still slides in.  {k:Backspace} leaves blanks where the character was,
+passes a tab, and at the first column goes to the end of the line above without
+joining.  {k:Del}, paste and insert act as in insert mode.
+
+{k:Enter}, {k:Keypad-Enter}, {k:Tab}, the space bar and the closing keys
+{k:}}}, {k:)}, {k:]} and {k:Shift-Tab} take part in the indent and the templates
+of the language (see {n:prog-languages-keys}).
+
+.h2 Deleting text [prog-editing-delete]
+.table 20 20 20
+Command | Key | What it does
+{c:backspace} | {k:Backspace} | Delete the character before the cursor.  At
+ the first column the line joins the line above.
+{c:g4_keys::delete_key} | {k:Del}, {k:Keypad-Del} | Delete the marked block
+ without the scrap, or the character under the cursor.
+{c:words::delete_previous} | {k:Ctrl-Backspace} | Delete from the cursor back
+ to the start of the previous word.
+{c:words::delete_next} | {k:Alt-Backspace} | Delete from the cursor to the
+ start of the next word.
+.end
+{k:Del} at the end of the buffer changes nothing and shows no message.  The
+commands {c:delete_line} and {c:delete_to_eol} have no key;
+a key can be given to them (see {n:prog-keys-assign}).
+
+.h3 The word commands [prog-editing-words]
+The words are those of {k:Ctrl-Left} and {k:Ctrl-Right} (see
+{n:prog-moving-words}).  {k:Ctrl-Backspace} on the "r" of "rights" in
+" All rights reserved." deletes "All " and {k:Alt-Backspace} at the start of a
+word deletes that word.  At the end of a line the next word is on the next
+line: the line end and the blanks before the word go, and the lines join.  The
+same holds for the previous word at the start of a line.  A cursor beyond the
+end of the line counts as being at the end of the text of the line.  Each
+command is one step of undo.  A marked block is not looked at.  Nothing
+happens at the start of the buffer ({k:Ctrl-Backspace}) or at its end
+({k:Alt-Backspace}).  {x:mac-words} describes the module.
+
+.h2 The marked block [prog-editing-marks]
+A mark has an anchor and the cursor as its other end, and follows the text when
+the text changes.  There are four kinds of mark.
+.table 18 12 30
+Command | Key | Block
+{c:mark 1} | {k:Alt-m} | Characters, with both ends included.
+{c:mark 4} | {k:Alt-a} | Characters, with the end under the cursor not
+ included (non-inclusive).
+{c:mark 3} | {k:Alt-l} | Whole lines.
+{c:mark 2} | {k:Alt-c} | A rectangle of columns.
+.end
+A mark key pressed again takes the mark away; pressed after another mark key,
+it changes the kind.  The marked block is drawn in the colors of the role
+{c:block}.  A mark made with the mouse is an ordinary mark (see
+{n:prog-mouse-marks}).  The commands that work on a block are copy, cut and
+delete, {k:Tab} and {k:Shift-Tab} (slide), the comment keys, {k:Shift-F3}
+(indent), {k:Alt-f} (reformat), {k:Shift-Alt-w} (write to a file), search and
+translate, and the commands of the module {c:column}.
+
+.h2 The scrap [prog-editing-scrap]
+The scrap holds the last block copied or cut.  With no mark, copy and cut take
+the current line.
+.table 22 20 18
+Command | Key | What it does
+{c:copy 0} | {k:Keypad-plus} | Copy the marked block, or the current line,
+ to the scrap.  The mark is taken away.
+{c:cut 0} | {k:Keypad-minus} | Cut the marked block, or the current line, to
+ the scrap.
+{c:paste} | {k:Keypad-Ins} | Paste the scrap at the cursor.  The cursor ends
+ after the pasted text.
+.end
+The messages are "Block copied to scrap.", "Lines copied to scrap.", "Lines cut
+to scrap." and "Scrap inserted."; with an empty scrap the error message "No
+scrap to insert." is shown.  Cut is a change and is refused in a read only
+buffer; copy is not.  Copy and cut put the scrap on the X clipboard, and text
+that another program puts there becomes the scrap (see {n:prog-mouse-scrap}).
+
+.h3 The scrap ring [prog-editing-ring]
+The last scraps are kept in a ring, in the state directory, so that they last
+between sessions.
+.table 21 18 21
+Command | Key | What it does
+{c:scrapper::paste_key} | {k:Shift-Ins} | Choose a scrap from the ring and
+ paste it.
+{c:scrapper::pick_key} | {k:Ctrl-Ins} | Choose a scrap; it becomes the scrap
+ ("The scrap is now the one chosen."), so that the next paste inserts it.
+{c:scrapper::clear_key} | {k:Shift-Del} | Empty the ring and the scrap after
+ the question "Clear the scrap ring (y/n)".
+.end
+The list is the dialog "Scrap ring", with one line for each scrap: its first
+line, and in brackets its kind and its size, as in "Q  seven eight nine ten
+[lines, 26 bytes]".  The list narrows as letters are typed; {k:Backspace}
+widens it; {k:Up}, {k:Down}, {k:PgUp}, {k:PgDn}, {k:Home} and {k:End} move the
+choice; {k:Enter} takes it and {k:Esc} gives up.  An empty ring gives the
+message "The scrap ring is empty."  {k:Shift-Ins} also pastes the scrap in a
+terminal window.  The settings:
+.table 22 12 26
+Setting | Default | Meaning
+{c:scrap::ring} | 10 | The number of scraps that the ring keeps, 0 to 100;
+ 0 turns the ring off.
+{c:scrap::ring_bytes} | 65536 | The longest scrap that the ring keeps, in
+ bytes, 1 to 1048576.  A longer scrap is the scrap but is not in the ring.
+.end
+{x:mac-scrapper} describes the module.
+
+.h2 Columns [prog-editing-columns]
+The module {c:column} has the commands {c:column::copy}, {c:column::cut},
+{c:column::delete} and {c:column::paste}, which treat any block as a
+rectangle.  No key is assigned to them (see {n:prog-keys-assign}).  A tab
+inside a column block is taken whole, and a wide character that the block
+touches is taken whole.  {x:mac-column} describes the module.
+
+.h2 Undo and redo [prog-editing-undo]
+.table 22 20 18
+Command | Key | What it does
+{c:undo 1} | {k:Alt-u}, {k:Keypad-star} | Undo the last step.
+{c:redo 1} | {k:Ctrl-u} | Redo what was undone.
+.end
+A command is one step.  Typed characters are grouped by word, blank and
+punctuation.  A translate and a reformat are one step each, however many
+places they change.  The messages are "Undo complete.", "Redo complete." and,
+at the start of the history, the error message "Nothing to undo."  Undo
+restores the text only: it does not undo cursor moves, marks or the scrap.  A
+buffer keeps at most 10000 steps and 16 MB of history.
+
+.h2 Repeat [prog-editing-repeat]
+{k:Ctrl-r} starts the repeat command.  The status line shows "Repeat count = 1:
+type count or command."  Digits give the count, {k:Ctrl-r} again multiplies it
+by four, {k:Esc} cancels, and the next key runs that many times as one step of
+undo.  {k:Ctrl-r}, {c:5}, {c:k} types five times the letter k.  {x:mac-repeat}
+describes the module.
+
+.h2 Keystroke macros [prog-editing-keystrokes]
+A keystroke macro is a recording of keys.
+.table 20 12 28
+Command | Key | What it does
+{c:remember} | {k:F7} | Start the recording, or stop it.  The key that stops
+ it is not recorded.  An old recording is thrown away.
+{c:playback 1} | {k:F8} | Play the recording once.
+.end
+The messages are "Remembering keystrokes." and "Keystrokes remembered."  A
+playback stops with a message when a key of it fails: "Playback stopped: a key
+failed."  Nothing is recorded during a playback, and a recording may contain
+the playback key to a depth of four.  The commands {c:save_keystroke_macro} and
+{c:load_keystroke_macro} write the recording to a file and read it back; they
+have no key and are run by name (see {n:prog-keys-run}).  The file is plain
+text with one key on each line, as in {c:<Alt-x>}.
+
+.h2 Word processing [prog-editing-wp]
+Each buffer has a right margin, word wrap and justification.  The margin is a
+column counted from one: a margin of 70 lets text fill the columns 1 to 70.  The
+defaults are 70, off and off.  The settings of a buffer are not saved with the
+session.
+.table 22 14 24
+Command | Key | What it does
+{c:wp::paragraph_key} | {k:Alt-f} | Reformat the paragraph at the cursor, or
+ the marked lines, to the margin.
+{c:wp::center_key} | {k:Alt-h} | Center the line between the left edge and
+ the margin.
+{c:wp::margin_key} | {k:Alt-r} | Set the right margin by a prompt.
+{c:wp::wrap_toggle} | {k:Alt-g} | Turn word wrap at the margin on or off.
+{c:wp::justify_toggle} | {k:Shift-F2} | Turn justification on or off.
+.end
+
+.h3 Paragraphs and reformatting [prog-editing-wp-paragraph]
+A blank is a space or a tab.  A line with nothing but blanks is an empty line.
+A paragraph is a run of lines that are not empty.  The first line is the first
+line of the paragraph.  The second line gives the hanging indent.  Every
+following line with the same indent as the second one belongs to the
+paragraph; a line with another indent starts the next paragraph.
+
+{k:Alt-f} puts the words of the paragraph into lines again: a word goes on a
+line if the line, a space and the word fit in the margin.  The first line keeps
+the indent of the old first line and every other line the indent of the old
+second line.  Words are one space apart, blanks at the end of a line are
+removed, and a word that is wider than the margin has a line of its own.  With
+a mark, every paragraph in the lines of the mark is reformatted, and the mark
+is taken away; a column mark is treated as lines.  Without a mark, the
+paragraph of the cursor line is reformatted.  The cursor goes to the start of
+the line after the text, so that pressing the key again walks through a text.
+Text that is formatted already is not touched: no step of undo is made.  An
+empty cursor line gives the message "There is no paragraph here."  The command
+is one step of undo.
+
+With justification on, every line of the paragraph but the last, that has two
+words or more, is padded with spaces between the words to end exactly at the
+margin.  {k:Shift-F2} shows "Justify on." or "Justify off."
+
+.h3 Center and margin [prog-editing-wp-center]
+{k:Alt-h} puts the text of the cursor line, without the blanks at its ends, at
+the column (margin - width) / 2, so that the space on the right is the larger
+when the difference is odd.  A line that is wider than the margin gets no
+indent.  The cursor goes to the start of the text.  The setting
+{c:margins::left} (0 to 1000, default 0) leaves that many columns empty at the
+left: the line is centered between the column {c:margins::left} + 1 and the
+right margin.  It is used only when it is less than the right margin minus
+one.
+
+{k:Alt-r} asks "Right margin (column): " for a column from 2 to 1000 and shows
+"Right margin is column N."  An empty answer takes the column of the cursor.
+Another number gives the error message "The margin is a column from 2 to 1000."
+The setting {c:margins::right} (2 to 1000, default 70) is the margin of a
+buffer that uses word processing for the first time.
+
+.h3 Word wrap [prog-editing-wp-wrap]
+{k:Alt-g} shows "Word wrap on, margin N." or "Word wrap off."  With word wrap
+on, a typed character that is not a blank, at the end of a line whose text is
+wider than the margin, breaks the line at a blank so that the first part fits
+in the margin, and the rest goes on a new line with the indent of the broken
+line.  A word that is too wide stays whole.  Typing in the middle of a line is
+left alone.  Pasted text is not wrapped.  A typed character and its break are
+one step of undo.  {x:mac-wp} describes the module.
+
+.h2 Related [prog-editing-related]
+{x:prog-search} describes search and translate.  {x:prog-languages} describes
+indent, templates and comments.  {x:prog-mouse} describes the marks made with
+the mouse.

@@ -1,0 +1,126 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# Oberon-2 (the language report of Mossenbock and Wirth).  The words are in
+# upper case and the language is case sensitive, so the abbreviations of
+# the templates do not expand in lower case.  Comments nest.  A string is in
+# double or single quotes, has no escapes and ends in its line.  A number
+# which ends in H is hex (0FFH), one which ends in X is a character (0DX), a
+# real has the exponent letter E or D.  A type-bound procedure
+# (PROCEDURE (r: T) Name;) is listed by its name.  The extensions of
+# modula2.lang (mod) stay with that language, which comes first by name;
+# choose this one for such a file with set_language "oberon".
+
+language oberon
+title "Oberon-2"
+extensions ob2 obn ob
+case-sensitive true
+tabs 2
+use-tabs false
+indent-mode smart
+
+# The registry: other names, file name globs, interpreters and the package
+# parameters (docs/LANGUAGE-DESIGN.txt).
+aliases oberon-2 oberon2
+trim-on-save true
+
+block-comment (* *) nested
+string "\"" "\""
+string "'" "'"
+exponent-letters eEdD
+
+keywords ARRAY BEGIN BY CASE CONST DIV DO ELSE ELSIF END EXIT FOR IF IMPORT
+keywords IN IS LOOP MOD MODULE NIL OF OR POINTER PROCEDURE RECORD REPEAT
+keywords RETURN THEN TO TYPE UNTIL VAR WHILE WITH
+keywords ABS ASH ASSERT BOOLEAN CAP CHAR CHR COPY DEC ENTIER EXCL FALSE HALT
+keywords INC INCL INTEGER LEN LONG LONGINT LONGREAL MAX MIN NEW ODD ORD REAL
+keywords SET SHORT SHORTINT SIZE TRUE
+
+bracket ( )
+bracket [ ]
+block IF END
+block WHILE END
+block FOR END
+block LOOP END
+block CASE END
+block RECORD END
+block WITH END
+block BEGIN END
+block REPEAT UNTIL
+
+indent-after-start VAR CONST TYPE ELSE ELSIF
+middle ELSE IF CASE
+middle ELSIF IF
+align-with BEGIN VAR CONST TYPE PROCEDURE MODULE
+# A declaration section ends at the next section word or procedure: they
+# line up with the nearest one above, so no staircase grows.
+align-with VAR VAR CONST TYPE PROCEDURE
+align-with CONST VAR CONST TYPE PROCEDURE
+align-with TYPE VAR CONST TYPE PROCEDURE
+align-with PROCEDURE VAR CONST TYPE PROCEDURE
+electric )
+
+routine-words PROCEDURE
+
+template-keys tab
+
+template B
+    | BEGIN
+    |> \c
+    | END;
+end
+
+template I
+    | IF \c THEN
+    |>
+    | END;
+end
+
+template WH
+    | WHILE \c DO
+    |>
+    | END;
+end
+
+template FOR
+    | FOR \c := TO DO
+    |>
+    | END;
+end
+
+template LO
+    | LOOP
+    |> \c
+    | END;
+end
+
+template CAS
+    | CASE \c OF
+    |> | :
+    | END;
+end
+
+template REP
+    | REPEAT
+    |> \c
+    | UNTIL ;
+end
+
+template PRO
+    | PROCEDURE \c;
+    | BEGIN
+    |>
+    | END ;
+end

@@ -1,0 +1,314 @@
+Copyright (c) 2026 Logic Magicians Software
+
+lmsb is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option)
+any later version.
+
+lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+details.
+
+You should have received a copy of the GNU General Public License along
+with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+Colors in lmsb: what was built and why (item C24, with C34 and part of C13)
+============================================================================
+
+This is the design of the colors of the editor.  docs/BRIEF-COLORS.txt says
+how BRIEF 3.1 handled colors; docs/CONFIG-FORMAT.txt section 6 is the format
+of the scheme files and of the configuration keys.
+
+
+1. The model, and where it differs from BRIEF
+---------------------------------------------
+
+Kept from BRIEF: the 16 DOS colors in the palette numbers 0 to 15; the
+command Color with five questions (the background, the foreground, the
+title, the message and the error color) and its two checks ("Invalid color:
+must be 0-15" and "Invalid color: same as background" for the foreground, the
+title and the message, not the error).  Changed (regression report of the
+owner, 2026-12-04): the limit to 0-7 for the background and to 0-15 for the
+others was a limit of the PC hardware and is gone; every answer is a palette
+number 0 to 255 ("must be 0-255"), and "same as background" is a test of the
+color value (two numbers with one color value are the same).  The dialog
+shows, for a role whose color is not in the palette, the number of the
+nearest color and not a made up number.  Up and Down move between the fields
+and the buttons.  Kept as well: a background color for every window; the
+marked block and the search match as the turned round colors of the text.
+
+Different: a scheme of 19 roles, each with a foreground and a background of
+any RGB value, instead of five numbers; schemes which are files; the choice
+is kept in the configuration file and not in the program; the command asks
+in one dialog, not five prompts one after the other (the dialog has the list
+of the 16 colors with their numbers, which BRIEF did not show); a style
+(bold, underline) of a role.  The command sets the roles text, title, message
+and error only.  The title, message and error roles get the background color
+of the answer (as in BRIEF, where there was one background); the status row
+keeps the colors of the role status.
+
+
+2. The command Color and the scheme menu (macros/colorcmd.cb)
+-------------------------------------------------------------
+
+colorcmd::color (Ctrl-F10) runs the dialog.  Its five fields show the colors
+which the roles have now (the nearest color of the palette), as patches and
+not as numbers (C106).  OK checks the choice with colorcmd::problem; a fault
+gives the message of BRIEF as an error and the dialog stays open with the
+answers, so the person corrects them.  Cancel and Esc change nothing.  A good
+answer calls color_set_role for the four roles, which also writes
+colors::role::NAME in the configuration, and config_save writes the file.
+
+The look of the dialog (C38, changed by C54).  It is 70 by 22 cells with its
+frame, so it fits a window of 80 by 24.  At the left are the five fields (the
+same names and the same order as before, so the keys work as they did), with
+the sample under them: four rows with the text, the title, the message and the
+error row in the colors which the fields hold now (the swatches of
+src/dialog.c, which read the color fields at every draw), so the sample changes
+as a field is chosen.  At the right is the grid of all 256 colors
+(C54): 16 columns and 16 rows of cells of two columns, each cell in the color
+of its palette number (the number of a cell is 16 times its row plus its
+column), with no list and no scrolling, so no color is left out; under it are
+the marks of the cursor and the field which Enter sets
+("Enter sets: Foreground color").  The first 16 cells are the DOS colors, then
+come the colors of the roles of the scheme (numbers 16 to 73) and the 6 by 6
+by 6 cube and the greys, as the scheme has them.  The 16 names of the DOS
+colors, which the old list showed, are no longer in the dialog.
+
+The grid with the keyboard (C54).  The fields take typed numbers as before.
+Alt-G (the hot key of the text above the grid) goes to the grid, and so does
+Tab from the last button (the grid is the last control, so that Tab from the
+error field still goes to OK, and every old key sequence works as before).  The
+cursor starts on the color of the field which had the focus (when it holds a
+color), the arrows move it, Enter (or the space bar) sets that field, which
+stays the one which is set (C106: no step to another item by itself).  Tab goes
+from the grid to the item after that field and Shift-Tab to the one before;
+Alt-B, Alt-F, Alt-T, Alt-M and Alt-E go to a field.  The background takes every
+color of the 256 like the others.  At OK only what was changed is checked and
+written (colorcmd::problem_of_change and apply_change): a role whose color and
+background are as the dialog showed them is left as it is, so OK with nothing
+changed does nothing.  The title color of the built-in scheme and of every
+shipped one can be read both on its own bar and on the background of the text.
+
+The mouse: a click on a field or on its label chooses it, and a click on a
+cell sets it without moving the focus.  A click while the focus is on a button
+does nothing (the cursor moves).  The code is the control "grid" of
+src/dialog.c; the macro (macros/colorcmd.cb) only describes the dialog and
+reads the five fields after OK.
+
+Syntax colors (C39).  After the answer the command calls color_syntax_roles
+(background, foreground): the six roles of the languages (comment, string,
+keyword, number, character, preprocessor) get colors chosen again for the new
+background and text (src/rolepick.c; macro_colors2.c has the primitive, which
+keeps them as colors::role::NAME like the other four, so choosing a scheme
+forgets them).  A DOS color is light when it is 7 or 9 to 15 and dark when it
+is 0 to 6 or 8; a color has enough contrast when it differs from the
+background and one of the two is light and the other dark.  Each role has a
+list of colors it likes: comment green, cyan, bright green, bright cyan, brown,
+dark grey; string brown, yellow, bright green, bright cyan, bright red, red;
+keyword bright cyan, bright white, yellow, bright blue, blue, cyan; number
+bright magenta, bright red, yellow, bright white, magenta, red; character
+bright green, bright cyan, yellow, bright red, green, cyan; preprocessor
+magenta, bright magenta, bright red, bright blue, red, blue (the last colors
+are the dark ones, for a light background).  The roles choose in that order;
+the first color of its list which is allowed is taken (not the background, not
+the text color, not a color which an earlier role took, enough contrast), and
+if none is, the first allowed color of the order bright white, yellow, bright
+cyan, bright green, bright magenta, bright red, bright blue, white, brown,
+magenta, red, cyan, green, blue, black, dark grey.  There is always one: the
+eight colors which have contrast with the background are more than the
+text color and the five roles before it.  A test covers every pair of
+background and text color.  The result for black text on white is comments
+green, strings brown, keywords blue, numbers magenta, characters cyan and
+preprocessor red; for the yellow text on blue of the owner's report, comments
+bright green, strings bright cyan, keywords bright white, numbers bright
+magenta, characters bright red and the preprocessor bright blue
+(tests/test_syntaxcolors.c).
+
+The pass colordraw_fix_roles (src/colordraw.c, called by main.c after the
+window colors and before the styles) draws a language role which has the color
+of the background of its cell, whatever the scheme or a window color made it,
+in the text color instead, so that no text is ever drawn invisibly.
+
+Why Ctrl-F10 and Ctrl-F11: BRIEF has no key for Color; the keys Alt-F1 to
+Alt-F4, Alt-F7, Alt-F8, Alt-Tab, Alt-space, Alt-Left and Alt-Right, anything
+with Ctrl-Alt and Shift-Alt with an arrow are taken by window managers, and
+F10 alone is the font menu.  They are in macros/keytables/default.keys.
+
+colorcmd::scheme (Ctrl-F11) lists the schemes through color_scheme_list
+("default" first, then every NAME.scheme of the directories "schemes" of the
+macro path, each name once, sorted) in a list dialog, starts with the scheme
+in use selected, uses the one chosen through color_scheme (which keeps it as
+colors::scheme and forgets the overrides) and writes the configuration.
+
+Why the overrides are forgotten when a scheme is chosen: a scheme sets every
+role, so the person who picks "dark" expects the dark scheme and not the dark
+scheme with the colors of an earlier Color command.  To keep a Color choice,
+choose the scheme first, then run Color.
+
+
+3. The overrides in the configuration
+-------------------------------------
+
+Key colors::role::NAME (a role), value two colors: "X11::yellow X11::blue" or
+"#ffff55 #0000aa", each color X11::name (a name of the X Window System, with
+no blanks) or #rrggbb.  The command Color writes the name when X11 has one
+for the color and the hex form when it has none.  The value "none" is no
+override; it is what a forgotten
+override becomes (the configuration code has no function which removes a
+key, and a line which says none costs nothing).  The keys are applied by
+session_env_start after the scheme file is read.  An unknown role, or a value
+which is not two colors or none, is reported in the notes of the start and
+skipped; config_set refuses such a value for the keys of the table.
+
+The overrides belong to the person (the configuration), not to the project
+(the state file).
+
+
+4. What is drawn with the roles
+-------------------------------
+
+text, cursor, status, title, border, border_inactive, message and error were
+drawn before (main.c, windraw.c).  Now also:
+
+  block, match   src/colordraw.c, a pass after windraw_draw (called from
+                 main.c) over the cells.  The block of every kind (inclusive,
+                 column, line, non-inclusive) is drawn in every window which
+                 shows the current buffer.  The match of the last search is
+                 drawn in the current window while the cursor is at its
+                 start: the first key which moves it ends the show.  This
+                 stands for the highlight which BRIEF showed until the next
+                 key; the editor has no clock-free way to know "the next key"
+                 other than the cursor leaving the start.  The match wins over
+                 the block, and the cell of the cursor keeps the colors of the
+                 cursor.  Only cells which have the background of the text
+                 are recolored, so the pass is independent of the drawing of
+                 the text of a window (which another job changes for the
+                 syntax colors).
+  menu           the pop-up menus (src/menu.c).
+  selected       the chosen item of a menu, the focus of a dialog, a list.
+  dialog         the box and the text of dialogs.
+  hotkey         the hot key letter of a menu item or a dialog control.
+  disabled       a menu item which cannot be chosen.
+  scrollbar      the track of the scroll bar of a window (src/scrollbar.c).
+  scrollthumb    the thumb of the scroll bar.  The schemes give the track a
+                 quiet color and the thumb a strong one: the thumb has at
+                 least 3 to 1 of contrast against the background, the track
+                 at least 1.4 to 1, and tests/test_scrollbar.c checks both
+                 for every scheme.  The arrows of the bar have the color of
+                 the thumb.  The roles after them are the buttons (below);
+                 the colors of the roles are the numbers 16 to 73, so the
+                 6 by 6 by 6 cube starts at 74.
+  button         the label and the face of a push button of a dialog.
+  button_edge    the lit edge and the shaded edge of its bevel.
+  button_default the outline of the default button, and its face.
+  button_focus   the label and the face of the button with the focus.
+  button_pressed the label and the face of the button which is held down.
+  button_disabled the label and the face of a button which cannot be used.
+                 The look of the controls is in docs/CONTROLS.txt.
+  message        the prompt row.
+  error          the error line of a dialog, the "!" row of the message line.
+
+The colors of menus, dialogs and prompts were fixed palette numbers in
+src/layer.h (LAYER_TEXT_FG and the others).  Those macros now expand to the
+role numbers (COLOR_FG (ROLE_DIALOG) and so on), which is the one small
+function of the plan: nothing else in menu.c, dialog.c, layer.c and prompt.c
+needed to change except menu.c, which uses LAYER_MENU_FG and LAYER_MENU_BG.
+The input fields and the lists of a dialog use the role text, a list which
+does not have the focus uses the role dialog for its chosen item.
+
+Not drawn: the roles comment, string, keyword and number (C27, the syntax
+highlighting).
+
+
+5. Window colors
+----------------
+
+See docs/WINDOW-DESIGN.txt.  struct window keeps the color (minus one: none).
+windraw_draw calls colordraw_windows at its end.  The layout of the state
+file has a line "B N" after the W line of a window which has a color.
+
+Why the number is a DOS color 0 to 7 and the palette number of the same
+value: that is what window_color of BRIEF took, and the palette numbers 0 to 7
+are the colors a scheme can change (the scheme "dark" makes number 0 dark
+blue-grey and 7 light grey).  Why none is minus one: 0 is black, a color a
+window may have.
+
+
+6. Styles (item C34)
+--------------------
+
+struct cell has a field "attr" with the bits CELL_BOLD, CELL_ITALIC and
+CELL_UNDERLINE (src/screen.h).  screen_put, screen_fill and screen_text make
+plain cells as before; screen_put_styled, screen_fill_styled and
+screen_text_styled take the bits.  A layer which is composed over the screen
+copies the whole cell, so the bits go with it.
+
+A scheme file gives a role a style with words after the colors (docs/
+CONFIG-FORMAT.txt); struct color_scheme has style[] for each role;
+colors_role_attr (scheme, role) gives the bits of a role, with the palette
+numbers COLOR_FG and COLOR_BG which the core draws with.  The core does not
+know the scheme, so colors_style_screen (called by main.c before the front
+end draws) adds the style of a role to every cell whose foreground is the
+palette number of that role.  This makes a style in a scheme show in the
+text, the menus and the dialogs alike, and the text of a window which another
+job draws with the roles keyword and the like is bold at once when the scheme
+says so.  Where the code wants a style which no role has (the title of the
+current window, the hot key letters), it sets the bit itself.
+
+The X front end (src/xfront.c) draws bold and underline.  Underline is a
+line one pixel below the baseline, in the foreground color, also under
+blanks.  Italic is not drawn: it needs a slanted face of the family, and the
+cell keeps the bit for the day it is.  Bold: with the regular face the front
+end opens a bold face of the same family and size (open_bold: fontconfig
+answers any request for a bold face, with whatever it has, so the answer is
+tested by fontface_bold_usable in src/fontface.c: the family must be the one
+asked for and the weight demibold or more).  If there is no bold face, the
+glyph is drawn twice, one pixel apart.  The glyph is clipped to the cell
+either way, so the cell width stays the width of the regular face (the width
+of the widest digit); a bold face which is wider is cut.  Characters which
+only a fallback face has are drawn bold by the double drawing.  fe_set_font
+reloads both faces (use_font) and the size of the cell is measured again.
+The choice is tested without a display (tests/test_colorattr.c); the look of
+bold text was checked under Xvfb with a screenshot (the list in the report of
+the job).
+
+Used by this job: the title of the current window is bold; the hot key
+letters of menus and dialogs are bold; the schemes brief and contrast style
+the title, the keywords and (contrast) the error.  The key bindings buffer
+(C35, Shift-F1) has the language keys (macros/lang/keys.lang): the key is the
+role keyword, which is bold in the built-in scheme and in dark, light, brief
+and contrast, and the command is the role string.  The match of a search is
+the text turned round in the built-in scheme and in brief (black on light
+grey, DOS 70).
+
+
+7. Decisions
+------------
+
+ 1. The keys Ctrl-F10 (Color) and Ctrl-F11 (scheme menu).
+ 2. Choosing a scheme forgets the overrides of the command Color.
+ 3. The command Color sets four roles only and gives title, message and error
+    the background of the answer; status and border are not changed.
+ 4. window_color takes no window argument (it works on the current window; the
+    original's second argument is not used by the macros which were seen);
+    its default is "none" (minus one) and not 0, and a number above 7 is
+    refused.  Reverse: call set_window first.
+ 5. The match is shown while the cursor is at its start.
+ 6. The role hotkey, in menus and dialogs, is drawn with the bold bit set by
+    the code, not by a style of the role (menu.c and dialog.c do not know the
+    scheme).
+ 7. Lists and fields of dialogs use the roles text and dialog, where the old
+    numbers were fixed (white on blue).
+ 8. The Color dialog has no list of colors: all 16 are shown at once as a
+    grid of two columns, with clicks (C38).  Reverse: a list box is one
+    line of the description, but it scrolls.
+ 9. The command Color chooses the colors of the language roles again at every
+    answer (C39), also when the old colors would be good, so the result does
+    not depend on what was set before.  Reverse: call color_syntax_roles only
+    when a role has the color of the background or the text.
+10. The front end keeps a picture of the window off screen and copies from it
+    when it is exposed (C37), so a move or an uncovering draws no cell.
+    The counters of the drawing are written to the file named by
+    LMSB_DRAW_STATS.

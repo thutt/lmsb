@@ -1,0 +1,94 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module highlight.
+.doc The highlight module
+.h1 The highlight module [mac-highlight]
+.ix highlight module
+.ix Syntax colors
+.ix Syntax highlighting
+The module {c:highlight} turns the syntax colors of the current buffer on and
+off.  With the colors on, each part of the text is drawn in the color of its
+role: comment, string, character, keyword, number and preprocessor line.  The
+language of the buffer says which part has which role, and the color scheme
+gives the colors.  The colors are on for every buffer when lmsb starts, and
+each buffer has a switch of its own.
+
+A buffer has no colors when its language is {c:text} or when it is larger
+than the limit (see {n:mac-highlight-settings}); the switch is then on and
+nothing is colored.
+
+.h2 Commands [mac-highlight-commands]
+.table 24 14 22
+Command | Key | What it does
+{c:highlight::toggle_key} | {k:Alt-V} | Turn the syntax colors of the
+ | | buffer on or off.
+{c:highlight::toggle} | none | The same, for a macro.
+.end
+
+.h3 highlight::toggle_key [mac-highlight-toggle]
+The command turns the switch of the buffer off when it is on, and shows
+"Syntax highlighting off.", whether or not the buffer is shown in colors.
+When the switch is off it turns it on and shows one of three messages.
+.table 30 30
+Message | Case
+"Syntax highlighting on." | The buffer is colored.
+"Syntax highlighting on, but this buffer has no language." | The language is
+ | {c:text}.
+"Syntax highlighting on, but the text is above N bytes." | The text is larger
+ | than the limit N.
+.end
+
+A buffer without a language or above the limit is not shown in colors even
+when the switch is on; the key then gives the second or the third message
+every second time it is pressed, and "Syntax highlighting off." in between.
+When a buffer that is above the limit is shown for the first time,
+lmsb says "Highlighting is off for NAME: the text is larger than N bytes.".
+The command {c:highlight::toggle} does the same as the key and returns 1 when
+the buffer is shown in colors afterwards, else 0.
+
+.h2 Settings [mac-highlight-settings]
+.table 22 38
+Key | Meaning
+{c:highlight::limit} | The size of text in bytes above which a buffer has
+ | no colors, 0 to 1000000000; 0 means no limit.  The
+ | default is 4194304 (4 MiB).
+.end
+
+The colors are those of the roles {c:comment}, {c:string}, {c:character},
+{c:keyword}, {c:number} and {c:preprocessor} of the color scheme
+({c:colors::scheme}).
+
+.h2 Messages [mac-highlight-messages]
+.table 30 30
+Message | When it appears
+"Syntax highlighting off." | The colors were turned off.
+"Syntax highlighting on." | The colors were turned on.
+"Syntax highlighting on, but this | The buffer has the language text.
+ buffer has no language." |
+"Syntax highlighting on, but the | The buffer is above the limit.
+ text is above N bytes." |
+.end
+
+.h2 Example [mac-highlight-example]
+Turn the colors off in a C file, and on again.
+.code
+   Alt-V        the message is "Syntax highlighting off."
+   Alt-V        the message is "Syntax highlighting on."
+.end
+
+.h2 Related [mac-highlight-related]
+{x:mac-startup} shows and changes the language of the buffer, which decides
+the roles of its text.

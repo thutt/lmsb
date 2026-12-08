@@ -1,0 +1,231 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+
+# Verilog and SystemVerilog.  A number may have a size and a base (8'hFF,
+# 4'b1??0), a base alone ('hFF) and '0 or '1 alone.  A line which starts
+# with a compiler directive (`define, `ifdef) is a directive, and so are the
+# lines which a backslash adds to it; a line which starts with the use of a
+# macro (`uvm_info) is code.  The blocks are begin and end, module and
+# endmodule and so on, and the control words make the next statement their
+# body.  The conditions below say where such a word opens nothing ("extern
+# function", "assert property", "wait fork", "virtual interface").
+
+language verilog
+title "Verilog and SystemVerilog"
+extensions v vh sv svh
+case-sensitive true
+tabs 2
+use-tabs false
+indent-mode smart
+
+# The registry: other names, file name globs, interpreters and the package
+# parameters (docs/LANGUAGE-DESIGN.txt).
+aliases systemverilog sv
+trim-on-save true
+
+word-chars "$`"
+line-comment //
+block-comment /* */
+string "\"" "\"" escape "\\"
+number-chars "'?"
+number-prefix "'"
+
+keywords accept_on alias always always_comb always_ff always_latch and
+keywords assert assign assume automatic before begin bind bins binsof bit
+keywords break buf bufif0 bufif1 byte case casex casez cell chandle checker
+keywords class clocking cmos config const constraint context continue cover
+keywords covergroup coverpoint cross deassign default defparam design
+keywords disable dist do edge else end endcase endchecker endclass
+keywords endclocking endconfig endfunction endgenerate endgroup
+keywords endinterface endmodule endpackage endprimitive endprogram
+keywords endproperty endsequence endspecify endtable endtask enum event
+keywords eventually expect export extends extern final first_match for
+keywords force foreach forever fork forkjoin function generate genvar global
+keywords highz0 highz1 if iff ifnone ignore_bins illegal_bins implements
+keywords implies import incdir include initial inout input inside instance
+keywords int integer interconnect interface intersect join join_any
+keywords join_none large let liblist library local localparam logic longint
+keywords macromodule matches medium modport module nand negedge nettype new
+keywords nexttime nmos nor noshowcancelled not notif0 notif1 null or output
+keywords package packed parameter pmos posedge primitive priority program
+keywords property protected pull0 pull1 pulldown pullup pulsestyle_ondetect
+keywords pulsestyle_onevent pure rand randc randcase randsequence rcmos real
+keywords realtime ref reg reject_on release repeat restrict return rnmos
+keywords rpmos rtran rtranif0 rtranif1 s_always s_eventually s_nexttime
+keywords s_until s_until_with scalared sequence shortint shortreal
+keywords showcancelled signed small soft solve specify specparam static
+keywords string strong strong0 strong1 struct super supply0 supply1
+keywords sync_accept_on sync_reject_on table tagged task this throughout
+keywords time timeprecision timeunit tran tranif0 tranif1 tri tri0 tri1
+keywords triand trior trireg type typedef union unique unique0 unsigned
+keywords until until_with untyped use uwire var vectored virtual void wait
+keywords wait_order wand weak weak0 weak1 while wildcard wire with within
+keywords wor xnor xor
+continuation "\\"
+directive-line `begin_keywords `celldefine `default_nettype `define `else
+directive-line `elsif `end_keywords `endcelldefine `endif `ifdef `ifndef
+directive-line `include `line `nounconnected_drive `pragma `resetall
+directive-line `timescale `unconnected_drive `undef `undefineall
+based-number "'" bBoOdDhH sS xXzZ
+
+bracket ( )
+bracket [ ]
+bracket { }
+block begin end
+block module endmodule
+block function endfunction
+block task endtask
+block case endcase
+block casex endcase
+block casez endcase
+block class endclass
+block package endpackage
+block interface endinterface
+block program endprogram
+block generate endgenerate
+block fork join
+block fork join_any
+block fork join_none
+block covergroup endgroup
+block clocking endclocking
+block specify endspecify
+block primitive endprimitive
+block table endtable
+block property endproperty
+block sequence endsequence
+block randsequence endsequence
+block randcase endcase
+block checker endchecker
+block config endconfig
+
+opens-not-after function extern pure import export with
+opens-not-after task extern pure import export
+opens-not-after module extern
+opens-not-after class extern typedef
+opens-not-after interface virtual extern typedef
+opens-not-before interface class
+opens-not-after fork wait disable
+opens-only-with clocking @
+opens-not-after property assert assume cover restrict expect
+opens-not-after sequence cover rand
+opens-not-in-brackets function task interface property sequence fork
+
+labels true
+hanging-block {
+header-body module macromodule interface program package class function
+header-body task covergroup property sequence checker case casex casez
+header @ ; begin
+goes-on , = <= && || + - * & | ^ ? |-> |=>
+goes-on-with : ?
+body-chain else
+comma-level case casex casez randcase
+
+control-words if else for while repeat forever foreach always always_ff
+control-words always_comb always_latch initial final wait
+control-words unique unique0 priority
+statement-end ; { } end
+indent-after-end :
+align-with else if else assert assume cover
+electric } ) ]
+
+routine-words module interface package program
+
+template-keys tab
+
+template mod
+    | module \c (
+    |> input  logic clk,
+    |> input  logic rst_n
+    | );
+    |
+    | endmodule
+end
+
+template alf
+    | always_ff @(posedge clk or negedge rst_n) begin
+    |> if (!rst_n) begin
+    |>> \c
+    |> end else begin
+    |>>
+    |> end
+    | end
+end
+
+template alc
+    | always_comb begin
+    |> \c
+    | end
+end
+
+template al
+    | always @(\c) begin
+    |>
+    | end
+end
+
+template ini
+    | initial begin
+    |> \c
+    | end
+end
+
+template beg
+    | begin
+    |> \c
+    | end
+end
+
+template if
+    | if (\c) begin
+    |>
+    | end
+end
+
+template ife
+    | if (\c) begin
+    |>
+    | end else begin
+    |>
+    | end
+end
+
+template case
+    | case (\c)
+    |> default: ;
+    | endcase
+end
+
+template for
+    | for (int i = 0; i < \c; i++) begin
+    |>
+    | end
+end
+
+template fn
+    | function automatic void \c();
+    |>
+    | endfunction
+end
+
+template tsk
+    | task automatic \c();
+    |>
+    | endtask
+end
+
+template gen
+    | generate
+    |> \c
+    | endgenerate
+end

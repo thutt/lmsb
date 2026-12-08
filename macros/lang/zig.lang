@@ -1,0 +1,120 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# Zig.  There are no block comments; /// and //! are line comments.  A line
+# of a multiline string starts with two backslashes and is a string to its
+# end (the closing mark is the byte 1, which no source file holds).  The @
+# is part of a word, so that the builtin @export is not the keyword.  Blanks
+# at the end of a line are kept on save, since they belong to the text of a
+# multiline string.
+
+language zig
+title "Zig"
+extensions zig zon
+case-sensitive true
+tabs 4
+use-tabs false
+indent-mode smart
+
+# The registry: other names, file name globs, interpreters and the package
+# parameters (docs/LANGUAGE-DESIGN.txt).
+trim-on-save false
+
+line-comment //
+string "\"" "\"" escape "\\"
+string "\\\\" "\x01" raw
+# The lines of a multiline string are indented with the statement.
+line-string "\\\\"
+character "'" "'" escape "\\" max 12
+word-chars "@"
+keywords addrspace align allowzero and anyframe anytype asm async await
+keywords break callconv catch comptime const continue defer else enum
+keywords errdefer error export extern fn for if inline linksection noalias
+keywords noinline nosuspend opaque or orelse packed pub resume return
+keywords struct suspend switch test threadlocal try union unreachable
+keywords usingnamespace var volatile while true false null undefined
+
+bracket ( )
+bracket [ ]
+bracket { } block
+
+control-words if else for while
+statement-end ; { } ,
+align-with else if else
+electric { } ) ]
+
+# Lines which go on: an operator at the end of one or the start of the next.
+continue-after = => orelse catch and or + - * / % ++ ** += -= *= /= == !=
+continue-before . orelse catch and or ++
+continue-not-after , ( [ { ;
+continue-level-after }
+# "const x = if (c)" with its values on lines of their own.
+control-anywhere true
+
+routine-words fn
+# "fn (u8) void" is a type: no name follows its list.
+routine-receiver false
+
+template-keys tab
+
+template fn
+    | fn \c() void {
+    |>
+    | }
+end
+
+template if
+    | if (\c) {
+    |>
+    | }
+end
+
+template ife
+    | if (\c) {
+    |>
+    | } else {
+    |>
+    | }
+end
+
+template for
+    | for (\c) || {
+    |>
+    | }
+end
+
+template wh
+    | while (\c) {
+    |>
+    | }
+end
+
+template sw
+    | switch (\c) {
+    |> else => {},
+    | }
+end
+
+template st
+    | const \c = struct {
+    |>
+    | };
+end
+
+template test
+    | test "\c" {
+    |>
+    | }
+end

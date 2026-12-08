@@ -1,0 +1,103 @@
+Copyright (c) 2026 Logic Magicians Software
+
+lmsb is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option)
+any later version.
+
+lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+details.
+
+You should have received a copy of the GNU General Public License along
+with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+Casts in lmsb
+=============
+
+The owner's rule: a cast is a code smell; fix the types.  Item B22 task 3
+removed the casts of the program and of the tests wherever the type could be
+fixed.  The count of casts is checked by tests/check_casts.py (a part of
+lmsb-build verify), which fails when the count is above the number in the
+script; the number can only go down.
+
+The count before and after, by the same method (tests/check_casts.py list;
+it finds a type name in parentheses followed by the start of an operand, so
+it also finds the function style "(type) expression", the casts to void and
+the casts of pointers):
+
+                          before    after
+    src                      484       11
+    tests                    345        8
+    total                    829       19
+
+Of the 829 casts before, 146 were casts to void (the unused parameters of
+callbacks and the results which are thrown away), 194 were casts to size_t,
+122 to unsigned char, 116 to int, and the rest to the other integer types,
+to enumerations and to pointers.  The terminal code (pty, term, termkeys,
+termwin, macro_term) had 78.
+
+How they went
+-------------
+
+  - Conversions of integers (about 650).  The conversions between signed and
+    unsigned types, and between types of another width, are the functions of
+    src/conv.h: conv_size, conv_int, conv_uint, conv_uchar, conv_char,
+    conv_ushort, conv_long, conv_ll, conv_ull, conv_ulong, conv_u64, conv_i64,
+    conv_uint_to_int and the like.  A function takes the value as an int64_t
+    (or as a uint64_t for the ones which start from an unsigned number), so
+    that the argument is widened without a loss and the compiler still flags
+    an argument of the wrong signedness (-Wsign-conversion).  A conversion
+    which does not fit gives the nearest value (a negative number gives zero
+    for an unsigned type, a large one gives the maximum) instead of one which
+    is wrong without a message.  The functions which have to keep the low bits
+    (conv_uchar, conv_char, conv_ushort, conv_u64, conv_ulong, and the pairs
+    conv_bits_to_i64 and conv_i64_to_bits) read the bits with memcpy or mask
+    them, as the cast did.  The few casts which are in src/conv.h are listed
+    below; every other file converts by a function name and says what it
+    means.
+  - Bytes of text.  A char which is read as a number from 0 to 255 is
+    conv_byte, which copies the bits with memcpy (no cast at all).
+  - Unused parameters.  A callback has the parameters of its type, and C99 has
+    no parameter without a name, so the name is evaluated and the result
+    thrown away: LMSB_UNUSED (src/unused.h), one cast to void in one macro,
+    instead of 125 casts to void in the files.  The 21 casts to void of
+    results which are thrown away were removed (nothing in the C library which
+    lmsb calls is marked to need the result).
+  - The address of a socket.  bind and connect take a struct sockaddr
+    pointer; ide.c holds the address in a union of struct sockaddr_un and
+    struct sockaddr and passes the member, so no cast of the pointer is
+    needed.
+  - The comparison function of qsort takes const void pointers; xfront.c
+    assigns them to typed pointers (C converts a void pointer by itself).
+  - A number which stands for an enumeration (the kind of a mark) goes
+    through marks_kind_of (src/marks.c), a switch, which gives MARK_NONE for
+    a number which is no kind.  The loops of the tests over the roles of
+    colors use a variable of the enumeration.
+
+Casts which are kept (19)
+-------------------------
+
+  src/conv.h (10)  The conversion functions themselves: conv_size (one),
+                  conv_ull (one), conv_double (one), conv_int (one),
+                  conv_uint (two),
+                  conv_uint_to_int (two) and conv_i64 (two) test the range
+                  and then convert with a cast,
+                  the one place where a conversion between two integer types
+                  of different width or sign needs it.  Nothing else in the
+                  program converts between those types with a cast.
+  src/unused.h (1)  The cast to void of LMSB_UNUSED, the way which the C
+                  standard gives to say that a value is not used.
+  tests/test_macro.c (2)  CHECK_INT converts both of its arguments to long.
+                  It is a macro which is used with int, size_t and enumeration
+                  arguments of the same test, and a function would need one
+                  version for each type.
+  tests/test_cursor.c (2)  The macro AT does the same for size_t.
+  tests/test_colorattr.c (1)  (enum color_role) -1 is the test that the
+                  functions of colors are safe for a role which does not
+                  exist; the value is invalid on purpose.
+  tests/test_mailserver.c, tests/test_netbuf.c, tests/test_url.c (3 in all)
+                  (char *) NULL ends the arguments of execlp.  The standard
+                  requires a null pointer of the type char * for an argument
+                  of a function which takes a variable number of them.

@@ -1,0 +1,195 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module win_windows {
+    string number(int n)
+    {
+        string text;
+
+        sprintf(text, "%d", n);
+        return text;
+    }
+
+    // Closes every window but one, so that each macro starts alike.
+    void single(void)
+    {
+        while (inq_window_count() > 1) {
+            delete_window(inq_window_id(2));
+        }
+    }
+
+    // Directions are 0 left, 1 right, 2 up and 3 down.  split_window
+    // (how) splits side by side (0) or one above the other (1); the new
+    // window is current.
+    string splitting(void)
+    {
+        single();
+        int first = inq_window();
+        int second = split_window(0);
+        string trail;
+
+        trail = number(inq_window_count());
+        trail += number(inq_window() == second);
+        trail += number(change_window(0) == first);
+        trail += number(neighbor_window(first, 1) == second);
+        trail += number(neighbor_window(first, 0));
+        trail += number(inq_window_id(1) == first);
+        trail += number(inq_window_id(3));
+        return trail;
+    }
+
+    // The rectangle of a window, from 1: left, top, width, height.
+    string rectangles(void)
+    {
+        single();
+        int left, top, width, height;
+        int first = inq_window();
+        string trail;
+
+        split_window(1);
+        inq_window_info(first, left, top, width, height);
+        trail = number(left) + "," + number(top) + "," + number(width) +
+            "," + number(height);
+        inq_window_info(inq_window(), left, top, width, height);
+        trail += " " + number(left) + "," + number(top) + "," +
+            number(width) + "," + number(height);
+        return trail;
+    }
+
+    // next_window and prev_window go round; set_window picks one.
+    string going_round(void)
+    {
+        single();
+        int first = inq_window();
+        int second = split_window(0);
+        string trail;
+
+        trail = number(next_window() == first);
+        trail += number(prev_window() == second);
+        trail += number(set_window(first));
+        trail += number(inq_window() == first);
+        trail += number(set_window(9999));
+        return trail;
+    }
+
+    // above and below compare two windows; _eq compares where they start.
+    string order(void)
+    {
+        single();
+        int upper = inq_window();
+        int lower = split_window(1);
+
+        return number(above(upper, lower)) + number(below(lower, upper)) +
+            number(above(lower, upper)) + number(above_eq(upper, upper)) +
+            number(below_eq(lower, lower));
+    }
+
+    // delete_window closes a window; the last window stays.
+    string closing(void)
+    {
+        single();
+        int first = inq_window();
+        int second = create_edge(1);
+        string trail;
+
+        trail = number(inq_window_count());
+        trail += number(delete_window(second));
+        trail += number(inq_window_count());
+        trail += number(delete_window(first));
+        return trail;
+    }
+
+    // create_window and create_tiled_window make a tiled window by
+    // splitting the one which holds a cell.
+    string creating(void)
+    {
+        single();
+        int a = create_window(1, 10, 40, 1, "");
+        int b = create_tiled_window(1, 20, 80, 1, "");
+
+        return number(a != 0) + number(b != 0) +
+            number(inq_window_count());
+    }
+
+    // move_edge moves the edge of the current window; resize_window makes
+    // it bigger or smaller.  Both give what was done.
+    string resizing(void)
+    {
+        single();
+        int left, top, width, height;
+        string trail;
+
+        split_window(0);
+        trail = number(move_edge(0, 3));
+        inq_window_info(inq_window(), left, top, width, height);
+        trail += " " + number(width);
+        trail += " " + number(resize_window(-2, 0));
+        inq_window_info(inq_window(), left, top, width, height);
+        trail += " " + number(width);
+        return trail;
+    }
+
+    // zoom_window gives 1 if the window is zoomed now.
+    string zooming(void)
+    {
+        single();
+        int left, top, width, height;
+        int other = inq_window();
+        string trail;
+
+        split_window(0);
+        trail = number(zoom_window());
+        inq_window_info(other, left, top, width, height);
+        trail += " " + number(width);
+        trail += " " + number(zoom_window());
+        return trail;
+    }
+
+    // The sizes: the screen, the text of the window, the top left.
+    string sizes(void)
+    {
+        single();
+        int rows, columns, width, height, top, left;
+        string trail;
+
+        inq_screen_size(rows, columns);
+        inq_window_size(width, height);
+        set_top_left(1, 1);
+        inq_top_left(top, left);
+        trail = number(rows) + "x" + number(columns) + " " +
+            number(width) + "x" + number(height) + " " +
+            number(top) + "," + number(left);
+        return trail;
+    }
+
+    // window_color gives the window a background color, 0 to 7.  It
+    // returns the old one (minus one for none).
+    string colors(void)
+    {
+        single();
+        int old = window_color(5);
+
+        return number(old) + number(window_color(old)) +
+            number(inq_window_color());
+    }
+
+    // display_windows (flag) gives the old setting; refresh gives 1.
+    string drawing(void)
+    {
+        single();
+        return number(display_windows(0)) + number(display_windows(1)) +
+            number(refresh());
+    }
+}

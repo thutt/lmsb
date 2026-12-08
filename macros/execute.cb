@@ -1,0 +1,88 @@
+/* Copyright (c) 2026 Logic Magicians Software */
+/*
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * The command prompt (finding P10 of the probe findings).  The original
+ * asked "Command:" on its message line, completed the name of a macro with
+ * Tab, kept a history of the lines, and said "NAME undefined." for a name
+ * which is no command.  A command given with arguments which do not fit gets
+ * "Wrong arguments.  Usage: ..." or a sentence about the argument, and is not
+ * run.  A name of the form MODULE::NAME loads the module first, when it is
+ * not loaded.  The key is Shift-Alt-x (keytables/default.keys),
+ * because the original key, F10, opens the font menu here.
+ */
+
+module execute {
+    /* The first word of a line: the name of the command. */
+    static string name_of(string line)
+    {
+        int blank;
+
+        blank = index(line, " ");
+        if (blank == 0) {
+            return line;
+        }
+
+        return substr(line, 1, blank - 1);
+    }
+
+
+    /* Run a line, a command with its arguments as an assignment of a key has
+     * them.  Returns 1 if the command was run. */
+    int run(string line)
+    {
+        string name;
+        string problem;
+
+        name = name_of(trim(line));
+        if (name == "") {
+            return 0;
+        }
+        if (!inq_macro(name) && index(name, "::") != 0) {
+            /* A command of a module which is not loaded yet: asking for the
+             * problems of the arguments finds the function by its full name,
+             * which loads the module by its name (MODULE.cb in the macro
+             * path); inq_macro then finds it. */
+            problem = command_problem(trim(line));
+        }
+        if (!inq_macro(name)) {
+            error(name + " undefined.");
+
+            return 0;
+        }
+        problem = command_problem(trim(line));
+        if (problem != "") {
+            error("%s", problem);
+
+            return 0;
+        }
+        execute_macro(trim(line));
+
+        return 1;
+    }
+
+
+    /* Shift-Alt-x: ask for a command, with the names completed by Tab and the
+     * lines remembered (Up and Down), and run it. */
+    void prompt_key(void)
+    {
+        string line;
+
+        if (prompt::command("Command: ", "", line)) {
+            run(line);
+        }
+    }
+}

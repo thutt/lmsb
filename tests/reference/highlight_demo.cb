@@ -1,0 +1,90 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module highlight_demo {
+    string number(int n)
+    {
+        string text;
+
+        sprintf(text, "%d", n);
+        return text;
+    }
+
+    // The role of a place: a keyword, plain text, a number, a comment, a
+    // string, a character and a directive.  "" is plain text.
+    string roles(void)
+    {
+        string trail;
+
+        set_language("c");
+        trail = highlight_role(1, 1) + "," + highlight_role(1, 3) + ",";
+        trail += highlight_role(1, 5) + "," + highlight_role(1, 9) + ",";
+        trail += highlight_role(1, 12) + ",";
+        trail += highlight_role(1, 13) + ",";
+        trail += highlight_role(2, 1) + "," + highlight_role(2, 6) + ",";
+        trail += highlight_role(2, 7) + ",";
+        trail += highlight_role(3, 1) + "," + highlight_role(1, 40) + ",";
+        trail += highlight_role(9, 1);
+        return trail;
+    }
+
+    // The switch: the old state comes back, and an off buffer has no
+    // roles.
+    string toggle(void)
+    {
+        string trail;
+
+        set_language("c");
+        trail = number(highlight_inq());
+        trail += number(highlight_set(0));
+        trail += number(highlight_inq());
+        trail += "[" + highlight_role(1, 1) + "]";
+        trail += number(highlight_set(1));
+        trail += number(highlight_inq());
+        trail += "[" + highlight_role(1, 1) + "]";
+        return trail;
+    }
+
+    // Above the size limit a buffer is not highlighted; zero is no limit.
+    string limit(void)
+    {
+        string trail;
+
+        set_language("c");
+        trail = number(highlight_set_limit(10));
+        trail += " " + number(highlight_inq_limit());
+        trail += " " + number(highlight_inq());
+        trail += "[" + highlight_role(1, 1) + "]";
+        trail += " " + number(highlight_set_limit(0));
+        trail += " " + number(highlight_inq());
+        trail += "[" + highlight_role(1, 1) + "]";
+        trail += " " + number(highlight_set_limit(-5));
+        trail += number(highlight_inq_limit());
+        return trail;
+    }
+
+    // Text has no roles, and the language of a buffer may be chosen.
+    string languages(void)
+    {
+        string trail;
+
+        set_language("text");
+        trail = number(highlight_inq());
+        trail += "[" + highlight_role(1, 1) + "]";
+        set_language("python");
+        trail += " " + number(highlight_inq());
+        return trail;
+    }
+}

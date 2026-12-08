@@ -1,0 +1,580 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the program: the architecture.
+.doc The architecture of lmsb
+.h1 The architecture of lmsb [prog-architecture]
+.ix Architecture
+.ix Layer
+.ix Source file
+.ix Front end
+.ix Macro engine
+.ix Build
+lmsb is one program in C99 that is built from the files of the directory
+{c:src}, from the macro files and data files of the directory {c:macros}, and
+from the scripts and tests that make and check it.  This manual says which
+file belongs to which part, where the parts meet, which files lmsb reads and
+writes, and how the program is built and tested.  It is written for a person
+who changes the program.  The other manuals describe what a person
+sees; this manual points to them where a part has one.
+
+.h2 The layers [prog-architecture-layers]
+The sources are divided into layers.  The table lists them from the base up.
+The layers are a grouping by purpose and not a strict order of inclusion: for
+example the toolkit includes the names of keys and the table of buffers
+includes the highlight cache.  The rules after the table are the boundaries
+that hold.
+.table 20 40
+Layer | What it holds
+Base | Conversions, the width of a character, the build type, the version.
+Text core | The buffer, the cursor, the marks, the scrap, undo, the files,
+ the table of buffers, the windows, search and word processing.
+Screen and colors | The grid of cells, what is drawn of a window, the color
+ schemes and the passes of color.
+Toolkit of layers | Layers, menus, dialogs, the prompt and the pick list.
+Languages | The data of a language and the engines that use it.
+Keys and mouse | The names of keys, the key table, keystroke macros and
+ the mouse.
+Settings and state | The configuration file, the state directory, the
+ recovery files and the help data.
+Jobs and services | Background jobs, the build, terminals, remote files,
+ URLs, mail.
+Macro engine | The lexer, the parser, the interpreter and the library of the
+ macro language.
+Primitives | The functions that the editor gives to the macro engine.
+The editor | The structure that holds one editor, and the parts that work on
+ the whole of it.
+Program and front end | The command line, the main loop and the window of
+ the X Window System.
+.end
+
+.h3 The rules between the layers [prog-architecture-rules]
+These rules hold in the source today.
+- The macro engine ({c:macro_lex.c}, {c:macro_parse.c}, {c:macro_vm.c},
+  {c:macro_value.c} and {c:macro_lib.c}) includes no header of the editor.
+  The headers that it includes are its own headers and {c:conv.h}.
+- The headers of the window system are included by {c:xfront.c} and by
+  {c:keynames.c}, which includes {c:X11/keysym.h} only.  No other file
+  includes a header of Xlib, Xft or fontconfig.
+- The functions of the front end, those whose names begin with {c:fe_}, are
+  called by {c:main.c} only.
+- The buffer, the cursor, the marks, the scrap, undo and the file layer
+  ({c:buffer.c}, {c:cursor.c}, {c:marks.c}, {c:scrap.c}, {c:undo.c} and
+  {c:files.c}) include no header of the macro language, of the screen or of
+  the front end.  The table of buffers ({c:bufferlist.c}) joins them; its
+  header includes {c:highlight.h} and {c:macro_marks.h}.
+- The program has no thread and installs no signal handler function.  Work
+  that goes on in the background is done by processes that {c:jobs.c} starts
+  and that the main loop polls.
+- {c:ide.c}, {c:filewatch.c}, {c:netbuf.c}, {c:mouse_text.c} and
+  {c:colordraw.c} include {c:editor.h}: they work on the whole editor.
+- Every source file except {c:lmsbcb.c} is in the executable {c:lmsb}.  The
+  executable {c:lmsbcb} and the unit tests are made of every object of
+  {c:lmsb} except {c:main.o} and {c:xfront.o}, so they need no display.
+
+.h2 The source files [prog-architecture-files]
+Every file {c:NAME.c} has a header {c:NAME.h}, except {c:lang_edit.c} (its
+header is {c:lang.h}), {c:termkeys.c} (its header is {c:term.h}),
+{c:macro_lib.c} and {c:macro_value.c} (their header is {c:macro.h}),
+{c:xfront.c} (its header is {c:frontend.h}), {c:main.c} and {c:lmsbcb.c}.
+These headers have no source of the same name: {c:conv.h} (the checked
+conversions between integer types, used instead of casts), {c:unused.h},
+{c:oserr.h}, {c:buildtype.h} (the build type as a constant), {c:version.h}
+(the version number), {c:macro.h} (the interface of the macro engine) and
+{c:frontend.h} (the interface of the front end).
+
+.h3 Base [prog-architecture-files-base]
+.table 20 40
+File | What it does
+{c:charwidth.c} | The number of cells of a character: 0, 1 or 2, from the
+ tables of Unicode 15.1.
+.end
+
+.h3 Text core [prog-architecture-files-core]
+.table 20 40
+File | What it does
+{c:buffer.c} | The text buffer: lines with their own ends, any byte value,
+ UTF-8 characters, tabs and an observer of every change.
+{c:cursor.c} | The view of a buffer and the cursor: moves, jumps, scrolling.
+{c:marks.c} | The mark of a block, with its kind and anchor.
+{c:scrap.c} | The scrap: the bytes and the kind of the block that copy or cut
+ took.
+{c:undo.c} | Undo and redo, as a log of the changes that the buffer reports.
+{c:files.c} | Reading a file into a buffer and writing a buffer to a file,
+ with the identity of the file on disk and the backups.
+{c:bufferlist.c} | The table of buffers, their numbers and bookmarks.
+{c:window.c} | The tiling of the screen into windows.
+{c:pattern.c} | The pattern engine: three syntaxes, a compiler and a matcher.
+{c:search.c} | Searching and translating in a buffer, with the pattern engine.
+{c:wrap.c} | Word wrap, paragraph reformatting and centering.
+.end
+
+.h3 Screen and colors [prog-architecture-files-screen]
+.table 20 40
+File | What it does
+{c:screen.c} | The grid of cells and the list of controls that the core
+ writes into.
+{c:damage.c} | The record of the cells that are shown, the exposed area and the
+ counters of the drawing.
+{c:colors.c} | The color schemes: the palette numbers, the roles and the
+ scheme files.
+{c:x11colors.c} | The table of the color names of the X Window System.
+{c:rolepick.c} | The choice of the colors of the language roles.
+{c:boxdraw.c} | The lines, boxes, blocks and shading of U+2500 to U+259F,
+ drawn as shapes.
+{c:ctldraw.c} | The pixels of the controls: buttons, check boxes, radio
+ buttons, scroll bars.
+{c:windraw.c} | The drawing of the windows into a screen: title rows, text,
+ borders.
+{c:colordraw.c} | The colors put over the drawn cells: window colors, the
+ marked block and the match of the last search.
+{c:matchmark.c} | The place of the match of the last search.
+{c:scrollbar.c} | The scroll wheel and the scroll bar of the windows.
+{c:statusrow.c} | The status row: the file name, the message and the
+ position.
+.end
+
+.h3 Toolkit of layers [prog-architecture-files-toolkit]
+.table 20 40
+File | What it does
+{c:layer.c} | A rectangle of cells over the screen, and the stack of layers
+ whose top layer gets every key and mouse event.
+{c:menu.c} | Pop-up menus.
+{c:dialog.c} | Dialogs: controls described by data.
+{c:prompt.c} | The prompt row: a line of text, one key answers, history and
+ the message line.
+{c:picklist.c} | A list of lines with a filter that is typed.
+{c:complete.c} | The completion of the names of files, commands and buffers.
+.end
+
+.h3 Languages [prog-architecture-files-lang]
+.table 20 40
+File | What it does
+{c:lang.c} | The reader of the data files of the languages, the sets of
+ languages and the scanner.
+{c:lang_forms.c} | The forms of the scanner that need more than a mark: quoting
+ operators, variables in strings, text blocks.
+{c:lang_edit.c} | The engine on a buffer: the analysis of lines, the indent,
+ slide, comment blocks, templates, matching brackets and the routine list.
+{c:langreg.c} | The registry: which language a file has, and the parameters of
+ a language.
+{c:highlight.c} | The cache of the scanner states of a buffer, from which
+ the windows get the role of every byte.
+{c:session_routines.c} | The routine list by the rules of a
+ {c:NAME.routines} file.
+.end
+
+.h3 Keys and mouse [prog-architecture-files-keys]
+.table 20 40
+File | What it does
+{c:keynames.c} | The name of a key (Alt-F10, Keypad-minus) from what the X
+ server reports.
+{c:keytable.c} | The key table as data, the key maps and the sequences of
+ keys.
+{c:keystroke.c} | Keystroke macros: recording, playback, and the queue of keys
+ that a macro pushed back.
+{c:mouse.c} | Click counts, the names of the mouse keys and the state of
+ the mouse.
+{c:mouse_text.c} | The commands that the default mouse actions run in the
+ text.
+.end
+
+.h3 Settings and state [prog-architecture-files-state]
+.table 20 40
+File | What it does
+{c:config.c} | The configuration file, and the atomic write that the state
+ and the recovery files share.
+{c:state.c} | The session state of a project: open files, bookmarks and the
+ sections that modules add.
+{c:statedir.c} | The state directory: its places, its files and the removal of
+ old records.
+{c:session_ring.c} | The ring of the last scraps.
+{c:session_lock.c} | The notes that tell that a file is open in another lmsb.
+{c:autosave.c} | The recovery files of buffers with changes.
+{c:help.c} | The data of the help system: topics, links and history.
+.end
+
+.h3 Jobs and services [prog-architecture-files-jobs]
+.table 20 40
+File | What it does
+{c:jobs.c} | Background processes with captured output, and the store of
+ lines.
+{c:errors.c} | The error list and the parser of the output of tools.
+{c:build.c} | The build: the command of a file type, the job and the error
+ list.
+{c:buildkeys.c} | The keys during a build that holds the editor.
+{c:pty.c} | Pseudo terminals.
+{c:term.c} | The terminal emulator: bytes in, a grid of cells out.
+{c:termkeys.c} | The bytes that a terminal gets for the keys of the editor and
+ for a paste.
+{c:termwin.c} | Terminals in windows: the glue of the emulator, the pseudo
+ terminal, the buffers and the windows.
+{c:remote.c} | Remote files through {c:ssh}, and the network jobs.
+{c:url.c} | Reading a page by its URL through {c:curl}.
+{c:mail.c} | Listing a mailbox and fetching a message through {c:curl}.
+.end
+
+.h3 Macro engine [prog-architecture-files-engine]
+.table 20 40
+File | What it does
+{c:macro_lex.c} | The lexer and the preprocessor.
+{c:macro_parse.c} | The parser and the compiler to a tree.
+{c:macro_vm.c} | The engine, the table of macros, loading, and the walk over
+ the tree.
+{c:macro_value.c} | The values: integers, strings and lists.
+{c:macro_lib.c} | The primitives of the language itself: strings, lists,
+ formats, messages, arguments, events, key assignment, autoload.
+{c:lmsbcb.c} | The program {c:lmsbcb}, the compiler of macro files.
+.end
+
+.h3 Primitives [prog-architecture-files-primitives]
+.table 22 38
+File | What it does
+{c:macro_edit.c} | Primitives on a buffer and a view.
+{c:macro_marks.c} | Marks, the scrap, undo and the repeat of a command.
+{c:macro_windows.c} | Buffers, windows and bookmarks.
+{c:macro_files.c} | Reading and writing files.
+{c:macro_system.c} | The file system and small things of the system.
+{c:macro_path.c} | The current directory.
+{c:macro_dir.c} | The directory editor.
+{c:macro_search.c} | Searching and translating.
+{c:macro_wrap.c} | Word processing.
+{c:macro_lang.c} | Languages and indent.
+{c:macro_highlight.c} | Syntax highlighting.
+{c:macro_keys.c} | Key tables, key maps and keystroke macros.
+{c:macro_mouse.c} | The mouse.
+{c:macro_config.c} | The configuration, the session state, the colors and
+ the recovery files; it holds the session environment.
+{c:macro_colors2.c} | More primitives for colors.
+{c:macro_dialog.c} | Dialogs, menus, prompts and messages.
+{c:macro_ui.c} | The font of the window, the names of commands and words.
+{c:macro_build.c} | The build and the error list.
+{c:macro_term.c} | Terminals.
+{c:macro_ide.c} | The control server and the network.
+{c:macro_help.c} | The help system.
+{c:session_prims.c} | The package session: the ring of the scrap, the routine
+ list and what the editor keeps around its commands.
+.end
+
+.h3 The editor [prog-architecture-files-editor]
+.table 20 40
+File | What it does
+{c:editor.c} | The structure that holds one editor, the start-up, the
+ handling of a key and the work of the idle loop.
+{c:ide.c} | The control server: a Unix domain socket for another program.
+{c:filewatch.c} | Files that change on disk while they are open.
+{c:netbuf.c} | Opening a file into a buffer of its own, and the hooks that
+ let the network jobs fill the table of buffers.
+.end
+
+.h3 Program and front end [prog-architecture-files-program]
+.table 20 40
+File | What it does
+{c:args.c} | The command line, and the texts of the usage and the errors.
+{c:main.c} | The program: the loop, the drawing of a frame and the events.
+{c:xfront.c} | The front end for the X Window System.
+{c:fontface.c} | The choice of the bold face for the front end.
+.end
+
+.h2 The editor and its loop [prog-architecture-loop]
+One structure holds an editor: the current buffer, its view and its file, the
+table of buffers, the windows, the marks, the key table, the build, the
+terminals, the control server, the network jobs, the mouse, the file watch
+and the macro engine.  The structure is made by {c:editor_init} in
+{c:editor.c}, which also registers the primitives with the engine and gives
+the engine its loader of files and its sink of messages.  The editor needs no
+display: a test makes one and sends it keys.
+
+{c:editor_startup} loads the start-up file {c:lmsb.cb} from the macro path,
+which {x:prog-macro-files} describes.  Its start-up macro loads the key table
+{c:keytables/default.keys}.  When no start-up file is found or it does not
+load, the editor uses a short built-in table of keys and says so in the
+status row.  The file {c:user.cb} of the person is loaded after it.
+
+{c:editor_key} handles one key.  It gives the key to a terminal when the
+terminal takes it.  Otherwise it looks the key up in the key maps: the maps
+pushed on the stack, the local map, then the global map.  The key is either
+pending, as the first key of a longer sequence, or it runs a command, or it
+makes text and runs {c:self_insert} (or the macro {c:lmsb::_invalid_key} when
+the start-up file has it).  An error in a macro becomes the message of the
+status row and never ends the editor.
+
+{c:main.c} runs the loop.  One turn of it does these steps in this order:
+.code
+1. Handle the events that a build, which holds the editor, kept back.
+2. Draw a frame (below).
+3. Wait for an event, up to the time of the next piece of work.
+4. Handle the event: a key goes to the editor, a mouse event to the
+   terminals, the scroll bar and the mouse commands, and a close request
+   runs the command exit.
+5. Poll the build, the control server, the network jobs, the terminals
+   and the file watch.
+6. Write a recovery file that is due, and save the session when one was
+   written.
+.end
+A frame is drawn in this order: the windows ({c:windraw.c}), the marked block
+and the match ({c:colordraw.c}), the status row, the layers of menus, dialogs
+and the prompt ({c:layer.c}), the pass that keeps a language role from having
+the color of its background ({c:colordraw.c}), and the styles of the color
+scheme ({c:colors.c}).  Then {c:fe_refresh} draws what changed.
+
+.h2 The macro engine [prog-architecture-engine]
+The macro language is compiled and run by the engine, in five files that
+include no header of the editor.  The lexer and preprocessor read the source
+text, the parser compiles it to a tree, and the interpreter walks the tree.  A
+value is a 64 bit integer, a string or a list.  {x:prog-macro-language}
+describes the language.
+
+An engine has limits that {c:macro_limits_default} sets: 100 nested calls of
+macros, 1000000 evaluation steps for one run from the top, 1048576 bytes in a
+string, 100000 items in a list, 16 nested includes, 100 nested statements and
+500 variables in a function.  Nothing in the engine ends the program: a macro
+that breaks a limit gets an error message and the editor goes on.  The
+limits are described in {x:prog-macro-errors}.
+
+.h3 The boundary to the editor [prog-architecture-engine-boundary]
+The engine knows its host through these things.
+- A table of primitives.  A primitive is a name, a string that gives the types
+  of its arguments (i for an integer, s for a string, l for a list, v for a
+  value of any type, the capital letters for a variable that the primitive
+  sets, and a star for further values) and a C function.  The engine checks
+  the number and the types of the arguments before it calls the function.
+- A loader, a function that gives the text of a source file by its name.  The
+  editor's loader searches the macro path.
+- A sink for the messages that a macro writes.
+- A function that counts the changes that a read only buffer refused, and the
+  text of the message for them.
+- A pointer to the editor, which a primitive gets with its call.
+The files of the group Primitives register the tables of primitives.
+{c:editor_init} calls the registration of each group and gives the editor
+structure to the groups that need it.  {c:macro_edit.c} holds the primitives
+on a buffer and a view; the other groups find what they need through pointers
+in the structure of {c:macro_edit.h}.
+
+A primitive counts lines and columns from one, as the macro language does.
+The files of the core count from zero.  The primitives convert, and no file of
+the core does.  A failure of a person (Esc at a question) is not an error of
+a macro.  A failure of the file system, of the control server or of the
+network writes a message that is marked as an error, and the primitive
+returns 0.
+
+The commands and the keys of lmsb are macros in the files
+{c:macros/NAME.cb}; one file is one module.  A macro file calls the
+primitives and the other modules.  The program {c:lmsbcb} loads the macro
+files named on its command line with the same primitives as {c:lmsb} and writes
+each error as {c:file:line:column: message (in module::macro)}.  The build of a
+macro file in the editor runs {c:lmsbcb}.
+
+.h2 The language data and its engines [prog-architecture-lang]
+No language has code of its own.  A language is a data file
+{c:macros/lang/NAME.lang}, with an optional {c:NAME.routines} file for the
+routine list; the format is in {c:docs/LANGUAGE-DATA.txt}.
+- {c:lang.c} reads the files into a structure per language, keeps the set of
+  languages, and holds the scanner.  The scanner gives the role of every byte
+  of one line (comment, string, character, keyword, number, preprocessor)
+  from a state that it carries from line to line.
+- {c:langreg.c} chooses the language of a file: a modeline, the configuration,
+  the data of the languages and the interpreter of a first line, in this
+  order.  It also applies the parameters of the language to a buffer.
+- {c:highlight.c} keeps for each buffer the scanner state at the start of
+  every 64th line.  An edit makes the checkpoints after it invalid, and they
+  are scanned again only when something asks for them.  A buffer larger than
+  the limit (4 MB of text by default) or a buffer with the language none or
+  text is not highlighted.  {c:windraw.c} asks {c:highlight.c} for the roles
+  of the lines that it draws.
+- {c:lang_edit.c} is the indent engine and the other engines on a buffer:
+  smart indent, slide, comment blocks, templates, bracket matching and the
+  list of routines.  What differs between languages is in the data.
+- {c:macro_lang.c} and {c:macro_highlight.c} give these engines to the macro
+  language as primitives.  The modules {c:startup}, {c:indent}, {c:template},
+  {c:routines} and {c:lang_keys} of {c:macros} hold the commands and the keys
+  that use them.
+{x:prog-lang-data} describes the data files, {x:prog-languages} what a language
+does for a person and {x:prog-routines-data} the routine files.
+
+.h2 The window front end and its boundary [prog-architecture-frontend]
+The front end is the window of the X Window System.  The core never draws
+pixels.  It writes a grid of cells ({c:screen.h}): each cell holds a
+character, a foreground and a background palette number, the bits bold,
+italic and underline, and up to two combining marks.  A character of East
+Asian width takes two cells.  The screen also holds a list of controls
+(buttons, check boxes, radio buttons, scroll bars, the color grid and color
+patches) that tells
+a front end where the control is and in which state; a front end that does
+not know controls draws the cells only.
+
+The header {c:frontend.h} is the whole boundary.  It has three parts.
+.table 18 42
+Part | Content
+Events | One structure with a type: a key (its name, text and modifiers), a
+ mouse event (action, button, cell, modifiers and click count), a resize, a
+ close request, and the loss of a selection.
+Drawing | {c:fe_open} and {c:fe_close}, {c:fe_screen} (the screen that the core
+ writes into), {c:fe_refresh} (draw what changed), {c:fe_bell}, the font
+ ({c:fe_set_font}, {c:fe_font_family}, {c:fe_font_size},
+ {c:fe_font_families}), the palette ({c:fe_set_palette}).
+Waiting and selections | {c:fe_wait_event} (wait for an event or for a time),
+ {c:fe_set_wait_fds} (descriptors of terminals to wait for as well),
+ {c:fe_selection_own} and {c:fe_selection_fetch} for PRIMARY and CLIPBOARD,
+ and {c:fe_set_double_click_ms}.
+.end
+The front end gives each key a name by the keycode, so that a key of the keypad
+is not taken for a cursor key ({c:keynames.c}).  It keeps the record of the
+cells that are shown ({c:damage.c}), so that only a cell that changed is drawn,
+and it draws lines and blocks itself ({c:boxdraw.c} works out the
+rectangles) and the controls ({c:ctldraw.c}).  The color of a cell is a
+palette number that the front end turns into a color with the palette that
+{c:fe_set_palette} gave; a color scheme changes the palette and the core does
+not know it.
+
+The core and the front end share the types of the events.  {c:mouse.h} and
+{c:buildkeys.h} include {c:frontend.h} for them.  {c:main.c} is the only file
+that calls the functions of the front end.  It gives the font to the
+primitives through the hooks of {c:macro_ui.h} and the selections to the mouse
+through the hooks of {c:mouse.h}, so that the editor and the macro language
+reach fonts and selections only through functions that {c:main.c} gives.
+
+{c:docs/WINDOW-DESIGN.txt} describes the windows of the core
+(the tiling is a binary tree of splits), {c:docs/CONTROLS.txt} the controls
+and {c:docs/DISPLAY-CHARS.txt} the display of characters.  {x:prog-screen}
+describes what a person sees.
+
+.h2 The files on disk [prog-architecture-disk]
+lmsb reads and writes plain text files.  The table lists them.  The files that
+a person saves, the configuration, the state files and the recovery files are
+written to a temporary file in the same directory, which is flushed and
+renamed over the old file.
+.table 20 40
+File | Content and code
+Configuration | The file {c:config} of {c:key = value} lines.  {c:config.c}
+ reads it at the start and writes it when a value changed and when lmsb ends.
+ Place and form: {x:prog-config}.
+Files of the person | {c:keys.txt}, {c:user.cb} and {c:mail-NAME} in the
+ directory of the configuration file.  {c:macro_keys.c}, {c:editor.c} and
+ {c:mail.c} read them.
+State | The state directory {c:HOME/.lms-b}: records of files, sessions of
+ projects, histories, the scrap, the ring and the lock notes.  {c:statedir.c},
+ {c:state.c}, {c:session_ring.c} and {c:session_lock.c} write it.  See
+ {x:prog-state-files} and {c:docs/STATE-FORMAT.txt}.
+Recovery files | {c:NAME.asv}, one for each buffer with changes.
+ {c:autosave.c} writes them and removes them after a save and at a normal
+ end.
+Backups | {c:NAME.bak} and the numbered backups.  {c:files.c} writes them
+ when a file is saved.  See {x:prog-files-backups}.
+Macro path | {c:macros/NAME.cb} and the data below {c:macros}: {c:lang},
+ {c:schemes}, {c:keytables}, {c:tools} and {c:help}.  See
+ {x:prog-macro-files}.
+Control socket | A Unix domain socket with mode 0600 that {c:ide.c} makes.  The
+ protocol is in {c:docs/IDE-PROTOCOL.txt}.
+Network files | Temporary files {c:lmsb-net-} and six more characters with
+ mode 0600, which {c:remote.c} makes in {c:TMPDIR}.
+.end
+The formats are written down in the documents {c:docs/CONFIG-FORMAT.txt}
+(the configuration, the color scheme files, the recovery files),
+{c:docs/STATE-FORMAT.txt}, {c:docs/LANGUAGE-DATA.txt}, {c:docs/HELP-DESIGN.txt}
+and {c:docs/BUILD-DESIGN.txt} (the tables of the build tools).  The file
+{c:macros/tools/compile.txt} holds the command of each file type and
+{c:macros/tools/NAME.fmt} the form of the output of a tool.
+
+.h2 The build [prog-architecture-build]
+The build never writes into the source tree.  {c:source scripts/setup} names a
+build directory outside the project and a build type, and {c:scripts/lmsb-build}
+is the one entry point.  The Makefile builds the executables {c:lmsb} and
+{c:lmsbcb}, and copies the macro files and their data files to the directory
+{c:macros} of the build directory.
+.table 24 36
+Build type | Meaning
+debug | {c:-O0} and debug information.
+release | {c:-O2} and fortified library calls.
+asan | The address and undefined behavior checks.
+tsan | The thread checks.
+msan | The memory checks; clang only.
+.end
+Every type has the strict warnings of the Makefile as errors, stack
+protectors, a position independent executable and a read only relocation
+table.  The build type is a constant of the program ({c:buildtype.h}); code
+for one type is written {c:if (lmsb_debug)} and not in the preprocessor.
+The libraries that are linked are Xlib, Xft and fontconfig.  The programs
+{c:ssh} and {c:curl} are started by lmsb and are not linked.
+
+The commands of {c:scripts/lmsb-build} are {c:all} (the default), {c:test},
+{c:verify}, {c:analyze}, {c:harden}, {c:docs}, {c:clean}, {c:check-tools} and
+{c:help}.  {c:docs/BUILD.txt} describes each of them.  The manuals are made by
+the target {c:docs}, which needs Strata.
+
+.h2 The tests [prog-architecture-tests]
+The unit tests are the programs {c:tests/test_NAME.c}.  The Makefile lists
+each one in {c:TESTS}.  A test is linked with every object of {c:lmsb} except
+{c:main.o} and {c:xfront.o}, needs no display and exits with a status that is
+not zero when a check fails.  Each test runs with a home directory, a
+configuration file and a state directory of its own below the build
+directory.  {c:make run-test_NAME} runs one test, and {c:lmsb-build test} runs
+all of them.  The test of the macro engine {c:tests/test_reference.c} runs the
+examples in {c:tests/reference} (a macro file and the file of what it must
+give) and checks that {c:docs/MACRO-REFERENCE.txt} quotes them.
+
+{c:lmsb-build verify} builds and tests the debug and the release type, builds
+and tests the debug type with clang when clang is installed, and runs these
+checks, in this order.
+.table 36 24
+Check | What it checks
+{c:tests/check_hardening.py} | The hardening of the executables.
+{c:analyze} | The static analyzer of {c:gcc}.
+{c:tests/check_manuals.py} | The lint of the manual sources.
+{c:tests/check_keys_manual.py} | The keys of the manuals.
+{c:tests/check_primitives_manual.py} | The entries of the primitives.
+{c:tests/check_architecture_manual.py} | The files of this manual.
+{c:tests/check_lang_texts.py} | The texts of the languages.
+{c:tests/check_notices.py} | The license notice of each file.
+{c:tests/check_names.py} | The name of the program.
+{c:tests/check_casts.py} | The number of casts.
+{c:tests/check_isolation.py} | That no test touches the data of a person.
+{c:tests/tree_guard.py} | That the build did not change the source tree.
+.end
+The scripts {c:scripts/xdemo}, {c:scripts/xsession}, {c:scripts/xmouse} and the
+other scripts whose names begin with {c:x} drive the program in a window under
+a virtual display (Xvfb).  They use a debug build and are not part of
+{c:verify}.
+
+.h2 The design documents [prog-architecture-docs]
+Each part has a design document in {c:docs}.
+.table 26 34
+Part | Document
+Macro language | {c:docs/MACRO-DESIGN.txt}, {c:docs/MACRO-PRIMITIVES.txt}
+Macro reference | {c:docs/MACRO-REFERENCE.txt}
+Program reference | {c:docs/PROGRAM-REFERENCE.txt}
+Windows and buffers | {c:docs/WINDOW-DESIGN.txt}
+Dialogs and menus | {c:docs/DIALOG-DESIGN.txt}
+Keys | {c:docs/KEY-DESIGN.txt}
+Languages | {c:docs/LANGUAGE-DATA.txt}, {c:docs/LANGUAGE-DESIGN.txt}
+Search | {c:docs/SEARCH-DESIGN.txt}
+Word processing | {c:docs/WP-DESIGN.txt}
+Colors | {c:docs/COLOR-DESIGN.txt}
+Build and error list | {c:docs/BUILD-DESIGN.txt}
+Terminals | {c:docs/TERMINAL-DESIGN.txt}
+Network | {c:docs/NETWORK-DESIGN.txt}
+Control protocol | {c:docs/IDE-PROTOCOL.txt}
+Help | {c:docs/HELP-DESIGN.txt}
+Directory editor | {c:docs/DIRED.txt}
+.end
+
+.h2 Related [prog-architecture-related]
+- {x:prog-macro-language}
+- {x:prog-macro-files}
+- {x:prog-lang-data}
+- {x:prog-state-files}
+- {x:prog-config}
+- {x:prog-screen}
+- {x:prog-build}

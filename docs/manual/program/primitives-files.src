@@ -1,0 +1,311 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The primitives of the group files, one headline for each primitive.
+.doc Primitives for files and the system
+.h1 Primitives for files and the system [prog-primitives-files]
+.ix primitives, files
+The primitives for files read and write files and give the state of the
+system: the name of a file, the clock, the bell, the version and the
+environment.  The entries are in alphabetic order.
+
+When a primitive has to ask the person a question (a modified buffer before it
+is replaced, an existing file before it is overwritten) and there is no way
+to ask, the answer is Esc, so that no text is lost.  A file name may start with
+a tilde and may hold variables, as in a prompt.  A failure of the file system
+is not an error of the macro: the primitive writes a message and returns 0.
+
+.h2 The primitives [prog-primitives-files-list]
+.h3 beep [prog-primitives-files-beep]
+Rings the bell of the window.
+.code
+beep ()
+.end
+Arguments: none.
+Result: 1.
+Messages: none.
+Related: {c:cd}, {x:prog-primitives-files-cd}.
+
+.h3 cd [prog-primitives-files-cd]
+cd (directory) makes the directory the current one; with no argument or "" it
+shows the current directory.
+.code
+cd (...)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+Further values | Any number of values.
+.end
+Result: 1 or 0.
+Messages: none.
+Related: {c:getwd}, {x:prog-primitives-files-getwd}.
+
+.h3 date [prog-primitives-files-date]
+Returns the date as "YYYY-MM-DD" and sets the variables given (ints, and the
+English name of the month); they may be left out from the end.
+.code
+date (...)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+Further values | Any number of values.
+.end
+Result: The date as "YYYY-MM-DD" and sets the variables given (ints, and the
+English name of the month); they may be left out from the end.
+Messages: none.
+Related: {c:time}, {x:prog-primitives-files-time}.
+
+.h3 del [prog-primitives-files-del]
+Deletes a file; this cannot be undone.  A directory, and a file which a buffer
+edits, are not deleted.
+.code
+del (string name)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:name} | a string
+.end
+Result: 1 or 0.
+Messages: none.
+Related: {c:edit_file}, {x:prog-primitives-files-edit-file}.
+
+.h3 edit_file [prog-primitives-files-edit-file]
+Reads the file into the buffer.  A buffer with changes asks
+{c:"Write changes? (y/n/Esc)"} first.  A name which does not exist is a new
+file.  An empty name is refused.  A remote name ({c:/ssh:HOST:/PATH}) is read
+into a buffer of its own, which is made and shown at once and filled when the
+text arrives; the buffer which was shown is kept and not asked about.
+.code
+edit_file (string name)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:name} | a string
+.end
+Result: 1 if the file was read or is new, else 0 with a message.
+Messages: A message is written in the cases named above.
+Related: {c:file_pattern}, {x:prog-primitives-files-file-pattern}.
+
+.h3 exist [prog-primitives-files-exist]
+Returns 1 if there is a file or directory of the name, else 0.
+.code
+exist (string name)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:name} | a string
+.end
+Result: 1 if there is a file or directory of the name, else 0.
+Messages: none.
+Related: {c:exit}, {x:prog-primitives-files-exit}.
+
+.h3 exit [prog-primitives-files-exit]
+Leaves the editor.  With changes in one buffer the question is
+{c:"Write changes? (y/n/Esc)"}: y writes first (a file which cannot be written
+is not left), n leaves, Esc stays.  With changes in several buffers the
+question, asked once, is
+{c:"N files have changes: save all, discard all, review (a/d/r/Esc)"}: a
+writes them all, d leaves and drops them, r puts the question of one buffer
+for each buffer in turn, Esc stays.
+.code
+exit (...)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+Further values | Any number of values.
+.end
+Result: 1 if the editor is to leave, else 0.
+Messages:
+{c:"N files have changes: save all, discard all, review (a/d/r/Esc)"}
+Errors: Inside process it only ends that process, asks nothing and takes any
+arguments; elsewhere an argument is an error.
+Related: {c:process}, {x:prog-primitives-files-process}.
+
+.h3 file_pattern [prog-primitives-files-file-pattern]
+Notes the files which match the shell pattern, for {c:find_file}; names with a
+leading dot only if the pattern has one.
+.code
+file_pattern (string pattern)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:pattern} | a string
+.end
+Result: Their number.
+Messages: none.
+Related: {c:find_file}, {x:prog-primitives-files-find-file}.
+
+.h3 find_file [prog-primitives-files-find-file]
+{c:find_file} (name, size, date, time, mode) gives the next file of
+{c:file_pattern} in the variables; variables at the end may be left out.  The
+name has no directory. size is in bytes, date is YYYYMMDD and time HHMMSS of
+the last change (local time), mode is the type and the permissions.
+.code
+find_file (...)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+Further values | Any number of values.
+.end
+Result: 1, or 0 when there is no further file.
+Messages: none.
+Related: {c:file_pattern}, {x:prog-primitives-files-file-pattern}.
+
+.h3 getwd [prog-primitives-files-getwd]
+The current directory goes into the variable.
+.code
+getwd (out string directory)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:directory} | a variable of type string, set by the primitive
+.end
+Result: 1 or 0.
+Messages: none.
+Related: {c:cd}, {x:prog-primitives-files-cd}.
+
+.h3 inq_names [prog-primitives-files-inq-names]
+The whole name of the file (made absolute), its extension (the text after the
+last dot, without the dot) and the name of the buffer (the name of the file
+without the directory unless another was set; "untitled" for a buffer with no
+name).  The first two are empty if the file has no name.
+.code
+inq_names (out string full, out string extension, out string buffer)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:full} | a variable of type string, set by the primitive
+{c:extension} | a variable of type string, set by the primitive
+{c:buffer} | a variable of type string, set by the primitive
+.end
+Result: 1.
+Messages: none.
+Related: {c:output_file}, {x:prog-primitives-files-output-file}.
+
+.h3 output_file [prog-primitives-files-output-file]
+Changes the name which the next write uses.  A name which is a file already is
+refused.
+.code
+output_file (string name)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:name} | a string
+.end
+Result: 1 if the name was changed, else 0.
+Messages: none.
+Related: {c:find_file}, {x:prog-primitives-files-find-file}.
+
+.h3 process [prog-primitives-files-process]
+Reads and runs keys and the mouse, as the editor does when no macro runs,
+until a key runs exit, which then only ends this process and asks nothing
+(arguments such as "y" are ignored there).  Closing the window ends every
+process, and the editor then leaves in the usual way.
+.code
+process ()
+.end
+Arguments: none.
+Result: 1 when exit ended it, 0 when the window was closed or there is no
+window.
+Messages: none.
+Errors: Each command runs on its own: {c:inq_called} gives "", and an error in
+it does not stop the macro which called process.
+Related: {c:exit}, {x:prog-primitives-files-exit}.
+
+.h3 read_string [prog-primitives-files-read-string]
+Asks the person for a line with the prompt on the command line, with its
+history (named by the prompt) and file name completion when the prompt has the
+word "file".
+.code
+read_string (string prompt, out string answer)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:prompt} | a string
+{c:answer} | a variable of type string, set by the primitive
+.end
+Result: 1 if answered, 0 if cancelled or if there is no way to ask.
+Messages: none.
+Related: {c:set_backup}, {x:prog-primitives-files-set-backup}.
+
+.h3 set_backup [prog-primitives-files-set-backup]
+Sets the policy of the backup of the file: 0 none, 1 {c:NAME.bak} made before
+the first write of a session, 2 {c:NAME.bak} made before every write, 3
+numbered copies {c:NAME.~1~}, {c:NAME.~2~} and so on, a new one before every
+write, of which the last {c:backup::keep} stay.  Any other number is 1.
+.code
+set_backup (int policy)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:policy} | an int
+.end
+Result: The old policy, 0 to 3.
+Messages: none.
+Related: {c:write_buffer}, {x:prog-primitives-files-write-buffer}.
+
+.h3 time [prog-primitives-files-time]
+Returns the time as "HH:MM:SS" and sets the variables given.
+.code
+time (...)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+Further values | Any number of values.
+.end
+Result: The time as "HH:MM:SS" and sets the variables given.
+Messages: none.
+Related: {c:date}, {x:prog-primitives-files-date}.
+
+.h3 version [prog-primitives-files-version]
+Shows the version and the copyright notice in the status row.
+.code
+version (...)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+Further values | Any number of values.
+.end
+Result: The version of lmsb as text ("1.0"); a variable given as the argument
+gets it too.
+Messages: none.
+Related: {c:date}, {x:prog-primitives-files-date}.
+
+.h3 write_buffer [prog-primitives-files-write-buffer]
+Writes the buffer to its file.  If the file on the disk is not the one which
+was read the question is {c:"Overwrite? (y/n/Esc)"}.  The message of success
+is "Wrote N bytes to NAME."
+.code
+write_buffer ()
+.end
+Arguments: none.
+Result: 1 if written, else 0 with a message.
+Messages: "Wrote N bytes to NAME."
+Related: {c:set_backup}, {x:prog-primitives-files-set-backup}.

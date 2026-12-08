@@ -1,0 +1,48 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module sys_small {
+    // The forms of the date and the time, whatever the clock says.
+    int forms(void)
+    {
+        int year, month, day, hours, minutes;
+        string name;
+
+        time(hours, minutes);
+
+        return strlen(date(year, month, day, name)) == 10 &&
+               strlen(time()) == 8 && month >= 1 && month <= 12 &&
+               hours < 24 && minutes < 60;
+    }
+
+    string number(void)
+    {
+        string text;
+
+        sprintf(text, "%s %d", version(), beep());
+
+        return text;
+    }
+
+    string shell(void)
+    {
+        string text;
+
+        sprintf(text, "%d [%s%s]", dos("exit 3"),
+                inq_environment("LMSB_NOT_SET_ANYWHERE"), inq_cmd_line());
+
+        return text;
+    }
+}

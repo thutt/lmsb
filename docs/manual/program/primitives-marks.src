@@ -1,0 +1,314 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The primitives of the group marks, one headline for each primitive.
+.doc Primitives for marks, the scrap and undo
+.h1 Primitives for marks, the scrap and undo [prog-primitives-marks]
+.ix primitives, marks
+The primitives for marks set and read the mark, copy and cut text into the
+scrap, paste it, and undo changes.  The entries are in alphabetic order.
+
+There is one mark at a time.  The kind of a mark is 1 (inclusive: the
+character under the cursor belongs to the block), 2 (column), 3 (line) or 4
+(not inclusive).  The anchor of the mark follows the changes of the text.
+The scrap holds the text that the last cut or copy put aside, with its kind:
+1 characters, 2 columns, 3 lines.
+
+.h2 The primitives [prog-primitives-marks-list]
+.h3 copy [prog-primitives-marks-copy]
+Puts the marked block (the line of the cursor if there is no mark) in the
+scrap and unmarks it; the cursor does not move.  If append is not 0 it is
+added to the scrap, which must be empty or of the same kind.
+.code
+copy (int append)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:append} | an int
+.end
+Result: 1 if the scrap was set.
+Messages: none.
+Related: {c:cut}, {x:prog-primitives-marks-cut}.
+
+.h3 cut [prog-primitives-marks-cut]
+Cuts the marked block (the line of the cursor if there is no mark) into the
+scrap and deletes it from the buffer; if append is not 0 the block is added to
+the scrap, which must be empty or of the same kind.  The cursor goes to the
+start of the block.
+.code
+cut (int append)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:append} | an int
+.end
+Result: 1 if cut.
+Messages: none.
+Related: {c:paste}, {x:prog-primitives-marks-paste}.
+
+.h3 delete_block [prog-primitives-marks-delete-block]
+Deletes the marked block without the scrap and unmarks it.
+.code
+delete_block ()
+.end
+Arguments: none.
+Result: 1, or 0 if nothing is marked.
+Messages: none.
+Related: {c:write_block}, {x:prog-primitives-marks-write-block}.
+
+.h3 drop_anchor [prog-primitives-marks-drop-anchor]
+Marks from the cursor, with the kind; a mark which exists is replaced.
+.code
+drop_anchor (int kind)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:kind} | an int
+.end
+Result: 1.
+Messages: none.
+Errors: Another kind is an error.
+Related: {c:raise_anchor}, {x:prog-primitives-marks-raise-anchor}.
+
+.h3 inq_mark_size [prog-primitives-marks-inq-mark-size]
+Returns the number of bytes of the marked block (a column block counts each
+row with its line end), or 0.
+.code
+inq_mark_size ()
+.end
+Arguments: none.
+Result: The number of bytes of the marked block (a column block counts each
+row with its line end), or 0.
+Messages: none.
+Related: {c:mark}, {x:prog-primitives-marks-mark}.
+
+.h3 inq_marked [prog-primitives-marks-inq-marked]
+The ends of the mark in the order of the text; for a column mark the corners.
+.code
+inq_marked (out int first_line,
+            out int first_column,
+            out int last_line,
+            out int last_column)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:first_line} | a variable of type int, set by the primitive
+{c:first_column} | a variable of type int, set by the primitive
+{c:last_line} | a variable of type int, set by the primitive
+{c:last_column} | a variable of type int, set by the primitive
+.end
+Result: The kind (1 to 4), or 0 (the four are 0) if nothing is marked.
+Messages: none.
+Related: {c:drop_anchor}, {x:prog-primitives-marks-drop-anchor}.
+
+.h3 inq_scrap [prog-primitives-marks-inq-scrap]
+The number of lines and the kind of the scrap (0 if empty).
+.code
+inq_scrap (out int lines, out int kind)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:lines} | a variable of type int, set by the primitive
+{c:kind} | a variable of type int, set by the primitive
+.end
+Result: 1 if it holds something.
+Messages: none.
+Related: {c:inq_scrap_text}, {x:prog-primitives-marks-inq-scrap-text}.
+
+.h3 inq_scrap_text [prog-primitives-marks-inq-scrap-text]
+The bytes of the scrap as a string.
+.code
+inq_scrap_text (out string text, out int kind)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:text} | a variable of type string, set by the primitive
+{c:kind} | a variable of type int, set by the primitive
+.end
+Result: 1 if there are some a string can hold (no zero byte).
+Messages: none.
+Related: {c:inq_scrap}, {x:prog-primitives-marks-inq-scrap}.
+
+.h3 inq_undo [prog-primitives-marks-inq-undo]
+The steps which undo and redo could go through.
+.code
+inq_undo (out int undoable, out int redoable)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:undoable} | a variable of type int, set by the primitive
+{c:redoable} | a variable of type int, set by the primitive
+.end
+Result: The first.
+Messages: none.
+Related: {c:set_undo_limit}, {x:prog-primitives-marks-set-undo-limit}.
+
+.h3 mark [prog-primitives-marks-mark]
+The key Alt-M: with no mark it drops one of the kind; with a mark of the same
+kind it takes it away; with a mark of another kind it changes the kind and
+keeps the anchor.
+.code
+mark (int kind)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:kind} | an int
+.end
+Result: 1 if there is a mark afterwards.
+Messages: none.
+Related: {c:inq_mark_size}, {x:prog-primitives-marks-inq-mark-size}.
+
+.h3 paste [prog-primitives-marks-paste]
+Inserts the scrap before the cursor by the rules of its kind; the cursor goes
+to the end of the pasted text.
+.code
+paste ()
+.end
+Arguments: none.
+Result: 1, or 0 with the message "No scrap to insert.".
+Messages: "No scrap to insert."
+Related: {c:copy}, {x:prog-primitives-marks-copy}.
+
+.h3 raise_anchor [prog-primitives-marks-raise-anchor]
+Takes the mark away.
+.code
+raise_anchor ()
+.end
+Arguments: none.
+Result: 1 if there was one.
+Messages: none.
+Related: {c:swap_anchor}, {x:prog-primitives-marks-swap-anchor}.
+
+.h3 redo [prog-primitives-marks-redo]
+Redoes up to count undone steps.  A new change discards them.
+.code
+redo (int count)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:count} | an int
+.end
+Result: The number redone.
+Messages: none.
+Related: {c:undo}, {x:prog-primitives-marks-undo}.
+
+.h3 repeat_start [prog-primitives-marks-repeat-start]
+Waits for a repeat count: digits make the count, the key pressed again
+multiplies it by four, Esc cancels; the next key which has a command then runs
+count times as one step.  The command is the full name of the macro which the
+key runs ({c:repeat::prefix}).
+.code
+repeat_start (string command)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:command} | a string
+.end
+Result: 1.
+Messages: none.
+Related: {c:set_scrap_info}, {x:prog-primitives-marks-set-scrap-info}.
+
+.h3 set_scrap_info [prog-primitives-marks-set-scrap-info]
+Makes the text the scrap, of kind 1, 2 (the rows ended by line feeds) or 3; an
+empty text empties it.
+.code
+set_scrap_info (string text, int kind)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:text} | a string
+{c:kind} | an int
+.end
+Result: 1.
+Messages: none.
+Related: {c:inq_scrap_text}, {x:prog-primitives-marks-inq-scrap-text}.
+
+.h3 set_undo_limit [prog-primitives-marks-set-undo-limit]
+The most steps and bytes of text the history keeps (10000 and 16 MB at first);
+the oldest go first and the newest step always stays.
+.code
+set_undo_limit (int steps, int bytes)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:steps} | an int
+{c:bytes} | an int
+.end
+Result: 1.
+Messages: none.
+Related: {c:undo}, {x:prog-primitives-marks-undo}.
+
+.h3 swap_anchor [prog-primitives-marks-swap-anchor]
+The anchor goes to the cursor and the cursor to where the anchor was.
+.code
+swap_anchor ()
+.end
+Arguments: none.
+Result: 1, or 0 if there is no mark.
+Messages: none.
+Related: {c:raise_anchor}, {x:prog-primitives-marks-raise-anchor}.
+
+.h3 undo [prog-primitives-marks-undo]
+Undoes up to count steps.  A step is what one command did: a macro is one
+step, and typed characters in a row are one step for each run.  The cursor
+goes to the place of the change.
+.code
+undo (int count)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:count} | an int
+.end
+Result: The number of steps undone.
+Messages: none.
+Related: {c:undo_boundary}, {x:prog-primitives-marks-undo-boundary}.
+
+.h3 undo_boundary [prog-primitives-marks-undo-boundary]
+Ends the step being made, so that a macro can make several steps.
+.code
+undo_boundary ()
+.end
+Arguments: none.
+Result: 1.
+Messages: none.
+Related: {c:undo}, {x:prog-primitives-marks-undo}.
+
+.h3 write_block [prog-primitives-marks-write-block]
+Writes the bytes of the marked block to the file and unmarks it.  A file which
+exists is not overwritten.
+.code
+write_block (string name)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:name} | a string
+.end
+Result: 1 if written, else 0.
+Messages: none.
+Related: {c:delete_block}, {x:prog-primitives-marks-delete-block}.

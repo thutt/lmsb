@@ -1,0 +1,99 @@
+/*
+ * Copyright (c) 2026 Logic Magicians Software
+ *
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * The current directory.  The editor has one current directory, the working
+ * directory of its process: relative names in the prompts for files, the
+ * terminal window and the build all start from it, and the prompts for files
+ * show it as the default text.  The primitives inq_cwd and set_cwd are in
+ * src/macro_path.c (docs/MACRO-PRIMITIVES.txt).  The keys are in
+ * keytables/default.keys: Alt-slash shows the directory (twice in a row it also
+ * puts the name in the scrap) and Ctrl-D changes it.
+ */
+
+module cwd {
+    /* The current directory, or "" when it cannot be found. */
+    string where(void)
+    {
+        string directory;
+
+        directory = "";
+        inq_cwd(directory);
+
+        return directory;
+    }
+
+
+    /* Put the current directory into the scrap, as characters, so that
+     * paste inserts it. */
+    void to_scrap(void)
+    {
+        string directory;
+
+        directory = where();
+        if (directory == "") {
+            error("The current directory cannot be found.");
+
+            return;
+        }
+        set_scrap_info(directory, 1);
+        message("Directory %s is in the scrap.", directory);
+    }
+
+
+    /* Show the current directory in the message row. */
+    void pwd_key(void)
+    {
+        string directory;
+
+        directory = where();
+        if (directory == "") {
+            inq_dir_error(directory);
+            error("%s", directory);
+
+            return;
+        }
+        if (key_repeat() >= 2) {
+            to_scrap();
+        } else {
+            message("%s", directory);
+        }
+    }
+
+
+    /* Change the current directory: the prompt completes directories only
+     * and starts with the current one. */
+    void cd_key(void)
+    {
+        string answer;
+        string reason;
+
+        if (!prompt_read("Change directory: ", "cd", "dir", "", answer) ||
+            answer == "") {
+            error("Cancelled.");
+
+            return;
+        }
+        if (!set_cwd(answer)) {
+            inq_dir_error(reason);
+            error("%s", reason);
+
+            return;
+        }
+        message("Directory is now %s", where());
+    }
+}

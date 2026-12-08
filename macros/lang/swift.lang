@@ -1,0 +1,145 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# Swift.  Block comments nest.  A string with three quotes may go over lines,
+# and a raw string #"..."# (one or two number signs) has no escapes here.
+# The holes \( ) of a string are a part of the string.  The marks #, @ and $
+# are part of a word, so that #if, @escaping and $0 are words; a regular
+# expression /.../ is not known.  The labels of a switch are one step in, as
+# in the other brace languages.
+
+language swift
+title "Swift"
+extensions swift
+case-sensitive true
+tabs 4
+use-tabs false
+indent-mode smart
+
+# The registry: other names, file name globs, interpreters and the package
+# parameters (docs/LANGUAGE-DESIGN.txt).
+interpreters swift
+trim-on-save true
+
+line-comment //
+block-comment /* */ nested
+string "\"" "\"" escape "\\" subexpression "\\("
+string "\"\"\"" "\"\"\"" escape "\\" multiline subexpression "\\("
+string "#\"" "\"#" raw subexpression "\\#("
+string "##\"" "\"##" raw subexpression "\\##("
+string "#\"\"\"" "\"\"\"#" raw multiline subexpression "\\#("
+string "##\"\"\"" "\"\"\"##" raw multiline subexpression "\\##("
+# Regular expression literals, bare and extended.
+string "/" "/" escape "\\" regex
+string "#/" "/#" raw multiline
+word-chars "#@$"
+keywords Any Self actor any as associatedtype async await break case catch
+keywords class continue convenience default defer deinit didSet do dynamic
+keywords else enum extension fallthrough false fileprivate final for func
+keywords get guard if import in indirect init inout internal is lazy let
+keywords mutating nil nonisolated nonmutating open operator optional override
+keywords precedencegroup private protocol public repeat required rethrows
+keywords return self set some static struct subscript super switch throw
+keywords throws true try typealias unowned var weak where while willSet
+keywords #available #else #elseif #endif #error #if #keyPath #selector
+keywords #unavailable #warning
+keywords @MainActor @Published @State @Binding @autoclosure @available
+keywords @discardableResult @escaping @main @objc
+
+bracket ( )
+bracket [ ]
+bracket { } block
+
+# A label of a switch ends in a colon (an enum case does not), and its body
+# is one step in; a label stands level with its switch.
+indent-after-end :
+level-with case switch
+level-with default switch
+level-with @unknown switch
+electric { } ) ] :
+
+# Lines which go on: an operator at the end of one or the start of the next.
+continue-after = && || + - * / % ?? += -= *= /= -> == !=
+continue-before . ?. && || ?? + ? :
+continue-not-after , ( [ { ; :
+continue-level-after }
+continue-aligned && ||
+# A statement goes on past the end of a string of several lines.
+string-statements true
+# The conditions of a guard or an if may go over lines.
+list-after guard if while
+
+routine-words func
+
+template-keys tab
+
+template fn
+    | func \c() {
+    |>
+    | }
+end
+
+template if
+    | if \c {
+    |>
+    | }
+end
+
+template ife
+    | if \c {
+    |>
+    | } else {
+    |>
+    | }
+end
+
+template gd
+    | guard \c else {
+    |> return
+    | }
+end
+
+template for
+    | for \c in  {
+    |>
+    | }
+end
+
+template wh
+    | while \c {
+    |>
+    | }
+end
+
+template sw
+    | switch \c {
+    | case :
+    |> break
+    | default:
+    |> break
+    | }
+end
+
+template st
+    | struct \c {
+    |>
+    | }
+end
+
+template cl
+    | class \c {
+    |>
+    | }
+end

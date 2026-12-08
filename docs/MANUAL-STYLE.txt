@@ -1,0 +1,227 @@
+Copyright (c) 2026 Logic Magicians Software
+
+lmsb is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option)
+any later version.
+
+lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+details.
+
+You should have received a copy of the GNU General Public License along
+with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+
+THE STYLE OF THE MANUALS OF LMSB
+
+This file is the style guide for every manual of lmsb (worklist C117).  It
+is for the person who writes a manual.  The manuals follow the style of the
+Reference Manual of Strata, which the Strata project described on
+2026-12-06 (manual/README.txt, docs/MANUAL-TERMS.txt, manual/mkmanual.py and
+the checks manual/checkeditorial.py, checkstyle.py, checknames.py and
+checkimpl.py of the Strata tree).  Where this file and those files differ,
+this file rules the manuals of lmsb.
+
+
+1. THE FORMAT
+
+  A manual is written as a plain ASCII text source, NAME.src, in the source
+  markup of Strata, and the build makes a Strata document (NAME.doc, the
+  .DOC format of docs/DOC-FORMAT.txt of Strata) and its PDF from it:
+
+      python3 -I mkmanual.py NAME.src NAME.doc      (the generator of Strata)
+      strprint NAME.doc                             (the Printer of Strata)
+
+  The sources are kept in git.  The .doc and .pdf files are products of the
+  build: they are made outside the source tree and are never kept in git.
+  The markup is that of the header of mkmanual.py.  The lines that follow
+  are the parts of it which the manuals of lmsb use.
+
+  .doc TITLE          First line: the title of the document.
+  .h1 .h2 .h3 TEXT [label]
+                      Headlines.  The label in square brackets is the target
+                      of a cross reference; it is unique in all manuals.
+  .ix TERM            An index entry for the headline above it.  Every
+                      headline is an entry too.
+  - TEXT              A bullet.  A line that begins with N. is a numbered
+                      item.  A continuation line begins with a space.
+  .table W1 W2 ...    A table; the widths are in character cells, the cells
+                      are separated by a bar, the first row is the heading
+                      row, and .end closes it.  A line that begins with a
+                      space continues the row before it.
+  .code ... .end      Text that the reader types or sees, kept as written.
+  .note TEXT          A boxed paragraph, with the word Note.
+  .caution TEXT       The same, with the word Caution.
+  .if .STRATA_BUILD_TYPE # release ... .endif
+                      Text for developers, left out of the release edition.
+  # TEXT              A comment; a full sentence.
+
+  Inline markup:  {k:Ctrl-S} a key;  {c:text} the program font, for a
+  command, a file name, a setting, a value, an environment variable;
+  {i:text} italic;  {x:label} the number and the title of
+  the section with that label (a cross reference is never typed by hand);
+  {n:label} the number alone;  {{ and }} the braces themselves.
+
+  The rules of the owner for all files hold for a source: ASCII only, no
+  line of more than 80 columns, every comment a full sentence.  A table row
+  is wrapped with continuation lines (a line that begins with a space), so
+  that it also stays within 80 columns.  The markup of Strata is not
+  markdown: "- " is a bullet and "#" is a comment of the source.
+
+  Two decisions, 2026-12-06: the manuals use the source markup of Strata as
+  it is, and lines of a source are kept within 80 columns.  Strata does not
+  require this; lmsb does.
+
+
+2. THE DIRECTORIES AND THE FILES
+
+  docs/manual/master.txt         The order and the titles of the manuals.
+  docs/manual/TERMS.txt          The names and spellings of the manuals.
+  docs/manual/templates/         The skeletons: macro.src and language.src.
+  docs/manual/program/NAME.src   The manuals of the program (unit c, d, e).
+  docs/manual/macros/NAME.src    One manual for each module of macros/*.cb.
+  docs/manual/languages/NAME.src One manual for each language of
+                                 macros/lang/NAME.lang.
+  docs/manual/index.src          The index of the manuals (unit p).
+
+  A label may hold only the letters a to z, the digits and the hyphen: the
+  name of a module with an underscore has a hyphen in its labels (the
+  module lang_keys has the label mac-lang-keys).
+  The macros and the languages are two sets.  The name of a source is the
+  name of the module (brace.src) or of the language (json.src).  The label of
+  the first headline is mac-NAME for a module, lang-NAME for a language and
+  prog-NAME for a manual of the program; the label of every other headline
+  begins with the label of the first one.
+
+  Finished samples: docs/manual/macros/brace.src and
+  docs/manual/languages/json.src.  Copy a skeleton, fill it and compare
+  your result with the sample.
+
+
+3. TONE
+
+  The manual says what the person sees and does: the keys, the commands, the
+  fields and values, the messages and the settings.  It does not say how the
+  program is built: no function names of the C code, no file formats of the
+  internals except where a person writes them, no steps inside the program.
+  A detail that only a developer needs goes between ".if .STRATA_BUILD_TYPE
+  # release" and ".endif".
+
+  Write facts.  State what a command does, with the key, the arguments, the
+  result and the message.  Do not praise, do not persuade, do not narrate.
+  Words which are not used:
+
+  - Filler: very, really, quite, just, simply, basically, easily, obviously,
+    actually, powerful, flexible, seamless, robust, nice.
+  - Narration: we, our, let us, you will see, as you can see.
+  - Hedges: might, perhaps, probably, seems, should work.
+  - Words about time: planned, soon, new in, used to, no longer, will.
+  - Contractions.
+
+  Sentences: the first sentence under a headline states the thing and does
+  not announce the section ("This section describes ..." is not written).  A
+  procedure is in the imperative.  Two spaces follow the period that ends a
+  sentence.  Headlines are in sentence case.  The items of one list end
+  alike: all with a period or none.  A number is followed by its unit after
+  a space (4 columns); a number has no thousands separator.  American
+  spelling.
+
+  Every statement is true of the program as it is: a key which a manual
+  names is bound in macros/keytables/default.keys, a setting is read by the
+  program, a message is the text which the program gives.  A writer checks
+  each statement against the source or by running the program in a private
+  environment (HOME, LMSB_CONFIG, LMSB_STATE_DIR and TMPDIR of its own).
+  What the program does not do is not described as a plan: the manual says
+  nothing about it.  No manual refers to the original BRIEF: it is the
+  source of the facts for the writer, and not a subject of the text (owner,
+  2026-12-06).
+
+
+4. HOW A THING IS SHOWN
+
+  Key.         A keycap: {k:Ctrl-]}.  A sequence is written with a comma and
+               a space: {k:Alt-F10}, {k:Alt-F9}.  The names of the keys are
+               those of the key list (Shift-F1): Ctrl-bracketright is
+               written {k:Ctrl-]}, a key of the keypad {k:Keypad-plus}.
+  Command.     The name of a command or a macro function in the program font,
+               with its module: {c:brace::goto_match}.  A command that a
+               person runs by name with Shift-Alt-x is a command, and the
+               word "command" is used for it.
+  Setting.     The key of the configuration file in the program font:
+               {c:lang::c::tabs}; its values, its default, what reads it.
+  File, path, environment variable, value, message text: the program font;
+  a message is quoted as the program gives it: "The bracket has no partner."
+  An example the reader types is a .code block.  A shell variable is
+  written ${name}.
+
+  Terms, and only these (docs/manual/TERMS.txt): buffer, window (an edit
+  window of lmsb; the X11 window of the program is "the lmsb window"),
+  command, macro, module, scrap, mark, bookmark, setting, key table,
+  language, dialog (a box which a command opens), directory (not folder),
+  headline in a section, heading in a table, system (not computer).
+
+
+5. THE SHAPE OF A MACRO MANUAL (templates/macro.src)
+
+  Headline: The NAME module.  Then, in this order:
+
+  - The first sentence: what the module does.  One short paragraph after it
+    for what a person needs to know first.
+  - Commands: a table with the columns Command, Key and What it does, one row
+    for each command a person can use (a command which has no key says
+    "none").  Then one headline (h3) for each command which needs more than
+    one row of text: what it does, its arguments, the result, the messages.
+  - Settings: each configuration key which the module reads, with its values
+    and its default; or one sentence "The module reads no setting."
+  - Messages: a table of the messages of the module with the case in which
+    each appears.
+  - Example: a short use, a .code block with the keys or the command line.
+  - Related: cross references by {x:label} to the manuals which belong
+    together.
+
+  A headline which has nothing to say is left out; the order stays.
+
+
+6. THE SHAPE OF A LANGUAGE MANUAL (templates/language.src)
+
+  Headline: The language NAME (the title of the language).  Then, in this
+  order:
+
+  - The first sentence: the language and the files it is chosen for.
+  - How the language is chosen: the extensions, the names and the patterns of
+    the data file, the interpreters of the first line, the modelines.
+  - Tab stops and indent: tabs, use-tabs, indent-mode, indent-width, the
+    indent numbers of the language, trim-on-save, with the default value of
+    each and the configuration key lang::NAME::PARAMETER which changes it.
+  - Comments, strings and brackets: the marks, the escape character, the
+    brackets which match and the electric keys.
+  - Words and colors: the keywords and the roles which the colors of the
+    language use (not a long list: the words are in the data file; say where).
+  - Templates: each abbreviation which Tab expands, with what it gives.
+  - The routine list: what Ctrl-G lists for this language, or that the
+    language has none.
+  - Keys: a table "Key | What it does" with every key whose action depends on
+    the language (Enter, Tab, the electric keys, the comment keys, the
+    bracket keys, Shift-F3, Shift-F4, Ctrl-G, Ctrl-PgUp, Ctrl-PgDn) as it
+    works in this language, and the keys which choose and show the language
+    (Shift-F7, Ctrl-F3, Ctrl-F4).
+  - Settings: the keys lang::NAME::PARAMETER with values and defaults.
+  - Related.
+
+  The language manuals of all languages have the same headlines in the same
+  order, so that a reader finds the same thing in the same place.
+
+
+7. WHAT A WRITER DELIVERS
+
+  A unit delivers its sources only, under its own directory, and a list of
+  the facts which it could not verify.  A unit does not change the sources of
+  another unit, master.txt (unit p adds the line) or the code.  A fact which
+  is wrong in the program is a defect: it goes to the worklist and the manual
+  states what the program does today.
+
+  A source is done when: it generates a document with mkmanual.py; it passes
+  the lint of the build unit; each key, setting, message and command in it is checked
+  against the source; and it follows this file.

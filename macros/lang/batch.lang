@@ -1,0 +1,138 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+# MS-DOS batch files of COMMAND.COM and cmd.exe, and the batch files of 4NT
+# (and 4DOS, TCC).  The words are not case sensitive.  A comment is REM or
+# "::" where a command starts.  A line which starts with ":" is a label; it
+# has the role directive and goes to the first column, and so does the name
+# after goto, gosub and call.  Variables have the role directive too.  The
+# caret takes the next byte away, and at the end of a line it goes on with
+# the next; the setting lang::batch::jp4nt = true makes it the command
+# separator of 4DOS and 4NT instead.  The up arrow is the escape of 4NT.
+
+language batch
+title "Batch and 4NT"
+extensions bat cmd btm
+case-sensitive false
+tabs 4
+use-tabs false
+indent-mode smart
+
+# The registry: other names, file name globs, interpreters and the package
+# parameters (docs/LANGUAGE-DESIGN.txt).  Blanks at the end of a line may be
+# part of a value (set X=a ), so they are not trimmed.
+aliases bat cmd dosbatch 4nt
+trim-on-save false
+
+line-comment REM ::
+comment-start true
+preprocessor :
+string "\"" "\""
+string "`" "`"
+escape-char "^\x18"
+escape-mark "\xE2\x86\x91"
+continuation ^
+dos-variables % directive !
+command-separator %+
+# The command separator under the rules of 4NT.
+jp4nt-separator ^
+setting-command setdos c e
+setting-parameter p
+setting-off x 34 5 7 8
+command-after do for
+command-after else if else
+command-after then iff elseiff
+condition-words if
+condition-prefix not
+condition-unary errorlevel exist defined cmdextversion isdir direxist
+condition-unary isalias isinternal islabel isfunction
+condition-binary equ neq lss leq gtr geq eq ne lt le gt ge
+label-words goto gosub
+label-colon-words call
+text-command echo on off
+text-command title
+text-block text endtext
+keywords assoc break call cd chdir chcp cls color copy date del dir do echo
+keywords else endlocal equ erase exist exit for ftype geq goto gtr if in leq
+keywords lss md mkdir mklink move neq not nul off on path pause popd prompt
+keywords pushd rd ren rename rmdir set setlocal shift start time title type
+keywords ver verify vol defined errorlevel choice
+# The words of 4NT.
+keywords alias beep case default delay describe elseiff enddo endiff
+keywords endswitch endtext eset except gosub iff inkey input iterate keystack
+keywords leave on return select setdos switch tee text then timer unalias
+keywords unset until while y quit
+
+bracket ( ) block
+bracket [ ]
+block iff endiff
+block switch endswitch
+
+# "do" is also a word of the FOR of cmd, so it is no pair with enddo.
+indent-after-start do case default else elseiff
+outdent-words enddo
+middle else iff
+middle elseiff iff
+align-with case case default
+align-with default case default
+electric )
+
+template-keys tab
+
+template i
+    | if \c (
+    |>
+    | )
+end
+
+template ie
+    | if \c (
+    |>
+    | ) else (
+    |>
+    | )
+end
+
+template f
+    | for %%i in (\c) do (
+    |>
+    | )
+end
+
+template iff
+    | iff \c then
+    |>
+    | endiff
+end
+
+template do
+    | do \c
+    |>
+    | enddo
+end
+
+template sw
+    | switch \c
+    |> case
+    |>>
+    |> default
+    |>>
+    | endswitch
+end
+
+template off
+    | @echo off
+    | setlocal
+    | \c
+end

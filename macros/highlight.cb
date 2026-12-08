@@ -1,0 +1,65 @@
+/* Copyright (c) 2026 Logic Magicians Software */
+/*
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+
+/*
+ * Syntax highlighting: the toggle of the key Alt-V (item C27).  The text of a
+ * buffer is shown in colors by the role of each part (comment, string,
+ * character, keyword, number, preprocessor line), by the rules of the language
+ * of the buffer and the colors of the color scheme.  The work is done by the
+ * program; the primitives are highlight_set, highlight_inq, highlight_role,
+ * highlight_set_limit and highlight_inq_limit (part 9 of
+ * docs/MACRO-REFERENCE.txt).
+ *
+ * The key is in the key table macros/keytables/default.keys.
+ */
+
+module highlight {
+    /*
+     * Turn highlighting of the current buffer on or off.  The key follows the
+     * switch of the buffer, not what is shown: a press with the switch on
+     * turns it off and says so, whether or not the buffer was shown in
+     * colors.  Gives 1 when the buffer is highlighted afterwards, and 0 when
+     * it is not (it is off, or on but the buffer has no language or is above
+     * the size limit; the message says which).
+     */
+    int toggle(void)
+    {
+        if (highlight_set(0)) {
+            message("Syntax highlighting off.");
+            return 0;
+        }
+        highlight_set(1);
+        if (highlight_inq()) {
+            message("Syntax highlighting on.");
+            return 1;
+        }
+        if (inq_language() == "" || inq_language() == "text") {
+            message("Syntax highlighting on, but this buffer has no language.");
+        } else {
+            message("Syntax highlighting on, but the text is above %d bytes.",
+                    highlight_inq_limit());
+        }
+        return 0;
+    }
+
+
+    /* The command of the key Alt-V. */
+    void toggle_key(void)
+    {
+        toggle();
+    }
+}

@@ -1,0 +1,33 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+run cmd_numbers::show 12
+result 12
+run cmd_numbers::show 010
+result 8
+run cmd_numbers::show 0x10
+result 16
+run cmd_numbers::show 0xFFFFFFFFFFFFFFFF
+result -1
+run cmd_numbers::show -5
+result -5
+run cmd_numbers::text 99999999999999999999
+result "99999999999999999999|"
+run cmd_numbers::text word
+result "word|"
+run cmd_numbers::text \"two words\"
+result "two words|"
+run cmd_numbers::show 99999999999999999999
+error argument 1 of 'cmd_numbers::show' must be int, not string

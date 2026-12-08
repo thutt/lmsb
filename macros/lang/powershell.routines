@@ -1,0 +1,28 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+# The symbol list rules of PowerShell: functions and filters (a scope such as
+# "global:" is not part of the name), classes, enumerations, and the methods
+# of classes: with a type, with hidden or static, and with neither (an
+# indented name before a parenthesis which is no keyword).
+fold true
+rule function ^\s*(?:function|filter)\s+(?:(?:global|script|local):)?([\w-]+)
+rule class ^\s*class\s+(\w+)
+rule enum ^\s*enum\s+(\w+)
+rule method ^\s+(?:(?:hidden|static)\s+)* \
+    \[\w[\w.]*(?:\[[\w., \[\]]*\])?\]\s*(\w+)\s*\(
+rule method ^\s+(?:(?:hidden|static)\s+)+(\w+)\s*\(
+rule skip ^\s*(if|elseif|else|while|until|for|foreach|switch|catch|trap \
+    |param|return|throw|exit|do|try|finally|in)\b
+rule method ^\s+(\w+)\s*\((?:.*\))?\s*(?::\s*base\s*\(.*\)\s*)?(?:\{.*)?$

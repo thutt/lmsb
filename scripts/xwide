@@ -1,0 +1,235 @@
+#!/bin/bash
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+#
+# Shows a file with wide and combining characters under a virtual display
+# (Xvfb) and reads the pixels of the window: a character of East Asian width
+# has ink in both of its two cells and the text after it starts two cells on,
+# a combining mark adds ink to the cell of its base and takes no cell of its
+# own, and the cursor covers both cells of a wide character.  It needs Xvfb,
+# xdotool, xwd (package x11-apps), python3 and fonts which have the
+# characters (fonts-noto-cjk), and a DEBUG build in the build directory of
+# the environment (scripts/setup).  Usage:
+#
+#     source scripts/setup -b debug /tmp/lmsb-build
+#     lmsb-build
+#     scripts/xwide
+#
+# It prints what it saw and exits with status 0 if all was as expected.  It
+# makes a directory of its own under TMPDIR, never touches the real
+# configuration or state of the user, stops only the processes which it
+# started and removes the directory.
+#
+set -o pipefail;
+set -o nounset;
+set -o errexit;
+
+limit=300;
+readonly limit;
+work="";
+xvfb_pid="";
+lmsb_pid="";
+program="";
+
+
+function cleanup
+{
+    if [[ -n "${lmsb_pid}" ]] && kill -0 "${lmsb_pid}" 2>/dev/null; then
+        kill "${lmsb_pid}" 2>/dev/null || true;
+    fi;
+    if [[ -n "${xvfb_pid}" ]] && kill -0 "${xvfb_pid}" 2>/dev/null; then
+        kill "${xvfb_pid}" 2>/dev/null || true;
+    fi;
+    if [[ -n "${work}" ]]; then
+        rm -rf "${work}";
+    fi;
+}
+
+
+function fail
+{
+    echo "xwide: FAILED: ${*}" >&2;
+    if [[ -f "${work}/screen.txt" ]]; then
+        cat "${work}/screen.txt" >&2;
+    fi;
+    if [[ -s "${work}/lmsb.err" ]]; then
+        cat "${work}/lmsb.err" >&2;
+    fi;
+    exit 1;
+}
+
+
+# Wait until the command succeeds, at most ${limit} tenths of a second.
+function wait_for
+{
+    local what="${1}";
+    local count=0;
+
+    shift;
+    until "${@}"; do
+        count=$((count + 1));
+        if (( count > limit )); then
+            fail "timed out waiting for ${what}";
+        fi;
+        sleep 0.1;
+    done;
+}
+
+
+function file_not_empty
+{
+    [[ -s "${1}" ]];
+}
+
+
+function screen_has
+{
+    grep -qF -- "${1}" "${work}/screen.txt" 2>/dev/null;
+}
+
+
+function has_exited
+{
+    ! kill -0 "${lmsb_pid}" 2>/dev/null;
+}
+
+
+# Read the pixels of the window and check the cells.  The text starts in the
+# row 1 (below the title row) and the screen has 80 columns and 20 rows.
+function look
+{
+    xwd -silent -id "${1}" -out "${work}/shot.xwd";
+    python3 -I - "${work}/shot.xwd" "${2}" <<'PY'
+import struct
+import sys
+
+data = open(sys.argv[1], "rb").read()
+what = sys.argv[2]
+fields = struct.unpack(">25I", data[:100])
+base = fields[0] + fields[19] * 12
+cw, ch = fields[4] // 80, fields[5] // 20
+bytes_per_line = fields[12]
+
+
+def cell(column, row):
+    """The pixels of a cell which differ from its commonest color, and that
+    color."""
+    pixels = {}
+    for y in range(row * ch, (row + 1) * ch):
+        for x in range(column * cw, (column + 1) * cw):
+            start = base + y * bytes_per_line + x * 4
+            value = struct.unpack("<I", data[start:start + 4])[0] & 0xffffff
+            pixels[(x - column * cw, y - row * ch)] = value
+    values = list(pixels.values())
+    ground = max(set(values), key=values.count)
+    return {p for p, v in pixels.items() if v != ground}, ground
+
+
+def check(good, text):
+    if not good:
+        print("xwide: wrong: " + text)
+        sys.exit(1)
+
+
+# The first line: a, U+4E16, a second letter.  The second: e with a
+# combining acute, e, x.
+if what == "text":
+    check(cell(1, 1)[0] and cell(2, 1)[0],
+          "the wide character has no ink in one of its cells")
+    check(cell(3, 1)[0], "nothing in the fourth cell, after the wide one")
+    check(not cell(4, 1)[0], "something after the last letter")
+    marked, plain = cell(0, 2)[0], cell(1, 2)[0]
+    check(len(marked - plain) >= 3, "the accent adds no ink to the e")
+    check(min(y for x, y in marked) < min(y for x, y in plain),
+          "the accent is not above the e")
+    check(cell(2, 2)[0] and not cell(3, 2)[0],
+          "the mark took a cell of its own")
+else:
+    ground = cell(10, 1)[1]
+    check(cell(1, 1)[1] != ground and cell(2, 1)[1] == cell(1, 1)[1],
+          "the cursor does not cover both cells")
+    check(cell(3, 1)[1] == ground, "the cursor covers the next letter too")
+PY
+}
+
+
+function look_quietly
+{
+    look "${@}" >/dev/null 2>&1;
+}
+
+
+function main
+{
+    local window;
+
+    if [[ -z "${LMSB_BUILD_DIR-}" || "${LMSB_BUILD_TYPE-}" != "debug" ]]; then
+        echo "xwide: needs a debug build; run: source scripts/setup -b" \
+            "debug /tmp/lmsb-build" >&2;
+        exit 1;
+    fi;
+    program="${LMSB_BUILD_DIR}/lmsb";
+    [[ -x "${program}" ]] || fail "no program ${program}; run lmsb-build first";
+    command -v Xvfb >/dev/null || fail "Xvfb is not installed";
+    command -v xdotool >/dev/null || fail "xdotool is not installed";
+    command -v xwd >/dev/null || fail "xwd is not installed (x11-apps)";
+
+    work="$(mktemp -d "${TMPDIR:-/tmp}/bxw.XXXXXX")";
+    trap cleanup EXIT;
+    export HOME="${work}/home";
+    export LMSB_CONFIG="${work}/config";
+    export LMSB_STATE_DIR="${work}/state";
+    export LMSB_SCREEN_DUMP="${work}/screen.txt";
+    unset LMSB_STATE XDG_CONFIG_HOME XDG_STATE_HOME LMSB_MACRO_PATH;
+    mkdir -p "${HOME}" "${work}/proj/.git";
+    printf 'a\xe4\xb8\x96b\ne\xcc\x81ex\n' > "${work}/proj/a.txt";
+    {
+        echo "window::columns = 80";
+        echo "window::rows = 20";
+        echo "autosave = false";
+    } > "${LMSB_CONFIG}";
+
+    Xvfb -screen 0 1280x800x24 -nolisten tcp -displayfd 3 \
+        3>"${work}/display" 2>"${work}/xvfb.log" &
+    xvfb_pid=${!};
+    wait_for "the display" file_not_empty "${work}/display";
+    export DISPLAY=":$(cat "${work}/display")";
+
+    (cd "${work}/proj" && exec "${program}" a.txt) 2> "${work}/lmsb.err" &
+    lmsb_pid=${!};
+    wait_for "the first screen" screen_has "a.txt";
+    window="$(xdotool search --class Lmsb | head -n 1)";
+    xdotool mousemove 700 350;
+
+    # The cursor goes to the second line, out of the way of the first.
+    xdotool key Down;
+    xdotool key End;
+    wait_for "the cells of the text" look_quietly "${window}" text;
+    echo "xwide: the wide character takes two cells, the accent none";
+
+    xdotool key Up Home Right;
+    wait_for "the cursor on the wide character" look_quietly \
+        "${window}" cursor;
+    echo "xwide: the cursor covers both cells of the wide character";
+
+    xdotool key alt+x;
+    wait_for "lmsb to exit" has_exited;
+    wait "${lmsb_pid}" || fail "lmsb exited with a status which is not zero";
+    lmsb_pid="";
+    echo "xwide: ok";
+}
+
+
+main "${@}";

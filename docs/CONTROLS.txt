@@ -1,0 +1,178 @@
+Copyright (c) 2026 Logic Magicians Software
+
+lmsb is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option)
+any later version.
+
+lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+details.
+
+You should have received a copy of the GNU General Public License along
+with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+The controls of dialogs and windows (worklist C94)
+==================================================
+
+lmsb is an X11 program, so the buttons, check boxes, radio buttons and scroll
+bars of its dialogs, the scroll bars of its edit windows and the color grid of
+the Color dialog are drawn as controls, not as characters like "<OK>" and
+"[Cancel]".  Files:
+
+  src/screen.[ch]    The list of the controls of a screen (the way the core
+                     says where a control is and in which state).
+  src/ctldraw.[ch]   The look: which rectangles of which colors make a
+                     control.  It knows no X; tests/test_ctldraw.c draws into
+                     a raster.
+  src/xfront.c       Paints the controls over the cells (fe_refresh).
+  src/dialog.c, src/scrollbar.c   Tell the screen about their controls.
+  src/colors.[ch]    The roles of the buttons, and their defaults.
+  scripts/xcontrols  Reads the pixels under Xvfb (below).
+
+1  The way the core tells the front end
+---------------------------------------
+
+The core knows nothing of pixels.  A control is a rectangle of cells with a
+kind and some state bits (struct screen_control in screen.h): a button (the
+cells hold its label), a check box or a radio button (the 3 cells of its mark),
+a vertical bar (the cells of the arrows and the track, with the place and the
+length of the thumb) and the grid.  A dialog or the scroll bar of a window
+writes its cells as it always did and then adds the control with
+screen_control_add.  The state bits are focus, default, pressed, disabled,
+checked, plain (a bar with the whole text shown) and window (a bar of an edit
+window, which has other colors than a bar of a dialog).
+
+The list belongs to the screen.  main.c empties it before a frame
+(screen_controls_clear); a dialog empties the list of its layer when it draws;
+layer_stack_compose copies the controls of each layer to the screen, moved by
+the place of the layer, and drops the controls below a layer which touches
+them (their cells show instead).  A front end which does not know controls
+draws the cells only, and the screen reads well: the cells of a button hold
+the label between two blanks on each side, in the colors of the state of the
+button.  A debug build writes the list to the file named by LMSB_SCREEN_DUMP
+with ".controls" added, one line for each control.
+
+The front end draws the cells first and then paints each control which is new,
+changed, or lies over cells which changed (cell_cache_area_differs); the cells
+under a control which went are drawn again.  Nothing is painted outside the
+rectangle of a control, whatever the size of the cell, so a font of any size
+works; a label of wide characters is made of cells as before.
+
+2  The look
+-----------
+
+What was taken from the toolkits and systems which are known for good looking
+controls (Motif and Windows 2000 for the bevel, GTK 2 for the corners, the
+Macintosh of OS 9 and OS X for the default button, and the Microsoft guide of
+the user experience of Windows 7 for the marks of focus and default):
+
+  Face and edge.  A button has a face which differs from the dialog around it
+  (lighter than a mid grey or a blue grey dialog, a little darker than a
+  white one), an outline of one pixel with the four corner pixels left out (so
+  the button looks a little round), a lit edge at the top and the left inside
+  the outline and a shaded edge at the bottom and the right, and a shadow of
+  one pixel outside, at the bottom and the right.  It looks raised.
+  Pressed.  The same turned round: the face is darker, the shaded edge is at
+  the top and the left, and the shadow is gone.  It looks sunk.  The mouse
+  holds it between the press and the release.  Moving off the button lifts it
+  again; the release on it presses it; a release anywhere else does nothing
+  (the guide of Windows: the button goes back to normal when the pointer
+  leaves while it is held).  The label does not move; that is not done.
+  Default.  The button which Enter presses has an outline of two pixels in
+  the accent color (the background of the role selected) and a face with a
+  little of that color (Windows marks the default button with a heavy border;
+  Mac OS X with a color).
+  Focus.  The button which has the focus has a face in the color of the focus
+  (the role selected) with a dotted line near each end, in the color of its
+  label.  The lines and the face make the focus clear also for a person who
+  sees few colors.  There is no line above or below the label: a button is one
+  row high and the line would run through the letters.  The label is
+  underlined at its hot key.
+  Disabled.  A flat face with an outline and a dim label.  The program has no
+  button which is disabled yet; the state is there for a dialog which will.
+  Label.  The label is in the color which reads best on the face: the
+  scheme's choice, and for a scheme which names none, the color of the
+  dialog's text if its contrast with the face is 7 or more, else black or
+  white.  Tests ask for a contrast of 4.5 (the limit for small text of the
+  Web Content Accessibility Guidelines).
+  Check box.  A square of 13 pixels at most with a bevel turned in (sunk), a
+  well which is lighter than the dialog when the label is dark and darker when
+  it is light, and a tick in the color of the label of the buttons.  A dotted
+  ring round the box when it has the focus.  The rows of the other controls are
+  highlighted as they were.
+  Radio button.  The same, as a disc with a dot.
+  Scroll bar.  An arrow button at each end, a track between them, and a thumb
+  with a bevel.  In a dialog the buttons have the colors of a button and the
+  track is the dialog's color a little darker; in an edit window the track and
+  the thumb have the colors of the roles scrollbar and scrollthumb (the
+  arrows have those of the thumb).  A bar whose whole text is shown has flat
+  arrows and no thumb.
+  Color grid.  The tiles of the 256 colors with a thin line of the dialog's
+  color between them, and on the tile of the cursor a ring of white round a ring
+  of black, which shows on every color; a ring in the color of the focus
+  inside when the grid has the focus.
+
+3  The colors: roles of the scheme
+----------------------------------
+
+A button has no color of its own in the program; it has roles, so that a
+person can change them (docs/CONFIG-FORMAT.txt, "colors::role::NAME"):
+
+  button           label on face
+  button_edge      lit edge on shaded edge (also for the boxes of check boxes)
+  button_default   outline on face of the default button
+  button_focus     label on face of the button with the focus
+  button_pressed   label on face of the pressed button
+  button_disabled  label on face of a button which cannot be used
+
+The shipped schemes (dark, light, brief and contrast) name them.  A scheme
+which does not (a scheme from before C94, or a scheme of a user) gets colors
+which colors_derive_buttons works out when the file is read, from the roles
+dialog and selected: the face is lighter than the dialog (darker if the dialog
+is nearly white), the lit edge is nearly white, the shaded edge a dark shade
+of the face, the default face has a tint of the accent, the focus is the role
+selected, the pressed face a darker shade of the face, and the label is chosen
+for contrast.  A role which the file names is never changed by this.
+
+4  Keys and mouse
+-----------------
+
+They work as before, with one change: a press of the left button on a push
+button no longer acts at once; the button acts when the mouse is let go on it.
+A press on another control acts at once, as before.
+
+5  Tests
+--------
+
+  tests/test_ctldraw.c   The pixels of every state of a button, the marks, the
+                         bar and the grid, in the built-in scheme, in each
+                         shipped scheme and at five sizes of the cell: the
+                         face is not the dialog, the label reads, the states
+                         differ, nothing is painted outside the control.
+  tests/test_dialog.c    test_controls: what a dialog tells the screen (the
+                         kinds, the places and the state bits; the press, the
+                         move off the button, the release).
+  tests/test_colors.c, test_colorattr.c   The roles and the colors of the
+                         roles of the schemes (contrast, derived colors).
+  scripts/xcontrols      Under Xvfb with real events: reads the pixels of the
+                         window for the buttons in every scheme and in a scheme
+                         of a user, of each state (plain, default, focus,
+                         pressed), the marks (with Space), the scroll bar of a
+                         list box and of an edit window (the thumb moves), the
+                         grid (the ring moves), a small window and a large
+                         font.
+
+6  What is not done
+------------------
+
+  - The label of a pressed button does not move by a pixel.
+  - There is no disabled button in the program; its look is drawn and tested
+    in tests/test_ctldraw.c only.
+  - Menus and the edit field are drawn in cells as before (they are not
+    controls of the item).
+
+Color patch (C106).  The color field of a dialog is a patch of its color; it
+gets an outline in the text color of the dialog, so that a patch whose color is
+the color of the dialog can still be seen.

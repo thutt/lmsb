@@ -1,0 +1,294 @@
+#!/bin/bash
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+#
+# Shows the screens of the help system under a virtual display (Xvfb): the
+# help for the command which ran last, a link followed with Enter, going back
+# and forward, the index of topics with its filter, the key lookup, the
+# command lookup and leaving help with q.  The four keys of the help are
+# Ctrl-Alt-c, Ctrl-Alt-i, Ctrl-Alt-k and Ctrl-Alt-m here (see below).  It
+# needs Xvfb, xdotool, xwd (package x11-apps), python3 and ImageMagick (for
+# the screenshots only), and a DEBUG build in the build directory of the
+# environment (scripts/setup), because it reads the text of the screen which a
+# debug build writes to LMSB_SCREEN_DUMP.  Usage:
+#
+#     source scripts/setup -b debug /tmp/lmsb-build
+#     lmsb-build
+#     scripts/xhelp
+#
+# With the variable XHELP_SHOT set to the name of a PNG file, the screens
+# are also saved as pictures (that name with -index and -page added).  It
+# prints what it saw and "xhelp: ok" and exits with status 0 if all was as
+# expected.  It makes a directory of its own under TMPDIR, never touches the
+# real configuration or state of the user, stops only the processes which it
+# started and removes the directory.
+#
+set -o pipefail;
+set -o nounset;
+set -o errexit;
+
+limit=300;
+readonly limit;
+work="";
+xvfb_pid="";
+lmsb_pid="";
+program="";
+
+
+function cleanup
+{
+    if [[ -n "${lmsb_pid}" ]] && kill -0 "${lmsb_pid}" 2>/dev/null; then
+        kill "${lmsb_pid}" 2>/dev/null || true;
+    fi;
+    if [[ -n "${xvfb_pid}" ]] && kill -0 "${xvfb_pid}" 2>/dev/null; then
+        kill "${xvfb_pid}" 2>/dev/null || true;
+    fi;
+    if [[ -n "${work}" ]]; then
+        rm -rf "${work}";
+    fi;
+}
+
+
+function fail
+{
+    echo "xhelp: FAILED: ${*}" >&2;
+    if [[ -f "${work}/screen.txt" ]]; then
+        cat "${work}/screen.txt" >&2;
+    fi;
+    exit 1;
+}
+
+
+# Wait until the command succeeds, at most ${limit} tenths of a second.
+function wait_for
+{
+    local what="${1}";
+    local count=0;
+
+    shift;
+    until "${@}"; do
+        count=$((count + 1));
+        if (( count > limit )); then
+            fail "timed out waiting for ${what}";
+        fi;
+        sleep 0.1;
+    done;
+}
+
+
+function file_not_empty
+{
+    [[ -s "${1}" ]];
+}
+
+
+function screen_has
+{
+    grep -qF -- "${1}" "${work}/screen.txt" 2>/dev/null;
+}
+
+
+function screen_lacks
+{
+    ! grep -qF -- "${1}" "${work}/screen.txt" 2>/dev/null;
+}
+
+
+function has_exited
+{
+    ! kill -0 "${lmsb_pid}" 2>/dev/null;
+}
+
+
+function last_row
+{
+    tail -n 1 "${work}/screen.txt";
+}
+
+
+# Whether the last row of the screen has the text in it.
+function last_row_has
+{
+    [[ "$(last_row)" == *"${1}"* ]];
+}
+
+
+function exited_or_asked
+{
+    has_exited || screen_has "Write changes?";
+}
+
+
+# Leave lmsb with Alt-X; changes which were made are given up.
+function stop_b
+{
+    xdotool key alt+x;
+    wait_for "lmsb to exit or ask" exited_or_asked;
+    if ! has_exited; then
+        xdotool key n;
+    fi;
+    wait_for "lmsb to exit" has_exited;
+    wait "${lmsb_pid}" || fail "lmsb exited with a status which is not zero";
+    lmsb_pid="";
+}
+
+
+# Type text slowly enough for the program to see every key.
+function type_text
+{
+    xdotool type --delay 30 "${1}";
+}
+
+
+# Take a screenshot of the whole display into the file, as a PNG.
+function shot
+{
+    xwd -root -silent -out "${work}/shot.xwd";
+    convert "${work}/shot.xwd" "${1}";
+}
+
+
+# Save a picture of the screen if XHELP_SHOT is set; the name has a part.
+function picture
+{
+    if [[ -n "${XHELP_SHOT-}" ]]; then
+        shot "${XHELP_SHOT%.png}-${1}.png";
+    fi;
+}
+
+
+function main
+{
+    if [[ -z "${LMSB_BUILD_DIR-}" || "${LMSB_BUILD_TYPE-}" != "debug" ]]; then
+        echo "xhelp: needs a debug build; run: source scripts/setup -b" \
+            "debug /tmp/lmsb-build" >&2;
+        exit 1;
+    fi;
+    program="${LMSB_BUILD_DIR}/lmsb";
+    [[ -x "${program}" ]] || fail "no program ${program}; run lmsb-build first";
+    [[ -s "${LMSB_BUILD_DIR}/macros/help/generated.hlp" ]] ||
+        fail "no generated help file; run lmsb-build first";
+    command -v Xvfb >/dev/null || fail "Xvfb is not installed";
+    command -v xdotool >/dev/null || fail "xdotool is not installed";
+    command -v xwd >/dev/null || fail "xwd is not installed (x11-apps)";
+
+    work="$(mktemp -d "${TMPDIR:-/tmp}/bhlp.XXXXXX")";
+    trap cleanup EXIT;
+    export HOME="${work}/home";
+    export LMSB_CONFIG="${work}/config";
+    export LMSB_STATE_DIR="${work}/state";
+    export LMSB_SCREEN_DUMP="${work}/screen.txt";
+    unset LMSB_STATE XDG_CONFIG_HOME XDG_STATE_HOME LMSB_MACRO_PATH;
+    mkdir -p "${HOME}" "${work}/proj";
+    seq 1 20 | sed 's/^/line /' > "${work}/proj/a.txt";
+    {
+        echo "window::columns = 80";
+        echo "window::rows = 30";
+        echo "autosave = false";
+    } > "${LMSB_CONFIG}";
+
+    # A display driven by xdotool delivers the function keys with the Alt
+    # state (item C31), so the four help keys are tried on keys of letters
+    # which the key file of the person gives; the real keys (Shift-Ctrl-F2, Shift-Ctrl-F3,
+    # Shift-Ctrl-F4, Shift-Ctrl-F5) are tested through the editor by test_macro_help.
+    {
+        echo "map global";
+        echo "<Ctrl-Alt-c> help::context";
+        echo "<Ctrl-Alt-i> help::topics";
+        echo "<Ctrl-Alt-k> help::key_lookup";
+        echo "<Ctrl-Alt-m> help::command_lookup";
+    } > "${work}/keys.txt";
+
+    Xvfb -screen 0 1280x800x24 -nolisten tcp -displayfd 3 \
+        3>"${work}/display" 2>"${work}/xvfb.log" &
+    xvfb_pid=${!};
+    wait_for "the display" file_not_empty "${work}/display";
+    export DISPLAY=":$(cat "${work}/display")";
+
+    (cd "${work}/proj" && exec "${program}" a.txt) 2> "${work}/lmsb.err" &
+    lmsb_pid=${!};
+    wait_for "the first screen" screen_has "a.txt";
+    xdotool mousemove 300 300;
+
+    # 1. The first key is the help key: there is no command before it, so the
+    # topic is Help.  Tab and Enter follow a link, Backspace and f go back and
+    # forward, and q leaves the help.
+    xdotool key ctrl+alt+c;
+    wait_for "the topic Help" screen_has "How to use the help of lmsb";
+    picture "help";
+    xdotool key Tab;
+    xdotool key Return;
+    wait_for "the keys topic" \
+        screen_has "The keys which show help, and the keys in a help page";
+    echo "xhelp: Tab and Enter follow a link";
+    xdotool key BackSpace;
+    wait_for "the first topic" screen_has "This is the help of lmsb.";
+    xdotool key f;
+    wait_for "the keys topic again" screen_has "The keys inside a help page";
+    echo "xhelp: Backspace goes back and f goes forward";
+    picture "links";
+    xdotool key q;
+    wait_for "the text again" screen_lacks "The keys inside a help page";
+    screen_has "line 1" || fail "q did not go back to the text";
+    echo "xhelp: q leaves the help";
+
+    # 2. Help for the command which ran last: Left, then the help key.
+    xdotool key Left;
+    xdotool key ctrl+alt+c;
+    wait_for "the topic" screen_has "Move the cursor one character left.";
+    screen_has "Keys:" || fail "the page has no keys";
+    screen_has "<Left>" || fail "the page does not name the key Left";
+    screen_has "====" || fail "the page has no underline";
+    echo "xhelp: the context key shows the topic of the command which ran last";
+    picture "page";
+
+    # 3. The index with a filter: type to narrow, Enter shows the topic.
+    xdotool key ctrl+alt+i;
+    wait_for "the index" screen_has "Help topics";
+    screen_has "ask_key" || fail "the index has no ask_key";
+    type_text "write_buf";
+    wait_for "the filter" screen_lacks "ask_key";
+    screen_has "write_buffer" || fail "the filter lost write_buffer";
+    echo "xhelp: the letters typed narrow the index";
+    picture "index";
+    xdotool key Return;
+    wait_for "the topic" screen_has "Write the buffer to its file";
+    screen_has "<Alt-w>" || fail "the page of write_buffer has no key";
+    echo "xhelp: Enter shows the topic chosen";
+
+    # 4. The key lookup: Shift-Ctrl-F4, then a key; the key is not run.
+    xdotool key ctrl+alt+k;
+    wait_for "the question" screen_has "Press a key.";
+    xdotool key alt+m;
+    wait_for "the topic of the key" screen_has "Mark a block";
+    echo "xhelp: the key lookup and a key show the topic of its command";
+
+    # 5. The command lookup: Shift-Ctrl-F5 and a name.
+    xdotool key ctrl+alt+m;
+    wait_for "the prompt" screen_has "Command: ";
+    type_text "write_buffer";
+    xdotool key Return;
+    wait_for "the message" last_row_has "write_buffer runs: <Alt-w>";
+    echo "xhelp: the command lookup and a name tell its keys";
+
+    stop_b;
+    if grep -qv "^lmsb: font " "${work}/lmsb.err"; then
+        fail "lmsb wrote on the standard error: $(cat "${work}/lmsb.err")";
+    fi;
+    echo "xhelp: ok";
+}
+
+
+main "${@}";

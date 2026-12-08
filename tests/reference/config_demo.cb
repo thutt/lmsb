@@ -1,0 +1,78 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module config_demo {
+    // The settings are kept in memory until config_save writes the file.
+    string get(string key)
+    {
+        string value;
+
+        config_get(key, "none", value);
+        return value;
+    }
+
+    // config_save writes the file; config_path says where it is.
+    string saved(void)
+    {
+        string path;
+
+        config_set("font::size", "14");
+        config_path(path);
+        return sprintf_save(config_save(), path);
+    }
+
+    string sprintf_save(int saved, string path)
+    {
+        string text;
+
+        sprintf(text, "%d %s", saved, path);
+        return text;
+    }
+
+    int set(string key, string value)
+    {
+        return config_set(key, value);
+    }
+
+    string history(void)
+    {
+        string newest, older;
+
+        state_history_add("find", "first");
+        state_history_add("find", "second");
+        state_history_get("find", 0, newest);
+        state_history_get("find", 1, older);
+        return newest + "," + older;
+    }
+
+    int bookmarks(void)
+    {
+        string path;
+        int line, column;
+
+        state_bookmark_set(3, "/tmp/x.c", 10, 4);
+        state_bookmark_get(3, path, line, column);
+        return line * 100 + column;
+    }
+
+    string colors(void)
+    {
+        string foreground, background;
+
+        color_set("text", "#ff0000", "X11::black");
+        color_get("text", foreground, background);
+        return foreground + " " + background;
+    }
+}

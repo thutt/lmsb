@@ -1,0 +1,467 @@
+Copyright (c) 2026 Logic Magicians Software
+
+lmsb is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option)
+any later version.
+
+lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+details.
+
+You should have received a copy of the GNU General Public License along
+with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+The state directory of lmsb (version 1)
+=======================================
+
+Worklist items C28 (this design), C15, B11, M30, M31, M32 and M33.  This
+replaces the design of package G5 (one file PROJECT/.b/session for each
+project), which kept the places of all open files in one file and so could not
+serve an indeterminate number of files.  The code is src/statedir.[ch] (the
+directory, the records, the sessions, pruning and the global files),
+src/state.[ch] (the data of a session and the text of its parts) and
+src/macro_config.[ch] (the primitives and the hooks); the tests are
+tests/test_statedir.c, test_state.c and test_macro_config.c.  The file of the
+configuration is another file (docs/CONFIG-FORMAT.txt).
+
+
+1  The decisions
+----------------
+
+  - The state is kept in a per-user directory, ~/.lms-b, mode 0700, made when
+    first needed (decided by the owner).  The environment variable
+    LMSB_STATE_DIR names another directory (the tests, an IDE and a second
+    configuration use it).  If HOME is not set and LMSB_STATE_DIR is not set,
+    the directory is "state" next to the configuration file (the directory of
+    the file which docs/CONFIG-FORMAT.txt names), and the start says so in a
+    message.  No file and no directory is ever made in a project again.  A
+    directory .b which the old design made is still a marker of a project
+    (section 2) but is not written.
+  - The configuration file stays where it is (the XDG place, section 1 of
+    CONFIG-FORMAT.txt).  The two differ in who writes them and how: the
+    configuration is written by the person (and may be copied between
+    computers, put under version control or edited while lmsb runs), the state
+    is written by the program, is private to a computer and a user, and holds
+    paths which mean nothing elsewhere.  Keeping them apart means that a
+    person can share the one without the other.
+  - The state of ANY NUMBER OF FILES.  The state of one file is a small record
+    of its own (section 3).  Nothing is read or written as a whole for all
+    files: lmsb reads the record of a file when the file is opened and writes
+    it when the file is left or saved.  The cost of a start does not depend on
+    the number of records (section 9).
+  - Many lmsb at once.  Records and sessions are last writer wins; each is
+    replaced atomically, so a reader sees an old or a new file, never a
+    mixture.  The histories are merged under a lock (section 6).
+  - Every file is plain ASCII text with a version line, read tolerantly (a
+    bad line is reported with its number and skipped; a line or a section
+    which lmsb does not know is kept and written again where the file is
+    written as a whole), written atomically (a temporary file in the same
+    directory, flushed, renamed over the old file; src/files.[ch]), and has
+    mode 0600; the directories have mode 0700.
+  - Nothing secret is ever kept: a history whose name contains pass, secret,
+    token, cred or auth (in any case) is never written, never read and
+    refused by state_history_add.  Whoever stores a section is responsible
+    for what it holds.
+
+
+2  The layout of the directory
+------------------------------
+
+  ~/.lms-b/
+      files/XX/HASH        The record of one file (section 3).  XX are the
+                           first two hex digits of HASH, which spreads the
+                           records over 256 directories so that no directory
+                           is large.
+      projects/HASH.txt    The session of one project (section 4).
+      history.txt          The histories and the search settings (section 6).
+      history.lock         The file which is locked while history.txt is
+                           merged; it is empty.
+      scrap.txt            The scrap (section 6).
+      prune.txt            Where the pruning stopped (section 8).
+      ring.txt             The ring of the last scraps (section 12).
+      locks/HASH           The note of the lmsb which has a file open
+                           (section 13).
+
+HASH is the 64 bit FNV-1a hash of the name, printed as 16 hex digits.  The name
+of a file is its real path (symbolic links resolved; for a file which does not
+exist yet, the real path of its directory with the name).  The name of a
+project is its directory as found below.  The path is always written inside the
+file, so that two names with the same hash are told apart: when the file of a
+slot holds another path, the next slot is tried (HASH.1, HASH.2, up to HASH.7,
+and for a project HASH.1.txt and so on); more than eight collisions is an error
+which is reported (the odds are about one in 2 to the power 64 for each pair).
+
+The project.  The project directory is found by walking up from the directory
+where lmsb was started to the first directory which has a directory named .b
+or an entry named .git (a directory, or a file as a git worktree has).  If
+there is none, the starting directory itself is the project.
+
+
+3  The record of a file (files/XX/HASH)
+---------------------------------------
+
+One record for each file ever edited, one line for each item:
+
+  [record]
+  version=1
+  path="/home/me/src/main.c"
+  cursor=7,3
+  top=1,1
+  used=1796280617
+  size=4120
+  mtime=1796280000
+  bookmark=5 at=2,4
+  bookmark=12 at=40,1
+
+  path        The real path, a quoted string (the escapes \\ \" \n \r \t and
+              \xHH; every control character and every byte above 126 is
+              written as \xHH, so the file stays ASCII).  It must be a whole
+              path; a record without a good path is bad and ignored.
+  cursor      LINE,COLUMN of the cursor when the file was left or saved.
+  top         LINE,COLUMN of the top left of the window then.
+  used        Seconds since 1970 of the last use (the writer gives the time;
+              no test reads a clock).  Pruning uses it.
+  size,mtime  The size in bytes and the modification time in seconds of the
+              file on the disk when the record was written.
+  bookmark    A bookmark which is in this file: NUMBER at=LINE,COLUMN.  The
+              bookmark numbers (0 to 99) are global in lmsb, but each
+              bookmark is kept in the record of the file it is in.  A number
+              appears at most once in the whole state (the first record read
+              wins).
+
+Lines and columns count from ONE, both at least one and at most 2000000000.
+Lines which lmsb does not know are kept (up to 1 KB) and written again.
+
+When a record is used.  The record is read when a file is OPENED, by any means
+(edit_file, open_buffer, a file on the command line, the restore of a session):
+the cursor and the top line are put back and the bookmarks of the file enter
+the state.  A position is used even if the file changed since, and the record
+says so (size and mtime differ from the file: statedir_record_changed); a
+position past the end of the file is clamped to its last line and column by the
+view.  The record is written when the file is left (its buffer is deleted or
+another file takes its place with edit_file), when it is saved, by state_save
+(for every file of the session) and at the exit.  A file which was never
+written to the disk has no record.  The records of files which no longer exist
+are kept until they age out (section 8): the file may be on a removable disk.
+Records are read and written whatever the session says: a file comes back at
+its place whether or not it is in a session.
+
+
+4  The session of a project (projects/HASH.txt)
+-----------------------------------------------
+
+  [session]
+  version=1
+  saved=1796280617
+  project="/home/me/src"
+
+  [files]
+  file="main.c"
+  file="util.c"
+  file="/home/me/notes.txt"
+
+  [marks]
+  last="main.c" at=7,3
+
+  [windows]
+  zoom 0
+  ...
+
+  files     The open files, in order, the current one first, at most 100.  A
+            path inside the project is written relative to it, so that a
+            project can be moved or copied (the name of the session file then
+            no longer matches, and the session is made anew for the new
+            place).  There are no places here: they are in the records.
+  marks     "last" is the place where the session ended.
+  windows   The layout of the windows (src/window.c, docs/WINDOW-DESIGN.txt
+            section 5), and every other section of another module or of an IDE
+            is kept as it is.
+  project   The project directory, to tell a collision of the hash.
+
+lmsb started with a file name does not restore the session; at the exit the file
+is added to the list of the session (it goes first), the other files stay.  lmsb
+started with no file name restores the session: the files of the list are
+opened in buffers, each at the place of its record.
+
+
+5  Syntax of the session files
+------------------------------
+
+The files with sections (the session, history.txt, scrap.txt) use the syntax
+of the old design, which src/state.c reads and writes.
+
+Sections.  A line "[name]" opens a section; the name is one to 32 of the
+characters a-z, 0-9, dot, dash and underscore.  Lines before the first section
+are reported and skipped.  A section may appear again; its lines are added.
+Lines of the sections of lmsb are a row of items key=value separated by blanks;
+a value is a quoted string (as in section 3) or a run of characters without
+blanks.  Blank lines and lines which begin with # or ; are ignored in these
+sections.  A line is at most eight items.  A path is a quoted string.
+
+A bad line is never an error of the program.  It is reported (on the standard
+error at the start: "lmsb: state PATH line N: TEXT") and skipped when: it is
+outside any section; a section header is bad (the section is skipped to the
+next header); an item is not key=value or a quoted string is bad; a number is
+not a number or is zero; a file or bookmark has no good path or place; a
+bookmark number is outside 0 to 99; a flag is not 0 or 1; a scrap type is bad;
+a history name says "secret"; there are more than 100 files or a scrap more
+than twice the limit; or the line holds a NUL byte.  The rest of the file is
+used.  A file which does not exist is an empty state; one which cannot be read
+is an error with a message (the state is empty and lmsb goes on).
+
+
+6  The global files
+-------------------
+
+history.txt holds the histories and the search settings:
+
+  [session]
+  version=1
+  saved=1796280617
+
+  [search]
+  pattern="line" replacement="beach" regex=1 case=0 block=0 backward=0
+
+  [history]
+  search="line"
+  search="alpha"
+  edit="src/util.c"
+
+  [search] ...  The settings of search and translate.  A flag which is missing
+                is 0, except case, which is 1.
+  [history]     The histories by name, the oldest first, one line for each
+                entry (an entry has no line end).  Any good name goes (search,
+                translate, replace, edit, shell ...).  Each name keeps at most
+                N lines, where N is the setting state::history_lines
+                (default 200); there are at most 32 names.  A new entry which
+                equals an old one moves the old one to the end.
+
+Locking and merging.  Several lmsb can run, so the file is written like this:
+open history.lock, take an exclusive lock on it (flock; the call waits until
+the other writer is done), read history.txt, merge, write the merged text
+atomically, release the lock.  The merge keeps, for every name, the lines of
+the file which this lmsb does not hold, then the lines which it holds (its own
+lines are newest, in its own order), cut to the newest N lines.  So no lmsb
+loses the lines of another, and each sees the lines of the others at its next
+start.  The search settings of this lmsb win; if it has none, those of the
+file stay.  The reader needs no lock, because a write replaces the file whole.
+
+scrap.txt holds the scrap:
+
+  [session]
+  version=1
+  saved=1796280617
+
+  [scrap]
+  type=line
+  text="alpha bravo charlie\n"
+
+  type       stream, line, column or noninclusive (any word of a-z, 0-9, dot,
+             dash and underscore up to 23 characters).
+  truncated  1 when the text was cut to the limit.
+  text       The text, in as many lines as it needs (none longer than 2000
+             bytes), which are joined.  The limit is 65536 bytes; a longer
+             scrap is cut at the last whole UTF-8 character.
+
+The scrap is last writer wins, and it is written only when this lmsb has one.
+
+
+7  The primitives and the interfaces
+------------------------------------
+
+The structure struct session_state (src/state.h) is the state in memory while
+lmsb runs: the files of the session with their places, the bookmarks, the last
+place, the search settings, the histories, the scrap and the sections of
+others.  The primitives state_save, state_restore, state_history_*,
+state_bookmark_*, state_scrap_*, state_search_* and state_section_* work on it
+as before (docs/MACRO-PRIMITIVES.txt), and a macro sees no difference.  What
+changed is where it comes from and goes to:
+
+  start      The directory is found; the histories and the scrap are read; the
+             session of the project is read; for each file of the session the
+             record gives its place and its bookmarks; a few records are
+             pruned.
+  state_save Notes the file of the editor and (through the windows package) of
+             every buffer; writes the record of each file of the session and
+             of each file which has a bookmark; writes the session; merges the
+             histories; writes the scrap.
+  state_file_get (path, line, column, top)
+             The record of a file; returns 1 if there is one.
+  state_file_put (path, line, column, top)
+             Writes the record of a file (its bookmarks stay).
+  state_prune ()  and the macro state::prune: prune now (section 8).
+  state_dir (path)  and the macro state::where: the directory of the state.
+
+The windows package restores bookmarks and the layout through the session
+functions (macro_windows_state_save and macro_windows_state_restore) as
+before.  The hooks macro_config_file_opened, _left and _saved (src/
+macro_config.c) are called by the code which opens, leaves and saves a file.
+
+A bookmark of a file which is neither open nor in the session stays in the
+record of its file and comes back when that file is opened (or when the file
+is in the session at the start).
+
+The version.  A file with a version above 1 is not read (the state is empty
+for it) and is not destroyed: it is moved aside, whole, as NAME.newer (then
+NAME.newer.1 and so on) with the message "state PATH has a newer version than
+this lmsb understands; moved to NAME", and the next save writes a good file, so
+that an older lmsb cannot lose what a newer one wrote and is never stuck.  The
+same is done, as NAME.bad, for a file which is not a state file at all (a zero
+byte in it, or text with no section header); lines which are bad in a file
+which is otherwise good are skipped as before.  A file with no version line is
+read as version 1.  A change which only adds items and sections needs no new
+version, because unknown items and sections are kept.
+
+
+8  Pruning
+----------
+
+A file record is removed when its time of use is older than state::prune_days
+days (default 365; 0 means never).  The function statedir_prune and the macro
+state::prune do it; lmsb does it at each start.  The work is bounded: at most
+200 records are looked at in a call, in the order of their names, from where
+the last call stopped (prune.txt holds the directory number and the last name
+looked at; when the end of one directory is reached the next one follows, and
+after the last one the first), and at most 16 directories are listed.  So the
+whole directory is covered in a number of starts, and one start never pays for
+a large directory.  Records of files which no longer exist are not removed for
+that reason: only age removes a record.  A record which cannot be understood
+counts by the time of its file.
+
+
+9  Many files and what it costs
+-------------------------------
+
+  - There is no list of all files and no limit on their number.  Each file
+    has one record of about 150 bytes (one block on the disk).
+  - A start reads: the session of the project, the record of each file of the
+    session (at most 100), history.txt, scrap.txt, prune.txt and at most 200
+    records for the pruning.  This does not grow with the number of records
+    (the test makes 100000 records and counts the files read).
+  - Opening a file reads one record; saving or leaving writes one record,
+    without touching any other file.  No file is rewritten as a whole except
+    the small ones: the session (a few hundred bytes), history.txt (at most 32
+    names of 200 lines) and the scrap (at most 64 KB).
+  - The directory files/ has 256 subdirectories; with a million records each
+    holds about 4000 files, a size which every file system handles.
+  - The disk used is about 4 KB for each record on a file system with 4 KB
+    blocks, and every 365 days of disuse the record goes.
+
+
+10  Migration from the old design
+---------------------------------
+
+When the state directory has no session for the project and the file
+PROJECT/.b/session of the old design exists, lmsb reads it once: the files of
+the list with their places, the bookmarks, the last place, the search
+settings, the histories, the scrap and the sections go into the state, and
+the new files are written at once (the places go into records).  The old file
+is left alone; the start says so ("the session was read from PATH, which is
+left alone; the state is kept in DIRECTORY from now on").  After that the old
+file is never read again, and no .b directory is made.
+
+
+11  Example
+-----------
+
+A session of the project /home/me/src, with its record of main.c:
+
+  ~/.lms-b/projects/7d3c8a1f09b2e456.txt
+      [session]
+      version=1
+      saved=1796280617
+      project="/home/me/src"
+
+      [files]
+      file="main.c"
+      file="util.c"
+
+      [marks]
+      last="main.c" at=7,3
+
+  ~/.lms-b/files/3a/3a91c0de77b15f28
+      [record]
+      version=1
+      path="/home/me/src/main.c"
+      cursor=7,3
+      top=1,1
+      used=1796280617
+      size=4120
+      mtime=1796280000
+      bookmark=5 at=2,4
+
+
+12  The ring of the scrap, the recent files and the settings
+-------------------------------------------------------------
+
+Items M32, M31 and C15 (package SESSION; src/session_ring.[ch],
+src/session_prims.c, macros/scrapper.cb, history.cb and session.cb).
+
+ring.txt holds the last scraps, newest first:
+
+  [ring]
+  version=1
+
+  [entry]
+  kind=3
+  width=0
+  text="first line\n"
+  text="second line\n"
+
+  kind     1 characters, 2 a column block, 3 lines (the numbers of scrap.h).
+  width    The width of a column block; 0 for the others.
+  text     The bytes, in as many lines as needed (each holds at most 1000
+           bytes of the scrap), written as a quoted string with \\ \" \n \r
+           \t and \xHH for every other control byte and every byte above 126,
+           so the file stays ASCII.  The lines are joined.
+
+At most scrap::ring entries are read (default 10, at most 100); an entry longer
+than scrap::ring_bytes (default 65536, at most 1048576) is not read, and a scrap
+longer than that is never put in the ring.  A scrap which equals an entry (same
+kind, same width for a column block, same bytes) moves that entry to the front
+instead of making a second one.  The ring follows the scrap: after each command
+the editor looks at the scrap and notes it if the newest entry differs.  The
+ring is written at each state_save, only when it changed (the file is removed
+when the ring is empty), last writer wins; it is read at the first command.  A
+bad line is skipped; a file which is not a ring file or has a version above 1 is
+moved aside as ring.txt.bad (then .bad.1) with a message and the ring starts
+empty.  The scrap of scrap.txt (section 6) stays the fallback when the ring is
+off or empty.
+
+The recent files are the history named "recent" of history.txt (section 6): the
+whole name of every file which was opened or written, newest first, merged under
+the lock like every history; the key files::recent (default 50, 0 is off) says
+how many are listed and whether the list is kept.  The histories of the prompts
+(search, translate, edit, ... as the prompts name them) are saved and read with
+the other histories at the same time: at each state_save every kind of the
+prompts goes into the state, and the first command of a run puts the histories
+of the state into the prompts again.
+
+The settings of a project are the section "settings" of its session:
+
+  [settings]
+  cwd /home/me/src
+  scheme dark
+  language python /home/me/src/tool
+
+  cwd        The current directory, set again when the session is restored.
+  scheme     The name of the color scheme in use.
+  language   A language chosen by hand with set_language: the name, a blank
+             and the whole name of the file it was chosen for.  It is used when
+             that file is the current one after the restore.
+
+13  The lock notes
+------------------
+
+A note locks/HASH (HASH as in section 2, of the whole name of the file) holds
+two lines: the process number of the lmsb which has the file open, and the whole
+name.  A second lmsb which opens the file reads it; when the process is alive
+and is not itself the message says that the file is also open in another lmsb,
+and the file is opened all the same.  A note of a process which is gone, a note
+for another path with the same hash and a bad note are replaced without a word.
+The note is removed when the file is left and when the editor ends (the
+directory locks has mode 0700 and a note 0600, whatever the umask); it is
+advisory: nothing is locked, and the check of the disk before a write
+(src/files.h) is what protects against two writers.

@@ -1,0 +1,318 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the errors, the messages and the limits of the macro language.
+.doc The errors and limits of the macro language
+.h1 The errors and limits of the macro language [prog-macro-errors]
+.ix errors
+.ix Error messages
+.ix Limits
+.ix Macro language, errors
+Every failure of a macro has a place: the file, the line and the column, both
+counted from 1 (a column counts bytes), and, when a macro was running, the
+macro.  This manual describes the form of the messages, the messages of loading
+and of running with their causes, the limits, and where the messages go.
+
+.h2 The form of an error [prog-macro-errors-form]
+The text of a message is one of these two forms.
+.code
+file:line:column: message
+file:line:column: message (in module::macro)
+.end
+The first form is for what is found while a file is loaded: lexical and syntax
+errors, names that are not declared and a literal of the wrong type.  The file
+is the one in which the token stands, so an error in an included file names
+that file.  The first error stops the load, there is no recovery, and nothing
+of the file is defined.  The second form is for what is found while a macro
+runs.  The place is the operator, the call or the variable that failed, and
+the macro is the one that was running.  After an error the calls that were
+running end and everything they held is freed; lmsb works as before.
+
+A macro that a key runs shows the message in the status row.  A primitive that
+fails, for example with an argument that is out of range, gives its message at
+the place of the call.  An error in a file that {c:load_macro} loads is an error
+of the macro that called it, with the text of the loading error inside it.
+.code
+module e_load {
+    int bad(void)
+    {
+        int a = 1
+        return a;
+    }
+}
+# Loading fails with:
+#   e_load.cb:5:9: expected ';' before 'return'
+.end
+.code
+module e_run {
+    int divide(int a, int b)
+    {
+        return a / b;
+    }
+
+    int wrong(void)
+    {
+        return divide(1, "2");
+    }
+
+    int zero(void)
+    {
+        return divide(1, 0);
+    }
+}
+# Running e_run::zero ends with:
+#   e_run.cb:4:18: division by zero (in e_run::divide)
+# Running e_run::wrong ends with:
+#   e_run.cb:9:16: argument 2 of 'e_run::divide' must be int, not string
+#   (in e_run::wrong)
+.end
+The macro compiler {c:lmsbcb} loads the files given on its command line and
+writes these messages on the standard error; its status is 1 when there was an
+error.
+
+.h2 Errors of loading [prog-macro-errors-loading]
+In the messages below, N, X and similar letters stand for what lmsb puts in.
+
+.h3 Lexical errors [prog-macro-errors-lexical]
+.table 34 27
+Message | Cause
+"unterminated comment" | A {c:/*} comment is not closed.
+"unterminated string" | A string is not closed on its line.
+"unterminated escape" | A backslash ends the text.
+"\x has no hex digits" | {c:\x} is not followed by a digit.
+"invalid number" | Letters follow a number ({c:12ab}).
+"integer constant too large" | A decimal number is over
+ | 9223372036854775807.
+"unterminated or too long | A character literal is not closed or
+ character constant" |
+ | holds two characters.
+"bad character constant" | A character literal is empty or bad.
+"a string cannot hold a zero | A string holds {c:\x00}.
+ byte" |
+.end
+
+.h3 Errors in lines that start with # [prog-macro-errors-preprocessor]
+.table 34 27
+Message | Cause
+"unknown directive #X" | A directive other than the known ones.
+"#define needs a name" | {c:#define} has no name.
+"#define with parameters is not | {c:#define F(x) x}.
+ supported" |
+"#else without #if" | {c:#else} has no {c:#ifdef}.
+"#endif without #if" | {c:#endif} has no {c:#ifdef}.
+"#if nested too deeply" | More than 32 conditions inside each
+ | other.
+"bad #include name" | The name of an include is bad.
+"includes nested too deeply" | More than 16 includes inside each
+ | other.
+"cannot open include file 'X'" | The file is not found.
+"include file 'X' is too big" | The file is over the limit of a
+ | source text.
+"an #include inside a module | The included text holds a module.
+ block must not bring in a |
+ module block" |
+.end
+
+.h3 Errors of structure [prog-macro-errors-structure]
+.table 34 27
+Message | Cause
+"the file defines no module; a | The file holds no module block.
+ macro file holds exactly one |
+ 'module NAME {{ ... }}'" |
+"a macro file holds exactly one | A second module block.
+ module; a second module starts |
+ here" |
+"a macro file holds only one | Other text before the module.
+ module block; 'X' stands |
+ outside it (only preprocessor |
+ lines and comments may)" |
+"only preprocessor lines and | Other text after the module.
+ comments may stand outside |
+ the module block" |
+"the module is named 'X' but its | The module has another name than
+ file 'F' is named for 'Y'; the |
+ module must be named after |
+ the file" |
+ | the file.
+"this '{{' of the module is never | A brace is missing.
+ closed" |
+"modules do not nest" | A module inside a module.
+"module 'X' is already defined in | Two files define one module.
+ FILE" |
+.end
+
+.h3 Syntax errors [prog-macro-errors-syntax]
+.table 34 27
+Message | Cause
+"expected X before Y" | A semicolon or an expression is
+ | missing, or {c:for} or {c:continue}
+ | starts a statement.
+"expected a type or a macro | {c:global} or {c:extern} starts a
+ definition" |
+ | declaration.
+"expected a variable name before | A declaration has no name.
+ X" |
+"break outside of a loop or | {c:break} with nothing around it.
+ switch" |
+"case outside of a switch" | {c:case} with no {c:switch}.
+"default outside of a switch" | {c:default} with no {c:switch}.
+"a switch has only one default" | A second {c:default}.
+"returns takes one argument" | {c:returns ()} or more arguments.
+"more than N parameters" | A macro has too many parameters.
+"nested more than N levels deep" | Statements or expressions nest
+ | too deep.
+"more than N variables in one | A macro has too many variables.
+ macro" |
+.end
+
+.h3 Names and types [prog-macro-errors-names]
+.table 34 27
+Message | Cause
+"'x' is not declared in module | A plain name is neither local nor
+ 'M'" |
+ | a variable of the module.
+"'x' is already declared in this | A name is declared twice in one
+ block" |
+ | block.
+"macro 'f' is defined twice in | Two definitions of one macro.
+ module 'M'" |
+"'x' is a macro of module 'M' and | A variable has the name of a macro.
+ cannot also be a variable" |
+"'x' is a variable of module 'M' | A macro has the name of a variable.
+ and cannot also be a macro" |
+"cannot assign string to int" | A literal or a typed variable has the
+ | wrong type.
+"the left side of an assignment | Assignment to a value.
+ is not a variable" |
+"a parameter cannot be void" | A parameter of type void has a name.
+"a variable cannot be void" | A variable of type void.
+.end
+
+.h2 Errors of running [prog-macro-errors-running]
+.h3 Types [prog-macro-errors-types]
+.table 34 27
+Message | Cause
+"a condition must be an int, not | A string or a list is a condition.
+ string" |
+"operator '+' cannot be applied | An operator with operands that do
+ to string and int" |
+ | not fit.
+"operator '-' needs an int, not | An operator that needs an int.
+ string" |
+"operator '==' cannot be applied | A comparison of lists.
+ to a list" |
+"switch needs an int or a | A switch on a list.
+ string, not list" |
+"case value is string but the | A case of another type.
+ switch is on int" |
+"a list holds ints and strings, | A list inside a list.
+ not list" |
+"cannot assign string to a | An assignment of the wrong type.
+ variable of type int" |
+"macro 'M::f' must return | A macro returns another type.
+ string, not int" |
+.end
+
+.h3 Values [prog-macro-errors-values]
+.table 34 27
+Message | Cause
+"division by zero" | {c:/} or {c:%} with 0 on the right.
+"shift count N is not from 0 to | A shift count out of range.
+ 63" |
+"a value which is void cannot be | A void value is used.
+ stored" |
+"variable 'a' is not initialized" | A variable that a {c:switch} jumped
+ | over.
+"string longer than N bytes" | A string is over the limit.
+"list longer than N items" | A list is over the limit.
+"list index N is not from 1 to M" | A list primitive with a bad index.
+.end
+
+.h3 Calls [prog-macro-errors-calls]
+.table 34 27
+Message | Cause
+"macro 'f' is not defined in | A call of an unknown macro; the
+ module 'M' and is no primitive" |
+ | hint "module 'N' has a macro of
+ | that name: write N::f" may follow.
+"'f' is not a primitive; a macro | A plain name in a command.
+ is named module::name" |
+"'::f' is not a primitive" | The two colons before a name that
+ | is no primitive.
+"macro 'M::f' is static: it is | A call of a static macro.
+ private to module 'M'" |
+"variable 'M::x' is static: it is | A use of a static variable.
+ private to module 'M'" |
+"module 'M' has no macro 'f'" | The full name is unknown.
+"module 'M' has no variable 'x'" | The full name is unknown.
+"module 'M' is not loaded and | The autoload failed.
+ cannot be loaded: WHY" |
+"too few arguments for 'f': it | A call with fewer arguments.
+ takes N" |
+"too many arguments for 'f': it | A call with more arguments.
+ takes N" |
+"argument N of 'f' must be int, | An argument of the wrong type.
+ not string" |
+"argument N of 'f' must be a | A primitive needs a variable.
+ variable of type T" |
+"argument N of 'f' has no value" | A void argument.
+"key 'K' has no command" | A key without a command ran.
+"the command is empty" | An empty command string.
+.end
+
+.h3 Messages of primitives [prog-macro-errors-primitives]
+Each primitive gives its own text.  Examples are "substr starts at 1, not 0",
+"bad conversion in format (%z)", "the format needs more arguments" and "bad
+event number N".  The entries of the manuals of the primitives name the
+messages of each one; the list of the manuals is in
+{x:prog-macro-language}.
+
+.h2 Limits [prog-macro-errors-limits]
+.table 40 21
+Limit | Value
+Nested calls of macros | 100
+Steps of one run from the top | 1000000
+Bytes of one string | 1048576
+Items of one list | 100000
+Bytes of one source text | 16777216
+Nested {c:#include} | 16
+Nested statements and expressions | 100
+Variables of one macro | 500
+Parameters of one macro | 32
+Macros registered for one event | 64
+Nested {c:#ifdef} | 32
+Messages kept | 256
+Saved positions ({c:save_position}) | 64
+Directories of the macro path | 16
+.end
+The nesting limit of statements and expressions is about 50 levels of
+parentheses.  Too many nested calls end the macro with the message "calls nested
+more than 100 deep (runaway recursion?)", and too many steps end it with "more
+than N steps (runaway macro?)".
+
+A step is one evaluation of a node of the program and one round of a loop.
+The count starts again at each run from outside (a key, an event, a load) and
+goes on through the calls inside that run.
+
+.h2 Where the messages go [prog-macro-errors-where]
+A message of the macro language appears in the status row.  The messages that
+{c:message} and {c:error} write are kept, the last 256, and {c:inq_message}
+returns the last one that was shown.  The level that {c:set_msg_level} sets
+decides which are shown: 0 shows only errors, and 3 shows everything.  With
+{c:pause_on_error} an error waits for a key.
+
+.h2 Related [prog-macro-errors-related]
+{x:prog-macro-language} describes loading, {x:prog-macro-functions} the calls
+and {x:prog-macro-statements} the statements that these messages refer to.

@@ -1,0 +1,222 @@
+/* Copyright (c) 2026 Logic Magicians Software */
+/*
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/* The primitives for the mouse.  See macro_mouse.h. */
+
+#define _POSIX_C_SOURCE 200809L
+
+#include "macro_mouse.h"
+
+#include "macro_edit.h"
+#include "mouse_text.h"
+#include "conv.h"
+
+#include <limits.h>
+
+
+static struct macro_editor *
+editor_of(const struct macro_call *call)
+{
+    return macro_call_user(call);
+}
+
+
+/* A cell number of the language (from one) as an int, or -1. */
+static int
+cell_of(int64_t value)
+{
+    return value < 1 || value > INT_MAX ? -1 : conv_int(value) - 1;
+}
+
+
+/* inq_mouse (out column, out row, out button, out clicks, out mods): the
+ * cell (from one) of the last mouse event, its button (4 to 7 for the wheel),
+ * the number of the click, and the modifiers (1 Shift, 2 Ctrl, 4 Alt).  For
+ * a drag the button is the one which is held.  Returns 1 if there was an
+ * event. */
+static int
+prim_inq_mouse(struct macro_call *call)
+{
+    const struct mouse *mouse = editor_of(call)->mouse;
+
+    if (macro_out_int(call, 0, mouse->column + 1) != 0 ||
+        macro_out_int(call, 1, mouse->row + 1) != 0 ||
+        macro_out_int(call, 2, mouse->button) != 0 ||
+        macro_out_int(call, 3, mouse->clicks) != 0 ||
+        macro_out_int(call, 4, mouse->mods) != 0) {
+        return 1;
+    }
+
+    return macro_return_int(call, mouse->seen != 0);
+}
+
+
+/* inq_mouse_text (out line, out column): the text place of the last event
+ * (zero when it was not on text).  Returns what the event hit: 0 nothing,
+ * 1 text, 2 a title row, 3 a border, 4 a scroll bar, 5 the status row. */
+static int
+prim_inq_mouse_text(struct macro_call *call)
+{
+    struct macro_editor *me = editor_of(call);
+    struct mouse_place place;
+    int64_t line = 0;
+    int64_t column = 0;
+
+    mouse_locate(me, me->mouse->column, me->mouse->row, &place);
+    if (place.area == MOUSE_AREA_TEXT) {
+        line = conv_i64(place.line) + 1;
+        column = conv_i64(place.column) + 1;
+    }
+    if (macro_out_int(call, 0, line) != 0 ||
+        macro_out_int(call, 1, column) != 0) {
+        return 1;
+    }
+
+    return macro_return_int(call, place.area);
+}
+
+
+/* mouse_goto (): the window under the last event becomes current and the
+ * cursor goes there; a mark which the mouse made is removed.  Returns 1 if
+ * the event was on a window. */
+static int
+prim_mouse_goto(struct macro_call *call)
+{
+    struct macro_editor *me = editor_of(call);
+
+    return macro_return_int(call, mouse_do_goto(me, me->mouse->column,
+                                                me->mouse->row) != 0);
+}
+
+
+/* mouse_extend (): extend the mark to the last event, or start one at the
+ * cursor.  Returns 1. */
+static int
+prim_mouse_extend(struct macro_call *call)
+{
+    struct macro_editor *me = editor_of(call);
+
+    mouse_do_extend(me, me->mouse->column, me->mouse->row);
+
+    return macro_return_int(call, 1);
+}
+
+
+/* mouse_word (): mark the word under the cursor.  Returns 1, or 0 when the
+ * cursor is past the end of the line. */
+static int
+prim_mouse_word(struct macro_call *call)
+{
+    return macro_return_int(call, mouse_do_word(editor_of(call)) == 0);
+}
+
+
+/* mouse_line (): mark the line of the cursor.  Returns 1. */
+static int
+prim_mouse_line(struct macro_call *call)
+{
+    mouse_do_line(editor_of(call));
+
+    return macro_return_int(call, 1);
+}
+
+
+/* mouse_drag (kind): carry the mark to the last event, starting it at the
+ * place of the press with the kind (1 inclusive, 2 column, 3 line, 4
+ * non-inclusive; 0 chooses as the default does).  Returns 1, or 0 when the
+ * kind is not valid. */
+static int
+prim_mouse_drag(struct macro_call *call)
+{
+    struct macro_editor *me = editor_of(call);
+    int64_t kind = macro_arg_int(call, 0);
+
+    if (kind < 0 || kind > 4) {
+        return macro_return_int(call, 0);
+    }
+    mouse_do_drag(me, me->mouse->column, me->mouse->row, conv_int(kind));
+
+    return macro_return_int(call, 1);
+}
+
+
+/* mouse_paste (which): paste a selection (1 primary, 2 clipboard) at the
+ * cursor, as characters, without changing the scrap.  Returns 1, or 0 if
+ * there is none. */
+static int
+prim_mouse_paste(struct macro_call *call)
+{
+    int64_t which = macro_arg_int(call, 0);
+
+    if (which < 1 || which > 2) {
+        return macro_return_int(call, 0);
+    }
+
+    return macro_return_int(call, mouse_do_paste(editor_of(call),
+                                                 conv_int(which) - 1) == 0);
+}
+
+
+/* mouse_primary (): make the marked block the primary selection.  Returns
+ * 1. */
+static int
+prim_mouse_primary(struct macro_call *call)
+{
+    mouse_do_publish(editor_of(call));
+
+    return macro_return_int(call, 1);
+}
+
+
+/* mouse_cell (column, row): the area under a cell (from one), as
+ * inq_mouse_text returns it.  Returns the area. */
+static int
+prim_mouse_cell(struct macro_call *call)
+{
+    struct macro_editor *me = editor_of(call);
+    struct mouse_place place;
+    int column = cell_of(macro_arg_int(call, 0));
+    int row = cell_of(macro_arg_int(call, 1));
+
+    if (column < 0 || row < 0) {
+        return macro_return_int(call, 0);
+    }
+    mouse_locate(me, column, row, &place);
+
+    return macro_return_int(call, place.area);
+}
+
+
+static const struct macro_primitive primitives[] = {
+    { "inq_mouse", "IIIII", prim_inq_mouse },
+    { "inq_mouse_text", "II", prim_inq_mouse_text },
+    { "mouse_goto", "", prim_mouse_goto },
+    { "mouse_extend", "", prim_mouse_extend },
+    { "mouse_word", "", prim_mouse_word },
+    { "mouse_line", "", prim_mouse_line },
+    { "mouse_drag", "i", prim_mouse_drag },
+    { "mouse_paste", "i", prim_mouse_paste },
+    { "mouse_primary", "", prim_mouse_primary },
+    { "mouse_cell", "ii", prim_mouse_cell }
+};
+
+
+int
+macro_mouse_register(struct macro_engine *engine)
+{
+    return macro_register_primitives(engine, primitives,
+                                     sizeof primitives / sizeof primitives[0]);
+}

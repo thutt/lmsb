@@ -1,0 +1,28 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+#include <mod_counter>
+#define LIMIT 5
+#undef LIMIT
+#define LIMIT 6
+
+module lex_undef {
+    // #undef takes a name away, so that it can be defined again.  The
+    // form #include <NAME> asks the loader for a module of the system.
+    int limit(void)
+    {
+        return LIMIT + mod_counter::bump();
+    }
+}

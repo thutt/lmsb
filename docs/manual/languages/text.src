@@ -1,0 +1,127 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the language text.
+.doc The language Plain text
+.h1 The language Plain text [lang-text]
+.ix Plain text
+.ix text language
+The language {c:text} is the set of rules for plain text: files that no other
+rule gives a language, and the files that the data file names as text.  The
+new line takes the indent of the line above, and the text has no colors.
+
+.h2 How the language is chosen [lang-text-choice]
+.table 22 38
+Rule | Value
+Extensions | {c:txt}, {c:text}, {c:log}, {c:rst}, {c:readme}
+Names | {c:README}, {c:INSTALL}, {c:COPYING}, {c:NEWS}, {c:TODO},
+ {c:ChangeLog}
+Patterns | {c:"README.*"}, {c:"LICENSE*"}, {c:"COPYING*"}
+Other names | {c:plain}, {c:plaintext}, {c:txt}
+First line | none
+Case of words | The language has no words.
+.end
+The names are compared without regard to case, so {c:readme} is the same name
+as {c:README}.  A file whose name matches no rule of any language is plain text
+too: {k:Shift-F7} then shows {c:text (none)}.  A pattern gives the language to
+{c:README.md}, {c:LICENSE.txt} and {c:COPYING.LIB}.  The other names are the
+names that a modeline and {k:Ctrl-F3} accept.  The first of the rules of
+{x:prog-languages-choice} that names a language decides.
+
+.h2 Tab stops and indent [lang-text-indent]
+.table 20 12 28
+Parameter | Default | Setting
+Tab stops | 8 | {c:lang::text::tabs}
+Tabs in the indent | true | {c:lang::text::use-tabs}
+Indent mode | regular | {c:lang::text::indent-mode}
+Indent step | 8 | {c:lang::text::indent-width}
+Blanks at the end of a line are removed on save | false |
+ {c:lang::text::trim-on-save}
+.end
+The indent mode {c:regular} gives a new line the indent of the line above, as
+typed: tabs stay tabs and blanks stay blanks.  The indent step is the tab
+interval when {c:indent-width} is not set.  The language has no indent
+numbers.  {k:Shift-F7} shows "text (extension), tabs 8, indent 8, regular"
+for a file {c:a.txt}.
+
+When a block is slid in or out, or marked lines are indented again, the
+indent is written with tab characters (the setting {c:use-tabs} is true).
+
+.code
+   Type "    abc", Enter, "x":   the second line is "    x"
+   Mark both lines, Shift-F3:   both lines start in column 1
+.end
+The second step shows the indent mode: each line takes the indent of the line
+above it, and the first line has none above it.
+
+.h2 Comments, strings and brackets [lang-text-marks]
+The language has no comment mark, no string mark and no bracket, and no key is
+electric.  {k:Ctrl-/} and {k:Ctrl-\} change nothing and show no message.
+{k:Ctrl-]} shows "The cursor is not on a bracket." and {k:Ctrl-[} shows "All
+brackets match."
+
+.h2 Words and colors [lang-text-words]
+The language has no words and no roles.  A buffer of this language is drawn in
+the text color of the color scheme: comments, strings, numbers and words that
+look like them get no color.
+
+.h2 Templates [lang-text-templates]
+The language has no template.  {k:Tab} inserts a tab character, which is shown
+up to the next tab stop, because {c:use-tabs} is true.
+
+.h2 The routine list [lang-text-routines]
+The language has no routine list.  {k:Ctrl-G} shows the message "There are no
+routines in this buffer.", {k:Ctrl-PgDn} shows "There is no next routine." and
+{k:Ctrl-PgUp} shows "There is no previous routine."
+
+.h2 Keys [lang-text-keys]
+.table 22 38
+Key | What it does
+{k:Enter} | Break the line and give the new line the indent of the line
+ | above.  A line that holds only blanks is made empty.
+{k:Tab} | Insert a tab character.  With a block marked, slide the marked
+ | lines in by one tab stop.
+{k:Shift-Tab} | Slide the marked lines, or the cursor line, out by one tab
+ | stop.
+{k:Ctrl-/} | Nothing: the language has no comment mark.
+{k:Ctrl-\} | Nothing: the language has no comment mark.
+{k:Ctrl-]} | Show "The cursor is not on a bracket." ({n:mac-brace}).
+{k:Ctrl-[} | Show "All brackets match." ({n:mac-brace}).
+{k:Shift-F3} | Give each marked line, or the cursor line, the indent of the
+ | line above it.
+{k:Shift-F4} | Insert the scrap; the inserted lines take the indent of the
+ | line above them.
+{k:Ctrl-G} | Show "There are no routines in this buffer."
+{k:Ctrl-PgUp} | Show "There is no previous routine."
+{k:Ctrl-PgDn} | Show "There is no next routine."
+{k:Shift-F7} | Show the language of the buffer and its main parameters.
+{k:Ctrl-F3} | Choose the language of the buffer by its name.
+{k:Ctrl-F4} | Give the buffer the tab stops of its language again.
+.end
+{k:Shift-F4} shows "No scrap to insert." when the scrap is empty.
+
+.h2 Settings [lang-text-settings]
+The keys {c:lang::text::tabs}, {c:lang::text::use-tabs},
+{c:lang::text::indent-mode}, {c:lang::text::indent-width} and
+{c:lang::text::trim-on-save} replace the values of the data file
+{c:macros/lang/text.lang}.  {c:lang::text::indent-mode} takes {c:none},
+{c:regular} or {c:smart}; the language has no rules for {c:smart}, so with
+that value each line gets no indent (column 1).  The settings of all
+languages are in {x:prog-languages-parameters}.
+
+.h2 Related [lang-text-related]
+{x:prog-languages} describes the languages in general.  {x:mac-indent},
+{x:mac-template}, {x:mac-routines}, {x:mac-brace} and {x:mac-startup} describe
+the commands of the keys above.

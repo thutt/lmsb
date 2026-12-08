@@ -1,0 +1,71 @@
+Copyright (c) 2026 Logic Magicians Software
+
+lmsb is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option)
+any later version.
+
+lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+details.
+
+You should have received a copy of the GNU General Public License along
+with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+Fonts for lmsb: which fonts have the characters
+===============================================
+
+Checked on 2026-12-01 with editor/fonts/coverage.py.  The program reads the
+characters which editor/terminals/show-characters.sh lists (207 of them) and
+asks fontconfig which of them a font has.
+
+lmsb draws the lines, boxes, blocks and shading of U+2500 to U+259F itself (see
+worklist C17), so a font need not have the 62 of them.  Of the 145 which must
+come from the font, 112 belong to the DOS set itself and 33 are VT100
+specials, and candidate replacements for DOS characters (check marks, ballot
+boxes, small triangles, the scan lines of VT100).
+
+  font                      have of 145   lacks   lacks of the DOS set
+  Courier Prime                  67         78            49
+  Courier Prime Code             67         78            49
+  Liberation Mono               118         27             0
+  Cousine                       118         27             0
+  Nimbus Mono PS                119         26             0
+  DejaVu Sans Mono              134         11             0
+  FreeMono                      145          0             0
+  Noto Sans Mono                118         27            14
+
+Courier Prime, the first choice, lacks 49 of the 112 DOS characters: the Greek
+letters and the micro sign, the arrows, the geometric shapes (squares,
+triangles and circles), the card suits, the smiling faces, the sun and the
+musical notes, the house and the peseta sign.  Each would come from another
+font, so the display would mix two designs.  It is not a good default.
+
+Liberation Mono, Cousine and Nimbus Mono PS have the whole DOS set.  They lack
+only the VT100 specials and the candidates (control pictures U+2409 to U+240D
+and U+2424, scan lines U+23BA to U+23BD, small triangles, ballot boxes, check
+marks, angle brackets), none of which the replacements chosen for the macro
+sources need.  DejaVu Sans Mono has the DOS set and 22 more.  FreeMono has all
+145, in a Courier style, but it is thin and old fashioned.
+
+Decision for the default (worklist C18):
+
+  1. Liberation Mono.  It has the metrics of Courier New, so text lines up as
+     it did in Courier, it is installed on most systems (package
+     fonts-liberation), and it has the whole DOS set.
+  2. Then Cousine, Nimbus Mono PS (the most Courier like), DejaVu Sans Mono,
+     FreeMono, and any other fixed pitch font which fontconfig names.
+  3. A character which the chosen font lacks is borrowed from another font by
+     fontconfig; FreeMono and DejaVu Sans Mono are then the best donors.
+
+Courier Prime stays in the font menu for anyone who has it.
+
+To repeat the check:
+
+  python3 -I coverage.py ../terminals/show-characters.sh \
+      "Liberation Mono" "DejaVu Sans Mono" FILE.otf ...
+
+The program takes a family name or a font file.  The files of fonts not
+installed here were taken from the Debian packages fonts-courier-prime,
+fonts-croscore, fonts-freefont-ttf and fonts-urw-base35.

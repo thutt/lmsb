@@ -1,0 +1,106 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module scrapper.
+.doc The scrapper module
+.h1 The scrapper module [mac-scrapper]
+.ix scrapper module
+.ix Scrap ring
+.ix Paste from the ring
+The module {c:scrapper} shows the ring of the last scraps and pastes one of
+them, makes one of them the current scrap, and empties the ring.  Every copy
+and every cut puts its scrap in the ring, newest first.  The ring keeps the
+last scraps ({c:scrap::ring} of them) and is saved with the session.
+
+.h2 Commands [mac-scrapper-commands]
+.table 22 17 21
+Command | Key | What it does
+{c:scrapper::paste_key} | {k:Shift-Ins} | Choose a scrap of the ring and
+ | | paste it.
+{c:scrapper::pick_key} | {k:Ctrl-Ins} | Choose a scrap of the ring and
+ | | make it the current scrap.
+{c:scrapper::clear_key} | {k:Shift-Del} | Ask, then empty the ring and the
+ | | scrap.
+{c:scrapper::paste_older} | none | Paste the scrap before the
+ | | current one.
+{c:scrapper::clear} | none | Empty the ring and the scrap without
+ | | asking.
+.end
+The commands without a key are run by name with {k:Shift-Alt-x}
+({n:mac-execute}) after the module has been loaded by one of its keys.
+
+.h3 scrapper::paste_key and scrapper::pick_key [mac-scrapper-choose]
+The commands open a dialog with one line for each scrap of the ring, the
+newest first: the title is "Paste from the scrap ring" for
+{c:scrapper::paste_key} and "Scrap ring" for {c:scrapper::pick_key}.  A line
+shows the first line of the scrap, cut to 48 columns with "..." when it is
+longer, and then its kind and size in the form "[chars, 3 bytes]".  The
+kinds are chars, column and lines.  Letters that are typed narrow the list to
+the scraps whose line contains them; the case does not matter.  {k:Enter}
+chooses the scrap and {k:Esc} shows the message "Cancelled.".
+
+The chosen scrap moves to the front of the ring and becomes the current
+scrap.  {c:scrapper::paste_key} then pastes it at the cursor, and the message
+is the one of the paste ("Scrap inserted.").  {c:scrapper::pick_key} only
+shows the message "The scrap is now the one chosen."; the next paste inserts
+the scrap.  With an empty ring, both show the message "The scrap ring is
+empty.".
+
+.h3 scrapper::paste_older [mac-scrapper-older]
+The command pastes the scrap that came before the current one, the second of
+the ring, and makes it the current scrap.  With fewer than two scraps the
+message "There is no older scrap." is shown.
+
+.h3 scrapper::clear_key and scrapper::clear [mac-scrapper-clear]
+{c:scrapper::clear_key} asks "Clear the scrap ring (y/n)".  The answer y
+empties the ring and the scrap and shows the message "The scrap ring is empty
+(N scraps removed)." ("(1 scrap removed)" for one scrap); any other answer
+shows "Cancelled.".
+{c:scrapper::clear} does the same without the question.
+
+.h2 Settings [mac-scrapper-settings]
+The ring reads two settings.
+.table 20 14 26
+Setting | Default | Meaning
+{c:scrap::ring} | 10 | The number of scraps that the ring keeps,
+ | | 0 to 100; 0 turns the ring off.
+{c:scrap::ring_bytes} | 65536 | The longest scrap that the ring keeps,
+ | | in bytes, 1 to 1048576.  A longer scrap
+ | | is the scrap but is not in the ring.
+.end
+
+.h2 Messages [mac-scrapper-messages]
+.table 34 26
+Message | When it appears
+"The scrap ring is empty." | A list was asked for with an empty ring.
+"Cancelled." | The list or the question was ended without a choice.
+"The scrap is now the one chosen." | {c:scrapper::pick_key} chose a scrap.
+"There is no older scrap." | {c:scrapper::paste_older} with fewer than two
+ | scraps.
+"The scrap ring is empty (N scraps removed)." | The ring was emptied.
+.end
+
+.h2 Example [mac-scrapper-example]
+Copy two blocks, then paste the first one again.
+.code
+   Alt-M   (move)   Keypad-plus   copy the first block
+   Alt-L   (move)   Keypad-plus   copy a line
+   Shift-Ins      the list shows the line first, then the first block
+   Down Enter     the first block is pasted
+.end
+
+.h2 Related [mac-scrapper-related]
+{x:mac-column} pastes the scrap as columns.
+{x:mac-session} saves the ring with the session.

@@ -1,0 +1,43 @@
+/*
+ * Copyright (c) 2026 Logic Magicians Software
+ *
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+/*
+ * The keys of the buffers, windows and bookmarks, as the manual has them
+ * where it names them, and the keys chosen here where it is silent.
+ *
+ *   F1            next window            Ctrl-F1      previous window
+ *   F2            resize (a menu)        F3           create window (a menu)
+ *   F4            delete window          Ctrl-Z       zoom
+ *   Alt-B         the buffer list        Alt-E        (lmsb.cb) edit a file
+ *   Alt-N         next buffer            Alt-minus    previous buffer
+ *   Ctrl-minus    delete the buffer      Alt-J        jump to a bookmark
+ *   Alt-1 to Alt-0  drop bookmark 1 to 9 and 0
+ *
+ * Chosen here (the manual is silent): Shift-Ctrl-Left, Shift-Ctrl-Right,
+ * Shift-Ctrl-Up and Shift-Ctrl-Down go to the window in that direction.  The
+ * original asks for a direction key after F1; this editor has no way for a
+ * macro to read the next key, so F1 goes round the windows.  The keys are
+ * in the key table (keytables/default.keys); the macros are in windows.cb,
+ * buffers.cb, bookmarks.cb and lmsb.cb, and this module has nothing to do
+ * (windows::narrower_key and its three siblings are not assigned by default,
+ * and the user can assign them).
+ */
+
+module g1_keys {
+    void _init(void)
+    {
+    }
+}

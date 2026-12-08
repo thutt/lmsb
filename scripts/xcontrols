@@ -1,0 +1,691 @@
+#!/bin/bash
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+#
+# Checks the controls of the dialogs and the windows of lmsb (worklist C94)
+# under a virtual display (Xvfb), by reading the pixels of the window: the
+# push buttons (a face and an edge which differ from the dialog around them, a
+# label which can be read, the states normal, default, focus and pressed told
+# apart, a press which acts only when the mouse is let go on the button), the
+# check boxes and radio buttons (the mark appears and goes with Space), the
+# scroll bar of a list box and of an edit window (the arrows, the track and a
+# thumb which moves), and the color grid (a ring on the tile of the cursor,
+# which moves with the keys).  Each check is made in every shipped color scheme
+# and in a scheme of a user which names no button role; the dialog is also
+# opened in a small window and with a large font.  It needs Xvfb, xdotool, xwd
+# (package x11-apps) and python3, and a DEBUG build (scripts/setup), because it
+# reads the files which a debug build writes (LMSB_SCREEN_DUMP and its
+# .controls file).  Usage:
+#
+#     source scripts/setup -b debug /tmp/lmsb-build
+#     lmsb-build
+#     scripts/xcontrols
+#
+# It prints what it saw and exits with status 0 if all was as expected.  It
+# makes a directory of its own under TMPDIR, never touches the real
+# configuration or state of the user, stops only the processes which it
+# started and removes the directory.
+#
+set -o pipefail;
+set -o nounset;
+set -o errexit;
+
+limit=300;
+readonly limit;
+work="";
+xvfb_pid="";
+lmsb_pid="";
+program="";
+
+
+function cleanup
+{
+    if [[ -n "${lmsb_pid}" ]] && kill -0 "${lmsb_pid}" 2>/dev/null; then
+        kill "${lmsb_pid}" 2>/dev/null || true;
+    fi;
+    if [[ -n "${xvfb_pid}" ]] && kill -0 "${xvfb_pid}" 2>/dev/null; then
+        kill "${xvfb_pid}" 2>/dev/null || true;
+    fi;
+    if [[ -n "${work}" ]]; then
+        rm -rf "${work}";
+    fi;
+}
+
+
+function fail
+{
+    echo "xcontrols: FAILED: ${*}" >&2;
+    if [[ -s "${work}/screen.txt" ]]; then
+        cat "${work}/screen.txt" >&2;
+    fi;
+    if [[ -s "${work}/lmsb.err" ]]; then
+        cat "${work}/lmsb.err" >&2;
+    fi;
+    exit 1;
+}
+
+
+# Wait until the command succeeds, at most ${limit} tenths of a second.
+function wait_for
+{
+    local what="${1}";
+    local count=0;
+
+    shift;
+    until "${@}"; do
+        count=$((count + 1));
+        if (( count > limit )); then
+            fail "timed out waiting for ${what}";
+        fi;
+        sleep 0.1;
+    done;
+}
+
+
+function file_not_empty
+{
+    [[ -s "${1}" ]];
+}
+
+
+function screen_has
+{
+    grep -qF -- "${1}" "${work}/screen.txt" 2>/dev/null;
+}
+
+
+function screen_lacks
+{
+    ! grep -qF -- "${1}" "${work}/screen.txt" 2>/dev/null;
+}
+
+
+function has_exited
+{
+    ! kill -0 "${lmsb_pid}" 2>/dev/null;
+}
+
+
+# The macro which opens a dialog with every control: the key Alt-F11 runs it.
+function write_macro
+{
+    mkdir -p "${work}/macros";
+    cat > "${work}/macros/demo.cb" <<'CB'
+module demo {
+    void show(void)
+    {
+        string button;
+        string source;
+        int handle;
+
+        source = "dialog 44 14 \"Controls\"\n";
+        source = source + "text 1 0 \"Search for:\"\n";
+        source = source + "edit pattern 1 1 40 string \"hello\"\n";
+        source = source + "check case 1 3 \"&Match case\"\n";
+        source = source + "check word 1 4 \"&Whole words\" on\n";
+        source = source + "radio dir f 22 3 \"&Forward\"\n";
+        source = source + "radio dir z 22 4 \"&Backward\"\n";
+        source = source + "list items 1 6 30 5 \"one\" \"two\" \"three\" ";
+        source = source + "\"four\" \"five\" \"six\" \"seven\" \"eight\"\n";
+        source = source + "button ok 4 12 \"OK\" default\n";
+        source = source + "button cancel 14 12 \"Cancel\" cancel\n";
+        source = source + "button help 28 12 \"&Help\"\n";
+        handle = dialog_create(source);
+        dialog_run(handle, button);
+        dialog_free(handle);
+    }
+}
+CB
+    echo "<Alt-F11> demo::show" > "${work}/keys.txt";
+}
+
+
+# Start lmsb on a file of 100 lines with the scheme named (or none) and the
+# window of the given size; ${3} is the font size ("" for the default).
+function start_b
+{
+    local scheme="${1}";
+    local columns="${2}";
+    local rows="${3}";
+    local size="${4}";
+
+    rm -f "${work}/screen.txt" "${work}/screen.txt.controls";
+    {
+        echo "window::columns = ${columns}";
+        echo "window::rows = ${rows}";
+        echo "autosave = false";
+        if [[ "${scheme}" == "user" ]]; then
+            echo "colors::scheme = userscheme";
+        else
+            echo "colors::scheme = ${scheme}";
+        fi;
+        if [[ -n "${size}" ]]; then
+            echo "font::size = ${size}";
+        fi;
+    } > "${LMSB_CONFIG}";
+    (cd "${work}/proj" && exec "${program}" a.txt) 2> "${work}/lmsb.err" &
+    lmsb_pid=${!};
+    wait_for "the first screen" screen_has "a.txt";
+    xdotool mousemove 5 5;
+    sleep 1;
+}
+
+
+function stop_b
+{
+    xdotool key alt+x;
+    wait_for "lmsb to exit or ask" exited_or_asked;
+    if ! has_exited; then
+        xdotool key n;
+    fi;
+    wait_for "lmsb to exit" has_exited;
+    wait "${lmsb_pid}" || fail "lmsb exited with a status which is not zero";
+    lmsb_pid="";
+}
+
+
+function exited_or_asked
+{
+    has_exited || screen_has "Write changes?";
+}
+
+
+# Read the pixels of the window and the controls of the screen, and check what
+# the words say.  The first argument is the scheme; "controls" prints the
+# list.  All the checks are in the program below; it exits with 1 and says
+# what is wrong.
+function look
+{
+    xwd -root -silent -out "${work}/shot.xwd";
+    python3 -I - "${work}/shot.xwd" "${work}/screen.txt" \
+        "${work}/screen.txt.controls" "${@}" <<'PY'
+import struct
+import sys
+
+shot, screen, controls = sys.argv[1], sys.argv[2], sys.argv[3]
+what = sys.argv[4:]
+data = open(shot, "rb").read()
+fields = struct.unpack(">25I", data[:100])
+header, width, height = fields[0], fields[4], fields[5]
+order = "little" if fields[7] == 0 else "big"
+bits, bpl, ncolors = fields[11], fields[12], fields[19]
+masks = fields[14:17]
+base = header + ncolors * 12
+rows = open(screen, encoding="utf-8", errors="replace").read().split("\n")
+columns = max(len(r) for r in rows)
+nrows = len([r for r in rows if r != ""]) or len(rows) - 1
+# The cell size: the window shows the screen from its top left corner.
+cw = ch = 0
+
+
+def pixel(x, y):
+    i = base + y * bpl + x * (bits // 8)
+    v = int.from_bytes(data[i:i + bits // 8], order)
+    out = []
+    for m in masks:
+        s = (m & -m).bit_length() - 1
+        out.append(((v & m) >> s) * 255 // (m >> s))
+    return tuple(out)
+
+
+def lin(c):
+    c = c / 255.0
+    return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+
+
+def lum(p):
+    return 0.2126 * lin(p[0]) + 0.7152 * lin(p[1]) + 0.0722 * lin(p[2])
+
+
+def contrast(a, b):
+    x, y = sorted((lum(a), lum(b)), reverse=True)
+    return (x + 0.05) / (y + 0.05)
+
+
+def dist(a, b):
+    return sum(abs(p - q) for p, q in zip(a, b))
+
+
+class Control:
+    def __init__(self, line):
+        p = line.split()
+        (self.kind, self.col, self.row, self.w, self.h, self.flags,
+         self.start, self.length) = [int(v) for v in p[1:9]]
+
+
+ctls = [Control(l) for l in open(controls).read().split("\n")
+        if l.startswith("control ")]
+BUTTON, CHECK, RADIO, BAR, GRID = 0, 1, 2, 3, 4
+FOCUS, DEFAULT, PRESSED, DISABLED, CHECKED, PLAIN, WINDOW = (
+    1, 2, 4, 8, 16, 32, 64)
+want = sys.argv[4]
+args = sys.argv[5:]
+cw, ch = int(args[0]), int(args[1])
+dialog_bg = pixel(int(args[2]), int(args[3]))
+
+
+def box(c):
+    return c.col * cw, c.row * ch, c.w * cw, c.h * ch
+
+
+def common(x, y, w, h):
+    """The color most often seen in the rectangle, and its count."""
+    seen = {}
+    for yy in range(y, y + h):
+        for xx in range(x, x + w):
+            p = pixel(xx, yy)
+            seen[p] = seen.get(p, 0) + 1
+    best = max(seen, key=seen.get)
+    return best, seen[best], seen
+
+
+def bad(text):
+    print("xcontrols: %s" % text)
+    sys.exit(1)
+
+
+def find(kind, nth=0, flag=None):
+    got = [c for c in ctls if c.kind == kind and
+           (flag is None or c.flags & flag)]
+    if len(got) <= nth:
+        bad("no control of kind %d (number %d) among %d" %
+            (kind, nth, len(ctls)))
+    return got[nth]
+
+
+def inside(c):
+    x, y, w, h = box(c)
+    return x + 5, y + 5, w - 10, h - 10
+
+
+def face_of(c):
+    return common(*inside(c))[0]
+
+
+if want == "buttons":
+    # Every button: a face which is not the dialog, an outline which is not
+    # the face, a label which can be read.
+    btns = [c for c in ctls if c.kind == BUTTON]
+    if len(btns) != 3:
+        bad("%d buttons, wanted 3" % len(btns))
+    for c in btns:
+        x, y, w, h = box(c)
+        face, n, seen = common(*inside(c))
+        if dist(face, dialog_bg) < 24:
+            bad("the face %s is the dialog %s" % (face, dialog_bg))
+        label = max(seen, key=lambda p: dist(p, face))
+        if contrast(label, face) < 4.5:
+            bad("the label %s on the face %s has the contrast %.1f" %
+                (label, face, contrast(label, face)))
+        edge = pixel(x + 1, y + h // 2)
+        if dist(edge, face) < 24 or dist(edge, dialog_bg) < 24:
+            bad("the outline %s does not stand out of %s and %s" %
+                (edge, face, dialog_bg))
+        corner = pixel(x, y)
+        if dist(corner, dialog_bg) != 0:
+            bad("the corner %s is not the dialog %s" % (corner, dialog_bg))
+    ok, cancel, hlp = btns
+    print("buttons: faces %s %s %s on the dialog %s" %
+          (face_of(ok), face_of(cancel), face_of(hlp), dialog_bg))
+elif want == "states":
+    # The default button has a ring of the accent; the focused one has a
+    # face of its own; both differ from the plain one; the press differs.
+    btns = [c for c in ctls if c.kind == BUTTON]
+    plain = [c for c in btns if not c.flags & (FOCUS | DEFAULT | PRESSED)]
+    if not plain:
+        bad("no plain button")
+    p_face = face_of(plain[0])
+    seen = {"plain": p_face}
+    for c in btns:
+        name = ("pressed" if c.flags & PRESSED else
+                "focus" if c.flags & FOCUS else
+                "default" if c.flags & DEFAULT else "plain")
+        if name != "plain":
+            seen[name] = face_of(c)
+            if seen[name] == p_face:
+                bad("the %s button has the face of the plain one" % name)
+    need = args[4].split(",")
+    for n in need:
+        if n not in seen:
+            bad("no %s button (flags %s)" % (n, [c.flags for c in btns]))
+    faces = [seen[n] for n in need]
+    if len(set(faces)) != len(faces):
+        bad("states are not told apart: %s" % seen)
+    if "default" in seen:
+        c = [c for c in btns if c.flags & DEFAULT][0]
+        x, y, w, h = box(c)
+        ring = pixel(x + w // 2, y)
+        if dist(ring, dialog_bg) < 24:
+            bad("the ring of the default button %s is the dialog" % (ring,))
+    if "pressed" in seen:
+        c = [c for c in btns if c.flags & PRESSED][0]
+        x, y, w, h = box(c)
+        top, bottom = pixel(x + w // 2, y + 3), pixel(x + w // 2, y + h - 4)
+        if lum(top) > lum(bottom):
+            bad("a pressed button is not sunk: top %s bottom %s" %
+                (top, bottom))
+    print("states: %s" % ", ".join("%s %s" % (n, seen[n]) for n in need))
+elif want == "marks":
+    # The state of each check box and radio button is in its pixels: count
+    # the pixels which are not the well of the box.
+    marks = [c for c in ctls if c.kind in (CHECK, RADIO)]
+    out = []
+    for c in marks:
+        x, y, w, h = box(c)
+        well, n, seen = common(x + w // 2 - 3, y + h // 2 - 3, 7, 7)
+        out.append((c.kind, bool(c.flags & CHECKED), len(seen), well))
+        edge = pixel(x + w // 2 - 6, y + h // 2)
+        if dist(edge, dialog_bg) < 20 and dist(well, dialog_bg) < 20:
+            bad("the box of a mark has no edge: %s" % (edge,))
+    print("marks: " + " ".join("%d%d" % (k, c) for k, c, s, wl in out))
+    # A mark which is on has two colors (well and mark) at its middle.
+    for k, c, s, wl in out:
+        if c and s < 2:
+            bad("a mark which is on shows nothing in its middle")
+        if not c and s != 1 and k == RADIO:
+            bad("a radio button which is off shows a mark")
+elif want == "bar":
+    mine = [c for c in ctls if c.kind == BAR and
+            bool(c.flags & WINDOW) == (args[4] == "window")]
+    if not mine:
+        bad("no %s bar" % args[4])
+    c = mine[0]
+    x, y, w, h = box(c)
+    arrow_up = common(x, y, w, ch)[0]
+    track_pixel = pixel(x + w // 2, y + ch + 2)
+    thumb_y = y + ch + c.start * ch + ch // 2
+    thumb = pixel(x + w // 2, thumb_y)
+    if not c.flags & PLAIN:
+        if dist(thumb, pixel(x + w // 2, y + h - ch - 2)) < 24 and \
+                c.start + c.length < c.h - 2:
+            bad("the thumb %s is not told from the track" % (thumb,))
+        if c.length < 1:
+            bad("the thumb has no length")
+    print("bar: column %d rows %d thumb at %d, length %d (%s)" %
+          (c.col, c.h, c.start, c.length, "plain" if c.flags & PLAIN else
+           "thumb %s" % (thumb,)))
+elif want == "grid":
+    c = find(GRID)
+    x, y, w, h = box(c)
+    tile = 2 * cw
+    cx, cy = x + c.start * tile, y + c.length * ch
+    ring = pixel(cx, cy + ch // 2)
+    if ring != (255, 255, 255):
+        bad("the ring of the cursor is %s, not white" % (ring,))
+    other = pixel(cx + tile, cy + ch // 2)
+    if other == (255, 255, 255):
+        bad("the tile next to the cursor has a ring")
+    print("grid: cursor at %d %d, ring %s" % (c.start, c.length, ring))
+elif want == "inside":
+    # Every control lies inside the window, and has a box of pixels.
+    for c in ctls:
+        if c.col < 0 or c.row < 0 or c.col + c.w > int(args[4]) or \
+                c.row + c.h > int(args[5]):
+            bad("control %s lies outside the screen of %s by %s" %
+                (c.kind, args[4], args[5]))
+    print("inside: %d controls in the %s by %s screen" %
+          (len(ctls), args[4], args[5]))
+elif want == "count":
+    print("count: %d" % len(ctls))
+    for c in ctls:
+        print(" kind %d at %d %d size %d %d flags %d" %
+              (c.kind, c.col, c.row, c.w, c.h, c.flags))
+else:
+    bad("unknown check " + want)
+PY
+}
+
+
+# The size of a cell and a pixel of the dialog's own color (a blank place of
+# the dialog, near its left edge).
+function geometry
+{
+    local window;
+    local text;
+    local rows;
+    local columns;
+    local width;
+    local height;
+    local code='import sys; text = sys.stdin.read().split(chr(10)); \
+print(max(len(l) for l in text))';
+
+    window="$(xdotool search --class Lmsb | head -n 1)";
+    text="$(xdotool getwindowgeometry --shell "${window}")";
+    width="$(sed -n 's/^WIDTH=//p' <<< "${text}")";
+    height="$(sed -n 's/^HEIGHT=//p' <<< "${text}")";
+    rows="$(grep -c '' "${work}/screen.txt")";
+    columns="$(python3 -I -c "${code}" < "${work}/screen.txt")";
+    cell_width=$((width / columns));
+    cell_height=$((height / rows));
+    screen_columns=${columns};
+    screen_rows=${rows};
+}
+
+
+# The blank place which has the color of the dialog: the first row of the
+# dialog (the cell right of its left frame line).
+function dialog_pixel
+{
+    local row;
+    local column;
+
+    row="$(grep -n 'Controls' "${work}/screen.txt" | head -n 1 | cut -d: -f1)";
+    column="$(grep 'Controls' "${work}/screen.txt" | head -n 1 |
+        python3 -I -c 'import sys; print(sys.stdin.read().index(chr(0x2554)) + 1)')";
+    pixel_x=$((column * cell_width + 3));
+    pixel_y=$((row * cell_height + cell_height / 2));
+}
+
+
+# The middle of the Nth push button (from 1) in pixels, from the list of
+# the controls of the screen (kind 0 is a push button).
+function button_center
+{
+    awk -v n="${1}" -v cw="${cell_width}" -v ch="${cell_height}" \
+        '$2 == 0 { count++; if (count == n) {
+            print int(($3 + $5 / 2) * cw), int(($4 + 0.5) * ch); exit } }' \
+        "${work}/screen.txt.controls";
+}
+
+
+function check
+{
+    local what="${1}";
+
+    shift;
+    look "${what}" "${cell_width}" "${cell_height}" "${pixel_x}" \
+        "${pixel_y}" "${@}" || fail "${scheme}: ${what} failed";
+}
+
+
+# One scheme: the dialog and its controls in every state.
+function dialog_run
+{
+    local columns="${1}";
+    local rows="${2}";
+    local size="${3}";
+
+    start_b "${scheme}" "${columns}" "${rows}" "${size}";
+    geometry;
+    xdotool key alt+F11;
+    wait_for "the dialog" screen_has "Search for:";
+    sleep 1;
+    dialog_pixel;
+    controls_ready;
+}
+
+
+# The window is drawn a moment after the screen text is written: wait for the
+# controls file to be written for the same frame.
+function controls_ready
+{
+    sleep 0.5;
+    wait_for "the controls" file_not_empty "${work}/screen.txt.controls";
+}
+
+
+function one_scheme
+{
+    local before;
+    local after;
+
+    scheme="${1}";
+
+    echo "xcontrols: scheme ${scheme}";
+    dialog_run 80 30 "";
+    check buttons;
+    check states default,plain;
+    check bar dialog;
+    before="$(check marks)";
+
+    # Check boxes: the hot key Alt-M switches the box, Space switches it back.
+    xdotool key alt+m;
+    sleep 0.6;
+    after="$(check marks)";
+    [[ "${before}" != "${after}" ]] ||
+        fail "${scheme}: a check box did not change its pixels: ${after}";
+    xdotool key space;
+    sleep 0.6;
+    [[ "$(check marks)" == "${before}" ]] ||
+        fail "${scheme}: Space did not switch the check box back";
+
+    # The focus: Tab to the first button, which is also the default one, and
+    # then to the second.
+    xdotool key Tab Tab Tab Tab;
+    sleep 0.6;
+    check states focus,plain;
+    xdotool key Tab;
+    sleep 0.6;
+    check states focus,default,plain;
+
+    # The press: with the mouse down on Help the button is pressed, and the
+    # dialog is not closed; moving off and letting go does nothing.
+    xdotool mousemove $(button_center 3) mousedown 1;
+    sleep 0.6;
+    check states pressed,default,plain;
+    xdotool mousemove 5 5 mouseup 1;
+    sleep 0.6;
+    screen_has "Search for:" ||
+        fail "${scheme}: a release off the button closed the dialog";
+    check states default,plain;
+
+    # The list box: the thumb of its bar moves with the arrow keys.
+    xdotool key alt+m;
+    xdotool key Tab Tab Tab;
+    before="$(check bar dialog)";
+    xdotool key Down Down Down Down Down Down Down;
+    sleep 0.6;
+    after="$(check bar dialog)";
+    [[ "${before}" != "${after}" ]] ||
+        fail "${scheme}: the thumb of the list did not move: ${after}";
+    xdotool key Escape;
+    wait_for "the dialog to close" screen_lacks "Search for:";
+    sleep 0.6;
+
+    # The scroll bar of the edit window: the thumb moves with a page (from
+    # the top: the state of an earlier run keeps the place of the cursor).
+    xdotool key ctrl+Home;
+    sleep 0.6;
+    before="$(check bar window)";
+    xdotool key Next;
+    sleep 0.8;
+    after="$(check bar window)";
+    [[ "${before}" != "${after}" ]] ||
+        fail "${scheme}: the thumb of the window did not move: ${after}";
+
+    # The color grid.
+    xdotool keydown 37 key 76 keyup 37;
+    wait_for "the color dialog" screen_has "Enter sets:";
+    sleep 0.8;
+    before="$(check grid)";
+    xdotool key alt+g;
+    xdotool key Right Right Down;
+    sleep 0.6;
+    after="$(check grid)";
+    [[ "${before}" != "${after}" ]] ||
+        fail "${scheme}: the ring of the grid did not move: ${after}";
+    xdotool key Escape;
+    wait_for "the dialog to close" screen_lacks "Enter sets:";
+    stop_b;
+}
+
+
+function main
+{
+    local name;
+
+    if [[ -z "${LMSB_BUILD_DIR-}" || "${LMSB_BUILD_TYPE-}" != "debug" ]]; then
+        echo "xcontrols: needs a debug build; run: source scripts/setup -b" \
+            "debug /tmp/lmsb-build" >&2;
+        exit 1;
+    fi;
+    program="${LMSB_BUILD_DIR}/lmsb";
+    [[ -x "${program}" ]] || fail "no program ${program}; run lmsb-build first";
+    command -v Xvfb >/dev/null || fail "Xvfb is not installed";
+    command -v xdotool >/dev/null || fail "xdotool is not installed";
+    command -v xwd >/dev/null || fail "xwd is not installed (x11-apps)";
+
+    work="$(mktemp -d "${TMPDIR:-/tmp}/bct.XXXXXX")";
+    trap cleanup EXIT;
+    export HOME="${work}/home";
+    export LMSB_CONFIG="${work}/config";
+    export LMSB_STATE_DIR="${work}/state";
+    export LMSB_SCREEN_DUMP="${work}/screen.txt";
+    export LMSB_MACRO_PATH="${work}/macros";
+    unset LMSB_STATE XDG_CONFIG_HOME XDG_STATE_HOME;
+    mkdir -p "${HOME}" "${work}/proj/.git" "${work}/state";
+    seq 1 100 | sed 's/^/line /' > "${work}/proj/a.txt";
+    write_macro;
+
+    Xvfb -screen 0 1280x800x24 -nolisten tcp -displayfd 3 \
+        3>"${work}/display" 2>"${work}/xvfb.log" &
+    xvfb_pid=${!};
+    wait_for "the display" file_not_empty "${work}/display";
+    export DISPLAY=":$(cat "${work}/display")";
+
+    # A scheme of a user which names no button role: the dialog and the
+    # selected colors only, as a scheme from before C94 does.
+    mkdir -p "${work}/macros/schemes";
+    {
+        echo "name = userscheme";
+        echo "text = #e0e0e0 on #202830";
+        echo "dialog = #1a1a1a on #8fa0b0";
+        echo "selected = #ffffff on #8a2a2a";
+    } > "${work}/macros/schemes/userscheme.scheme";
+
+    for name in dark light contrast brief user; do
+        one_scheme "${name}";
+    done
+
+    # A small window: the dialog does not break (its controls lie inside),
+    # and a large font: the buttons keep their faces.
+    scheme=dark;
+    dialog_run 52 22 "";
+    check inside 52 22;
+    check buttons;
+    xdotool key Escape;
+    wait_for "the dialog to close" screen_lacks "Search for:";
+    stop_b;
+    dialog_run 100 36 "22";
+    check buttons;
+    check marks;
+    xdotool key Escape;
+    wait_for "the dialog to close" screen_lacks "Search for:";
+    stop_b;
+    echo "xcontrols: ok";
+}
+
+
+main "${@}";

@@ -1,0 +1,104 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module popup.
+.doc The popup module
+.h1 The popup module [mac-popup]
+.ix popup module
+.ix Pop-up menu
+.ix popup.txt
+The module {c:popup} opens the pop-up menu, a list of commands in a box, and
+runs the command of the entry that the person chooses.  The entries are
+kept in the data file {c:popup.txt}, which a person can change.
+
+.h2 Commands [mac-popup-commands]
+.table 18 22 20
+Command | Key | What it does
+{c:popup::open} | {k:Shift-F10}, {k:Menu} | Open the pop-up menu.
+.end
+The right mouse button runs the same command.
+
+.h3 popup::open [mac-popup-open]
+The command opens a menu with a single line border in the middle of the
+screen, with the entries of {c:popup.txt}.  The first entry is selected.
+{k:Up} and {k:Down} move, {k:Enter} chooses, {k:Right} opens a sub-menu and
+{k:Esc} closes the menu.  The letter marked with an ampersand in a label
+chooses the entry.  An entry with a sub-menu has a ">" at its end.  The
+command of the chosen entry runs as if it were typed after {k:Shift-Alt-x}.
+When the menu is closed with {k:Esc}, nothing runs.
+
+The menu that the program has when it is installed is this:
+.table 28 32
+Entry | Command
+Write the file | {c:write_buffer}
+Edit a file... | {c:lmsb::edit_key}
+Cut | {c:cut 0}
+Copy | {c:copy 0}
+Paste | {c:paste}
+Undo | {c:undo 1}
+Redo | {c:redo 1}
+Mark characters | {c:mark 1}
+Mark lines | {c:mark 3}
+Keys > Key editor... | {c:keys::edit}
+Keys > Show a key... | {c:key::show}
+Exit | {c:exit}
+.end
+Separators are drawn between the groups.
+
+.h3 The file popup.txt [mac-popup-file]
+The module reads the file {c:popup.txt}, which is found in the macro path
+like any data file.  Each line is one entry:
+.code
+Label | command
+.end
+- The label is the text before the bar, without the blanks at its end.  An
+  ampersand marks the letter that chooses the entry.
+- The command is the text after the bar, with its arguments, for example
+  {c:cut 0}.
+- A line of one minus sign is a separator.
+- A label indented by two more blanks than the entry above it belongs to the
+  sub-menu of that entry; the entry above it has no command.
+- Lines that are empty and lines that begin with a number sign are left out.
+- An entry with no command does nothing when it is chosen.
+
+.h3 Functions for macros [mac-popup-functions]
+{c:popup::load(labels, commands)} reads the file and puts the labels in the
+first argument and the commands in the second, in the same order, and returns
+the number of entries.  Both arguments are list variables.
+
+.h2 Settings [mac-popup-settings]
+The module reads no setting.
+
+.h2 Messages [mac-popup-messages]
+.table 34 26
+Message | When it appears
+"The pop-up menu file popup.txt is empty or missing." | The file has no entry
+ | or is not in the macro path.
+.end
+
+.h2 Example [mac-popup-example]
+Open the menu with the keyboard, open the sub-menu Keys and choose Show a
+key.
+.code
+   Menu               the menu opens
+   Down (9 times)     the entry "Keys" is selected
+   Right              the sub-menu opens
+   Down, Enter        "Show a key..." runs key::show: "Press a key."
+.end
+
+.h2 Related [mac-popup-related]
+{x:mac-dialog} describes the dialogs.  {x:mac-keys} describes the key editor
+and {x:mac-key} describes the command {c:key::show}.  {x:mac-mouse} describes
+the mouse commands.

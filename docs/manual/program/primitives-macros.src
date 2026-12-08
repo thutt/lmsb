@@ -1,0 +1,274 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The primitives of the group macros, one headline for each primitive.
+.doc Primitives for macros, arguments and events
+.h1 Primitives for macros, arguments and events [prog-primitives-macros]
+.ix primitives, macros
+The primitives for macros call macros, read their arguments, load and unload
+modules, and run the macros registered for events.  The entries are in
+alphabetic order.  The rules for macros and calls are in
+{x:prog-macro-functions}, and those for modules in {x:prog-macro-language}.
+
+.h2 The primitives [prog-primitives-macros-list]
+.h3 assign_to_key [prog-primitives-macros-assign-to-key]
+Gives the key (a name in angle brackets) the command (4.8).  The key names are
+not checked when they are assigned; the editor looks a key which was pressed
+up under its name in angle brackets.
+.code
+assign_to_key (string key, string command)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:key} | a string
+{c:command} | a string
+.end
+Result: The key (a name in angle brackets) the command (4.8).  None; the value
+is void.
+Messages: none.
+Related: {c:execute_macro}, {x:prog-primitives-macros-execute-macro}.
+
+.h3 autoload [prog-primitives-macros-autoload]
+Makes a stub for each name ({c:module::name}), which loads file on its first
+call.  See {x:prog-macro-language-autoload}.
+.code
+autoload (string file, string name, ...)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:file} | a string
+{c:name} | a string
+Further values | Any number of values.
+.end
+Result: None; the value is void.
+Messages: none.
+Related: {c:load_macro}, {x:prog-primitives-macros-load-macro}.
+
+.h3 call_registered_macro [prog-primitives-macros-call-registered-macro]
+Runs the commands of the event, the one registered last first.
+.code
+call_registered_macro (int event)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:event} | an int
+.end
+Result: None; the value is void.
+Messages: none.
+Errors: It stops at the first error.
+Related: {c:delete_macro}, {x:prog-primitives-macros-delete-macro}.
+
+.h3 command_problem [prog-primitives-macros-command-problem]
+Looks at a command string before it runs.  Usage: ..." or one about an
+argument.  A name which is no command gives "".  The command is not run.  The
+command prompt uses it.
+.code
+command_problem (string line)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:line} | a string
+.end
+Result: \1 the number and the types of its arguments fit what the macro or
+primitive takes, else a sentence for the person who typed it, "Wrong
+arguments.
+Messages: none.
+Related: {c:execute_macro}, {x:prog-primitives-macros-execute-macro}.
+
+.h3 delete_macro [prog-primitives-macros-delete-macro]
+Takes a loaded module out of the editor: its macros are not found any more.
+The argument is the name of the module or of its file; a directory and an
+extension are ignored.  The module's _final runs.  A macro of the module which
+is running goes on to its end.  Not inside an _init.
+.code
+delete_macro (string file)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:file} | a string
+.end
+Result: 1, or 0 with "{c:delete_macro}: macro isn't loaded."  A module which a
+name or a stub brings back is loaded again as at first.
+Messages: "{c:delete_macro}: macro isn't loaded."
+Related: {c:execute_macro}, {x:prog-primitives-macros-execute-macro}.
+
+.h3 execute_macro [prog-primitives-macros-execute-macro]
+Runs the command with the extra values after the ones in the string.
+.code
+execute_macro (string command, ...)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:command} | a string
+Further values | Any number of values.
+.end
+Result: What the command returns, and nothing when the command returns void.
+Messages: none.
+Related: {c:delete_macro}, {x:prog-primitives-macros-delete-macro}.
+
+.h3 first_time [prog-primitives-macros-first-time]
+Returns 1 on the first run of the calling macro since its module was loaded, 0
+after.
+.code
+first_time ()
+.end
+Arguments: none.
+Result: 1 on the first run of the calling macro since its module was loaded, 0
+after.
+Messages: none.
+Related: {c:get_parm}, {x:prog-primitives-macros-get-parm}.
+
+.h3 get_parm [prog-primitives-macros-get-parm]
+Argument n (from 0) of the running macro goes into the variable, which must
+have its type.
+.code
+get_parm (int n, out value variable)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:n} | an int
+{c:variable} | a variable of type value, set by the primitive
+.end
+Result: 1, or 0 if the macro has no such argument.
+Messages: none.
+Related: {c:put_parm}, {x:prog-primitives-macros-put-parm}.
+
+.h3 inq_called [prog-primitives-macros-inq-called]
+Returns the full name of the macro which called the running one, or the name
+it chose with {c:set_calling_name}.  "" when a key, an event or the editor
+called the macro.  {c:execute_macro} does not count as a macro.
+.code
+inq_called ()
+.end
+Arguments: none.
+Result: The full name of the macro which called the running one, or the name
+it chose with {c:set_calling_name}.
+Messages: none.
+Related: {c:set_calling_name}, {x:prog-primitives-macros-set-calling-name}.
+
+.h3 inq_macro [prog-primitives-macros-inq-macro]
+Returns 1 if a macro (by its full name), a primitive (by its plain name) or an
+autoload stub of the name exists, else 0.
+.code
+inq_macro (string name)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:name} | a string
+.end
+Result: 1 if a macro (by its full name), a primitive (by its plain name) or an
+autoload stub of the name exists, else 0.
+Messages: none.
+Related: {c:load_macro}, {x:prog-primitives-macros-load-macro}.
+
+.h3 load_macro [prog-primitives-macros-load-macro]
+Loads the file at once through the macro path.  A module which is already
+loaded is not loaded again while a macro runs.
+.code
+load_macro (string file)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:file} | a string
+.end
+Result: None; the value is void.
+Messages: none.
+Errors: A failure is an error of the calling macro.
+Related: {c:inq_macro}, {x:prog-primitives-macros-inq-macro}.
+
+.h3 nothing [prog-primitives-macros-nothing]
+Does nothing.  It is a statement which stands for no statement.
+.code
+nothing ()
+.end
+Arguments: none.
+Result: None; the value is void.
+Messages: none.
+Related: {c:execute_macro}, {x:prog-primitives-macros-execute-macro}.
+
+.h3 put_parm [prog-primitives-macros-put-parm]
+Sets argument n of the running macro to v, and the variable which the caller
+gave as that argument.
+.code
+put_parm (int n, value v)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:n} | an int
+{c:v} | a value of any type
+.end
+Result: None; the value is void.
+Messages: none.
+Errors: An argument which does not exist is an error.
+Related: {c:get_parm}, {x:prog-primitives-macros-get-parm}.
+
+.h3 register_macro [prog-primitives-macros-register-macro]
+Adds the command to the list of the event (0 to 7, at most 64 each).  The
+command is named as in {x:prog-macro-functions-commands} and runs as the
+module which called {c:register_macro}.
+.code
+register_macro (int event, string command)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:event} | an int
+{c:command} | a string
+.end
+Result: None; the value is void.
+Messages: none.
+Errors: Another event number is an error.
+Related: {c:unregister_macro}, {x:prog-primitives-macros-unregister-macro}.
+
+.h3 set_calling_name [prog-primitives-macros-set-calling-name]
+The macros which the running macro calls from now on get this name from
+{c:inq_called}, until the running macro returns.  "" says that no macro called
+them.
+.code
+set_calling_name (string name)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:name} | a string
+.end
+Result: 1, or 0 outside of a macro.
+Messages: none.
+Related: {c:inq_called}, {x:prog-primitives-macros-inq-called}.
+
+.h3 unregister_macro [prog-primitives-macros-unregister-macro]
+Takes the command out of the list.
+.code
+unregister_macro (int event, string command)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:event} | an int
+{c:command} | a string
+.end
+Result: None; the value is void.
+Messages: none.
+Related: {c:register_macro}, {x:prog-primitives-macros-register-macro}.

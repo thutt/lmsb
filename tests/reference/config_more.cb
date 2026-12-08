@@ -1,0 +1,84 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module config_more {
+    string number(int n)
+    {
+        string text;
+
+        sprintf(text, "%d", n);
+        return text;
+    }
+
+    // The search settings, a section of the state file and the scrap
+    // are kept by the state, not by the buffer.
+    string state(void)
+    {
+        string pattern, replacement, section, text, kind;
+        int regex, case_flag, block, backward;
+
+        state_search_set("old", "new", 1, 0, 0, 1);
+        state_search_get(pattern, replacement, regex, case_flag, block,
+                         backward);
+        state_section_set("notes", "line one\nline two");
+        state_section_get("notes", section);
+        state_scrap_set("lines", "abc\n");
+        state_scrap_get(kind, text);
+        return pattern + "/" + replacement + " " + number(regex) +
+            number(case_flag) + number(block) + number(backward) + " " +
+            section + "|" + kind + text;
+    }
+
+    int saved(void)
+    {
+        return state_save();
+    }
+
+    // The state file belongs to the project; state_restore opens the
+    // first file of the saved session which exists.
+    string session(void)
+    {
+        string path;
+        int has_path = state_path(path);
+
+        state_history_add("find", "word");
+        return number(has_path) + number(path != "") +
+            number(state_history_count("find")) + number(state_restore());
+    }
+
+    string scheme(void)
+    {
+        string name, color;
+
+        color_scheme("light");
+        color_scheme_name(name);
+        color_palette(1, color);
+        return name + " " + color;
+    }
+
+    int unknown(void)
+    {
+        string key;
+
+        config_set("font::size", "12");
+        return config_unknown(0, key);
+    }
+
+    int recovery(void)
+    {
+        insert("x");
+        return autosave_now() * 10 + autosave_discard();
+    }
+}

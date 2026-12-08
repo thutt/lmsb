@@ -1,0 +1,375 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the program: the state files.
+.doc The state files
+.h1 The state files [prog-state-files]
+.ix State directory
+.ix State file
+.ix LMSB_STATE_DIR
+.ix .lms-b
+.ix Session file
+The state directory holds what lmsb remembers between runs: where the cursor
+was in each file, the bookmarks, the files of each project and the layout of
+its windows, the histories of the prompts, the search options, the scrap and
+the ring of earlier scraps.  lmsb writes these files itself; a person reads
+them, copies them or deletes them, and does not need to write them.
+{x:prog-sessions} describes what a session restores.
+
+.h2 Where the directory is [prog-state-files-place]
+The directory is {c:HOME/.lms-b}.  The variable {c:LMSB_STATE_DIR} names another
+directory and wins when it is set and not empty.  lmsb makes the directory, with
+mode 0700, when it first needs it.  Without both variables, the directory is
+{c:state} in the configuration directory (see {n:prog-config-place}), and lmsb
+says this on the standard error:
+.code
+lmsb: HOME is not set and LMSB_STATE_DIR is not set; the state is kept in
+DIRECTORY.
+.end
+Without a configuration file too, lmsb keeps no state, and says this:
+.code
+lmsb: state: there is no place for the state: set HOME or LMSB_STATE_DIR.
+.end
+Each message is one line.
+
+No file or directory is made in a project.  The configuration
+(see {n:prog-config}) is in another place, because the person writes it and may
+share it between systems, and the program writes the state, which holds paths
+that mean nothing on another system.
+
+.h2 The files [prog-state-files-layout]
+.table 24 36
+File | Content
+{c:files/XX/HASH} | The record of one file: its cursor, its top line, its
+ bookmarks.  XX are the first two digits of HASH.
+{c:projects/HASH.txt} | The session of one project: its open files, the
+ layout of its windows and its settings.
+{c:history.txt} | The histories of the prompts and the search options.
+{c:history.lock} | An empty file that is locked while {c:history.txt} is
+ merged.
+{c:scrap.txt} | The scrap.
+{c:ring.txt} | The ring of the last scraps, newest first.
+{c:prune.txt} | Where the removal of old records stopped.
+{c:locks/HASH} | The note of the lmsb that has a file open.
+.end
+HASH is the 64 bit FNV-1a hash of a name, written as 16 hexadecimal digits.
+The name of a file is its real path, with symbolic links resolved; for a file
+that does not exist yet it is the real path of its directory and the name.  The
+name of a project is its directory.  The name is also written inside the file,
+so that two names with the same hash are told apart: when the file of a slot
+holds another path, the next slot ({c:HASH.1}, {c:HASH.2} up to {c:HASH.7}, and
+for a project {c:HASH.1.txt}) is tried.  More than eight names with one hash
+are an error that lmsb reports.
+
+The project directory is found by going up from the directory where lmsb
+started to the first directory that has a directory {c:.b} or an entry
+{c:.git}.  When there is none, the directory where lmsb started is the
+project.
+
+.h2 The form of the files [prog-state-files-form]
+Every state file is plain ASCII text.  The record, the session,
+{c:history.txt}, {c:scrap.txt} and {c:ring.txt} have a line {c:version=1}.
+lmsb writes a file whole to a temporary file in its directory and renames it
+over the old file, so that a reader sees an old or a new file and never a
+mixture.  The files have mode 0600 and the directories mode 0700, except the
+directory {c:locks} and the notes in it, which have the modes that the umask of
+the process gives.
+Several lmsb may run at once: each record and each session is written by the
+last writer, and {c:history.txt} is merged under a lock so that no lmsb loses
+the lines of another.
+
+The files with sections ({c:projects/HASH.txt}, {c:history.txt},
+{c:scrap.txt}, {c:ring.txt}) follow these rules.
+- A line {c:[name]} opens a section.  The name has from 1 to 32 of the
+  characters a-z, 0-9, dot, dash and underscore.  A section may appear again,
+  and its lines are added.
+- A line of a section is a row of items {c:key=value} separated by blanks, at
+  most eight.  A value is a quoted string or a run of characters without
+  blanks.
+- A quoted string has the escapes of the configuration file (see
+  {n:prog-config-form}).  A path is written as a quoted string, with every
+  control character and every byte above 126 as {c:\xHH}.
+- Blank lines and lines that begin with {c:#} or {c:;} are ignored.
+- Line numbers and columns count from 1.
+
+A line that lmsb does not know is kept and written again where the file is
+written whole.  The record, the notes and {c:prune.txt} have forms of their
+own, shown below.
+
+.h3 Problems in the files [prog-state-files-problems]
+A bad line is never an error of the program.  lmsb reports it on the standard
+error when it starts, in the form "lmsb: state PATH line N: TEXT", skips it
+and uses the rest of the file.  A file that does not exist is an empty state.
+The reports are these.
+.table 38 22
+Report | Case
+"a section header is not well formed; the
+ section is skipped" | A bad {c:[name]}.
+"the name of a section is not good; the
+ section is skipped" | A section name with a
+ | bad character.
+"the line is outside any section; it is
+ skipped" | A line before the first
+ | section.
+"an item is not of the form key=value; the
+ line is skipped" | A row with a bad item.
+"the place 'at=LINE,COLUMN' is missing or
+ bad; the line is skipped" | A bookmark or a mark
+ | without a good place.
+"the bookmark number is not from 0 to 99;
+ the line is skipped" | A bookmark number out
+ | of range.
+"the file name is empty or holds a NUL
+ byte; the line is skipped" | A bad {c:file} line.
+"there are more than 100 files; the line is
+ skipped" | A session with more
+ | files than 100.
+"'cursor' is not LINE,COLUMN; the line is
+ skipped" | A bad cursor or top
+ | line of a record.
+"'FLAG' must be 0 or 1; the line is skipped" | A search flag that is
+ | not 0 or 1.
+"the history 'NAME' may hold secrets and
+ is dropped" | A history whose name
+ | holds a word of
+ | the list below.
+"the scrap type is not a good word; the
+ line is skipped" | A bad scrap type.
+"the scrap is too long; the line is
+ skipped" | A scrap line over the
+ | limit.
+"the line holds a NUL byte; it is skipped" | A NUL byte.
+.end
+In the report "'FLAG'" the word is the name of the flag: {c:regex}, {c:case},
+{c:block} or {c:backward}.
+
+A file that is not a state file at all (it has a zero byte, or text with no
+section header) or that has a version above 1 is not read and is not
+destroyed.  lmsb moves it aside whole and starts with an empty state for it.
+.code
+lmsb: state FILE has a newer version than this lmsb understands; moved to
+FILE.newer.
+lmsb: state FILE is not a state file; moved to FILE.bad.
+.end
+Each message is one line.  FILE is the whole name of the file.  A second file
+of the same case gets {c:FILE.newer.1} or {c:FILE.bad.1}, and so on.
+The next save writes a good file, so that an older lmsb never overwrites what a
+newer one wrote.  A file with no version line is read as version 1.
+
+.h2 The record of a file [prog-state-files-record]
+The file {c:files/XX/HASH} has one record, one line for each item.
+.code
+[record]
+version=1
+path="/home/me/src/main.c"
+cursor=7,3
+top=1,1
+used=1796280617
+size=4120
+mtime=1796280000
+bookmark=5 at=2,4
+.end
+.table 14 46
+Item | Meaning
+{c:path} | The real path of the file, a quoted string.  A record without a
+ good path is ignored.
+{c:cursor} | LINE,COLUMN of the cursor when the file was left or saved.
+{c:top} | LINE,COLUMN of the top left of the window then.
+{c:used} | The time of the last use, in seconds since 1970.
+{c:size}, {c:mtime} | The size in bytes and the time of modification, in
+ seconds, of the file on the disk when the record was written.
+{c:bookmark} | A bookmark in this file: {c:NUMBER at=LINE,COLUMN}.  The numbers
+ are from 0 to 99 and global in lmsb; a number appears once in the whole
+ state, and the first record read wins.
+.end
+The record is read when a file is opened by any means: the command line,
+{k:Alt-e}, the buffer list and the restore of a session.  The cursor, the top
+line and the bookmarks of the file are put back.  A position is used even when
+the file changed since, and a position past the end of the file is moved to its
+last line and column.  The record is written when the file is left (its buffer
+is deleted or another file takes its place), when the file is saved and when
+lmsb ends.  A file that was never written to the disk has no record.  The
+records of files that no longer exist stay until they age out, because the
+file may be on a removable disk.
+
+.h2 The session of a project [prog-state-files-session]
+The file {c:projects/HASH.txt} holds the session.
+.code
+[session]
+version=1
+saved=1796280617
+project="/home/me/src"
+
+[files]
+file="main.c"
+file="util.c"
+
+[marks]
+last="main.c" at=7,3
+
+[settings]
+cwd /home/me/src
+scheme dark
+
+[windows]
+size 80 48
+zoom 0
+S side 32768
+W 0 2 1 1 1 /home/me/src/main.c
+.end
+.table 14 46
+Section | Content
+{c:session} | The version, the time of saving in seconds since 1970 and the
+ project directory.
+{c:files} | The open files, in order, the current one first, at most 100.  A
+ path inside the project is written relative to it, so that a project may be
+ moved; the session of a moved project is made anew.  The places are in the
+ records.
+{c:marks} | {c:last} is the place where the session ended.
+{c:settings} | Lines {c:cwd DIRECTORY} (the current directory),
+ {c:scheme NAME} (the color scheme in use) and
+ {c:language NAME FILE} (a language chosen by hand for the file with that whole
+ name).
+{c:windows} | The layout of the windows, in lines of its own form.  lmsb
+ reads and writes them, and keeps the lines of the sections of other modules.
+.end
+lmsb started with a file name does not restore the session.  When it ends it
+adds the file to the list of the session at the first place and keeps the
+other files.  lmsb started without a file name restores the session: the files
+of the list are opened, each at the place of its record.
+
+.h2 The histories and the search options [prog-state-files-history]
+The file {c:history.txt} has the histories and the search options.
+.code
+[session]
+version=1
+saved=1796280617
+
+[search]
+pattern="line" replacement="beach" regex=1 case=0 block=0 backward=0
+
+[history]
+search="line"
+search="alpha"
+recent="/home/me/src/util.c"
+.end
+.table 14 46
+Item | Meaning
+{c:[search]} | The options of search and translate: the pattern, the
+ replacement and the flags {c:regex}, {c:case}, {c:block} and {c:backward}
+ (0 or 1).  A flag that is missing is 0, except {c:case}, which is 1.
+{c:[history]} | The histories by name, the oldest first, one line for each
+ entry; an entry has no line end.  Any good name is allowed ({c:search},
+ {c:translate}, {c:edit}, {c:shell} and the names that other prompts give).
+ Each name keeps the newest N lines, where N is {c:state::history_lines}
+ (default 200), and at most 32 names are kept.  An entry equal to an old one
+ moves the old one to the end.
+.end
+The history {c:recent} holds the whole name of every file that was opened or
+written, newest first.  The setting {c:files::recent} says how many {k:Ctrl-e}
+lists and whether the history is kept.  A history whose name holds {c:pass},
+{c:secret}, {c:token}, {c:cred} or {c:auth}, in any case, is never written
+and never read.
+
+The write is this: lmsb locks {c:history.lock}, reads {c:history.txt}, merges,
+writes the merged text and releases the lock.  The merge keeps for each name
+the lines of the file that this lmsb does not hold, then its own lines, cut to
+the newest N.  The search options of this lmsb win; when it has none, those of
+the file stay.
+
+.h2 The scrap and the ring [prog-state-files-scrap]
+The file {c:scrap.txt} holds the scrap, and is written only when this lmsb has
+one.
+.code
+[session]
+version=1
+saved=1796280617
+
+[scrap]
+type=line
+text="alpha bravo charlie\n"
+.end
+.table 14 46
+Item | Meaning
+{c:type} | {c:stream}, {c:line}, {c:column} or {c:noninclusive}: any word of
+ a-z, 0-9, dot, dash and underscore up to 23 characters.
+{c:truncated} | 1 when the text was cut to the limit.
+{c:text} | The text, in as many {c:text} lines as it needs, none longer than
+ 2000 bytes; they are joined.  The limit is 65536 bytes, and a longer scrap is
+ cut at the last whole character.
+.end
+The file {c:ring.txt} holds the last scraps, newest first.
+.code
+[ring]
+version=1
+
+[entry]
+kind=3
+width=0
+text="first line\n"
+text="second line\n"
+.end
+.table 14 46
+Item | Meaning
+{c:kind} | 1 for characters, 2 for a column block, 3 for lines.
+{c:width} | The width of a column block; 0 for the others.
+{c:text} | The bytes, in as many lines as needed, each with at most 1000
+ bytes of the scrap, in a quoted string.  The lines are joined.
+.end
+The ring keeps at most {c:scrap::ring} entries (default 10, at most 100).  A
+scrap longer than {c:scrap::ring_bytes} (default 65536) is not put in the
+ring.  A scrap equal to an entry (the same kind, the same width for a column
+block, the same bytes) moves that entry to the front.  The ring is written
+only when it changed.  With {c:scrap::ring = 0} lmsb writes no ring file.
+
+.h2 The removal of old records [prog-state-files-prune]
+A record of a file is removed when its time of use is older than
+{c:state::prune_days} days (default 365; 0 never).  lmsb does a part of the work
+at each start: it looks at most at 200 records, in at most 16 of the
+directories below {c:files}, in the order of their names, from the place where
+the last start stopped, which {c:prune.txt} holds.  The
+command {c:state::prune} does it at once (see {n:mac-state}).  A record is never
+removed because its file is gone, only because of its age.  The file
+{c:prune.txt} has two lines, {c:bucket=N} and {c:after=NAME}, which lmsb writes
+and reads.
+
+.h2 The notes of open files [prog-state-files-locks]
+The file {c:locks/HASH} has two lines: the process number of the lmsb that has
+the file open, and the whole name of the file.  A second lmsb that opens the
+file reads the note.  When that process is alive and is not the second lmsb
+itself, the message is "FILE is also open in another lmsb (process N)." and the
+file is opened all the same.  Nothing is locked: the check of the disk before a
+write protects against two writers.  A note of a process that is gone, a note
+of another path with the same hash and a bad note are replaced without a word.
+
+.h2 What a file never holds [prog-state-files-secrets]
+The state never holds a password or a token.  The mail accounts are in files
+of their own (see {n:prog-mail-accounts}).
+
+.h2 Example [prog-state-files-example]
+Show where a project keeps its session, with a private state directory.
+.code
+LMSB_STATE_DIR=/tmp/lmsb-state lmsb main.c
+(edit, then Alt-x)
+ls /tmp/lmsb-state
+.end
+The listing shows {c:files}, {c:history.lock}, {c:history.txt}, {c:locks},
+{c:projects} and {c:prune.txt}, and {c:ring.txt} and {c:scrap.txt} when a scrap
+was made.
+
+.h2 Related [prog-state-files-related]
+{x:prog-sessions} describes the sessions, {x:prog-config} the configuration
+file, {x:prog-settings-state} the settings that the state reads, and
+{x:prog-environment} the variables that choose the directory.

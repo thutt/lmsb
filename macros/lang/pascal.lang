@@ -1,0 +1,150 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# Pascal (the classic dialect and Delphi project files; lazarus.lang has
+# pas, pp, inc and the Lazarus files).  The data is as far as the format
+# goes: begin, case, record, try and repeat open blocks, and the words if,
+# else, for, while, with and do make a control line whose body is the next
+# line.  The words of the language are not case sensitive, and the
+# templates are in upper case, as in the original.
+
+language pascal
+title "Pascal"
+extensions p dpr
+case-sensitive false
+tabs 2
+use-tabs false
+indent-mode smart
+
+# The registry: other names, file name globs, interpreters and the package
+# parameters (docs/LANGUAGE-DESIGN.txt).
+aliases standard-pascal iso-pascal
+trim-on-save true
+# The indent numbers of the original (pas:s 1 0 1, docs/LANGUAGE-DATA.txt).
+indent-begin-end true
+indent-block-contents false
+indent-block-end false
+indent-declarations true
+
+line-comment //
+block-comment {$ } directive
+block-comment (*$ *) directive
+block-comment { }
+block-comment (* *)
+string "'" "'"
+number-prefix $
+keywords and array begin case const div do downto else end file for function
+keywords goto if in label mod nil not of or packed procedure program record
+keywords repeat set then to type until var while with unit uses interface
+keywords implementation constructor destructor object class try finally except
+keywords raise inherited string integer real boolean char true false
+
+bracket ( )
+bracket [ ]
+block begin end
+block case end
+block record end
+block try end
+block repeat until
+
+control-words if else for while with do
+statement-end ;
+indent-after-start var const type label uses
+align-with else if else
+align-with begin var const type label uses procedure function constructor
+align-with begin destructor program
+
+# A declaration section ends at the next section word, routine or begin:
+# these words line up with the nearest one above, at the same level, so that
+# the sections and the routines of a unit stand level and no staircase
+# grows (docs/LANGUAGE-DATA.txt).  The body of a routine is one level in from
+# its heading (indent-declarations).
+align-with var var const type label uses procedure function constructor destructor
+align-with const var const type label uses procedure function constructor destructor
+align-with type var const type label uses procedure function constructor destructor
+align-with label var const type label uses procedure function constructor destructor
+align-with uses var const type label uses procedure function constructor destructor
+align-with procedure var const type label uses procedure function constructor destructor
+align-with function var const type label uses procedure function constructor destructor
+align-with constructor var const type label uses procedure function constructor destructor
+align-with destructor var const type label uses procedure function constructor destructor
+electric )
+
+routine-words procedure function constructor destructor
+
+# The words of the indent numbers (indent-begin-end and the others).
+declare-words var const type label uses
+header-words program unit library
+begin-words begin
+
+template-keys tab
+
+template b
+    | BEGIN
+    |> \c
+    | END;
+end
+
+template i
+    | IF \c THEN
+    |>
+end
+
+template ie
+    | IF \c THEN
+    |>
+    | ELSE
+    |>
+end
+
+template wh
+    | WHILE \c DO
+    | BEGIN
+    |>
+    | END;
+end
+
+template for
+    | FOR \c := TO DO
+    | BEGIN
+    |>
+    | END;
+end
+
+template cas
+    | CASE \c OF
+    |>
+    | END;
+end
+
+template rep
+    | REPEAT
+    |>
+    | UNTIL \c;
+end
+
+template pro
+    | PROCEDURE \c;
+    | BEGIN
+    |>
+    | END;
+end
+
+template fun
+    | FUNCTION \c: ;
+    | BEGIN
+    |>
+    | END;
+end

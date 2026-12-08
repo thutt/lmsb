@@ -1,0 +1,54 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module wp_text {
+    string number(int n)
+    {
+        string text;
+
+        sprintf(text, "%d", n);
+        return text;
+    }
+
+    // wrap_text (text, margin, justify) gives the text with every
+    // paragraph put into lines of at most margin columns; the buffer and
+    // the settings are not touched.  Here it is put into the buffer to
+    // be seen.
+    string formatted(void)
+    {
+        insert("%s", wrap_text("one two three four\n", 9, 0));
+        return number(wrap_inq_margin());
+    }
+
+    // With justify not 0 every line of a paragraph but the last is
+    // filled with spaces between the words to end at the margin.
+    void justified(void)
+    {
+        insert("%s", wrap_text("aa bb cc ddd\n", 11, 1));
+    }
+
+    // Empty lines stay, a paragraph ends at one; a word wider than the
+    // margin has a line of its own.
+    void paragraphs(void)
+    {
+        insert("%s", wrap_text("a\nb\n\nlonger-than-that x\n", 6, 0));
+    }
+
+    // The margin is a column from 2 to 1000.
+    int bad_margin(void)
+    {
+        return wrap_text("a b", 1, 0) == "";
+    }
+}

@@ -1,0 +1,44 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module lib_format {
+    string one(void)
+    {
+        string text;
+
+        sprintf(text, "%d|%5d|%-5d|%05d|%+d|%x|%X|%o|%c|%s|%10.3s|%%",
+                42, 42, 42, 42, 42, 255, 255, 8, 65, "str", "abcdef");
+        return text;
+    }
+
+    // The unsigned conversions of a negative int show all 64 bits.
+    string negative(void)
+    {
+        string text;
+
+        sprintf(text, "%d %x", -1, -1);
+        return text;
+    }
+
+    void say(void)
+    {
+        message("%s has %d items", "list", 3);
+    }
+
+    void complain(void)
+    {
+        error("bad %s", "thing");
+    }
+}

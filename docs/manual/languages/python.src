@@ -1,0 +1,217 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the language python.
+.doc The language Python
+.h1 The language Python [lang-python]
+.ix Python
+.ix python language
+The language {c:python} is the set of rules for Python files: source text
+whose blocks are made by a colon at the end of a line and by the indent.
+
+.h2 How the language is chosen [lang-python-choice]
+.table 22 38
+Rule | Value
+Extensions | {c:py}, {c:pyw}, {c:pyi}
+Names and patterns | {c:SConstruct}, {c:SConscript}, {c:wscript},
+ {c:*.py.in}
+First line | {c:#!} with the program {c:python}, {c:python2}, {c:python3},
+ {c:pypy} or {c:pypy3}
+Names of the language | {c:python}, {c:py}, {c:python3}
+Case of words | The words differ in case.
+.end
+The first of these rules that names a language decides: a modeline, the
+configuration ({c:lang::file::NAME}, then {c:lang::ext::EXTENSION}), the
+whole file name, a pattern, the extension, the first line.  A modeline is
+{c:-*- mode: python -*-}, {c:vim: ft=python} or {c:lmsb: language=python}
+in the first or the last five lines; the names in the table are the names
+that a modeline may give.  The first line is read only when no other rule
+names a language: a file {c:a.py} whose first line is {c:#!/bin/sh} is
+Python.  The program of the first line may be written with a version
+({c:python3.11}) or after {c:env} ({c:#!/usr/bin/env python3}); it is
+compared with the case.  {k:Shift-F7} shows the rule that found the language
+({c:modeline}, {c:filename}, {c:pattern}, {c:extension} or
+{c:interpreter}); {x:mac-startup} and {x:prog-languages} describe the rules.
+
+.h2 Tab stops and indent [lang-python-indent]
+.table 20 12 28
+Parameter | Default | Setting
+Tab stops | 4 | {c:lang::python::tabs}
+Tabs in the indent | false | {c:lang::python::use-tabs}
+Indent mode | smart | {c:lang::python::indent-mode}
+Indent step | 4 | {c:lang::python::indent-width}
+Blanks at the end of a line are removed on save | true |
+ {c:lang::python::trim-on-save}
+.end
+The indent step is the tab interval when {c:indent-width} is not set.
+{k:Shift-F7} shows the values in force, for example "python (extension),
+tabs 4, indent 4, smart".  The language has no indent numbers.
+
+The rules of the smart indent for the blocks of Python are these.
+.table 26 34
+Case | The new line or the line typed
+A line ends in a colon | The next line is one step in.
+A line starts with {c:return}, {c:break}, {c:continue}, {c:pass} or
+ {c:raise} | The next line is one step out.
+A line starts with {c:else} | It lines up with the nearest line above
+ that has less indent than the line before it and starts with {c:if},
+ {c:elif}, {c:for}, {c:while}, {c:try} or {c:except}.
+A line starts with {c:elif} | It lines up in the same way with {c:if} or
+ {c:elif}.
+A line starts with {c:except} | It lines up with {c:try} or {c:except}.
+A line starts with {c:finally} | It lines up with {c:try}, {c:except} or
+ {c:else}.
+A line ends in a backslash | The next line is one step in.
+A bracket ends a line | The lines it holds are one step in from the line.
+A bracket is followed by text | The next line is under the first
+ character after the bracket.
+A line starts with a closing bracket | It takes the indent of the line
+ that opened the bracket.
+A line is inside a string over lines | It is not changed.
+.end
+The words {c:else}, {c:elif}, {c:except} and {c:finally} are found by their
+indent, so they line up with the right opener also after inner blocks were
+closed.  The rules do not see the end of a block, so after the last
+line of a block the new line stays at the indent of the block; only the
+words {c:return}, {c:break}, {c:continue}, {c:pass} and {c:raise} take the
+next line out.  A line that follows a line which ends a string over lines
+is indented as the statement that holds the string, so after a docstring
+that closes in the first column the next line has the indent of the
+docstring.  The
+example types the lines on the left without indent; {k:Shift-Tab} takes the
+last line one more step out.
+.code
+   typed:                     result:
+   def pick(items):           def pick(items):
+   for item in items:             for item in items:
+   if item > 3:                       if item > 3:
+   return item                            return item
+   else:                              else:
+   continue                               continue
+   return None                        return None   (after Shift-Tab)
+.end
+
+.h2 Comments, strings and brackets [lang-python-marks]
+A comment starts with {c:#} and runs to the end of the line.  The marks
+{c:"""} and {c:'''} start a string that goes over lines; the marks {c:"} and
+{c:'} start a string that ends at the end of its line.  The backslash is the
+escape character in all of them, and a backslash at the end of a line goes
+on with the next line.  The brackets {c:( )}, {c:[ ]} and {c:{{ }}} match.
+The key {k::} is electric: when the line starts with {c:else}, {c:elif},
+{c:except} or {c:finally}, the line is indented again when the colon is typed.
+The keys {k:)}, {k:]} and {k:}}} are not electric in Python; a line that
+starts with a closing bracket is put in place when {k:Enter} breaks it.
+
+.h2 Words and colors [lang-python-words]
+The keywords are the reserved words ({c:def}, {c:class}, {c:if}, {c:for},
+{c:import} and the others), the constants {c:True}, {c:False} and {c:None},
+and {c:self}.  Words like {c:print} have no role.  Numbers (decimal,
+hexadecimal and with an exponent), the four kinds of strings and comments
+have their own roles.  The list of the words is the data file
+{c:macros/lang/python.lang}; the colors follow the color scheme of the
+person, as {x:mac-highlight} says.
+
+.h2 Templates [lang-python-templates]
+The abbreviations are compared with the case.  Each is typed on a line of its
+own and expanded with {k:Tab}.  The text takes the indent of the line.  The
+sign {c:|} in the text marks the place of the cursor, and a line that is
+shown empty holds only the indent of its place, one step in; the save removes
+that indent when {c:trim-on-save} is true.
+.code
+   if     if |:
+          (body)
+   ife    if |:
+          (body)
+          else:
+          (body)
+   for    for | in :
+          (body)
+   wh     while |:
+          (body)
+   def    def |():
+          (body)
+   cl     class |:
+          (body)
+   try    try:
+          (body)
+          except |:
+          (body)
+   main   if __name__ == "__main__":
+              |
+.end
+In the lines above, "(body)" stands for the empty line of one step in.  A
+line that holds an abbreviation and more text is not expanded: {k:Tab} types
+a tab.
+
+.h2 The routine list [lang-python-routines]
+{k:Ctrl-G} lists the functions and the classes.  A line that starts (after
+blanks) with {c:def} or {c:async def} gives an entry of the kind {c:def}; a
+line that starts with {c:class} gives an entry of the kind {c:class}.  The
+name is the word after it.  Methods and inner functions are listed at their
+place, without their class.  Each line of the buffer is looked at alone, so
+a {c:def} inside a string over lines is listed too.  For example, the list
+of a file that has {c:class A:} in line 2 and {c:def f(self):} in line 3
+shows
+.code
+   class      A  (line 2)
+   def        f  (line 3)
+.end
+{x:mac-routines} describes the list.
+
+.h2 Keys [lang-python-keys]
+.table 22 38
+Key | What it does
+{k:Enter} | Break the line and indent the new line by the rules of
+ Python above.
+{k::} | Type the colon and, in a line that starts with {c:else}, {c:elif},
+ {c:except} or {c:finally}, indent the line again.
+{k:Tab} | Expand the abbreviation before the cursor; with a block
+ marked, slide it in; else insert blanks up to the next tab stop ({c:use-tabs}
+ is false).
+{k:Shift-Tab} | Slide the marked lines, or the cursor line, out by one tab
+ stop (4 columns).
+{k:Ctrl-/} | Put {c:# } before the marked lines, or the cursor line, in the
+ column of the least indent.
+{k:Ctrl-\} | Take {c:#} and one blank away from the start of the marked
+ lines.
+{k:Ctrl-]} | Go to the matching bracket ({n:mac-brace}).
+{k:Ctrl-[} | Go to the first bracket with no partner ({n:mac-brace}).
+{k:Shift-F3} | Give the marked lines, or the cursor line, the indent of the
+ rules above.
+{k:Shift-F4} | Insert the scrap and indent the inserted lines.
+{k:Ctrl-G} | List the functions and classes and go to the one chosen.
+{k:Ctrl-PgDn} | Go to the next {c:def} or {c:class} below the cursor.
+{k:Ctrl-PgUp} | Go to the previous {c:def} or {c:class} above the cursor.
+{k:Shift-F7} | Show the language of the buffer and its main parameters.
+{k:Ctrl-F3} | Choose the language of the buffer by its name.
+{k:Ctrl-F4} | Give the buffer the tab stops of its language again.
+.end
+
+.h2 Settings [lang-python-settings]
+The keys {c:lang::python::tabs} (1 to 32, default 4),
+{c:lang::python::indent-width} (1 to 32 or {c:tabs}, default 4),
+{c:lang::python::use-tabs} (default {c:false}),
+{c:lang::python::indent-mode} ({c:none}, {c:regular} or {c:smart}, default
+{c:smart}), {c:lang::python::trim-on-save} (default {c:true}),
+{c:lang::python::word-chars} and {c:lang::python::hook} replace the values of
+the data file {c:macros/lang/python.lang}.  The key {c:tabs::EXTENSION}
+changes the tab stops of the files with that extension after them.
+
+.h2 Related [lang-python-related]
+{x:mac-indent} describes the indent keys, {x:mac-template} the templates,
+{x:mac-routines} the routine list, {x:mac-brace} the bracket keys,
+{x:mac-highlight} the colors and {x:mac-startup} the keys that show and choose
+the language.  {x:prog-languages} describes the languages in general and
+{x:lang-shell} another language of scripts.

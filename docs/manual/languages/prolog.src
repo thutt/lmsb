@@ -1,0 +1,432 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the language prolog.
+.doc The language Prolog
+.h1 The language Prolog [lang-prolog]
+.ix Prolog
+.ix prolog language
+The language {c:prolog} is the set of rules for source files of the language
+Prolog: the clauses, the grammar rules and the directives of the standard and
+of the usual systems (SWI-Prolog, GNU Prolog and YAP).
+
+.h2 How the language is chosen [lang-prolog-choice]
+.table 22 38
+Rule | Value
+Extensions | {c:pro}; {c:pl} and {c:P} by the first
+ | line
+Names and patterns | none
+Other names | {c:swipl}, {c:swi-prolog}, {c:gprolog},
+ | {c:yap}: for a modeline and for
+ | {k:Ctrl-F3}
+First line | a comment, a clause or a directive
+ | of Prolog for {c:pl} and {c:P}; {c:#!}
+ | with {c:swipl}, {c:yap}, {c:gprolog},
+ | {c:gplc} or {c:scryer-prolog}
+Case of words | The words differ in case.
+.end
+The first of these rules that names a language decides: a modeline, the
+settings {c:lang::file::NAME} and {c:lang::ext::EXTENSION}, the names and
+patterns of the data files, the extensions of the data files, the first line
+(see {n:prog-languages-choice}).  Extensions are compared without regard to
+case.  The modelines {c:-*- mode: prolog -*-}, {c:vim: ft=prolog} and
+{c:lmsb: language=prolog}, and the same with {c:swipl}, {c:swi-prolog},
+{c:gprolog} and {c:yap}, in the first or the last five lines of a file name
+this language.
+
+The extension {c:pro} always means Prolog.  The extension {c:pl} is also the
+extension of Perl, and {c:P} is the extension {c:p} of Pascal, which is
+compared without regard to case.  So the language {c:prolog} says that it
+takes these two extensions only when the first line of the file is a line of
+Prolog, and it is asked before the other languages of the extension.  A first
+line is a line of Prolog when it is one of these:
+
+.table 24 36
+First line | Examples
+A comment with a percent sign | {c:% A comment}, {c:%% Header}, {c:%}
+A block comment | {c:/* A comment */}
+A directive or a query | {c::- module(m, [f/1]).}, {c:?- go.}
+A clause with a neck | {c:foo(X) :- bar(X).}, {c:s --> a, b.},
+ | {c:'Quoted' :- x.}
+A fact | {c:foo(a, b).}, {c:foo.}
+.end
+A percent sign must be followed by a blank, by another percent sign or by the
+end of the line, so that {c:%hash = ();} is not a comment.  A clause with a
+neck starts with a lower case letter, or with a quote, and holds {c::-} or
+{c:-->}.  A fact starts with a lower case letter, ends with a point and holds
+no semicolon, no brace and no double quote.  A line that holds {c:$} or
+{c:@} is never a line of Prolog, and neither is an empty line, a line that
+starts with a blank, and a line that starts with a capital letter or a digit.
+A first line {c:#!} with one of the interpreters also makes the file Prolog.
+
+Any other first line leaves the extension to the other languages: a file
+{c:x.pl} that starts with {c:use strict;}, with {c:#!/usr/bin/perl} or with
+an empty line is Perl, and a file {c:x.P} that starts with {c:program x;} is
+Pascal.  The rule looks at the first line only.  {k:Shift-F7} shows the rule
+and the language: {c:prolog (extension)} for a file {c:x.pl} that starts with
+{c::- use_module(library(lists)).}, {c:perl (extension)} for one that starts
+with {c:use strict;}.
+
+The interpreters of the first line are the names {c:swipl}, {c:yap},
+{c:gprolog}, {c:gplc} and {c:scryer-prolog}.  The interpreter counts for a
+file to which no name rule gives a language: a file named {c:run} that starts
+with {c:#!/usr/bin/swipl} is a Prolog file, and {k:Shift-F7} shows it as
+{c:prolog (interpreter)}.  A file {c:x.pl} that starts with {c:#!/usr/bin/swipl}
+is Prolog by the extension rule, because that line names an interpreter of
+the language.
+
+.h2 Tab stops and indent [lang-prolog-indent]
+.table 22 7 31
+Parameter | Default | Setting
+Tab stops | 4 | {c:lang::prolog::tabs}
+Tabs in the indent | false | {c:lang::prolog::use-tabs}
+Indent mode | smart | {c:lang::prolog::indent-mode}
+Indent step | 4 | {c:lang::prolog::indent-width}
+Blanks at the end of a | true | {c:lang::prolog::trim-on-save}
+ line are removed on |  |
+ save |  |
+.end
+
+The tab stops are every 4 columns.  The indent step is the tab interval,
+because the data file gives no {c:indent-width}.  The indent is made of
+blanks.  The indent mode {c:smart} gives the lines these indents:
+
+A clause starts in the first column.  A line that ends with {c::-}, {c:-->} or
+a comma goes on in the next line: the next line is one step in from the line
+where the clause starts, and so are the lines after it, as long as each of
+them ends with one of these.  A line that ends with a point ends the clause,
+and the next line is in the first column again.  A line that ends in any other
+way (a goal without a comma) does not go on: the next line is level with the
+clause.  A line inside parentheses, brackets or braces stands under the first
+character after the open bracket; a bracket that ends its line puts the lines
+inside one step in from the line that holds the bracket.  A line that starts
+with a closing bracket goes to the column of the line that opened the bracket.
+A line whose first byte that is not blank is a colon (a directive) goes to the
+first column.  A line that starts with {c:->} or {c:;} goes one step out from
+the place where the lines inside the parentheses stand, so that
+{c:(   Condition}, {c:->  Then} and {c:;   Else} line up.  Type these lines,
+each ended with {k:Enter}, with no indent:
+
+.code
+   len([], 0).
+   len([_|T], N) :-
+   len(T, M),
+   (   M > 0
+   ->  N is M + 1
+   ;   N = 1
+   ),
+   write(N),
+   nl.
+   greeting --> [hello],
+   name,
+   { write(hi) }.
+   sum([X|Xs], S) :-
+   findall(Y,
+   member(Y, Xs),
+   Ys),
+   S = [
+   X,
+   Ys
+   ].
+.end
+
+The file holds:
+
+.code
+   len([], 0).
+   len([_|T], N) :-
+       len(T, M),
+       (   M > 0
+       ->  N is M + 1
+       ;   N = 1
+       ),
+       write(N),
+       nl.
+   greeting --> [hello],
+       name,
+       { write(hi) }.
+   sum([X|Xs], S) :-
+       findall(Y,
+               member(Y, Xs),
+               Ys),
+       S = [
+           X,
+           Ys
+       ].
+.end
+
+A directive goes to the first column and takes no part in the indent of the
+clauses: the line above which holds code is the one before the directive.  A
+directive that goes over lines has its first line in the first column, and
+the lines after the first one stand in the first column too:
+
+.code
+   :- use_module(library(lists),
+   [append/3]).
+   foo :-
+   bar.
+.end
+
+The file holds:
+
+.code
+   :- use_module(library(lists),
+   [append/3]).
+   foo :-
+       bar.
+.end
+
+Two cases are not what the style of the language wants.  A closing
+parenthesis of a group that opens on a line that starts with {c:->} or {c:;}
+stands level with that line, and not under the opening parenthesis.  A clause
+whose neck starts a line ({c:    :- body}) is taken for a directive, for the
+indent and for the colors.  A line inside a quoted text that goes on with a
+backslash at the end of the line keeps the indent that it has.
+
+The indent numbers {c:indent-open-brace}, {c:indent-close-brace},
+{c:indent-function-braces}, {c:indent-begin-end}, {c:indent-block-contents},
+{c:indent-block-end} and {c:indent-declarations} have no effect in this
+language: it has no bracket that makes a block and no begin words.
+
+.h2 Comments, strings and brackets [lang-prolog-marks]
+A line comment starts with {c:%} and runs to the end of the line.  The line
+{c:#!} of a script is also a line comment.  A block comment starts with
+{c:/*}, ends with {c:*/} and goes over lines; these comments do not nest.  The
+comment keys write {c:%} and a blank.
+
+A quoted atom, a string and a code list are strings for the colors:
+
+.table 18 42
+Form | Text
+{c:'...'} | A quoted atom.
+{c:"..."} | A string.
+{c:`...`} | A list of codes.
+.end
+
+In all three forms a backslash takes the next byte away from the closing
+quote ({c:'a\'b'}), and the quote written twice is one quote of the text
+({c:'don''t'}, {c:"a""b"}).  A backslash at the end of a line makes the string
+go on in the next line.  A string that is not closed ends at the end of its
+line; the next line starts as code.
+
+A character code {c:0'c} is a character: {c:0'a}, {c:0' } (a blank),
+{c:0'\n}, {c:0'\\}, {c:0'''} (the quote written twice) and {c:0'\x41\}.  The
+escape takes the letters and digits after it, at most 12 bytes, and a second
+backslash that follows ends it.  The mark {c:0'} counts after no letter, digit
+or underscore: in {c:X0'a} it is not a character.
+
+The brackets {c:( )}, {c:[ ]} and {c:{{ }}} match.  The angle brackets do not
+match.  A bracket in a string, a character code or a comment is not counted:
+{k:Ctrl-]} and {k:Ctrl-[} skip the {c:)} of {c:')'} and of {c:0')}.
+
+The electric keys of the data file are {c:)}, {c:]} and {c:}}}.  The key table
+binds them to {c:indent::electric}: they type the character and put the line
+in place when the line starts with that bracket.
+
+.h2 Words and colors [lang-prolog-words]
+The colors use these roles:
+
+.table 20 40
+Role | What has it
+comment | A comment of the forms above.
+string | A quoted atom, a string, a code list.
+character | A character code {c:0'c}.
+keyword | A word of the list below.
+number | A number.
+directive | A line whose first byte that is not
+ | blank is a colon: the whole line.
+.end
+
+A number is a decimal number ({c:42}, {c:0.5}, {c:1.5e3}, {c:1_000}), a number
+with a base ({c:16'FF}, {c:0x1F}, {c:0o17}, {c:0b101}) or a special float
+({c:1.0Inf}, {c:1.5NaN}).  The point that ends a clause after a number is not
+part of it ({c:X = 1.}).
+
+The words are the control predicates and the built-in predicates which the
+systems have: {c:is}, {c:mod}, {c:findall}, {c:assertz}, {c:format},
+{c:atom_codes}, {c:write}, {c:nl}, {c:true}, {c:fail}, {c:dynamic},
+{c:discontiguous}, {c:use_module} and the others of the list in the data file
+{c:macros/lang/prolog.lang}.  A word counts only as a whole word, and the
+case matters: {c:Is} and {c:_is} are no keywords.  A variable (a capital
+letter or an underscore first), an atom that is not in the list, and the
+operators ({c::-}, {c:-->}, {c:->}, {c:\+}) have no color of their own.  The
+line of a directive is colored as a whole: the
+comments and strings in it keep their roles.
+
+.code
+   :- dynamic counter/1.
+   p(X) :- X = 'it''s', Y = "a""b", Z = 0'a + 16'FF.
+   t :- \+ foo, X is 7 mod 2, findall(A, member(A, L), R), nl.
+.end
+
+In these lines the first line is a directive, {c:'it''s'} and {c:"a""b"} are
+strings, {c:0'a} is a character, {c:16'FF} and {c:7} are numbers, and {c:is},
+{c:mod}, {c:findall} and {c:nl} are keywords.
+
+.h2 Templates [lang-prolog-templates]
+.table 20 40
+Abbreviation | What Tab gives
+{c:cl} | A clause: a blank, {c::-}, and the next line
+ | one step in; the cursor stands before the
+ | blank.
+{c:dc} | A grammar rule: a blank, {c:-->}, and the
+ | next line one step in.
+{c:ite} | An if-then-else: {c:(   }, {c:->}, {c:;} and
+ | {c:)} on four lines; the cursor stands
+ | after {c:(   }.
+{c:mod} | {c::- module(, []).} with the cursor
+ | between the first parenthesis and the comma.
+.end
+A template is expanded when the line holds only the abbreviation (after its
+indent) before the cursor and nothing after it.  The text goes in place of the
+abbreviation with the indent of the line.
+
+.h2 The routine list [lang-prolog-routines]
+The routine list ({k:Ctrl-g}) shows the clauses that start in the first column
+and the directives that name a module or a group of tests.  A line of a
+clause is read without its comments and the text of its strings.  The kinds
+are:
+
+.table 14 46
+Kind | What is listed
+module | {c::- module(NAME, ...)}: NAME.
+suite | {c::- begin_tests(NAME)}: NAME.
+dcg | A grammar rule: the name before {c:-->}.
+pred | A clause or a fact: the name at the start of
+ | the line, followed by {c:(}, {c::-} or a point
+ | that ends the line.
+.end
+The clauses of one predicate that follow each other are one entry, at the
+first clause: the list for this text
+
+.code
+   :- module(demo, [f/1]).
+   f(1).
+   f(2).
+   f(X) :-
+       g(X).
+   g(a).
+   greet --> [hello].
+   greet(X) --> [hi].
+   f(3).
+.end
+
+is {c:module demo 1}, {c:pred f 2}, {c:pred g 6}, {c:dcg greet 7} and
+{c:pred f 9}: the clauses of {c:f} that something else separates from the first
+ones are listed again.  A head with a quoted name ({c:'A b'(X) :- ...}), a head
+that stands under a blank, and a head whose name and open parenthesis are on
+different lines are not listed.
+
+.h2 Keys [lang-prolog-keys]
+.table 18 42
+Key | What it does
+{k:Enter} | Break the line and indent the new line by
+ | the rules of the language (see
+ | {n:lang-prolog-indent}).  The line that holds
+ | the cursor is put in place first when its
+ | indent depends on its text.
+{k:Tab} | Expand the abbreviation before the cursor
+ | (see {n:lang-prolog-templates}).  With a block
+ | marked, slide its lines in to the next tab
+ | stop (4 columns).  In every other case
+ | insert a tab character, which the screen
+ | shows as the distance to the next tab stop.
+{k:Shift-Tab} | Slide the marked lines, or the cursor
+ | line, out to the tab stop before (4
+ | columns).
+{k:}}} | Type the brace and put its line in place:
+ | a line that starts with a closing brace
+ | goes to the column of the line that opened
+ | the bracket.
+{k:)} | The same for a line that starts with a
+ | closing parenthesis.
+{k:]} | The same for a line that starts with a
+ | closing square bracket.
+{k:Ctrl-/} | Comment the marked lines, or the cursor
+ | line, out: put {c:%} and a blank at the
+ | start of each line that is not blank, in
+ | the column of the least indented of the
+ | lines.  Blank lines stay as they are.
+{k:Ctrl-\} | Take the comment away: remove {c:%} and
+ | the blank after it from each marked line,
+ | or the cursor line, that has the mark.  A
+ | line without the mark stays.
+{k:Ctrl-]} | Go to the bracket that matches the bracket
+ | at the cursor, or the one just before it:
+ | {c:( )}, {c:[ ]} and {c:{{ }}}.  Brackets
+ | in strings and comments are not counted
+ | (see {n:mac-brace}).
+{k:Ctrl-[} | Go to the first bracket of the buffer that
+ | has no partner and show what is wrong, or
+ | show "All brackets match." (see
+ | {n:mac-brace}).
+{k:Shift-F3} | Give the marked lines, or the cursor line,
+ | the indent that the language says.  Only
+ | the blanks at the start of the lines
+ | change, and a line of blanks becomes
+ | empty.
+{k:Shift-F4} | Insert the scrap and indent the inserted
+ | lines by the rules of the language.
+{k:Ctrl-g} | List the routines of the buffer and go to
+ | the one chosen (see
+ | {n:lang-prolog-routines}).
+{k:Ctrl-PgDn} | Go to the next routine below the cursor
+ | line; at the last one the message is
+ | "There is no next routine.".
+{k:Ctrl-PgUp} | Go to the previous routine above the
+ | cursor line; at the first one the message
+ | is "There is no previous routine.".
+{k:Shift-F7} | Show the language of the buffer and its
+ | main parameters (see {n:mac-startup}).
+{k:Ctrl-F3} | Ask for a language by name and choose it
+ | for the buffer; the prompt starts with the
+ | current directory, which must be erased
+ | first.
+{k:Ctrl-F4} | Give the buffer the tab stops of its
+ | language again; the message is "The
+ | parameters of prolog are applied.".
+.end
+
+{k:Shift-F7} shows, for a file of this language, the message
+{c:prolog (extension), tabs 4, indent 4, smart}.  The word in
+parentheses after the name of the language is the rule that finds the language
+of the file ({c:extension}, {c:interpreter}, {c:modeline}, and so on).  After
+{k:Ctrl-F3} it still names the rule for the file, and not the choice made by
+hand.  {k:Ctrl-F3} asks "Language (empty: by the file): " and answers "The
+language is NAME." or, for a name that no language has, "There is no language
+NAME.".
+
+.h2 Settings [lang-prolog-settings]
+The keys {c:lang::prolog::tabs}, {c:lang::prolog::indent-width},
+{c:lang::prolog::use-tabs}, {c:lang::prolog::indent-mode} and
+{c:lang::prolog::trim-on-save} replace the values of the data file
+{c:macros/lang/prolog.lang}.  {c:indent-mode} takes {c:none}, {c:regular} or
+{c:smart}; {c:tabs} and {c:indent-width} take 1 to 32; the others take
+{c:true} or {c:false}.  A value that is not valid is skipped and
+{c:startup::problems} says so.  The keys {c:lang::prolog::word-chars} and
+{c:lang::prolog::hook} give the bytes that are part of a word besides letters,
+digits and the underscore, and a command that runs when a file is set up.
+
+The setting {c:tabs::EXTENSION} gives the tab stops of the files with an
+extension and wins over {c:lang::prolog::tabs}; {c:lang::ext::EXTENSION} and
+{c:lang::file::NAME} choose this language for a kind of file
+({c:lang::ext::txt = prolog}, {c:lang::ext::pl = perl} to keep every file
+{c:pl} Perl, {c:lang::file::rules.pl = prolog}).
+
+.h2 Related [lang-prolog-related]
+{x:prog-languages} describes the languages in general.  {x:mac-indent},
+{x:mac-template}, {x:mac-routines}, {x:mac-brace}, {x:mac-highlight} and
+{x:mac-startup} describe the modules behind the keys.  {x:lang-perl} and
+{x:lang-pascal} are the other languages of the extensions {c:pl} and {c:P}.

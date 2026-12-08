@@ -1,0 +1,109 @@
+/* Copyright (c) 2026 Logic Magicians Software */
+/*
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * The pop-up menu.  The entries come from the data file popup.txt, which is
+ * found in the macro path: one entry on each line, as "Label | command".  A
+ * line of one minus sign is a separator.  A label which is indented by two
+ * more blanks than the entry above it belongs to the sub-menu of that entry,
+ * as in menu_run, and the entry above has no command.  Lines which are empty
+ * or begin with a number sign are left out.  open is the command of the right
+ * mouse button, of Shift-F10 and of the Menu key.
+ */
+
+module popup {
+    /* The label of a line of the file: the text before the bar, without the
+     * blanks at its end. */
+    static string label_of(string line)
+    {
+        int bar;
+
+        bar = index(line, "|");
+        if (bar == 0) {
+            return trim(line);
+        }
+
+        return trim(substr(line, 1, bar - 1));
+    }
+
+
+    /* The command of a line of the file: the text after the bar, without the
+     * blanks around it; empty if there is no bar. */
+    static string command_of(string line)
+    {
+        int bar;
+
+        bar = index(line, "|");
+        if (bar == 0) {
+            return "";
+        }
+
+        return trim(ltrim(substr(line, bar + 1, strlen(line) - bar)));
+    }
+
+
+    /*
+     * The menu of the file.  The labels are put into the first argument and
+     * the commands into the second, in the same order; both are variables.
+     * Returns the number of entries.
+     */
+    int load(list labels, list commands)
+    {
+        list lines;
+        list names;
+        list actions;
+        int count;
+        int at;
+
+        count = read_data_file("popup.txt", lines);
+        names = list_split("", "\n");
+        actions = list_split("", "\n");
+        list_remove(names, 1);
+        list_remove(actions, 1);
+        at = 1;
+        while (at <= count) {
+            list_append(names, label_of(list_get(lines, at)));
+            list_append(actions, command_of(list_get(lines, at)));
+            at = at + 1;
+        }
+        put_parm(0, names);
+        put_parm(1, actions);
+
+        return count;
+    }
+
+
+    /* Open the menu, and run the command of the entry which is chosen. */
+    void open(void)
+    {
+        list labels;
+        list commands;
+        string command;
+        int chosen;
+
+        if (load(labels, commands) == 0) {
+            error("The pop-up menu file popup.txt is empty or missing.");
+        } else {
+            chosen = menu_run("", labels);
+            if (chosen > 0) {
+                command = list_get(commands, chosen);
+                if (command != "") {
+                    execute_macro(command);
+                }
+            }
+        }
+    }
+}

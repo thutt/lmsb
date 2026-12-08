@@ -1,0 +1,441 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The primitives of the group dialogs, one headline for each primitive.
+.doc Primitives for dialogs, menus and prompts
+.h1 Primitives for dialogs, menus and prompts [prog-primitives-dialogs]
+.ix primitives, dialogs
+The primitives for dialogs make and run dialogs, menus and prompts.  The
+entries are in alphabetic order.  The modules {x:mac-dialog} and
+{x:mac-prompt} give the common cases ({c:dialog::message_box},
+{c:dialog::confirm}, {c:dialog::ask_string}, {c:dialog::pick},
+{c:prompt::line}, {c:prompt::file}, {c:prompt::command} and
+{c:prompt::yes_no}).
+
+A dialog is made from a description, shown with {c:dialog_run}, read and set
+with the other primitives, and freed.  The description is lines of text.  A
+line is a keyword and its words; a word is a run of characters that are not
+blanks, or a string in double quotes (a quote and a backslash inside it are
+written {c:\"} and {c:\\}).
+.table 36 25
+Line | Meaning
+{c:dialog WIDTH HEIGHT "Title"} | The first line; the size of the inside.
+{c:text X Y "Text"} | Static text; & marks a hot key.
+{c:edit NAME X Y WIDTH KIND "initial"} | An edit field.  KIND is string,
+ | file, int, nonblank or list (the
+ | choices follow).  The word select
+ | after the initial text of a field
+ | which is not a list selects it.
+{c:check NAME X Y "Label" [on]} | A check box.
+{c:radio GROUP VALUE X Y "Label" [on]} | A radio button of a group.
+{c:button NAME X Y "Label" [default] [cancel]} | A button.
+{c:list NAME X Y WIDTH HEIGHT ["item" ...]} | A list box.
+{c:swatch NAME X Y WIDTH "Text" FG BG [press]} | A text in two colors.
+{c:grid NAME X Y} | The grid of the 256 colors.
+{c:color NAME X Y WIDTH [VALUE]} | A field that shows a color.
+.end
+Places are in cells from the top left of the inside of the dialog.  A name has
+up to 31 letters, digits and underscores and is unique.  An error in the
+description is an error of the macro with the text "line N: what is wrong".
+At most 16 dialogs are open at once.  Without a display every primitive that
+waits for the person returns 0.
+
+A swatch draws its text on WIDTH cells in two colors.  FG and BG are each a
+number from 0 to 15, the word {c:dialog} (the text color and the background
+of the dialog) or the name of an int field defined above it, so that the swatch
+shows the color that the field holds as it is typed.  A swatch never has the
+focus.  With the word {c:press} a click of the mouse on the swatch ends the
+dialog like a button that is not a cancel button, at once and without the
+check of the fields; the name of the swatch is the button, and the focus stays
+where it was ({c:dialog_focus} tells where).
+
+A color field holds a palette number from 0 to 255 and shows it as a patch of
+that color between brackets, WIDTH cells in all (at least 3).  No number is
+shown, and nothing is typed in the field.  {c:dialog_get_int} and
+{c:dialog_set_int} give and take the number.  The space bar moves the focus to
+the grid, and the grid sets the field as it sets an int field.
+
+A grid is the 16 by 16 cells of the 256 palette numbers in their own colors,
+with a cursor.  It needs 32 columns and 19 rows (X is at least 1).  It takes
+the focus like a field: the arrow keys, {k:Home}, {k:End}, {k:PgUp},
+{k:PgDn}, {k:Ctrl-Home} and {k:Ctrl-End} move the cursor, and {k:Enter} or
+the space bar sets the int field that had the focus last to the number under
+the cursor, without moving on to another field and without ending the dialog.
+A click on the label of an int or a color field chooses the field.
+{c:dialog_get_int} gives the number under the cursor of the grid, and
+{c:dialog_set_int} puts it there; the text primitives refuse a grid.
+
+.h2 The primitives [prog-primitives-dialogs-list]
+.h3 ask_key [prog-primitives-dialogs-ask-key]
+A question of one key on the command line.  The choices are the letters which
+answer it (a capital gives the small letter); Esc answers 0.
+.code
+ask_key (string question, string choices)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:question} | a string
+{c:choices} | a string
+.end
+Result: The letter as a number (121 for y), or 0.
+Messages: none.
+Related: {c:choice_filter}, {x:prog-primitives-dialogs-choice-filter}.
+
+.h3 choice_filter [prog-primitives-dialogs-choice-filter]
+A list of the items with a filter line.  Letters typed narrow the list to the
+items which contain them (case does not matter), Backspace widens it again,
+and the first match is chosen.  Up, Down, PgUp, PgDn, Home and End move the
+choice, Enter takes it, Esc gives up. first is the item which starts chosen
+(from 1).  The macro {c:dialog::pick_filter} (title, items) is the same with
+first 1.
+.code
+choice_filter (string title, list items, int first)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:title} | a string
+{c:items} | a list
+{c:first} | an int
+.end
+Result: The place of the item chosen in the list as it was given, from 1,
+or 0.
+Messages: none.
+Related: {c:choice_filter_delete},
+{x:prog-primitives-dialogs-choice-filter-delete}.
+
+.h3 choice_filter_delete [prog-primitives-dialogs-choice-filter-delete]
+Shows the list of {c:choice_filter}, with items that can be deleted.  The
+choice starts with the filter given, and with the match chosen which is the
+item first or the next one after it (else the last match).  Del or Ctrl-minus
+end it with the request to delete the chosen item; nothing is deleted by the
+primitive.
+.code
+choice_filter_delete (string title,
+                      list items,
+                      int first,
+                      string filter,
+                      out string filter_now)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:title} | a string
+{c:items} | a list
+{c:first} | an int
+{c:filter} | a string
+{c:filter_now} | a variable of type string, set by the primitive
+.end
+Result: The place of the item chosen with Enter, from 1; the place with a
+minus sign for an item to delete; or 0 for Esc.  {c:filter_now} gets the
+filter as it was at the end, so that a macro can show the list again as it
+was.
+Messages: none.
+Related: {c:choice_filter}, {x:prog-primitives-dialogs-choice-filter}.
+
+.h3 choice_list [prog-primitives-dialogs-choice-list]
+A dialog with a list box, OK and Cancel.  An int in the list is shown as a
+number. first is the item which starts selected (from 1).
+.code
+choice_list (string title, list items, int first)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:title} | a string
+{c:items} | a list
+{c:first} | an int
+.end
+Result: The item chosen, from 1, or 0 for Cancel.
+Messages: none.
+Related: {c:choice_filter_delete},
+{x:prog-primitives-dialogs-choice-filter-delete}.
+
+.h3 dialog_create [prog-primitives-dialogs-dialog-create]
+Makes the dialog.
+.code
+dialog_create (string description)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:description} | a string
+.end
+Result: Its handle, from 1.
+Messages: none.
+Related: {c:dialog_focus}, {x:prog-primitives-dialogs-dialog-focus}.
+
+.h3 dialog_focus [prog-primitives-dialogs-dialog-focus]
+The name of the field which has the focus, or which had it when the dialog
+ended (a click on a swatch does not move it).
+.code
+dialog_focus (int handle, out string name)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:handle} | an int
+{c:name} | a variable of type string, set by the primitive
+.end
+Result: 1.
+Messages: none.
+Related: {c:dialog_set_focus}, {x:prog-primitives-dialogs-dialog-set-focus}.
+
+.h3 dialog_free [prog-primitives-dialogs-dialog-free]
+Throws the dialog away.
+.code
+dialog_free (int handle)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:handle} | an int
+.end
+Result: 1.
+Messages: none.
+Related: {c:dialog_focus}, {x:prog-primitives-dialogs-dialog-focus}.
+
+.h3 dialog_get [prog-primitives-dialogs-dialog-get]
+The value of a field as a string: an edit field its text, a check box "1" or
+"0", a radio group the value of the button which is on, a list box the
+selected item.
+.code
+dialog_get (int handle, string name, out string value)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:handle} | an int
+{c:name} | a string
+{c:value} | a variable of type string, set by the primitive
+.end
+Result: 1.
+Messages: none.
+Related: {c:dialog_free}, {x:prog-primitives-dialogs-dialog-free}.
+
+.h3 dialog_get_int [prog-primitives-dialogs-dialog-get-int]
+Returns the value as a number: an int field its number, a check box 0 or 1, a
+list field, list box and radio group the number of the item (from 1; a list
+box with no selection 0).
+.code
+dialog_get_int (int handle, string name)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:handle} | an int
+{c:name} | a string
+.end
+Result: The value as a number: an int field its number, a check box 0 or 1, a
+list field, list box and radio group the number of the item (from 1; a list
+box with no selection 0).
+Messages: none.
+Related: {c:dialog_set_int}, {x:prog-primitives-dialogs-dialog-set-int}.
+
+.h3 dialog_run [prog-primitives-dialogs-dialog-run]
+Shows the dialog and waits.  The name of the button which ended it goes into
+button ("" if the events ended).  The dialog can run again; the values stay.
+.code
+dialog_run (int handle, out string button)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:handle} | an int
+{c:button} | a variable of type string, set by the primitive
+.end
+Result: 1 if a button which is not a cancel button ended it, 0 for Cancel and
+Esc.
+Messages: none.
+Related: {c:dialog_get_int}, {x:prog-primitives-dialogs-dialog-get-int}.
+
+.h3 dialog_set [prog-primitives-dialogs-dialog-set]
+Sets a field from a string.
+.code
+dialog_set (int handle, string name, string value)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:handle} | an int
+{c:name} | a string
+{c:value} | a string
+.end
+Result: 1, or 0 if the text does not suit the field (a list field, list box
+and radio group take only one of their items; an int field only a number).
+Messages: none.
+Related: {c:dialog_run}, {x:prog-primitives-dialogs-dialog-run}.
+
+.h3 dialog_set_focus [prog-primitives-dialogs-dialog-set-focus]
+Puts the focus on the field of that name in the next run of the dialog (at
+once if it is open).
+.code
+dialog_set_focus (int handle, string name)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:handle} | an int
+{c:name} | a string
+.end
+Result: 1; 0 if there is no such control or it cannot have the focus (a text,
+a swatch).
+Messages: none.
+Related: {c:dialog_focus}, {x:prog-primitives-dialogs-dialog-focus}.
+
+.h3 dialog_set_int [prog-primitives-dialogs-dialog-set-int]
+Sets a field from a number.
+.code
+dialog_set_int (int handle, string name, int value)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:handle} | an int
+{c:name} | a string
+{c:value} | an int
+.end
+Result: 1, or 0 if it does not suit.
+Messages: none.
+Related: {c:dialog_get_int}, {x:prog-primitives-dialogs-dialog-get-int}.
+
+.h3 dialog_set_items [prog-primitives-dialogs-dialog-set-items]
+Replaces the items of a list box or list field; the first is selected.
+.code
+dialog_set_items (int handle, string name, list items)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:handle} | an int
+{c:name} | a string
+{c:items} | a list
+.end
+Result: 1.
+Messages: none.
+Related: {c:dialog_set_int}, {x:prog-primitives-dialogs-dialog-set-int}.
+
+.h3 history_add [prog-primitives-dialogs-history-add]
+Adds a line to the history of a kind of prompt (an empty line is not kept; a
+line which is there goes to the end).
+.code
+history_add (string kind, string text)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:kind} | a string
+{c:text} | a string
+.end
+Result: 1.
+Messages: none.
+Related: {c:history_count}, {x:prog-primitives-dialogs-history-count}.
+
+.h3 history_count [prog-primitives-dialogs-history-count]
+Returns the number of lines of that history.
+.code
+history_count (string kind)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:kind} | a string
+.end
+Result: The number of lines of that history.
+Messages: none.
+Related: {c:history_add}, {x:prog-primitives-dialogs-history-add}.
+
+.h3 history_get [prog-primitives-dialogs-history-get]
+Line n of the history, from 1 (the oldest).
+.code
+history_get (string kind, int n, out string text)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:kind} | a string
+{c:n} | an int
+{c:text} | a variable of type string, set by the primitive
+.end
+Result: 1, or 0 if there is none.
+Messages: none.
+Related: {c:history_count}, {x:prog-primitives-dialogs-history-count}.
+
+.h3 menu_run [prog-primitives-dialogs-menu-run]
+A pop-up menu in the middle of the screen.  The entries are strings: & marks
+the hot key, {c:~} in front disables, "-" is a separator, and two more blanks
+of indent make a sub-menu of the entry above.
+.code
+menu_run (string title, list entries)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:title} | a string
+{c:entries} | a list
+.end
+Result: The place of the chosen entry in the list, from 1, or 0.
+Messages: none.
+Related: {c:dialog_run}, {x:prog-primitives-dialogs-dialog-run}.
+
+.h3 prompt_names [prog-primitives-dialogs-prompt-names]
+The list of names which Tab completes in a prompt with the completion "name".
+.code
+prompt_names (list names)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:names} | a list
+.end
+Result: 1.
+Messages: none.
+Related: {c:prompt_read}, {x:prog-primitives-dialogs-prompt-read}.
+
+.h3 prompt_read [prog-primitives-dialogs-prompt-read]
+A line of text on the command line. history is the kind of prompt (Up and Down
+walk its lines; the line which ends with Enter is added); completion is
+"none", "file" (Tab completes file names), "relative" (the same, but the line
+starts empty), "dir" (the same for directories
+only), "name" (the names of {c:prompt_names}) or "buffer" (the names of the
+open buffers: the best matches are shown under the line as it is typed, Up and
+Down choose among them, and Enter puts the name of the chosen one into the
+line).  Tab completes as far as the choices agree; a second Tab, or a Tab
+which can add nothing, shows the choices in a list (Up, Down and Enter choose,
+Esc closes it).  A prompt for a file or a directory whose initial text is
+empty starts with the current directory and a slash; the first key replaces it
+if it makes a slash, a tilde or a dollar sign, any other key is added to it.
+The line of such a prompt comes back with the tilde and the variables
+expanded.
+.code
+prompt_read (string question,
+             string history,
+             string completion,
+             string initial,
+             out string answer)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:question} | a string
+{c:history} | a string
+{c:completion} | a string
+{c:initial} | a string
+{c:answer} | a variable of type string, set by the primitive
+.end
+Result: 1 and puts the line in answer, or 0 for Esc (answer stays).
+Messages: none.
+Related: {c:prompt_names}, {x:prog-primitives-dialogs-prompt-names}.

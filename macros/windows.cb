@@ -1,0 +1,154 @@
+/*
+ * Copyright (c) 2026 Logic Magicians Software
+ *
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+/*
+ * The windows: changing, creating, deleting, resizing and zooming, and the
+ * menu of the resize command.  The windows are in C (src/window.c); the
+ * primitives are listed in docs/MACRO-PRIMITIVES.txt, "Windows and screen",
+ * and the design is in docs/WINDOW-DESIGN.txt.  The keys are assigned by
+ * g1_keys.cb.
+ */
+
+module windows {
+    /* F3: split the current window.  The person says how. */
+    void create_key(void)
+    {
+        int choice;
+
+        choice = dialog::pick("Create window",
+                              ["Side by side (vertical edge)",
+                               "One above the other (horizontal edge)"]);
+        create(choice);
+    }
+
+
+    /* Split the current window as the choice of the menu says: 1 side by side,
+     * 2 one above the other; any other number does nothing. */
+    void create(int choice)
+    {
+        if (choice == 1) {
+            split_window(0);
+        } else if (choice == 2) {
+            split_window(1);
+        }
+    }
+
+
+    /* F4: close the current window; its neighbour takes the space. */
+    void delete_key(void)
+    {
+        if (inq_window_count() < 2) {
+            error("This is the only window.");
+
+            return;
+        }
+        delete_window(0);
+    }
+
+
+    /* F2: change the size of the current window by a few cells. */
+    void resize_key(void)
+    {
+        int choice;
+
+        choice = dialog::pick("Resize window",
+                              ["Wider", "Narrower", "Taller", "Shorter"]);
+        resize(choice);
+    }
+
+
+    /* Change the size of the current window as the choice of the menu says:
+     * 1 wider by 4 columns, 2 narrower by 4, 3 taller by 2 lines, 4 shorter
+     * by 2; any other number does nothing. */
+    void resize(int choice)
+    {
+        if (choice == 1) {
+            resize_window(4, 0);
+        } else if (choice == 2) {
+            resize_window(-4, 0);
+        } else if (choice == 3) {
+            resize_window(0, 2);
+        } else if (choice == 4) {
+            resize_window(0, -2);
+        }
+    }
+
+
+    /* The keys which change the size by one cell. */
+    void wider_key(void)
+    {
+        resize_window(1, 0);
+    }
+
+
+    void narrower_key(void)
+    {
+        resize_window(-1, 0);
+    }
+
+
+    void taller_key(void)
+    {
+        resize_window(0, 1);
+    }
+
+
+    void shorter_key(void)
+    {
+        resize_window(0, -1);
+    }
+
+
+    /* Ctrl-Z: zoom the window, or end the zoom. */
+    void zoom_key(void)
+    {
+        if (inq_window_count() < 2) {
+            error("There is only one window.");
+
+            return;
+        }
+        if (zoom_window()) {
+            message("Window zoomed.");
+        } else {
+            message("Zoom ended.");
+        }
+    }
+
+
+    /* The keys which go to the window in a direction. */
+    void left_key(void)
+    {
+        change_window(0);
+    }
+
+
+    void right_key(void)
+    {
+        change_window(1);
+    }
+
+
+    void up_key(void)
+    {
+        change_window(2);
+    }
+
+
+    void down_key(void)
+    {
+        change_window(3);
+    }
+}

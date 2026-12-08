@@ -1,0 +1,239 @@
+Copyright (c) 2026 Logic Magicians Software
+
+lmsb is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option)
+any later version.
+
+lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+details.
+
+You should have received a copy of the GNU General Public License along
+with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+The help system of lmsb
+=======================
+
+Written for package HELP (item C16).  The original editor had a help system
+which was not probed (QuickHelp, item M36); this one is new, and it takes
+nothing from the original.
+
+What it offers
+--------------
+
+  - Help for the command being used: Shift-Ctrl-F2 shows the topic of the
+    command
+    which ran just before the key, with the keys which run it now.
+  - A topic index with a filter: Shift-Ctrl-F3 lists every topic and the letters
+    typed narrow the list.
+  - Key to command: Shift-Ctrl-F4, press a key and the topic of its command is
+    shown (the key is not run).
+  - Command to key: Shift-Ctrl-F5, name a command; the keys which run it are
+    told
+    and its topic is shown.
+  - A topic for every primitive and every macro of the library, made from the
+    reference, for every key of the configuration file, for the language data
+    files, and the general topics written by hand.
+  - The topics are shown in a normal read only buffer, with links (Enter),
+    going back (Backspace) and a history of the topics seen.
+
+Shift-F1 and Shift-Ctrl-F1 stay as they are: they list the key bindings in two
+forms (keys::bindings, keys::bindings_full). F1 stays "next window" and Alt-h
+stays "center line"; the help keys are Shift-Ctrl-F2, Shift-Ctrl-F3,
+Shift-Ctrl-F4 and
+Shift-Ctrl-F5, which were free (decision H1 below).
+
+The parts
+---------
+
+  src/help.[ch]           The data: reading help files, topics, lookup, the
+                          filter, links in a line, the history.  No display
+                          and no macro engine.
+  src/macro_help.[ch]     The primitives help_* and inq_prior_command, and
+                          the one table of topics of the program.
+  macros/help.cb          The module help: the screen of it, the keys of the
+                          Help buffer.
+  macros/help/files.txt   The list of the help files.
+  macros/help/*.hlp       The topics which are written by hand.
+  scripts/mkhelp.py       Makes help/generated.hlp from the manuals.
+  macros/keytables/default.help   The short titles and the groups of the
+                          commands (also used by the list of key bindings).
+
+The help file
+-------------
+
+A help file is plain text, ASCII, with lines of at most 80 columns, no tabs.
+A line which starts with a number sign is a comment.  A line which starts with
+a percent sign is a directive; every other line is text of the current topic.
+
+  %topic NAME      Starts a topic (or goes on with the topic of that name,
+                   see below).  The name has 1 to 80 bytes and has no double
+                   brackets.  Letters of different case are the same, and so
+                   are runs of blanks; the name is shown as it was first
+                   written.
+  %title TEXT      The title: one line, up to 120 bytes (the index shows it).
+  %group NAME      The group: the name of a topic which lists this one.
+  %alias NAME      Another name of the topic, for lookup and the filter.
+  %command TEXT    A command which the topic describes, as a key is assigned
+                   it ("write_buffer", "mark 3", "keys::bindings").  A topic
+                   may name many.  The topic is the answer of
+                   help_for_command for these commands, and for a command
+                   which is not named but whose first word is a command
+                   which is.
+  %see NAME        A related topic; the page ends with the list "See also:".
+
+A text line which has to start with a percent sign or a number sign is written
+with a backslash before it ("\% done"); the backslash is dropped.  Empty lines
+at the start and at the end of the text of a topic go; other empty lines
+stay.  A topic of a name which is known adds its text to that topic, after one
+empty line; the first title and the first group stay, aliases, commands and
+see lines add.  This is how a primitive which is also the command
+of a key gets the text of both sources.
+
+A link is a topic name between double square brackets, [[Like This]], in the
+text.  The name has 1 to 80 bytes which are not square brackets.  A link to a
+topic which does not exist is an error of the data, which test_help finds.
+
+A file with a problem is refused from the line of the problem on, with the
+message "FILE:LINE: text": a line longer than 80 columns, a tab or a byte
+which is not printable ASCII, a directive which is not known, a directive
+before the first %topic, text before the first %topic, a topic name which is
+empty or too long.  The topics before the line stay.
+
+help/files.txt names the files in the order they are read, one on a line; a
+name which starts with a question mark may be missing.  The files are found
+in the macro path as every data file (the directory help).  Files which are
+not in the source tree are made at build time: help/generated.hlp.
+
+The generated file
+------------------
+
+No text of the manuals is written a second time.  scripts/mkhelp.py reads
+
+  - docs/MACRO-REFERENCE.txt, part 9: every entry (primitive or macro of the
+    library) becomes a topic of its name with its signature, its text and
+    the first example of the same section which calls it (the whole macro
+    which makes the call), the title being its first sentence, the group
+    "Primitives: SECTION", and a %command line of its name;
+  - docs/PROGRAM-REFERENCE.txt, part 4: every key gives its text to the topic
+    of its command (the first word of the command is the name); the title and
+    the group "Commands: GROUP" come from default.help;
+  - docs/PROGRAM-REFERENCE.txt, part 6: every configuration key is a topic
+    named by the key.
+
+Double square brackets in the text of the manuals (a class of a regular
+expression, an example which shows a link) are written with a blank between,
+"[ [", so that they are not links: only the generated index lines and the
+hand written files have links.
+
+It also makes the index topics: one for every section of the primitives, one
+for every group of commands, "Primitives", "Commands" and "Configuration
+keys".  The makefile runs it when one of the manuals changes; the test
+(test_help, test_macro_help) runs it into a directory of its own.  The program
+exits with status 1 and a message when a manual has not the shape it expects,
+so that a change of the manuals which would silently empty the help stops the
+build.
+
+Lookup, the filter, the page
+----------------------------
+
+A topic is known by its number, from 1 in the macros (from 0 in C), in the
+order of the names (letters of different case are the same).  help_find finds
+a name or an alias; help_for_command finds the topic of the whole command, then
+of its first word.
+
+The filter (help_filter, the model of test_help). The text is folded to lower
+case with single blanks and cut into words. A topic is selected if every word
+occurs in its name, its title or one of its aliases (also in lower case). The
+order is by rank: 0 the name equals the text, 1 the name starts with it, 2 the
+name holds it, 3 the others (an empty text selects all, in rank 2); inside a
+rank the order is that of the names. The index screen (Shift-Ctrl-F3) uses the
+list
+dialog with a filter (dialog::pick_filter), where the letters typed narrow the
+list to the lines which hold them, in any case; the line of a topic is its
+name, blanks to column 33 and its title, so a word of the title selects it
+too.
+
+The page of a topic is, as lines: the name, a line of equal signs as long as
+the name, the title, "Group: NAME" (a link when the group is a topic), an empty
+line, the text, an empty line, and "See also:" with the related topics as
+links.  The module adds, after the heading (which ends at the first empty line),
+the
+line "Keys:" and a line for every key of the global map which runs one of the
+commands the topic names ("  <Alt-w>   write_buffer"), then an empty line, so
+that the help shows the keys as they are now, also after the key editor
+changed them, and they are seen without scrolling.
+
+The buffer and the keys
+-----------------------
+
+The page is shown in a buffer named Help which is made again at each call (as
+the key bindings list is), read only, scratch (leaving does not ask to save).
+It has its own key map (set_buffer_keyboard); any other key is the key of the
+global map, so the page can be searched, marked and copied.
+
+  Enter, Keypad-Enter   Follow the link which holds the cursor, else the next
+                        link on the line, else the first one on the line.
+  Tab, Shift-Tab        Move to the next or the previous link, also over lines.
+  Backspace             Go back to the topic before.
+  f                     Go forward after going back.
+  h                     List the topics seen; choosing one shows it.
+  i, k, c               The index, the key lookup, the command lookup.
+  q                     Leave: the buffer is thrown away.
+
+The history (help_visit, help_back, help_forward, help_history) is a list of
+topics and a place in it, as in a browser: showing a topic which is not the
+current one drops what lies ahead of the place and adds the topic at the end.
+Going back and forward move the place and show the topic there.
+
+Context help. The editor keeps the command of the last key and, since this
+package, the command before it: when a key starts another command than the key
+before, the command of the key before is kept (inq_prior_command). Shift-Ctrl-F2
+asks for that command: the topic of help_for_command, or the topic Help when
+there is none. A key which repeats the command keeps the one before it, so
+Shift-Ctrl-F2 twice shows the same topic.
+
+Decisions
+---------
+
+  H1 The keys. F1 is "next window" and Alt-h is "center line" in the default
+      table (items G1 and M1), so the help is on Shift-Ctrl-F2 (context),
+      Shift-Ctrl-F3
+      (index), Shift-Ctrl-F4 (key lookup) and Shift-Ctrl-F5 (command lookup),
+      which were
+      free and which no window manager takes. To use F1 instead, change the
+      lines in macros/keytables/default.keys (and the rows in the program
+      reference, part 4, which test_manual checks). H2 The help is written in
+      C where it is data handling (reading, lookup, the filter, links, the
+      history) so that it is fast and every rule is tested without a display;
+      the screen is a macro module. H3 The topics of commands, primitives and
+      configuration keys are made from the manuals at build time; the hand
+      written files hold only what the manuals do not say (the overview, the
+      use of the help, the language data files). H4 The table of topics is one
+      table of the program (src/macro_help.c), not a part of the editor
+      structure, so that no shared structure changed; macro_help_register
+      empties it, and help_load makes it again. H5 The Help buffer is not
+      given a language: links are shown with their brackets and no colors. A
+      language file for it would change the number of languages which the
+      program reference states. H6 Without a display the lists (the index, the
+      history) report "There is no dialog support" as every dialog does; the
+      tests check the items and the topics instead, and the script
+      scripts/xhelp checks the screens.
+
+Tests
+-----
+
+  tests/test_help.c        The format and its problems, merge, lookup, the
+                           filter against a model of the rules, the page,
+                           links, history, and the files of the program (every
+                           link and every "see" leads to a topic, every line
+                           is short, every topic has a title).
+  tests/test_macro_help.c  The primitives, a topic for every key of the key
+                           tables and for every primitive, context help,
+                           key lookup, links, Tab, history, the problems of a
+                           help file.
+  tests/reference/help_demo.*  The example of the reference, run by
+                           test_reference.
+  scripts/xhelp            The screens under a virtual display.

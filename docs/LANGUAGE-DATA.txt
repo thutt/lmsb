@@ -1,0 +1,1360 @@
+Copyright (c) 2026 Logic Magicians Software
+
+lmsb is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option)
+any later version.
+
+lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+details.
+
+You should have received a copy of the GNU General Public License along
+with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+The data of a language
+======================
+
+Written for package G6 (items M19 to M27 and P02).  One engine (src/lang.c,
+src/lang_edit.c) reads a plain text file for each language and does the
+indent, the templates, the slide and the comment of blocks, the matching of
+brackets, the list of routines, and the scan which gives the role of every
+byte of a line.  No language has code of its own: what the data cannot say
+is not done (see "What the data cannot say" at the end).
+
+The files are macros/lang/NAME.lang, and the line "language NAME" in the file
+must say the same name.  They are found next to the macro files: for every
+directory of the macro path (docs/BUILD.txt) the directory DIR/lang is read,
+and when two files give the same name the one found first wins, so that a
+person can change a language by putting a file of that name in a directory
+in front of the others.  "make all" copies macros/lang to BUILD_DIR/macros/lang.
+
+The languages which are there: c (C and C++), text (plain text), python, shell,
+rust, go, java, javascript (also TypeScript), json, xml, html, pascal, lazarus
+(Lazarus and Free Pascal), modula2, oberon (Oberon-2), ada, basic, cobol,
+fortran, eiffel, zig, csharp (C#), swift, dart, php, perl,
+powershell, batch (MS-DOS batch and 4NT),
+cb (the macro language) and keys (the list of the key
+bindings).  Also r (R: *.r, *.R and .Rprofile).
+Also verilog (Verilog and SystemVerilog: v, vh, sv, svh).
+Also vhdl (VHDL: vhd, vhdl).
+Also d (D, version 2: d, di; item C146).
+Also prolog (Prolog: pro, and pl and P by the first line; item C156).
+Also lisp (Common Lisp: lisp, lsp, cl, asd; item C157).
+Also pl1 (PL/I: pl1, pli, plx; item C161).
+Also systemc (SystemC: cpp, cc, cxx, c++, h, hh, hpp, hxx; item C159).
+Also algol68 (Algol 68: a68, alg; item C160).
+Also forth (regular Forth: fs, fth, 4th, forth; item C158).
+
+Two files may name the same extension: the first by language name wins, as
+lang_set_for_file reads the set in the order of the names.  So lazarus has
+pas, pp, inc, lpr and lpk (pascal keeps p and dpr, the classic Pascal and
+Delphi project files), and the extension mod stays with modula2, which comes
+before oberon: an Oberon-2 file of that name is made Oberon by set_language
+"oberon".  The data cannot tell the dialects apart by the text of a file.
+
+The file
+--------
+
+A file is lines.  A line which is empty, or starts (after blanks) with "#", is
+a comment.  Every other line is a word which names a directive, and its
+arguments, separated by blanks.  An argument which holds blanks, or is empty,
+or has one of the characters which the format uses, is written in double
+quotes, with the escapes \\ \" \n \t and \xHH (one or two hex digits, not
+zero).  Text can not follow a quoted argument without a blank, and a quote can
+not stand in the middle of an unquoted argument.  The data is ASCII.  The
+words and marks of the language are kept as written; no argument may be
+longer than 11 bytes for a mark (comment and quote marks) or 23 for a word.
+Lines hold at most 160 words.  An error (a directive which is not known, a
+number which is not a number, a quote which is not closed and so on) makes the
+file refused, with a message which gives its line number; the other files are
+read anyway, and the message is kept (struct lang_set, errors).
+
+Directives which may stand more than once add to what the earlier ones gave
+(keywords, line-comment, extensions and the other lists, string, character,
+block-comment, bracket, block, suffix, align-with, middle, template).  The
+others replace.
+
+Names and files
+---------------
+
+  language NAME               The name; this line comes first.  Letters and
+                              digits, at most 31 bytes.
+  title "TEXT"                A name for people.
+  extensions EXT...           File extensions, without the dot, not case
+                              sensitive.
+  filenames NAME...           Whole file names (the last part of the path),
+                              not case sensitive: README, .bashrc.
+  case-sensitive true|false    Whether the words of the language (keywords,
+                              templates, the words of the indent rules) are
+                              compared with case.  Default true.  Pascal, Ada,
+                              BASIC, COBOL and FORTRAN say false; Modula-2 says
+                              true, as the language is.  The extensions and
+                              the file names never are.
+  aliases NAME...             Other names of the language, for a modeline
+                              and for set_language ("c++" for c, "js" for
+                              javascript).  Not case sensitive.
+  patterns GLOB...            Globs of a file name (* ? [set]), for names
+                              which an extension does not tell (.bash_*,
+                              PKGBUILD, *.h.in).  A glob with a "/" is
+                              matched against the whole path.  Where two
+                              globs match, the one with the most bytes which
+                              are not wild wins.
+  interpreters NAME...        The program on the first line "#!/path/prog"
+                              or "#!/usr/bin/env prog" (python3.11 counts as
+                              python).  Used only when no name rule found a
+                              language.
+
+  extensions-if-first-line clause EXT...
+                              The extensions (pl and P of Prolog) which the
+                              language takes only when the first line of the
+                              file is a line of Prolog: a comment which
+                              starts with "%" and a blank (or "%%"), "/"
+                              and "*", a directive or a query (":-", "?-"),
+                              a clause with ":-" or "-->" which starts
+                              with a lower case letter or a quote, or a
+                              fact which starts with a lower case letter
+                              and ends in a point (no ";", braces or double
+                              quotes), when no "$" or "@" stands in the
+                              line; or a "#!" line which names one of the
+                              interpreters of the language.  The rule of the
+                              extension asks such a language first, so that
+                              pl is Prolog before Perl and P before Pascal;
+                              any other first line leaves the extension to
+                              the other languages.  The language does not
+                              list these extensions in "extensions".  The
+                              colors ask the same question.  A modeline, the
+                              configuration and set_language are stronger.
+
+  unless-first-line make-rule The language does not fit a file whose first
+                              line is a rule of make: one or more targets
+                              which are file names (each holds a "." or a
+                              "/"), a ":" which a blank or the end of the line
+                              follows, and no ";" after it (the list of
+                              dependencies which gcc -MD writes under the
+                              name foo.d).  The rule of the extension
+                              passes over such a language, and so does the
+                              choice of the colors; a modeline, the
+                              configuration and set_language are stronger.
+                              A line which starts with a blank, with "#" or
+                              with a comment mark of D is no rule, and so
+                              is "import a.b : c;" (a target has a "." or a
+                              "/" and no blank inside).  d.lang says it.
+  needs-first-lines systemc-include
+                              The language fits a file only when one of its
+                              first 100 lines (LANG_FIRST_LINES) is an include
+                              of a header of SystemC: "#include" (blanks may
+                              stand around the "#"), then <NAME> or "NAME",
+                              where NAME, without the part before the last
+                              "/", is systemc, systemc.h, tlm or tlm.h, or
+                              NAME starts with tlm_utils/.  The rule of the
+                              extension takes such a language before the
+                              others of the same extension when the text has
+                              the include, and passes over it when it has
+                              not (the file goes to the next language, c for
+                              cpp); the choice of the colors does the same,
+                              on the text of the buffer each time.  Without
+                              a buffer the language is not chosen.  A
+                              modeline, the configuration and set_language
+                              are stronger.  systemc.lang says it and shares
+                              the extensions of c.lang.
+
+  unless-first-line fsharp    The language does not fit a file whose first
+                              line is the first line of an F# file: it
+                              starts in the first column with "//", "(*",
+                              "[<", "module ", "namespace ", "open ", "let
+                              ", "#light", "#r ", "#load ", "#nowarn" or
+                              "#if " (a file foo.fs is Forth or F#).  The
+                              effect is that of make-rule; forth.lang says
+                              it.  Both lines may stand in one file.
+
+The registry which uses these three lines, and the order of its rules, are in
+docs/LANGUAGE-DESIGN.txt.
+
+Tabs and white space
+--------------------
+
+  tabs N                      The tab stops are every N columns (from 1 to
+                              32).  Default 4.  The original editor has the
+                              tab stops 1, 4, 7 (every 3 columns) for C: the
+                              file c.lang says "tabs 3" so that slide out from
+                              column 5 removes one space, as the probes
+                              showed.  Change it to 4 for the style of most C
+                              code today.  Smart indent goes in steps of the
+                              tab stops, so this is also the indent step.
+  tab-columns C1 C2 ...       Tab stops by column, counted from one as BRIEF
+                              does, at least two, rising; after the last the
+                              stops go on at the distance of the last two.
+                              Replaces "tabs".  COBOL and FORTRAN use it.
+  indent-width N              The step of the smart indent (1 to 32), when it
+                              is not the tab interval: tabs 8 with
+                              indent-width 2 gives two columns for a level.
+                              Default: the tab interval.
+  trim-on-save true|false      Remove the blanks at the end of the lines when
+                              the file is written (not in a line which ends
+                              inside a string).  Default false.
+  indent-open-brace true|false
+  indent-close-brace true|false
+  indent-function-braces true|false
+                              The numbers of the original for braces.  They
+                              act in every language which sets them; only
+                              c.lang does (true, true, false), and a person
+                              can set them for another language with
+                              lang::NAME::PARAMETER.  Default false.
+                              An opening brace moves only when its bracket
+                              is a "block" (not the { of a Verilog
+                              concatenation).
+  indent-begin-end true|false
+  indent-block-contents true|false
+  indent-block-end true|false
+  indent-declarations true|false
+                              The numbers of the original for BEGIN and END.
+                              They act in a language which sets them and has
+                              begin-words (only Pascal, Lazarus and Modula-2
+                              set them).  Default false;
+                              pascal.lang and lazarus.lang give true, false,
+                              false, true and modula2.lang true (block
+                              contents), false, false.  What each does is in
+                              docs/LANGUAGE-DESIGN.txt, section 7.
+  declare-words WORD...       The words which start a declaration section
+                              (var, const, type): the lines which follow the
+                              header are indented by indent-declarations.
+                              Only a language which has begin-words uses
+                              the indent numbers of BEGIN and END.
+  header-words WORD...        The words of the header of a unit (program,
+                              unit, MODULE).
+  begin-words WORD...         The word which opens the body of a routine or of
+                              the program (begin, BEGIN).
+  hook COMMAND                A command of the macro language (MODULE::NAME)
+                              which runs when a file of the language is set
+                              up, after its parameters, with one argument,
+                              the event: first, new, existing or reapply.
+                              The name of a command with a blank in it is
+                              written in quotes.
+  use-tabs true|false          Whether the white space which the engine makes
+                              (indent, slide) uses tab characters as far as
+                              the tab stops go, then spaces, and whether the
+                              Tab key inserts a tab character (true) or
+                              blanks (false).  Default false.
+                              Go and the text language say true.
+  indent-mode none|regular|smart
+                              none: the engine never changes an indent.
+                              regular: the new line takes the indent of the
+                              line above which is not blank.  smart: the
+                              rules below.  Default regular.
+
+The set of tab stops is given to the buffer when a language is chosen for it
+(lang_apply_tabs), so that what a person sees is what the engine counts.
+
+Comments, strings and the scanner
+---------------------------------
+
+  line-comment MARK...        A comment which runs to the end of the line.
+                              The first mark is the one comment_block writes.
+                              A mark which starts or ends with a letter
+                              (REM) must not stand in a longer word.  In a
+                              language which is not case sensitive the case
+                              of a mark is ignored (rem of BASIC and batch).
+                              It does
+                              not fit where a region with a longer opening
+                              mark stands ("#[" of PHP over "#").
+  comment-start true|false     True: a line comment mark fits only where a
+                              command starts: at the start of the line or
+                              after "&", "|" or "(", with blanks and "@"
+                              before it.  Default false.
+  comment-not-in-word true|false True: a line comment mark which follows a byte
+                              of a word, or follows "${", is a part of
+                              the word (x#y of PowerShell, ${#x} of the
+                              shell).  Default false.
+  number-break BYTES          Word bytes which end a number and are signs
+                              of their own before a digit, when no name
+                              stands before them: the "-" of PowerShell
+                              (-1, 1-2, $x-3, but utf-8).
+  string option interpolate B A variable which starts with the byte B has
+                              the role of code inside the string: $name,
+                              $name->member, $name[key], ${name} and
+                              {$expression} (PHP).
+  string option subexpression MARK
+                              From MARK ("$(" of PowerShell, "${" of Dart,
+                              "\(" of Swift, "{" of C#) stands code, a
+                              "hole", up to the bracket which closes the
+                              one that MARK ends in.  The code may hold
+                              quoted texts, with holes of their own.  It
+                              goes over lines only in a multiline string.
+                              A mark of braces ("{", "{{") with one brace
+                              more before it is text ("{{" of C#).
+  string option format C      A byte C (":" of C#) which stands in no
+                              bracket of the hole, once and not twice,
+                              ends the code: the rest of the hole is text.
+  string option repeat        The opening mark may go on with more of its
+                              last byte, and CLOSE needs as many more (the
+                              raw strings of C#, three quotes or more).
+  string option dashes        Any number of "-" may stand before the last
+                              byte of OPEN, and the same number after the
+                              first byte of CLOSE (r"---(x)---" of R).
+  string option nested        The brackets of the marks count: the last byte
+                              of OPEN and the first byte of CLOSE are a pair
+                              ("(" and ")" of q"(x (y) z)" in D, "{" and "}"
+                              of the token string q{x {y} z}).  A CLOSE
+                              fits only where every inner pair is closed.
+                              The depth goes over lines with the state (use
+                              it with "multiline"); a closing byte of the
+                              pair with no opener inside is plain text.
+  string option regex         A pattern /x/ which opens only where no value
+                              stands before it (at the start of a line,
+                              after one of = ( , : [ { ; ! & | ? + - * < >
+                              ~ ^ % or the words return and in), with no
+                              blank after the first mark or before the
+                              second, closed in the same line (Swift).
+  region option attribute     After "region OPEN CLOSE [nest B]": the region
+                              counts for the colors only.  It opens where a
+                              name follows OPEN, at the start of a line,
+                              after another such region, "(" or ",", and
+                              when it ends in the line only before a name or
+                              (at the start of a line) nothing (the
+                              attributes of C#).
+  attribute-mark BYTE         A byte (the "@" of D) followed by a name has the
+                              role directive up to the end of the name
+                              (@safe, @nogc, @name).  Only the colors see it;
+                              the indent takes the line as code.
+  character-name MARK        A character constant of the form MARK, one
+                              character (a UTF-8 sequence) and, when that
+                              is a word byte, the word bytes which follow
+                              (#\a, #\Space, #\U+00E9, #\( of Lisp); the
+                              role is character.  It is read before the
+                              strings and comments, so that #\" and #\;
+                              open nothing.  Item C157.
+  symbol-mark BYTE ROLE       A byte (":" and "'" of Lisp) which does not
+                              follow a word byte and is followed by a word
+                              byte gives the role ROLE (one of the roles of
+                              "fields") to itself and the word bytes after
+                              it.  At most three lines.  Only the colors
+                              see it.  Item C157.
+  directive-indented WORD...  Directives of "preprocessor" which are
+                              indented as the code around them (region and
+                              endregion of C#).
+  line-string MARK            A line which starts with MARK is a string to
+                              its end (the "\\" of Zig): the statement goes
+                              on past it, the next such line keeps its
+                              column and a "," after it goes back.
+  member-marks TOKEN...       After these a word is a name and no keyword
+                              ($x->list, A::new of PHP).
+  name-after WORD...          After these words the word is a name, unless
+                              another word follows it (function list, const
+                              DEFAULT, but const int N); "&" may stand
+                              between.
+  block-comment option keep   The indent leaves the lines inside the comment
+                              alone (<# #> of PowerShell).
+  block-comment OPEN CLOSE [nested] [directive] [column1] [keep]
+                              A comment from OPEN to CLOSE, over lines.  With
+                              "nested" the comments inside count (Rust,
+                              Modula-2, Oberon).  With "directive" the role of
+                              all of it is directive and not comment (the
+                              {$...} and (*$...*) of Pascal, which are
+                              declared before { and (*: when several OPENs
+                              fit at one place the longest wins).  With
+                              "column1" both marks fit only at the start of a
+                              line (=pod and =cut of Perl), and the indent and
+                              the slide leave the lines of such a comment
+                              alone.  A line takes at most two of the four
+                              options (a third one is an error of the file).
+                              A CLOSE which no text has ("\x01") makes
+                              the rest of the file a comment (__END__).
+  string OPEN CLOSE [escape C] [multiline] [raw] [wrapped] [verbatim]
+         [doubled] [variables]
+                              A string.  "variables": see quote-variables.
+                              "escape C" is the byte which takes away the
+                              special meaning of the next byte.  An escape at
+                              the end of a line makes the string go on in the
+                              next line, as in C.
+                              "multiline": the
+                              string goes on over lines until it is closed
+                              (Python """, Go ` ).  "raw": no escapes.  The
+                              longest OPEN which fits wins ("""'" before the
+                              quote).  A string which is not closed ends at
+                              the end of its line unless it is multiline.
+                              A mark which starts with a letter (r") must not
+                              stand in a longer word.
+                              "wrapped": when an escape at the end of a line
+                              made the string go on, an escape which is the
+                              first byte of the next line (after blanks) is
+                              the mark of that and takes nothing away (the
+                              "%" of Eiffel).  "verbatim": OPEN fits only
+                              when nothing but blanks follows it in the line,
+                              and CLOSE only when nothing but blanks stands
+                              before it; the string is multiline and raw (the
+                              "[ and ]" of Eiffel).
+                              "doubled": CLOSE written twice is a part
+                              of the string and does not end it (the
+                              verbatim string @"a ""b""" of C#, which
+                              may go over lines).
+  character OPEN CLOSE [escape C] [max N] [tick] [code]
+                              A character constant: the quote, then one
+                              character (a UTF-8 sequence), or an escape
+                              sequence of at most N bytes, then the closing
+                              mark.  Anything else is no character: the
+                              quote of a Rust lifetime ('a) stays plain, and
+                              so does the whole lifetime (the word static of
+                              'static is a keyword as any word is).  With
+                              "tick" the quote is no character when the byte
+                              before it is a letter, digit, underscore or a
+                              closing parenthesis: the tick of an Ada
+                              attribute (X'Length, F(1)'Length, T'('x')).
+                              With "code" the constant has no closing
+                              mark: OPEN ("0'" of Prolog) stands after no
+                              letter, digit or underscore, and one
+                              character, CLOSE written twice (0'''), or
+                              an escape follows (0'\n, 0'\x41\: the escape
+                              byte, the letters and digits after it, up to
+                              N bytes, and a second escape byte); all of
+                              it has the role character.
+  region OPEN CLOSE [nest B]  A region of the role directive which starts at
+                              OPEN and ends at the first CLOSE which is not
+                              in a string of the language (a CLOSE inside a
+                              string is skipped; a string which is not closed
+                              in the line ends there), over lines.  With
+                              "nest B" the byte B (one byte) inside makes
+                              CLOSE needed once more: Rust says
+                              region "#[" "]" nest [ for the attribute
+                              #[a(b[1])], and region "#![" "]" nest [;
+                              Ada says region pragma ; for a pragma up to its
+                              semicolon.  A mark which starts with a letter
+                              is compared without case in a language which is
+                              not case sensitive and does not stand in a
+                              longer word.  Words, comments and strings in the
+                              region have no role of their own.  The editing
+                              code takes the line of a region for code which
+                              is not a directive of the first column, so the
+                              attribute of a Rust item is indented with it.
+  character-code BYTES        (Pascal) Marks of character codes, one or two
+                              bytes: "#" is followed by decimal digits or $
+                              and hex digits (#13, #$0D), and "^" by one letter
+                              (^A) only when it follows a string or another
+                              code with no blank between (a pointer sign P^
+                              never does).  The role is character.
+  number-prefix BYTES         Bytes which start a number: $ is followed by a
+                              hex digit, any other by a decimal digit ($FF,
+                              %101, &17), and the byte does not stand in a
+                              word.  Up to 7 bytes.
+  number-chars BYTES          Bytes besides letters and digits which go on a
+                              number: the # of the based numbers of Ada
+                              (16#FF#, 2#1010_1010#, 16#F.8#E+2); between a
+                              pair of them a point may be followed by any
+                              hex digit.  Up to 7 bytes.
+  exponent-letters LETTERS    The letters after which a sign goes on a number
+                              (1.5E-3): default e and p (not case sensitive),
+                              Oberon says eEdD for the exponent D.  After the
+                              prefix 0x only p counts (0xE+1 is a sum).
+  preprocessor C              A line whose first byte which is not blank is C
+                              is a directive; the whole line has the role
+                              directive (comments and strings in it keep
+                              their own role).
+  continuation C              A line which ends in C goes on in the next line:
+                              the directive, the line comment, and the
+                              statement.  C is a backslash for C and shell.
+  fields HEAD TAIL            A language of lines of two fields (the list of
+                              key bindings, language keys): in a line which
+                              does not begin with a line-comment mark, the
+                              first word (up to the first blank) has the role
+                              HEAD and the rest of the line the role TAIL.
+                              The roles are normal, comment, string,
+                              character, keyword, number and directive.  No
+                              other rule of the scanner applies, and no state
+                              goes to the next line.  (keys.lang used it
+                              before cells.)
+  cells KEY COMMAND TEXT TITLE
+                              A language of lines of cells (the list of key
+                              bindings in columns, language keys): a line
+                              which does not begin with a line-comment mark
+                              is cut into cells at the tabs and at the runs
+                              of two or more blanks.  A cell which begins
+                              with "<" is a key: its first word (up to the
+                              first blank) has the role KEY, and the rest of
+                              the cell, if there is any, the role COMMAND.
+                              The cell after a key which has no rest has the
+                              role COMMAND.  Every other cell has the role
+                              TEXT when the line has a key, and the role
+                              TITLE when it has none.  The roles are the
+                              names of fields.  No other rule of the scanner
+                              applies, and no state goes to the next line.
+                              keys.lang says "cells keyword string comment
+                              directive" and "line-comment Key" (the heading
+                              line of keys::bindings).  It replaces fields.
+  heredoc MARK [indented B] [follow] [interpolate] [quoted] [queue]
+          [close TEXT]
+                              A here document starts at MARK ("<<<" of PHP)
+                              which is followed by a word, which may be in
+                              quotes.  The lines after that line have the role
+                              string up to the line which is the word alone.
+                              With "indented B" a byte B between MARK and the
+                              word lets that line be indented (the "~" of
+                              Perl).  With "follow" it may always be indented,
+                              code may follow the word, and blanks may stand
+                              after MARK (PHP).  Without "follow" a bare word
+                              must stand directly after MARK, and MARK must
+                              not follow a word (x<<N is a shift).  The state
+                              keeps a hash of the word.  With "interpolate"
+                              the variables in a document whose word is not in
+                              single quotes have the role of code.  With
+                              "quoted" a word in quotes may hold any byte
+                              (<<"END OF TEXT").  With "queue" the here
+                              documents which start on one line follow each
+                              other (up to four; else only one is followed).
+                              One form for each language; the indent and the
+                              slide leave the lines alone, as those of a
+                              string.  With "close TEXT" the document is the
+                              delimited string of D (q"EOS ... EOS"): MARK
+                              (it must not stand in a longer word) is followed
+                              by a word which ends the line, the lines after
+                              it have the role string, and the document ends
+                              with a line which starts with the word and TEXT
+                              (the quote), where the string ends; code may
+                              follow.
+  text-block OPEN CLOSE [last B] [fields BYTES]
+                              A block of text which the line starting with the
+                              word OPEN begins (with "last B", a line which
+                              ends in B: "format NAME =" of Perl; else a line
+                              with nothing but a redirection after the word:
+                              TEXT of 4NT).  It ends at a line which starts
+                              with CLOSE.  The lines have the role string and
+                              the indent leaves them alone; CLOSE takes the
+                              indent of the opening line and ends a statement.
+                              With "fields", a line which holds one of BYTES
+                              is followed by a line of values (role normal),
+                              and a line which starts with "#" is a comment.
+  embedded CLOSE OPEN...      The code stands between one of the tags OPEN
+                              (the case ignored) and CLOSE; the text outside
+                              them has the role normal (or that of the outer
+                              language) and nothing else of the scanner
+                              applies to it.  A text starts outside.
+                              The tags have the role directive, and CLOSE also
+                              ends a line comment (PHP: "?>" "<?php" "<?=").
+  embedded-not MARK...        Marks which are no opening tag although a tag
+                              of "embedded" fits ("<?xml" of PHP).
+  outer-language NAME         With "embedded": the text outside the tags is
+                              colored by the language NAME, whose comment or
+                              string goes on past the code between tags.  If
+                              NAME is a markup language, the elements and
+                              the brackets of the code nest in each other for
+                              the indent; a line outside the tags does not go
+                              on in the next line, only its tags count, and a
+                              "{" at its end or "}" at its start (scripts and
+                              styles).  A line which holds only the closing
+                              tag takes the indent of a line which holds only
+                              the opening tag.
+  escape-char BYTES           One of these bytes, outside strings and
+                              comments, takes the next byte away: both have
+                              the role character, so the byte is no quote,
+                              comment or bracket (the backtick of
+                              PowerShell).  In a language with this directive
+                              a line comment which ends in the continuation
+                              byte does not go on.
+  sigil BYTES                 One of these bytes takes the punctuation byte
+                              after it, so that it is no comment, quote or
+                              pattern: $# $" $' $/ of Perl.  A letter, digit,
+                              underscore, blank, brace, parenthesis or square
+                              bracket is not taken.  After $# the word is
+                              taken too.
+  quote-words WORD...         Operators which quote one part (m q qq qr qw qx
+                              of Perl): the word, a delimiter directly after
+                              it, and the closing delimiter, which for a
+                              bracket is its partner, nested pairs counting; a
+                              backslash takes a byte.  All of it has the role
+                              string when it is closed in the line, else
+                              nothing is done.  The word must not follow "->"
+                              or "&", and the delimiter is no blank and none
+                              of = , ; ) ] } > . : ? + - * &.
+  quote-pairs WORD...         The same with two parts: s{x}{y}, tr/x/y/.
+  regex-words WORD...         "/" starts a pattern (a string), closed in the
+                              same line, at the start of a line, after one of
+                              ( , = ~ ! { ; & | ? : or after one of these
+                              words; elsewhere it divides.  Without this
+                              directive "/" never starts a pattern.
+  quote-multiline true|false   A quoting operator which is not closed in its
+                              line goes on, and so does a pattern where it can
+                              not divide: after a punctuation mark or a word
+                              of regex-words, after a bare word (below), and
+                              at the start of a line when the code before it
+                              does not end in a value.  Default false.  With a
+                              blank before it the delimiter is one of ( [ { /
+                              | ! " ' ~, ^ or a "<" (for a one letter word
+                              only with no blank after the "<").
+  quote-literal WORD...       Operators which do not interpolate (q qw tr y);
+                              the delimiter ' never does.
+  quote-patterns WORD...      Operators whose text is a pattern: there "[" and
+                              "{2}" after a variable are no subscripts.
+  quote-list WORD...          Operators which make a list of words (qw): its
+                              lines go one step in and the closing delimiter
+                              goes back to the opening line.
+  quote-names WORD...         After these words (sub, package) a quoting word
+                              is a name.
+  once-pattern B WORD...      "B" ("?") starts a pattern where a value can not
+                              stand before it, and is a delimiter of the
+                              operators WORD (m).
+  regex-after-word true|false  "/" after a bare word, with a blank before it
+                              and none after it, starts a pattern.
+  key-mark MARK               A word before MARK ("=>"), or alone in the
+                              braces of a subscript, is the name of a key: no
+                              keyword and no operator.
+  quote-variables SIGILS ROLE
+                              The variables which start with one of SIGILS in
+                              a string, pattern or here document which
+                              interpolates have the role ROLE.  A string
+                              interpolates with the option "variables".
+                              Only the colors see this.
+  dos-variables C ROLE [D]    %NAME%, %1, %*, %~dp0, %%i and the %name and
+                              %@name[...] of 4NT have the role ROLE, in
+                              strings too; so has !NAME! when D is "!".  C is
+                              "%".  The indent takes one as one piece.
+  command-after WORD FIRST... With comment-start: a command starts after WORD
+                              when the line starts with one of FIRST, or when
+                              ")" stands before WORD.
+  command-separator MARK...   Also a command starts after MARK ("%+").
+  jp4nt-separator BYTE        The command separator of 4NT ("^"), used only
+                              when the parameter jp4nt is true (the setting
+                              lang::batch::jp4nt).  The byte then is no escape
+                              and does not continue a line.  The default is
+                              false: MS-DOS and cmd.
+  condition-words WORD...     "if": a command starts after its condition,
+  condition-prefix WORD...    which may begin with these words (not) and
+  condition-unary WORD...     options with "/", and is a word and an operand
+  condition-binary WORD...    (exist x), or two operands with "==" or one of
+                              these words between.
+  label-words WORD...         The word after goto or gosub is a label (role
+  label-colon-words WORD...   directive); after call only with ":".
+  text-command WORD ARG...    The arguments of WORD (echo) are text: no
+                              keywords, numbers or comments, and "(" opens no
+                              block; the ARGs (on off) stay keywords.
+  escape-mark TEXT...         An escape of several bytes (the up arrow).
+  setting-command WORD S E    The options /S and /E of WORD (setdos c e) set
+                              the command separator and the escape byte for
+                              the lines which follow.
+  modifier-words WORD...      A line which starts with one of these and ends
+                              in ";" without opening a block is one step in
+                              when the line before ends in a "}" of its own
+                              or in a "," (the statement modifiers of Perl).
+  setting-parameter P         With setting-command: the option /P sets the
+                              byte of the "all parameters" variable.
+  setting-off X V S Q E       With setting-command: "/X-N" switches off, "+N"
+                              switches on and "0" all on; V, S, Q and E are
+                              the digits N which mean the variables, the
+                              command separator, the quotes and the escape.
+  label-lines true|false       A line "NAME:" ends a statement.
+  chain-words WORD...         A line which starts with one of these and ends
+                              in "}" goes on with the statement before it.
+  keywords WORD...            The words which have the role keyword.
+  word-chars "CHARS"          Bytes which are part of a word besides letters,
+                              digits, underscore and bytes above 127 ($ for
+                              JavaScript, - for COBOL).  forth.lang lists
+                              every printing byte: a word is a run of bytes
+                              which are no blanks.
+  word-numbers true|false      A word is a number only as a whole, and is a
+                              character literal when it is a quote, one
+                              character and a quote ('a'): a sign (+ or -),
+                              a base mark (# or & decimal, $ or 0x hex, %
+                              binary), digits of the base, and for decimal
+                              numbers a point and an exponent (1.5e-3, 1e);
+                              a point at the end is allowed (1.).  1+, 2dup
+                              and 0= are no numbers.  The other rules which
+                              start a number (number-prefix, number-break
+                              and the digit at the start of a word) are not
+                              used.  Default false.  With a language whose
+                              word-chars cover the punctuation, the marks of
+                              comments and strings fit only as words of
+                              their own (a mark with a word byte at its
+                              start or end must not stand in a longer word).
+
+THE SCANNER (the base of syntax highlighting, item C27).  The function
+
+    void lang_scan_line(const struct language *lang, struct lang_state *state,
+                        const char *text, size_t length,
+                        unsigned char *roles);
+
+gives the role of each byte of one line: LANG_NORMAL, LANG_COMMENT,
+LANG_STRING, LANG_CHARACTER, LANG_KEYWORD, LANG_NUMBER or LANG_PREPROCESSOR
+(src/lang.h).  "state" is what the scanner carries from the end of a line to
+the start of the next: it is zero at the start of a text, and holds the kind of
+open comment or string and its nesting depth, a directive or a line comment
+which goes on.  Scanning a text is a loop over its lines with the same state
+variable; scanning one line again needs only the state at its start, which
+struct lang_an keeps for every line of a buffer (lang_an_state,
+lang_an_roles); it is dropped when the buffer is changed more than in the white
+space at the start of lines.  A scan which only wants the state passes NULL for
+the roles.  Numbers are words which start with a digit (or a point and a
+digit), with letters, digits, points and the sign of an exponent; a word which
+is in the list of keywords is a keyword, whatever the case if the language is
+not case sensitive.  Blanks and punctuation have the role of their line
+(normal, or directive).
+
+The primitive line_roles (line, roles) gives the same as a string of letters,
+one for each byte: . normal, c comment, s string, h character, k keyword, n
+number, p directive.  The roles of the bytes of a tab, or of a UTF-8 sequence,
+are the same for all of its bytes.  A highlighter takes the colors from a
+table indexed by the role; the table is not part of the data.
+
+SYNTAX HIGHLIGHTING (C27): src/highlight.[ch] and src/windraw.c
+---------------------------------------------------------------
+
+The scanner above is what the colors of the text are made of.  A cache for each
+buffer (struct hl_cache, hung on the table entry of the buffer, so it lives and
+dies with it) keeps the scanner state at the start of every 64th line (a
+checkpoint) and the state after the last line which was scanned (a memo).  It
+is filled lazily: to show line N the drawing asks for the roles of the line,
+the checkpoints from the top down to the one at or above N are made if they
+are not there (one scan of the lines in between, once), and the lines between
+the checkpoint (or the memo, if it lies between) and N are scanned for their
+state.  So the cost of showing a window of 50 lines is about 50 lines of
+scanning, in a file of any size, and scrolling down a line costs one line.
+After a jump to the end of a file of 300000 lines the first draw scans the
+whole file once (a fraction of a second) and no draw after it does.
+
+The cache follows the buffer through a buffer observer (buffer_add_observer;
+the hub of the marks keeps the first observer).  An edit in line L makes the
+checkpoints which start after L, and the memo if it is after L, invalid;
+nothing is scanned then.  An edit which does not change the number of lines
+keeps the old states of the checkpoints after it as candidates: when the
+checkpoints are made again and one which lies after all the edits has the
+state it had before, the old ones after it are right again and the work stops
+there (the state after a changed line is often the same as before: an edit in
+a line of code, or inside a string which was closed).  An edit which changes
+the number of lines (a split, a join, lines inserted or deleted) moves every
+line after it, so those checkpoints are dropped and made again when they are
+asked for.  The invariant, which tests/test_highlight.c checks after every
+step of a model test, is that the roles from the cache are the roles of a scan
+from the top of the file.  The count of the lines scanned is kept
+(highlight_scanned) so that a test can say that an edit costs a few lines.
+
+The language of a buffer is the one chosen with set_language (kept by the
+cache, so it holds when another buffer is current) or the one of the extension
+of its file; no language and the language text give no colors.  Colors go off
+for a buffer when the person switches them off (highlight_set, the key Alt-V),
+and when its text is larger than the limit (4 MiB; the configuration key
+highlight::limit and the primitive highlight_set_limit): a message is made once
+(the status row shows it) and the buffer is drawn in the color of the text.
+
+The drawing (windraw_draw) asks highlight_line for the roles of each line of
+each window, for the buffer of the window and not only the current buffer, and
+draws each character in the foreground of the role: comment, string,
+character, keyword, number, preprocessor, and the text color for normal text.
+The background is that of the text (a scheme which gives a role another
+background does not stripe the text).  A role belongs to a byte; a character
+of several bytes takes the role of its first byte, and a tab has no cell of
+its own.  The marked block is drawn after the text, in the colors of the role
+block, and the cursor after the block, so both win over the syntax colors.
+
+The scanner knows the mode of a region (struct lang_state, mode
+LANG_MODE_REGION: the depth of the nesting is kept in depth and the form in
+index).  The scanner does not start a number at a point which follows a point
+(the range 1..5 of Pascal and Ada).  Decisions of package LANG (C40), all in
+the data, are in the files of the languages: lazarus (pas, pp, inc given to it
+as the data cannot tell by the text), oberon (no mod, see above), Rust (the
+lifetime is plain text; r#type is read as a word, a number sign and a
+word), Ada (true and false stay keywords; the tick rule; a pragma is one
+region and a string which spans lines in a pragma is not followed).
+
+Brackets, blocks and the structure
+----------------------------------
+
+  block-end WORD OPENER...    A line which starts with WORD takes the indent
+                              of the line which starts with an OPENER, ends
+                              in a token of indent-after-end and has no WORD
+                              of its own (endswitch of PHP).  Blocks nest:
+                              this directive and align-with pass over whole
+                              blocks and do not look outside an open one.
+  routine-skip BYTES          Bytes which may stand between a word of
+                              routine-words and the name (function &list).
+  routine-exclude WORD...     Without routine-c: no routine after one of
+                              these words (use function f) and none of that
+                              name.
+  continue-after TOKEN...     A line whose last token is one of these goes on
+                              in the next line, one step in.
+  continue-after-value TOKEN...
+                              The same, but only after a value: a number, a
+                              variable, a quoted text or a closing bracket.
+  continue-before TOKEN...    A line which starts with one of these goes on
+                              the line above, one step in.  Inside
+                              parentheses it goes one step in from the line
+                              above.
+  continue-aligned TOKEN...   Of these tokens, those which inside parentheses
+                              line up as the other lines do (&&, ||).
+                              In a language with continue directives, what a
+                              bracket holds counts from the line which opens
+                              it, if that line goes on or is inside
+                              parentheses.
+
+  bracket OPEN CLOSE [block]  A pair of bracket bytes.  A pair with "block"
+                              indents what it holds by one step (braces);
+                              the others align (parentheses, brackets).
+                              The matcher (brace, M26) knows the pairs which
+                              are declared here, and the angle pair only if
+                              the language declares it (or if the caller asks
+                              for angles).
+  block OPEN CLOSE            A pair of words which holds a block: begin and
+                              end, if and fi.  The words count as brackets of
+                              a pair with "block" for the indent.  Pairs
+                              may share the closing word (end): in a line,
+                              it closes the innermost opener of that line
+                              which has the word.
+  suffix WORD FOLLOW...       After the closing word WORD, one of the words
+                              FOLLOW belongs to it and is not counted (Ada:
+                              "end if", "end loop").
+  markup true|false            A markup language: <name opens an element, </
+                              closes one, a tag which ends in /> or whose
+                              name is in void-elements has no body.  Comments
+                              and strings are read as for the other
+                              languages, so declare "<!--" and the quote.
+                              The matcher (brace) matches the tags by name
+                              (</p> with <p>, the case ignored when the
+                              language is not case sensitive), not "<" with
+                              ">"; a lone "<" or ">" of the text is no
+                              bracket.
+  void-elements NAME...       The elements which have no closing tag (HTML).
+
+Only brackets, words of "block" and tags are counted; a bracket in a string,
+a character or a comment never is.
+
+Smart indent (the rules)
+------------------------
+
+All of these apply to indent-mode smart.  The word "step" is the distance to
+the next tab stop.  A "statement" is a line, or the chain of lines of which
+each goes on in the next: it is inside an open parenthesis, ends in the
+continuation byte, or (with continuation-indent) does not end in a statement
+terminator.  A line which goes on by an operator (continue-after,
+continue-before) is one step in in every language with braces;
+continuation-indent adds the statements which end in no operator.
+
+  control-words WORD...       Words (if, else, for, while, do) which make a
+                              line whose body is the next statement when the
+                              line has no braces and does not end in a
+                              terminator.  The body is one step in; the
+                              statement after it goes back.
+  statement-end TOKEN...      The tokens which end a statement when they are
+                              the last on a line: ; { } , :
+  continuation-indent true|false|top
+                              A statement which is not ended (inside a block)
+                              goes on one step in.  C says true.  It is not
+                              used at the top level, where a return type may
+                              stand alone on a line, as in the style of the
+                              project; "top" uses it there too (Perl).
+  indent-after-end TOKEN...   A line which ends in one of these (a colon in
+                              Python, THEN in BASIC and FORTRAN, "is" in Ada)
+                              indents the next line.
+  indent-after-start WORD...  A line which starts with one of these (case,
+                              default; var in Pascal) indents the next line.
+  dedent-after-start WORD...  A line which starts with one of these (return,
+                              break, pass in Python) puts the next line one
+                              step out.
+  outdent-words WORD...       A line which starts with one of these goes one
+                              step out of the indent it would have (else,
+                              elif in Python; END and NEXT in BASIC).
+  align-with WORD OPENER...   A line which starts with WORD takes the indent of
+                              the nearest line above, at the same level of
+                              brackets, which starts with one of the
+                              OPENERs: "align-with else if else", "align-with
+                              case case default".  No such line: the indent
+                              stays as it is.
+  middle WORD OPENER...       A line which starts with WORD (else, elif in the
+                              shell) takes the indent of the line which
+                              opened the block it is in, if that block was
+                              opened by a word of the OPENERs (a word of a
+                              "block" pair).
+  electric TEXT...            Typing one of these bytes (the keys which
+                              lang_keys.cb assigns: } ) ] : and { for the
+                              languages which want it) gives the line its
+                              indent, if the line is one whose indent
+                              depends on its text.
+  block-match WORD OPENER...  Like align-with, for blocks which the indent
+                              makes (Python): the line goes to the indent of
+                              the nearest line above, with less indent than
+                              the line before it, which starts with an
+                              OPENER.  A line which starts with an
+                              outdent-word (else, except) closes its own
+                              chain, and the search goes on above it, so
+                              "block-match elif if elif" finds the if of a
+                              chain whose inner chain ended with an else.
+  indent-after-unmatched WORD...
+                              A closing bracket which may stand alone: a
+                              line which ends in one that opens nothing
+                              (the ")" of a pattern in a shell case) makes
+                              the next line one step in.  The bracket check
+                              does not call such a bracket wrong.
+
+Labels, directives and based numbers
+------------------------------------
+
+  labels true|false            A line may start with a label "name :" which
+                              the rules look past (control-words, align-with,
+                              header, opens-part), and ": name" after a
+                              closing word belongs to it.  Default false.
+  directive-line WORD...      A line which starts with one of these words is a
+                              directive (`define of Verilog): all of it has
+                              the role directive, and so have the lines which
+                              the continuation byte adds to it, which the
+                              indent leaves alone.  The first line is indented
+                              as code, and the lines after it do not see it.
+                              Elsewhere the word has the role directive.  A
+                              line comment does not go on in such a language.
+  based-number P BASES SIGNS FILL
+                              The unsized numbers of Verilog: the byte P, a
+                              sign letter of SIGNS or none, a letter of BASES
+                              and a digit ('hFF, 'sb1), or P and one letter of
+                              FILL alone ('x).
+
+Conditions on block words
+-------------------------
+
+These say where a word of "block" opens nothing, or does more.  "Before" and
+"after" mean on the same line; "after" looks back to the last ";" or bracket.
+
+  opens-not-after WORD PREV...     No opener after one of PREV: "extern
+                              function", "assert property", "wait fork",
+                              "u : component c" (PREV is the colon).
+  opens-not-before WORD NEXT...    No opener when one of NEXT follows:
+                              "interface class", "case ... generate".
+  opens-only-with WORD NEXT...     An opener only when one of NEXT follows:
+                              "entity e is", "clocking cb @(...)".
+  opens-only-in WORD OUTER...      An opener only directly inside a block
+                              opened by one of OUTER ("for" of a VHDL
+                              configuration, which ends with "end for").
+  opens-not-in-brackets WORD...    No opener inside ( ) [ ] { }.
+  opens-section WORD OUTER...      The word at the start of a line, directly
+                              inside a block of OUTER, starts a part of that
+                              block and opens nothing (the begin of a VHDL
+                              generate), unless an opener of the align-with
+                              of WORD (process) stands between.  With "middle
+                              WORD OUTER" the line takes the column of the
+                              block; the next line is one step in.
+  closes-with WORD NEXT...         The word closes the block opened by NEXT
+                              when NEXT follows it ("else generate").
+  nested-blocks WORD...            A line which starts with one of these
+                              openers after an unfinished line (an "is") is
+                              indented, not set at the column of that line
+                              (component in a declarative part).
+  hanging-block BRACKET...         The bracket holds a block, as one declared
+                              "block" does, when it ends its line (the "{" of
+                              a constraint).
+
+Statements over lines
+---------------------
+
+  header-body WORD...         The header of a block opened by one of these may
+                              go over lines (a port list); the body is one
+                              step in from the line of the word.
+  header WORD END...          A statement which starts with WORD goes on until
+                              a line has one of END, ends in ";" or opens a
+                              block ("header if then").  Its lines are one
+                              step in; a block opener of its own line ("then")
+                              takes the column of the first.
+  goes-on TOKEN...            A line which ends in one of these goes on in the
+                              next, outside brackets: the second line is one
+                              step in and the later ones keep its column.  A
+                              word which is alone on its line does not count.
+  goes-on-with TOKEN OTHER... The same, for a line which also holds one of
+                              OTHER (":" of a line with "?").
+  comma-level WORD...         Directly inside a block of one of these a ","
+                              does not make the statement go on (case labels).
+  clause-words WORD...        A line which starts with one of these belongs to
+                              the unfinished statement above it ("port map",
+                              "report"): one step in from it, clauses in one
+                              column.
+  opens-part WORD...          A statement which starts with one of these and
+                              does not end in ";" has its next line one step
+                              in ("process (clk)").
+  body-chain WORD...          A statement which starts with one of these
+                              (else) is followed up to its partner (the if of
+                              its align-with) when the indent after a control
+                              line without a block is worked out.
+  align-also WORD OPENER...   More openers for the "align-with WORD" above
+                              (a line holds no more than 80 columns).
+  align-first WORD...         A line which starts with WORD, and finds no
+                              partner of its align-with above, stands one
+                              step in from the statement above (the require
+                              of the first routine of an Eiffel class).
+  align-skip-closed WORD...   For "align-with WORD" (begin): each WORD block
+                              which is closed on the way up takes one opener
+                              (the begin of a subprogram body), and an opener
+                              which only declares is passed.
+  align-declaration END WORD...
+                              An opener which starts with one of the WORDs
+                              only declares when ";" comes before END ("is").
+
+  continue-not-after TOKEN...
+                              A line which starts with an operator of
+                              continue-before goes on nothing when the line
+                              above ends in one of these ("," or "{": the
+                              ".name" is then an element of a list).
+  continue-level-after TOKEN...
+                              A line with such an operator after a line
+                              which starts with one of these ("}" of "})")
+                              stays level with it.  A language with this
+                              directive also puts a block bracket which
+                              stands alone, below a line which leaves a
+                              parenthesis open, in the column of that line.
+  continue-width N TOKEN...   A continuation by one of these operators is N
+                              columns in, not one step (Dart: 4).
+  string-statements true|false A statement goes on past the end of a string
+                              of several lines which a line of it opens.
+  level-with WORD OPENER...   A line which starts with WORD, directly in a
+                              block whose statement holds one of the words
+                              OPENER, stands level with that statement
+                              (case of a Swift switch).  When such a line
+                              ends in ",", the next is one step in from it.
+  list-after TOKEN...         A line which starts with one of these and ends
+                              in "," goes on: the next lines are one step in
+                              from it (the ":" of Dart initializers, guard
+                              of Swift).
+  control-bare true|false      For languages with no statement end: a line
+                              has its body on the next line only when it
+                              ends in a word of control-words ("else") or in
+                              the ")" of a list which one of them precedes
+                              ("if (x)", "function(a)").
+  control-anywhere true|false  A line which ends in the ")" of the list of a
+                              control word, wherever that stands ("x = if
+                              (c)"), has its value one step in, and an
+                              "else" after it stands level with that line.
+  control-in-brackets true|false Such a line inside parentheses or brackets
+                              (a "for (x in y)" element of a Dart list) puts
+                              its body one step in.
+
+How a new line gets its indent.  The line above which holds code (not a blank
+line, a comment, or a directive) is P.  If P leaves a bracket open: a block
+bracket indents by one step from the start of the statement of P (one step
+for each block bracket P leaves open); another bracket aligns the next line
+under the first thing after the bracket, or, if the bracket ends the line, one
+step in.  Inside an open bracket from an earlier line, the line takes the
+alignment of that bracket.  Otherwise the rules above are used on P: an
+unfinished control line, the continuation, the words of the lists, and
+otherwise the indent of the statement.  Then the new line itself may move: a
+line which starts with a closing bracket (or closing word, or tag) takes the
+indent of the line which opened it; a line which starts with an opening block
+bracket takes the indent which a body would not have (the brace of a
+function or an if on its own line stands with the statement); outdent-words,
+align-with and middle apply.  A line which comes after a comment line takes
+the indent of the comment, unless it is such a line; a line in a block
+comment takes the indent of the line above (one more if it starts with a
+star after the line which opens the comment); a line in a string is not
+changed; a directive goes to the first column.  The Enter key (macro
+indent::enter_key, primitive lang_enter) makes the new line, gives it its
+indent and cleans the white space of a line which was left blank.
+
+Slide and comment of blocks
+---------------------------
+
+Slide in and slide out (primitives slide_in and slide_out) move the indent of
+each line of a range to the next tab stop, or the one before.  Blank lines and
+lines which start inside a string do not move.  The range is two line numbers
+(first, last); the macros of module indent which take the marked block
+(indent::slide_in_key and the others) ask inq_marked of the mark package when
+the editor has it, and use the line of the cursor until then.
+
+comment_block (first, last) comments the lines out: with the first line
+comment mark of the language, put in the column of the least indent of the
+lines, followed by a blank (blank lines stay as they are); or, when the data
+say "comment-block yes" or the language has no line comment, as a block: the
+opening mark on a line of its own above the lines and the closing mark on a
+line of its own below them, both in the column where the block opens (the
+rule of the original: the closing mark is in the column where the comment
+opened).  A range which holds the closing mark of the block form is
+commented with line marks instead, if the language has them.  uncomment_block
+undoes it: the two lines of a block comment, or the mark and one following
+blank at the start of each line which has one.  A language which has neither
+comment form (JSON, plain text) does nothing.
+
+  comment-block true|false     Comment lines as a block (C says true, following
+                              the original; the others use line marks).
+
+Templates
+---------
+
+  template-keys KEY...        The keys which expand a template: tab, space.
+                              The original expands templates of the CBRIEF
+                              language on Tab only, and others on Space; all
+                              the files here say tab, since an abbreviation
+                              such as "i" is also a variable.  The macros
+                              template::tab_key and template::space_key do it.
+  template NAME               A template.  The lines which follow, each
+  | text                      starting with a bar, give its text; "end" ends
+  end                         it.  After the bar come any number of ">" (one
+                              step of indent for each, from the indent of the
+                              line where the abbreviation stands) and one
+                              optional blank, then the text.  In the text,
+                              \c is the place of the cursor (at the end of the
+                              last line if there is none) and \\ is a
+                              backslash.  A line of the text with nothing
+                              but steps keeps its white space so that the
+                              cursor can go there; a line which is empty has
+                              none.
+
+A template is expanded when the line holds only the abbreviation (after its
+indent) before the cursor and nothing after it.  The abbreviation is compared
+with the case of the language (Pascal accepts b and B, Modula-2 only B).  The
+text goes in place of it with the indent of the line, and the cursor goes to
+its place.  Primitive expand_template; it returns 1 if it did.
+
+Fixed form (COBOL, FORTRAN)
+---------------------------
+
+  code-column N               The column (from one) where indent level zero
+                              is: 8 for COBOL (area A), 7 for FORTRAN.  The
+                              indent never goes below it.
+  sequence-end N              The columns 1 to N are not text: the sequence
+                              numbers of COBOL, the label and continuation of
+                              FORTRAN.  The scanner and the indent skip
+                              them.
+  text-end N                  Nothing after column N counts (72): it has the
+                              role comment.
+  comment-column N "CHARS"    A line which has one of CHARS in column N is a
+                              comment line (COBOL: star or slash in column
+                              7; FORTRAN: C, c, star or exclamation mark in
+                              column 1); all of it has the role comment.
+
+Statement wrap (continuing a statement in column 7 of COBOL or column 6 of
+FORTRAN when the text reaches column 72) is not done.
+
+Routines
+--------
+
+The list of routines (M27: the menu of it waits for the dialog toolkit; the
+list is the primitive routine_list and the module routines) is found by the
+words and, for C like languages, by the shape of a definition.  A language
+with a file macros/lang/NAME.routines is read by its rules instead (see
+src/session_routines.h): a rule is a kind and a regular expression whose
+first group is the name, and the line which a rule reads is the line without
+its comments, strings and characters (the roles of the scanner) unless the
+file says "mask" otherwise.
+
+  routine-words WORD...       A word after which the name of a routine
+                              follows (fn, def, function, procedure, sub).  A
+                              parenthesized list before the name is skipped
+                              (a Go receiver).
+  routine-c true|false         Also: a name followed by a parenthesized list
+                              and then a "{", with no ";" between, at the
+                              depth of braces which routine-depth gives, is
+                              a routine.  A language where parentheses are
+                              not brackets takes only an empty list:
+                              "name() {".
+  routine-depth MIN MAX       The depth of braces: 0 and 0 for C (top level
+                              only), 1 and 1 for Java (inside a class).
+  routine-exclude WORD...     Names which are never routines (if, while, ...).
+  routine-scope true|false     The name may be Class::method or ~Class.
+  routine-receiver true|false  False: a parenthesized list after a word of
+                              routine-words is not skipped (the type
+                              "fn (u8) void" of Zig has no name).  Default
+                              true.
+  routine-not-after WORD...   With routine-c: no routine is taken after one
+                              of these words or bytes (new T(), [Name(,
+                              .Where( of C#).
+
+The list is name and line, one after the other, lines from one.
+
+The primitives
+--------------
+
+See docs/MACRO-PRIMITIVES.txt.  The language of a buffer is the one named by
+its file name, or the language "text" when there is none (the rule is in
+macro_lang.c; set_language "NAME" chooses another for the buffer, and
+set_language "" goes back to the name of the file).  The macros are in
+macros/indent.cb, template.cb, brace.cb, routines.cb and startup.cb (modules
+indent, template, brace, routines and startup); the keys are in
+macros/keytables/default.keys (Enter, Tab, Space, the closing keys, Shift-Tab,
+Ctrl-/ and Ctrl-backslash for comment and uncomment, Ctrl-] and Ctrl-[ for
+brace::goto_match and brace::check, Shift-F3 to indent the marked lines,
+Shift-F4 to paste with the indent, Shift-F7, Ctrl-F3 and Ctrl-F4 for the
+language).
+
+Package parameters and smart indent of the original (P02)
+--------------------------------------------------------
+
+The probes and the catalog (the module notes, the probe notes) say little: the
+original has packages for each file extension (template, smart, regular), the
+templates i, w, f, sw, d for C, upper case templates for Pascal and the others,
+Modula-2 with case, tab stops 1, 4, 7 for C, slide in to the next tab stop and
+out to the one before, and comment_block with the closing mark in the column of
+the opening.  Smart indent was probed for Pascal only (an "if ... then" indents
+the next line one level).  Where the sources are silent the decisions are
+these, and they are all in the data, so that they can be changed without code:
+
+  - The step of the smart indent is the tab stop of the language (or its
+    indent-width); C keeps columns 1, 4, 7.
+  - A line which holds only blanks is made empty by indent_line (and so by
+    the reindent of a block), so that reindenting leaves no trailing blanks.
+  - Templates expand on Tab only; Space does not expand any of them.
+  - The body of a control line without braces is one step in, and the
+    statement after it goes back.
+  - The labels of a switch are one step in the switch; Go puts them level.
+  - A line which starts with a closing bracket goes to the line which opened
+    the bracket.
+  - Typing the closing bracket puts the line in place; the closing words
+    (end, fi, done, END IF) are put in place by Enter.
+  - A new line after a comment line keeps the indent of the comment.
+  - The brackets of the old languages (begin, end, repeat, until, record, case)
+    are words of "block" pairs; BASIC and FORTRAN have no pairs and are told
+    by the words which start and end a block.
+
+Eiffel
+------
+
+The words which open a part that ends with "end" are pairs: if, inspect, from,
+across, check, debug, the bodies of routines (do, once, deferred, external,
+attribute) and redefine.  The word class is no pair, so that "deferred class"
+opens once and is closed by the last end.  The clauses (else, until, loop,
+ensure, rescue, and in a deferred class feature and invariant) go to the line
+which opened the block; require, local and do line up with the same parts of
+the routine above; feature, create, inherit and invariant line up with the
+other parts of the class.  Files use tabs of 4 columns.  The list of symbols
+(eiffel.routines) takes as a feature a name which stands one step in, with
+arguments, a type or nothing; the word list of routine_list is empty.
+
+What the data cannot say
+------------------------
+
+These are known limits.  The engine does not read the code, only brackets,
+words and the first and last token of a line.
+
+  - Python: after the last line of a block the new line stays at the indent of
+    the block; only return, break, continue, pass and raise (and a typed else,
+    elif, except, finally) take it out.  The engine can not know that the block
+    is finished.  The words else, elif, except and finally line up with the
+    line which opens their block, by block-match (below), however many blocks
+    were closed in between.
+  - Shell: the parentheses are brackets, but the ")" of a case pattern opens
+    nothing and is not reported (indent-after-unmatched); a line after a case
+    pattern is not indented by itself.
+  - Pascal: var, const and type sections are indented one step, and begin goes
+    back to the nearest var, const, type or procedure line at its level.
+    A procedure without declarations needs no care.
+  - BASIC and FORTRAN: no pairing, so an IF on one line followed by a block
+    line is not told from a block IF except by THEN; DO loops with labels in
+    FORTRAN do not outdent their label line.
+  - COBOL: IF and EVALUATE are blocks only with END-IF and END-EVALUATE; a
+    sentence ended by a period which closes an IF leaves it open.  PERFORM,
+    paragraphs and level numbers are not known.
+  - C: a macro body, a label and a statement macro with no semicolon are not
+    known; "case 1: {" is not told from "case 1:".  C++ templates with angle
+    brackets are matched only when the caller asks for angles.
+  - Rust and Go: no continuation rule (a line which goes on is indented by its
+    brackets only).
+  - PHP: an element which closes itself by rule (p, li) looks open, as in
+    HTML; a start tag over several lines of a void element looks open too.
+    Scripts and styles are colored as HTML, and only braces which end or
+    start a line indent them.
+  - Perl (accepted, due to the complexity of the language; item C97 is
+    closed): a "/" at the end of a line after a bare word which is not in
+    regex-words is taken for a division: whether such a word takes an argument
+    can not be told from the text (perl asks the declaration of the sub, which
+    may be in another file).  A "/" after such a word is a pattern only with a
+    blank before it and none after it.  A ?x? without m whose text starts with
+    ":", "=", "!" or "<" does not go over lines.  After a blank, the
+    delimiters ":", ";", ",", "=" and "%" are not taken.  A "}" or "," at the
+    end of a line ends the statement, so a chain over lines is followed only
+    for lines which start with map, grep or sort, and for a statement modifier
+    which ends in ";".  Of the here documents which start on one line, four
+    are followed.
+  - PowerShell: a variable in a string has the role of the string.  The
+    symbol list takes an indented "Name(...)" which starts a line for a
+    method.
+  - Batch and 4NT: what is set outside the file (4NT.INI, 4DOS.INI, TCMD.INI,
+    or a SETDOS in another batch file) is not known, as the editor never sees
+    it; the setting lang::batch::jp4nt says which rules "^" follows.  Of
+    SETDOS, /C, /E, /P and the parts of /X which change the colors (variables,
+    command separator, quotes, escape) are followed.
+  - HTML: elements which close themselves by rule (p, li) look open.
+  - Eiffel: nothing tells the line of a routine header from another line, so
+    in the first routine of a class require, local and do take the column of
+    the header, and the header after the end of a routine takes the column of
+    that end (Shift-Tab).  The word rename or redefine which follows the name
+    of a parent takes the column of the name, and a header comment is not put
+    two steps in.  The last end of a class which is not deferred
+    closes no pair and keeps the indent of the line above.  The end of an
+    inherit part without redefine closes no pair, or the deferred class
+    around it.  A condition over several lines, a "once" string and the "from"
+    part of an across loop are not known.  A verbatim string with a marker
+    ("x[ ... ]x") is not known.
+  - R: a statement which goes on by an operator at the start of the next
+    line (not R style) is not indented.
+  - Verilog: an escaped identifier (\name) is not known to the scanner.  A
+    clocking block whose "@" is not on the line of the word clocking opens
+    nothing.  The macro pairs `uvm_..._utils_begin and _end indent nothing.
+    A directive (`ifdef) is indented as the code around it, not set to the
+    first column.
+  - VHDL: an extended identifier (\name\) is not known to the scanner.  The
+    "end;" of an alternative inside a generate closes the generate.  Where
+    the list of "type t is" stands on the line below, the declaration after
+    it keeps that indent.
+  - A line in a string or a block comment is not touched by the indent or the
+    slide.  The comment line of a block comment which starts after code is not
+    followed.
+  - Lines longer than the stack of 64 open brackets on one line forget the
+    outer ones.
+  - The analysis (struct lang_an, used by the indent and the other editing
+    primitives; the colors have the cache of highlight.c) is dropped when the
+    buffer changes in more than the white
+    space at the start of lines (there is no observer yet), so that the first
+    indent after typing scans the buffer again from the top: a file of a
+    million lines takes a fraction of a second for it.
+  - C#: a hole of a $"..." string of one line which goes over lines is not
+    followed.  An attribute in the middle of a line, other than after "(" or
+    ",", and one over several lines which does not start its line, have no
+    role.
+  - Swift: a hole of a "..." string does not go over lines.  A regular
+    expression /.../ is known only in the places of "string option regex",
+    and strings with three or more "#" are not declared.
+  - Dart: a hole ${ } of a string of one line does not go over lines.  A
+    function with no return type is in the symbol list only at the top level
+    or one level in.
+  - D (d.lang): a token string q{...} counts its braces and reads nothing
+    else, so a "}" in a string inside it ends it early.  A delimited string
+    q"x...x" has the delimiters of d.lang: the four brackets, an identifier
+    alone on its line, and one of / | ! # ' ~ + = * @ ^ % & - . , : ; ? $;
+    another byte is not known.  The suffix of a string (c, w, d) is plain
+    text.  An attribute is "@" and one name: in @mod.attr only @mod has the
+    role directive, and the arguments of @name(...) are code.  A number
+    ends at a point which a name follows (the 10 of 10.to!int), and a real
+    number which ends in a point ("1.") is the number and a plain point.  Any
+    line which starts with "#" is a directive (#line and #! of the first
+    line).  The symbol list does not find a function whose return type is a
+    name in lower case with no suffix (foo_t f()), a constructor
+    "this(...) { x = 1; }" with a ";" before the "{", and a function whose
+    name and "(" are on different lines.  A file foo.d whose first line is a
+    rule of make is plain text.
+    which is a comment or empty comes first, and the file is D).
+  - Prolog (prolog.lang): a quoted atom 'x', a string and a code list are
+    all strings (no role of their own); variables, atoms which are no listed
+    word, and the operators (:- --> -> \+) are plain text.  A line whose
+    first byte which is not blank is ":" is a directive, so the lines of a
+    directive which goes over lines after the first are plain and take no
+    indent (the line above which holds code is the one before the
+    directive), and a clause whose ":-" starts a line is colored as a
+    directive.  The ")" of a group which opens on a line that starts with
+    "->" or ";" stands level with that line and not one step further in.
+    The symbol list reads the clauses which start in the first column:
+    a head with a quoted name ('A b'(X) :- ...), a head of operators and a
+    head whose name and "(" are on different lines are not listed, and the
+    clauses of one predicate which something else interrupts are listed
+    again.  A first line which is a comment, a clause or a directive makes a
+    file pl or P Prolog; a Perl or Pascal file whose first line is one of
+    these (for example a first line "foo.") is read as Prolog.
+  - Algol 68 (algol68.lang): both stroppings are keywords, so a name in
+    lower case which is a bold word of the other stropping (in, file, to) is
+    colored as a keyword, and a bold word of the program is plain.  The
+    quote stropping ('BEGIN') and the format text $ ... $ are not known.  A
+    string does not go over lines.  A line "#!" at the start of a line is a
+    comment of one line, so a # comment may not start with "!" there.  The
+    line after "PROC f = ...:" is not indented.  The symbol list takes a
+    declaration only at the start of a line, with a name of letters, digits
+    and underscores: "PROC (INT) INT f = ...", a second declaration after a
+    comma and a name with blanks are not listed.
+  - Forth (forth.lang): the colors read the marks as whole words, so a
+    comment "(" ends at the first ")" even inside a word ("( a)b"), and the
+    marks of strings are declared in lower and upper case only (Abort" is a
+    plain word).  A string of S" never goes over lines.  The numbers are
+    those of word-numbers: no number in a base set by BASE (FF is a plain
+    word) and no "1,000".
+    A character after [CHAR] and CHAR is not a literal.  The pairs of the
+    indent are words; a line which closes several pairs (then ;) is the
+    end of the statement of the outermost one.  An F# file whose first line is
+    not one of those listed is Forth for the extension rule.  The routine
+    list finds a definition which starts a line only.  Enter does not put a
+    typed REPEAT or ENDCASE in place (Shift-F3 does).

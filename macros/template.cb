@@ -1,0 +1,58 @@
+/* Copyright (c) 2026 Logic Magicians Software */
+/*
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * Templates: an abbreviation at the start of a line, which a key expands
+ * into the text of the language (an if with its braces, for example).  The
+ * abbreviations and their text are in the data of the language, with the
+ * keys which expand them (Tab, and Space for the languages which say so).
+ * A key which does not expand anything types its own character, so that the
+ * keys work in every file.
+ */
+
+module template {
+    /* Expand on this key ("tab" or "space") if the language says so. */
+    int expand_on(string key)
+    {
+        string keys;
+
+        keys = language_setting("", "template-keys");
+        if (index(" " + keys + " ", " " + key + " ") == 0) {
+            return 0;
+        }
+        return expand_template();
+    }
+
+
+    /* The Tab key: slide a marked block in, else expand, else type a tab. */
+    void tab_key(void)
+    {
+        if (indent::block_is_marked()) {
+            indent::slide_in_key();
+        } else if (!expand_on("tab")) {
+            self_insert();
+        }
+    }
+
+
+    /* The Space key: expand if the language says so, else type a space. */
+    void space_key(void)
+    {
+        if (!expand_on("space")) {
+            self_insert();
+        }
+    }
+}

@@ -1,0 +1,77 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module find_fwd {
+    string number(int n)
+    {
+        string text;
+
+        sprintf(text, "%d", n);
+        return text;
+    }
+
+    string at(void)
+    {
+        int line, column;
+        string text;
+
+        inq_position(line, column);
+        sprintf(text, "%d,%d", line, column);
+        return text;
+    }
+
+    // search_fwd (pattern, regexp, case, length, block): regexp is 0 for
+    // plain text, 1 for the syntax of the original, 2 for POSIX; case 1
+    // makes upper and lower case differ.  It gives the length of the
+    // match and moves the cursor to it, or gives 0 and leaves it.
+    string plain(void)
+    {
+        int length;
+        int found = search_fwd("two", 0, 1, length, 0);
+
+        return number(found) + " " + number(length) + " " + at();
+    }
+
+    string ignoring_case(void)
+    {
+        int length;
+        int found;
+
+        move_abs(1, 1);
+        found = search_fwd("TWO", 0, 0, length, 0);
+        return number(found) + " " + at();
+    }
+
+    string patterns(void)
+    {
+        int length;
+        string trail;
+
+        move_abs(1, 1);
+        trail = number(search_fwd("t?o", 1, 1, length, 0)) + at();
+        move_abs(1, 1);
+        trail += " " + number(search_fwd("[a-z]+", 2, 1, length, 0));
+        trail += " " + number(length);
+        return trail;
+    }
+
+    string missing(void)
+    {
+        int length;
+
+        move_abs(1, 1);
+        return number(search_fwd("zebra", 0, 1, length, 0)) + at();
+    }
+}

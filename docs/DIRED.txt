@@ -1,0 +1,221 @@
+Copyright (c) 2026 Logic Magicians Software
+
+lmsb is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option)
+any later version.
+
+lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+details.
+
+You should have received a copy of the GNU General Public License along
+with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+The directory editor (dired), worklist item C44
+===============================================
+
+1  What it is
+
+Dired shows a directory as a buffer and works on the file at the cursor, as
+the directory editor of Emacs does.  The buffer is named "dired: PATH", is a
+scratch buffer (leaving it asks nothing) and is read only (item C43), so every
+key of it is a command: a letter never changes the text.  Everything else of
+the buffer is as in any other: the cursor keys, the search, the scrolling, the
+marks of a block, the windows and the buffer list work; syntax colors are off.
+
+The module is macros/dired.cb, written in the macro language.  The
+primitives under it are in src/macro_dir.c and are described in part 9.21 of
+docs/MACRO-REFERENCE.txt (dir_list, file_stat, dir_absolute, dir_match,
+rename_file, copy_file, make_directory, delete_file, chmod_file,
+inq_dir_error, and the helpers dir_layout, dir_pick, dir_mark_match,
+set_buffer_keyboard and inq_buffer_keyboard).  Remote directories (the ssh
+names of the network layer) are NOT provided; dired works on the local file
+system only.
+
+
+2  Opening it
+
+  Alt-d               dired::here.  Shows the directory of the file of the
+                      current buffer, with the cursor on the name of the
+                      file.  In a dired buffer it shows that directory
+                      again; in a buffer with no file it shows the working
+                      directory.
+  dired::open         Asks "Dired directory:" with the directory of the
+                      current file already typed (Tab completes names, Ctrl-U
+                      empties the line, Esc cancels) and shows the directory
+                      typed.  It has no key; the command line reaches it by
+                      its name, and a key can be given with the key editor
+                      (Shift-F9).
+
+The buffer is shown in the current window.  A directory which is opened again
+reuses its buffer, drawn again from the disk.  A name which is not a
+directory, or a directory which cannot be read, is a message and changes
+nothing.
+
+
+3  The buffer
+
+Line 1 has the directory and the counts, "PATH  total N, M marked", with
+", K to delete" when entries are marked for deletion, "  [sort: time]" when
+the sort is not by name, and "  [narrow: PATTERN]" when a pattern is on.  Then
+there is one line for each entry:
+
+  mark mode owner size time name
+
+  - the mark column: a blank, "*" (marked) or "D" (marked for deletion);
+  - the mode, ten characters as ls -l writes them;
+  - the owner, the size in bytes (right aligned), and the time of the last
+    change, "YYYY-MM-DD HH:MM" in local time;
+  - the name; a directory has "/" after it, a symbolic link " -> TARGET", and
+    a line feed in a name is shown as \n (the name still works).
+
+Every column is as wide as its widest entry.  The cursor stands at the start of
+the name.  The names are sorted by the bytes of the name.  Names which start
+with a dot are listed ("." is not).  At most 20000 entries are shown.
+
+The first entry of every directory but the root is "../", the parent
+(worklist C92), whatever the sort, the narrowing and the hiding of dot
+names.  It is not counted in "total N".  It cannot be marked (m, d and u say
+"The entry .. cannot be marked."), % m does not mark it, and R, C and M with
+no marks refuse it, so that no command works on the parent through it.
+
+
+4  Keys of the buffer
+
+The keys are in a key map of the buffer (set_buffer_keyboard), so they work in
+dired buffers only.  A key with no command here goes on to the global map, and
+a letter there is refused by the read only flag ("Buffer is read only.").
+
+  Enter, f      Open the file at the cursor in this window; a directory opens
+                another dired buffer in the same window.  A symbolic link is
+                followed.  On "../" it goes to the parent directory, as ^
+                does; o does so in another window, and v as Enter does.
+  o             The same in another window (a window is made when there is
+                only one).
+  v             View: a file opens read only (a file which is open in a
+                buffer already is only shown).
+  ^             Go up to the parent directory, with the cursor on the name
+                we came from.
+  m             Mark the entry and go down.
+  u             Take the mark off the entry and go down.
+  d             Mark the entry for deletion and go down.
+  U             Take every mark off.
+  x             Execute the deletions (see below).
+  R             Rename (move).
+  C             Copy.
+  +             Make a directory (and the directories on the way to it).
+  M             Change the mode (an octal number of up to four digits).
+  g             Draw the directory again; the cursor stays on the same name,
+                the marks of the names which are still there stay.
+  s             The next sort: name, time (newest first), size (largest
+                first), extension.
+  F             Directories first, or not.
+  .             Show or hide the names which start with a dot.
+  a             Narrow: ask for a pattern and show only the names which match
+                (an empty pattern shows all).  A name with a * ? or [ is a
+                shell pattern for the whole name; any other pattern matches
+                names which contain it; case matters.
+  % m           Ask for a pattern and mark the names which match.
+  n, p, Down, Up  Go to the next or the previous entry.
+  q             Close the buffer; the window shows another one.
+
+
+5  How the commands work
+
+A command which works on files (R, C, M, and x for the entries marked D) works
+on all the entries marked with a star; with none marked it works on the entry
+at the cursor.  Every command says what it did in the message row.  A failure
+of one file does not stop the others: the message is "3 done, 1 failed: NAME:
+reason" (the name is the whole path and the reason that of the system), and a
+file which failed stays where it is.  After a command the directory is drawn
+again from the disk.
+
+  x    Asks "Delete N files (one, two)? (y/n)" (the names are listed when there
+       are at most three).  Then, for every directory in the list, a second
+       question "Delete the directory NAME with everything in it?"; n skips
+       that directory (the message counts it as skipped).  A symbolic link is
+       deleted as a link, never followed, and gets no second question.  Esc
+       is no.  The names "/", "." and ".." are refused by the primitive.
+  R    With one file the prompt starts with the old name, and the answer is
+       the new name (relative to the directory shown, or whole).  With
+       several the prompt asks for a directory.  A directory which exists
+       takes the file into itself.  A name which exists is never replaced:
+       that file fails with "the file exists".
+  C    The same, for copies; a directory is copied with everything in it.  A
+       target which exists asks "NAME exists.  Replace it?" first.
+  +    A name which exists is an error.
+  M    Anything but one to four octal digits is refused.
+
+The marks stay after a command (they are of the names), so the next command
+works on them again; U takes them off.  A mark of a name which a narrowing
+hides is dropped.
+
+
+6  Decisions
+
+  1. Own table of system calls.  struct file_ops of files.h has the five
+     calls of saving a file; dired needs twenty.  src/macro_dir.h has its own
+     table, struct dir_ops (every call, and the owner names), which a test
+     replaces to make any call fail (macro_dir_set_ops).
+  2. The layout is made in C.  The first version of the macro made the lines
+     itself; a directory of 3000 entries took five seconds, because a list
+     which is passed to list_get is copied, so a loop over a list is slow.
+     dir_layout, dir_pick and dir_mark_match do the work for every entry; the
+     macro keeps the state and the keys.  3000 entries now take 30
+     milliseconds (debug build).
+  3. A key map for each buffer.  The engine had one local map, not changed
+     when the buffer changes.  struct bufent has a field keymap, the
+     primitives set_buffer_keyboard and inq_buffer_keyboard set and read it,
+     and handle_key in src/editor.c uses it as the local map while it
+     looks a key up.  Reverse: remove the three lines in handle_key and use
+     the stack of key maps.
+  4. The key Alt-d (dired::here).  It was free in the default key table and
+     is not taken by a window manager.  dired::open has no key.  Keys which
+     are not in the list of the owner and were added: F (directories first)
+     and . (hidden names); both can be dropped from ensure_map in dired.cb.
+  5. The dot names are listed at first (as Emacs does); "." is not.
+     dir_list flag 1 lists the dot names, flag 16 also "." and "..";
+     dir_layout flag 32 puts ".." first.  The cursor starts on the entry
+     after "..", so that opening a directory leaves it on a file.
+  6. A symbolic link is shown with its target and sorts by its own name; a
+     link to a directory is not a directory for flag 2 (directories first).
+  7. delete_file, rename_file and copy_file take no trailing slash into
+     account (it is cut off), so a link with a slash after it is still the
+     link.  rename_file between two file systems copies and deletes; a copy
+     which fails is removed again.
+  8. A pattern is a shell pattern when it has * ? or [, else a part of the
+     name; case matters.  There is no regular expression.
+  9. "total N" counts the entries shown (without ".."), not the whole
+     directory.
+ 10. v on a file which is open already shows that buffer and does not make it
+     read only.
+ 11. There is no undo of a deletion; there is no trash.
+ 12. Modes are octal numbers typed in the prompt; symbolic modes (u+x) are not
+     understood.
+
+
+7  Not done
+
+Remote directories; the regular expression of Emacs for the marks; marking
+with the mouse; a trash; the display of the target of a link which is long
+(the line is as long as the name); more than 20000 entries in one directory
+(narrowing cannot help, since the pattern is applied after the directory is
+read).  The sort by version, the display of the number of blocks and the
+commands which pass the names to a program are not there.
+
+
+8  Tests
+
+tests/test_dired.c: every primitive with success and failure (the failures made
+by the table of calls), the safety of delete_file and copy_file (the refused
+names, a link not followed, a tree deleted, a copy into itself, a loop of
+links, a tree too deep), the layout of a known tree (exact text; fixed owner
+names, fixed times, UTC), every key (marks, deletion with y and n, rename, copy,
+mkdir, mode, refresh, narrow, sort, up, opening in the same and in another
+window, view, close), the read only flag, a model test with random keys on a
+small tree compared with a model of the names (it never leaves its directory),
+3000 entries, names of 255 bytes, UTF-8, spaces and line feeds in names.
+tests/reference/dir_lists, dir_files and dired_demo are the examples of the
+reference.

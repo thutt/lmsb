@@ -1,0 +1,72 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module find_options {
+    string number(int n)
+    {
+        string text;
+
+        sprintf(text, "%d", n);
+        return text;
+    }
+
+    // set_search (name, value) sets an option and gives the old value;
+    // inq_search (name) reads it.  The names are regexp, syntax, case,
+    // block, wrap, word, maximal, keep_case, steps and forward.
+    string options(void)
+    {
+        string trail;
+
+        trail = number(set_search("wrap", 1));
+        trail += number(inq_search("wrap"));
+        trail += number(set_search("wrap", 0));
+        trail += " " + number(inq_search("syntax"));
+        trail += " " + number(inq_search("steps"));
+        return trail;
+    }
+
+    // An unknown name is an error of the macro.
+    int unknown(void)
+    {
+        return inq_search("no_such_option");
+    }
+
+    // With wrap on, a search goes on from the other end of the buffer.
+    string wrapping(void)
+    {
+        int length;
+        string trail;
+
+        move_abs(2, 1);
+        trail = number(search_fwd("one", 0, 1, length, 0));
+        set_search("wrap", 1);
+        trail += number(search_fwd("one", 0, 1, length, 0));
+        set_search("wrap", 0);
+        return trail;
+    }
+
+    // With word on, a match must not touch a word character at its ends.
+    string words(void)
+    {
+        int length;
+        string trail;
+
+        move_abs(1, 1);
+        set_search("word", 1);
+        trail = number(search_fwd("cat", 0, 1, length, 0));
+        set_search("word", 0);
+        return trail;
+    }
+}

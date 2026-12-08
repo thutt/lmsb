@@ -1,0 +1,28 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+buffer int main(void)\n{\nx = 1;\n}\n
+buffer #!/bin/sh\necho\n
+run lang_registry::detect
+result "shell interpreter"
+run lang_registry::parameter
+result "2 2"
+run lang_registry::bad
+result 0
+error-message tabs must be from 1 to 32, not "99".
+run lang_registry::notes
+result "none"
+run lang_registry::reapply
+result 1

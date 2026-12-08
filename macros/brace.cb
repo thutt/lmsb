@@ -1,0 +1,75 @@
+/* Copyright (c) 2026 Logic Magicians Software */
+/*
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * Brackets: go to the bracket which matches the one at the cursor, and find
+ * the first bracket of the buffer which has no partner.  Strings and
+ * comments are skipped as the data of the language say.
+ */
+
+module brace {
+    /* Go to the partner of the bracket at (or just before) the cursor. */
+    int goto_match(void)
+    {
+        int line;
+        int column;
+        int found_line;
+        int found_column;
+        int result;
+
+        inq_position(line, column);
+        result = match_bracket(line, column, found_line, found_column);
+        if (result == 0 && column > 1) {
+            column--;
+            result = match_bracket(line, column, found_line, found_column);
+        }
+        if (result == 1) {
+            move_abs(found_line, found_column);
+            return 1;
+        }
+        if (result == -1) {
+            error("The bracket has no partner.");
+        } else {
+            message("The cursor is not on a bracket.");
+        }
+        return 0;
+    }
+
+
+    /* Go to the first bracket without a partner, and say what is wrong. */
+    int check(void)
+    {
+        int line;
+        int column;
+        string bracket;
+        int problem;
+
+        problem = check_brackets(0, line, column, bracket);
+        if (problem == 0) {
+            message("All brackets match.");
+            return 1;
+        }
+        move_abs(line, column);
+        if (problem == 3) {
+            error("Mismatched %s at line %d, column %d.", bracket, line,
+                  column);
+        } else {
+            error("Unmatched %s at line %d, column %d.", bracket, line,
+                  column);
+        }
+        return 0;
+    }
+}

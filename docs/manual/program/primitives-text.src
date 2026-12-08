@@ -1,0 +1,527 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The primitives of the group text, one headline for each primitive.
+.doc Primitives for editing text
+.h1 Primitives for editing text [prog-primitives-text]
+.ix primitives, text
+The primitives for text read and change the text of the current buffer and
+move the cursor.  The entries are in alphabetic order.
+
+A position has a line and a column, both counted from 1.  A column is a
+screen column: a tab counts as the columns it covers.  A column past the end
+of the line is allowed, because the cursor may stand in empty space; a
+primitive that needs text there treats it as the end of the line.  A move
+that would go outside the buffer stops at the edge of the buffer.
+
+.h2 The primitives [prog-primitives-text-list]
+.h3 backspace [prog-primitives-text-backspace]
+Deletes the character before the cursor (joining lines at the start of a
+line).
+.code
+backspace ()
+.end
+Arguments: none.
+Result: None; the value is void.
+Messages: none.
+Related: {c:delete_char}, {x:prog-primitives-text-delete-char}.
+
+.h3 beginning_of_line [prog-primitives-text-beginning-of-line]
+The key Home: column 1; pressed again at once it goes to the top of the
+window, then to the top of the buffer.
+.code
+beginning_of_line ()
+.end
+Arguments: none.
+Result: 1.
+Messages: none.
+Related: {c:delete_line}, {x:prog-primitives-text-delete-line}.
+
+.h3 delete_char [prog-primitives-text-delete-char]
+Deletes count characters at the cursor, joining the next line at the end of a
+line.  At the end of the buffer nothing is deleted and there is no error.
+.code
+delete_char (int count)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:count} | an int
+.end
+Result: None; the value is void.
+Messages: none.
+Related: {c:delete_line}, {x:prog-primitives-text-delete-line}.
+
+.h3 delete_line [prog-primitives-text-delete-line]
+Deletes the line of the cursor, including its line end; the column stays.
+.code
+delete_line ()
+.end
+Arguments: none.
+Result: None; the value is void.
+Messages: none.
+Related: {c:delete_char}, {x:prog-primitives-text-delete-char}.
+
+.h3 delete_to_eol [prog-primitives-text-delete-to-eol]
+Deletes from the cursor to the end of the line; the line end stays.
+.code
+delete_to_eol ()
+.end
+Arguments: none.
+Result: None; the value is void.
+Messages: none.
+Related: {c:delete_line}, {x:prog-primitives-text-delete-line}.
+
+.h3 distance_to_tab [prog-primitives-text-distance-to-tab]
+Returns the columns from the cursor to the next tab stop of the buffer.
+.code
+distance_to_tab ()
+.end
+Arguments: none.
+Result: The columns from the cursor to the next tab stop of the buffer.
+Messages: none.
+Related: {c:use_tab_char}, {x:prog-primitives-text-use-tab-char}.
+
+.h3 down [prog-primitives-text-down]
+One line down.
+.code
+down ()
+.end
+Arguments: none.
+Result: 1 if the cursor moved, else 0.
+Messages: none.
+Related: {c:page_down}, {x:prog-primitives-text-page-down}.
+
+.h3 end_of_buffer [prog-primitives-text-end-of-buffer]
+The end of the last line of text.
+.code
+end_of_buffer ()
+.end
+Arguments: none.
+Result: 1.
+Messages: none.
+Related: {c:end_of_line}, {x:prog-primitives-text-end-of-line}.
+
+.h3 end_of_line [prog-primitives-text-end-of-line]
+After the last character of the line.  The End key of lmsb goes further when
+pressed again (the macro {c:lmsb::end_key} does it, with {c:key_repeat}).
+.code
+end_of_line ()
+.end
+Arguments: none.
+Result: 1.
+Messages: none.
+Related: {c:key_repeat}, {x:prog-primitives-text-key-repeat}.
+
+.h3 end_of_window [prog-primitives-text-end-of-window]
+The last line of the window which has text, or can hold the cursor; the column
+is kept.
+.code
+end_of_window ()
+.end
+Arguments: none.
+Result: 1.
+Messages: none.
+Related: {c:end_of_line}, {x:prog-primitives-text-end-of-line}.
+
+.h3 goto_line [prog-primitives-text-goto-line]
+Goes to the line (from 1); a line past the end goes to the last.  The column
+is kept.
+.code
+goto_line (int line)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:line} | an int
+.end
+Result: 1.
+Messages: none.
+Related: {c:goto_old_line}, {x:prog-primitives-text-goto-old-line}.
+
+.h3 goto_old_line [prog-primitives-text-goto-old-line]
+Goes to the line which had the number "line" when the text was loaded or last
+written, wherever that line is now; the column is kept.  A number past the
+lines goes to the last line.  A line which is put in has no old number; text
+put in at the first column of a line leaves that line its number, a line split
+inside keeps its number on the first part, and writing the text starts the
+numbers again.
+.code
+goto_old_line (int line)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:line} | an int
+.end
+Result: 1 when the cursor moved and 0 when it did not (it is on the line, or
+the line was taken away).
+Messages: none.
+Errors: A number below 1 is an error.
+Related: {c:goto_line}, {x:prog-primitives-text-goto-line}.
+
+.h3 inq_buffer_read_only [prog-primitives-text-inq-buffer-read-only]
+Returns the read only flag of the buffer with that number, or -1 if there is
+no such buffer.
+.code
+inq_buffer_read_only (int id)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int
+.end
+Result: The read only flag of the buffer with that number, or -1 if there is
+no such buffer.
+Messages: none.
+Related: {c:inq_read_only}, {x:prog-primitives-text-inq-read-only}.
+
+.h3 inq_modified [prog-primitives-text-inq-modified]
+Returns 1 if the buffer has changes which are not written, else 0.
+.code
+inq_modified ()
+.end
+Arguments: none.
+Result: 1 if the buffer has changes which are not written, else 0.
+Messages: none.
+Related: {c:inq_position}, {x:prog-primitives-text-inq-position}.
+
+.h3 inq_position [prog-primitives-text-inq-position]
+Gives the place of the cursor, both from 1.
+.code
+inq_position (out int line, out int column)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:line} | a variable of type int, set by the primitive
+{c:column} | a variable of type int, set by the primitive
+.end
+Result: The place of the cursor, both from 1.  None; the value is void.
+Messages: none.
+Related: {c:restore_position}, {x:prog-primitives-text-restore-position}.
+
+.h3 inq_read_only [prog-primitives-text-inq-read-only]
+Returns the read only flag of the current buffer, 0 or 1.
+.code
+inq_read_only ()
+.end
+Arguments: none.
+Result: The read only flag of the current buffer, 0 or 1.
+Messages: none.
+Related: {c:inq_buffer_read_only},
+{x:prog-primitives-text-inq-buffer-read-only}.
+
+.h3 insert [prog-primitives-text-insert]
+Types the text of the format at the cursor, as if it were keyed; the cursor
+goes after it.
+.code
+insert (string format, ...)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:format} | a string
+Further values | Any number of values.
+.end
+Result: None; the value is void.
+Messages: none.
+Related: {c:self_insert}, {x:prog-primitives-text-self-insert}.
+
+.h3 key_repeat [prog-primitives-text-key-repeat]
+Returns how many times in a row the command of the key which is being handled
+has run: 1 the first time, 2 if it is run again with no other command between,
+and so on.  Outside of a key it is 1.
+.code
+key_repeat ()
+.end
+Arguments: none.
+Result: How many times in a row the command of the key which is being handled
+has run: 1 the first time, 2 if it is run again with no other command between,
+and so on.
+Messages: none.
+Related: {c:self_insert}, {x:prog-primitives-text-self-insert}.
+
+.h3 left [prog-primitives-text-left]
+One column left.
+.code
+left ()
+.end
+Arguments: none.
+Result: 1 if the cursor moved, else 0.
+Messages: none.
+Related: {c:right}, {x:prog-primitives-text-right}.
+
+.h3 move_abs [prog-primitives-text-move-abs]
+Goes to the place; both count from 1, and are limited to the buffer.
+.code
+move_abs (int line, int column)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:line} | an int
+{c:column} | an int
+.end
+Result: 1.
+Messages: none.
+Related: {c:move_rel}, {x:prog-primitives-text-move-rel}.
+
+.h3 move_rel [prog-primitives-text-move-rel]
+Moves by the distances, which may be negative, but not above line 1 and
+column 1.
+.code
+move_rel (int lines, int columns)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:lines} | an int
+{c:columns} | an int
+.end
+Result: 1.
+Messages: none.
+Related: {c:move_abs}, {x:prog-primitives-text-move-abs}.
+
+.h3 next_char [prog-primitives-text-next-char]
+{c:next_char} () moves the cursor one character forward; {c:next_char} (n)
+moves it n characters.  The end of a line counts as one character and a tab as
+one; a cursor beyond the end of a line is at the end, and a cursor in a tab is
+on it.  The movement stops at the last line where a cursor can stand.
+.code
+next_char (...)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+Further values | Any number of values.
+.end
+Result: 1 when all the steps were made, 0 when none was (the end of the text,
+or n below 1) and -1 when the text ended on the way.
+Messages: none.
+Related: {c:next_word}, {x:prog-primitives-text-next-word}.
+
+.h3 next_word [prog-primitives-text-next-word]
+To the start of the next word (the key Ctrl-Right).
+.code
+next_word ()
+.end
+Arguments: none.
+Result: 1 if the cursor moved, else 0.
+Messages: none.
+Related: {c:next_char}, {x:prog-primitives-text-next-char}.
+
+.h3 page_down [prog-primitives-text-page-down]
+A page down.
+.code
+page_down ()
+.end
+Arguments: none.
+Result: 1 if the line changed, else 0.
+Messages: none.
+Related: {c:page_up}, {x:prog-primitives-text-page-up}.
+
+.h3 page_up [prog-primitives-text-page-up]
+A page up.
+.code
+page_up ()
+.end
+Arguments: none.
+Result: 1 if the line changed, else 0.
+Messages: none.
+Related: {c:page_down}, {x:prog-primitives-text-page-down}.
+
+.h3 prev_char [prog-primitives-text-prev-char]
+Moves the cursor one character back, or n characters with an argument; the
+start of a line goes to the end of the line above.
+.code
+prev_char (...)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+Further values | Any number of values.
+.end
+Result: 1, 0 (the start of the text) or -1.
+Messages: none.
+Related: {c:prev_word}, {x:prog-primitives-text-prev-word}.
+
+.h3 prev_word [prog-primitives-text-prev-word]
+To the start of the word before (the key Ctrl-Left).
+.code
+prev_word ()
+.end
+Arguments: none.
+Result: 1 if the cursor moved, else 0.
+Messages: none.
+Related: {c:prev_char}, {x:prog-primitives-text-prev-char}.
+
+.h3 read [prog-primitives-text-read]
+Returns the text from the cursor to the end of the line, at most count
+characters (characters of UTF-8 count once), with the line end as "\n" if the
+line has one and all of it fitted.  A large count means no limit.
+.code
+read (int count)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:count} | an int
+.end
+Result: The text from the cursor to the end of the line, at most count
+characters (characters of UTF-8 count once), with the line end as "\n" if the
+line has one and all of it fitted.
+Messages: none.
+Related: {c:set_read_only}, {x:prog-primitives-text-set-read-only}.
+
+.h3 restore_position [prog-primitives-text-restore-position]
+Takes the last saved position off the stack and, if move is not 0, goes there.
+.code
+restore_position (int move)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:move} | an int
+.end
+Result: 1, or 0 with a message if none is saved.
+Messages: A message is written in the cases named above.
+Related: {c:save_position}, {x:prog-primitives-text-save-position}.
+
+.h3 right [prog-primitives-text-right]
+One column right.
+.code
+right ()
+.end
+Arguments: none.
+Result: 1 if the cursor moved, else 0.
+Messages: none.
+Related: {c:left}, {x:prog-primitives-text-left}.
+
+.h3 save_position [prog-primitives-text-save-position]
+Puts the position of the cursor on a stack of 64.
+.code
+save_position ()
+.end
+Arguments: none.
+Result: Void; more than 64 is an error.
+Messages: none.
+Errors: Returns void; more than 64 is an error.
+Related: {c:restore_position}, {x:prog-primitives-text-restore-position}.
+
+.h3 self_insert [prog-primitives-text-self-insert]
+Types the text of the key which is being handled: a character, a tab for Tab,
+a line break for Enter.  It is what the action of a key which has no command
+does.
+.code
+self_insert ()
+.end
+Arguments: none.
+Result: 1; with no key, an error.
+Messages: none.
+Errors: Returns 1; with no key, an error.
+Related: {c:insert}, {x:prog-primitives-text-insert}.
+
+.h3 set_read_only [prog-primitives-text-set-read-only]
+Sets the read only flag of the current buffer (flag not 0: read only).
+Everything else works: the cursor, search, marks, bookmarks, windows and
+copying a block to the scrap.  The flag is set by itself for a file which the
+person cannot write, by the option {c:--read-only} of the program, and by the
+macros which list text; a buffer which is read only cannot be written to its
+file until the flag is cleared.
+.code
+set_read_only (int flag)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:flag} | an int
+.end
+Result: The old flag.
+Messages: "Buffer is read only."
+Errors: In a read only buffer every command which would change the text
+(insert, delete, replace, translate, paste, undo, redo, the line edit, word,
+wrap and indent commands, a typed character) is refused: the text, the undo
+history and the modified flag stay as they are, the error message "Buffer is
+read only." is shown, and the editing primitive gives 0 and does not stop the
+macro.
+Related: {c:inq_read_only}, {x:prog-primitives-text-inq-read-only}.
+
+.h3 tabs [prog-primitives-text-tabs]
+Sets the tab stops of the buffer to the columns given as numbers, which must
+rise (at most 128).  After the last one the stops go on at the distance of
+the last two.  One number N alone sets a stop every N - 1 columns (N, 2N -
+1, ...).  With no argument the prompt "Tab stops: " asks for the numbers.
+.code
+tabs (...)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+Further values | Any number of values.
+.end
+Result: 1, or 0 with a message.
+Messages: "Tab stops: "
+Related: {c:top_of_buffer}, {x:prog-primitives-text-top-of-buffer}.
+
+.h3 top_of_buffer [prog-primitives-text-top-of-buffer]
+Line 1, column 1.
+.code
+top_of_buffer ()
+.end
+Arguments: none.
+Result: 1.
+Messages: none.
+Related: {c:top_of_window}, {x:prog-primitives-text-top-of-window}.
+
+.h3 top_of_window [prog-primitives-text-top-of-window]
+The first line of the window, the column kept.
+.code
+top_of_window ()
+.end
+Arguments: none.
+Result: 1.
+Messages: none.
+Related: {c:top_of_buffer}, {x:prog-primitives-text-top-of-buffer}.
+
+.h3 up [prog-primitives-text-up]
+One line up.
+.code
+up ()
+.end
+Arguments: none.
+Result: 1 if the cursor moved, else 0.
+Messages: none.
+Related: {c:page_up}, {x:prog-primitives-text-page-up}.
+
+.h3 use_tab_char [prog-primitives-text-use-tab-char]
+Whether the Tab key, and the filling of empty places before inserted text, use
+tab characters in this buffer or blanks.  A buffer which is given the
+parameters of its language (a file opened, {k:Ctrl-F3}, {k:Ctrl-F4}) gets tab
+characters when the language has {c:use-tabs} true and blanks when it is
+false; a buffer with no language uses tab characters at first.  A call of
+this primitive changes the buffer afterwards.  The argument is "y", "n" or a
+number (0 blanks).  With no argument it toggles and says so.
+.code
+use_tab_char (...)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+Further values | Any number of values.
+.end
+Result: The old setting, "y" or "n" for a string argument, else 1 or 0.
+Messages: none.
+Related: {c:prev_char}, {x:prog-primitives-text-prev-char}.

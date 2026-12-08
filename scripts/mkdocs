@@ -1,0 +1,177 @@
+#!/bin/bash
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+#
+# Make the manuals of lmsb from their sources (worklist item C117).  Usage:
+#
+#     mkdocs
+#
+# The sources are docs/manual/program, macros and languages, and the index
+# docs/manual/index.src.  The documents
+# are made with the generator in scripts/docgen (a copy of the generator of
+# Strata, see scripts/docgen/STRATA-COPY.txt) and go to
+# LMSB_BUILD_DIR/docs/doc; a PDF file of each goes to LMSB_BUILD_DIR/docs/pdf.
+# The file LMSB_BUILD_DIR/docs/docs.list names every product, for the install.
+# A document is named by the kind and the name of its source: mac-brace.doc,
+# lang-json.doc, prog-NAME.doc.
+#
+# The PDF files are made by the Printer of Strata, so Strata must be
+# installed: the command strprint must be in the PATH, and the script stops
+# with a message when it is not.  The Printer needs pdflatex and some TeX
+# packages and says which are missing.  Nothing is written into the source
+# tree.
+#
+set -o pipefail;
+set -o nounset;
+set -o errexit;
+
+here="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")";
+readonly here;
+source_tree="$(cd "${here}/.." && pwd -P)";
+readonly source_tree;
+generator="${here}/docgen/mkmanual.py";
+readonly generator;
+
+
+function need_build_directory
+{
+    if [[ -z "${LMSB_BUILD_DIR-}" ]]; then
+        echo "mkdocs: LMSB_BUILD_DIR is not set; source scripts/setup" >&2;
+        exit 1;
+    fi;
+    out="${LMSB_BUILD_DIR}/docs";
+}
+
+
+# The sources, one path to a line, in a fixed order.
+function sources
+{
+    local kind;
+
+    for kind in program macros languages; do
+        if [[ -d "${source_tree}/docs/manual/${kind}" ]]; then
+            find "${source_tree}/docs/manual/${kind}" -name '*.src' \
+                -type f | sort;
+        fi;
+    done;
+    if [[ -f "${source_tree}/docs/manual/index.src" ]]; then
+        echo "${source_tree}/docs/manual/index.src";
+    fi;
+}
+
+
+# The name of the document of a source: KIND-NAME, or index for the index of
+# the manuals (docs/manual/index.src).
+function document_name
+{
+    local path="${1}";
+    local kind;
+    local name;
+
+    kind="$(basename "$(dirname "${path}")")";
+    name="$(basename "${path}" .src)";
+    if [[ "${path}" == "${source_tree}/docs/manual/index.src" ]]; then
+        echo "index";
+        return;
+    fi;
+    case "${kind}" in
+        program) echo "prog-${name}";;
+        macros) echo "mac-${name}";;
+        languages) echo "lang-${name}";;
+        *) echo "mkdocs: unknown kind of source: ${path}" >&2; exit 1;;
+    esac;
+}
+
+
+function make_documents
+{
+    local pass;
+    local path;
+    local name;
+    local list;
+
+    need_build_directory;
+    mkdir -p "${out}/doc";
+    list="${out}/docs.list";
+    : > "${out}/doc/labels.txt";
+    # The first pass writes the lists of headlines; the second knows every
+    # label of every manual.
+    for pass in 1 2; do
+        while IFS= read -r path; do
+            name="$(document_name "${path}")";
+            python3 -I -B "${generator}" --labels "${out}/doc/labels.txt" \
+                "${path}" "${out}/doc/${name}.doc";
+        done < <(sources);
+        cat "${out}/doc/"*.doc.meta 2> /dev/null |
+            grep '^H' > "${out}/doc/labels.txt" || true;
+    done;
+    : > "${list}";
+    while IFS= read -r path; do
+        echo "doc/$(document_name "${path}").doc" >> "${list}";
+    done < <(sources);
+    echo "mkdocs: $(wc -l < "${list}") documents made in ${out}/doc";
+}
+
+
+function make_pdf
+{
+    local printer;
+    local jobs;
+    local name;
+    local list;
+
+    printer="$(command -v strprint || true)";
+    if [[ -z "${printer}" ]]; then
+        echo "mkdocs: strprint (the Printer of Strata) is not in the PATH;" \
+            "install Strata to make the manuals." >&2;
+        exit 1;
+    fi;
+    mkdir -p "${out}/pdf";
+    jobs="${LMSB_JOBS:-$(nproc 2> /dev/null || echo 1)}";
+    list="${out}/docs.list";
+    # The Printer runs in the folder of the documents and writes there only
+    # its own work files; the PDF goes to the folder of the PDF files.
+    export LMSB_STRPRINT_PROGRAM="${printer}";
+    export LMSB_DOC_DIRECTORY="${out}/doc";
+    export LMSB_PDF_DIRECTORY="${out}/pdf";
+    (cd "${out}/doc" && ls ./*.doc | sed 's|^\./||; s|\.doc$||' |
+        xargs -P "${jobs}" -I {} bash -c \
+        '"${LMSB_STRPRINT_PROGRAM}" "${1}.doc" --docdir "${LMSB_DOC_DIRECTORY}" \
+         -o "${LMSB_PDF_DIRECTORY}/${1}.pdf"' _ {});
+    for name in "${out}/pdf/"*.pdf; do
+        echo "pdf/$(basename "${name}")" >> "${list}.pdf";
+    done;
+    sort -u "${list}" "${list}.pdf" > "${list}.new";
+    mv "${list}.new" "${list}";
+    rm -f "${list}.pdf";
+    echo "mkdocs: PDF files made in ${out}/pdf";
+}
+
+
+function main
+{
+    need_build_directory;
+    # The Printer is needed, so it is looked for before any work is done.
+    if ! command -v strprint > /dev/null; then
+        echo "mkdocs: strprint (the Printer of Strata) is not in the PATH;" \
+            "install Strata to make the manuals." >&2;
+        exit 1;
+    fi;
+    make_documents;
+    make_pdf;
+}
+
+
+main "${@}";

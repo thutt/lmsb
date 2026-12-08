@@ -1,0 +1,114 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The shell (sh, bash, ksh, zsh).  The blocks are the words if and fi, case
+# and esac, do and done, and the braces.  The parentheses are brackets, and
+# the patterns of a case end in ")", which would count as a closing bracket
+# with nothing open: indent-after-unmatched below says that such a bracket is
+# not wrong.
+
+language shell
+title "Shell"
+extensions sh bash ksh zsh
+filenames .bashrc .profile .bash_profile .zshrc .kshrc
+case-sensitive true
+tabs 4
+use-tabs false
+indent-mode smart
+
+# The registry: other names, file name globs, interpreters and the package
+# parameters (docs/LANGUAGE-DESIGN.txt).
+aliases sh bash zsh ksh posix-shell
+patterns ".bash_*" ".zsh*" "PKGBUILD" "*.ebuild"
+interpreters sh bash dash ash ksh mksh zsh
+trim-on-save true
+
+line-comment "#"
+comment-not-in-word true
+word-chars "$"
+string "\"" "\"" escape "\\" multiline
+string "'" "'" multiline raw
+continuation "\\"
+# A statement goes on past the end of a string of several lines.
+string-statements true
+keywords if then else elif fi case esac for select while until do done in
+keywords function time coproc break continue return exit export local readonly
+keywords declare unset shift eval exec trap source alias echo read set test
+
+bracket ( )
+bracket [ ]
+bracket { } block
+block if fi
+block case esac
+block do done
+
+indent-after-start then else elif
+dedent-after-start ;
+
+# A line of a case which ends in a closing parenthesis that opens nothing is
+# a pattern: its commands are one step in.
+indent-after-unmatched )
+middle else if
+middle elif if
+middle then if
+align-with do for while until select
+electric }
+
+routine-words function
+routine-c true
+routine-depth 0 0
+routine-exclude if while for until case select
+
+template-keys tab
+
+template if
+    | if \c; then
+    |>
+    | fi
+end
+
+template ife
+    | if \c; then
+    |>
+    | else
+    |>
+    | fi
+end
+
+template for
+    | for \c in ; do
+    |>
+    | done
+end
+
+template wh
+    | while \c; do
+    |>
+    | done
+end
+
+template case
+    | case \c in
+    |> *)
+    |>>
+    |>> ;;
+    | esac
+end
+
+template fn
+    | \c() {
+    |>
+    | }
+end

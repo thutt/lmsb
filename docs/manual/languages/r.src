@@ -1,0 +1,230 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the language r.
+.doc The language R
+.h1 The language R [lang-r]
+.ix R
+.ix r language
+.ix Rscript
+The language {c:r} is the set of rules for R scripts: assignments, function
+definitions, expressions with operators and pipes, and blocks of braces.
+
+.h2 How the language is chosen [lang-r-choice]
+.table 22 38
+Rule | Value
+Extensions | {c:r} (a file {c:x.R} has it too)
+Names and patterns | {c:.Rprofile}, {c:Rprofile.site}
+First line | {c:#!} with the program {c:Rscript} or {c:littler}
+Names of the language | {c:r}, {c:rscript}, {c:rlang}
+Case of words | The words differ in case.
+.end
+The first of these rules that names a language decides: a modeline, the
+configuration ({c:lang::file::NAME}, then {c:lang::ext::EXTENSION}), the
+whole file name, a pattern, the extension, the first line.  A modeline is
+{c:-*- mode: r -*-}, {c:vim: ft=rscript} or {c:lmsb: language=r} in the
+first or the last five lines; the names in the table are the names that a
+modeline may give.  The first line is read only when no other rule names a
+language, so a script with no extension and the first line
+{c:#!/usr/bin/env Rscript} is R.  The program of the first line is compared
+with the case: {c:#!/usr/bin/r} gives no language.  {k:Shift-F7} shows the
+rule that found the language; {x:mac-startup} and {x:prog-languages} describe
+the rules.
+
+.h2 Tab stops and indent [lang-r-indent]
+.table 20 12 28
+Parameter | Default | Setting
+Tab stops | 2 | {c:lang::r::tabs}
+Tabs in the indent | false | {c:lang::r::use-tabs}
+Indent mode | smart | {c:lang::r::indent-mode}
+Indent step | 2 | {c:lang::r::indent-width}
+Blanks at the end of a line are removed on save | true |
+ {c:lang::r::trim-on-save}
+.end
+The indent step is the tab interval when {c:indent-width} is not set.
+{k:Shift-F7} shows the values in force, for example "r (extension), tabs 2,
+indent 2, smart, trim true".  The language has no indent numbers.
+
+The rules of the smart indent for R are these.
+.table 26 34
+Case | The new line or the line typed
+A line ends in an opening brace | The lines the braces hold are one step in
+ from the line that holds the opening brace.
+A line starts with a closing brace | It takes the indent of the line that
+ opened the block.
+A bracket ends a line | The lines it holds are one step in from the line.
+A bracket is followed by text | The next line is under the first
+ character after the bracket.
+A line starts with a closing bracket | It takes the indent of the line
+ that opened the bracket.
+A line ends in an operator | The next line goes on the statement and is one
+ step in.
+A line starts with {c:if}, {c:for}, {c:while}, {c:else}, {c:repeat} or
+ {c:function} and has no brace | When it ends in its condition, in
+ {c:else} or in {c:repeat}, the next line is its body and is one step in.
+A line starts with {c:else} | It lines up with the nearest {c:if} or
+ {c:else} above.
+A line is in a string over lines | It is not changed.
+.end
+The operators that end a line and go on are {c:<-}, {c:<<-}, {c:=}, {c:->},
+{c:+}, {c:-}, {c:*}, {c:/}, {c:^}, {c:|>}, {c:%>%}, {c:%in%} and the other
+operators between percent signs, {c:&&}, {c:||}, {c:&}, {c:|}, {c:~},
+{c:==}, {c:!=}, {c:<=}, {c:>=}, {c:<}, {c:>}, {c::=} and {c:$}.  The next line
+of a chain is one step in from the first line only, not one step more for each
+line, so the lines of a pipe stand under each other.  A statement that goes
+on by an operator at the start of the next line is not indented.  The example
+types the lines without indent.
+.code
+   f <- function(x, y) {
+     if (x > 1) {
+       print(x)
+     } else if (y) {
+       NULL
+     }
+     z <- c(1,
+            2)
+     res <- df %>%
+       filter(a) %>%
+       summarise(n = 1)
+     while (TRUE)
+       break
+     if (a)
+       b
+     else
+       c
+     l <- list(
+       a = 1,
+       b = 2
+     )
+   }
+.end
+
+.h2 Comments, strings and brackets [lang-r-marks]
+A comment starts with {c:#} and runs to the end of the line.  The marks
+{c:"} and {c:'} start strings that go over lines, with the backslash as the
+escape character.  A name in backquotes has the role of a string and has the
+backslash as its escape character; it goes over lines.  A raw
+string is written {c:r"(...)"}, {c:r"[...]"} or {c:r"{{...}}"}, also with {c:R}
+and with single quotes, and with any number of dashes between the quote and
+the bracket ({c:r"---(x)---"}); it goes over lines and has no escape
+character.  A dot is part of a name ({c:is.null}, {c:..1}).  The brackets
+{c:( )}, {c:[ ]} and {c:{{ }}} match.  The keys {k:}}}, {k:)} and {k:]} are
+electric: a line that starts with the character is indented as the closing
+bracket when the key is typed.
+The key {k:{{} is electric too: a brace that stands alone on its line is
+put in place when it is typed.
+
+.h2 Words and colors [lang-r-words]
+The keywords are the words of the control flow ({c:if}, {c:else}, {c:repeat},
+{c:while}, {c:for}, {c:function}, {c:next}, {c:break}, {c:return}), the words
+{c:library}, {c:require} and {c:source}, and the constants {c:TRUE},
+{c:FALSE}, {c:NULL}, {c:Inf}, {c:NaN} and {c:NA} with its typed forms.
+Numbers ({c:1L}, {c:2.5}, {c:0x1F}, {c:1e3}), strings and comments have their
+own roles; the other names have none.  The list of the words is the data file
+{c:macros/lang/r.lang}; the colors follow the color scheme of the person, as
+{x:mac-highlight} says.
+
+.h2 Templates [lang-r-templates]
+The abbreviations are compared with the case.  Each is typed on a line of its
+own and expanded with {k:Tab}.  The text takes the indent of the line.  The
+sign {c:|} in the text marks the place of the cursor, and a line that is
+shown empty holds only the indent of its place; the save removes that indent
+when {c:trim-on-save} is true.
+.code
+   if     if (|) {
+          (body, one step in)
+          }
+   ife    if (|) {
+          (body)
+          } else {
+          (body)
+          }
+   for    for (| in ) {
+          (body)
+          }
+   wh     while (|) {
+          (body)
+          }
+   rep    repeat {
+            |
+          }
+   fun    | <- function() {
+          (body)
+          }
+.end
+In the lines above, "(body)" stands for the empty line of one step in.  A line
+that holds an abbreviation and more text is not expanded: {k:Tab} types a tab.
+
+.h2 The routine list [lang-r-routines]
+{k:Ctrl-G} lists functions, classes and methods.  A line that starts (after
+blanks) with a name, an assignment ({c:<-}, {c:<<-} or {c:=}) and
+{c:function(} gives an entry of the kind {c:function}; the name is made of
+letters, digits, the underscore and dots.  A line that starts with
+{c:setClass("Name"} gives an entry of the kind {c:class}, and a line that
+starts with {c:setMethod("name"} an entry of the kind {c:method}.  A
+member assignment (a dollar sign in the name) and a comment are not listed.
+For example, a file that has {c:f <- function(x) {{} in line 1 and
+{c:setClass("Foo", representation())} in line 2 shows
+.code
+   function   f  (line 1)
+   class      Foo  (line 2)
+.end
+{x:mac-routines} describes the list.
+
+.h2 Keys [lang-r-keys]
+.table 22 38
+Key | What it does
+{k:Enter} | Break the line and indent the new line by the rules of R
+ above.
+{k:}}}, {k:)}, {k:]} | Type the character and put its line in the place of the
+ closing bracket.
+{k:Tab} | Expand the abbreviation before the cursor; with a block
+ marked, slide it in; else insert blanks up to the next tab stop ({c:use-tabs}
+ is false).
+{k:Shift-Tab} | Slide the marked lines, or the cursor line, out by one tab
+ stop (2 columns).
+{k:Ctrl-/} | Put {c:# } before the marked lines, or the cursor line, in the
+ column of the least indent.
+{k:Ctrl-\} | Take {c:#} and one blank away from the start of the marked
+ lines.
+{k:Ctrl-]} | Go to the matching bracket ({n:mac-brace}).
+{k:Ctrl-[} | Go to the first bracket with no partner ({n:mac-brace}).
+{k:Shift-F3} | Give the marked lines, or the cursor line, the indent of the
+ rules above.
+{k:Shift-F4} | Insert the scrap and indent the inserted lines.
+{k:Ctrl-G} | List the functions, classes and methods and go to the one
+ chosen.
+{k:Ctrl-PgDn} | Go to the next entry of the list below the cursor.
+{k:Ctrl-PgUp} | Go to the previous entry of the list above the cursor.
+{k:Shift-F7} | Show the language of the buffer and its main parameters.
+{k:Ctrl-F3} | Choose the language of the buffer by its name.
+{k:Ctrl-F4} | Give the buffer the tab stops of its language again.
+.end
+
+.h2 Settings [lang-r-settings]
+The keys {c:lang::r::tabs} (1 to 32, default 2), {c:lang::r::indent-width}
+(1 to 32 or {c:tabs}, default 2), {c:lang::r::use-tabs} (default {c:false}),
+{c:lang::r::indent-mode} ({c:none}, {c:regular} or {c:smart}, default
+{c:smart}), {c:lang::r::trim-on-save} (default {c:true}),
+{c:lang::r::word-chars} (default {c:.}) and {c:lang::r::hook} replace the
+values of the data file {c:macros/lang/r.lang}.  The key {c:tabs::EXTENSION}
+changes the tab stops of the files with that extension after them.
+
+.h2 Related [lang-r-related]
+{x:mac-indent} describes the indent keys, {x:mac-template} the templates,
+{x:mac-routines} the routine list, {x:mac-brace} the bracket keys,
+{x:mac-highlight} the colors and {x:mac-startup} the keys that show and choose
+the language.  {x:prog-languages} describes the languages in general and
+{x:lang-python} another language of scripts.

@@ -1,0 +1,26 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+
+# The symbol list rules of Eiffel: a class whose name is on the line of the
+# word class, and the features, which stand one step in: a name with arguments
+# or with a type, or a name alone (a procedure without arguments; the names of
+# a creation clause which stand alone are listed too).  A feature name starts
+# with a small letter by the custom of the language, so the case counts.
+# The rules read the strings (an alias name), so only comments are masked.
+mask comment
+rule class ^\s*(?:(?:deferred|expanded|frozen)\s+)?class\s+([A-Z]\w*)
+rule feature ^(?:\t|    |   |  )(?:frozen\s+)?([a-z]\w*) \
+    (?:\s+alias\s+"[^"]*")?\s*(?:\(|:\s*(?:attached\s+|detachable\s+)? \
+    (?:like\s|[A-Z]))
+rule feature ^(?:\t|    |   |  )(?:frozen\s+)?([a-z]\w*)\s*(?:--.*)?$

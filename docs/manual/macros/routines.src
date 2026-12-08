@@ -1,0 +1,92 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module routines.
+.doc The routines module
+.h1 The routines module [mac-routines]
+.ix routines module
+.ix Routine list
+.ix Symbol list
+.ix Function list
+The module {c:routines} lists the routines of the buffer (functions,
+procedures, methods and, for some languages, types), goes to one of them, and
+goes to the next and the previous routine.  The routines are found by the
+rules of the language of the buffer.  A language that has a file of rules
+({c:lang/NAME.routines}) is read by its rules, which give each entry a kind,
+for example {c:function} or {c:type}; any other language is read by the words
+of its data file, and its entries have the kind {c:routine}.  The list of
+a buffer is kept until the buffer changes.
+
+.h2 Commands [mac-routines-commands]
+.table 24 14 22
+Command | Key | What it does
+{c:routines::list_key} | {k:Ctrl-G} | Show the list of routines and
+ | | go to the one chosen.
+{c:routines::next_key} | {k:Ctrl-PgDn} | Go to the next routine.
+{c:routines::prev_key} | {k:Ctrl-PgUp} | Go to the previous routine.
+.end
+
+.h3 routines::list_key [mac-routines-list]
+The command opens the dialog "Routines" with a field "Filter:" and one
+line for each routine in the order of the buffer.  Each line shows the
+kind, the name and the line, as in "function   add  (line 6)".  Typing letters
+narrows the list to the entries that contain them; Up and Down move in the
+list and {k:Enter} chooses.  The cursor goes to the first column of the line
+of the routine.  Esc closes the dialog with the message "Cancelled.".  When
+the buffer has no routine, the message is "There are no routines in this
+buffer." and no dialog opens.
+
+.h3 routines::next_key and routines::prev_key [mac-routines-move]
+{c:routines::next_key} goes to the first routine that starts below the line
+of the cursor; {c:routines::prev_key} goes to the last routine that starts
+above it.  The cursor goes to the first column and the message shows the
+entry in the form of the list, for example "function   add  (line 6)".  The
+commands do not wrap: at the last routine the message is "There is no next
+routine.", and at the first "There is no previous routine.".
+
+.h3 For macro writers [mac-routines-macros]
+The module has also functions for other macros: {c:routines::scan} gives the
+list of the names and lines, {c:routines::count} the number of routines,
+{c:routines::find} the line of the routine of a name (0 if there is none),
+{c:routines::at_line} the name of the routine that holds a line, and
+{c:routines::entries} the list kind, name, line.  They use the primitives
+{c:routine_list} and {c:routine_scan}.
+
+.h2 Settings [mac-routines-settings]
+The module reads no setting of the configuration file.  The language of the
+buffer gives the rules.
+
+.h2 Messages [mac-routines-messages]
+.table 28 32
+Message | When it appears
+"There are no routines in this | {c:routines::list_key} and the
+ buffer." | buffer has none.
+"There is no next routine." | No routine starts below the cursor.
+"There is no previous routine." | No routine starts above the cursor.
+"Cancelled." | Esc closed the list.
+.end
+
+.h2 Example [mac-routines-example]
+Go to a function of a C file by a part of its name.
+.code
+   Ctrl-G       the list of the routines opens
+   ru           the list shows only the entries which contain "ru"
+   Enter        the cursor goes to the line of the function
+   Ctrl-PgDn    the cursor goes to the next routine
+.end
+
+.h2 Related [mac-routines-related]
+{x:mac-startup} shows the language of the buffer, and {x:lang-c} describes the
+language of the example.

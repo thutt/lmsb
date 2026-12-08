@@ -1,0 +1,25 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+run err_divzero::f 0
+error err_divzero.cb:4:19: division by zero (in err_divzero::f)
+run err_divzero::g 0
+error err_divzero.cb:8:19: division by zero (in err_divzero::g)
+run err_divzero::h 64
+error err_divzero.cb:12:18: shift count 64 is not from 0 to 63 (in
+  err_divzero::h)
+run err_divzero::h -1
+error err_divzero.cb:12:18: shift count -1 is not from 0 to 63 (in
+  err_divzero::h)

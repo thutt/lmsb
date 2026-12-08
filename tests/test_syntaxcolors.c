@@ -1,0 +1,492 @@
+/* Copyright (c) 2026 Logic Magicians Software */
+/*
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * Unit test of the syntax colors which follow the command Color (worklist
+ * item C39): the choice of src/rolepick.c for every pair of background and
+ * text color (the six roles are different from each other, from the
+ * background and from the text, and can be read on the background), the
+ * primitive color_syntax_roles, the command Color which calls it, the text
+ * of a C file in a window (at least four colors for comment, string, keyword
+ * and number, none the color of the background), and the pass
+ * colordraw_fix_roles which never draws a role in the color of the
+ * background of its cell.  No display is needed.
+ */
+
+#define _POSIX_C_SOURCE 200809L
+
+#include "check.h"
+#include "colordraw.h"
+#include "colors.h"
+#include "config.h"
+#include "editor.h"
+#include "events.h"
+#include "macro_config.h"
+#include "macro_dialog.h"
+#include "rolepick.h"
+#include "session_helpers.h"
+#include "windraw.h"
+
+#include <stdlib.h>
+
+#ifndef LMSB_MACROS_SOURCE
+#error "the makefile defines LMSB_MACROS_SOURCE"
+#endif
+
+#define COLUMNS 80
+#define ROWS 25
+
+static char root[PATH_MAX];
+static char config_path[PATH_MAX * 2];
+static char dirs[2][PATH_MAX];
+static struct editor editor;
+static struct session_env *env;
+static struct layer_stack stack;
+static struct layer_host host;
+static struct script script;
+static struct macro_dialog dialogs;
+static struct screen *screen;
+static int64_t result_int;
+
+static const enum color_role roles[ROLEPICK_COUNT] = {
+    ROLE_COMMENT, ROLE_STRING, ROLE_KEYWORD, ROLE_NUMBER, ROLE_CHARACTER,
+    ROLE_PREPROCESSOR
+};
+
+
+static int
+run(const char *command)
+{
+    struct macro_value result;
+    struct macro_error error;
+    int status;
+
+    memset(&result, 0, sizeof result);
+    editor.message[0] = '\0';
+    status = macro_execute(editor.engine, command, &result, &error);
+    if (status != 0) {
+        printf("FAILED: %s: %s (line %d)\n", command, error.message,
+               error.line);
+        failures++;
+    }
+    result_int = result.type == MACRO_INT ? result.i : -999;
+    macro_value_clear(&result);
+
+    return status;
+}
+
+
+static void
+setup(void)
+{
+    struct session_places places;
+    static const char text[] = "autosave = false\n";
+
+    CHECK(helper_put(config_path, text, sizeof text - 1) == 0);
+    CHECK(editor_init(&editor, COLUMNS, ROWS - 1) == 0);
+    snprintf(dirs[0], sizeof dirs[0], "%s", LMSB_MACROS_SOURCE);
+    snprintf(dirs[1], sizeof dirs[1], "%s", root);
+    editor_set_dirs(&editor, dirs, 2);
+    layer_stack_init(&stack);
+    script_host(&host, &stack, &script);
+    script_reset(&script);
+    macro_dialog_init(&dialogs, &host);
+    macro_dialog_install(&editor.macros, &dialogs);
+    env = malloc(sizeof *env);
+    CHECK(env != NULL);
+    session_env_init(env);
+    memset(&places, 0, sizeof places);
+    places.config_override = config_path;
+    places.home = root;
+    places.directory = root;
+    session_env_load_config(env, &places);
+    session_env_start(env, &places, editor.dirs, editor.dir_count);
+    macro_config_attach(env);
+    screen = screen_new(COLUMNS, ROWS);
+    CHECK(screen != NULL);
+}
+
+
+static void
+teardown(void)
+{
+    screen_free(screen);
+    macro_config_attach(NULL);
+    session_env_free(env);
+    free(env);
+    env = NULL;
+    macro_dialog_free(&dialogs);
+    editor_free(&editor);
+}
+
+
+static int
+same_color(struct rgb a, struct rgb b)
+{
+    return a.red == b.red && a.green == b.green && a.blue == b.blue;
+}
+
+
+/* The color of the foreground of the cell. */
+static struct rgb
+fg_of(int column, int row)
+{
+    return colors_rgb(&env->scheme, screen_cell(screen, column, row)->fg);
+}
+
+
+static struct rgb
+bg_of(int column, int row)
+{
+    return colors_rgb(&env->scheme, screen_cell(screen, column, row)->bg);
+}
+
+
+/* ---- The choice, for every pair ---- */
+
+static void
+test_choice(void)
+{
+    int background;
+    int text;
+    int pairs = 0;
+
+    for (background = 0; background < 16; background++) {
+        for (text = 0; text < 16; text++) {
+            int chosen[ROLEPICK_COUNT];
+            int a;
+            int b;
+
+            if (text == background) {
+                continue;
+            }
+            pairs++;
+            CHECK(rolepick_choose(background, text, chosen) == 0);
+            for (a = 0; a < ROLEPICK_COUNT; a++) {
+                CHECK(chosen[a] >= 0 && chosen[a] < 16);
+                CHECK(chosen[a] != background);
+                CHECK(chosen[a] != text);
+                CHECK(rolepick_contrast(chosen[a], background) != 0);
+                for (b = a + 1; b < ROLEPICK_COUNT; b++) {
+                    CHECK(chosen[a] != chosen[b]);
+                }
+            }
+        }
+    }
+    CHECK(pairs == 16 * 15);
+
+    /* Not a DOS color: nothing is chosen. */
+    {
+        int chosen[ROLEPICK_COUNT] = { -7, -7, -7, -7, -7, -7 };
+
+        CHECK(rolepick_choose(-1, 7, chosen) != 0);
+        CHECK(rolepick_choose(16, 7, chosen) != 0);
+        CHECK(rolepick_choose(0, -1, chosen) != 0);
+        CHECK(rolepick_choose(0, 16, chosen) != 0);
+        CHECK(chosen[0] == -7);
+    }
+}
+
+
+static void
+test_preferences(void)
+{
+    int chosen[ROLEPICK_COUNT];
+
+    /* Light text on a black background: the first choices where they have
+     * contrast (green is dark on a dark background, so the bright form). */
+    CHECK(rolepick_choose(0, 7, chosen) == 0);
+    CHECK(chosen[ROLEPICK_COMMENT] == 10);
+    CHECK(chosen[ROLEPICK_STRING] == 14);
+    CHECK(chosen[ROLEPICK_KEYWORD] == 11);
+    CHECK(chosen[ROLEPICK_NUMBER] == 13);
+    CHECK(chosen[ROLEPICK_CHARACTER] == 12);
+    CHECK(chosen[ROLEPICK_PREPROCESSOR] == 9);
+
+    /* Dark text on a white background: comments are green, strings brown. */
+    CHECK(rolepick_choose(7, 0, chosen) == 0);
+    CHECK(chosen[ROLEPICK_COMMENT] == 2);
+    CHECK(chosen[ROLEPICK_STRING] == 6);
+    CHECK(chosen[ROLEPICK_KEYWORD] == 1);
+    CHECK(chosen[ROLEPICK_NUMBER] == 5);
+    CHECK(chosen[ROLEPICK_CHARACTER] == 3);
+    CHECK(chosen[ROLEPICK_PREPROCESSOR] == 4);
+
+    /* The case of the owner: yellow on blue. */
+    CHECK(rolepick_choose(1, 14, chosen) == 0);
+    CHECK(chosen[ROLEPICK_COMMENT] == 10);
+    CHECK(chosen[ROLEPICK_STRING] != 14);
+    CHECK(chosen[ROLEPICK_STRING] != 1);
+
+    CHECK(rolepick_is_light(7) != 0);
+    CHECK(rolepick_is_light(8) == 0);
+    CHECK(rolepick_is_light(0) == 0);
+    CHECK(rolepick_is_light(6) == 0);
+    CHECK(rolepick_is_light(9) != 0);
+    CHECK(rolepick_is_light(15) != 0);
+    CHECK(rolepick_contrast(0, 0) == 0);
+    CHECK(rolepick_contrast(15, 7) == 0);
+    CHECK(rolepick_contrast(1, 2) == 0);
+    CHECK(rolepick_contrast(14, 1) != 0);
+    CHECK(rolepick_contrast(1, 14) != 0);
+    CHECK_TEXT(rolepick_name(ROLEPICK_COMMENT), "comment");
+    CHECK_TEXT(rolepick_name(ROLEPICK_PREPROCESSOR), "preprocessor");
+    CHECK_TEXT(rolepick_name(-1), "");
+    CHECK_TEXT(rolepick_name(ROLEPICK_COUNT), "");
+}
+
+
+/* ---- The primitive, the command and the window ---- */
+
+static void
+load_c_text(void)
+{
+    static const char text[] =
+        "int x = 42; // c\n\"s\" 'c' \"t\"\n#define A 1\n";
+
+    buffer_load_bytes(editor.buffer, text, strlen(text));
+    view_goto(&editor.view, 3, 0);
+    CHECK(editor_command(&editor, "set_language \"c\"") == 0);
+}
+
+
+/* Whether four cells of the drawn window (a keyword, a number, a comment and
+ * a string) have four different colors, none the color of the background. */
+static void
+check_window(int background, int text)
+{
+    struct rgb keyword;
+    struct rgb number;
+    struct rgb comment;
+    struct rgb string;
+    struct rgb back;
+
+    screen_fill(screen, 0, 0, COLUMNS, ROWS, 'Z', 1, 1);
+    windraw_draw(&editor.windows, screen);
+    colordraw_fix_roles(&env->scheme, screen);
+
+    /* Row 1 is the first line of the text (row 0 is the title). */
+    keyword = fg_of(0, 1);
+    number = fg_of(8, 1);
+    comment = fg_of(12, 1);
+    string = fg_of(0, 2);
+    back = bg_of(0, 1);
+    if (!same_color(back, env->scheme.palette[background])) {
+        printf("bg %d text %d: cell bg %d\n", background, text,
+               screen_cell(screen, 0, 1)->bg);
+    }
+    CHECK(same_color(back, env->scheme.palette[background]));
+    CHECK(!same_color(keyword, back));
+    CHECK(!same_color(number, back));
+    CHECK(!same_color(comment, back));
+    CHECK(!same_color(string, back));
+    CHECK(!same_color(keyword, number));
+    CHECK(!same_color(keyword, comment));
+    CHECK(!same_color(keyword, string));
+    CHECK(!same_color(number, comment));
+    CHECK(!same_color(number, string));
+    CHECK(!same_color(comment, string));
+    CHECK(!same_color(keyword, env->scheme.palette[text]));
+    CHECK(!same_color(number, env->scheme.palette[text]));
+    CHECK(!same_color(comment, env->scheme.palette[text]));
+    CHECK(!same_color(string, env->scheme.palette[text]));
+
+    /* The plain text keeps the text color. */
+    CHECK(same_color(fg_of(4, 1), env->scheme.palette[text]));
+}
+
+
+static void
+test_every_pair(void)
+{
+    int background;
+    int text;
+
+    setup();
+    load_c_text();
+    for (background = 0; background < 8; background++) {
+        for (text = 0; text < 16; text++) {
+            char command[96];
+            int i;
+
+            if (text == background) {
+                continue;
+            }
+            snprintf(command, sizeof command,
+                     "colorcmd::apply %d %d 15 7 12", background, text);
+            CHECK(run(command) == 0 && result_int == 1);
+
+            /* The roles are pairwise different, differ from the text and
+             * from the background. */
+            for (i = 0; i < ROLEPICK_COUNT; i++) {
+                struct rgb fg;
+                struct rgb bg;
+                int j;
+
+                colors_get_role(&env->scheme, roles[i], &fg, &bg);
+                CHECK(same_color(bg, env->scheme.palette[background]));
+                CHECK(!same_color(fg, env->scheme.palette[background]));
+                CHECK(!same_color(fg, env->scheme.palette[text]));
+                for (j = i + 1; j < ROLEPICK_COUNT; j++) {
+                    struct rgb other;
+                    struct rgb ignored;
+
+                    colors_get_role(&env->scheme, roles[j], &other,
+                                    &ignored);
+                    CHECK(!same_color(fg, other));
+                }
+            }
+            check_window(background, text);
+        }
+    }
+    teardown();
+}
+
+
+static void
+test_primitive(void)
+{
+    char command[96];
+    int chosen[ROLEPICK_COUNT];
+    int i;
+
+    setup();
+
+    /* The roles have the colors of the choice and are kept as the other
+     * four are. */
+    CHECK(run("color_syntax_roles 1 14") == 0 && result_int == 1);
+    CHECK(rolepick_choose(1, 14, chosen) == 0);
+    for (i = 0; i < ROLEPICK_COUNT; i++) {
+        struct rgb fg;
+        struct rgb bg;
+        char key[80];
+        char value[96];
+        char first[40];
+        char second[40];
+
+        colors_get_role(&env->scheme, roles[i], &fg, &bg);
+        CHECK(same_color(fg, env->scheme.palette[chosen[i]]));
+        CHECK(same_color(bg, env->scheme.palette[1]));
+        snprintf(key, sizeof key, "colors::role::%s", rolepick_name(i));
+        colors_format_name(&env->scheme.palette[chosen[i]], first,
+                           sizeof first);
+        colors_format_name(&env->scheme.palette[1], second, sizeof second);
+        snprintf(value, sizeof value, "%s %s", first, second);
+        CHECK(config_get(&env->config, key) != NULL);
+        CHECK_TEXT(config_get(&env->config, key), value);
+    }
+
+    /* A number which is no palette color changes nothing. */
+    snprintf(command, sizeof command, "color_syntax_roles 256 7");
+    CHECK(run(command) == 0 && result_int == 0);
+    CHECK(strstr(editor.message, "Invalid color: must be 0-255") != NULL);
+    CHECK(run("color_syntax_roles 1 -1") == 0 && result_int == 0);
+    CHECK(run("color_syntax_roles -1 1") == 0 && result_int == 0);
+    CHECK(run("color_syntax_roles 1 256") == 0 && result_int == 0);
+    CHECK(strstr(editor.message, "Invalid color: must be 0-255") != NULL);
+    {
+        struct rgb fg;
+        struct rgb bg;
+
+        colors_get_role(&env->scheme, ROLE_COMMENT, &fg, &bg);
+        CHECK(same_color(fg, env->scheme.palette[chosen[0]]));
+    }
+
+    /* Choosing a scheme forgets them like the other overrides. */
+    CHECK(run("color_scheme dark") == 0 && result_int == 1);
+    CHECK_TEXT(config_get(&env->config, "colors::role::comment"), "none");
+    CHECK_TEXT(config_get(&env->config, "colors::role::preprocessor"), "none");
+    teardown();
+}
+
+
+/* ---- The pass which never draws a role in the background color ---- */
+
+static void
+test_fix_roles(void)
+{
+    static const uint8_t role_fg[ROLEPICK_COUNT] = {
+        COLOR_FG(ROLE_COMMENT), COLOR_FG(ROLE_STRING),
+        COLOR_FG(ROLE_KEYWORD), COLOR_FG(ROLE_NUMBER),
+        COLOR_FG(ROLE_CHARACTER), COLOR_FG(ROLE_PREPROCESSOR)
+    };
+    struct color_scheme scheme;
+    struct screen *small = screen_new(8, 2);
+    struct rgb same = { 0x12, 0x34, 0x56 };
+    struct rgb other = { 0xaa, 0xbb, 0xcc };
+    int column;
+
+    CHECK(small != NULL);
+    colors_default(&scheme);
+    for (column = 0; column < ROLEPICK_COUNT; column++) {
+        /* The foreground of the role is the color of the background of the
+         * text, for the first three roles; the others differ. */
+        colors_set_role(&scheme, roles[column], column < 3 ? &same : &other,
+                        &other);
+        screen_put(small, column, 0, 'a', role_fg[column],
+                   COLOR_BG(ROLE_TEXT));
+        screen_put(small, column, 1, 'b', role_fg[column],
+                   COLOR_BG(ROLE_TEXT));
+    }
+    colors_set_role(&scheme, ROLE_TEXT, &other, &same);
+    colordraw_fix_roles(&scheme, small);
+    for (column = 0; column < ROLEPICK_COUNT; column++) {
+        int row;
+
+        for (row = 0; row < 2; row++) {
+            const struct cell *cell = screen_cell(small, column, row);
+
+            CHECK(cell->bg == COLOR_BG(ROLE_TEXT));
+            CHECK(cell->ch == (row == 0 ? 'a' : 'b'));
+            if (column < 3) {
+                CHECK(cell->fg == COLOR_FG(ROLE_TEXT));
+            } else {
+                CHECK(cell->fg == role_fg[column]);
+            }
+        }
+    }
+
+    /* A cell which is not a role of a language is left alone, even when its
+     * colors are the same. */
+    screen_put(small, 7, 0, 'x', COLOR_BG(ROLE_KEYWORD), COLOR_BG(ROLE_TEXT));
+    screen_put(small, 7, 1, 'y', COLOR_FG(ROLE_TEXT), COLOR_BG(ROLE_TEXT));
+    colordraw_fix_roles(&scheme, small);
+    CHECK(screen_cell(small, 7, 0)->fg == COLOR_BG(ROLE_KEYWORD));
+    CHECK(screen_cell(small, 7, 1)->fg == COLOR_FG(ROLE_TEXT));
+    screen_free(small);
+}
+
+
+int
+main(void)
+{
+    CHECK(helper_make_root(root, sizeof root, "syntaxcolors") == 0);
+    helper_path(root, "config", config_path, sizeof config_path);
+    test_choice();
+    test_preferences();
+    test_primitive();
+    test_fix_roles();
+    test_every_pair();
+    helper_remove_tree(root);
+    if (failures != 0) {
+        printf("test_syntaxcolors: %d checks failed\n", failures);
+
+        return 1;
+    }
+    printf("test_syntaxcolors: all checks passed\n");
+
+    return 0;
+}

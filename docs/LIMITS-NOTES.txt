@@ -1,0 +1,43 @@
+Copyright (c) 2026 Logic Magicians Software
+
+lmsb is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option)
+any later version.
+
+lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+details.
+
+You should have received a copy of the GNU General Public License along
+with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+Editor limits: notes for the documentation
+==========================================
+
+These figures are facts which the tests prove (tests/test_buffer.c, the
+"big buffer" test).  Use them when the chapter on the limits of lmsb is
+written in Strata.
+
+  Lines in a buffer     300,000 lines were loaded, edited and saved
+                        byte for byte.  This is a tested size, not a
+                        built-in limit.
+  Length of one line    A single line of 3 MB (3,000,000 bytes) was
+                        loaded, edited and saved byte for byte.  This is
+                        a tested size, not a built-in limit.
+  File of 16 MB         A file of exactly 16 MB (about 700,000 lines with
+                        mixed line ends, then a last line without an end),
+                        and a single line of 16 MB, were loaded, edited
+                        and saved byte for byte (test_sixteen_megabytes).
+                        The owner's documented size of a file is 16 MB.
+                        The buffer has no hard limit; the file is held in
+                        memory.
+  Macro source          Decided: 16 MB for the source text of one macro
+                        file (max_source in the macro engine, now 16 MB).
+  Virtual space         The cursor may be placed up to 10000 columns
+                        past the end of a line (VIEW_VIRTUAL_LIMIT in
+                        src/cursor.h).
+
+When the documentation is written, say clearly which figures are tested
+sizes and which are fixed limits of the program.

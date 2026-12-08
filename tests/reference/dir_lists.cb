@@ -1,0 +1,93 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module dir_lists {
+    // Make a small tree with the file primitives and the buffer: the
+    // directories tree and tree/sub, and the files a.txt (6 bytes), b.txt
+    // (11 bytes) and .dot.
+    int make(string root)
+    {
+        string tree = root + "/tree";
+
+        make_directory(tree + "/sub", 1);
+        set_backup(0);
+        insert("hello\n");
+        output_file(tree + "/a.txt");
+        write_buffer();
+        delete_block();
+        insert("0123456789\n");
+        output_file(tree + "/b.txt");
+        write_buffer();
+        output_file(tree + "/.dot");
+        write_buffer();
+        chmod_file(tree + "/a.txt", atoi("640", 8));
+        return 1;
+    }
+
+    // dir_list: the counts without and with the names which start with a
+    // dot (flags 0 and 1), and the names with directories first (flag 2).
+    string listing(string root)
+    {
+        list names, modes, owners, sizes, times;
+        string text;
+        int shown = dir_list(root + "/tree", names, modes, owners, sizes,
+                             times, 2);
+        int without = dir_list(root + "/tree", names, modes, owners,
+                               sizes, times, 0);
+        int with_dots = dir_list(root + "/tree", names, modes, owners,
+                                 sizes, times, 1);
+
+        sprintf(text, "%d %d %d", shown, without, with_dots);
+        dir_list(root + "/tree", names, modes, owners, sizes, times, 2);
+        return text + " " + list_join(names, ",");
+    }
+
+    // file_stat: the name, the size, the mode and the type of a file.
+    string stat(string root)
+    {
+        list fields;
+
+        if (!file_stat(root + "/tree/a.txt", fields)) {
+            return "failed";
+        }
+        return list_get(fields, 1) + " " + list_get(fields, 2) + " "
+            + list_get(fields, 3) + " " + list_get(fields, 6);
+    }
+
+    // dir_absolute makes a whole name by the text alone; dir_match tests
+    // a name against a pattern.
+    string names(string root)
+    {
+        string text;
+
+        sprintf(text, "%d%d%d%d", dir_match("*.txt", "a.txt"),
+                dir_match("*.txt", "a.c"), dir_match("txt", "b.txt"),
+                dir_match("", "any"));
+        return dir_absolute(root + "/tree/sub/../a.txt") + " " + text;
+    }
+
+    // A directory which cannot be listed: -1 and the reason.
+    string failing(string root)
+    {
+        list names, modes, owners, sizes, times;
+        string reason, text;
+        int count = dir_list(root + "/missing", names, modes, owners,
+                             sizes, times, 0);
+
+        inq_dir_error(reason);
+        sprintf(text, "%d %d", count, list_count(names));
+        return text + " " + reason;
+    }
+}

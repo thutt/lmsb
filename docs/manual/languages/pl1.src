@@ -1,0 +1,286 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the language pl1 (docs/MANUAL-STYLE.txt, section 6).
+.doc The language PL/I
+.h1 The language PL/I [lang-pl1]
+.ix PL/I
+.ix pl1 language
+The language {c:pl1} is the set of rules for PL/I source files: external
+procedures, nested procedures, begin blocks, groups {c:DO ... END}, selections
+and statements that end with a semicolon.  It is chosen for the files with the
+extensions {c:pl1}, {c:pli} and {c:plx}.
+
+.h2 How the language is chosen [lang-pl1-choice]
+.table 22 38
+Rule | Value
+Extensions | {c:pl1}, {c:pli}, {c:plx}
+Names and patterns | none
+Other names | {c:pli}, {c:plone}
+First line | none
+Case of words | The words do not differ in case.
+.end
+The first of these rules that names a language decides: a modeline, the
+settings {c:lang::file::NAME} and {c:lang::ext::EXTENSION}, the names and
+patterns of the data files, the extensions of the data files, the first line
+(see {n:prog-languages-choice}).  Extensions are compared without regard to
+case, so that {c:Main.PLI} is a PL/I file.  A modeline names the language or
+one of its other names:
+.code
+/* -*- mode: pl1 -*- */
+/* lmsb: language=pli */
+.end
+{k:Shift-F7} shows the rule that chose the language, as in
+{c:pl1 (extension)}.  The extension {c:pl} is not PL/I: it belongs to the
+language {c:perl}.
+
+.h2 Tab stops and indent [lang-pl1-indent]
+.table 20 14 26
+Parameter | Default | Setting
+Tab stops | 4 | {c:lang::pl1::tabs}
+Tabs in the indent | false | {c:lang::pl1::use-tabs}
+Indent mode | smart | {c:lang::pl1::indent-mode}
+Indent step | 4 | {c:lang::pl1::indent-width}
+Blanks at the end of a line are removed on save | true |
+ {c:lang::pl1::trim-on-save}
+.end
+The indent step is the tab interval when {c:indent-width} is not set.
+{k:Shift-F7} shows the parameters of a PL/I buffer:
+.code
+pl1 (extension), tabs 4, indent 4, smart
+.end
+The language has no indent numbers.  The seven keys {c:indent-open-brace},
+{c:indent-close-brace}, {c:indent-function-braces}, {c:indent-begin-end},
+{c:indent-block-contents}, {c:indent-block-end} and {c:indent-declarations} are
+read for every language and change nothing in this language.
+
+.h3 What the smart indent does [lang-pl1-indent-rules]
+The step is 4 columns.  The new line takes its indent from the lines above it
+by these rules.
+- The words {c:PROCEDURE}, {c:PROC}, {c:BEGIN}, {c:DO} and {c:SELECT} open a
+ block, and {c:END} closes it.  The lines inside a block are one step in from
+ the line that opens it, and the line of {c:END} stands in the column of the
+ opening line.  The name after {c:END} ({c:END PAYROLL;}) is plain text.  The
+ line of {c:END} is put in place when {k:Enter} ends it, and not when the word
+ is typed.
+- A statement that does not end with a semicolon goes on in the next line, one
+ step in ({c:DCL 1 EMP,} and the lines of its members, a call that is cut after
+ a comma).
+- The body of {c:IF} and {c:ELSE} without {c:DO} is the next line, one step in,
+ and the statement after it goes back.  A line that starts with {c:ELSE}
+ stands in the column of its {c:IF}.
+- A line that starts with {c:WHEN} or {c:OTHERWISE} stands in the column of the
+ first {c:WHEN} of its {c:SELECT} (one step in from the {c:SELECT} line), and
+ the line after a line that starts with one of them is one step in.
+- A label alone on its line ({c:DONE:}) ends a statement and keeps the indent
+ of the lines around it.  A label before a word on the same line has no effect.
+- After an open parenthesis the next line stands under the first character after
+ it, or one step in when the parenthesis ends the line.
+- A line that starts with {c:%} is a statement of the preprocessor; it is
+ indented as the lines around it.
+
+{k:Shift-Tab} moves a line out by one step.  Typed without leading blanks, with
+{k:Enter} after each line, these lines:
+.code
+P: PROCEDURE;
+IF A THEN
+X = 1;
+ELSE
+Y = 2;
+SELECT (A);
+WHEN (1) DO;
+X = 1;
+END;
+OTHERWISE
+Y = 2;
+END;
+END P;
+.end
+give:
+.code
+P: PROCEDURE;
+    IF A THEN
+        X = 1;
+    ELSE
+        Y = 2;
+    SELECT (A);
+        WHEN (1) DO;
+            X = 1;
+        END;
+        OTHERWISE
+            Y = 2;
+    END;
+END P;
+.end
+
+.h2 Comments, strings and brackets [lang-pl1-marks]
+A comment starts with {c:/*} and ends with {c:*/}; it may go over lines and it
+does not nest: {c:/* a /* b */} is one comment and the text after it is code.
+The language has no line comment.  A string starts and ends with {c:'}, and a
+quote inside it is written twice ({c:'O''Brien'}).  A string that is not closed
+ends at the end of its line.  A bit string or a binary constant ({c:'101'B},
+{c:'1F'X}) is the string, and the letter after it is plain text.  The language
+has no character constant and no escape.  A line that starts with {c:%} (after
+blanks) has the role of a directive, whatever the line holds, except that the
+comments in it are comments.
+
+The brackets {c:( )} match.  The words {c:PROCEDURE}, {c:PROC}, {c:BEGIN},
+{c:DO} and {c:SELECT} are pairs with {c:END}, for the indent.  {k:Ctrl-]} and
+{k:Ctrl-[} look at the bracket characters only; a bracket in a string or a
+comment is skipped, and a block word is not matched.  The key {k:)} is
+electric: the line is put at the column of the line that opened the bracket
+when the key is typed.  The keys {k:]}, {k:}}} and {k::} are not electric in
+this language and type the character only.
+
+.h2 Words and colors [lang-pl1-words]
+The roles are keyword, comment, string, number and directive.  The keywords
+are the words of the statements and of the attributes ({c:PROCEDURE},
+{c:PROC}, {c:END}, {c:DECLARE}, {c:DCL}, {c:BEGIN}, {c:DO}, {c:WHILE},
+{c:UNTIL}, {c:TO}, {c:BY}, {c:IF}, {c:THEN}, {c:ELSE}, {c:SELECT}, {c:WHEN},
+{c:OTHERWISE}, {c:CALL}, {c:RETURN}, {c:GOTO}, {c:ON}, {c:SIGNAL},
+{c:CONDITION}, {c:FIXED}, {c:FLOAT}, {c:BINARY}, {c:DECIMAL}, {c:CHARACTER},
+{c:CHAR}, {c:BIT}, {c:POINTER}, {c:PTR}, {c:BASED}, {c:STATIC}, {c:AUTOMATIC},
+{c:CONTROLLED}, {c:INITIAL}, {c:ENTRY} and the others).  Words are found
+without regard to case.  PL/I has no reserved words, and a word after a point
+or after {c:->} is a name: {c:EMP.PAY} and {c:P->END} have no keyword.  The
+list of the words is the data file {c:macros/lang/pl1.lang}.  The colors follow
+the color scheme of the person ({n:mac-highlight}).
+
+The colors follow these roles:
+.table 18 42
+Role | Text
+{c:comment} | The comment {c:/* ... */}.
+{c:string} | A string, with its quotes; a doubled quote
+ | stays in the string.
+{c:keyword} | A word of the list.
+{c:number} | A word that starts with a digit or with a
+ | point and a digit, with its letters and its
+ | exponent sign: {c:10}, {c:1.5E-3}, {c:101B},
+ | {c:2I}, {c:.5}.
+{c:preprocessor} | A line that starts with {c:%}.
+.end
+The letter {c:B} after a string ({c:'101'B}) has no color.  The label of a line
+({c:LOOP:}) has no color of its own.
+
+.h2 Templates [lang-pl1-templates]
+{k:Tab} expands an abbreviation when the line holds only the abbreviation after
+its indent, with the cursor behind it.  The abbreviations are found with either
+case: {c:i} and {c:I} both expand, and the text is in upper case.  The lines of
+the text take the indent of the line of the abbreviation.  In the table a slash
+ends a line, a {c:>} at the start of a line stands for one indent step more,
+and {i:cursor} is the place of the cursor.
+.table 14 46
+Abbreviation | Lines given
+{c:p} | {i:cursor} {c::} {c:PROCEDURE;} / > (empty) / {c:END;}
+{c:b} | {c:BEGIN;} / > {i:cursor} / {c:END;}
+{c:d} | {c:DO;} / > {i:cursor} / {c:END;}
+{c:dw} | {c:DO WHILE (}{i:cursor}{c:);} / > (empty) / {c:END;}
+{c:di} | {c:DO I = 1 TO} {i:cursor}{c:;} / > (empty) / {c:END;}
+{c:i} | {c:IF} {i:cursor} {c:THEN DO;} / > (empty) / {c:END;}
+{c:ie} | {c:IF} {i:cursor} {c:THEN DO;} / > (empty) / {c:END;} /
+ {c:ELSE DO;} / > (empty) / {c:END;}
+{c:s} | {c:SELECT (}{i:cursor}{c:);} / > {c:WHEN () DO;} / >> (empty) /
+ > {c:END;} / > {c:OTHERWISE DO;} / >> (empty) / > {c:END;} / {c:END;}
+{c:on} | {c:ON} {i:cursor} {c:BEGIN;} / > (empty) / {c:END;}
+.end
+A word that is no abbreviation, or an abbreviation with other text before it on
+the line, is not expanded, and {k:Tab} acts as in {n:lang-pl1-keys}.
+
+.h2 The routine list [lang-pl1-routines]
+{k:Ctrl-g} lists, in the order of the buffer, the lines that start with a
+label and a word:
+.table 14 46
+Kind | Lines
+{c:procedure} | A label and {c:PROCEDURE} or {c:PROC}
+ ({c:MAIN: PROCEDURE OPTIONS(MAIN);}).  With
+ several labels in a row the last one is the
+ name.
+{c:entry} | A label and {c:ENTRY} ({c:EXTRA: ENTRY(A);}).
+.end
+The words are found without regard to case, and the line may be indented.  A
+comment or a string that holds such text gives no entry.  A label alone on the
+line above the word gives none.  A line of the list reads
+{c:procedure   MAIN  (line 3)}.  A buffer with none gives "There are no routines
+in this buffer."  {x:mac-routines} describes the list.
+
+.h2 Keys [lang-pl1-keys]
+.table 22 38
+Key | What it does
+{k:Enter}, {k:Keypad-Enter} | Break the line and give the new line the indent
+ of {x:lang-pl1-indent}.  A line that starts with {c:END} is put in place
+ too.
+{k:Tab} | Slide the marked lines in by one tab stop; else expand the
+ abbreviation before the cursor; else insert blanks up to the next tab stop
+ ({c:use-tabs} is false).
+{k:Shift-Tab} | Slide the marked lines, or the cursor line, out by one tab
+ stop.
+{k:)} | Type the character and put the line at the column of the line that
+ opened the bracket.
+{k:]}, {k:}}}, {k::} | Type the character only.
+{k:Space} | Type a space.  No template expands on this key.
+{k:Ctrl-/} | Comment out the marked lines, or the cursor line: a line {c:/*}
+ above them and a line {c:*/} below them, in the column of the least indented
+ line.
+{k:Ctrl-\} | Take the comment away: when the first and the last of the marked
+ lines hold only {c:/*} and {c:*/}, both lines are removed.
+{k:Ctrl-]} | Go to the bracket that matches the one at the cursor
+ ({n:mac-brace}).
+{k:Ctrl-[} | Go to the first bracket with no partner ({n:mac-brace}).
+{k:Shift-F3} | Give the marked lines, or the cursor line, the indent that the
+ language says; a line of blanks becomes empty.
+{k:Shift-F4} | Insert the scrap and indent the inserted lines.
+{k:Ctrl-g} | List the routines and go to the one chosen.
+{k:Ctrl-PgDn} | Go to the next routine below the cursor.
+{k:Ctrl-PgUp} | Go to the routine above the cursor.
+{k:Shift-F7} | Show the language of the buffer and its main parameters.
+{k:Ctrl-F3} | Choose the language of the buffer by its name.
+{k:Ctrl-F4} | Apply the parameters of the language again.
+.end
+{k:Ctrl-F3} asks "Language (empty: by the file): "; the name of a language
+gives "The language is NAME."  and an unknown name gives "There is no language
+NAME."  {k:Ctrl-F4} gives "The parameters of pl1 are applied."  {k:Ctrl-PgDn}
+and {k:Ctrl-PgUp} show the routine reached, or "There is no next routine."  and
+"There is no previous routine."  {k:Ctrl-g} shows the dialog "Routines".
+
+Typed on the line {c:x = 1;} with the cursor in it, {k:Ctrl-/} gives:
+.code
+/*
+x = 1;
+*/
+.end
+{k:Ctrl-\} with the three lines marked gives the line {c:x = 1;}.  The
+language has no line comment, so that a line that is not enclosed by two
+lines of this kind has nothing to take away.
+
+.h2 Settings [lang-pl1-settings]
+.table 34 16 10
+Setting | Values | Default
+{c:lang::pl1::tabs} | 1 to 32 | 4
+{c:lang::pl1::indent-width} | 1 to 32 | tab interval
+{c:lang::pl1::use-tabs} | true, false | false
+{c:lang::pl1::indent-mode} | none, regular, smart | smart
+{c:lang::pl1::trim-on-save} | true, false | true
+{c:lang::pl1::word-chars} | bytes | none
+{c:lang::pl1::hook} | a command | none
+.end
+The settings replace the values of the data file {c:macros/lang/pl1.lang}.
+{c:indent-mode} with the value {c:regular} gives each new line the indent of
+the line above, and with {c:none} the indent is not changed.
+
+.h2 Related [lang-pl1-related]
+{x:prog-languages} describes the languages in general.  {x:lang-ada} and
+{x:lang-pascal} are other languages whose blocks end with {c:end}.
+{x:mac-indent}, {x:mac-template}, {x:mac-routines}, {x:mac-brace},
+{x:mac-highlight} and {x:mac-startup} describe the modules behind the keys.

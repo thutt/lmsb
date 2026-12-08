@@ -1,0 +1,51 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module ops_assign {
+    int compound(void)
+    {
+        int n = 10;
+
+        n += 5;
+        n -= 3;
+        n *= 2;
+        n /= 4;
+        n %= 4;
+        n <<= 3;
+        n |= 1;
+        n &= 0xF;
+        n ^= 2;
+        n >>= 1;
+        return n;
+    }
+
+    int counting(void)
+    {
+        int n = 5;
+        int a = n++;        // a is 5, n is 6.
+        int b = ++n;        // b is 7, n is 7.
+        int c = n--;        // c is 7, n is 6.
+
+        return a * 1000 + b * 100 + c * 10 + n;
+    }
+
+    int chain(void)
+    {
+        int a, b, c;
+
+        a = b = c = 4;
+        return a + b + c;
+    }
+}

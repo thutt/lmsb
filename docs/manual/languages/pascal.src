@@ -1,0 +1,316 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the language pascal (docs/MANUAL-STYLE.txt, section 6).
+.doc The language Pascal
+.h1 The language Pascal [lang-pascal]
+.ix Pascal
+.ix pascal language
+.ix Delphi project files
+The language {c:pascal} is the set of rules for Pascal files: programs and
+units with declaration sections ({c:var}, {c:const}, {c:type}), procedures and
+functions, and blocks closed by {c:end}.  It is chosen for the files with the
+extensions {c:p} and {c:dpr}.  The files {c:pas}, {c:pp}, {c:inc}, {c:lpr} and
+{c:lpk} belong to {x:lang-lazarus}.
+
+.h2 How the language is chosen [lang-pascal-choice]
+.table 22 38
+Rule | Value
+Extensions | {c:p}, {c:dpr}
+Names and patterns | none
+Other names | {c:standard-pascal}, {c:iso-pascal}
+First line | none
+Case of words | The words do not differ in case.
+.end
+The first of these rules that names a language decides: a modeline, the
+configuration, the data files, the first line.  A modeline names the language
+or one of its other names:
+.code
+{{ -*- mode: pascal -*- }
+{{ vim: ft=iso-pascal }
+{{ lmsb: language=pascal }
+.end
+The settings {c:lang::ext::pas = pascal} and {c:lang::file::NAME = pascal} give
+the language to a kind of file or to one file name (see
+{n:prog-languages-choice}).  {k:Shift-F7} shows the rule that chose the
+language, as in {c:pascal (extension)}.
+
+.h2 Tab stops and indent [lang-pascal-indent]
+.table 20 14 26
+Parameter | Default | Setting
+Tab stops | 2 | {c:lang::pascal::tabs}
+Tabs in the indent | false | {c:lang::pascal::use-tabs}
+Indent mode | smart | {c:lang::pascal::indent-mode}
+Indent step | 2 | {c:lang::pascal::indent-width}
+Blanks at the end of a line are removed on save | true |
+ {c:lang::pascal::trim-on-save}
+.end
+The indent step is the tab interval when {c:indent-width} is not set.
+{k:Shift-F7} shows the parameters of a Pascal buffer in the message
+.code
+pascal (extension), tabs 2, indent 2, smart
+.end
+and then, in a box, the indent numbers that are true: {c:begin-end} and
+{c:declarations}.
+
+.h3 What the smart indent does [lang-pascal-indent-rules]
+The step is 2 columns.  The new line takes its indent from the lines above it
+by these rules.
+- The lines after {c:case ... of}, {c:record}, {c:try} and {c:repeat} are one
+ step in from the line of that word.  The lines after {c:begin} are one step in
+ or level with {c:begin}, as {c:indent-block-contents} says.
+- The closing words {c:end} and {c:until} stand in the column of the line that
+ holds their opening word.  The line of a closing word is put in place when
+ {k:Enter} ends it, and not when the word is typed.
+- A line that starts with {c:if}, {c:else}, {c:for}, {c:while}, {c:with} or
+ {c:do} and does not end in a semicolon has its body on the next line, one step
+ in.  The statement after the body goes back.  A line that starts with {c:else}
+ stands in the column of its {c:if}.
+- After a line that starts with {c:var}, {c:const}, {c:type}, {c:label} or
+ {c:uses} the next line is one step in.
+- A line that starts with {c:var}, {c:const}, {c:type}, {c:label}, {c:uses},
+ {c:procedure}, {c:function}, {c:constructor} or {c:destructor} stands in the
+ column of the nearest line above that starts with one of these words.  A
+ line that starts with {c:begin} stands in the column of the nearest line
+ above that starts with {c:var}, {c:const}, {c:type}, {c:label}, {c:uses},
+ {c:procedure}, {c:function}, {c:constructor}, {c:destructor} or {c:program}.
+- After an open parenthesis or bracket the next line stands under the first
+ character after it, or one step in when the bracket ends the line.  A line
+ that starts with a closing bracket stands in the column of the line that
+ opened it.
+
+A declaration section ends at the next section word, routine or {c:begin}:
+these lines stand level, so that the sections and the routines do not climb
+like a staircase.  A {c:var} inside a routine stands in the column of its
+heading, and the body of the routine is one step in from it with
+{c:indent-declarations}.  The words {c:finally} and {c:except} stand in the
+column of the lines of their {c:try} block.  {k:Shift-Tab} moves a line out by
+one step.
+
+.h3 The indent numbers [lang-pascal-numbers]
+.table 24 10 26
+Number | Default | Setting
+{c:indent-begin-end} | true | {c:lang::pascal::indent-begin-end}
+{c:indent-block-contents} | false |
+ {c:lang::pascal::indent-block-contents}
+{c:indent-block-end} | false | {c:lang::pascal::indent-block-end}
+{c:indent-declarations} | true | {c:lang::pascal::indent-declarations}
+.end
+The numbers take effect at once.  {k:Shift-F7} lists the numbers that are true.
+.table 24 36
+Number | What it does to the lines
+{c:indent-begin-end} | true: a {c:begin} that is the body of a control
+ statement ({c:if}, {c:else}, {c:for}, {c:while}, {c:with}, {c:do}) is one
+ step in from that statement, and its contents and its {c:end} go with it.
+ false: the {c:begin} stands level with the statement.
+{c:indent-block-contents} | true: the statements between {c:begin} and
+ {c:end} are one step in from {c:begin}.  false: they are level with
+ {c:begin}.  The contents of {c:case}, {c:record}, {c:try} and {c:repeat} are
+ always one step in.
+{c:indent-block-end} | true: the closing word of a {c:case}, {c:record},
+ {c:try} or {c:repeat} block ({c:end}, {c:until}) is one step in from the
+ opening word, with the lines of the block.  false: it is level with the
+ opening word.  The {c:end} of a {c:begin} is always level with {c:begin}.
+{c:indent-declarations} | true: the declarations after the line {c:program}
+ or {c:unit} ({c:var}, {c:const}, {c:type}, {c:label}, {c:uses},
+ {c:procedure}, {c:function}) are one step in, the body of a routine is one
+ step in from its heading, and the {c:begin} of the program is one step less
+ than that body.  false: the declarations are in the first column, the body
+ of a routine is level with its heading, and the {c:begin} of the program is
+ in the first column.  A section word ({c:var}) always holds the line after
+ it one step in.
+.end
+The three numbers {c:indent-open-brace}, {c:indent-close-brace} and
+{c:indent-function-braces} are read for every language and change nothing in
+Pascal, whose braces start comments.  This sample, typed without leading
+blanks, shows the numbers {c:indent-begin-end} and {c:indent-declarations}:
+.code
+program p;
+var a: integer;
+procedure q;
+begin
+if a then
+b;
+while c do
+begin
+d;
+end;
+end;
+begin
+q;
+end.
+.end
+With the defaults the lines are indented to these columns (the first column is
+0): {c:program} 0, {c:var} 2, {c:procedure} 2, the first {c:begin} 4, {c:if} 4,
+{c:b;} 6, {c:while} 4, the second {c:begin} 6, {c:d;} 6, that {c:end;} 6, the
+{c:end;} of the procedure 4, the last {c:begin} 2, {c:q;} 2 and {c:end.} 2.
+With {c:indent-begin-end} false the second {c:begin}, {c:d;} and its {c:end;}
+move to column 4.  With {c:indent-declarations} and {c:indent-begin-end} both
+false the columns are 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0 and 0.
+
+.h2 Comments, strings and brackets [lang-pascal-marks]
+A comment is one of three forms: {c://} to the end of the line, {c:{{ ... }}}
+and {c:(* ... *)}, which both go over lines.  The forms do not nest.  A text
+that starts with {c:{{$} or {c:(*$} is a compiler directive and has the role of
+a directive, as in {n:lang-lazarus}.  A string starts and ends with {c:'}.  A
+quote inside a string is written twice, which ends one string and starts the
+next.
+The language has no escape character and no character codes.
+
+The brackets {c:( )} and {c:[ ]} match.  The words {c:begin} and {c:end},
+{c:case} and {c:end}, {c:record} and {c:end}, {c:try} and {c:end}, {c:repeat}
+and {c:until} are pairs for the indent.  {k:Ctrl-]} and {k:Ctrl-[} look at the
+bracket characters only; a bracket in a string or a comment is skipped, and a
+block word is not matched.  The key {k:)} is electric: the line is put at the
+column of the line that opened the bracket when the key is typed.  The keys
+{k:]}, {k:}}} and {k::} are not electric in this language and type the
+character only.
+
+.h2 Words and colors [lang-pascal-words]
+The roles are keyword, comment, string, number and directive.  The keywords
+are the reserved words of the language ({c:begin}, {c:end}, {c:if},
+{c:procedure}, {c:record} and the others), the words {c:unit}, {c:uses},
+{c:interface},
+{c:implementation}, {c:class}, {c:try}, {c:finally}, {c:except}, {c:raise} and
+{c:inherited}, the type names {c:integer}, {c:real}, {c:boolean}, {c:char} and
+{c:string}, and {c:true} and {c:false}.  Words are found without regard to
+case.  A number is a run of digits with a decimal point and an exponent, or a
+dollar sign and hexadecimal digits.  The list of the words is the data file
+{c:macros/lang/pascal.lang}.  The colors follow the color scheme of the person
+({n:mac-highlight}).
+
+.h2 Templates [lang-pascal-templates]
+{k:Tab} expands an abbreviation when the line holds only the abbreviation after
+its indent, with the cursor behind it.  The abbreviations are found with either
+case: {c:b} and {c:B} both expand.  The text is in upper case.  The lines of
+the text take the indent of the line of the abbreviation.  In the table a slash
+ends a line, a {c:>} at the start of a line stands for one indent step more,
+and {i:cursor} is the place of the cursor.
+.table 14 46
+Abbreviation | Lines given
+{c:b} | {c:BEGIN} / > {i:cursor} / {c:END;}
+{c:i} | {c:IF} {i:cursor} {c:THEN} / > (empty)
+{c:ie} | {c:IF} {i:cursor} {c:THEN} / > (empty) / {c:ELSE} / > (empty)
+{c:wh} | {c:WHILE} {i:cursor} {c:DO} / {c:BEGIN} / > (empty) / {c:END;}
+{c:for} | {c:FOR} {i:cursor} {c::=} {c:TO} {c:DO} / {c:BEGIN} / > (empty) /
+ {c:END;}
+{c:cas} | {c:CASE} {i:cursor} {c:OF} / > (empty) / {c:END;}
+{c:rep} | {c:REPEAT} / > (empty) / {c:UNTIL} {i:cursor}{c:;}
+{c:pro} | {c:PROCEDURE} {i:cursor}{c:;} / {c:BEGIN} / > (empty) / {c:END;}
+{c:fun} | {c:FUNCTION} {i:cursor}{c::} {c:;} / {c:BEGIN} / > (empty) /
+ {c:END;}
+.end
+A word that is no abbreviation, or an abbreviation with other text before it on
+the line ({c:x := i}), is not expanded, and {k:Tab} acts as in
+{n:lang-pascal-keys}.
+
+.h2 The routine list [lang-pascal-routines]
+{k:Ctrl-g} lists, in the order of the buffer, the lines that start with:
+.table 14 46
+Kind | Lines
+{c:function} | {c:function} or {c:class function}, with the name, which may
+ hold dots ({c:TBox.Make}).
+{c:procedure} | {c:procedure}, {c:class procedure}, {c:constructor} or
+ {c:destructor}, with the name.
+{c:type} | A name followed by {c:=} and {c:class}, {c:record}, {c:object} or
+ {c:interface}, also after {c:packed}.
+.end
+The words are found without regard to case.  A routine whose heading is
+indented is listed too.  A method that is declared in a class and defined
+later, as {c:Draw} and {c:TBox.Draw}, is listed twice.  A buffer with none
+gives "There are no routines in this buffer."  A line of the list reads
+{c:function   sq  (line 12)}.  {x:mac-routines} describes the list.
+
+.h2 Keys [lang-pascal-keys]
+.table 22 38
+Key | What it does
+{k:Enter}, {k:Keypad-Enter} | Break the line and give the new line the indent
+ of {x:lang-pascal-indent}.  A line that starts with {c:end} or {c:until}
+ is put in place too.
+{k:Tab} | Slide the marked lines in by one tab stop; else expand the
+ abbreviation before the cursor; else insert blanks up to the next tab stop
+ ({c:use-tabs} is false).
+{k:Shift-Tab} | Slide the marked lines, or the cursor line, out by one tab
+ stop.
+{k:)} | Type the character and put the line at the column of the line that
+ opened the bracket.
+{k:]}, {k:}}}, {k::} | Type the character only.
+{k:Space} | Type a space.  No template expands on this key.
+{k:Ctrl-/} | Comment out the marked lines, or the cursor line: {c://} and a
+ blank at the start of the text, in the column of the least indented line.
+{k:Ctrl-\} | Take the comment away: the {c://} and one blank after it at the
+ start of each marked line that has them.
+{k:Ctrl-]} | Go to the bracket that matches the one at the cursor
+ ({n:mac-brace}).
+{k:Ctrl-[} | Go to the first bracket with no partner ({n:mac-brace}).
+{k:Shift-F3} | Give the marked lines, or the cursor line, the indent that the
+ language says; a line of blanks becomes empty.
+{k:Shift-F4} | Insert the scrap and indent the inserted lines.
+{k:Ctrl-g} | List the routines and go to the one chosen.
+{k:Ctrl-PgDn} | Go to the next routine below the cursor.
+{k:Ctrl-PgUp} | Go to the routine above the cursor.
+{k:Shift-F7} | Show the language of the buffer and its main parameters.
+{k:Ctrl-F3} | Choose the language of the buffer by its name.
+{k:Ctrl-F4} | Apply the parameters of the language again.
+.end
+.code
+Cursor line before Shift-F3, in a program whose begin is in column 1:
+        n := 1;
+The line after Shift-F3:
+n := 1;
+
+Scrap before Shift-F4 (copied from a line with eight blanks):
+        x := 1;
+Inserted before the end. of the program with Keypad-Ins:
+        x := 1;
+Inserted at the same place with Shift-F4:
+x := 1;
+
+The line before Ctrl-/:
+a: integer;
+The line after Ctrl-/:
+// a: integer;
+.end
+{k:Ctrl-F3} asks "Language (empty: by the file): "; the name of a language
+gives "The language is NAME."  and an unknown name gives "There is no language
+NAME."  {k:Ctrl-F4} gives "The parameters of pascal are applied."  {k:Ctrl-g}
+shows the dialog "Routines".
+
+.h2 Settings [lang-pascal-settings]
+.table 34 16 10
+Setting | Values | Default
+{c:lang::pascal::tabs} | 1 to 32 | 2
+{c:lang::pascal::indent-width} | 1 to 32 | tab interval
+{c:lang::pascal::use-tabs} | true, false | false
+{c:lang::pascal::indent-mode} | none, regular, smart | smart
+{c:lang::pascal::trim-on-save} | true, false | true
+{c:lang::pascal::indent-begin-end} | true, false | true
+{c:lang::pascal::indent-block-contents} | true, false | false
+{c:lang::pascal::indent-block-end} | true, false | false
+{c:lang::pascal::indent-declarations} | true, false | true
+{c:lang::pascal::word-chars} | bytes | none
+{c:lang::pascal::hook} | a command | none
+.end
+The settings replace the values of the data file {c:macros/lang/pascal.lang}.
+The values of the three brace numbers can be set, and Pascal ignores them.
+{c:indent-mode} with the value {c:regular} gives each new line the indent of
+the line above, and with {c:none} the indent is not changed.
+
+.h2 Related [lang-pascal-related]
+{x:prog-languages} describes the languages in general.  {x:lang-lazarus} is the
+language of the files {c:pas}, {c:pp}, {c:inc}, {c:lpr} and {c:lpk}, and
+{x:lang-modula2} and {x:lang-oberon} are the languages with the same block
+structure.  {x:mac-indent}, {x:mac-template}, {x:mac-routines}, {x:mac-brace},
+{x:mac-highlight} and {x:mac-startup} describe the modules behind the keys.

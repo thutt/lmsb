@@ -1,0 +1,146 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module win_buffers {
+    string number(int n)
+    {
+        string text;
+
+        sprintf(text, "%d", n);
+        return text;
+    }
+
+    // create_buffer (title, file, system) makes a buffer which does not
+    // become current; a nonzero system makes a scratch buffer.
+    string making(void)
+    {
+        int first = inq_buffer();
+        int notes = create_buffer("notes", "", 0);
+        int scratch = create_buffer("tmp", "", 1);
+        string trail = number(inq_buffer_count());
+
+        trail += " " + number(inq_buffer() == first);
+        trail += " " + number(find_buffer("notes") == notes);
+        trail += " " + number(find_buffer("no such") == 0);
+        trail += " " + number(notes != scratch);
+        return trail;
+    }
+
+    // inq_buffer_info gives the name, the file, and the flags.
+    string info(void)
+    {
+        int id = create_buffer("scratch pad", "", 1);
+        string name, file;
+        int modified, scratch, views;
+
+        inq_buffer_info(id, name, file, modified, scratch, views);
+        return name + "|" + file + "|" + number(modified) +
+            number(scratch) + number(views);
+    }
+
+    // set_buffer shows a buffer in the current window; inq_views counts
+    // the windows which show a buffer.
+    string showing(void)
+    {
+        int other = create_buffer("other", "", 0);
+        int home = inq_buffer();
+        string trail;
+
+        trail = number(inq_views(other));
+        set_buffer(other);
+        trail += number(inq_views(other)) + number(inq_views(home));
+        insert("text");
+        attach_buffer(home);
+        trail += " " + number(inq_buffer() == home);
+        trail += " " + number(set_buffer(9999));
+        return trail;
+    }
+
+    // set_buffer_name renames the current buffer.
+    string renaming(void)
+    {
+        string full, extension, name;
+
+        set_buffer_name("renamed");
+        inq_names(full, extension, name);
+        return name;
+    }
+
+    // The buffers go round in the order of making; inq_buffer_at counts
+    // the current buffer first and then the others in the order of use
+    // (a buffer which was just made counts as used).
+    string going_round(void)
+    {
+        int first = inq_buffer();
+        string trail;
+
+        create_buffer("second", "", 0);
+        trail = number(next_buffer() != first);
+        trail += number(inq_buffer_at(1) == inq_buffer());
+        trail += number(prev_buffer() == first);
+        trail += number(inq_buffer_at(1) == first);
+        return trail;
+    }
+
+    // delete_buffer removes a buffer with no question.
+    string deleting(void)
+    {
+        int doomed = create_buffer("doomed", "", 0);
+        int count = inq_buffer_count();
+        string trail;
+
+        trail = number(delete_buffer(doomed));
+        trail += number(inq_buffer_count() == count - 1);
+        trail += number(delete_buffer(doomed));
+        return trail;
+    }
+
+    // delete_curr_buffer asks about changes; a scratch buffer never asks.
+    string deleting_current(void)
+    {
+        int scratch = create_buffer("scratch", "", 1);
+        int count = inq_buffer_count();
+
+        set_buffer(scratch);
+        insert("changes");
+        delete_curr_buffer();
+        return number(inq_buffer_count() == count - 1);
+    }
+
+    // delete_buffer_ask asks about the changes of the buffer; one with
+    // none goes without a question, and a number which is no buffer
+    // gives 0.
+    string deleting_asking(void)
+    {
+        int doomed = create_buffer("unchanged", "", 0);
+        string trail;
+
+        trail = number(delete_buffer_ask(doomed));
+        trail += number(delete_buffer_ask(doomed));
+        return trail;
+    }
+
+    // open_buffer edits a file in a buffer of its own.
+    string opening(string name)
+    {
+        int before = inq_buffer();
+        string full, extension, short_name;
+
+        open_buffer(name);
+        inq_names(full, extension, short_name);
+        return number(inq_buffer() != before) + " " + short_name + " " +
+            number(find_buffer(name) == inq_buffer());
+    }
+}

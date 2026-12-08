@@ -1,0 +1,82 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module brace.  This source is the finished sample of a
+# macro manual (docs/MANUAL-STYLE.txt, section 5).
+.doc The brace module
+.h1 The brace module [mac-brace]
+.ix brace module
+.ix Matching bracket
+.ix Unmatched bracket
+The module {c:brace} finds the bracket that matches the bracket at the cursor
+and finds the first bracket of the buffer that has no partner.  The brackets
+are those that the language of the buffer defines, and a bracket inside a
+string or a comment is not counted.
+
+.h2 Commands [mac-brace-commands]
+.table 22 16 22
+Command | Key | What it does
+{c:brace::goto_match} | {k:Ctrl-]} | Go to the bracket that matches the
+ | | bracket at the cursor.
+{c:brace::check} | {k:Ctrl-[} | Go to the first bracket of the buffer that
+ | | has no partner.
+.end
+
+.h3 brace::goto_match [mac-brace-goto-match]
+The command moves the cursor to the partner of the bracket under the cursor.
+When the cursor is not on a bracket, the command looks at the character
+before the cursor, so that the cursor may be just after a closing bracket.
+From an opening bracket the cursor goes forward, from a closing bracket it
+goes back.  The command does not change the buffer.
+
+The result is one of three cases.
+.table 26 34
+Case | What happens
+The bracket has a partner | The cursor moves to the partner.
+The bracket has no partner | The cursor stays and the message "The bracket
+ | has no partner." is an error.
+No bracket is at the cursor | The cursor stays and the message "The cursor
+ | is not on a bracket." is shown.
+.end
+
+.h3 brace::check [mac-brace-check]
+The command looks at the whole buffer from its start.  When every bracket
+has a partner, the message "All brackets match." is shown and the cursor
+stays.  Otherwise the cursor moves to the first bracket that is wrong, and
+the message names the kind of fault, the bracket, the line and the column.
+.table 30 30
+Message | Meaning
+"Mismatched BRACKET at line N, column M." | A closing bracket does not match
+ | the opening bracket before it.
+"Unmatched BRACKET at line N, column M." | A bracket has no partner.
+"All brackets match." | Nothing is wrong.
+.end
+
+.h2 Settings [mac-brace-settings]
+The module reads no setting.  The brackets come from the language of the
+buffer.
+
+.h2 Example [mac-brace-example]
+Find the end of a block in a C file.
+.note The cursor may be on the bracket or just after it.
+.code
+   (cursor on the "{" of "if (x) {")
+   Ctrl-]    the cursor goes to the matching "}"
+   Ctrl-]    the cursor goes back to the "{"
+.end
+
+.h2 Related [mac-brace-related]
+{x:lang-c} and {x:lang-json} list the brackets of those languages, and
+{x:mac-indent} indents the lines by the brackets.

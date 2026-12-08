@@ -1,0 +1,267 @@
+#!/bin/bash
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+#
+# The entry point for building and checking lmsb.  Usage:
+#
+#     lmsb-build [-j N | --jobs N] [COMMAND]
+#
+# The work is done in parallel: make runs N jobs at once (the objects are
+# compiled at the same time, and each test program is run at the same time as
+# the others).  N is the number of processors unless -j, --jobs or the
+# variable LMSB_JOBS gives another number; -j 1 runs one job at a time.
+#
+# The build directory comes from the environment, which
+#
+#     source scripts/setup [-b debug|release|asan|tsan|msan] /tmp/lmsb-build
+#
+# prepares.  Nothing is written into the source tree.
+#
+#   all           Build lmsb.  This is the default.
+#   test          Build and run the unit tests.
+#   analyze       Run the static analyzer of gcc (-fanalyzer) over the
+#                 sources; it fails when it reports anything.
+#   harden        Check that the program of this build type is a position
+#                 independent executable with a stack protector, a read-only
+#                 relocation table and no lazy binding (readelf).
+#   verify        Build and test the debug and the release types, with all
+#                 warnings as errors, check the hardening of the programs,
+#                 run the analyzer, build and test the debug type with clang
+#                 when it is installed and the compiler is not clang, and
+#                 prove that the source tree has not changed.  The types are
+#                 built in BUILD_ROOT/debug and BUILD_ROOT/release (clang:
+#                 BUILD_ROOT/clang).
+#   docs          Make the manuals (Strata documents and PDF files) in
+#                 BUILD_DIR/docs.  It is not part of all: Strata must be
+#                 installed, and strprint must be in the PATH.
+#   clean         Remove the products of this build type from the build
+#                 directory.  To start from nothing, delete BUILD_ROOT.
+#   check-tools   Report the programs and libraries that are missing.
+#   help          List the commands and the targets of make.
+#
+set -o pipefail;
+set -o nounset;
+set -o errexit;
+
+here="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")";
+readonly here;
+source_tree="$(cd "${here}/.." && pwd -P)";
+readonly source_tree;
+
+
+function usage
+{
+    sed -n '/^#   all /,/^#   help /p' "${BASH_SOURCE[0]}" | sed 's/^# //';
+}
+
+
+function need_environment
+{
+    local root;
+    local expected_dir;
+
+    if [[ -z "${LMSB_BUILD_DIR-}" || -z "${LMSB_BUILD_ROOT-}" ||
+          -z "${LMSB_BUILD_TYPE-}" ]]; then
+        echo "lmsb-build: the environment is not set up.  Run:" >&2;
+        echo "    source ${here}/setup /tmp/lmsb-build" >&2;
+        exit 1;
+    fi;
+
+    # The variables may have been changed by hand since scripts/setup.
+    expected_dir="${LMSB_BUILD_ROOT}/${LMSB_BUILD_TYPE}";
+    if [[ "${LMSB_BUILD_DIR}" != "${expected_dir}" ]]; then
+        echo "lmsb-build: the environment is out of date;" \
+            "source scripts/setup again." >&2;
+        exit 1;
+    fi;
+    root="$(cd "${source_tree}/.." && pwd -P)";
+    case "$(realpath -m -- "${LMSB_BUILD_DIR}")/" in
+        "${root}"/*)
+            echo "lmsb-build: refusing to build inside the source tree:" \
+                "${LMSB_BUILD_DIR}" >&2;
+            exit 1;;
+    esac;
+}
+
+
+# Run make in the source tree for the build directory of the given type.
+function run_make
+{
+    local build_type="${1}";
+
+    shift;
+    LMSB_BUILD_TYPE="${build_type}" \
+        LMSB_BUILD_DIR="${LMSB_BUILD_ROOT}/${build_type}" \
+        make --no-print-directory --output-sync=target -j "${jobs}" \
+        -C "${source_tree}" "${@}";
+}
+
+
+# Build and test the debug type with clang, in BUILD_ROOT/clang, when clang is
+# installed and the compiler of this run is not already clang.
+function verify_clang
+{
+    if [[ "${CC:-cc}" == *clang* ]] || ! command -v clang > /dev/null; then
+        echo "== clang: skipped";
+
+        return 0;
+    fi;
+    echo "== clang: build";
+    CC=clang LMSB_BUILD_TYPE=debug \
+        LMSB_BUILD_DIR="${LMSB_BUILD_ROOT}/clang" \
+        make --no-print-directory --output-sync=target -j "${jobs}" \
+        -C "${source_tree}" all;
+    echo "== clang: test";
+    CC=clang LMSB_BUILD_TYPE=debug \
+        LMSB_BUILD_DIR="${LMSB_BUILD_ROOT}/clang" \
+        make --no-print-directory --output-sync=target -j "${jobs}" \
+        -C "${source_tree}" test;
+}
+
+
+function verify
+{
+    local state="${LMSB_BUILD_ROOT}/guard.json";
+    local build_type;
+
+    python3 -I -B "${source_tree}/tests/tree_guard.py" snapshot "${state}";
+    for build_type in debug release; do
+        echo "== ${build_type}: build";
+        run_make "${build_type}" all;
+        echo "== ${build_type}: test";
+        run_make "${build_type}" test;
+    done;
+    echo "== hardening";
+    python3 -I -B "${source_tree}/tests/check_hardening.py" \
+        "${LMSB_BUILD_ROOT}/release/lmsb" \
+        "${LMSB_BUILD_ROOT}/release/lmsbcb";
+    echo "== static analyzer";
+    run_make debug analyze;
+    verify_clang;
+    echo "== manuals";
+    python3 -I -B "${source_tree}/tests/check_manuals.py" "${source_tree}";
+    python3 -I -B "${source_tree}/scripts/docgen/checkmanual.py" --strict \
+        "${source_tree}";
+    python3 -I -B "${source_tree}/tests/check_keys_manual.py" "${source_tree}";
+    python3 -I -B "${source_tree}/tests/check_keys_manual.py" --selftest;
+    python3 -I -B "${source_tree}/tests/check_primitives_manual.py" \
+        "${source_tree}";
+    python3 -I -B "${source_tree}/tests/check_primitives_manual.py" \
+        --selftest;
+    python3 -I -B "${source_tree}/tests/check_settings_manual.py" \
+        "${source_tree}";
+    python3 -I -B "${source_tree}/tests/check_settings_manual.py" \
+        --selftest;
+    python3 -I -B "${source_tree}/tests/check_lang_manuals_c117l.py" \
+        "${source_tree}";
+    python3 -I -B "${source_tree}/tests/check_lang_manuals_c117l.py" \
+        --selftest;
+    python3 -I -B "${source_tree}/tests/check_manual_ties.py" \
+        "${source_tree}";
+    python3 -I -B "${source_tree}/tests/check_manual_ties.py" --selftest;
+    python3 -I -B "${source_tree}/tests/check_architecture_manual.py" \
+        "${source_tree}";
+    python3 -I -B "${source_tree}/tests/check_architecture_manual.py" \
+        --selftest;
+    python3 -I -B "${source_tree}/tests/check_lang_texts.py" \
+        "${source_tree}";
+    echo "== license notices";
+    python3 -I -B "${source_tree}/tests/check_notices.py" "${source_tree}";
+    echo "== program name";
+    python3 -I -B "${source_tree}/tests/check_names.py" "${source_tree}";
+    echo "== casts";
+    python3 -I -B "${source_tree}/tests/check_casts.py" "${source_tree}";
+    echo "== user data isolation";
+    python3 -I -B "${source_tree}/tests/check_isolation.py" "${source_tree}";
+    echo "== source tree guard";
+    python3 -I -B "${source_tree}/tests/tree_guard.py" check "${state}";
+    echo "verify: passed";
+}
+
+
+# The number of jobs which make runs at once: the first of -j or --jobs, the
+# variable LMSB_JOBS, and the number of processors.
+jobs="${LMSB_JOBS:-$(nproc 2>/dev/null || echo 1)}";
+
+
+function main
+{
+    local command;
+
+    while [[ "${#}" -gt 0 ]]; do
+        case "${1}" in
+            -j|--jobs)
+                if [[ "${#}" -lt 2 || ! "${2}" =~ ^[1-9][0-9]*$ ]]; then
+                    echo "lmsb-build: ${1} needs a number of jobs," \
+                        "1 or more" >&2;
+                    exit 2;
+                fi;
+                jobs="${2}";
+                shift 2;;
+            -j[1-9]*)
+                jobs="${1#-j}";
+                shift;;
+            --jobs=*)
+                jobs="${1#--jobs=}";
+                shift;;
+            *)
+                break;;
+        esac;
+    done;
+    if [[ ! "${jobs}" =~ ^[1-9][0-9]*$ ]]; then
+        echo "lmsb-build: the number of jobs is not a number: ${jobs}" >&2;
+        exit 2;
+    fi;
+    command="${1:-all}";
+
+    case "${command}" in
+        all)
+            need_environment;
+            run_make "${LMSB_BUILD_TYPE}" all;;
+        test)
+            need_environment;
+            run_make "${LMSB_BUILD_TYPE}" test;;
+        analyze)
+            need_environment;
+            run_make "${LMSB_BUILD_TYPE}" analyze;;
+        harden)
+            need_environment;
+            python3 -I -B "${source_tree}/tests/check_hardening.py" \
+                "${LMSB_BUILD_DIR}/lmsb" "${LMSB_BUILD_DIR}/lmsbcb";;
+        docs)
+            need_environment;
+            run_make "${LMSB_BUILD_TYPE}" docs;
+            python3 -I -B "${source_tree}/tests/check_manuals.py" \
+                "${source_tree}" "${LMSB_BUILD_DIR}";;
+        clean)
+            need_environment;
+            run_make "${LMSB_BUILD_TYPE}" clean;;
+        verify)
+            need_environment;
+            verify;;
+        check-tools)
+            shift;
+            "${here}/check-tools" "${@}";;
+        help|-h|--help)
+            usage;
+            make --no-print-directory -C "${source_tree}" help;;
+        *)
+            usage >&2;
+            exit 2;;
+    esac;
+}
+
+
+main "${@}";

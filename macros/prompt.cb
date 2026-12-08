@@ -1,0 +1,94 @@
+/*
+ * Copyright (c) 2026 Logic Magicians Software
+ *
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * The command line for the other modules.  Each macro asks the person for a
+ * line on the bottom row, with the history of its own kind of prompt (Up and
+ * Down), and returns 1 if the person gave a line (it is put in the last
+ * argument, a variable) and 0 if the person pressed Esc.  The primitives are
+ * prompt_read, ask_key and history_add (docs/MACRO-PRIMITIVES.txt).
+ */
+
+module prompt {
+    /* A line of text.  "history" names the kind of prompt. */
+    int line(string question, string history, string initial, string answer)
+    {
+        string text;
+
+        if (prompt_read(question, history, "none", initial, text)) {
+            put_parm(3, text);
+
+            return 1;
+        }
+
+        return 0;
+    }
+
+
+    /* A file name: Tab completes it, and the history is the one of files. */
+    int file(string question, string initial, string answer)
+    {
+        string text;
+
+        if (prompt_read(question, "file", "file", initial, text)) {
+            put_parm(2, text);
+
+            return 1;
+        }
+
+        return 0;
+    }
+
+
+    /* A file name which is relative to something other than the current
+     * directory: Tab completes it, but the line starts empty. */
+    int relative(string question, string initial, string answer)
+    {
+        string text;
+
+        if (prompt_read(question, "file", "relative", initial, text)) {
+            put_parm(2, text);
+
+            return 1;
+        }
+
+        return 0;
+    }
+
+
+    /* The name of a command: Tab completes it from the names which
+     * prompt_names gave. */
+    int command(string question, string initial, string answer)
+    {
+        string text;
+
+        if (prompt_read(question, "command", "name", initial, text)) {
+            put_parm(2, text);
+
+            return 1;
+        }
+
+        return 0;
+    }
+
+
+    /* A question which is answered with y or n.  Returns 1 for y. */
+    int yes_no(string question)
+    {
+        return ask_key(question + " (y/n)", "yn") == 'y';
+    }
+}

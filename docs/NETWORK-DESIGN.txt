@@ -1,0 +1,210 @@
+Copyright (c) 2026 Logic Magicians Software
+
+lmsb is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option)
+any later version.
+
+lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+details.
+
+You should have received a copy of the GNU General Public License along
+with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+Network access: remote files, URLs and mail (item C22)
+======================================================
+
+Everything which goes over a network runs as a subprocess of the job runner
+(src/jobs.[ch]): ssh for remote files, curl for URLs and mail.  No library is
+linked.  Nothing blocks the window: a primitive or a file function starts the
+job and returns; the idle loop (editor_poll, which calls net_poll) reads the
+output and, when the process has ended, delivers the result: a text which was
+read is put into the buffer and a message says what happened.  Jobs are in
+src/remote.[ch] (the shared part and the remote files), src/url.[ch] and
+src/mail.[ch]; tests/test_remote.c, test_url.c and test_mail.c test them
+without a real network.
+
+If a program is missing the message says which, and scripts/prereqs.list has
+ssh (openssh-client) and curl (curl) as optional programs: without them the
+feature is lost and nothing else.
+
+Rules for all of them
+---------------------
+
+  - At most 8 network jobs at a time (NET_OPS); a ninth is refused with a
+    message.
+  - At most 16 MiB of output is taken from a job (the limit of jobs.h); a
+    larger answer is an error and nothing is loaded.
+  - A text which arrives goes into a buffer of the table of buffers, never
+    into a buffer which holds the work of the person: a remote file has a
+    buffer of its own from the moment the read starts (empty until the text
+    arrives, empty still with a message if the read fails); a URL, a mailbox
+    list and a message go into a NEW scratch buffer, made when the text
+    arrives and named by the address or the message ("mail NAME INBOX message
+    3"), and shown in the current window.  The old rule (load only if the
+    buffer was not changed meanwhile) is gone, because no job writes into a
+    buffer which a person edits.  A buffer which was closed while its job ran
+    gets nothing and a message says so.  The jobs reach the table through
+    the hooks of struct net_buffers (src/remote.h), which src/netbuf.c
+    implements for the editor; a program with one fixed buffer (the tests of
+    remote, url and mail) sets none, and the text goes into that buffer.
+  - The job ends with the process.  lmsb never waits for it: when lmsb ends the
+    jobs are killed (net_free, by the process id).
+
+Remote files
+------------
+
+Names.  /ssh:USER@HOST:/PATH or /ssh:HOST:/PATH.  The host is made of letters,
+digits and . _ - @ +, and does not begin with a dash (so that it cannot be an
+option of ssh).  The path is everything after the second colon, up to 1023
+bytes; it is quoted for the shell of the other end.  Port, keys and jump
+hosts are those of the ssh configuration of the user (~/.ssh/config).  ssh is
+run with -T -o BatchMode=yes -o ConnectTimeout=20: it never asks a question,
+so a password or an unknown host key must be arranged by hand first (ssh-agent
+or a key; ssh once to accept the host key); the file is read from the
+standard output of ssh only, and the error output of ssh is kept apart (the
+job has its own pipe for it), so that a warning such as "Permanently added
+... to the list of known hosts" is not a part of the file; when the read or
+the write fails, the last line of the error output shows in lmsb.
+
+The file layer.  src/files.h has a hook (file_set_backend_hook) which is asked
+for the name given to file_open and file_set_path; a back end (struct
+file_backend) with open, set_path and save functions then does the work, and
+a file which it opened keeps it, so that file_save and file_check_disk go to
+it too.  A back end may answer FILES_PENDING: the work was started and a
+message follows.  For a local name nothing changes: the hook says no and the
+old code runs.  A successful local open or set_path puts the file back on the
+local code.
+
+Reading.  The job runs a small sh script on the other end: it prints the line
+"B-META size mtime" (the size and the modification time in seconds, links
+followed) and then the bytes of the file.  A file which does not exist gives
+"B-NEW" (an empty buffer and the name is kept, as for a new local file); a
+directory or a file which is not regular is an error.  The size in the first
+line is compared with the bytes which arrived: a short read is an error.  The
+file layer keeps the identity (size and time) for the check at the next save.
+
+Saving.  The bytes are written to a private temporary file on this computer
+(mode 0600, removed when the job ends) which is the standard input of ssh.
+The script on the other end follows a link first (readlink -f), compares the
+identity of the file with the one which lmsb read and stops with "B-CHANGED" if
+it differs (unless the save is forced), writes the bytes to a temporary name
+next to the file (mktemp .lmsb-save.XXXXXX), gives it the mode of the old file
+(a new file gets 0666 minus the umask), makes the backup NAME.bak before the
+first save of a session (cp -p; once, as in files.h), renames the temporary
+file over the file, and prints the new identity.  On any error the temporary
+file is removed and the file is as it was.  Only one remote save runs at a
+time.  The size and the modification time come from stat (GNU or BSD forms).
+
+What differs from a local file: the identity has no device and inode (the
+other end does not tell); the time has a resolution of one second; the
+backup is a copy, not a hard link; the remote end needs a POSIX sh with
+mktemp, stat, cat, cp, mv, chmod and readlink (GNU or BSD); a save which
+the person forces after "changed" is made through file_save with force, as
+for a local file.  A remote file which cannot be read gives an error message
+and the buffer and the name stay as they were.
+
+Primitives: remote_open (name), and edit_file and write_buffer take remote
+names.  Macro: remote::open, which asks "Replace its text?" first when the
+buffer has changes.
+
+Buffers of remote files.  edit_file with a remote name (and the request
+open_buffer of the IDE protocol) makes a new buffer, shows it, and starts the
+read with the new buffer current: the file layer calls the hook of this
+module, which notes the number of the buffer which owns the file (hook
+"owner": the file of the slot is the current buffer's) and keeps it in the
+job.  When the text arrives the job looks the number up (hook "lookup"), so
+the text lands in the right buffer whichever buffer is current then, and the
+cursor of every window which shows the buffer goes to the top (hook
+"loaded").  A save looks the buffer up the same way, also for a buffer which
+is not the current one.  edit_file does not ask "Write changes?" for a
+remote name, because the buffer which was shown stays in the table.  A remote
+name which a buffer holds already is not read again: that buffer is shown.
+
+URLs
+----
+
+Primitive url_read (url); macro url::read.  Only http and https addresses
+(no blank or control character, at most 4095 bytes).  curl is run as
+"curl --config FILE" where FILE is a private file (mode 0600, removed when the
+job ends) with the address and the options: silent, show-error, fail (an
+error status of the server is an error), location with at most 5 redirects,
+only http and https also after a redirect, connect timeout 30 s and total
+time 300 s.  A user name and password in the address are therefore never on a
+command line, and the messages show the address without them.  The body goes
+into a new scratch buffer named by the address, as it comes (bytes of any
+value).
+
+Mail
+----
+
+Primitives mail_list (account, mailbox) and mail_fetch (account, mailbox,
+number); macros mail::list_messages and mail::fetch.  Only reading: sending
+is not part of this work.
+
+The account is in the file mail-NAME in the configuration directory (the
+directory of the file which LMSB_CONFIG or ~/.lmsb/config names).  The file
+must be a regular file of the user with no permission for group and others
+(mode 0600); otherwise it is refused and the message says chmod 600.  Lines
+"key = value", comments with #; keys protocol (imaps, imap, pop3s, pop3;
+default imaps), host, port, user, password, token, tls (required, the default,
+or none for a server on this computer).  A value is trimmed of blanks at both
+ends.  token is an OAuth bearer token (for gmail and others which no longer
+take a password); lmsb does not fetch or refresh tokens: the user (or a
+script) puts a token in the file.  The password and the token are only in that
+file and in a private temporary file for the time curl runs, never in a macro,
+in the state file, in a message or on a command line.  A protocol without the
+s must change to TLS (curl is told ssl-reqd).
+
+IMAP: the list of a mailbox is the answer of the server to a FETCH of the
+flags and the envelope (date, subject, from) of all messages (an empty
+mailbox name lists the mailboxes of the account); a message is fetched with
+the address ;MAILINDEX=N.  POP3: the list has the number and the size of each
+message and the message is fetched by its number; the mailbox name is
+ignored.  Mailbox names are made safe for an address (percent codes).  The
+answers of the server go into the buffer as they are; reading a mail in a
+nicer form is for a macro.
+
+The test server.  tests/mailserver.py is a small IMAP and POP3 server for
+the tests: two ports of 127.0.0.1, plain text, one mailbox of three messages,
+the account tester with a password which has a blank in it.  It knows what
+curl sends: for IMAP CAPABILITY, LOGIN, SELECT, LIST, FETCH and LOGOUT, for
+POP3 CAPA, USER, PASS, LIST, RETR and QUIT.  tests/test_mailserver.c runs the
+primitives mail_list and mail_fetch (with the real curl) against it and checks
+the buffers, the commands the server saw, a wrong password, a message which
+does not exist and that no secret is in a message or in the log of the
+server.  The account line "tls = none" switches the demand for TLS off; it is
+accepted only for the host localhost or 127.0.0.1.  No test uses a real
+account or a network outside this computer.  The real curl showed one defect
+which the fake could not: with the request "FETCH 1:* (FLAGS BODY.PEEK[HEADER
+.FIELDS ...])" curl writes only the first message (the answer has a literal);
+the list asks "FETCH 1:* (FLAGS ENVELOPE)" now, whose answer is one line for
+each message.
+
+What is not tested: a real server (Dovecot, Gmail), so the exact answers of
+such servers are still to be tried (worklist C36).
+
+OAuth.  lmsb does not refresh a token (open, C36).  What a refresh needs: the
+client id and the client secret which the provider gave to this program, the
+refresh token which came with the first authorisation, the token endpoint of
+the provider (an https POST with grant_type=refresh_token, client_id,
+client_secret and refresh_token, which answers with a new access token and
+its lifetime in seconds), and a place to keep the new access token, which is
+the account file (mode 0600) in its line "token".  A refresh would run as one
+more curl job (NET_URL style, the secrets in the private file of curl), write
+the new token into the account file with the rules of the file layer (a
+temporary file and a rename, mode 0600), and be tried again when the server
+answers an expired token.  Until then a script can put a valid token into the
+account file.
+
+Decisions of this design
+------------------------
+
+  - Subprocesses, not libraries (the owner asked for it).
+  - Private file for the configuration of curl, not a file descriptor: it
+    works with every curl and the file is removed by the end of the job.
+  - Network text goes into a buffer of its own (see the rules above); there is
+    no test of "changed meanwhile" any more.
+  - No keys are assigned; the commands are run by name.

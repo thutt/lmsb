@@ -1,0 +1,250 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the program: search and translate.
+.doc Search and translate
+.h1 Search and translate [prog-search]
+.ix Search
+.ix Translate
+.ix Regular expressions
+.ix Incremental search
+Search finds text in a buffer by a pattern, translate replaces it, and the
+incremental search moves the cursor to the match as the text of the pattern is
+typed.
+
+.h2 Commands [prog-search-commands]
+.table 24 16 20
+Command | Key | What it does
+{c:search::forward} | {k:F5}, {k:Alt-s} | Search forward.
+{c:search::backward} | {k:Alt-p} | Search backward.
+{c:search::again} | {k:Shift-F5} | Search again in the direction of the last
+ search.
+{c:search::again_forward} | {k:Alt-.} | Search again forward.
+{c:search::again_backward} | {k:Alt-,} | Search again backward.
+{c:search::translate_forward} | {k:F6}, {k:Alt-t} | Translate forward.
+{c:search::translate_backward} | {k:Alt-y} | Translate backward.
+{c:search::translate_repeat} | {k:Shift-F6} | Translate again.
+{c:search::toggle_case} | {k:Ctrl-F5} | Switch the case of letters.
+{c:search::toggle_regexp} | {k:Ctrl-F6} | Switch the pattern syntax.
+{c:search::incremental} | {k:Alt-i} | Incremental search forward.
+{c:search::incremental_back} | {k:Alt-k} | Incremental search backward.
+{c:search::toggle_block} | {k:Alt-q} | Switch the block search.
+.end
+Window managers take Alt-F5 and Alt-F6, so the backward commands are on
+letters.
+
+.h2 Searching [prog-search-search]
+A search starts at the cursor and goes in its direction.  A forward search
+finds the first match that starts at or after the cursor, so that a match under
+the cursor counts.  A backward search finds the last match that starts at or
+before the cursor.  The cursor goes to the first character of the match, or to
+the place of {c:\c} in the pattern.  When nothing is found the cursor does not
+move and the error message "Pattern not found." is shown.  After a match
+"Search completed." is shown.
+
+{k:F5} and {k:Alt-s} ask "Search for:" and {k:Alt-p} asks the same for a
+backward search.  The prompt starts empty; what is typed is not added to an old
+pattern.  {k:Up} brings back older patterns, and {k:Enter} alone takes the
+last pattern.  Without a last pattern the error message "No previous search
+pattern." is shown.  The prompts say "(RE off)", as in "Search (RE off) for:",
+when the pattern syntax is off.
+
+{k:Shift-F5} searches again with the last pattern: it first moves the cursor
+one character in the direction of the last search, over a line end too, and
+then searches.  {k:Alt-.} and {k:Alt-,} search again forward and backward
+whatever the direction of the last search was.  The cursor stays when it
+cannot move.
+
+A match lies in one line unless the pattern says otherwise (a line end, or a
+negated set).  A match never starts inside a character.  A search of a text
+that needs more than 40 million steps plus 100 steps for each byte of a line
+is stopped with "The pattern needs too many steps".  The text of the match is
+drawn in the colors of the role {c:match} until the next key that is not a
+command of the search (see {n:prog-screen-text}).
+
+.h2 The options [prog-search-options]
+.table 24 14 22
+Toggle | Key | Default
+Case of letters | {k:Ctrl-F5} | Upper and lower case differ.
+Pattern syntax | {k:Ctrl-F6} | On.
+Block search | {k:Alt-q} | Off.
+.end
+{k:Ctrl-F5} shows "Case sensitivity off." or "Case sensitivity on."
+{k:Ctrl-F6} shows "Regular expressions off." or "Regular expressions on."  With
+the syntax off the pattern is plain text.  {k:Alt-q} shows "Block search off."
+or "Block search on."  The options and the last pattern are kept in the state
+directory (see {n:prog-sessions-state}).
+
+The pattern syntax that is "on" is the syntax of lmsb, described below.  The
+conventional syntax (POSIX extended) is chosen by the command
+{c:set_search "syntax" 2}, run with {k:Shift-Alt-x} (see {n:prog-keys-run}); the
+value 1 is the syntax of lmsb.  Other options of the search that a macro or the
+command prompt sets with {c:set_search} are {c:wrap} (a search that finds
+nothing goes on from the other end of the buffer or of the block, off by
+default; the message is then "Search wrapped." when the search wrapped),
+{c:word} (whole word) and {c:maximal} (closures that take as much as they can).
+
+.h2 The pattern syntax [prog-search-syntax]
+In plain text every byte of the pattern stands for itself.  A line feed in the
+pattern matches a line end.
+
+.h3 The syntax of lmsb [prog-search-syntax-lmsb]
+.table 14 46
+Item | Meaning
+{c:x} | Any other character stands for itself.
+{c:?} | One character, not a line end.
+{c:*} | Any number of characters (zero or more), not line ends, as few as the
+ rest of the pattern allows.
+{c:@} | The item before it, zero or more times, as few as possible.
+{c:+} | The item before it, one or more times, as few as possible.
+{c:|} | The item before it or the item after it.
+{c:{{ }}} | A group.  It is one item and a tag.  At most ten groups.
+{c:[ ]} | A set of one character.  A {c:~} first means none of these, {c:a-z}
+ is a range.  Nothing is special inside but {c:\} and the end bracket.  A
+ negated set matches a line end unless it names one.
+{c:<} or {c:%} | The beginning of a line.
+{c:>} or {c:$} | The end of a line.
+{c:\n}, {c:\t} | A line end, a tab.
+{c:\xHH} | The character of the hexadecimal number of one or two digits.
+{c:\c} | The cursor goes here after the match.
+{c:\} | Before any other character it makes the next character plain: {c:\|},
+ {c:\\}, {c:\?}, {c:\{{}, {c:\[}.
+.end
+The anchors {c:<} and {c:>} do not take the line end itself; use {c:\n} for
+that.  The operators {c:|}, {c:@} and {c:+} take the item that stands before
+them, so that {c:him|her} is {c:hi{{m|h}}er}.  The closures take as few
+characters as they can: {c:s*e} finds "she" and then "se" in "she sells".  A
+pattern with a group that does not close, a closure with nothing before it, a
+bad range or more than ten groups is an error.
+
+The groups are numbered by their opening brace from 0 to 9.  The text that a
+group matched is the tag of its number; a group that took no part in the match
+is empty.  The replacement of a translate gives the tags as {c:\0} to {c:\9}.
+A number for which the pattern has no group gives the error "No such group in
+pattern."
+
+.h3 The conventional syntax [prog-search-syntax-posix]
+.table 22 38
+Item | Meaning
+{c:x} {c:.} {c:^} {c:$} {c:[ ]} | As usual.  {c:.} does not match a line end;
+ {c:[^...]} also matches a line end.  The classes {c:[[:alpha:]]} and the
+ others (alpha, digit, alnum, upper, lower, space, blank, punct, word, xdigit)
+ are known.
+{c:( )}, {c:(?: )} | A tag, a group without a tag.  At most nine tags.
+{c:|} | Either.
+{c:*} {c:+} {c:?} {c:{{m}}} {c:{{m,}}} {c:{{m,n}}} | Closures that take
+ as much as they can; a {c:?} after one makes it take as little as
+ possible.  The counts are at most 255.
+{c:\d} {c:\D} {c:\w} {c:\W} {c:\s} {c:\S} {c:\b} {c:\B} {c:\n} {c:\t} {c:\r}
+ {c:\xHH} | The shorthands.  {c:\s} and the negated classes also match a line
+ end.
+.end
+Tag 0 is the whole match and tag n is the n-th parenthesis.  There is no
+look-behind, and a back reference is an error.
+
+.h3 Characters and case [prog-search-case]
+A character is a valid UTF-8 sequence; a byte that is not part of one is a
+character of its own.  The case of letters is folded for ASCII, Latin-1 and
+Latin Extended-A.  A set with a range folds the character it tests.  With the
+option {c:word}, a match must not touch a word character with a word
+character at either end; a word character is a letter, a digit, an underscore
+or any character from U+00C0 up except punctuation.
+
+.h2 Translate [prog-search-translate]
+{k:F6} and {k:Alt-t} translate forward and {k:Alt-y} backward.  The prompts are
+"Pattern:" (with "(RE off)" when the syntax is off) and "Replacement:".  An
+empty answer takes the last one; without one the error message "No previous
+translate pattern." is shown.  For each match the status line shows "Change
+[Yes|No|Global|One]?" and the cursor goes to the match.
+.table 14 46
+Answer | What it does
+{c:y} | Change the match and go on.
+{c:n} | Go on without a change.
+{c:g} | Change this match and all the others without asking.
+{c:o} | Change this match and stop; the cursor returns to where it was.
+{c:Esc} | Stop.
+.end
+A forward translate goes on after the replacement, so the new text is not
+matched again.  A backward translate goes on before the match.  After the
+changes the cursor is at the end of the last replacement, or at {c:\c} in it.
+The whole translate is one step of undo.  The end message is "Translation
+complete; N occurrences changed." ("1 occurrence" for one), or "Translation
+cancelled; N occurrences changed."  {k:Shift-F6} translates again with the last
+pattern and replacement.  A marked block limits translate to the block.
+
+.h3 The replacement [prog-search-replacement]
+The replacement is plain text with these escapes (none in the plain text
+syntax):
+.table 14 46
+Escape | Meaning
+{c:\0} to {c:\9} | The tags.
+{c:\n} | A line end of the buffer.
+{c:\t} | A tab.
+{c:\xHH} | The character of the number.
+{c:\c} | The cursor goes here.
+{c:\\} | A backslash.
+{c:\U}, {c:\L} | Upper or lower case from here on, also for the tags.
+{c:\E} | Back to normal.
+.end
+Any other {c:\x} is {c:x}.  With the case of letters ignored, a replaced text of
+capitals only (two letters or more) gives a replacement in capitals, and a
+text with a capital first letter and no other capital gives a replacement with
+a capital first letter.
+
+.h2 Incremental search [prog-search-incremental]
+{k:Alt-i} searches forward and {k:Alt-k} backward as the text is typed.  The
+status line shows "I-search: TEXT", with "(failing)" when the text is not
+found, and the cursor moves to the match after each key.  The text is plain
+text.  Case follows the case option.
+.table 14 46
+Key | What it does
+Text | Adds to the search text.
+{k:Backspace} | Go back one action.
+{k:Ctrl-s} | Find the next match forward.
+{k:Ctrl-r} | Find the next match backward.
+{k:Enter} | Keep the place.
+{k:Esc} | Return to where the search began.
+.end
+A second press of {k:Ctrl-s} or {k:Ctrl-r} after "failing" wraps around the
+buffer.
+
+.h2 The block search [prog-search-block]
+With the block search on ({k:Alt-q}), a search stays inside the marked block,
+and a translate always does when a block is marked.  A match lies wholly
+inside the block.  A line block is its lines with their line ends.  A column
+block is a rectangle: each line is cut to the columns of the block, a character
+that a column touches is taken whole, and no match crosses a line.  The
+anchors {c:<} and {c:>} stay at the real beginning and end of the line.  When
+the cursor is in the block the search starts there; otherwise it starts at the
+top of the block (forward) or at its end (backward).  A search again that
+steps out of the block ends with "Pattern not found."  With no mark, or an
+empty block, the message "No block is marked." is shown and nothing is found.
+
+.h2 Settings and messages [prog-search-messages]
+The module reads no setting.  The histories of the prompts are "search",
+"translate" and "replace".
+.table 38 22
+Message | Case
+"Search completed." | A match was found.
+"Search wrapped." | A match was found after wrapping.
+"Pattern not found." | Nothing was found.
+"No previous search pattern." | An empty answer, with no last pattern.
+"No previous translate pattern." | The same for translate.
+"Cancelled." | {k:Esc} at a prompt.
+.end
+
+.h2 Related [prog-search-related]
+{x:mac-search} describes the module.  {x:prog-editing} describes the marked
+block.  {x:prog-keys} describes {k:Shift-Alt-x}.

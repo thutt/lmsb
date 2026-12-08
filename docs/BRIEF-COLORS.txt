@@ -1,0 +1,84 @@
+Copyright (c) 2026 Logic Magicians Software
+
+lmsb is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option)
+any later version.
+
+lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+details.
+
+You should have received a copy of the GNU General Public License along
+with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+How BRIEF 3.1 handled colors (a finding for item C24)
+=====================================================
+
+Sources: the manual (the manual: chapter 1 "Color Preferences" of
+SETUP, chapter 3 the command "Color" and the window border toggle, chapter 5
+the flag -Bnum, chapter 9 the two color error messages), the macro sources
+in the original macros (WINDOWS.CB, RESTORE.CB, PWB.CB use the
+primitives window_color and inq_window_color), and the probe notes
+(the probe notes, the attributes seen on the screen).  Written in our
+own words; nothing is copied from the sources.
+
+1. The model.  BRIEF drew with the 16 colors of a PC graphics adapter, a
+   number from 0 to 15: 0 black, 1 blue, 2 green, 3 cyan, 4 red, 5 magenta,
+   6 brown, 7 white, 8 dark grey, 9 to 14 the bright forms of 1 to 6 (bright
+   blue, green, cyan, red, magenta, yellow) and 15 bright white.  A cell had
+   a foreground number (0-15) and a background number which could only be 0
+   to 7.  That is the model of the 8 bit palette of the cells of lmsb, whose
+   first 16 numbers are the same DOS colors (src/screen.h).
+
+2. What a person could set.  Five colors, by number, with the command Color
+   (F10, then "color"; no key) and in SETUP ("Color Preferences"):
+     - the background color (the area where text is edited; it is also the
+       background of the status line);
+     - the foreground color (the text, and the border of a window with the
+       line, column and time indicators);
+     - the color of the title of the current window (the buffer name at the
+       top, centered);
+     - the color of the normal messages and prompts;
+     - the color of error messages.
+   SETUP adds a sixth: the background of the first window when the borders
+   are off ("Borderless background", -Bnum on the command line) and a yes or
+   no for borders.  The command asked the five questions one after the other
+   ("Enter background color number:" and so on).  Two checks: a number
+   outside 0 to 15 is refused ("Invalid color: must be 0-15"), and a
+   foreground, title or message color equal to the background is refused
+   ("Invalid color: same as background").  The choice is saved by SETUP in
+   the installed program (BRIEF.EXE), not in a file.
+
+3. Window colors.  Each window has a BACKGROUND color of its own
+   (window_color (color, window) sets it, inq_window_color (window) asks).
+   The macro WINDOWS.CB gives each new window a color, and RESTORE and PWB
+   save and restore them with the layout (the field "bg" of a window).  With
+   the borders on the windows are told apart by their borders; with the
+   borders off only by their background colors, which is why the colors are
+   per window.  The first window uses the background color of the setup.
+
+4. Attributes seen on the screen (the probes): text 07 (light grey on
+   black), the title of the window 0F (bright white on black), marked text
+   and a search match 70 (the colors turned round: black on light grey).
+   The block and the match were never a color which the person chose: they
+   are the turned round colors of the text.  The status line row held
+   messages, "Line:" and "Col:".
+
+5. What the macro language offered: window_color and inq_window_color
+   (above) and nothing else about colors; there is no syntax coloring and no
+   per-language colors.  The colors of the dialogs were fixed in the
+   dialog macros.
+
+6. What this means for lmsb.  lmsb has more: a scheme of roles (19 roles with a
+   foreground and a background each, src/colors.[ch], macros/schemes), an RGB
+   value for every palette number, the configuration file, and the roles for
+   language parts.  What BRIEF did and lmsb should keep as its base: the five
+   questions of the command Color become a command (a macro with prompts, or
+   a dialog) that sets the roles text (background and foreground), title,
+   message and error, with the same two checks; the marked block and the
+   search match are the turned round colors of the text unless the scheme
+   says otherwise; every window has a background color (window_color) which
+   is drawn; the color choice is saved (here in the configuration file, as
+   the choice of SETUP was saved in the program).

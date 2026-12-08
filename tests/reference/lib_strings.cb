@@ -1,0 +1,51 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module lib_strings {
+    // The positions of the string primitives count from ONE.
+    string cut(void)
+    {
+        return substr("hello world", 7, 5);
+    }
+
+    string outside(void)
+    {
+        return substr("abc", 10, 2) + "|" + substr("abc", 2, 100);
+    }
+
+    int where(void)
+    {
+        // The first and the last "o", and a needle which is not there.
+        return index("hello world", "o") * 100 +
+            rindex("hello world", "o") * 10 + index("abc", "z");
+    }
+
+    string cleaned(void)
+    {
+        return "[" + trim("  x y  ") + "][" + ltrim("  x y  ") + "]";
+    }
+
+    string cases(void)
+    {
+        return upper("MixEd 1") + lower("MixEd 1");
+    }
+
+    int numbers(void)
+    {
+        // atoi (text, base): base 0 chooses 0x for hex, 0 for octal.
+        return atoi("  42", 10) + atoi("0x10", 0) + atoi("077", 0) +
+            atoi("-3", 10) + atoi("ff", 16) + atoi("none", 10);
+    }
+}

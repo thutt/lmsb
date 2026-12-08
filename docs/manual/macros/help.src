@@ -1,0 +1,155 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module help.
+.doc The help module
+.h1 The help module [mac-help]
+.ix help module
+.ix Help topic
+.ix Help buffer
+.ix Key lookup
+.ix Command lookup
+The module {c:help} shows the help of lmsb: one page, called a topic, for each
+command, each function of the macro language and each setting of the
+configuration file, and some general topics such as Keys, Macros and Language
+files.  A topic is
+shown in a buffer named Help, which is read only.  The module also looks up
+the topic of a key and the keys of a command.
+
+.h2 Commands [mac-help-commands]
+.table 22 18 20
+Command | Key | What it does
+{c:help::context} | {k:Shift-Ctrl-F2} | Show the topic of the last command.
+{c:help::topics} | {k:Shift-Ctrl-F3} | List all topics, with a filter.
+{c:help::key_lookup} | {k:Shift-Ctrl-F4} | Show what a key does.
+{c:help::command_lookup} | {k:Shift-Ctrl-F5} | Show the keys of a command.
+.end
+The keys {k:Shift-F1} and {k:Shift-Ctrl-F1} list the key bindings; they belong
+to {x:mac-keys}.
+
+.h3 help::context [mac-help-context]
+The command shows the topic of the command that the last key before this key
+ran.  Press {k:Right}, then {k:Shift-Ctrl-F2}: the topic {c:right} is shown.
+When no command ran before, or the command has no topic, the topic Help is
+shown.
+
+.h3 help::topics [mac-help-topics]
+The command opens a list of all topics with the title "Help topics" and a line
+"Filter:".  Each item is the name of the topic, then its title.  The letters
+typed narrow the list to the topics that contain them, in any case;
+{k:Backspace} widens it.  {k:Enter} shows the first topic in the list and
+{k:Esc} closes the list.
+
+.h3 help::key_lookup [mac-help-key-lookup]
+The command shows "Press a key."; the key pressed is not run.  When the key
+runs a command with a topic, the topic is shown and the message is "KEY runs
+COMMAND.", for example "<Left> runs left.".  Otherwise only a message appears
+and no topic.
+.table 34 27
+Case | Message
+The key has no assignment, and is a | "<z> is not assigned: it types the
+ character | character."
+The key has no assignment | "<Alt-F7> is not assigned."
+The command has no topic | "KEY runs COMMAND, which has no help topic."
+.end
+
+.h3 help::command_lookup [mac-help-command-lookup]
+The command asks "Command: " on the bottom row; the name is completed with
+{k:Tab}.  The topic of the command is shown, when there is one, and the
+message lists the keys that run it, for example "write_buffer runs: <Alt-w>".
+When no key runs the command the message is "No key runs COMMAND.".  An empty
+answer or {k:Esc} does nothing.
+
+.h3 The Help buffer [mac-help-buffer]
+A topic has the name of the topic as its heading, a line of "=" under it, the
+title, the group, and a list "Keys:" with the keys that run the commands of
+the topic as the key table has them now.  The page follows, then a line "See
+also:" with the related topics.  A link is a topic name between double square
+brackets.  A topic for a command, a function of the macro language or a
+setting of the configuration file has the name of that thing.
+
+The buffer is made again for every topic and has keys of its own.  Every
+other key works as in any buffer, apart from the keys that change the text:
+the message is "Buffer is read only.".
+.table 22 38
+Key | What it does
+{k:Enter}, {k:Keypad-Enter} | Follow the link at the cursor, else the next
+ | one on the line, else the first one.
+{k:Tab} | Move to the next link, line after line.
+{k:Shift-Tab} | Move to the previous link.
+{k:Backspace} | Show the topic seen before this one.
+{k:f} | Show the topic after this one, after going back.
+{k:h} | List the topics seen, oldest first; the one chosen is
+ | shown.
+{k:i} | The index of topics ({c:help::topics}).
+{k:k} | Key lookup ({c:help::key_lookup}).
+{k:c} | Command lookup ({c:help::command_lookup}).
+{k:q} | Leave the help; the buffer is thrown away.
+.end
+The commands behind these keys are {c:help::follow}, {c:help::next_link},
+{c:help::prev_link}, {c:help::back}, {c:help::forward}, {c:help::history} and
+{c:help::quit}.  The list of the topics seen marks the one shown with ">".
+
+.h3 Functions for macros [mac-help-functions]
+{c:help::show_topic(name)} shows the topic of that name and returns 1; for a
+name that is not a topic it gives the error "There is no help topic NAME."
+and returns 0.  {c:help::topic_items()} returns the lines of the index, and
+{c:help::keys_of(command)} returns the keys of a command.
+
+.h2 Settings [mac-help-settings]
+The module reads no setting.
+
+.h2 Messages [mac-help-messages]
+.table 34 27
+Message | When it appears
+"Help: NAME" | A topic is shown.
+"There is no help topic NAME." | A name or a link has no topic.
+"There is no link on this line." | {k:Enter} on a line without a link.
+"There is no next link." | {k:Tab} after the last link.
+"There is no previous link." | {k:Shift-Tab} before the first link.
+"This is the first topic seen." | {k:Backspace} on the first topic.
+"This is the last topic seen." | {k:f} on the last topic.
+"No topic has been shown." | {k:h} before any topic.
+"Press a key." | {c:help::key_lookup} waits.
+"KEY runs COMMAND." | A key with a topic was looked up.
+"KEY runs COMMAND, which has no | A key whose command has no topic.
+ help topic." |
+"KEY is not assigned." | A key with no assignment.
+"KEY is not assigned: it types the | A character key with no assignment.
+ character." |
+"COMMAND runs: KEYS" | The keys of a command, after a lookup.
+"No key runs COMMAND." | A command that no key runs.
+"No key could be read." | {c:help::key_lookup} got no key.
+"The help files were not found." | No topic is installed.
+"There is no room for a buffer of | The buffer Help cannot be made.
+ the help." |
+.end
+
+.h2 Example [mac-help-example]
+Find out what {k:Alt-w} does, then read the topic of the command.
+.code
+   Shift-Ctrl-F4    the message "Press a key."
+   Alt-w            the topic write_buffer is shown with the line
+                    "<Alt-w>  write_buffer"; the message is
+                    "<Alt-w> runs write_buffer."
+   Tab, Enter       the first link of the page is followed
+   Backspace        back to write_buffer
+   q                the buffer Help is thrown away
+.end
+
+.h2 Related [mac-help-related]
+{x:mac-dialog} gives the filter list of the index.  {x:mac-prompt} asks for
+the name of a command.  {x:mac-key} captures a key.  {x:mac-keys} lists the
+key bindings.

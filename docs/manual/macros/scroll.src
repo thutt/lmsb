@@ -1,0 +1,80 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module scroll.
+.doc The scroll module
+.h1 The scroll module [mac-scroll]
+.ix scroll module
+.ix Scrolling the window
+.ix Cursor line to the middle
+The module {c:scroll} moves the text of the current window without moving the
+cursor in the text: it puts the line of the cursor in the middle, at the top
+or at the bottom of the window, shifts the text by one line and puts the
+column of the cursor at the left or at the right edge.  The cursor stays in
+the text.  When the shift would take the cursor line out of the window, the
+cursor moves to the line that is nearest to it and still shown.
+
+.h2 Commands [mac-scroll-commands]
+.table 22 17 21
+Command | Key | What it does
+{c:scroll::center_key} | {k:Ctrl-C} | Put the cursor line in the middle of
+ | | the window.
+{c:scroll::top_key} | {k:Ctrl-T} | Put the cursor line at the top of the
+ | | window.
+{c:scroll::bottom_key} | {k:Shift-Ctrl-T} | Put the cursor line at the bottom
+ | | of the window.
+{c:scroll::up_key} | {k:Ctrl-Up} | Move the text up by one line.
+{c:scroll::down_key} | {k:Ctrl-Down} | Move the text down by one line.
+{c:scroll::left_key} | {k:Alt-Home} | Put the cursor column at the left edge.
+{c:scroll::right_key} | {k:Alt-End} | Put the cursor column at the right
+ | | edge.
+.end
+
+.h3 The line commands [mac-scroll-lines]
+{c:scroll::center_key} makes the first line of the window the cursor line
+minus half the height of the window, {c:scroll::top_key} makes it the cursor
+line, and {c:scroll::bottom_key} makes it the cursor line minus the height of
+the window plus one.  The first line of the window is never less than 1, so
+near the start of the buffer the cursor line stays above the middle or the
+bottom.  {c:scroll::up_key} shows a later part of the buffer: the first line
+of the window becomes the next line.  {c:scroll::down_key} shows an earlier
+part and does nothing when the first line is line 1.  The cursor stays on its
+line while the line is shown; after {c:scroll::up_key} with the cursor on the
+first line, the cursor goes to the new first line.
+
+.h3 The column commands [mac-scroll-columns]
+{c:scroll::left_key} scrolls the window sideways so that the column of the
+cursor is the first column shown.  {c:scroll::right_key} scrolls so that the
+column of the cursor is the last column shown.
+
+.h2 Settings [mac-scroll-settings]
+The module reads no setting.
+
+.h2 Messages [mac-scroll-messages]
+The module gives no message.
+
+.h2 Example [mac-scroll-example]
+Bring the cursor line to the middle of the window, then to the top.
+.code
+   Ctrl-C       the line of the cursor is in the middle of the window
+   Ctrl-T       the line of the cursor is the first line of the window
+   Ctrl-Down    the text moves down by one line
+.end
+The second key table of lmsb, {c:keytables/common.keys}, gives {k:Ctrl-C} to
+copy; after it is loaded with the primitive {c:load_key_table}, {k:Ctrl-C}
+copies and does not run {c:scroll::center_key}.
+
+.h2 Related [mac-scroll-related]
+{x:mac-windows} describes the windows.

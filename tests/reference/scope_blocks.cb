@@ -1,0 +1,43 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module scope_blocks {
+    int level = 1;              // A variable of the module.
+
+    int test(int level)         // A parameter hides it.
+    {
+        int a = level;          // The parameter.
+
+        {
+            int level = 100;    // A new variable in an inner block.
+
+            a = a + level;
+        }
+        return a;
+    }
+
+    int module_level(void)
+    {
+        return level;
+    }
+
+    // A module variable can be used before it is declared.
+    int later(void)
+    {
+        return after_it + 1;
+    }
+
+    int after_it = 41;
+}

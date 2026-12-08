@@ -1,0 +1,38 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# XML and its relatives.  The tags are matched as brackets of a markup
+# language: an element which is opened and not closed on the line indents the
+# next line, and a line which starts with a closing tag goes back.  A CDATA
+# section is taken as a comment so that nothing inside it counts.
+
+language xml
+title "XML"
+extensions xml xsl xslt xsd svg plist rss atom xaml
+case-sensitive true
+tabs 2
+use-tabs false
+indent-mode smart
+
+# The registry: other names, file name globs, interpreters and the package
+# parameters (docs/LANGUAGE-DESIGN.txt).
+aliases svg xsl xslt
+patterns "*.xml.in"
+trim-on-save true
+markup true
+
+block-comment "<!--" "-->"
+block-comment "<![CDATA[" "]]>"
+string "\"" "\""

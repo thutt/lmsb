@@ -1,0 +1,60 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module build_more {
+    string number(int n)
+    {
+        string text;
+
+        sprintf(text, "%d", n);
+        return text;
+    }
+
+    // compile (command, modes) runs a build and waits (modes 0).  The
+    // exit status is kept: compile_status gives it and the counts.
+    string build(void)
+    {
+        int status, errors, warnings;
+        list output;
+
+        compile("echo one; echo two; exit 3", 0);
+        compile_status(status, errors, warnings);
+        compile_output(output);
+        return number(status) + " " + list_join(output, "+");
+    }
+
+    // A command for a file extension is used before the table of tools.
+    int command(void)
+    {
+        return compile_command("xyz", "echo building");
+    }
+
+    string errors(void)
+    {
+        string trail;
+
+        error_parse(["a.c:1:1: error: x", "a.c:2:1: error: y"], "/w");
+        first_error();
+        next_error();
+        trail = number(previous_error()) + number(previous_error());
+        error_clear();
+        return trail + number(error_count(0));
+    }
+
+    int nothing_running(void)
+    {
+        return stop_job(0);
+    }
+}

@@ -1,0 +1,195 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the program: the color scheme files.
+.doc The color scheme files
+.h1 The color scheme files [prog-scheme-files]
+.ix Scheme file
+.ix Color scheme
+.ix Role
+.ix palette
+A color scheme file gives the colors of the roles of the screen: the text, the
+status line, the menus, the dialogs, the syntax colors and the scroll bar.
+The file is a plain text file {c:NAME.scheme} in the directory {c:schemes} of a
+directory of the macro path.  {x:prog-screen-schemes} shows how a person
+chooses a scheme.
+
+.h2 Where a scheme is [prog-scheme-files-place]
+lmsb looks for {c:schemes/NAME.scheme} in each directory of the macro path (see
+{n:prog-macro-files-path}) and uses the first file that it finds.  A file in a
+directory that stands before the others replaces a scheme of the same name.  The
+name has at most 47 of the characters a-z, A-Z, 0-9, dash and underscore.  The
+shipped schemes are {c:dark}, {c:light}, {c:brief} and {c:contrast}.  The scheme
+{c:default} is built in and has no file: its colors are those of the sixteen
+colors of the text modes.
+
+The scheme in use is the value of the setting {c:colors::scheme}
+(see {n:prog-settings-colors}), which the menu of schemes ({k:Ctrl-F11}) and the
+macros {c:colors::use}, {c:colors::light}, {c:colors::dark} and
+{c:colors::toggle} change.  A scheme is named by its file: a line {c:name} in
+the file has no effect on the name.  The name of the scheme is also kept in
+the session of the project (see {n:prog-state-files-session}).
+
+.h2 The form of a line [prog-scheme-files-lines]
+The syntax is that of the configuration file (see {n:prog-config-form}) without
+quotes and without escapes.  A line is blank, a comment (the first character
+that is not blank is {c:#}) or one of these.
+.table 24 36
+Line | Meaning
+{c:name = NAME} | The name of the scheme.  It has no effect.  A name that is
+ not good is a bad line.
+{c:palette.N = COLOR} | The color of the palette number N, from 0 to 255.
+{c:ROLE = COLOR on COLOR} | The foreground and the background of a role.
+{c:ROLE = COLOR} | The foreground of a role; its background stays.
+.end
+Each of the last three forms may end with style words.  The words are {c:bold},
+{c:italic}, {c:underline} and {c:plain}, in any case, separated by blanks.  They
+replace the style of the role, and {c:plain} is no style.  A line with no style
+word leaves the style as it is, and a line of style words only, such as
+{c:number = bold}, changes the style alone.
+{c:keyword = #ff0000 on #000000 bold} sets both colors and the style.
+
+A scheme starts from the built-in scheme {c:default}, so a file may set only
+what it changes.  The names of the roles are in lower case, as in
+{x:prog-scheme-files-roles}.
+
+.h2 The colors [prog-scheme-files-colors]
+A COLOR is one of these.
+.table 22 38
+Form | Meaning
+{c:#rrggbb} | Three hexadecimal numbers of two digits: red, green and blue.
+{c:#rgb} | Three hexadecimal digits, each of them taken twice: {c:#fa0} is
+ {c:#ffaa00}.
+{c:X11::name} | A color of the X Window System by its name, in lower case
+ and without blanks, such as {c:X11::salmon}, {c:X11::lightsalmon} and
+ {c:X11::darkseagreen}.  The word {c:X11} and the name may be in any case.
+.end
+A hexadecimal digit may be in either case.  A line with another form of color,
+or with a name that the X Window System does not have, is a bad line.
+
+.h2 The palette and the roles [prog-scheme-files-roles]
+The cells of the screen hold a foreground and a background as palette numbers
+from 0 to 255, and a scheme gives each number its color.  The numbers are
+used like this.
+.table 14 46
+Numbers | Use
+0 to 15 | The sixteen colors of the text modes.  A scheme may change them
+ with {c:palette.0} to {c:palette.15}.
+16 to 73 | The roles.  The role number R has its foreground in 16 + 2 * R and
+ | its
+ background in 17 + 2 * R.
+74 to 231 | The cube of 6 by 6 by 6 colors of the 256 color palette.
+232 to 255 | The 24 greys.
+.end
+The roles are these, in the order of their numbers.  The column Default is the
+built-in scheme, with the colors as foreground on background.
+.table 17 24 19
+Role | Use | Default
+{c:text} | The text and its background. | #aaaaaa on #000000
+{c:cursor} | The cell of the cursor. | #000000 on #aaaaaa
+{c:status} | The status line. | #ffffff on #0000aa
+{c:title} | The title line. | #ffffff on #555555
+{c:border} | The borders of the current window and of boxes. | #aaaaaa on
+ | | #000000
+{c:border_inactive} | The borders of a window that is not the current one. |
+ #555555 on #000000
+{c:block} | The marked block. | #000000 on #00aaaa
+{c:match} | The search match. | #000000 on #aaaaaa
+{c:message} | A message on the status line. | #ffffff on #0000aa
+{c:error} | An error on the status line. | #ffff55 on #0000aa
+{c:menu} | Menus. | #000000 on #aaaaaa
+{c:selected} | The selected item of a menu or a list. | #ffffff on #0000aa
+{c:dialog} | Dialogs, and fields and lists in them. | #000000 on #aaaaaa
+{c:hotkey} | The hot key letter of an item of a menu or a dialog. | #aa0000
+ on #aaaaaa
+{c:disabled} | An item that cannot be chosen. | #555555 on #aaaaaa
+{c:comment} | Comments. | #00aa00 on #000000
+{c:string} | Strings. | #00aaaa on #000000
+{c:keyword} | Keywords (bold). | #ffff55 on #000000
+{c:number} | Numbers. | #ff55ff on #000000
+{c:character} | Character constants. | #55ffff on #000000
+{c:preprocessor} | Directives and preprocessor lines. | #55ff55 on #000000
+{c:scrollbar} | The track of the scroll bar of a window. | #555555 on #000000
+{c:scrollthumb} | The thumb and the arrows of the scroll bar. | #aaaaaa on
+ #000000
+{c:button} | A push button of a dialog: the label and the face. | #000000 on
+ #dedede
+{c:button_edge} | The lit and the shaded edge of the bevel of a button, and of
+ the boxes of check boxes. | #f6f6f6 on #5d5d5d
+{c:button_default} | The outline and the face of the default button. |
+ #0000aa on #b6b6d4
+{c:button_focus} | The label and the face of the button with the focus. |
+ #ffffff on #0000aa
+{c:button_pressed} | The label and the face while the mouse holds the button. |
+ #000000 on #888888
+{c:button_disabled} | The label and the face of a button that cannot be used. |
+ #898989 on #dedede
+.end
+The roles of the syntax colors ({c:comment}, {c:string}, {c:keyword},
+{c:number}, {c:character} and {c:preprocessor}) are drawn with their
+foreground over the background of {c:text}, so a scheme that gives such a role
+another background does not stripe the text.  A scheme that names none of the
+button roles gets colors that lmsb works out from {c:dialog} and
+{c:selected}, so that a button stands out from the dialog; the colors of the
+button roles in the table are the result for the built-in scheme.
+
+.h2 The problems of a file [prog-scheme-files-problems]
+lmsb reads the whole file, uses the good lines and counts the bad ones.  A bad
+line is one of these.
+.table 34 26
+Problem | Case
+"the line has no '='" | A line that is not blank, not a
+ | comment and has no {c:=}.
+"the scheme name 'NAME' is not good" | A {c:name} line with a name that
+ | is not good.
+"'KEY' is not a palette number from 0 to
+ 255" | A {c:palette.N} with a bad N.
+"'TEXT' is not a color" | A bad color of a palette line.
+"'KEY' is not a role" | A key that is not {c:name}, a
+ | palette or a role.
+"the colors of 'ROLE' are not good (use
+ 'COLOR on COLOR')" | A bad color or style of a
+ | role line.
+"the line holds a NUL byte" | A NUL byte.
+.end
+The first bad line is reported with the others counted, in one message on the
+standard error when the scheme is loaded at the start: "Color scheme NAME: N bad
+lines (line L: PROBLEM)."  The same text is the message when a menu or a macro
+chooses the scheme.  A scheme that has bad lines is used all the same, with the
+good lines.  A name that no file has gives "There is no color scheme 'NAME'."
+and leaves the colors as they are; a name with a character that is not good, as
+in the value of {c:colors::scheme}, is a value that is not good and gives the
+default scheme (see {n:prog-config-problems}).
+
+.h2 Example [prog-scheme-files-example]
+A scheme with a dark text and a yellow match.  Put it in
+{c:schemes/night.scheme} of a directory of the macro path, and set
+{c:colors::scheme = night}.
+.code
+# A dark scheme.
+name = night
+text = #d0d0d0 on #101018
+match = #101018 on X11::gold
+keyword = #6fa8dc on #101018 bold
+comment = #6a9955 on #101018
+number = bold
+.end
+Every role that the file does not name has its color of the built-in scheme.
+
+.h2 Related [prog-scheme-files-related]
+{x:prog-screen-colors} describes the colors on the screen,
+{x:prog-settings-colors} the settings {c:colors::scheme} and
+{c:colors::role::NAME}, and {x:prog-primitives-settings} the primitives that
+change the colors.

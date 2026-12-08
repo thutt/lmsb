@@ -1,0 +1,327 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the program: the window and the screen.
+.doc The window and the screen
+.h1 The window and the screen [prog-screen]
+.ix Screen
+.ix lmsb window
+.ix Status line
+The lmsb window is one X window that holds a grid of character cells: the
+edit windows, and below them the status line.
+
+.h2 The parts of the screen [prog-screen-parts]
+All rows but the last form the tiled area, which is cut into windows (see
+{n:prog-windows}).  The last row is the status line.  With one window the
+first row is the title bar.
+.code
+lmsb - NAME  [modified]
+.end
+NAME is the name of the file as it was given (a whole path after a
+restore), the name of the buffer for a buffer which has a name and no file
+(the key bindings, a dired listing), or "(new)" for a buffer with neither.
+The text "[modified]" appears when the buffer has changes that are not
+written.  The text "[read only]" appears in its place when the buffer is read
+only.
+
+With two or more windows each window has a title row of its own.  The row
+shows the name of the buffer (with a {c:%} before it when the buffer is read
+only), a {c:*} when the buffer is modified, and the line and the column of
+the cursor at the right end.  A window that does not touch the right side of
+the screen has a border column at its right.  The title row of a window below
+another is the border between the two.  Borders and title rows have the
+colors of the roles {c:border} and {c:title}.  A window is at least 8 columns
+wide and 3 rows high.
+
+The cursor is a cell in the cursor colors.  The setting
+{c:window::show_dir} (default false) adds the directory of the file, in
+parentheses, after the name of the buffer in the status line when the
+directory is not the current directory.
+
+.h3 The scroll bar [prog-screen-scrollbar]
+A window that is at least 10 columns wide and 4 rows high has a scroll bar
+in its last column, under the title row.  The setting {c:window::scrollbar}
+(default true) turns the bar off.  The bar takes the place of the border
+column of a window that has one; a window that touches the right side of the
+screen gives one column of its text to the bar.  The first cell is an up
+arrow and the last cell is a down arrow.  Between them lie the track and the
+thumb.  The thumb is as long as the share of the text that the window shows
+(at least one cell) and stands where the first line shown stands among the
+lines of the file.  When the whole text is shown, the bar has the track
+only.  The window of a terminal has a plain bar.  See {x:prog-mouse-bar} for
+the mouse actions.
+
+.h2 The status line [prog-screen-status]
+The last row shows, from the left: the name of the file of the current buffer
+(untitled when it has none) with a {c:*} when it has changes, or with a
+{c:%} before the name when the buffer is read only; then the last message;
+and at the right end "Line: N  Col: N", counted from one.  In overwrite mode
+the text "Ovr" stands before the position.  A message stays until the next
+key.  A message that is too long is cut where the position starts.
+
+.h3 Messages [prog-screen-messages]
+An error message has {c:!} in the first column and the color of the role
+{c:error}.  Any other message has the color of the role {c:message}.  Typical
+messages:
+.table 36 24
+Message | Case
+"Wrote 9 bytes to new.txt." | A write.
+"Search completed." | A search found its text.
+"Pattern not found." | A search found nothing.
+"Undo complete." | {k:Alt-u}.
+"Block deleted." | A block was deleted.
+"Bookmark 3 dropped." | {k:Alt-3}.
+"Build ended: exit status 1, 1 error, 0 warnings." | A build ended.
+.end
+The manual of each command lists the messages of the command.
+
+When a command asks for a line of text, or a question of one key, the question
+and the answer replace the status line, as in "Search for:", "Edit file:" and
+"Write changes? (y/n/Esc)".  See {x:prog-screen-prompts}.
+
+.h3 Read only buffers [prog-screen-readonly]
+A buffer has a read only flag.  In a read only buffer every command that
+would change the text is refused: insert, every kind of delete, replace,
+translate, paste, cut, undo, redo, the line edit commands (indent, slide,
+comment, Enter, electric keys, templates), the word commands and a typed
+character.  The text stays, no step of undo is made, the buffer is not marked
+as modified, and the error message "Buffer is read only." is shown.  A macro
+goes on after the refusal.
+
+Everything else works: the cursor, scrolling, search, marks, bookmarks,
+windows, the syntax colors, and the copy of a block to the scrap (cutting is a
+change and is refused).  Saving a read only buffer is refused with the same
+message.
+
+The flag is set for a file that the person cannot write, by the option
+{c:--read-only}, and for the buffers that lmsb fills with a list (the key
+list, the help, the buffer of a directory).  The list of buffers ({k:Alt-b})
+marks a read only buffer with a percent sign after its name.  The flag is not
+saved in the state.
+
+.h2 The text [prog-screen-text]
+A tab is shown as spaces up to the next tab stop.  A control character is
+shown as a middle dot.  A byte that is not part of a valid UTF-8 character is
+shown as a half shaded cell; the file keeps its bytes.  The box, line,
+block and shade characters and the two triangles of the scroll bar are drawn
+by lmsb itself, so that lines join whatever the font is.
+
+The marked block is drawn in the colors of the role {c:block}, over
+everything but the cursor: for a line block the whole rows, for a column
+block the rectangle, for the others from the first to the last character.
+After a search has found its text, the text of the match is drawn in the
+colors of the role {c:match} until the next key that is not a command of the
+search, or until the cursor moves or the text changes.
+
+.h3 Wide and combining characters [prog-screen-wide]
+A character of East Asian width (Chinese, Japanese and Korean characters, the
+full width forms, most emoji) takes two columns and two cells.  A combining
+mark takes none: it is drawn on the character before it, at most two marks
+for a character; the file keeps them all.  A character whose width Unicode
+calls ambiguous takes one column.  {k:Right} and {k:Left} step over a wide
+character at once.  {k:Up} and {k:Down} keep the column, so the cursor can
+stand on the second column of a wide character, as it can inside a tab; the
+cursor then covers the whole character.  {k:Del} and {k:Backspace} take a
+character together with its marks.  A wide character that an edge of the
+window cuts is left blank.  Marks, column blocks, word wrap and the column of
+the status line count these columns.
+
+Text is not shaped: scripts that join or reorder their letters, text from
+right to left and emoji made of several characters are shown character by
+character.
+
+.h2 Prompts [prog-screen-prompts]
+A line prompt is edited with {k:Left}, {k:Right}, {k:Home}, {k:End},
+{k:Backspace}, {k:Del}, {k:Ctrl-Left} and {k:Ctrl-Right} (by word), and
+{k:Ctrl-u}, which removes everything before the cursor.  {k:Enter} ends the
+line.  {k:Esc} and {k:Ctrl-g} give it up.  {k:Up} and {k:Down} walk through
+the lines typed before at the same kind of prompt; {k:Down} after the newest
+gives back what was typed.  {k:Tab} completes a file name or, at the prompt
+for a command, a command name.  A second {k:Tab} in a row, or a {k:Tab} that
+can add nothing, shows a list of the choices.  A question of one key such as
+"y/n/Esc" takes the letters shown (a capital is the small letter) and
+{k:Esc}; any other key is ignored.
+
+The prompt for a file name has its own rules (see {n:prog-files-prompt}).
+
+.h2 Menus [prog-screen-menus]
+A menu is a box with a single line border.  {k:Up} and {k:Down} move the
+choice, skip separators and disabled entries, and wrap around.  {k:Home},
+{k:End}, {k:PgUp} and {k:PgDn} jump.  {k:Enter} chooses an entry or opens a
+sub-menu (marked {c:>}).  {k:Right} opens a sub-menu, {k:Left} closes it, and
+{k:Esc} closes the sub-menu or the menu.  The hot key letter of an entry
+(shown in red) chooses it.  With the mouse a click with the left button
+chooses, moving over an entry marks it, a click outside closes the menu, and
+the wheel scrolls a long menu.
+
+.h2 Dialogs [prog-screen-dialogs]
+A dialog is a modal box with a double line border and a title.  {k:Tab} and
+{k:Shift-Tab} move between its controls.  {k:Alt} with the hot key letter of
+a label goes to its control.  {k:Enter} presses the default button, which is
+drawn with an outline in the accent color.  {k:Esc} cancels.  The space bar
+switches a check box, chooses a radio button or presses a button.
+
+.table 20 40
+Control | Keys
+Text field | Edited like a prompt line.
+List field | {k:Up} and {k:Down}, the space bar (the next choice), a letter
+ (the next choice that starts with it), {k:Alt-Down} (a menu).
+List box | {k:Up}, {k:Down}, {k:PgUp}, {k:PgDn}, {k:Home}, {k:End}; it has a
+ scroll bar.
+Number field | Digits and a minus sign only.
+.end
+The mouse works on every control.  A button acts when the mouse button is
+released on it; moving off it before the release does nothing.  The colors of
+the controls are the roles {c:button}, {c:button_edge}, {c:button_default},
+{c:button_focus}, {c:button_pressed} and {c:button_disabled}.  A scheme that
+names none of them gets colors worked out from the roles {c:dialog} and
+{c:selected}, so that a button stands out from the dialog.
+
+.h2 Colors [prog-screen-colors]
+The cells of the screen hold palette numbers, and a color scheme gives each of
+the 256 numbers its RGB value.  The numbers 16 to 73 belong to the roles,
+each a foreground and a background.  The roles are:
+.table 22 38
+Group | Roles
+Text | {c:text}, {c:cursor}, {c:status}, {c:title}, {c:border},
+ {c:border_inactive}, {c:block}, {c:match}, {c:message}, {c:error}
+Menus and dialogs | {c:menu}, {c:selected}, {c:dialog}, {c:hotkey},
+ {c:disabled}
+Languages | {c:comment}, {c:string}, {c:keyword}, {c:number},
+ {c:character}, {c:preprocessor}
+Scroll bar | {c:scrollbar}, {c:scrollthumb}
+Buttons | {c:button}, {c:button_edge}, {c:button_default},
+ {c:button_focus}, {c:button_pressed}, {c:button_disabled}
+.end
+The role {c:border_inactive} is not drawn.
+
+.h3 The color schemes [prog-screen-schemes]
+.table 14 46
+Scheme | Look
+{c:default} | Built in: grey on black and white on blue.
+{c:dark} | Dark colors.
+{c:light} | Light colors.
+{c:brief} | 16 colors: grey on black, the title in
+ bright white, the block and the match turned round.
+{c:contrast} | High contrast.
+.end
+The files of the schemes are {c:macros/schemes/NAME.scheme}, found through the
+macro path.  {k:Ctrl-F11} opens a list of the schemes with the buttons OK and
+Cancel; the scheme chosen is used at once and kept in the setting
+{c:colors::scheme} (default {c:default}).  Choosing a scheme forgets the colors
+that the command Color set.  The macros {c:colors::use}, {c:colors::light},
+{c:colors::dark} and {c:colors::toggle} change the scheme from a macro and draw
+the screen again; {c:colors::set} changes one role until the scheme changes
+or lmsb ends, and {c:colors::save} writes the scheme and the colors of the
+roles to the configuration.
+
+A scheme file has lines {c:palette.N = COLOR}, {c:ROLE = COLOR on COLOR} and
+{c:ROLE = COLOR}.  A color is {c:#rrggbb}, {c:#rgb} or {c:X11::name}, a color
+name of the X Window System such as {c:X11::salmon}.  After the colors a line
+may have the style words {c:bold}, {c:italic}, {c:underline} and {c:plain},
+as in {c:keyword = X11::yellow on X11::black bold}.  A scheme starts from the
+default, so a file sets only what it changes.
+
+Bold and underline are drawn.  Italic is kept in the scheme and not drawn.
+Bold uses a bold face of the same font family when the system has one; else
+the text is drawn twice, one pixel apart.  The title of the current window and
+the hot key letters of menus and dialogs are bold.
+
+.h3 Syntax colors [prog-screen-syntax]
+A buffer whose language has comment marks, quotes, keywords or numbers is
+shown in the colors of the roles {c:comment}, {c:string}, {c:character},
+{c:keyword}, {c:number} and {c:preprocessor}.  The rest of the text has the
+color of the role {c:text}.  A buffer whose language is text has no syntax
+colors.  The cursor and the marked block are drawn over them.
+{k:Alt-v} turns the syntax colors of the buffer on or off; the switch is not
+saved.
+
+A text of more than 4194304 bytes is not colored; the message "Highlighting is
+off for NAME: the text is larger than N bytes." is shown once.  The setting
+{c:highlight::limit} changes the limit; the value 0 means no limit.  The range
+is 0 to 1000000000.
+
+.h3 The command Color [prog-screen-color-dialog]
+{k:Ctrl-F10} runs the command {c:colorcmd::color}.  The dialog asks for the
+background color, the foreground color, and the title, message and error
+colors, each a color of the palette.  The dialog shows each field as a patch
+of its color, with no number.  A grid of 16 by 16 cells shows all 256 colors,
+each in its own color; the number of a cell is 16 times its row plus its
+column.  A sample of the text, the title, the message and the error row
+changes as the fields change.  Under the grid the dialog names the color under
+the pointer, as {c:X11::name} when the X Window System has a name for it and
+as {c:#rrggbb} when it has none.  With the pointer off the grid, the color of
+the grid cursor is named.
+
+The keyboard chooses a color as follows.  The space bar, {k:Alt-g}, or
+{k:Tab} past the buttons goes from a field to the grid, whose cursor is on
+the color of the field.  The arrows move the cursor by a cell or a row;
+{k:Home} and {k:End} go to the ends of the row; {k:PgUp} and {k:PgDn} move
+by four rows; {k:Ctrl-Home} and {k:Ctrl-End} go to the first and the last
+color.  {k:Enter} or the space bar sets the field named under the grid
+("Enter sets: Background color").  The same field stays the one that is set,
+so a second color replaces the first.  {k:Tab} goes from the grid to the item
+after that field and {k:Shift-Tab} to the item before it.  With the mouse a
+click on a field or on its label chooses the item, and a click on a cell sets
+it without going on to another field.
+
+.table 35 26
+Message | Case
+"Invalid color: must be 0-255" | A color number outside the range (macro
+ language).
+"Invalid color: same as background" | The foreground, title or message
+ color has the color value of the background, and one of the two was changed.
+"Colors not changed." | Nothing was changed.
+.end
+Only what is changed is checked and written.  The command sets the roles
+{c:text}, {c:title}, {c:message} and {c:error} whose color or background
+changed, draws at once, and writes the keys {c:colors::role::NAME} in the
+configuration file.  The value of such a key is two colors, the foreground
+and the background, each {c:X11::name} or {c:#rrggbb}, or {c:none}.  The keys
+are applied after the scheme is read; a bad value is skipped with a note at
+the start.
+
+After the answer the command also chooses the colors of the roles of the
+languages for the new background and text, so that the syntax colors stay
+visible: each differs from the background, the text and the other roles, and
+one of the role and the background is light and the other dark.  A role is
+never drawn in the color of the background of its cell.
+
+.h2 Fonts [prog-screen-fonts]
+{k:F10} opens the font menu.  The menu has one entry for each installed font
+of fixed pitch, the one in use marked with a star, then a separator and the
+entries "+ Larger" and "- Smaller" with the hot keys plus and minus.  An entry
+of a font uses the font and keeps the choice in the settings {c:font::family}
+and {c:font::size}.  The entries of the size change it by one point, from 6
+to 48, and open the menu again.  {k:Esc} closes the menu.  The whole display
+is drawn again with the new font.
+
+The default family is the first installed of Liberation Mono, Cousine, Nimbus
+Mono PS, DejaVu Sans Mono, FreeMono, Noto Sans Mono and Courier Prime.  The
+default size is 12 points.  A proportional font works through the setting
+{c:font::family}: each character is placed in a cell as wide as the widest
+digit.  The window keeps its number of cells, so its size in pixels changes
+with the font.
+
+.h2 The size of the window [prog-screen-size]
+The settings {c:window::columns} (20 to 1000) and {c:window::rows} (5 to
+1000) hold the size in cells.  They are saved when lmsb ends normally.  The
+option {c:--default-size} ignores them and gives 80 columns by 50 rows (see
+{n:prog-starting-window}).  Resizing the window with the window manager keeps
+the proportions of the windows within their minimum sizes.
+
+.h2 Related [prog-screen-related]
+{x:prog-windows} describes the edit windows.  {x:prog-mouse} describes the
+mouse.  {x:prog-keys} describes the keys.

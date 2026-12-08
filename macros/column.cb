@@ -1,0 +1,131 @@
+/*
+ * Copyright (c) 2026 Logic Magicians Software
+ *
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * The module column: copy, cut, delete and paste of column blocks (item M09).
+ *
+ * The primitives copy, cut, delete_block and paste work on every kind of
+ * block and scrap, columns included (see docs/MACRO-PRIMITIVES.txt and
+ * src/scrap.h).  This module is for the person who thinks in columns:
+ *
+ *   column::copy, column::cut, column::delete
+ *       Act on the marked area as a rectangle, whatever kind of mark it is
+ *       (the kind of the mark is changed to the column kind, the anchor stays
+ *       where it is).  A column which ends inside a tab takes the whole tab.
+ *       Cut and delete leave the cursor at the top left corner of the
+ *       rectangle.
+ *   column::paste
+ *       Puts the scrap in as a rectangle at the cursor, whatever kind it is:
+ *       a scrap of characters or lines is cut into rows at its line ends.
+ *       The scrap itself is not changed.
+ *
+ * The macros are not assigned to keys here; macros/g4_keys.cb assigns the
+ * keys of the marks, the scrap and undo.
+ */
+
+#define KIND_CHARS 1
+#define KIND_COLUMN 2
+
+module column {
+    /*
+     * Make the marked area a column block.  Returns 1 if there is a mark, and
+     * 0 (with a message) if there is none.
+     */
+    static int make_column(void)
+    {
+        int first_line, first_column, last_line, last_column;
+        int kind;
+
+        kind = inq_marked(first_line, first_column, last_line, last_column);
+        if (kind == 0) {
+            error("No block is marked.");
+            return 0;
+        }
+        if (kind != KIND_COLUMN) {
+            mark(KIND_COLUMN);
+        }
+        return 1;
+    }
+
+
+    /*
+     * The text of a scrap as the rows of a rectangle: every line end is a line
+     * feed (a CR LF is one).  The last row needs none.
+     */
+    static string as_rows(string text)
+    {
+        int at;
+
+        at = index(text, "\r");
+        while (at > 0) {
+            if (substr(text, at + 1, 1) == "\n") {
+                text = substr(text, 1, at - 1) +
+                    substr(text, at + 1, strlen(text));
+            } else {
+                text = substr(text, 1, at - 1) + "\n" +
+                    substr(text, at + 1, strlen(text));
+            }
+            at = index(text, "\r");
+        }
+        return text;
+    }
+
+
+    /* Copy the marked area as columns; the area is unmarked. */
+    void copy(void)
+    {
+        if (make_column()) {
+            ::copy(0);
+        }
+    }
+
+
+    /* Cut the marked area as columns to the scrap. */
+    void cut(void)
+    {
+        if (make_column()) {
+            ::cut(0);
+        }
+    }
+
+
+    /* Delete the marked area as columns, without the scrap. */
+    void delete(void)
+    {
+        if (make_column()) {
+            delete_block();
+        }
+    }
+
+
+    /* Paste the scrap as a rectangle at the cursor. */
+    void paste(void)
+    {
+        string text;
+        int kind;
+        int found;
+
+        found = inq_scrap_text(text, kind);
+        if (found && kind != KIND_COLUMN) {
+            set_scrap_info(as_rows(text), KIND_COLUMN);
+            ::paste();
+            set_scrap_info(text, kind);
+        } else {
+            ::paste();
+        }
+    }
+}

@@ -1,0 +1,207 @@
+#!/bin/bash
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# Shows lmsb at work under a virtual display (Xvfb): starts lmsb on a new file,
+# types text, presses Alt-W, checks the bytes of the file on the disk, and
+# presses Alt-X.  It needs Xvfb and xdotool (lmsb-build check-tools) and a DEBUG
+# build in the build directory of the environment (scripts/setup), because it
+# reads the text of the screen which a debug build writes to LMSB_SCREEN_DUMP.
+# Usage:
+#
+#     source scripts/setup -b debug /tmp/lmsb-build
+#     lmsb-build
+#     scripts/xdemo
+#
+# It prints what it saw and exits with status 0 if all was as expected.  It
+# stops only the processes which it started, and removes its directory.
+#
+set -o pipefail;
+set -o nounset;
+set -o errexit;
+
+limit=100;
+readonly limit;
+work="";
+xvfb_pid="";
+lmsb_pid="";
+
+
+function fail
+{
+    echo "xdemo: FAILED: $*" >&2;
+    exit 1;
+}
+
+
+function cleanup
+{
+    if [[ -n "${lmsb_pid}" ]] && kill -0 "${lmsb_pid}" 2>/dev/null; then
+        kill "${lmsb_pid}" 2>/dev/null || true;
+    fi;
+    if [[ -n "${xvfb_pid}" ]] && kill -0 "${xvfb_pid}" 2>/dev/null; then
+        kill "${xvfb_pid}" 2>/dev/null || true;
+    fi;
+    if [[ -n "${work}" ]]; then
+        rm -rf "${work}";
+    fi;
+}
+
+
+# Wait until the command succeeds, at most ${limit} tenths of a second.
+function wait_for
+{
+    local what="$1";
+    local count=0;
+
+    shift;
+    until "$@"; do
+        count=$((count + 1));
+        if (( count > limit )); then
+            fail "timed out waiting for ${what}";
+        fi;
+        sleep 0.1;
+    done;
+}
+
+
+function screen_has
+{
+    grep -qF -- "$1" "${work}/screen.txt" 2>/dev/null;
+}
+
+
+function file_has_display
+{
+    [[ -s "${work}/display" ]];
+}
+
+
+function has_exited
+{
+    ! kill -0 "${lmsb_pid}" 2>/dev/null;
+}
+
+
+function main
+{
+    local program;
+    local display;
+    local last_row;
+    local question_row;
+    local fallback_row;
+
+    if [[ -z "${LMSB_BUILD_DIR-}" || "${LMSB_BUILD_TYPE-}" != "debug" ]]; then
+        echo "xdemo: needs a debug build; run: source scripts/setup -b debug" \
+            "/tmp/lmsb-build" >&2;
+        exit 1;
+    fi;
+    program="${LMSB_BUILD_DIR}/lmsb";
+    [[ -x "${program}" ]] || fail "no program ${program}; run lmsb-build first";
+    command -v Xvfb >/dev/null || fail "Xvfb is not installed";
+    command -v xdotool >/dev/null || fail "xdotool is not installed";
+
+    work="$(mktemp -d "${TMPDIR:-/tmp}/bdemo.XXXXXX")";
+    trap cleanup EXIT;
+
+    # The program must not read or change the data of the user.
+    export HOME="${work}/home";
+    export LMSB_CONFIG="${work}/config";
+    export LMSB_STATE_DIR="${work}/state";
+    unset XDG_CONFIG_HOME XDG_STATE_HOME LMSB_MACRO_PATH;
+    mkdir -p "${HOME}";
+
+
+    Xvfb -screen 0 1280x800x24 -nolisten tcp -displayfd 3 \
+        3>"${work}/display" 2>"${work}/xvfb.log" &
+    xvfb_pid=$!;
+    wait_for "the display" file_has_display;
+    display=":$(cat "${work}/display")";
+    export DISPLAY="${display}";
+
+    LMSB_SCREEN_DUMP="${work}/screen.txt" "${program}" "${work}/demo.txt" \
+        2>"${work}/lmsb.err" &
+    lmsb_pid=$!;
+    wait_for "the first screen" screen_has "New file.";
+    xdotool mousemove 300 300;
+
+    # Type two lines and write.
+    xdotool type --delay 30 "hello world";
+    wait_for "the typed text" screen_has "hello world";
+    xdotool key Return;
+    xdotool type --delay 30 "line two";
+    wait_for "the second line" screen_has "line two";
+    xdotool key alt+w;
+    wait_for "the message of the write" screen_has "Wrote 20 bytes to";
+    last_row="$(tail -n 1 "${work}/screen.txt")";
+    [[ "$(cat "${work}/demo.txt")" == $'hello world\nline two' ]] ||
+        fail "the file has other bytes than were typed";
+    [[ "${last_row}" != *"demo.txt*"* ]] ||
+        fail "the status row shows the file as modified after the write";
+
+    # Change the text again and try to leave: the question is on the bottom
+    # row.  Esc stays, and y writes and leaves.
+    xdotool type --delay 30 "X";
+    wait_for "the modified mark" screen_has "demo.txt*";
+    xdotool key alt+x;
+    wait_for "the question" screen_has "Write changes? (y/n/Esc)";
+    question_row="$(tail -n 1 "${work}/screen.txt")";
+    xdotool key Escape;
+    wait_for "the message of the cancel" screen_has "Cancelled.";
+    ! has_exited || fail "lmsb left although Esc was pressed";
+    xdotool key alt+x;
+    wait_for "the question again" screen_has "Write changes? (y/n/Esc)";
+    xdotool key y;
+    wait_for "lmsb to exit" has_exited;
+    wait "${lmsb_pid}" || fail "lmsb exited with a status which is not zero";
+    lmsb_pid="";
+    [[ "$(cat "${work}/demo.txt")" == $'hello world\nline twoX' ]] ||
+        fail "the file has other bytes than were typed after the question";
+
+    # Without a start-up file: a copy of the program in a directory which has
+    # no directory macros, and LMSB_MACRO_PATH naming a directory which is not
+    # there.
+    mkdir "${work}/lone";
+    cp "${program}" "${work}/lone/lmsb";
+    rm -f "${work}/screen.txt";
+    LMSB_MACRO_PATH="${work}/nowhere" LMSB_SCREEN_DUMP="${work}/screen.txt" \
+        "${work}/lone/lmsb" "${work}/lone.txt" 2>"${work}/lone.err" &
+    lmsb_pid=$!;
+    wait_for "the screen without a start-up file" screen_has "built-in keys";
+    fallback_row="$(tail -n 1 "${work}/screen.txt")";
+    [[ "$(grep -cF "lmsb.cb was not found" "${work}/lone.err")" == "1" ]] ||
+        fail "not exactly one message about the missing start-up file";
+    xdotool type --delay 30 "built in";
+    wait_for "the typed text" screen_has "built in";
+    xdotool key alt+w;
+    wait_for "the message of the write" screen_has "Wrote 8 bytes to";
+    [[ "$(cat "${work}/lone.txt")" == "built in" ]] ||
+        fail "the file has other bytes than were typed (built-in keys)";
+    xdotool key alt+x;
+    wait_for "lmsb to exit" has_exited;
+    wait "${lmsb_pid}" || fail "lmsb exited with a status which is not zero";
+    lmsb_pid="";
+
+    echo "xdemo: the status row after Alt-W was:";
+    echo "  ${last_row}";
+    echo "xdemo: the question on the bottom row was:";
+    echo "  ${question_row}";
+    echo "xdemo: without lmsb.cb the status row was:";
+    echo "  ${fallback_row}";
+    echo "xdemo: the file holds the text which was typed, with the last";
+    echo "xdemo: change written by the answer y.";
+    echo "xdemo: ok";
+}
+
+
+main "$@";

@@ -1,0 +1,116 @@
+/* Copyright (c) 2026 Logic Magicians Software */
+/*
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+
+/*
+ * The build: compile the file of the buffer, in the background or at once,
+ * ask for a command, stop a build, and say how the last one ended.  The
+ * primitives compile, compile_status and stop_job do the work (see
+ * docs/BUILD-DESIGN.txt); the errors are in errors.cb.  The keys are assigned
+ * in errors_keys.cb.
+ */
+
+module compile {
+    /* Write the file first when it has changes, because the tool reads it
+     * from the disk.  Returns 1 if the build may go on. */
+    static int saved(void)
+    {
+        if (inq_modified()) {
+            return write_buffer();
+        }
+        return 1;
+    }
+
+
+    /* Alt-F10: build the file of the buffer in the background.  The errors
+     * are found as the output comes in; Ctrl-N goes to the first. */
+    void build_key(void)
+    {
+        if (saved()) {
+            if (compile("", 1) != 0) {
+                message("Build started.");
+            }
+        }
+    }
+
+
+    /* Build the file of the buffer, wait for the end, and go to the first
+     * error if the build failed and found one.  Returns 1 if the build ended
+     * with status 0. */
+    int build_now(void)
+    {
+        int state;
+
+        if (!saved()) {
+            return 0;
+        }
+        state = compile("", 0);
+        if (state == 3 && error_count(1) > 0) {
+            errors::go_first();
+        }
+        return state == 2;
+    }
+
+
+    /* Ask for a command, and run it as a build in the background.  An empty
+     * answer uses the command of the table for the file. */
+    void build_ask(void)
+    {
+        string command;
+
+        if (read_string("Build command: ", command)) {
+            if (saved()) {
+                if (compile(command, 1) != 0) {
+                    message("Build started.");
+                }
+            }
+        } else {
+            error("Cancelled.");
+        }
+    }
+
+
+    /* Ask the running build to end. */
+    void stop(void)
+    {
+        if (stop_job(0)) {
+            message("Stopping the build.");
+        } else {
+            error("No build is running.");
+        }
+    }
+
+
+    /* Say how the last build ended, or that it runs. */
+    void status(void)
+    {
+        int code;
+        int errors_found;
+        int warnings_found;
+        int state;
+
+        state = compile_status(code, errors_found, warnings_found);
+        if (state == 0) {
+            message("There has been no build.");
+        } else if (state == 1) {
+            message("A build is running: %d errors, %d warnings so far.",
+                    errors_found, warnings_found);
+        } else {
+            message("Last build: status %d, %d errors, %d warnings.", code,
+                    errors_found, warnings_found);
+        }
+    }
+}

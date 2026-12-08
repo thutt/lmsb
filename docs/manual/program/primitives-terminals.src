@@ -1,0 +1,260 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The primitives of the group terminals, one headline for each primitive.
+.doc Primitives for terminals, the shell and claude
+.h1 Primitives for terminals, the shell and claude [prog-primitives-terminals]
+.ix primitives, terminals
+The primitives for terminals start programs in terminals, send them text and
+read their screens.  The entries are in alphabetic order.
+
+A terminal runs a program (the shell of the person, or any program) on a
+pseudo terminal.  lmsb emulates a VT100 terminal with colors, so that programs
+that fill the screen, such as {c:vi}, {c:less} and {c:top}, work.  A terminal
+has a number (from 1, never used again) and a buffer of its own.  The window
+that shows the terminal shows its screen live, and what is typed goes to the
+program.  The scrollback of the terminal is text that a window can show instead
+({c:term_scrollback}), to search it and copy from it with the usual commands.
+When the program has no terminals, each primitive here returns 0, -1 or an
+empty text, and nothing fails.  The module {x:mac-term} holds the keys.
+
+.h2 The primitives [prog-primitives-terminals-list]
+.h3 term_close [prog-primitives-terminals-term-close]
+Ends the program (the hangup signal, then the kill signal after a second),
+removes the terminal and its buffer, and shows the next buffer in the windows
+which showed it.
+.code
+term_close (int id)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int
+.end
+Result: 1, or 0 if there is no such terminal.
+Messages: none.
+Related: {c:term_copy}, {x:prog-primitives-terminals-term-copy}.
+
+.h3 term_copy [prog-primitives-terminals-term-copy]
+Puts text of the terminal into the scrap: what is 0 for the text which the
+mouse selected, 1 for the screen, 2 for the scrollback and the screen.
+.code
+term_copy (int id, int what)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int
+{c:what} | an int
+.end
+Result: 1, or 0 when there is nothing to copy.
+Messages: none.
+Related: {c:term_close}, {x:prog-primitives-terminals-term-close}.
+
+.h3 term_id [prog-primitives-terminals-term-id]
+Returns the number of the terminal whose buffer the current window shows, live
+or as text, or 0.
+.code
+term_id ()
+.end
+Arguments: none.
+Result: The number of the terminal whose buffer the current window shows, live
+or as text, or 0.
+Messages: none.
+Related: {c:term_copy}, {x:prog-primitives-terminals-term-copy}.
+
+.h3 term_list [prog-primitives-terminals-term-list]
+Puts the numbers of the terminals into ids, oldest first.
+.code
+term_list (out list ids)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:ids} | a variable of type list, set by the primitive
+.end
+Result: How many.
+Messages: none.
+Related: {c:term_id}, {x:prog-primitives-terminals-term-id}.
+
+.h3 term_live [prog-primitives-terminals-term-live]
+Returns 1 if the current window shows the terminal live, else 0.
+.code
+term_live (int id)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int
+.end
+Result: 1 if the current window shows the terminal live, else 0.
+Messages: none.
+Related: {c:term_list}, {x:prog-primitives-terminals-term-list}.
+
+.h3 term_open [prog-primitives-terminals-term-open]
+Starts a program in a new terminal which the current window shows live.  The
+command is split at blanks into the program and its arguments; there is no
+shell, no quote and no variable.  An empty command is the shell of the person
+({c:${{SHELL}}}, else {c:/bin/sh}).  The program starts in the directory (the
+directory of the editor if the text is empty).  A program which is not found
+gives "NAME: command not found", a directory which is not there "NAME: not a
+directory", and sixteen terminals are the most.
+.code
+term_open (string command, string directory, out string error)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:command} | a string
+{c:directory} | a string
+{c:error} | a variable of type string, set by the primitive
+.end
+Result: Its number, or 0 with the reason in error.
+Messages: "NAME: command not found" "NAME: not a directory"
+Related: {c:term_live}, {x:prog-primitives-terminals-term-live}.
+
+.h3 term_paste [prog-primitives-terminals-term-paste]
+Pastes the text: with the markers of bracketed paste if the program asked for
+them, and every line feed as a return.
+.code
+term_paste (int id, string text)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int
+{c:text} | a string
+.end
+Result: 1, or 0 as {c:term_send} does.
+Messages: none.
+Related: {c:term_send}, {x:prog-primitives-terminals-term-send}.
+
+.h3 term_paste_marked [prog-primitives-terminals-term-paste-marked]
+Pastes the marked text of the current buffer into the terminal, as
+{c:term_paste} does.  The mark and the scrap are not touched, and no Enter is
+sent.
+.code
+term_paste_marked (int id)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int
+.end
+Result: 1, or 0 when nothing is marked or the terminal is not there.
+Messages: none.
+Related: {c:term_paste}, {x:prog-primitives-terminals-term-paste}.
+
+.h3 term_scrollback [prog-primitives-terminals-term-scrollback]
+With on not zero the current window shows the scrollback and the screen of the
+terminal as text of its buffer, made now; with zero it shows the live terminal
+again.
+.code
+term_scrollback (int id, int on)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int
+{c:on} | an int
+.end
+Result: 1, or 0 if there is no such terminal or the window does not show its
+buffer.
+Messages: none.
+Related: {c:term_paste_marked},
+{x:prog-primitives-terminals-term-paste-marked}.
+
+.h3 term_send [prog-primitives-terminals-term-send]
+Types the text into the terminal as it is (a line feed is not an Enter: send
+"\r" for that).
+.code
+term_send (int id, string text)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int
+{c:text} | a string
+.end
+Result: 1, or 0 if there is no such terminal or its program has ended.
+Messages: none.
+Related: {c:term_scrollback}, {x:prog-primitives-terminals-term-scrollback}.
+
+.h3 term_set_prefix [prog-primitives-terminals-term-set-prefix]
+The key which starts a command of the editor in a terminal window is the key
+of this name (as the key tables write it without the angle brackets;
+Ctrl-bracketright is Ctrl-]).
+.code
+term_set_prefix (string key)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:key} | a string
+.end
+Result: 1, or 0 for an empty name.
+Messages: none.
+Related: {c:term_send}, {x:prog-primitives-terminals-term-send}.
+
+.h3 term_state [prog-primitives-terminals-term-state]
+Returns 1 while the program runs, 0 when it has ended (status is then its exit
+status, 128 and the number of the signal for a program which a signal ended),
+and -1 if there is no such terminal.
+.code
+term_state (int id, out int status)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int
+{c:status} | a variable of type int, set by the primitive
+.end
+Result: 1 while the program runs, 0 when it has ended (status is then its exit
+status, 128 and the number of the signal for a program which a signal ended),
+and -1 if there is no such terminal.
+Messages: none.
+Related: {c:term_set_prefix}, {x:prog-primitives-terminals-term-set-prefix}.
+
+.h3 term_text [prog-primitives-terminals-term-text]
+Puts the same text into text.
+.code
+term_text (int id, int what, out string text)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int
+{c:what} | an int
+{c:text} | a variable of type string, set by the primitive
+.end
+Result: Its length, or -1 when there is none (text is then empty).
+Messages: none.
+Related: {c:term_state}, {x:prog-primitives-terminals-term-state}.
+
+.h3 term_title [prog-primitives-terminals-term-title]
+Puts the title which the program set into title, or the name of the buffer of
+the terminal when it set none.
+.code
+term_title (int id, out string title)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int
+{c:title} | a variable of type string, set by the primitive
+.end
+Result: 1, or 0 if there is no such terminal (title is then empty).
+Messages: none.
+Related: {c:term_text}, {x:prog-primitives-terminals-term-text}.

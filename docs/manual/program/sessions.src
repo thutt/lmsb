@@ -1,0 +1,130 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the program: autosave, sessions and the state of lmsb.
+.doc Sessions and state
+.h1 Sessions and state [prog-sessions]
+.ix Session
+.ix State
+.ix Autosave
+.ix Recovery file
+lmsb writes recovery files of changed buffers, keeps one session for each
+project, and keeps the state of the person (places in files, histories, the
+scrap) in one directory.
+
+.h2 Autosave and recovery [prog-sessions-autosave]
+A buffer with changes that are not written is written to a recovery file,
+never to the file itself.  The write happens when no key was pressed for
+{c:autosave::idle} seconds, and in any case when the changes are older than
+{c:autosave::interval} seconds.  The message "Autosave complete." is shown.
+The settings:
+.table 22 12 26
+Setting | Default | Meaning
+{c:autosave} | true | Write recovery files.
+{c:autosave::idle} | 30 | Seconds without a key before a changed buffer is
+ written, 1 to 86400.
+{c:autosave::interval} | 300 | Seconds after which a changed buffer is
+ written even while keys are pressed, 1 to 86400.
+{c:autosave::dir} | see below | The directory of the recovery files.
+.end
+The default directory is {c:XDG_STATE_HOME/lmsb/recovery}, or
+{c:HOME/.local/state/lmsb/recovery} when {c:XDG_STATE_HOME} is not set.  The
+recovery file is named {c:NAME.asv}, where NAME is the whole path of the file
+with every byte that is not a letter, a digit, a dot, a dash or an underscore
+written as {c:%HH}: a slash is {c:%2F}, so {c:/data/f.txt} is
+{c:%2Fdata%2Ff.txt.asv}.  A buffer with no file is {c:unnamed-N.asv}.  The
+recovery file is removed after a save and at a normal exit; after a crash it
+stays.
+
+When a file is opened and a recovery file exists that is not older than the
+file, the question "A recovery file exists for NAME.  Recover it? (y/n/Esc)" is
+shown.  The answer {c:y} puts the text of the recovery file in the buffer,
+which then counts as modified, with the message "Recovered the autosaved
+text."  The answer {c:n} removes the recovery file.  {c:Esc} leaves it for
+later.  The command {c:autosave::now} writes the recovery files at once; it has
+no key.
+
+.h2 Restoring a session [prog-sessions-restore]
+lmsb started without a file name opens the files of the session of the
+project, each in a buffer, makes the first one current at its place, restores
+the bookmarks and the layout of the windows, and shows "Restored PATH."  A
+bookmark waits until its file is opened.  A file that is gone gives the message
+"The file PATH of the session is missing." and is skipped.  lmsb started with a
+file name does not restore the session; at the end the file is added to the
+session, at the first place, and the other files of the session stay.  A
+session holds at most 100 files.
+
+The session of a project holds the open files (the whole paths, the current one
+first), the layout of the windows with the cursor of each window and the zoom,
+the bookmarks, and the
+settings that the person made for the project: the current directory, the
+color scheme and the language chosen by hand for the current file.  The
+command {c:session::save} saves the session at once; it has no key.  The
+session is saved when lmsb ends.
+
+The project directory is found by walking up from the directory where lmsb was
+started to the first directory that has a directory named {c:.b} or an entry
+named {c:.git}.  When there is none, the starting directory is the project.
+
+.h2 The state directory [prog-sessions-state]
+The state of lmsb is kept in one directory for the person: {c:HOME/.lms-b}
+(mode 0700, made when first needed), or the directory named by
+{c:LMSB_STATE_DIR}.  No file or directory is made in a project.  The
+directory holds, for any number of files and projects:
+.table 22 38
+Entry | Content
+{c:files/XX/HASH} | One small record for each file ever edited: the cursor,
+ the top line, the bookmarks in the file, the time of the last use, and the size
+ and time of the file then.  It is read when the file is opened by any means,
+ and written when the file is left, saved or at the exit.
+{c:projects/HASH.txt} | The session of one project.
+{c:history.txt} | The histories of the prompts by name (at most 32 histories,
+ each of at most {c:state::history_lines} lines) and the search settings,
+ merged under a lock because several lmsb can run.
+{c:scrap.txt} | The scrap, at most 65536 bytes.
+{c:ring.txt} | The ring of the last scraps, newest first.
+{c:locks/HASH} | The note of the process that has a file open.
+.end
+The files are plain text, written as a whole and with mode 0600.  The state
+never holds a password or a token.  A bad line is reported on the standard
+error as "lmsb: state PATH line N: TEXT" and skipped, and a line or a section
+that lmsb does not know is kept.  A state file that cannot be used, because it
+is not a state file or has a newer version than this lmsb understands, is
+moved aside as {c:NAME.bad} or {c:NAME.newer} (then {c:NAME.bad.1} and so on)
+with a message at the start, and a good one takes its place at the next save;
+nothing is lost and the start never fails.  A state file of a newer version is
+never written over by an older lmsb.  A session in the old place
+{c:PROJECT/.b/session} is read once and copied into the new files.
+
+.table 28 14 18
+Setting | Default | Meaning
+{c:state::prune_days} | 365 | Records of files not used for this many days
+ are removed, a few at each start; 0 keeps them all; 0 to 36500.
+{c:state::history_lines} | 200 | The lines kept in each history, 1 to 10000.
+{c:files::recent} | 50 | The recent files that the list of {k:Ctrl-e} shows,
+ 0 to 1000; 0 turns the list off.
+{c:scrap::ring} | 10 | The scraps that the ring keeps, 0 to 100.
+{c:scrap::ring_bytes} | 65536 | The longest scrap in the ring, in bytes.
+.end
+
+.h2 Notes about open files [prog-sessions-locks]
+When a file is opened that another lmsb of the same person has open, the note
+in the directory {c:locks} names its process, and the message "NAME is also
+open in another lmsb (process N)." is shown.  Nothing is locked.  A note of a
+process that is gone is replaced without a message.
+
+.h2 Related [prog-sessions-related]
+{x:prog-files} describes backups, writing and the check of the disk.
+{x:prog-starting} describes the files that lmsb makes and the environment.

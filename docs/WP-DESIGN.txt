@@ -1,0 +1,221 @@
+Copyright (c) 2026 Logic Magicians Software
+
+lmsb is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option)
+any later version.
+
+lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+details.
+
+You should have received a copy of the GNU General Public License along
+with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+Word processing and the copyright sample (items M13 and M18)
+==============================================================
+
+What the original did.  The macro file WP of BRIEF 3.1 offered four things:
+word wrap at the right margin while typing, a right margin, centering of a
+line, and the reformatting of a paragraph.  The probes saw wrap at a margin
+of 30 and reflow at a margin of 50 work (the module notes, M13).  lmsb has the
+same four things, with a margin which belongs to each buffer, justification
+as a fifth, and the reformatting of a block of lines.
+
+Files
+-----
+
+  src/wrap.[ch]         The formatting, in C, on a struct buffer.  Nothing in
+                        it knows of the screen, the cursor or the macros.
+  src/macro_wrap.[ch]   The primitives wrap_* and the settings of the buffers.
+  macros/wp.cb          The module wp: the commands of the keys.
+  macros/copyright.cb   The module copyright (M18, below).
+  macros/keytables/default.keys   The keys (a block at the end).
+  tests/test_wrap.c, tests/test_macro_wrap.c, tests/reference/wp_*.
+  macros/lmsb.cb        lmsb::_invalid_key calls wrap_typed after self_insert.
+
+The settings
+------------
+
+Each buffer has a right margin, word wrap (on or off) and justification (on or
+off).  The margin is a column counted from one: a margin of 70 lets text fill
+the columns 1 to 70.  The defaults are 70, off and off.  A margin is from 2 to
+1000.  The settings are found by the address of the buffer, in a table which
+hangs on struct macro_editor (the pointer "wrap"); the primitives use the
+current buffer of the editor.  A buffer which is freed leaves its entry, so a
+buffer made later at the same address starts with those settings (the table
+is small, and the settings are not saved in the state file).
+
+Characters and columns
+----------------------
+
+Text is UTF-8.  The width of a character is the column rule of buffer.h: one
+column, two for a character of East Asian width and none for a combining mark,
+except the tab, which goes to the next tab stop of the buffer.  The width of a
+word is found with buffer_text_columns and the width of an indent with the tab
+stops (buffer_column_of_offset).  A line is broken only at blanks, so a run of
+wide characters without a blank stays whole.  A byte which is not valid UTF-8
+counts one column and is kept.
+
+Paragraphs
+----------
+
+A blank is a space or a tab.  A line with nothing but blanks is an empty line.
+A paragraph is a run of lines which are not empty, divided by the indent:
+
+  - the first line is the first line of the paragraph;
+  - the second line, if it is not empty, gives the hanging indent;
+  - every following line which has the same indent as the second one (in
+    columns) belongs to the paragraph; a line with another indent starts the
+    next paragraph.
+
+So "aaa / bbb / ccc" with no indent is one paragraph; "- item / [2 blanks]
+more / [2 blanks] more" is one paragraph with a hanging indent; and "aaa /
+[2 blanks] bbb / ccc" is two paragraphs (the third line has not the indent
+of the second one).  The paragraph at a line is found by going up to the
+first line of the run without an empty line, and cutting that run into
+paragraphs from the top with the rule above, so the result does not depend
+on where the cursor is in the paragraph.
+
+Reformatting
+------------
+
+The words of the paragraph (runs of characters which are not blanks) are put
+into lines again, greedily: a word goes on the line if the line, a space and
+the word fit in the margin.  The first line gets the bytes of the indent of
+the old first line, every other line the bytes of the indent of the old
+second line (the first line's, if the paragraph was one line); copying the
+bytes keeps tabs in the indent right.  Words are one space apart (a space
+after a full stop is not kept as two), the blanks at the end of a line are
+removed, and a word which is wider than the margin has a line of its own and
+is not split.  An indent which is as wide as the margin or wider still lets
+one word on each line, so the work always ends.
+
+With justification on, every line of the paragraph but the last, and which
+has two words or more, is padded with spaces between the words to end exactly
+at the margin: each gap gets the same number, and the gaps on the right get
+one more when the number does not divide.  A line which is wider than the
+margin is not padded.
+
+The new lines get the end of the first line of the paragraph (LF, CR LF or
+CR; the default end of the buffer for a last line without an end); the last
+line keeps its own end.  A paragraph whose new lines are the same as the old
+ones is not touched, so formatting a formatted text makes no change at all,
+no step of undo and no mark of the buffer as modified.  The text is replaced
+with one buffer_replace for each paragraph.
+
+Formatting is stable (formatting again changes nothing) when the result is
+read with the same rule, except when a paragraph of one line is followed by a
+line with a deeper indent: "aaa bbb" and "[2 blanks] ccc" are read as one
+paragraph with a hanging indent the second time.
+
+The commands
+------------
+
+wrap_paragraph.  With a mark, the lines of the mark: the first and the last
+line which the block covers (an inclusive or non-inclusive mark whose last end
+is the start of a line does not take that line; a line mark and a column mark
+take the lines of both ends; a column mark is treated as lines, the columns
+are not used).  Every paragraph in those lines is reformatted, and a paragraph
+does not reach out of them.  The mark is taken away.  Without a mark, the
+paragraph of the cursor line.  The cursor goes to the start of the line after
+the text which was reformatted (so that repeating the key goes through a
+text), or to the end of the last line if there is none.  An empty cursor line
+or an empty mark does nothing and gives 0.
+
+wrap_center_line.  The text of the cursor line, without the blanks at its
+ends, is put at the column (margin - width) / 2 (counted from zero) with
+spaces, so the space on the right is the larger when the difference is odd.
+A line which is wider than the margin gets no indent.  An empty line becomes
+empty.  The cursor goes to the start of the text.  With a left margin L (the
+configuration key margins::left, used when it is less than the right margin
+minus one) the text is put at the column L + (margin - L - width) / 2, and a
+line which is as wide as the space between the margins or wider has no
+indent (wrap_center_between); the left margin is used for nothing else.  The
+margins of a new buffer come from the keys margins::right (2 to 1000) and
+margins::left when the buffer first uses word processing.
+
+wrap_typed.  The key which types (lmsb::_invalid_key) calls it after
+self_insert.  It acts only when word wrap is on, the typed character is not a
+blank, the cursor is at the end of its line (typing in the middle of a line is
+left alone), and the text of the line, without the blanks at its end, is wider
+than the margin.  Then it breaks the line at a blank: the last blank run (not in
+the indent, and followed by text) which leaves a first part that fits in the
+margin; if there is none, the first blank run after the first word, so a word
+which is too wide stays whole.  The blank run is removed, and the rest goes on
+a new line with the indent of the broken line.  It goes on while the new line
+is too wide.  The cursor goes to the end of the last line.  Text which is
+pasted or inserted by a macro is not wrapped (only the key of a typed
+character does it); the key of a blank never breaks, so the first character of
+the next word does.
+
+The commands wp::paragraph_key (Alt-F), wp::center_key (Alt-H),
+wp::margin_key (Alt-R), wp::wrap_toggle (Alt-G) and wp::justify_toggle
+(Shift-F2) are the macros of the keys.  The keys are in
+macros/keytables/default.keys, and are keys which window managers do not
+take.  Alt-R with an empty answer takes the column of the cursor as the
+margin.
+
+Undo
+----
+
+Every command is one step of undo, however many paragraphs it changes: the
+primitives end the step which was being made (undo_break) before they change
+the text and after, so that the command is a step of its own and later typing
+does not join it.  A key which makes word wrap break a line is one step too:
+the typed character and the break are undone together.
+
+What is not done
+----------------
+
+  - Breaking a line between wide characters which have no blank between them.
+  - Two spaces after a full stop are not kept.
+  - The settings are not saved with the session.
+  - A column mark reformats whole lines, not the columns.
+  - No automatic reformatting when text is deleted or inserted in the middle
+    of a paragraph.
+  - Hyphenation: words are never split.
+
+COPYRITE (M18)
+--------------
+
+macros/copyright.cb is the sample of the extension mechanism: a module of
+about two hundred lines which is written like a library module.  Its public
+macro copyright::add inserts the license notice of the project at the top of
+the buffer, unless one of the first forty lines holds "Logic Magicians
+Software".  The notice is the line "Copyright (c) 2026 Logic Magicians
+Software" first, an empty line, and the notice of the GNU General Public
+License version 3 as the source files of lmsb have it, in the form of a comment
+which the file type needs, chosen by copyright::style_of from the name of the
+file:
+
+  c      a block comment ( /* ... */ ): .c .h .cc .cpp .cxx .hh .hpp .java
+         .js .ts .css .go .rs .cs .cb .swift
+  hash   lines which start with "#": .sh .bash .py .pl .rb .mk .cfg .conf
+         .yml .yaml .toml .keys .tcl, and the names Makefile, GNUmakefile and
+         setup
+  plain  the lines as they are, for every other file
+
+After the notice there is an empty line.  A file which starts with "#!" gets
+the notice after that line, in the hash style.  The cursor keeps its place in
+the text, and the change is one step of undo.  Upper and lower case in names
+do not differ.  The macro has no key: the person gives it one in the user's
+key table (for example "<Alt-F11> copyright::add") or runs it by name.  The
+year of the notice is the text of the module, not the clock, so a test does
+not depend on the date.
+
+Tests
+-----
+
+  tests/test_wrap.c         The formatting on tables of text, bounds of
+                            paragraphs, blocks, centering, the break of a
+                            line, text which the program makes up (checks of
+                            the width, the words and the stability) and a
+                            paragraph of a hundred thousand words.
+  tests/test_macro_wrap.c   The settings, per buffer; the primitives through
+                            the engine; undo as one step; the marks; typing
+                            through the start-up file; the module wp and its
+                            keys; the module copyright for each type of file
+                            and when the notice is there.
+  tests/reference/wp_*      The examples quoted in part 9.18 of the reference.

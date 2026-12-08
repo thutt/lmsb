@@ -1,0 +1,52 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module files_demo {
+    string full, extension, short_name;
+
+    // Write the buffer to a new name, and say what lmsb knows about it.
+    string save_as(string name)
+    {
+        string text;
+
+        output_file(name);
+        write_buffer();
+        inq_names(full, extension, short_name);
+        sprintf(text, "%s|%s", extension, short_name);
+        return text;
+    }
+
+    int load(string name)
+    {
+        return edit_file(name);
+    }
+
+    // set_backup (on) gives the old setting.
+    int backups(void)
+    {
+        int old = set_backup(0);
+
+        return old * 10 + set_backup(old);
+    }
+
+    // With no way to ask, a question is answered by Esc, so that no text
+    // is lost.
+    int ask(void)
+    {
+        string answer;
+
+        return read_string("Name: ", answer);
+    }
+}

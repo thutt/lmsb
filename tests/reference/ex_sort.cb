@@ -1,0 +1,67 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module ex_sort {
+    // Sort the lines of the buffer, in the order of the bytes.  The
+    // buffer has to end with a line end; the last, empty line stays.
+    int run(void)
+    {
+        list lines;
+        int count = 0;
+        int where, column;
+        string text;
+        int i;
+        int j;
+
+        // Read the lines.
+        loop {
+            move_abs(count + 1, 1);
+            inq_position(where, column);
+            if (where != count + 1) {
+                break;
+            }
+            text = read(1000000);
+            if (strlen(text) == 0) {
+                break;              // The last line, which is empty.
+            }
+            list_append(lines, substr(text, 1, strlen(text) - 1));
+            count++;
+        }
+
+        // Insertion sort.
+        i = 2;
+        while (i <= count) {
+            string item = list_get(lines, i);
+
+            j = i - 1;
+            while (j >= 1 && list_get(lines, j) > item) {
+                list_set(lines, j + 1, list_get(lines, j));
+                j--;
+            }
+            list_set(lines, j + 1, item);
+            i++;
+        }
+
+        // Write them back, line by line.
+        i = 1;
+        while (i <= count) {
+            move_abs(i, 1);
+            delete_to_eol();
+            insert(list_get(lines, i));
+            i++;
+        }
+        return count;
+    }
+}

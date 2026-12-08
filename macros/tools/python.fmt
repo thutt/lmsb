@@ -1,0 +1,45 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+
+# Python: a traceback or a syntax error is a line "File "name", line N" for
+# each frame, and the last line is the exception.  Each frame is a note; the
+# exception line gives its text to the last frame and makes it an error.
+
+tool python
+
+rule frame
+    action emit
+    regex ^[[:space:]]*File "([^"]+)", line ([0-9]+), (in .*)$
+    file 1
+    line 2
+    kind note
+    text 3
+    open true
+
+rule frame-without-function
+    action emit
+    regex ^[[:space:]]*File "([^"]+)", line ([0-9]+)$
+    file 1
+    line 2
+    kind note
+    open true
+
+rule exception
+    action attach
+    regex ^[A-Za-z_][A-Za-z0-9_.]*\
+        (Error|Exception|Exit|Interrupt|Warning)(: .*)?$
+    kind error
+    text 0

@@ -1,0 +1,339 @@
+Copyright (c) 2026 Logic Magicians Software
+
+lmsb is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option)
+any later version.
+
+lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+details.
+
+You should have received a copy of the GNU General Public License along
+with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+Building lmsb
+=============
+
+The rules
+---------
+
+  1. The source tree is never changed by a build.  Every product of a build
+     goes to a build directory outside the project directory (the directory
+     which holds editor, original and so on).  The tools refuse a build
+     directory inside the project.
+  2. A build is told where to write by the environment, which scripts/setup
+     prepares.  Make stops with an error if it is not prepared, and stops
+     again if the build directory is inside the project.
+  3. Every build type is built with all warnings and with warnings as errors.
+     The types are debug (-O0), release (-O2), asan (address and undefined
+     behaviour checks), tsan (thread checks) and msan (memory checks; clang
+     only).  They live side by side, in BUILD_ROOT/debug, BUILD_ROOT/release,
+     BUILD_ROOT/asan, BUILD_ROOT/tsan and BUILD_ROOT/msan.
+  4. The build type is a constant of the program (src/buildtype.h): code is
+     written "if (lmsb_debug) { ... }", never in #ifdef.  A release build writes
+     nothing to the terminal.
+  5. Nothing generated is committed: objects, dependency files, programs, test
+     programs and the guard record all stay in the build directory.
+  6. There is no distclean.  Because the source tree is never dirtied, the way
+     to start from nothing is to delete the build root.
+
+Getting started
+---------------
+
+  cd editor
+  scripts/lmsb-build check-tools        Shows what is missing, and one apt-get
+                                        command to install it.  It installs
+                                        nothing itself.
+  source scripts/setup /tmp/lmsb-build  Sets the environment of this shell.
+  lmsb-build                            Builds lmsb in /tmp/lmsb-build/debug.
+  /tmp/lmsb-build/debug/lmsb            Runs it (it needs an X display).
+
+The build root is given as the last argument, or with -o, or with --bod (the
+directory which holds the builds; the long form may be written --bod=DIR).  The
+type has the forms -b TYPE, --build-type TYPE and --build-type=TYPE.  There is
+no default build root and no environment variable which gives it; naming it
+twice is an error.  These are the options of Strata's setup.  One difference:
+Strata lets a second -o replace the first without a message, lmsb refuses it.
+
+The setup file must be sourced, never executed.  It sets LMSB_HOST_OS, LMSB_DIR
+(the source tree), LMSB_ROOT (the project directory), LMSB_SCRIPTS,
+LMSB_BUILD_TYPE, LMSB_BUILD_ROOT and LMSB_BUILD_DIR, puts the scripts directory
+in PATH once, and defines lmsb-show-config and lmsb-set-build-type.  It needs no
+administrator and changes nothing on disk.  The type can be chosen with -b, or
+by naming the type as the last part of the directory:
+
+  source scripts/setup -b release /tmp/lmsb-build
+  source scripts/setup -b release -o /tmp/lmsb-build
+  source scripts/setup --bod=/tmp/lmsb-build/release   (the same: type release)
+
+If -b names a type and the last part of the directory names another, -b wins
+and the root is the directory above that last part.
+
+The commands of lmsb-build
+--------------------------
+
+  lmsb-build [-j N | --jobs N] [COMMAND]
+
+The work is done in parallel: make runs N jobs at once, so the objects are
+compiled at the same time and each test program is run at the same time as
+the others (their output is kept together for each program).  N is the number
+of processors, unless -j, --jobs or the variable LMSB_JOBS gives another number;
+-j 1 runs one job at a time.  The tests share nothing, because each makes its
+own directory under TMPDIR.
+
+  lmsb-build [all]       Build lmsb (the default).
+  lmsb-build test        Build and run the unit tests.
+  lmsb-build verify      Build and test debug and release, check the license
+                         notices (tests/check_notices.py: the copyright line
+                         comes first in every file), the hardening of the
+                         programs (tests/check_hardening.py), the static
+                         analyzer (analyze), the build and the tests of the
+                         debug type with clang when clang is installed, the
+                         name of the program (tests/check_names.py: the old
+                         short name does not come back) and the number of
+                         casts (tests/check_casts.py), that no test touches
+                         the user's data (tests/check_isolation.py), then
+                         prove that the source tree is unchanged
+                         (tests/tree_guard.py).
+  lmsb-build analyze     Run the static analyzer of gcc (-fanalyzer) over the
+                         sources; it fails when it reports anything.
+  lmsb-build harden      Check the hardening of the programs of this build
+                         type (see below).
+  lmsb-build clean       Remove the products of this type from the build
+                         directory.
+  lmsb-build check-tools Report the missing programs, libraries and fonts.
+  lmsb-build help        List the commands and the targets of make.
+
+lmsb itself takes the options -h and --help (the usage, on standard output,
+exit status 0), and -- to end the options.  An unknown option or a second
+file gets a message and the short usage on standard error, and status 2.
+The code is src/args.[ch], tested by tests/test_args.c.
+
+make can be used directly, in the editor directory, with the environment set:
+make all, make test, make clean, make help.
+
+The compiler options
+--------------------
+
+The warnings are the groups of the Makefile (WARNINGS_BASE and the groups
+WARNINGS_GCC_FLOW, _DATA, _TEXT and _HAZARD), all of them errors.  The signs
+of conversions are checked (-Wsign-conversion is a part of -Wconversion); the
+program converts between signed and unsigned numbers and between sizes with
+the functions of src/conv.h, which check the range, and not with casts (see
+docs/CAST-NOTES.txt; tests/check_casts.py counts the casts and fails when
+there are more than the number in the script).  An option of the list of item
+B22 which is not used is named in the Makefile with its reason: today it is
+-Wformat-truncation=2 (level 1, which -Wall has, is used).  The compilers of
+this check were gcc 15.2.0 (Ubuntu 15.2.0-16ubuntu1, the farm VM) and gcc
+14.2.0 (Debian 14.2.0-19, maude), and clang 21.1.8 (Ubuntu 6ubuntu1).
+
+clang is built with -Weverything less the options which fight the style (the
+list and the reasons are in the Makefile).  It is used by setting CC:
+
+  CC=clang source scripts/setup -b debug /tmp/lmsb-clang
+  lmsb-build test
+
+lmsb-build verify also builds and tests the debug type with clang, in
+BUILD_ROOT/clang, when clang is installed and CC is not clang already.
+lmsb-build check-tools lists clang.
+
+Hardening
+---------
+
+Every build type has -fstack-protector-strong, -fno-common and -fPIE, and is
+linked with -pie -Wl,-z,relro,-z,now.  The release type also has
+-D_FORTIFY_SOURCE=2 (the others are not optimized, which the macro needs).
+tests/check_hardening.py runs readelf on lmsb and lmsbcb and fails unless the
+file type is DYN (a position independent program), the program refers to
+__stack_chk_fail, and it has a read-only relocation segment and no lazy
+binding.  lmsb-build verify runs it for the release type, and lmsb-build
+harden for the type of the shell.
+
+The static analyzer
+-------------------
+
+lmsb-build analyze (make analyze) compiles every source file of the program
+and of the unit tests to nothing with gcc's -fanalyzer, -O1 and -Werror, in
+BUILD_DIR/analyze, and reports nothing when the code is clean.  It is part of
+verify, and it is skipped when the compiler is clang or a gcc older than 15
+(the analyzer of gcc 14 reports the string functions of this code).  The
+reports which were
+examined and are not defects are switched off for the one file, with the
+reason, in the Makefile (ANALYZE_SKIP_name).
+
+The sanitizers
+--------------
+
+  source scripts/setup -b asan  /tmp/lmsb-build    address and undefined
+  source scripts/setup -b tsan  /tmp/lmsb-build    threads (gcc or clang)
+  CC=clang source scripts/setup -b msan /tmp/lmsb-build   memory (clang only)
+
+and then lmsb-build test.  msan stops with a message when the compiler is
+gcc, which has no memory sanitizer.
+
+The scripts
+-----------
+
+  scripts/setup         Sourced.  Sets the environment (see above).
+  scripts/lmsb-env      Works out and checks the environment, and prints it
+                        as commands.  scripts/setup runs it.
+  scripts/lmsb-build    The one entry point for building and checking.
+  scripts/check-tools   Reports what is missing; see prereqs.list.
+  scripts/prereqs.list  The list of programs, libraries and fonts.
+  scripts/xterm_demo    Starts lmsb under Xvfb with a debug build, opens a
+                        terminal window (Alt-F9), types echo hello, runs
+                        ls --color and vi, takes screenshots, ends the shell
+                        and checks that no process is left.  Needs import of
+                        ImageMagick too.
+  scripts/xdemo         Starts lmsb under Xvfb with a debug build, types text,
+                        writes with Alt-W, checks the bytes on the disk, leaves
+                        with Alt-X (also with no start-up file); it prints what
+                        was on the status row and stops only its own processes.
+
+lmsb-build refuses to run when LMSB_BUILD_DIR is not
+LMSB_BUILD_ROOT/LMSB_BUILD_TYPE (the variables were changed by hand) or is
+inside the project, as Strata's does.
+
+Every script finds the source tree from its own place, never from the current
+directory.  They follow the bash rules of the owner (header with the license
+notice, set lines, braces around variables, "function" and a brace on its own
+line).  scripts/setup is the one exception to the set lines, as it says in its
+header.
+
+The macros
+----------
+
+The keys of lmsb are macros.  The start-up file is macros/lmsb.cb, which defines
+the module lmsb; "make all" copies it to the directory macros of the build
+directory (BUILD_DIR/macros/lmsb.cb), where lmsb looks after the directories of
+LMSB_MACRO_PATH.  The same directory gets every other macro file and its data,
+in the tree of the source: lang, schemes, keytables, tools, help (with the
+generated help topics) and popup.txt.  Nothing of this is beside the programs.
+The Makefile finds the files by wildcard, so that a new file of a type which is
+there needs no new rule (tests/test_layout.c fails for a file which is not
+copied).  "make all" also removes the copies which an older build left beside
+the programs.  No variable of the environment is needed to run lmsb from the
+build directory.
+A macro file defines one module and is named for it: the module NAME is in the
+file NAME.cb.  lmsb looks for lmsb.cb, and for every other file which it loads
+(a module which a macro uses by its name, #include of a module, load_macro), in
+these directories, in this order; the first file found wins:
+
+  1. The directories of the environment variable LMSB_MACRO_PATH, in the order
+     in which they stand.  It is a list separated by colons, like PATH:
+     LMSB_MACRO_PATH=/home/me/macros:/usr/local/share/macros.  An empty entry
+     and a directory which does not exist are skipped.
+  2. The directory macros in the directory of the program.
+  3. ../share/lmsb/macros, relative to the directory of the program.
+
+These two directories are always at the end of the list.  The
+variable LMSB_MACRO_PATH replaces LMSB_MACROS, which lmsb does not read any
+more.
+
+If no lmsb.cb is found, lmsb writes one sentence to the standard error, says so
+in the status row, and uses a built-in table of keys.  A debug build also writes
+the text of the screen to the file named by LMSB_SCREEN_DUMP after every draw,
+if that variable is set (a release build never does), so that a script can
+check what is on the screen without a picture.
+
+The tests
+---------
+
+The unit tests are in tests/ and need no display.  They are programs which exit
+with a status that is not zero when a check fails.  A test must fail when the
+code it tests is taken out; this was checked by changing the code in a copy
+outside the project and running the tests.  A test never waits a fixed time.
+
+Copyright
+---------
+
+Every source file (C, Python, bash, Makefile) starts with the notice that the
+files of Strata have: the GNU General Public License version 3 (the text is in
+COPYING), with the name of the program, and the line "Copyright (c) 2026 Logic
+Magicians Software".  The owner decided that lmsb is GPL version 3 like Strata.
+
+In a bash script the header is the one which the owner fixes: the shebang, then
+the copyright line first, then the license notice, then the description, then
+the three set lines, then one blank line.
+
+The manuals
+-----------
+
+The manuals of lmsb (worklist C117) are sources in the markup of Strata in
+docs/manual (docs/MANUAL-STYLE.txt is the style guide).  They are made by a
+target of their own, which is not part of the default build ("all") and not
+part of "lmsb-build verify", because the PDF files are made by the Printer of
+Strata:
+
+  lmsb-build docs   Make a Strata document of every source, in
+                    BUILD_DIR/docs/doc (mac-NAME.doc for a module,
+                    lang-NAME.doc for a language, prog-NAME.doc for a manual
+                    of the program), and a PDF file of each, in
+                    BUILD_DIR/docs/pdf.  Strata must be installed: the command
+                    strprint must be in the PATH, and the target stops with a
+                    message when it is not.  The Printer needs pdflatex and
+                    some TeX packages (scripts/prereqs.list of Strata) and
+                    names a missing one itself.  The generator is
+                    scripts/docgen/mkmanual.py, a copy of the generator of
+                    Strata (scripts/docgen/STRATA-COPY.txt says which commit);
+                    it needs only python3.
+  make install-docs Copy the documents and the PDF files to PREFIX/share/lmsb/
+                    doc and pdf (DESTDIR and PREFIX as usual).
+                    BUILD_DIR/docs/docs.list names every product, for the
+                    install system.
+
+"lmsb-build verify" runs the lint of the sources (tests/check_manuals.py:
+scripts/docgen/checkmanual.py with the rules L1 to L7 and the editorial rules
+of Strata, a self test of each rule), the same lint with the option --strict
+(every reference names a manual which exists), and the tests which tie the
+manuals to the program, each with a self test that shows it can fail:
+tests/check_keys_manual.py (every key of the default key table is named),
+check_primitives_manual.py (every primitive has its entry),
+check_settings_manual.py (every setting is named), check_lang_manuals_c117l.py
+(the data of nine languages) and check_manual_ties.py: every module of macros/
+and every language of macros/lang/ has a manual and the reverse; every keycap
+of a manual names a key of a key table (or one of the few keys which the
+program takes outside the tables); every manual is a line of
+docs/manual/master.txt (number, name of the document, title) and is named in
+the index docs/manual/index.src, in the order of master.txt; no manual and no
+key table refers to the original BRIEF or to DOS; and the generator makes a
+document of every source.  All of them need only python3.  "lmsb-build docs"
+also checks that the build made a document and a PDF file for every source.
+Run the lint alone with
+
+  python3 -I -B scripts/docgen/checkmanual.py [--strict] SOURCE-TREE \
+      [FILE.src ...]
+
+The index of the manuals is docs/manual/index.src: its document is index.doc
+(the first of docs.list).  A manual which is added to the tree needs a line in
+master.txt, a row in the index and (a module or a language) its source in
+docs/manual/macros or languages; check_manual_ties.py names what is missing.
+A manual may refer ({x:mac-NAME}, {x:lang-NAME}) to the manual of a module
+or a language whose manual is not written yet; the option --strict (used by
+verify) requires every reference to be there.
+
+Not yet there
+-------------
+
+  - A version stamp (the project is not in a git repository yet).
+  - Tests of the window under a virtual display (Xvfb) which run in the build;
+    scripts/xdemo, scripts/xsession, scripts/xui, scripts/xbuffers,
+    scripts/xcolorgrid (the grid of the Color dialog, read from the pixels),
+    scripts/xwide (wide and combining characters, read from the pixels),
+    scripts/xusermacro (the macro file of the user, user.cb),
+    scripts/xkeyseq (key sequences, and % m of dired), scripts/xwheeloff
+    (the wheel with the mouse off), scripts/xdialogwheel (the same in a
+    dialog list) and
+    scripts/xmove drive the
+    real program under Xvfb (xsession, xui, xcolorgrid, xwide and xmove need
+    xwd of
+    the package
+    x11-apps; xmove also builds tests/xsend.c with libx11-dev) but are not
+    part of lmsb-build verify.  scripts/xmove moves and resizes the window,
+    sends it 50 Expose and ConfigureNotify events, and reads the counters of
+    the drawing which the program writes to the file named by the environment
+    variable LMSB_DRAW_STATS (expose, configure, refresh, cells, copies and
+    flushes); it checks that no cell was drawn again.
+  - An install target and tarball.

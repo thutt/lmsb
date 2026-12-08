@@ -1,0 +1,111 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module remote.
+.doc The remote module
+.h1 The remote module [mac-remote]
+.ix remote module
+.ix Remote file
+.ix ssh
+The module {c:remote} reads a file of another system into the current
+buffer.  A remote name has the form {c:/ssh:USER@HOST:/PATH} or
+{c:/ssh:HOST:/PATH}.  The transfer is made by the program {c:ssh}, in the
+background: the window stays usable, and the text appears in the buffer when
+it has arrived.
+
+The module has one command and no key.  The remote names work in two more
+places that are not part of the module: the command {c:edit_file} (key
+{k:Alt-e}, "Edit file: ") opens a remote file in a buffer of its own, and the
+write of a buffer ({k:Alt-w}) saves a buffer whose file has a remote name.
+
+.h2 Commands [mac-remote-commands]
+.table 24 14 22
+Command | Key | What it does
+{c:remote::open} | none | Ask for a remote name (after a question when
+ | | the buffer has changes) and read the file
+ | | into the buffer.
+.end
+
+.h3 remote::open [mac-remote-open]
+The command asks "Remote file (/ssh:user@host:/path): ".  The line of the
+prompt starts empty.  {k:Esc} gives the message "Cancelled." and reads nothing.
+
+The command starts the read with the primitive {c:remote_open} and shows
+"Reading the remote file in the background."  When the text has arrived the
+message "Read N bytes from NAME." is shown, where NAME is the remote name.
+The text goes into the current buffer, which takes the remote name as its
+file.  When the current buffer has changes that were not written, the command
+first asks "The buffer has changes.  Replace its text? (y/n)"; {k:n} or
+{k:Esc} gives the message "Cancelled." and reads nothing.  A buffer without
+changes is replaced without a question.  The file on the disk that the buffer
+had before is not changed.  To keep the current buffer, open the remote file
+with {k:Alt-e} instead.
+
+A name of a file that does not exist on the other system gives an empty
+buffer and the message "NAME: new file."  The first write then makes the
+file.
+
+.h3 The remote names [mac-remote-names]
+The host is made of letters, digits and the characters . _ - @ + and does not
+begin with a dash.  The path is everything after the second colon.  The port,
+the keys and the jump hosts are those of the {c:ssh} configuration of the
+person.  The program is run in a mode that gives no prompt: a password or an
+unknown host key must be dealt with before, with {c:ssh} in a shell.  The
+file is read from the standard output of {c:ssh} only.  A message from
+{c:ssh} on its error output, such as the notice that a host was added to the
+list of known hosts, is kept apart and does not change the file that is read;
+when the read fails, the last line of that error output is shown in the
+message.
+
+.h2 Settings [mac-remote-settings]
+The module reads no setting.
+
+.h2 Messages [mac-remote-messages]
+.table 28 32
+Message | When it appears
+"Cancelled." | {k:Esc} in the prompt, or the answer {k:n} or
+ | {k:Esc} to the question about the changes.
+"Reading the remote file in the | The read has started.
+ background." |
+"Read N bytes from NAME." | The text has arrived.
+"NAME: new file." | The file does not exist on the other system.
+"NAME: not a remote name ..." | The name does not have the remote form.
+"NAME: the host is not good ..." | The host has a character that is not
+ | allowed or begins with a dash.
+"The program ... is not installed | The program {c:ssh} is not found.
+ ..." |
+"NAME: the file ended early or | The answer did not start with the size of
+ changed while it was read." | the file, or was shorter than that size.
+"NAME: " and the last line of the | {c:ssh} or the other system reported a
+ error output | failure, for example "Could not resolve
+ | hostname".
+"Wrote N bytes to NAME." | A write of a remote buffer has ended.
+"NAME: the file was changed on the | A write was stopped because the file
+ other ..." | changed after the read.
+.end
+
+.h2 Example [mac-remote-example]
+Read a file from the host {c:work} into a new buffer, then change and save it.
+.code
+   Alt-e                    the prompt "Edit file: "
+   /ssh:work:/home/me/notes.txt  Enter
+                            the message "Read 120 bytes from ..." is shown
+   (edit the text)
+   Alt-w                    the message "Wrote 131 bytes to ..." is shown
+.end
+
+.h2 Related [mac-remote-related]
+{x:mac-url} reads an address of the web.  {x:mac-execute} runs a command
+by name; load the module first, as that manual says.

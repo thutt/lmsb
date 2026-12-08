@@ -1,0 +1,64 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module help_demo {
+    // A topic is found by its name in any case, and has a title.
+    string lookup(void)
+    {
+        int topic;
+
+        help_load();
+        topic = help_find("help KEYS");
+
+        return help_name(topic) + ": " + help_title(topic);
+    }
+
+    // Links of a line: the one at a column, the next and the one before.
+    string links(void)
+    {
+        string name;
+        string text;
+        string line = "See [[one]] and [[two words]].";
+        int start;
+        int next;
+        int before;
+
+        start = help_link(line, 6, name);
+        next = help_link_next(line, 6, name);
+        before = help_link_prev(line, 20, name);
+        sprintf(text, "%d %d %d %s", start, next, before, name);
+
+        return text;
+    }
+
+    // The history: back and forward move along the topics seen.
+    string visits(void)
+    {
+        list seen;
+        string text;
+        int place;
+
+        help_load();
+        help_visit(help_find("Help"));
+        help_visit(help_find("Keys"));
+        help_visit(help_find("Macros"));
+        help_back();
+        place = help_history(seen);
+        sprintf(text, "%d of %d, then %s", place, list_count(seen),
+                help_name(help_forward()));
+
+        return text;
+    }
+}

@@ -1,0 +1,84 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module template.
+.doc The template module
+.h1 The template module [mac-template]
+.ix template module
+.ix Template
+.ix Abbreviation
+.ix Tab key
+The module {c:template} gives the keys {k:Tab} and {k:Space} their work in a
+file: it slides a marked block in, expands an abbreviation into the text of
+the language (an {c:if} with its braces, for example), or types the key's own
+character.  The abbreviations and their texts belong to the language of the
+buffer; the manual of each language lists them, for example {x:lang-c}.
+
+An abbreviation is expanded when the line holds only the abbreviation
+after its indent, with the cursor behind it.  The text goes in place of the
+abbreviation with the indent of the line, and the cursor goes to the place
+that the template marks.  In every other case the key does what it does
+without the module: {k:Tab} moves to the next tab stop, {k:Space} types a
+blank.
+
+.h2 Commands [mac-template-commands]
+.table 22 12 26
+Command | Key | What it does
+{c:template::tab_key} | {k:Tab} | Slide a marked block in, else
+ | | expand a template, else type
+ | | a tab.
+{c:template::space_key} | {k:Space} | Expand a template when the
+ | | language says so, else type a
+ | | blank.
+.end
+
+.h3 template::tab_key [mac-template-tab]
+When a block is marked, the command slides its lines in by one tab stop, as
+{c:indent::slide_in_key} does, and expands nothing.  {x:mac-indent-slide}
+describes the slide.  Otherwise, when the
+language lists {c:tab} among the keys that expand a template and the line
+holds an abbreviation of the language, the command expands it.  In every
+other case the command types a tab: the cursor goes to the next tab stop, and
+the stops are those of the language.  The text typed is a tab character when
+the language has {c:use-tabs} true, and blanks up to the stop when it is false
+(a buffer gets the setting of {c:use_tab_char} from the language when it is
+given the parameters of the language; a call of {c:use_tab_char} changes it
+afterwards).
+
+.h3 template::space_key [mac-template-space]
+The command expands a template only when the language lists {c:space} among
+the keys that expand a template.  No language that comes with lmsb does so:
+all of them list {c:tab} only.  For them the command types a blank.
+
+.h2 Settings [mac-template-settings]
+The module reads no setting of the configuration file.  The data file of a
+language says which keys expand a template ({c:template-keys}) and gives each
+template.  Abbreviations are compared with the case of the language.
+
+.h2 Messages [mac-template-messages]
+The module shows no message.
+
+.h2 Example [mac-template-example]
+Write a loop in a C file.
+.code
+   (an empty line in a C file)
+   w            type the abbreviation
+   Tab          the line becomes "while () {" with a body line and "}"
+   x < n        type the condition; the cursor was between the parentheses
+.end
+
+.h2 Related [mac-template-related]
+{x:mac-indent} slides and indents the lines, {x:mac-startup} shows the
+language of the buffer, and {x:lang-c} lists the templates of C.

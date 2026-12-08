@@ -1,0 +1,81 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module state.
+.doc The state module
+.h1 The state module [mac-state]
+.ix state module
+.ix State directory
+.ix Pruning the records of files
+The module {c:state} shows where lmsb keeps its state and removes the records
+of files that were not used for a long time.  The state is the record of each
+file (the cursor, the bookmarks), the sessions of the projects, the
+histories and the scrap ring; it lives in one directory.
+
+.h2 Commands [mac-state-commands]
+.table 22 8 30
+Command | Key | What it does
+{c:state::where} | none | Show where the state is kept.
+{c:state::prune} | none | Remove the old records of files.
+.end
+No key of the default key table runs these commands.  Only a key of the
+person loads the module, and then {k:Shift-Alt-x} ({n:mac-execute}) runs
+them by name.
+
+.h3 state::where [mac-state-where]
+The command shows the message "The state is kept in PATH." with the
+directory of the state.  When there is no state directory, it shows "There is
+no state directory.".  The directory is the one that the environment variable
+{c:LMSB_STATE_DIR} names; without it, the directory {c:.lms-b} of the home
+directory of the person.
+
+.h3 state::prune [mac-state-prune]
+The command removes the records of the files that were not used for more days
+than the setting {c:state::prune_days} says, and shows the message "Removed N
+old file records." ("Removed 1 old file record." for one) when it removed
+any; otherwise it gives no message.  The
+records are kept in many directories, and each call looks at a bounded
+number of them (at most 200 records in 16 directories), going on from where
+the last call stopped.  A large state needs several calls, and lmsb makes the
+same call at each start.  A record is removed only for its age: the record
+of a file that no longer exists stays until it is old.
+
+.h2 Settings [mac-state-settings]
+.table 22 10 28
+Setting | Default | Meaning
+{c:state::prune_days} | 365 | The records of files not used for this
+ | | many days are removed, 0 to 36500; 0
+ | | keeps them all.
+.end
+
+.h2 Messages [mac-state-messages]
+.table 36 24
+Message | When it appears
+"The state is kept in PATH." | {c:state::where}
+"There is no state directory." | {c:state::where} found none.
+"Removed N old file records." | {c:state::prune} removed records.
+.end
+
+.h2 Example [mac-state-example]
+Show the state directory, with the command assigned to a key.
+.code
+   Shift-Alt-x   assign_to_key <Ctrl-K> state::where
+   Ctrl-K        the message "The state is kept in /home/me/.lms-b."
+.end
+
+.h2 Related [mac-state-related]
+{x:mac-session} saves and restores the session.
+{x:mac-history} keeps the list of the recent files in the state.
+{x:mac-bookmarks} keeps the bookmarks in the state.

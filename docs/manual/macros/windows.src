@@ -1,0 +1,131 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module windows.
+.doc The windows module
+.h1 The windows module [mac-windows]
+.ix windows module
+.ix Splitting a window
+.ix Resizing a window
+.ix Zoom
+The module {c:windows} splits the current window in two, closes it, changes
+its size, zooms it and moves to the window on the left, on the right, above
+or below.  Every window shows a buffer; the current window is the one that
+has the cursor.  The commands act on the current window.
+
+.h2 Commands [mac-windows-commands]
+.table 24 18 18
+Command | Key | What it does
+{c:windows::create_key} | {k:F3} | Split the current window; a dialog
+ | | asks how.
+{c:windows::delete_key} | {k:F4} | Close the current window.
+{c:windows::resize_key} | {k:F2} | Change the size of the window; a
+ | | dialog asks how.
+{c:windows::zoom_key} | {k:Ctrl-Z} | Zoom the window, or end the zoom.
+{c:windows::left_key} | {k:Shift-Ctrl-Left} | Go to the window on the left.
+{c:windows::right_key} | {k:Shift-Ctrl-Right} | Go to the window on the right.
+{c:windows::up_key} | {k:Shift-Ctrl-Up} | Go to the window above.
+{c:windows::down_key} | {k:Shift-Ctrl-Down} | Go to the window below.
+{c:windows::wider_key} | none | Make the window 1 column wider.
+{c:windows::narrower_key} | none | Make the window 1 column narrower.
+{c:windows::taller_key} | none | Make the window 1 line taller.
+{c:windows::shorter_key} | none | Make the window 1 line shorter.
+{c:windows::create} N | none | Split the window as the number N says.
+{c:windows::resize} N | none | Change the size as the number N says.
+.end
+The commands without a key are run by name with {k:Shift-Alt-x}
+({n:mac-execute}) or are assigned to a key in the key table of the person.
+{k:Shift-Alt-x} finds the command of a module only after the module has been
+loaded, which happens when a key of the module runs for the first time in
+the session.
+
+.h3 windows::create_key [mac-windows-create-key]
+The command opens the dialog "Create window" with two choices.
+.table 30 30
+Choice | Result
+Side by side (vertical edge) | The window is split into a left and a right
+ | window.
+One above the other (horizontal edge) | The window is split into an upper
+ | and a lower window.
+.end
+Both windows show the buffer of the window that was split, and the new
+window is the current one.  {c:windows::create} does the same without the
+dialog: the number 1 splits side by side, the number 2 one above the other,
+any other number does nothing.
+
+.h3 windows::delete_key [mac-windows-delete-key]
+The command closes the current window, and a neighbor takes its space.  The
+buffer of the window stays open.  With one window only, the message "This is
+the only window." is shown as an error.
+
+.h3 windows::resize_key [mac-windows-resize-key]
+The command opens the dialog "Resize window" with four choices.  The size of
+the current window changes as the choice says, and the neighbors take or
+give the space.
+.table 18 42
+Choice | Change
+Wider | 4 columns wider
+Narrower | 4 columns narrower
+Taller | 2 lines taller
+Shorter | 2 lines shorter
+.end
+{c:windows::resize} does the same without the dialog, with the numbers 1 to 4
+in the order of the table; any other number does nothing.  The four commands
+{c:windows::wider_key}, {c:windows::narrower_key}, {c:windows::taller_key}
+and {c:windows::shorter_key} change the size by one cell.
+
+.h3 windows::zoom_key [mac-windows-zoom-key]
+The command makes the current window fill the area of all windows, and the
+message "Window zoomed." is shown.  Run again, it ends the zoom and shows
+"Zoom ended.".  With one window only, the message "There is only one window."
+is shown as an error.
+
+.h3 windows::left_key and its three siblings [mac-windows-direction]
+The commands make the nearest window in the direction of the key the current
+window.  The key {k:F1} shows the next window and {k:Ctrl-F1} the previous one
+(the primitives {c:next_window} and {c:prev_window}).
+
+The second key table of lmsb, {c:keytables/common.keys}, gives {k:Ctrl-Z} to
+undo; after it is loaded with the primitive {c:load_key_table}, {k:Ctrl-Z}
+undoes and does not run {c:windows::zoom_key}.
+
+.h2 Settings [mac-windows-settings]
+The module reads no setting.
+
+.h2 Messages [mac-windows-messages]
+.table 28 32
+Message | When it appears
+"This is the only window." | {c:windows::delete_key} with one window.
+"There is only one window." | {c:windows::zoom_key} with one window.
+"Window zoomed." | The zoom began.
+"Zoom ended." | The zoom ended.
+.end
+
+.h2 Example [mac-windows-example]
+Show two files one above the other and give the lower window 4 more
+lines.
+.code
+   F3          the dialog "Create window"
+   Down Enter  one above the other; the lower window is current
+   Alt-E       open the second file in the lower window
+   F2          the dialog "Resize window"
+   Down Down Enter   Taller: 2 lines
+   Ctrl-Z      zoom the lower window
+   Ctrl-Z      end the zoom
+   F4          close the lower window
+.end
+
+.h2 Related [mac-windows-related]
+{x:mac-buffers} describes the buffers that the windows show.

@@ -1,0 +1,57 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module dialog_swatch {
+    string number(int n)
+    {
+        string text;
+
+        sprintf(text, "%d", n);
+        return text;
+    }
+
+    // A swatch is a text drawn in two DOS colors (0 to 15), the dialog's
+    // own ("dialog"), or the numbers of int fields; "press" makes a click
+    // end the dialog, with the name of the swatch as the button.  The
+    // focus is on the first field; dialog_set_focus names the field which
+    // has it in the next run, and refuses a swatch, which never has it.
+    string focus(void)
+    {
+        string source = "dialog 30 6 \"Colors\"\n" +
+            "edit fg 0 0 4 int \"3\"\n" +
+            "edit bg 6 0 4 int \"5\"\n" +
+            "swatch sample 0 2 20 \" Sample text\" fg bg\n" +
+            "swatch pick 22 2 4 \"  \" 14 14 press\n" +
+            "button ok 2 5 \"OK\" default\n";
+        int handle = dialog_create(source);
+        string name, result;
+
+        dialog_focus(handle, name);
+        result = name;
+        result = result + " " + number(dialog_set_focus(handle, "bg"));
+        result = result + number(dialog_set_focus(handle, "pick"));
+        result = result + number(dialog_set_focus(handle, "nothing"));
+        dialog_free(handle);
+        return result;
+    }
+
+    // A swatch which names a field that is not an int field defined above
+    // is an error in the description.
+    int bad(void)
+    {
+        return dialog_create("dialog 10 2 \"T\"\n" +
+            "swatch s 0 0 4 \"ab\" 1 x\n");
+    }
+}

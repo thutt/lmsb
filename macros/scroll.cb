@@ -1,0 +1,139 @@
+/* Copyright (c) 2026 Logic Magicians Software */
+/*
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * The scroll commands of the window (finding P09 of the probe findings):
+ * they move the text under the cursor and leave the cursor in the text.  The
+ * original has them for the line of the cursor (to the middle, to the top
+ * and to the bottom of the window), for one line up and down, and for the
+ * column of the cursor (to the left and to the right edge).  The keys are in
+ * keytables/default.keys.
+ */
+
+module scroll {
+    /* The line which is the first of the window when the cursor line is to be
+     * shown "above" lines below the top: never less than 1. */
+    static int first_line(int line, int above)
+    {
+        if (line - above < 1) {
+            return 1;
+        }
+
+        return line - above;
+    }
+
+
+    /* Ctrl-c: the line of the cursor goes to the middle of the window. */
+    void center_key(void)
+    {
+        int width;
+        int height;
+        int line;
+        int column;
+        int top;
+        int left;
+
+        inq_window_size(width, height);
+        inq_position(line, column);
+        inq_top_left(top, left);
+        set_top_left(first_line(line, height / 2), left);
+    }
+
+
+    /* Ctrl-t: the line of the cursor goes to the top of the window. */
+    void top_key(void)
+    {
+        int line;
+        int column;
+        int top;
+        int left;
+
+        inq_position(line, column);
+        inq_top_left(top, left);
+        set_top_left(line, left);
+    }
+
+
+    /* Shift-Ctrl-t: the line of the cursor goes to the bottom of the window. */
+    void bottom_key(void)
+    {
+        int width;
+        int height;
+        int line;
+        int column;
+        int top;
+        int left;
+
+        inq_window_size(width, height);
+        inq_position(line, column);
+        inq_top_left(top, left);
+        set_top_left(first_line(line, height - 1), left);
+    }
+
+
+    /* Ctrl-Up: the text moves up by one line (the window shows a later part
+     * of the buffer); the cursor stays on its line if it is still shown. */
+    void up_key(void)
+    {
+        int top;
+        int left;
+
+        inq_top_left(top, left);
+        set_top_left(top + 1, left);
+    }
+
+
+    /* Ctrl-Down: the text moves down by one line. */
+    void down_key(void)
+    {
+        int top;
+        int left;
+
+        inq_top_left(top, left);
+        set_top_left(first_line(top, 1), left);
+    }
+
+
+    /* Alt-Home: the column of the cursor goes to the left edge. */
+    void left_key(void)
+    {
+        int line;
+        int column;
+        int top;
+        int left;
+
+        inq_position(line, column);
+        inq_top_left(top, left);
+        set_top_left(top, column);
+    }
+
+
+    /* Alt-End: the column of the cursor goes to the right edge. */
+    void right_key(void)
+    {
+        int width;
+        int height;
+        int line;
+        int column;
+        int top;
+        int left;
+
+        inq_window_size(width, height);
+        inq_position(line, column);
+        inq_top_left(top, left);
+        set_top_left(top, first_line(column, width - 1));
+    }
+}

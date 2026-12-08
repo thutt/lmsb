@@ -1,0 +1,805 @@
+/* Copyright (c) 2026 Logic Magicians Software */
+/*
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * Unit test of the help system through the editor (src/macro_help.[ch] and
+ * macros/help.cb): the primitives, the help text of every key of the key
+ * tables and of every primitive, the context help (the command which ran
+ * before the key), the lookup of a key, the pages with their keys, the links
+ * (Enter, Tab, Shift-Tab), the history (Backspace, f) and the problems of a
+ * help file.  No display is needed.  The file which scripts/mkhelp.py makes
+ * is made in a directory which mkdtemp makes inside TMPDIR.
+ */
+
+#define _POSIX_C_SOURCE 200809L
+
+#include "check.h"
+#include "config.h"
+#include "editor.h"
+#include "keynames.h"
+#include "keytable.h"
+#include "test_tmp.h"
+#include "conv.h"
+#include "unused.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#ifndef LMSB_MACROS_SOURCE
+#error "the makefile defines LMSB_MACROS_SOURCE"
+#endif
+
+static struct editor editor;
+static char tree[PATH_MAX];
+static char user_path[PATH_MAX * 2];
+static char help_dir[PATH_MAX * 2];
+
+/* The keys which the fake reader gives to read_char. */
+static struct ks_key script[4];
+static size_t script_count;
+static size_t script_next;
+
+static const char *const test_module =
+    "module th {\n"
+    "    int where(void)\n"
+    "    {\n"
+    "        int line;\n"
+    "        int column;\n"
+    "\n"
+    "        inq_position(line, column);\n"
+    "\n"
+    "        return line * 1000 + column;\n"
+    "    }\n"
+    "    string line(void)\n"
+    "    {\n"
+    "        int line;\n"
+    "        int column;\n"
+    "        string text;\n"
+    "\n"
+    "        inq_position(line, column);\n"
+    "        move_abs(line, 1);\n"
+    "        text = read(1000);\n"
+    "        move_abs(line, column);\n"
+    "\n"
+    "        return text;\n"
+    "    }\n"
+    "    int key_count(string command)\n"
+    "    {\n"
+    "        return list_count(help::keys_of(command));\n"
+    "    }\n"
+    "    string first_key(string command)\n"
+    "    {\n"
+    "        list keys;\n"
+    "\n"
+    "        keys = help::keys_of(command);\n"
+    "\n"
+    "        return list_get(keys, 1);\n"
+    "    }\n"
+    "    string name_of(string name)\n"
+    "    {\n"
+    "        return help_name(help_find(name));\n"
+    "    }\n"
+    "    string title_of(string name)\n"
+    "    {\n"
+    "        return help_title(help_find(name));\n"
+    "    }\n"
+    "    string group_of(string name)\n"
+    "    {\n"
+    "        return help_group(help_find(name));\n"
+    "    }\n"
+    "    int item_count(void)\n"
+    "    {\n"
+    "        return list_count(help::topic_items());\n"
+    "    }\n"
+    "    string item(int n)\n"
+    "    {\n"
+    "        return list_get(help::topic_items(), n);\n"
+    "    }\n"
+    "}\n";
+
+
+static int
+fake_reader(void *context, struct ks_key *key)
+{
+    LMSB_UNUSED(context);
+    if (script_next >= script_count) {
+        return 0;
+    }
+    *key = script[script_next];
+    script_next++;
+
+    return 1;
+}
+
+
+static void
+set_script(const char *name)
+{
+    script_count = 1;
+    script_next = 0;
+    CHECK(keystroke_key_from_name(name, &script[0]) == 0);
+}
+
+
+static void
+make_generated(void)
+{
+    char command[PATH_MAX * 8];
+    char path[PATH_MAX * 3];
+
+    snprintf(help_dir, sizeof help_dir, "%s/gen", root);
+    CHECK(mkdir(help_dir, 0700) == 0);
+    snprintf(path, sizeof path, "%s/help", help_dir);
+    CHECK(mkdir(path, 0700) == 0);
+    snprintf(command, sizeof command,
+             "python3 -I -B '%s/scripts/mkhelp.py' '%s/docs/MACRO-REFERENCE"
+             ".txt' '%s/docs/PROGRAM-REFERENCE.txt' '%s/macros/keytables/"
+             "default.help' '%s/help/generated.hlp'", tree, tree, tree, tree,
+             help_dir);
+    CHECK(system(command) == 0);
+}
+
+
+/* Make an editor with the real start-up file and the help files of the
+ * source tree and of the directory of the test, which comes first. */
+static void
+start(const char *directory)
+{
+    char dirs[EDITOR_DIRS][PATH_MAX];
+    char message[EDITOR_MESSAGE];
+    struct macro_error error;
+    char detail[300];
+
+    tmp_path(user_path, sizeof user_path, "", "keys.txt");
+    CHECK(editor_init(&editor, 80, 24) == 0);
+    macro_keys_set_user_path(&editor.keys, user_path);
+    macro_keys_set_reader(&editor.keys, fake_reader, NULL);
+    snprintf(dirs[0], PATH_MAX, "%s", directory);
+    snprintf(dirs[1], PATH_MAX, "%s", LMSB_MACROS_SOURCE);
+    editor_set_dirs(&editor, dirs, 2);
+    CHECK(editor_startup(&editor, message, sizeof message) == 0);
+    CHECK(editor.builtin_keys == 0);
+    script_count = 0;
+    script_next = 0;
+    if (macro_load_file(editor.engine, "help.cb", &error) != 0) {
+        macro_error_format(&error, detail, sizeof detail);
+        printf("FAILED: help.cb: %s\n", detail);
+        failures++;
+    }
+    if (macro_load_string(editor.engine, "th.cb", test_module,
+                          strlen(test_module), &error) != 0) {
+        macro_error_format(&error, detail, sizeof detail);
+        printf("FAILED: th.cb: %s\n", detail);
+        failures++;
+    }
+}
+
+
+static void
+finish(void)
+{
+    editor_free(&editor);
+}
+
+
+/* Run a command and give the integer it returns, or -1 after a failure. */
+static int64_t
+run(const char *command)
+{
+    struct macro_value result;
+    struct macro_error error;
+    int64_t number;
+    char detail[300];
+
+    if (macro_execute(editor.engine, command, &result, &error) != 0) {
+        macro_error_format(&error, detail, sizeof detail);
+        printf("FAILED: %s: %s\n", command, detail);
+        failures++;
+
+        return -1;
+    }
+    number = result.type == MACRO_INT ? result.i : -2;
+    macro_value_clear(&result);
+
+    return number;
+}
+
+
+/* Run a command which gives a string; the text is in a static copy. */
+static const char *
+run_string(const char *command)
+{
+    static char copy[2000];
+    struct macro_value result;
+    struct macro_error error;
+
+    copy[0] = '\0';
+    if (macro_execute(editor.engine, command, &result, &error) != 0) {
+        printf("FAILED: %s: %s\n", command, error.message);
+        failures++;
+
+        return copy;
+    }
+    if (result.type == MACRO_STRING) {
+        snprintf(copy, sizeof copy, "%s", result.s);
+    }
+    macro_value_clear(&result);
+
+    return copy;
+}
+
+
+static void
+press(const char *name)
+{
+    struct ks_key key;
+
+    CHECK(keystroke_key_from_name(name, &key) == 0);
+    editor_key(&editor, key.name, key.text, key.mods);
+}
+
+
+static const char *
+text_start(void)
+{
+    static char copy[400000];
+    size_t length = 0;
+    char *text = buffer_to_bytes(editor.buffer, &length);
+
+    if (text == NULL) {
+        copy[0] = '\0';
+
+        return copy;
+    }
+    if (length >= sizeof copy) {
+        length = sizeof copy - 1;
+    }
+    memcpy(copy, text, length);
+    copy[length] = '\0';
+    free(text);
+
+    return copy;
+}
+
+
+static int
+page_starts(const char *name)
+{
+    char expected[200];
+    size_t length = strlen(name);
+    size_t i;
+
+    snprintf(expected, sizeof expected, "%s\n", name);
+    for (i = 0; i < length; i++) {
+        strcat(expected, "=");
+    }
+    strcat(expected, "\n");
+
+    return strncmp(text_start(), expected, strlen(expected)) == 0;
+}
+
+
+static int
+message_is(const char *text)
+{
+    return strcmp(editor.message, text) == 0;
+}
+
+
+/* The place of the first link of the page: the line and the column, both
+ * counted from one, as the macros count. */
+static int
+first_link_place(void)
+{
+    const char *start = text_start();
+    const char *at = strstr(start, "[[");
+    int line = 1;
+    const char *p;
+    const char *line_start = start;
+
+    if (at == NULL) {
+        return 0;
+    }
+    for (p = start; p < at; p++) {
+        if (*p == '\n') {
+            line++;
+            line_start = p + 1;
+        }
+    }
+
+    return line * 1000 + conv_int(at - line_start) + 1;
+}
+
+
+/* ---- The tests ---- */
+
+static void
+test_primitives(void)
+{
+    start(help_dir);
+    CHECK(run("help_count") == 0);
+    macro_message_clear(editor.engine);
+    CHECK(run("help_load") > 500);
+    CHECK(macro_message_count(editor.engine) == 0);
+    CHECK(run("help_count") > 500);
+    CHECK(run("help_find \"STRLEN\"") > 0);
+    CHECK(run("help_find \"no such topic\"") == 0);
+    CHECK_TEXT(run_string("th::name_of \"strlen\""), "strlen");
+    CHECK_TEXT(run_string("th::title_of \"strlen\""),
+               "The number of bytes of s");
+    CHECK_TEXT(run_string("th::group_of \"strlen\""),
+               "Primitives: Strings");
+    CHECK(run("help_for_command \"mark 3\"") > 0);
+    CHECK(run("help_for_command \"mark 3\"") ==
+          run("help_find \"mark\""));
+    CHECK(run("help_for_command \"nonesuch\"") == 0);
+    CHECK(run("th::key_count \"write_buffer\"") == 1);
+    CHECK_TEXT(run_string("th::first_key \"write_buffer\""), "<Alt-w>");
+    CHECK(run("th::key_count \"nonesuch\"") == 0);
+
+    /* A topic number which is no topic is an error of the macro. */
+    {
+        struct macro_value result;
+        struct macro_error error;
+
+        CHECK(macro_execute(editor.engine, "help_name 0", &result,
+                            &error) != 0);
+        CHECK(strstr(error.message, "there is no help topic 0") != NULL);
+        char command[100];
+
+        snprintf(command, sizeof command, "help_name %d",
+                 conv_int(run("help_count")) + 1);
+        CHECK(macro_execute(editor.engine, command, &result, &error) != 0);
+        CHECK(strstr(error.message, "there is no help topic") != NULL);
+        snprintf(command, sizeof command, "help_name %d",
+                 conv_int(run("help_count")));
+        CHECK(macro_execute(editor.engine, command, &result, &error) == 0);
+        macro_value_clear(&result);
+        CHECK(macro_execute(editor.engine, "help_name 100000", &result,
+                            &error) != 0);
+        CHECK(strstr(error.message, "there is no help topic 100000") !=
+              NULL);
+    }
+    CHECK(run("help_load") == run("help_count"));
+    finish();
+}
+
+
+/* The topic of every key of the tables, and of every primitive. */
+static void
+test_every_key_and_primitive(void)
+{
+    size_t count;
+    size_t i;
+    size_t checked = 0;
+    const char *name;
+    const char *args;
+
+    start(help_dir);
+    CHECK(run("help_load") > 500);
+    CHECK(run("keys::style common") == 0);
+    count = keytable_count(&editor.keys.table, KT_GLOBAL);
+    CHECK(count > 120);
+    for (i = 0; i < count; i++) {
+        const struct kt_binding *binding =
+            keytable_at(&editor.keys.table, KT_GLOBAL, i);
+        char command[500];
+
+        CHECK(strpbrk(binding->command, "\"\\") == NULL);
+        snprintf(command, sizeof command, "help_for_command \"%s\"",
+                 binding->command);
+        if (run(command) <= 0) {
+            printf("  the key %s runs %s, which has no help topic\n",
+                   binding->seq, binding->command);
+            CHECK(0);
+        }
+        checked++;
+    }
+    for (i = 0; (name = macro_primitive_at(editor.engine, i, &args)) != NULL;
+         i++) {
+        char command[500];
+
+        snprintf(command, sizeof command, "help_find \"%s\"", name);
+        if (run(command) <= 0) {
+            printf("  the primitive %s has no help topic\n", name);
+            CHECK(0);
+        }
+        snprintf(command, sizeof command, "help_for_command \"%s\"", name);
+        CHECK(run(command) > 0);
+    }
+    CHECK(i > 300);
+    CHECK(checked > 120);
+    finish();
+}
+
+
+static void
+test_context(void)
+{
+    start(help_dir);
+    editor.macros.repeat = 0;
+
+    /* The first key: no command before it, so the topic Help. */
+    press("<Shift-Ctrl-F2>");
+    CHECK(bufferlist_count(&editor.buffers) == 2);
+    CHECK(run("find_buffer \"Help\"") == run("inq_buffer"));
+    CHECK(page_starts("Help"));
+    CHECK(buffer_read_only(editor.buffer) != 0);
+    CHECK(message_is("Help: Help"));
+
+    /* The command before the key. */
+    press("<Left>");
+    press("<Shift-Ctrl-F2>");
+    CHECK(bufferlist_count(&editor.buffers) == 2);
+    CHECK(page_starts("left"));
+    CHECK(strstr(text_start(), "\nKeys:\n  <Left>") != NULL);
+    CHECK(strstr(text_start(), "  <Keypad-Left>") != NULL);
+    CHECK(strstr(text_start(), "Move the cursor one character left.") !=
+          NULL);
+    CHECK(strstr(text_start(), "\nKeys:\n") <
+          strstr(text_start(), "Move the cursor one character left."));
+    CHECK(strstr(text_start(), "Group: [[Commands: Cursor movement]]\n\nKeys:")
+          != NULL);
+
+    /* The same command again, and the key pressed twice. */
+    press("<Shift-Ctrl-F2>");
+    CHECK(page_starts("left"));
+    press("<Right>");
+    press("<Shift-Ctrl-F2>");
+    CHECK(page_starts("right"));
+    CHECK(strstr(text_start(), "  <Right>") != NULL);
+    CHECK(strstr(text_start(), "  <Left>") == NULL);
+
+    /* A command with arguments is found by its first word. */
+    press("<Alt-m>");
+    press("<Shift-Ctrl-F2>");
+    CHECK(page_starts("mark"));
+    CHECK(strstr(text_start(), "  <Alt-m>") != NULL);
+    CHECK(strstr(text_start(), "  <Alt-l>") != NULL);
+
+    /* A command of a macro module. */
+    press("<Alt-n>");
+    press("<Shift-Ctrl-F2>");
+    CHECK(strncmp(text_start(), "buffers::next_key\n", 18) == 0);
+    CHECK(strstr(text_start(), "  <Alt-n>") != NULL);
+    finish();
+}
+
+
+static void
+test_key_lookup(void)
+{
+    start(help_dir);
+
+    set_script("<Alt-w>");
+    press("<Shift-Ctrl-F4>");
+    CHECK(page_starts("write_buffer"));
+    CHECK(message_is("<Alt-w> runs write_buffer."));
+    CHECK(strstr(text_start(), "\nKeys:\n  <Alt-w>") != NULL);
+    press("<q>");
+    CHECK(run("find_buffer \"Help\"") == 0);
+
+    set_script("<F11>");
+    press("<Shift-Ctrl-F4>");
+    CHECK(message_is("<F11> is not assigned."));
+    CHECK(run("find_buffer \"Help\"") == 0);
+
+    set_script("<z>");
+    press("<Shift-Ctrl-F4>");
+    CHECK(message_is("<z> is not assigned: it types the character."));
+
+    /* A key which asks for help is a key like the others. */
+    set_script("<Shift-Ctrl-F3>");
+    press("<Shift-Ctrl-F4>");
+    CHECK(page_starts("help::topics"));
+    set_script("<Shift-F1>");
+    press("<Shift-Ctrl-F4>");
+    CHECK(strncmp(text_start(), "keys::bindings\n", 15) == 0);
+
+    /* No key can be read. */
+    script_count = 0;
+    script_next = 0;
+    press("<Shift-Ctrl-F4>");
+    CHECK(message_is("No key could be read."));
+    finish();
+}
+
+
+static void
+test_links_and_history(void)
+{
+    int place;
+
+    start(help_dir);
+    press("<Shift-Ctrl-F2>");
+    CHECK(page_starts("Help"));
+    place = first_link_place();
+    CHECK(place > 0);
+
+    /* Tab goes to the first link, then on from link to link. */
+    press("<Tab>");
+    CHECK(run("th::where") == place);
+    CHECK(strncmp(run_string("th::line") + (place % 1000) - 1, "[[Help keys]]",
+                  13) == 0);
+    press("<Tab>");
+    CHECK(run("th::where") / 1000 == place / 1000 + 1);
+    CHECK(strncmp(run_string("th::line") + (run("th::where") % 1000) - 1,
+                  "[[Topic index]]", 15) == 0);
+    press("<Shift-Tab>");
+    CHECK(run("th::where") == place);
+    press("<Shift-Tab>");
+    CHECK(run("th::where") == place);
+    CHECK(message_is("There is no previous link."));
+
+    /* Enter follows the link; the cursor in the middle of it will do. */
+    press("<Right>");
+    press("<Right>");
+    press("<Right>");
+    press("<Enter>");
+    CHECK(page_starts("Help keys"));
+    press("<Backspace>");
+    CHECK(page_starts("Help"));
+    CHECK(message_is("Help: Help"));
+    press("<Backspace>");
+    CHECK(page_starts("Help"));
+    CHECK(message_is("This is the first topic seen."));
+    press("<f>");
+    CHECK(page_starts("Help keys"));
+    press("<f>");
+    CHECK(message_is("This is the last topic seen."));
+    CHECK(page_starts("Help keys"));
+
+    /* The cursor on the second link of a line follows that one, and the
+     * cursor behind the last link takes the first one of the line. */
+    press("<Backspace>");
+    CHECK(page_starts("Help"));
+    {
+        int guard = 0;
+
+        press("<Tab>");
+        while (guard < 40 && strncmp(run_string("th::line"), "See also: ",
+                                     10) != 0) {
+            press("<Tab>");
+            guard++;
+        }
+        CHECK(guard < 40);
+        press("<Tab>");
+        CHECK(strncmp(run_string("th::line") + (run("th::where") % 1000) - 1,
+                      "[[Topic index]]", 15) == 0);
+        press("<Enter>");
+        CHECK(page_starts("Topic index"));
+        press("<Backspace>");
+        press("<Ctrl-Home>");
+        press("<Tab>");
+        press("<End>");
+        press("<Enter>");
+        CHECK(page_starts("Help keys"));
+        press("<Backspace>");
+    }
+    press("<f>");
+    CHECK(page_starts("Help keys"));
+
+    /* A line with no link under the cursor takes the next one on the
+     * line, and a line with no link says so. */
+    press("<Ctrl-Home>");
+    press("<Enter>");
+    CHECK(message_is("There is no link on this line."));
+    CHECK(page_starts("Help keys"));
+    press("<Tab>");
+    press("<Home>");
+    press("<Enter>");
+    CHECK(page_starts("help::context"));
+    press("<Backspace>");
+    CHECK(page_starts("Help keys"));
+    press("<Backspace>");
+    CHECK(page_starts("Help"));
+    press("<f>");
+    CHECK(page_starts("Help keys"));
+
+    /* A new topic after going back drops the topics ahead. */
+    press("<Backspace>");
+    CHECK(page_starts("Help"));
+    press("<Tab>");
+    press("<Tab>");
+    press("<Enter>");
+    CHECK(page_starts("Topic index"));
+    press("<f>");
+    CHECK(message_is("This is the last topic seen."));
+    press("<Backspace>");
+    CHECK(page_starts("Help"));
+    press("<Backspace>");
+    CHECK(message_is("This is the first topic seen."));
+
+    /* The page is read only, and q leaves help. */
+    press("<x>");
+    CHECK(message_is("Buffer is read only."));
+    CHECK(page_starts("Help"));
+    press("<q>");
+    CHECK(run("find_buffer \"Help\"") == 0);
+    CHECK(bufferlist_count(&editor.buffers) == 1);
+    finish();
+}
+
+
+static void
+test_walk(void)
+{
+    int steps = 0;
+    int last = 0;
+
+    /* Tab visits every link of a page, in order, and stops at the last. */
+    start(help_dir);
+    press("<Shift-Ctrl-F2>");
+    while (steps < 100) {
+        int before = conv_int(run("th::where"));
+
+        press("<Tab>");
+        if (message_is("There is no next link.")) {
+            break;
+        }
+        CHECK(conv_int(run("th::where")) > before);
+        last = conv_int(run("th::where"));
+        steps++;
+    }
+    CHECK(steps >= 9);
+    CHECK(steps < 100);
+    CHECK(run("th::where") == last);
+
+    /* And back with Shift-Tab to the first link. */
+    while (steps > 1) {
+        press("<Shift-Tab>");
+        steps--;
+    }
+    CHECK(run("th::where") == first_link_place());
+    finish();
+}
+
+
+static void
+test_index(void)
+{
+    int count;
+
+    start(help_dir);
+    count = conv_int(run("th::item_count"));
+    CHECK(count > 500);
+    CHECK(count == run("help_count"));
+    CHECK(strlen(run_string("th::item 1")) > 33);
+    {
+        int i;
+        int found = 0;
+
+        for (i = 1; i <= count; i++) {
+            char command[100];
+
+            snprintf(command, sizeof command, "th::item %d", i);
+            if (strncmp(run_string(command), "strlen ", 7) == 0) {
+                found = 1;
+                CHECK(strstr(run_string(command),
+                             "The number of bytes of s") != NULL);
+            }
+        }
+        CHECK(found == 1);
+    }
+
+    /* Without a display the list is cancelled and nothing is shown. */
+    press("<Shift-Ctrl-F3>");
+    CHECK(run("find_buffer \"Help\"") == 0);
+    CHECK(run("help::show_topic \"substr\"") == 1);
+    CHECK(page_starts("substr"));
+    CHECK(strstr(text_start(),
+                 "  substr (string s, int start, int length)\n") != NULL);
+    CHECK(strstr(text_start(), "Example (from the reference):") != NULL);
+    CHECK(run("help::show_topic \"nonesuch\"") == 0);
+    CHECK(page_starts("substr"));
+    CHECK(message_is("There is no help topic nonesuch."));
+    finish();
+}
+
+
+static void
+test_history_list(void)
+{
+    start(help_dir);
+
+    /* A key which is not assigned types its letter, and the list of the
+     * topics seen needs a display; the page stays as it was. */
+    press("<Shift-Ctrl-F2>");
+    CHECK(page_starts("Help"));
+    press("<h>");
+    CHECK(strstr(editor.message, "There is no dialog support") != NULL);
+    CHECK(page_starts("Help"));
+    finish();
+}
+
+
+static void
+test_file_problems(void)
+{
+    char path[PATH_MAX * 3];
+
+    snprintf(path, sizeof path, "%s/bad", root);
+    CHECK(mkdir(path, 0700) == 0);
+    snprintf(path, sizeof path, "%s/bad/help", root);
+    CHECK(mkdir(path, 0700) == 0);
+    tmp_write("bad/help", "files.txt", "good.hlp\nbad.hlp\n?absent.hlp\n"
+              "missing.hlp\n", 0);
+    tmp_write("bad/help", "good.hlp", "%topic Only One\n%title T\nbody\n",
+              0);
+    tmp_write("bad/help", "bad.hlp", "%topic Two\n%title U\nx\n"
+              "%wrong thing\n%topic Three\n", 0);
+    snprintf(path, sizeof path, "%s/bad", root);
+    start(path);
+    macro_message_clear(editor.engine);
+    CHECK(run("help_load") == 2);
+    CHECK(macro_message_count(editor.engine) == 2);
+    {
+        int is_error = 0;
+
+        CHECK(strstr(macro_message_text(editor.engine, 0, &is_error),
+                     "help/bad.hlp:4: this directive is not known") != NULL);
+        CHECK(is_error != 0);
+        CHECK_TEXT(macro_message_text(editor.engine, 1, &is_error),
+                   "The help file help/missing.hlp was not found.");
+        CHECK(is_error != 0);
+    }
+    CHECK(run("help_find \"only one\"") > 0);
+    CHECK(run("help_find \"two\"") > 0);
+    CHECK(run("help_find \"three\"") == 0);
+    CHECK(run("help_find \"strlen\"") == 0);
+    finish();
+
+    /* A source tree with no file list has no topics and says so. */
+    snprintf(path, sizeof path, "%s/empty", root);
+    CHECK(mkdir(path, 0700) == 0);
+    start(path);
+    CHECK(run("help_load") > 0);
+    finish();
+}
+
+
+int
+main(void)
+{
+    char macros[PATH_MAX];
+    size_t length;
+
+    snprintf(macros, sizeof macros, "%s", LMSB_MACROS_SOURCE);
+    length = strlen(macros);
+    CHECK(length > 7 && strcmp(macros + length - 7, "/macros") == 0);
+    snprintf(tree, sizeof tree, "%.*s", conv_uint_to_int(length - 7), macros);
+    CHECK(tmp_make_root("mhelp") == 0);
+    make_generated();
+    test_primitives();
+    test_every_key_and_primitive();
+    test_context();
+    test_key_lookup();
+    test_links_and_history();
+    test_walk();
+    test_index();
+    test_history_list();
+    test_file_problems();
+    tmp_remove_tree(root);
+    if (failures != 0) {
+        printf("test_macro_help: %d checks failed\n", failures);
+
+        return 1;
+    }
+    printf("test_macro_help: all checks passed\n");
+
+    return 0;
+}

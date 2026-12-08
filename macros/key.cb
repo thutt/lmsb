@@ -1,0 +1,68 @@
+/* Copyright (c) 2026 Logic Magicians Software */
+/*
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * Key capture: a key which is pressed is shown by its name and its number, so
+ * that one can write the assignment.  capture reads the next key as the
+ * program gets it (the keys are not run), and show tells the person.
+ */
+
+module key {
+    /*
+     * Wait for a key.  Returns 1 and puts the name of the key (in angle
+     * brackets, as assign_to_key wants it) into the argument, which is a
+     * variable; returns 0 if no key can be read.
+     */
+    int capture(string name)
+    {
+        int code;
+
+        message("Press a key.");
+        code = read_char();
+        if (code == 0) {
+            return 0;
+        }
+        put_parm(0, int_to_key(code));
+
+        return 1;
+    }
+
+
+    /* The text which tells the name and the number of a key. */
+    string describe(string name, int code)
+    {
+        string text;
+
+        sprintf(text, "%s   (number %d, hexadecimal %x)", name, code, code);
+
+        return text;
+    }
+
+
+    /* The command of the key: show the key which is pressed. */
+    void show(void)
+    {
+        string name;
+        int code;
+
+        if (capture(name)) {
+            code = key_to_int(name);
+            dialog::message_box("Key", describe(name, code));
+        } else {
+            error("No key could be read.");
+        }
+    }
+}

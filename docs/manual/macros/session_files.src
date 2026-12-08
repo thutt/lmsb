@@ -1,0 +1,72 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module session_files.
+.doc The session_files module
+.h1 The session_files module [mac-session-files]
+.ix session_files module
+.ix Write block to file
+.ix Block, writing to a file
+The module {c:session_files} writes the marked block of the buffer to a file
+of its own.  The command asks for the name of the file, never replaces a file
+that exists, and takes the mark off the block when the block is written.  The
+key {k:Alt-w} is not changed by the module: it writes the whole buffer.
+
+.h2 Commands [mac-session-files-commands]
+.table 24 14 22
+Command | Key | What it does
+{c:session_files::write_key} | {k:Shift-Alt-w} | Write the marked block to a
+ | | file whose name is asked for.
+.end
+
+.h3 session_files::write_key [mac-session-files-write-key]
+The command works on the block that the marks of the buffer define.  When no
+block is marked, the message "No block is marked." is shown, nothing is
+asked, and the command ends.
+
+Otherwise the command asks "Write block to file: ".  The line of the prompt
+starts empty, and a name without a directory is a name in the current
+directory of lmsb; {k:Esc} cancels the question.  An empty answer and
+{k:Esc} give the message "Cancelled." and write nothing.
+
+The block is written by the primitive {c:write_block}.  When the file
+exists, nothing is written and the message "The file exists; it is not
+overwritten." is shown as an error.  When the block is written, the block is
+unmarked.  The command shows no message of its own for success.  It returns 1
+when the block was written and 0 in every other case.
+
+.h2 Settings [mac-session-files-settings]
+The module reads no setting.
+
+.h2 Messages [mac-session-files-messages]
+.table 28 32
+Message | When it appears
+"No block is marked." | No block is marked.
+"Cancelled." | The answer is empty or {k:Esc} was pressed.
+"The file exists; it is not overwritten." | The file named exists.
+.end
+
+.h2 Example [mac-session-files-example]
+Write the first two characters of a file to a new file.
+.code
+   Alt-m                  mark the start of the block
+   Right, Right           extend the block
+   Shift-Alt-w            the prompt "Write block to file: " appears
+   Ctrl-u                 empty the line
+   part.txt  Enter        write the block to part.txt
+.end
+
+.h2 Related [mac-session-files-related]
+{x:mac-session} describes the module that keeps the state of the session.

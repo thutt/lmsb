@@ -1,0 +1,226 @@
+/* Copyright (c) 2026 Logic Magicians Software */
+/*
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+
+/*
+ * The startup of a file and the commands of the language of the buffer.
+ *
+ * The program does the startup itself, in this order, for a file given on
+ * the command line and for a file opened later (edit_file, the buffer list,
+ * the restore of a session): it reads the file, finds its language by the
+ * registry (a modeline, the configuration, the data of the languages, the
+ * interpreter of a first line; docs/LANGUAGE-DESIGN.txt), gives the buffer
+ * the parameters of the language, runs the hook of the language and only then
+ * shows the buffer.  A hook is a command of the macro language named by the
+ * data (hook MODULE::NAME) or by the configuration (lang::NAME::hook).
+ *
+ * This module has the commands which show the language and its parameters,
+ * choose another language, change a parameter and apply the parameters again.
+ */
+
+module startup {
+    /* Whether the language has the indent number with this name (the part
+     * after "indent-") true. */
+    static int number_is_true(string name)
+    {
+        return language_setting("", "indent-" + name) == "true";
+    }
+
+
+    /* The names of the indent numbers of the original which are true. */
+    static list true_numbers(void)
+    {
+        list names;
+
+        if (number_is_true("open-brace")) {
+            names += "open-brace";
+        }
+        if (number_is_true("close-brace")) {
+            names += "close-brace";
+        }
+        if (number_is_true("function-braces")) {
+            names += "function-braces";
+        }
+        if (number_is_true("begin-end")) {
+            names += "begin-end";
+        }
+        if (number_is_true("block-contents")) {
+            names += "block-contents";
+        }
+        if (number_is_true("block-end")) {
+            names += "block-end";
+        }
+        if (number_is_true("declarations")) {
+            names += "declarations";
+        }
+
+        return names;
+    }
+
+
+    /* A box with the names of the indent numbers, one in each row.  The
+     * status row has no room for them, because the position of the cursor
+     * stands at its right end. */
+    static void show_numbers(list names)
+    {
+        string source;
+        string line;
+        string button;
+        int handle;
+        int count;
+        int at;
+
+        count = list_count(names);
+        sprintf(source, "dialog 34 %d \"Indent numbers that are true\"\n",
+                count + 2);
+        at = 1;
+        while (at <= count) {
+            sprintf(line, "text 1 %d %s\n", at - 1,
+                    dialog::quote(list_get(names, at)));
+            source = source + line;
+            at = at + 1;
+        }
+        sprintf(line, "button ok 14 %d \"OK\" default\n", count + 1);
+        source = source + line;
+        handle = dialog_create(source);
+        dialog_run(handle, button);
+        dialog_free(handle);
+    }
+
+
+    /* The language of the buffer and its main parameters, in one message
+     * of at most 50 characters (see below), and then the
+     * indent numbers which are true in a box of their own. */
+    int show(void)
+    {
+        string name;
+        string source;
+        string text;
+        string tabs;
+        string indent;
+        string mode;
+        string trim;
+        int cut;
+        list names;
+
+        name = inq_language();
+        if (name == "") {
+            message("The buffer has no language.");
+            return 0;
+        }
+        source = language_setting("", "source");
+        text = name;
+        if (source != "") {
+            text = text + " (" + source + ")";
+        }
+
+        /* A list of tab columns is cut after a few of them. */
+        tabs = language_setting("", "tabs");
+        if (strlen(tabs) > 12) {
+            cut = 12;
+            while (cut > 1 && substr(tabs, cut, 1) != " ") {
+                cut = cut - 1;
+            }
+            tabs = substr(tabs, 1, cut - 1) + " ...";
+        }
+        text = text + ", tabs " + tabs;
+
+        /* The message must fit in the status row of a window of 80
+         * columns, which also holds the name of the file and the position
+         * of the cursor: the last parameters are left out while it is
+         * longer than 50 characters. */
+        indent = ", indent " + language_setting("", "indent-width");
+        mode = ", " + language_setting("", "indent-mode");
+        trim = ", trim " + language_setting("", "trim-on-save");
+        if (strlen(text + indent + mode + trim) <= 50) {
+            text = text + indent + mode + trim;
+        } else if (strlen(text + indent + mode) <= 50) {
+            text = text + indent + mode;
+        } else if (strlen(text + indent) <= 50) {
+            text = text + indent;
+        }
+        names = true_numbers();
+        if (list_count(names) > 0) {
+            show_numbers(names);
+        }
+        message("%s", text);
+        return 1;
+    }
+
+
+    /* Choose the language by its name (an empty name: find it again). */
+    int choose_language(string name)
+    {
+        if (set_language(name) == 0) {
+            error("There is no language %s.", name);
+            return 0;
+        }
+        reapply_language();
+        message("The language is %s.", inq_language());
+        return 1;
+    }
+
+
+    /* Ask for the name of the language and choose it. */
+    int choose(void)
+    {
+        string name;
+
+        name = "";
+        if (prompt_read("Language (empty: by the file): ", "language", "none",
+                        "", name) == 0) {
+            return 0;
+        }
+        return choose_language(name);
+    }
+
+
+    /* Change one parameter of the language of the buffer. */
+    int change(string key, string value)
+    {
+        if (language_param("", key, value) == 0) {
+            return 0;
+        }
+        message("%s is %s.", key, language_setting("", key));
+        return 1;
+    }
+
+
+    /* Give the buffer the parameters of its language again. */
+    int reapply(void)
+    {
+        if (reapply_language() == 0) {
+            error("The buffer has no language.");
+            return 0;
+        }
+        message("The parameters of %s are applied.", inq_language());
+        return 1;
+    }
+
+
+    /* Say what is wrong in the configuration of the languages, if anything. */
+    int problems(void)
+    {
+        string text;
+
+        if (language_notes(text) == 0) {
+            message("The languages are configured without problems.");
+            return 0;
+        }
+        error("%s", text);
+        return 1;
+    }
+}

@@ -1,0 +1,357 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the language lisp.
+.doc The language Lisp
+.h1 The language Lisp [lang-lisp]
+.ix Lisp
+.ix lisp language
+.ix Common Lisp
+The language {c:lisp} is the set of rules for source files of Common Lisp:
+programs, system definitions and the start files of the Lisp systems.  Emacs
+Lisp is another dialect and has no data of its own.
+
+.h2 How the language is chosen [lang-lisp-choice]
+.table 22 38
+Rule | Value
+Extensions | {c:lisp}, {c:lsp}, {c:cl}, {c:asd}
+Names and patterns | {c:.sbclrc}, {c:.clisprc},
+ | {c:.eclrc}, {c:.ccl-init}
+Other names | {c:common-lisp}, {c:commonlisp}, {c:cl}:
+ | for a modeline and for {k:Ctrl-F3}
+First line | {c:#!} with {c:sbcl}, {c:clisp}, {c:ecl},
+ | {c:ccl}, {c:ccl64} or {c:abcl}
+Case of words | The words do not differ in case.
+.end
+The first of these rules that names a language decides: a modeline, the
+settings {c:lang::file::NAME} and {c:lang::ext::EXTENSION}, the names and
+patterns of the data files, the extensions of the data files, the first line
+(see {n:prog-languages-choice}).  Extensions and names are compared without
+regard to case, so that {c:Main.LISP} is a Lisp file.  The modelines
+{c:;;; -*- mode: lisp -*-}, {c:;; -*- Common-Lisp -*-}, {c:vim: ft=lisp} and
+{c:lmsb: language=lisp}, and the same with {c:common-lisp}, in the first or
+the last five lines of a file name this language.
+
+The extension {c:cl} is also the extension of OpenCL kernels; a file with it
+is Lisp unless a modeline or a setting says otherwise.  A file with the
+extension {c:el} (Emacs Lisp) has no language.  A version at the end of an
+interpreter name is cut off, and the interpreter counts only for a file to
+which no name rule gives a language: a file named {c:run} that starts with
+{c:#!/usr/bin/env sbcl --script} is a Lisp file, and {k:Shift-F7} shows it as
+{c:lisp (interpreter)}.
+
+.h2 Tab stops and indent [lang-lisp-indent]
+.table 22 7 31
+Parameter | Default | Setting
+Tab stops | 2 | {c:lang::lisp::tabs}
+Tabs in the indent | false | {c:lang::lisp::use-tabs}
+Indent mode | smart | {c:lang::lisp::indent-mode}
+Indent step | 2 | {c:lang::lisp::indent-width}
+Blanks at the end of a | true | {c:lang::lisp::trim-on-save}
+ line are removed on |  |
+ save |  |
+.end
+
+The tab stops are every 2 columns.  The indent step is the tab interval,
+because the data file gives no {c:indent-width}.  The indent is made of
+blanks.  The language has no indent numbers for braces.  The indent mode
+{c:smart} counts parentheses and gives the lines these indents:
+
+A line is one step in for each parenthesis that stays open from the lines
+above it, so that the lines of a form that goes over lines stand under each
+other, one step in from the line that opens the form, and a form inside it
+stands one step more.  The arguments of a call are not lined up under the
+first argument: they are one step in, as the body of a form.  A line that
+starts with a closing parenthesis stands at the indent of the line that
+opened the parenthesis.  After a line that closes several parentheses, the
+next line stands one step in for each parenthesis that is still open, and at
+the first column when none is.  A parenthesis in a string, in a comment or
+in a character constant ({c:#\(}) is not counted.  The lines of a string
+that goes over lines (a documentation string) are left as typed, and the
+line after the string is indented as the line that opened it.  A line inside
+a block comment {c:#| |#} takes the indent of the line above it.
+
+Type these lines, each ended with {k:Enter}, with no indent:
+
+.code
+   (defun f (x)
+   (let ((y 1))
+   (foo y
+   x)
+   (bar)))
+   (g)
+.end
+
+The file holds:
+
+.code
+   (defun f (x)
+     (let ((y 1))
+       (foo y
+         x)
+       (bar)))
+   (g)
+.end
+
+A {c:cond} shows the rule for nested parentheses:
+
+.code
+   (cond ((a)
+       (b))
+     ((c)
+       (d)))
+.end
+
+.h2 Comments, strings and brackets [lang-lisp-marks]
+A line comment starts with {c:;} and runs to the end of the line.  A block
+comment starts with {c:#|}, ends with {c:|#} and goes over lines; a {c:#|}
+inside it opens a comment that must be closed too.  The comment keys write
+line comments.
+
+A string starts and ends with {c:"}, has the backslash as its escape
+character and may go over lines.  A symbol written between bars, {c:|a b|},
+has the same escape character and may go over lines too; the data gives it
+the role of a string.  Outside strings the backslash takes the next
+character away from its meaning, and both have the role of a character:
+{c:a\ b}, {c:\;}.
+
+A character constant is {c:#\} and one character: {c:#\a}, {c:#\(},
+{c:#\;}, {c:#\"}.  When the character is a letter or a digit the word that
+follows belongs to the constant: {c:#\Space}, {c:#\Newline}, {c:#\U+00E9}.
+The constant is read first, so that {c:#\;} starts no comment, {c:#\"} starts
+no string and {c:#\(} is no bracket.
+
+The brackets {c:( )} match and make blocks.  {k:Ctrl-]} and {k:Ctrl-[} skip
+the parentheses of strings, comments and character constants: in the line
+{c:(a (b) #\( c) "(" x} the parenthesis in column 1 matches the one in column
+13.  Square brackets and braces are no brackets of the language.  The data
+file gives no electric keys.
+
+.h2 Words and colors [lang-lisp-words]
+The words of the language are the standard symbols of Common Lisp that a
+program reads as syntax, and the constants {c:t} and {c:nil}: the special
+operators ({c:if}, {c:let}, {c:let*}, {c:flet}, {c:labels}, {c:function},
+{c:quote}, {c:setq}, {c:progn}, {c:block}, {c:return-from}, {c:tagbody},
+{c:go}, {c:the}, {c:unwind-protect}), the defining and control macros
+({c:defun}, {c:defmacro}, {c:defvar}, {c:defparameter}, {c:defconstant},
+{c:defstruct}, {c:defclass}, {c:defgeneric}, {c:defmethod}, {c:defpackage},
+{c:in-package}, {c:lambda}, {c:cond}, {c:case}, {c:when}, {c:unless},
+{c:loop}, {c:do}, {c:dolist}, {c:dotimes}, {c:setf}, {c:push}, {c:incf},
+{c:with-open-file}, {c:handler-case} and the like), the lambda list words
+({c:&optional}, {c:&rest}, {c:&key}, {c:&body}, {c:&aux}, {c:&whole},
+{c:&environment}, {c:&allow-other-keys}), the declarations ({c:declare},
+{c:declaim}, {c:ignore}, {c:inline}, {c:optimize}) and a set of common
+functions ({c:car}, {c:cdr}, {c:cons}, {c:list}, {c:mapcar}, {c:format},
+{c:funcall}, {c:apply}, {c:error}, {c:gethash} and others).  The case does
+not count: {c:DEFUN} and {c:Let*} are words.  The list is the data file
+{c:macros/lang/lisp.lang}.
+
+The bytes {c:-+*/<>=!?%&$^~@} are part of a word besides letters, digits
+and the underscore, so that {c:with-open-file}, {c:*standard-output*},
+{c:string=} and {c:&optional} are one word each.  A word that is not in the
+list has no color.
+
+The colors follow these roles:
+
+.table 18 42
+Role | Text
+{c:comment} | A line comment and a block comment.
+{c:string} | A string and a symbol between bars, with
+ | the marks.
+{c:character} | A character constant ({c:#\a}), a quoted
+ | symbol ({c:'name} and the name of
+ | {c:#'name}) and a character after a
+ | backslash.
+{c:keyword} | A word of the list.
+{c:number} | A word that starts with a digit, or with
+ | {c:+} or {c:-} and a digit: {c:42},
+ | {c:-12}, {c:1/2}, {c:1.5d0}, {c:.5}.
+{c:preprocessor} | A keyword symbol: {c::} and the word after
+ | it ({c::key}, {c::with-hyphen}).
+.end
+
+A quoted symbol and a keyword symbol are colored only when the mark does not
+follow a word byte and a word byte follows it: {c:'(a b)} and a lone {c:'}
+have no color, and the {c::} of {c:foo:bar} has none (the name of a
+package), while {c:(foo :bar)} colors {c::bar}.  A number goes on over the
+bytes that are part of a word, so that {c:1+} is one number, and the word
+{c:a-1} is no number.  The forms {c:#x1F}, {c:#b101} and {c:#'} followed by a
+blank are plain text.
+
+.h2 Templates [lang-lisp-templates]
+{k:Tab} expands an abbreviation when the line holds only the abbreviation
+after its indent and the cursor is behind it.  The case matters little: the
+words of the language do not differ in case.
+
+.table 14 46
+Abbreviation | What Tab gives
+{c:df} | A {c:defun} with an empty parameter list and
+ | the body {c:nil}; the cursor stands at the
+ | name.
+{c:dm} | A {c:defmacro} in the same form.
+{c:lt} | A {c:let} with one binding and the body
+ | {c:nil}; the cursor stands in the binding.
+{c:cd} | A {c:cond} with one clause and the body
+ | {c:nil}; the cursor stands in the test.
+.end
+
+For example, {c:df} and {k:Tab} give {c:(defun  ()} and, on the next line,
+{c:  nil)}, with the cursor between the two blanks of the first line.
+
+.h2 The routine list [lang-lisp-routines]
+{k:Ctrl-g} lists the routines of the buffer by the rules of the data file
+{c:macros/lang/lisp.routines}.  The entries have the kinds {c:fn}, {c:var}
+and {c:type}.  A rule applies to a line that starts, after blanks, with an
+open parenthesis, an optional package name and colon ({c:cl:}) and the word:
+
+.table 14 46
+Kind | Line
+{c:fn} | {c:defun}, {c:defmacro}, {c:defgeneric},
+ | {c:defmethod}, {c:define-compiler-macro},
+ | {c:define-modify-macro}, {c:defsetf} or
+ | {c:define-setf-expander}, and a name, or
+ | {c:(setf name)}.
+{c:var} | {c:defvar}, {c:defparameter}, {c:defconstant},
+ | {c:defglobal} or {c:define-symbol-macro}, and a name.
+{c:type} | {c:defstruct}, {c:defclass}, {c:define-condition},
+ | {c:deftype}, {c:defpackage} or {c:define-package},
+ | and a name; for a structure the name may follow
+ | an open parenthesis ({c:(defstruct (point ...)}).
+.end
+
+The text of the line is read without its comments and strings, so that a
+definition in a comment or in a documentation string has no entry, and the
+name of a package written as a string ({c:(defpackage "DEMO")}) has none.  The
+name of a package written as {c::demo} or {c:#:demo} is the name without the
+mark.  A form that starts in the middle of a line has no entry.  Example, a
+text and its list:
+
+.code
+   (defpackage :demo (:use :cl))
+   (defvar *count* 0)
+   (defstruct (point (:copier nil)) x y)
+   (defclass shelf () ((n :initarg :n)))
+   (defun area (w h)
+     "(defun fake (x))"
+     (* w h))
+   (defun (setf area) (v w)
+     v)
+   (defmacro twice (x)
+     `(progn ,x ,x))
+   (defmethod show :before ((x point))
+     (print x))
+   ; (defun commented ())
+.end
+
+{k:Ctrl-g} lists these entries, one on each line, in the order of the buffer:
+
+.code
+   type       demo  (line 1)
+   var        *count*  (line 2)
+   type       point  (line 3)
+   type       shelf  (line 4)
+   fn         area  (line 5)
+   fn         (setf area)  (line 8)
+   fn         twice  (line 10)
+   fn         show  (line 12)
+.end
+
+The cursor goes to the first column of the line of the entry that is chosen.
+{x:mac-routines} describes the dialog.
+
+.h2 Keys [lang-lisp-keys]
+.table 18 42
+Key | What it does
+{k:Enter} | Break the line and indent the new line by
+ | the rules of the language (see
+ | {n:lang-lisp-indent}).
+{k:Tab} | Expand the abbreviation before the cursor
+ | (see {n:lang-lisp-templates}).  With a
+ | block marked, slide its lines in to the
+ | next tab stop (2 columns).  In every
+ | other case insert a tab character, which
+ | the screen shows as the distance to the
+ | next tab stop.
+{k:Shift-Tab} | Slide the marked lines, or the cursor
+ | line, out to the tab stop before (2
+ | columns).
+{k:Ctrl-/} | Comment the marked lines, or the cursor
+ | line, out: put {c:;} and a blank at the
+ | start of each line that is not blank, in
+ | the column of the least indented of the
+ | lines.  Blank lines stay as they are.
+{k:Ctrl-\} | Take the comment away: remove {c:;} and
+ | the blank after it from each marked line,
+ | or the cursor line, that has the mark.  A
+ | line without the mark stays.
+{k:Ctrl-]} | Go to the bracket that matches the bracket
+ | at the cursor, or the one just before it.
+ | Brackets in strings, comments and
+ | character constants are not counted (see
+ | {n:mac-brace}).
+{k:Ctrl-[} | Go to the first bracket of the buffer that
+ | has no partner and show what is wrong, or
+ | show "All brackets match." (see
+ | {n:mac-brace}).
+{k:Shift-F3} | Give the marked lines, or the cursor line,
+ | the indent that the language says.  Only
+ | the blanks at the start of the lines
+ | change, and a line of blanks becomes
+ | empty.
+{k:Shift-F4} | Insert the scrap and indent the inserted
+ | lines by the rules of the language.
+{k:Ctrl-g} | List the routines of the buffer and go to
+ | the one chosen (see
+ | {n:lang-lisp-routines}).
+{k:Ctrl-PgDn} | Go to the next routine below the cursor
+ | line; at the last one the message is
+ | "There is no next routine.".
+{k:Ctrl-PgUp} | Go to the previous routine above the
+ | cursor line; at the first one the message
+ | is "There is no previous routine.".
+{k:Shift-F7} | Show the language of the buffer and its
+ | main parameters (see {n:mac-startup}).
+{k:Ctrl-F3} | Ask for a language by name and choose it
+ | for the buffer.
+{k:Ctrl-F4} | Give the buffer the tab stops of its
+ | language again; the message is "The
+ | parameters of lisp are applied.".
+.end
+
+{k:Shift-F7} shows, for a file of this language, the message
+{c:lisp (extension), tabs 2, indent 2, smart}.  The word in
+parentheses after the name of the language is the rule that finds the language
+of the file.
+
+.h2 Settings [lang-lisp-settings]
+The keys {c:lang::lisp::tabs}, {c:lang::lisp::indent-width},
+{c:lang::lisp::use-tabs}, {c:lang::lisp::indent-mode} and
+{c:lang::lisp::trim-on-save} replace the values of the data file
+{c:macros/lang/lisp.lang}.  {c:indent-mode} takes {c:none}, {c:regular} or
+{c:smart}; {c:tabs} and {c:indent-width} take 1 to 32; the others take
+{c:true} or {c:false}.  A value that is not valid is skipped and
+{c:startup::problems} says so.  The keys {c:lang::lisp::word-chars} and
+{c:lang::lisp::hook} give the bytes that are part of a word besides letters,
+digits and the underscore, and a command that runs when a file is set up.
+
+The setting {c:tabs::EXTENSION} gives the tab stops of the files with an
+extension and wins over {c:lang::lisp::tabs}; {c:lang::ext::EXTENSION} and
+{c:lang::file::NAME} choose this language for a kind of file
+({c:lang::ext::el = lisp}, {c:lang::file::init.el = lisp}).
+
+.h2 Related [lang-lisp-related]
+{x:prog-languages} describes the languages in general.  {x:mac-indent},
+{x:mac-template}, {x:mac-routines}, {x:mac-brace}, {x:mac-highlight} and
+{x:mac-startup} describe the modules behind the keys.

@@ -1,0 +1,177 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module g1_keys: the keys of the windows, buffers and
+# bookmarks.
+.doc The g1_keys module
+.h1 The g1_keys module [mac-g1-keys]
+.ix g1_keys module
+.ix Window keys
+.ix Buffer keys
+.ix Bookmark keys
+The module {c:g1_keys} stands for the keys of the windows, the buffers, the
+current directory and the bookmarks.  The module has no command and no macro
+of its own: the keys are assigned in the default key table, and each key runs
+a command of {c:windows}, {c:buffers}, {c:cwd}, {c:bookmarks} or {c:keys}, or
+a primitive.  This manual lists the keys and what each does.
+
+A person changes any of these keys in the key file or with the key editor,
+which {x:mac-keys-edit} describes.  Four more commands of the module
+{c:windows} have no key: {c:windows::wider_key}, {c:windows::narrower_key},
+{c:windows::taller_key} and {c:windows::shorter_key} change the size of the
+current window by one column or one line, and a person may assign them to
+keys.
+
+.h2 Commands [mac-g1-keys-commands]
+.table 23 16 21
+Command | Key | What it does
+{c:next_window} | {k:F1} | Go to the next
+ | | window.
+{c:prev_window} | {k:Ctrl-F1} | Go to the previous
+ | | window.
+{c:windows::resize_key} | {k:F2} | Open the menu to
+ | | resize the window.
+{c:windows::create_key} | {k:F3} | Open the menu to make
+ | | a window.
+{c:windows::delete_key} | {k:F4} | Close the current
+ | | window.
+{c:windows::zoom_key} | {k:Ctrl-z} | Zoom the window, or
+ | | end the zoom.
+{c:windows::left_key} | {k:Shift-Ctrl-Left} | Go to the window on
+ | | the left.
+{c:windows::right_key} | {k:Shift-Ctrl-Right} | Go to the window on
+ | | the right.
+{c:windows::up_key} | {k:Shift-Ctrl-Up} | Go to the window
+ | | above.
+{c:windows::down_key} | {k:Shift-Ctrl-Down} | Go to the window
+ | | below.
+{c:buffers::list_key} | {k:Alt-b} | List the buffers;
+ | | choose or delete one.
+{c:buffers::switch_key} | {k:Ctrl-b} | Switch to a buffer by
+ | | its name.
+{c:buffers::next_key} | {k:Alt-n} | Show the next buffer.
+{c:buffers::prev_key} | {k:Alt-minus} | Show the previous
+ | | buffer.
+{c:buffers::delete_key} | {k:Ctrl-minus} | Delete the current
+ | | buffer.
+{c:cwd::pwd_key} | {k:Alt-/} | Show the current
+ | | directory.
+{c:cwd::cd_key} | {k:Ctrl-d} | Change the current
+ | | directory.
+{c:drop_bookmark N} | {k:Alt-1} to | Drop bookmark N at
+ | {k:Alt-9}, {k:Alt-0} | the cursor (Alt-0 is
+ | | bookmark 0).
+{c:bookmarks::jump_key} | {k:Alt-j} | Go to a bookmark that
+ | | was dropped.
+{c:keys::bindings} | {k:Shift-F1} | List the keys and
+ | | what they do.
+{c:keys::bindings_full} | {k:Shift-Ctrl-F1} | List the keys with
+ | | their commands.
+.end
+
+What the keys do is described below.  The commands have their own manuals:
+{x:mac-windows}, {x:mac-buffers}, {x:mac-cwd}, {x:mac-bookmarks} and
+{x:mac-keys}.
+
+.h3 Windows [mac-g1-keys-windows]
+The screen is divided into windows that tile it; each shows a buffer.
+{c:next_window} and {c:prev_window} go round the windows in the order of the
+screen, past the last to the first.
+.table 28 32
+Key | What happens
+{k:F3} | A menu with the title {c:Create window} offers "Side by side (vertical
+ | edge)" and "One above the other (horizontal edge)"; the choice splits the
+ | current window that way.  Esc makes no window.
+{k:F2} | A menu with the title {c:Resize window} offers "Wider", "Narrower",
+ | "Taller" and "Shorter".  The choice changes the current window by 4
+ | columns or by 2 lines.
+{k:F4} | The window is closed and its neighbor takes the space.  With one
+ | window the error "This is the only window." is shown.
+{k:Ctrl-z} | The window fills the screen, with the message "Window zoomed.";
+ | the key again ends the zoom, with the message "Zoom ended."  With one
+ | window the error "There is only one window." is shown.
+.end
+
+.h3 Buffers [mac-g1-keys-buffers]
+{k:Alt-b} opens the dialog {c:Buffers   (Del deletes)}, a list of the buffers
+with a filter: letters narrow the list to the buffers whose line contains
+them.  The line of a buffer is its name, then {c:*} when it has changes,
+{c:%} when it is read only, {c:(scratch)} for a buffer with no file, and its
+file.  The choice is shown in the current window.  {k:Del} or {k:Ctrl-minus}
+deletes the chosen buffer, after a question when it has changes.
+
+{k:Ctrl-b} asks "Buffer: " and shows the buffer with that name, with the
+names of the open buffers completed.  An empty answer shows the buffer that
+was used before, so that the key switches between two buffers.  A name that is
+no buffer but is a file asks "Open NAME? (y/n)"; any other name asks
+"Create NAME? (y/n)".  With one buffer and an empty answer the message is
+"There is no other buffer."
+
+{k:Alt-n} and {k:Alt-minus} show the next and the previous buffer in the
+current window.  {k:Ctrl-minus} deletes the current buffer, with the message
+"Buffer deleted."; when the buffer has changes a question comes first.
+
+.h3 The current directory [mac-g1-keys-directory]
+{k:Alt-/} shows the current directory in the message row.  Pressed twice in a
+row it puts the directory into the scrap as characters, with the message
+"Directory DIRECTORY is in the scrap."  {k:Ctrl-d} asks "Change directory: "
+with the current directory in the answer line and shows "Directory is now
+DIRECTORY"; an empty answer, or Esc, is the error "Cancelled."
+
+.h3 Bookmarks [mac-g1-keys-bookmarks]
+A bookmark is a numbered place in a buffer.  {k:Alt-1} to {k:Alt-9} and
+{k:Alt-0} drop the bookmark with that number at the cursor and show "Bookmark
+N dropped."  A number is held by one place; dropping it again moves it, also
+from another buffer.  {k:Alt-j} opens the dialog {c:Bookmarks}, which lists
+the bookmarks that were dropped as "N  BUFFER, line LINE"; the choice moves
+the cursor there.  With no bookmark the error "There are no bookmarks." is
+shown.
+
+.h2 Settings [mac-g1-keys-settings]
+The module reads no setting.
+
+.h2 Messages [mac-g1-keys-messages]
+.table 30 30
+Message | When it appears
+"This is the only window." | {k:F4} with one window (an error).
+"There is only one window." | {k:Ctrl-z} with one window (an error).
+"Window zoomed." | {k:Ctrl-z} zoomed the window.
+"Zoom ended." | {k:Ctrl-z} ended the zoom.
+"Buffer deleted." | A buffer was deleted.
+"There is no other buffer." | {k:Ctrl-b} with an empty answer and one buffer.
+"Cancelled." | {k:Ctrl-d} was left with Esc or an empty answer (an error).
+"Directory is now DIRECTORY" | {k:Ctrl-d} changed the directory.
+"Directory DIRECTORY is in the scrap." | {k:Alt-/} twice in a row.
+"Bookmark N dropped." | A bookmark key was pressed.
+"There are no bookmarks." | {k:Alt-j} with no bookmark (an error).
+.end
+
+.h2 Example [mac-g1-keys-example]
+Split the window, edit a second file and go back.
+.code
+   F3               the menu "Create window"
+   Return           side by side: two windows show the same buffer
+   Alt-e            the prompt "Edit file: "
+   g.txt  Return    the right window shows g.txt
+   Shift-Ctrl-Left  the cursor is in the left window
+   Alt-2            the message "Bookmark 2 dropped."
+   Alt-j            the menu of the bookmarks; Return goes to bookmark 2
+.end
+
+.h2 Related [mac-g1-keys-related]
+{x:mac-windows} describes the commands of the windows, {x:mac-buffers} those of
+the buffers, {x:mac-cwd} the current directory and {x:mac-bookmarks} the
+bookmarks.  {x:mac-lmsb} loads the key table; {x:mac-g4-keys} and
+{x:mac-s1-keys} list the keys of the marks and of the search.

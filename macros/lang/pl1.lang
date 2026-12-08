@@ -1,0 +1,147 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# PL/I.  A comment is /* ... */ and does not nest; a string is '...' with
+# a doubled quote for a quote, and a bit string ('101'B) is that string and
+# the plain letter after it.  The statements end in a semicolon.  The words
+# are not case sensitive, and no word is reserved in the language, so a word
+# after a point or an arrow (x.end, p->do) is a name.  PROCEDURE (PROC),
+# BEGIN, DO and SELECT open a block which END closes, and the name after
+# END (END NAME) is a plain word.  The label of a line (NAME:) is plain text.
+# A line which starts with % is a statement of the preprocessor and has the
+# role of a directive.  A number may have the letters B (a binary or bit
+# constant), I (a complex constant) and E (an exponent).  The templates are
+# in upper case, as the language is written in the manuals.
+
+language pl1
+title "PL/I"
+extensions pl1 pli plx
+case-sensitive false
+tabs 4
+use-tabs false
+indent-mode smart
+
+# The registry: other names, file name globs, interpreters and the package
+# parameters (docs/LANGUAGE-DESIGN.txt).
+aliases pli plone
+trim-on-save true
+
+block-comment /* */
+string "'" "'" doubled
+preprocessor %
+member-marks . ->
+keywords abnormal alias aligned allocate alloc area attach automatic auto
+keywords based begin bin binary bit buffered builtin by byaddr byvalue call
+keywords char character check close column col complex cplx condition
+keywords controlled ctl data dcl decimal dec declare default def define delay
+keywords delete descriptors detach dimension dim direct display do downthru
+keywords edit else end endfile endpage entry environment env error exit
+keywords external ext fetch file finish fixed fixedoverflow flush float format
+keywords free from generic get go goto handle if in initial init inline input
+keywords irreducible iterate keyed keyfrom keyto label leave linesize list
+keywords locate main nocheck noconversion nofixedoverflow noinit noinline
+keywords nolock nooverflow nosize nostringrange nostringsize nosubscriptrange
+keywords nounderflow nozerodivide null offset on onchar oncode onfile onkey
+keywords onloc onsource open optional options ordinal otherwise output
+keywords overflow package pic picture pointer ptr precision prec print
+keywords procedure proc put read recfm record recursive reducible refer
+keywords reorder repeat reread resignal retcode return returns revert rewrite
+keywords seql select separate sequential set signal skip snap static stop
+keywords storage stream string stringrange stringsize structure subscriptrange
+keywords sysin sysprint system then to unaligned unbuffered underflow
+keywords undefinedfile unlock until update var varying varyingz varz wait when
+keywords while write zerodivide
+
+bracket ( )
+
+block procedure end
+block proc end
+block begin end
+block do end
+block select end
+
+control-words if else
+statement-end ;
+label-lines true
+continuation-indent true
+indent-after-start when otherwise
+align-with when select when otherwise
+align-with otherwise select when otherwise
+align-with else if else
+electric )
+
+template-keys tab
+
+template p
+    | \c: PROCEDURE;
+    |>
+    | END;
+end
+
+template b
+    | BEGIN;
+    |> \c
+    | END;
+end
+
+template d
+    | DO;
+    |> \c
+    | END;
+end
+
+template dw
+    | DO WHILE (\c);
+    |>
+    | END;
+end
+
+template di
+    | DO I = 1 TO \c;
+    |>
+    | END;
+end
+
+template i
+    | IF \c THEN DO;
+    |>
+    | END;
+end
+
+template ie
+    | IF \c THEN DO;
+    |>
+    | END;
+    | ELSE DO;
+    |>
+    | END;
+end
+
+template s
+    | SELECT (\c);
+    |> WHEN () DO;
+    |>>
+    |> END;
+    |> OTHERWISE DO;
+    |>>
+    |> END;
+    | END;
+end
+
+template on
+    | ON \c BEGIN;
+    |>
+    | END;
+end

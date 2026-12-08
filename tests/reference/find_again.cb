@@ -1,0 +1,53 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module find_again {
+    string number(int n)
+    {
+        string text;
+
+        sprintf(text, "%d", n);
+        return text;
+    }
+
+    string at(void)
+    {
+        int line, column;
+        string text;
+
+        inq_position(line, column);
+        sprintf(text, "%d,%d", line, column);
+        return text;
+    }
+
+    // search_again moves one character on and searches with the last
+    // pattern in the direction of the last search; with wrap off it stops
+    // at the end of the text (wrap is on at first).
+    string repeating(void)
+    {
+        int length;
+        string trail;
+
+        set_search("wrap", 0);
+        move_abs(1, 1);
+        search_fwd("o", 0, 1, length, 0);
+        trail = at();
+        search_again();
+        trail += " " + at();
+        search_again();
+        trail += " " + at();
+        return trail + " " + number(search_again());
+    }
+}

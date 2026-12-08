@@ -1,0 +1,166 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the program: remote files, URLs, mail and the IDE interface.
+.doc Network access
+.h1 Network access [prog-network]
+.ix Remote files
+.ix URL
+.ix Mail
+.ix IDE interface
+lmsb reads and writes files on other systems through {c:ssh}, reads web pages
+and mail through {c:curl}, and lets another program control it through a
+socket.
+
+.h2 How network jobs work [prog-network-jobs]
+Everything that goes over a network runs as a program that lmsb starts, so the
+window is never blocked: a job starts, the editor goes on, and a message shows
+when the text has arrived.  At most 8 network jobs run at a time, and a ninth
+is refused with a message.  At most 16 MiB of output is taken from one job; a
+larger answer is an error and nothing is loaded.  The programs {c:ssh} and
+{c:curl} must be installed.  When one is missing, the message names it and
+nothing else is lost.  When lmsb ends, the jobs are killed.
+
+A text that arrives goes into a buffer of the table of buffers, never into a
+buffer that holds the work of the person.  A remote file has a buffer of its
+own from the moment the read starts.  A URL, a mailbox list and a message go
+into a new scratch buffer, named by the address or the message, which is shown
+in the current window; the list of buffers marks it "(scratch)" and no question
+is asked when it is left.  A buffer that was closed while its job ran gets
+nothing, and a message is shown.
+
+No key is assigned to the commands of this manual.  A command of a module that
+is not loaded yet gives the error message "NAME undefined." at the prompt of
+{k:Shift-Alt-x}; load the module first with the command {c:load_macro url.cb},
+or call the command from {c:user.cb} (see {n:prog-starting-user}), or give the
+command a key in {c:keys.txt} (see {n:prog-keys-assign}).
+
+.h2 Remote files [prog-network-remote]
+A file name {c:/ssh:USER@HOST:/PATH} or {c:/ssh:HOST:/PATH}, given to
+{k:Alt-e} or to the macro {c:remote::open} (which asks for the name), is read
+through {c:ssh}.  The host has letters, digits and the characters {c:.}, {c:_},
+{c:-}, {c:@} and {c:+}, and does not begin with a dash.  The path is everything
+after the second colon, at most 1023 bytes.  The port, the keys and the jump
+hosts are those of the {c:ssh} configuration of the person.
+
+{c:ssh} runs with the options {c:-T -o BatchMode=yes -o ConnectTimeout=20}, so
+no question is asked and a key, an {c:ssh} agent and the host key must be
+arranged first (run {c:ssh} once to accept the host key).  The error message of
+{c:ssh} is shown in lmsb.
+
+The buffer is made and shown at once, and is filled when the text arrives:
+"Read N bytes from NAME." is shown.  The buffer that was shown before keeps its
+text and is not asked about.  A file that does not exist gives an empty buffer
+with the message "NAME: new file."  A directory or a file that is not regular
+is an error.  A remote name that a buffer holds already is not read again; that
+buffer is shown.
+
+{k:Alt-w} saves the buffer back: "Wrote N bytes to NAME."  The bytes go to a
+temporary file next to the file, which is renamed over it, and the mode of the
+old file is kept (a new file gets the mode 0666 less the umask).  The save
+follows a link first.  When the file on the other end changed since it was
+read, the save is refused with a message that the file was changed on the
+other end after it was read, and the file is not written.  The
+backup {c:NAME.bak} is made as a copy before the first save of a session.  On
+any error the temporary file is removed and the file is as it was, for example
+"NAME: cannot make a temporary file".  Only one remote save runs at a time.
+
+The other end needs a POSIX {c:sh} with {c:mktemp}, {c:stat}, {c:cat}, {c:cp},
+{c:mv}, {c:chmod} and {c:readlink}, in the GNU or the BSD form.  The time of
+a remote file has a resolution of one second.  Remote directories are not
+provided.
+
+.h2 URLs [prog-network-url]
+The macro {c:url::read} asks "URL:" and reads an http or https address into a
+new scratch buffer named by the address.  The message is "Read N bytes from
+ADDRESS."  An address has no blank or control character and at most 4095
+bytes; another kind gives the error "Only http and https addresses are
+read."
+{c:curl} follows at most 5 redirects, only to http and https, with a connect
+timeout of 30 seconds and a total time of 300 seconds, and an error status of
+the server is an error.  A user name and a password in the address are never
+on a command line, and the messages show the address without them.  The body
+goes into the buffer as it comes, bytes of any value.
+
+.h2 Mail [prog-network-mail]
+The macros {c:mail::list_messages} and {c:mail::fetch} read a mailbox over IMAP
+or POP3 through {c:curl}.  Sending is not provided.  {c:mail::list_messages}
+asks "Mail account: " and "Mailbox (INBOX): "; {c:mail::fetch} asks the same
+and "Message number: ".  An empty mailbox name lists the mailboxes of an IMAP
+account.  The text of a list or of a message goes into a new scratch buffer
+named by the mailbox or the message, as in "mail NAME INBOX message 3".
+
+The account is the file {c:mail-NAME} in the configuration directory (see
+{n:prog-starting-config}).  The file must be a regular file of the person with
+mode 0600; otherwise it is refused with a message that names {c:chmod 600}.  A
+missing file gives "There is no account file PATH".  The lines are
+{c:key = value}, with comments that start with {c:#}.
+.table 14 46
+Key | Value
+{c:protocol} | {c:imaps}, {c:imap}, {c:pop3s} or {c:pop3}; default {c:imaps}.
+{c:host} | The server.
+{c:port} | The port.
+{c:user} | The user name.
+{c:password} | The password.
+{c:token} | An OAuth bearer token, for servers that take no password.  lmsb
+ does not fetch or refresh tokens: put a valid token in the file.
+{c:tls} | {c:required} (the default) or {c:none}.  The value {c:none} is
+ accepted only for the host {c:localhost} or {c:127.0.0.1}.
+.end
+A protocol without the s is changed to TLS.  The password and the token are
+only in that file and in a private temporary file for the time {c:curl} runs;
+they are never in a macro, in the state, in a message or on a command line.
+For IMAP the list shows the flags and the envelope (date, subject, from) of
+every message, and a message is fetched by its number; for POP3 the list shows
+the number and the size of each message, and the mailbox name is ignored.  The
+answers of the server go into the buffer as they are.
+
+.h2 The IDE interface [prog-network-ide]
+Another program can read and change lmsb while it runs.  lmsb listens on a Unix
+domain socket and speaks a line protocol: each message in each direction is one
+JSON object on one line.  Start it with {c:--ide} or {c:--ide=PATH}, or with the
+macro {c:ide::start}; {c:ide::stop} stops it.  Without a path the socket is
+named by {c:LMSB_SOCKET}, else {c:XDG_RUNTIME_DIR/lmsb-PID.sock}, else
+{c:TMPDIR/lmsb-UID-PID.sock} ({c:/tmp} when {c:TMPDIR} is not set).  The socket
+has mode 0600 and is removed at a normal exit.
+
+There is no other authentication: whoever can connect can do what the person
+at the keyboard can do.  Do not put the socket in a directory that others can
+write to, and do not forward it.
+
+.table 20 40
+Request | What it does
+{c:hello}, {c:ping} | The answer to hello has protocol 2.
+{c:buffers}, {c:windows} | List the buffers and the windows.
+{c:read}, {c:insert}, {c:delete}, {c:replace} | Read and change text.
+{c:get_cursor}, {c:set_cursor} | The cursor.
+{c:get_mark}, {c:set_mark}, {c:clear_mark} | The mark.
+{c:command} | Run a command by name.
+{c:open}, {c:open_buffer}, {c:switch_buffer}, {c:close_buffer}, {c:save} | Files
+ and buffers.
+{c:split_window}, {c:close_window}, {c:focus_window} | Windows.
+{c:subscribe}, {c:unsubscribe} | Notifications of changes.
+.end
+A request names its buffer with the field {c:buffer}, the number of the buffer
+from 1; a request without it, or with 0, means the current buffer.  After
+{c:subscribe} to one buffer, or to {c:all}, the client gets a notification for
+each change of the text and when a buffer is made or removed.  An edit of a
+read only buffer gets an error.  The server never blocks the editor: at most 8
+clients, a request line of at most 4 MiB, a text of at most 8 MiB, and at most
+16 MiB of answers waiting for a slow client.
+
+.h2 Related [prog-network-related]
+{x:prog-files} describes the local files.  {x:mac-remote}, {x:mac-url},
+{x:mac-mail} and {x:mac-ide} describe the modules.

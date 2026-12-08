@@ -1,0 +1,203 @@
+/*
+ * Copyright (c) 2026 Logic Magicians Software
+ *
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * Dialogs for the other modules: a message, a question with Yes and No, a
+ * line of text, and a choice from a list.  They are written over the
+ * primitives dialog_create, dialog_run and the others (docs/MACRO-PRIMITIVES
+ * .txt), which a macro uses directly for a dialog of its own.  The format of
+ * the description of a dialog is in docs/DIALOG-DESIGN.txt.  A text which is
+ * shown has one line.
+ */
+
+module dialog {
+    /* The text in double quotes, for a description of a dialog. */
+    string quote(string text)
+    {
+        string out;
+        string one;
+        int at;
+
+        out = "\"";
+        at = 1;
+        while (at <= strlen(text)) {
+            one = substr(text, at, 1);
+            if (one == "\"" || one == "\\") {
+                out = out + "\\";
+            }
+            out = out + one;
+            at = at + 1;
+        }
+
+        return out + "\"";
+    }
+
+
+    /* The larger of two numbers. */
+    static int larger(int a, int b)
+    {
+        if (a > b) {
+            return a;
+        }
+
+        return b;
+    }
+
+
+    /* A box with a line of text and the button OK.  Returns 1. */
+    int message_box(string title, string text)
+    {
+        string button;
+        string source;
+        string line;
+        int handle;
+        int width;
+
+        width = larger(larger(strlen(text) + 2, strlen(title) + 4), 12);
+        sprintf(source, "dialog %d 3 %s\n", width, quote(title));
+        sprintf(line, "text 1 0 %s\n", quote(text));
+        source = source + line;
+        sprintf(line, "button ok %d 2 \"OK\" default\n", (width - 6) / 2);
+        source = source + line;
+        handle = dialog_create(source);
+        dialog_run(handle, button);
+        dialog_free(handle);
+
+        return 1;
+    }
+
+
+    /* A question with the buttons Yes and No.  Returns 1 for Yes. */
+    int confirm(string title, string text)
+    {
+        string button;
+        string source;
+        string line;
+        int handle;
+        int width;
+        int yes;
+
+        width = larger(larger(strlen(text) + 2, strlen(title) + 4), 17);
+        sprintf(source, "dialog %d 3 %s\n", width, quote(title));
+        sprintf(line, "text 1 0 %s\n", quote(text));
+        source = source + line;
+        sprintf(line, "button yes %d 2 \"&Yes\" default\n", (width - 15) / 2);
+        source = source + line;
+        sprintf(line, "button no %d 2 \"&No\" cancel\n",
+                (width - 15) / 2 + 9);
+        source = source + line;
+        handle = dialog_create(source);
+        yes = dialog_run(handle, button);
+        dialog_free(handle);
+
+        return yes;
+    }
+
+
+    /* The description of the dialog of ask_string and ask_selected; select
+     * is 1 when the initial text is to be selected. */
+    static string line_source(string title, string label, string initial,
+                              int select)
+    {
+        string source;
+        string line;
+        int width;
+
+        width = larger(larger(strlen(label) + 2, strlen(title) + 4), 30);
+        sprintf(source, "dialog %d 4 %s\n", width, quote(title));
+        sprintf(line, "text 1 0 %s\n", quote(label));
+        source = source + line;
+        sprintf(line, "edit value 1 1 %d string %s", width - 2,
+                quote(initial));
+        if (select && initial != "") {
+            line = line + " select";
+        }
+        source = source + line + "\n";
+        sprintf(line, "button ok %d 3 \"OK\" default\n", (width - 18) / 2);
+        source = source + line;
+        sprintf(line, "button cancel %d 3 \"Cancel\" cancel\n",
+                (width - 18) / 2 + 8);
+
+        return source + line;
+    }
+
+
+    /*
+     * Ask for a line of text with a label and an initial text.  Returns 1 if
+     * the person pressed OK (the text is then in the fourth argument, a
+     * variable), and 0 for Cancel.
+     */
+    int ask_string(string title, string label, string initial, string answer)
+    {
+        string button;
+        string text;
+        int handle;
+        int accepted;
+
+        handle = dialog_create(line_source(title, label, initial, 0));
+        accepted = dialog_run(handle, button);
+        if (accepted) {
+            dialog_get(handle, "value", text);
+            put_parm(3, text);
+        }
+        dialog_free(handle);
+
+        return accepted;
+    }
+
+
+    /*
+     * As ask_string, but the initial text is selected: the first key which
+     * types replaces all of it, Backspace and Del clear it, and a cursor key
+     * keeps it to be edited.
+     */
+    int ask_selected(string title, string label, string initial, string answer)
+    {
+        string button;
+        string text;
+        int handle;
+        int accepted;
+
+        handle = dialog_create(line_source(title, label, initial, 1));
+        accepted = dialog_run(handle, button);
+        if (accepted) {
+            dialog_get(handle, "value", text);
+            put_parm(3, text);
+        }
+        dialog_free(handle);
+
+        return accepted;
+    }
+
+
+    /* Choose one of the items of a list.  Returns its number, counting from
+     * 1, or 0 for Cancel. */
+    int pick(string title, list items)
+    {
+        return choice_list(title, items, 1);
+    }
+
+
+    /* Like pick, with a line for a filter: the letters typed narrow the list
+     * to the items which contain them (case does not matter), and Backspace
+     * widens it.  Returns the number of the item in the list given, counting
+     * from 1, or 0 for Esc. */
+    int pick_filter(string title, list items)
+    {
+        return choice_filter(title, items, 1);
+    }
+}

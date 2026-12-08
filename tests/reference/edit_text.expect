@@ -1,0 +1,31 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+buffer abcdef\nsecond\nthird\n
+run edit_text::typing
+buffer-is Hello, world 2abcdef\nsecond\nthird\n
+buffer abcdef\nsecond\nthird\n
+run edit_text::erase
+buffer-is bc\nsecond\nthird\n
+buffer abcdef\nsecond\nthird\n
+run edit_text::join
+buffer-is abcdefsecond\nthird\n
+buffer abcdef\nsecond\nthird\n
+run edit_text::remove_line
+buffer-is abcdef\nthird\n
+run edit_text::peek
+result "cde"
+run edit_text::peek_all
+result "cdef\n"

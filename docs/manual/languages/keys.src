@@ -1,0 +1,137 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the language keys.  The module of the same name has its own
+# manual, macros/keys.src.
+.doc The language Key bindings
+.h1 The language Key bindings [lang-keys]
+.ix Key bindings
+.ix keys language
+.ix Key list
+The language {c:keys} is the set of rules for the list of the key bindings that
+{k:Shift-F1} shows: lines of cells with a key, a command and a description.  A
+file is never given this language by its name; the buffer of the key list has
+it.  The module {c:keys}, which makes the list, is described in {x:mac-keys}.
+
+.h2 How the language is chosen [lang-keys-choice]
+.table 22 38
+Rule | Value
+Extensions | none
+Names and patterns | none
+Other names | {c:bindings}
+First line | none
+Case of words | The words differ in case.
+.end
+The commands {c:keys::bindings} ({k:Shift-F1}) and {c:keys::bindings_full}
+({k:Shift-Ctrl-F1}) give the language to the buffer {c:Key bindings}.  A person
+gives it to another buffer with {k:Ctrl-F3} and the name {c:keys} or
+{c:bindings}, or with a modeline in the first or last five lines, such as
+{c:lmsb: language=keys}.  {k:Shift-F7} shows "keys (none)" in the key list,
+because no rule of {x:prog-languages-choice} chose the language.
+
+.h2 Tab stops and indent [lang-keys-indent]
+.table 20 12 28
+Parameter | Default | Setting
+Tab stops | 4 | {c:lang::keys::tabs}
+Tabs in the indent | false | {c:lang::keys::use-tabs}
+Indent mode | none | {c:lang::keys::indent-mode}
+Indent step | 4 | {c:lang::keys::indent-width}
+Blanks at the end of a line are removed on save | false |
+ {c:lang::keys::trim-on-save}
+.end
+The indent step is the tab interval when {c:indent-width} is not set.  The
+data file does not name {c:tabs}, {c:use-tabs} or {c:trim-on-save}, so those
+values are the defaults.  The language has no indent numbers and no indent
+rules: the indent mode {c:none} gives a new line no indent, whatever the
+line above has, and {k:Shift-F3} and {k:Shift-F4} leave the lines as they
+are.  {k:Shift-F7} shows "keys (none), tabs 4, indent 4, none, trim false" in
+the key list.
+
+.h2 Comments, strings and brackets [lang-keys-marks]
+A line that starts with {c:Key} is a comment line: the heading of the list,
+"Key bindings: N keys.", is one.  The language has no other comment mark, no
+string mark and no bracket, and no key is electric.  {k:Ctrl-/} in a buffer
+that can be changed puts {c:Key } before the text of the marked lines, after
+the indent, and {k:Ctrl-\} takes it away.  {k:Ctrl-]} shows "The cursor is
+not on a bracket." and {k:Ctrl-[} shows "All brackets match."
+
+.h2 Words and colors [lang-keys-words]
+The language has no keywords.  A line that does not start with {c:Key} is cut
+into cells at the tabs and at the runs of two or more blanks.  A cell that
+starts with {c:<} is a key, as {c:<Ctrl-End>}; each part of the line has a
+role that the cells give it.
+.table 24 36
+Part of the line | Role
+The key | keyword
+The command, in the list with commands | string
+The description, in the list with commands | comment
+The description, in the list of keys only | string
+The title of a group, such as Cursor movement | directive
+The heading line | comment
+.end
+In the list of keys only ({k:Shift-F1}) the cell after a key is the
+description, and it has the role of the command.  The colors follow the color
+scheme of the person.  The data file is {c:macros/lang/keys.lang}.
+
+.h2 Templates [lang-keys-templates]
+The language has no template.  {k:Tab} inserts blanks up to the next tab stop in
+a buffer that can be changed, because {c:use-tabs} is false.
+
+.h2 The routine list [lang-keys-routines]
+The language has no routine list.  {k:Ctrl-G} shows the message "There are no
+routines in this buffer."
+
+.h2 Keys [lang-keys-keys]
+The buffer {c:Key bindings} is read only: its title row shows {c:[read only]},
+the name in the status row has a {c:%} in front of it, and a key that would
+change the text shows the error "Buffer is read only."  The movement keys
+work as in any buffer.  The table says what the keys do in a buffer of this
+language that can be changed, and what they do in the key list.
+.table 22 38
+Key | What it does
+{k:Enter} | Break the line and give the new line no indent.  In the key
+ | list: the error "Buffer is read only."
+{k:Tab} | Insert blanks up to the next tab stop.  In the key list: the error
+ | "Buffer is read only."
+{k:Shift-Tab} | Slide the marked lines, or the cursor line, out by one tab
+ | stop.
+{k:Ctrl-/} | Put {c:Key } before the text of the marked lines, or of the
+ | cursor line.  In the key list: the error "Buffer is read only."
+{k:Ctrl-\} | Take {c:Key } away from the marked lines.
+{k:Ctrl-]} | Show "The cursor is not on a bracket." ({n:mac-brace}).
+{k:Ctrl-[} | Show "All brackets match." ({n:mac-brace}).
+{k:Shift-F3} | Leave the marked lines as they are: the indent mode is none.
+{k:Shift-F4} | Insert the scrap as it is.  With an empty scrap: the error "No
+ | scrap to insert."
+{k:Ctrl-G} | Show "There are no routines in this buffer."
+{k:Ctrl-PgUp} | Show "There is no previous routine."
+{k:Ctrl-PgDn} | Show "There is no next routine."
+{k:Shift-F7} | Show the language of the buffer and its main parameters.
+{k:Ctrl-F3} | Choose the language of the buffer by its name.
+{k:Ctrl-F4} | Give the buffer the tab stops of its language again.  The
+ | message is "The parameters of keys are applied."
+.end
+
+.h2 Settings [lang-keys-settings]
+The keys {c:lang::keys::tabs}, {c:lang::keys::use-tabs},
+{c:lang::keys::indent-mode}, {c:lang::keys::indent-width} and
+{c:lang::keys::trim-on-save} replace the values of the data file
+{c:macros/lang/keys.lang}.  The settings of all languages are in
+{x:prog-languages-parameters}.
+
+.h2 Related [lang-keys-related]
+{x:prog-languages} describes the languages in general.  {x:mac-keys} describes
+the commands that show the list and change the keys.  {x:mac-highlight}
+describes the colors.

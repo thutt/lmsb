@@ -1,0 +1,122 @@
+/* Copyright (c) 2026 Logic Magicians Software */
+/*
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * Word processing: the commands of the keys for the right margin, word wrap,
+ * justification, the reformatting of paragraphs and the centering of a line.
+ * The work is done by the primitives wrap_* (docs/WP-DESIGN.txt, and part 9
+ * of docs/MACRO-REFERENCE.txt).  The settings belong to the buffer, so every
+ * buffer has its own margin.  Word wrap itself runs from the key of every
+ * typed character (lmsb::_invalid_key calls wrap_typed), not from this module.
+ *
+ * The keys are in the key table macros/keytables/default.keys.  Alt-F
+ * reformats the paragraph, or the marked lines.  Alt-H centers the line.
+ * Alt-R sets the right margin; an empty answer takes the column of the
+ * cursor.  Alt-G turns word wrap on or off, and Shift-F2 turns justification
+ * on or off.
+ */
+
+module wp {
+    /*
+     * Reformat the marked lines, or the paragraph of the cursor line.  The
+     * cursor goes to the start of the line after.  One step of undo.
+     */
+    void paragraph_key(void)
+    {
+        if (!wrap_paragraph()) {
+            message("There is no paragraph here.");
+        }
+    }
+
+
+    /* Center the cursor line between the first column and the margin. */
+    void center_key(void)
+    {
+        wrap_center_line();
+    }
+
+
+    /*
+     * Set the margin from an answer: a number of columns, or nothing for the
+     * column of the cursor.  Gives the new margin, or 0 if the answer is not
+     * a column (the margin is then as it was).
+     */
+    int set_margin_from(string answer)
+    {
+        int line, column, margin;
+
+        answer = ltrim(trim(answer));
+        if (answer == "") {
+            inq_position(line, column);
+            margin = column;
+        } else {
+            margin = atoi(answer, 10);
+        }
+        if (margin < 2 || margin > 1000) {
+            error("The margin is a column from 2 to 1000.");
+            return 0;
+        }
+        wrap_set_margin(margin);
+        message("Right margin is column %d.", margin);
+        return margin;
+    }
+
+
+    /* Ask for the right margin. */
+    void margin_key(void)
+    {
+        string answer;
+
+        answer = "";
+        if (read_string("Right margin (column): ", answer)) {
+            set_margin_from(answer);
+        } else {
+            error("Cancelled.");
+        }
+    }
+
+
+    /* Word wrap on or off.  Gives the new state. */
+    int wrap_toggle(void)
+    {
+        int now;
+
+        now = !wrap_inq_wrap();
+        wrap_set_wrap(now);
+        if (now) {
+            message("Word wrap on, margin %d.", wrap_inq_margin());
+        } else {
+            message("Word wrap off.");
+        }
+        return now;
+    }
+
+
+    /* Justification on or off.  Gives the new state. */
+    int justify_toggle(void)
+    {
+        int now;
+
+        now = !wrap_inq_justify();
+        wrap_set_justify(now);
+        if (now) {
+            message("Justify on.");
+        } else {
+            message("Justify off.");
+        }
+        return now;
+    }
+}

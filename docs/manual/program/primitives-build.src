@@ -1,0 +1,270 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The primitives of the group build, one headline for each primitive.
+.doc Primitives for build and errors
+.h1 Primitives for build and errors [prog-primitives-build]
+.ix primitives, build
+The primitives for build and errors run a build and read its errors.
+The entries are in alphabetic order.
+
+A build runs a tool (a compiler, make) as a background job in the directory of
+the file, collects its output and makes a list of errors from it by rules.
+Macros move through the list of errors.
+
+.h2 The primitives [prog-primitives-build-list]
+.h3 compile [prog-primitives-build-compile]
+Starts a build.  An empty command is the command of the table
+{c:tools/compile.txt} for the extension of the file.  The modes add up: 1 is
+background (return at once), 2 is warnings only (the list keeps only the
+warnings).  While a foreground build runs the window is drawn and the keys Esc
+and Ctrl-Break stop it (state 4, message "Build stopped."); other keys typed
+meanwhile are kept for after the build.
+.code
+compile (string command, int modes)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:command} | a string
+{c:modes} | an int
+.end
+Result: 0 with a message if the build did not start (one is running, no
+command), 1 for a background build which was started, and otherwise, after the
+build ended, its state as {c:compile_status} gives it (2, 3 or 4).
+Messages: "Build stopped."
+Errors: Another number is an error.
+Related: {c:compile_status}, {x:prog-primitives-build-compile-status}.
+
+.h3 compile_command [prog-primitives-build-compile-command]
+Use this command for the files with the extension (no dot) before the table.
+An empty command takes the choice back.
+.code
+compile_command (string extension, string command)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:extension} | a string
+{c:command} | a string
+.end
+Result: 1, or 0 with a message if there is no room (16 extensions).
+Messages: A message is written in the cases named above.
+Related: {c:compile}, {x:prog-primitives-build-compile}.
+
+.h3 compile_output [prog-primitives-build-compile-output]
+The output of the last build as a list of lines, without line ends (lines are
+cut at 8192 bytes).
+.code
+compile_output (out list lines)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:lines} | a variable of type list, set by the primitive
+.end
+Result: The number of lines.
+Messages: none.
+Related: {c:compile_command}, {x:prog-primitives-build-compile-command}.
+
+.h3 compile_status [prog-primitives-build-compile-status]
+The exit status of the last build (the signal number if a signal ended it, 0
+while it runs) and the counts of errors and warnings which the tool printed.
+.code
+compile_status (out int status, out int errors, out int warnings)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:status} | a variable of type int, set by the primitive
+{c:errors} | a variable of type int, set by the primitive
+{c:warnings} | a variable of type int, set by the primitive
+.end
+Result: The state: 0 no build yet, 1 running, 2 ended with status 0, 3 ended
+with another status, 4 ended by a signal.
+Messages: none.
+Related: {c:compile_output}, {x:prog-primitives-build-compile-output}.
+
+.h3 dos [prog-primitives-build-dos]
+dos (command) runs a line with the shell, waits, and writes its output lines
+as messages.  With no argument, or "", it opens a terminal window with the
+shell.
+.code
+dos (...)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+Further values | Any number of values.
+.end
+Result: The exit status; if a signal ended the line, 256 and the signal
+number; -1 with a message if the line could not run. 0.
+Messages: A message is written in the cases named above.
+Related: {c:run_command}, {x:prog-primitives-build-run-command}.
+
+.h3 error_clear [prog-primitives-build-error-clear]
+Empties the error list (the output stays).
+.code
+error_clear ()
+.end
+Arguments: none.
+Result: 1.
+Messages: none.
+Related: {c:error_count}, {x:prog-primitives-build-error-count}.
+
+.h3 error_count [prog-primitives-build-error-count]
+Returns the number of entries of the kind 0 (all), 1 (errors), 2 (warnings) or
+3 (notes).
+.code
+error_count (int kind)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:kind} | an int
+.end
+Result: The number of entries of the kind 0 (all), 1 (errors), 2 (warnings) or
+3 (notes).
+Messages: none.
+Related: {c:error_clear}, {x:prog-primitives-build-error-clear}.
+
+.h3 error_current [prog-primitives-build-error-current]
+The current error: the file is whole and plain, the line and column from 1 (0
+if the tool gave none), the kind 1, 2 or 3.
+.code
+error_current (out string file,
+               out int line,
+               out int column,
+               out int kind,
+               out string text)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:file} | a variable of type string, set by the primitive
+{c:line} | a variable of type int, set by the primitive
+{c:column} | a variable of type int, set by the primitive
+{c:kind} | a variable of type int, set by the primitive
+{c:text} | a variable of type string, set by the primitive
+.end
+Result: Its number from 1, or 0 if there is no current error.
+Messages: none.
+Errors: Returns its number from 1, or 0 if there is no current error.
+Related: {c:error_count}, {x:prog-primitives-build-error-count}.
+
+.h3 error_parse [prog-primitives-build-error-parse]
+Makes the error list from a list of lines (the output of a tool) with the
+rules of {c:tools/*.fmt}; directory (or "") is what relative names are made
+of.
+.code
+error_parse (list lines, string directory)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:lines} | a list
+{c:directory} | a string
+.end
+Result: The number of errors, or 0 with a message if a build is running.
+Messages: A message is written in the cases named above.
+Related: {c:error_current}, {x:prog-primitives-build-error-current}.
+
+.h3 first_error [prog-primitives-build-first-error]
+Makes the first error current.
+.code
+first_error ()
+.end
+Arguments: none.
+Result: 1, or 0 if the list is empty.
+Messages: none.
+Related: {c:error_parse}, {x:prog-primitives-build-error-parse}.
+
+.h3 inq_cmd_line [prog-primitives-build-inq-cmd-line]
+Returns the arguments with which lmsb was started, without the program name,
+joined with blanks.
+.code
+inq_cmd_line ()
+.end
+Arguments: none.
+Result: The arguments with which lmsb was started, without the program name,
+joined with blanks.
+Messages: none.
+Related: {c:inq_environment}, {x:prog-primitives-build-inq-environment}.
+
+.h3 inq_environment [prog-primitives-build-inq-environment]
+Returns the value of the environment variable, or "" if it is not set.
+.code
+inq_environment (string name)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:name} | a string
+.end
+Result: The value of the environment variable, or "" if it is not set.
+Messages: none.
+Related: {c:next_error}, {x:prog-primitives-build-next-error}.
+
+.h3 next_error [prog-primitives-build-next-error]
+Makes the next error current (the first if none was).
+.code
+next_error ()
+.end
+Arguments: none.
+Result: 1, or 0 if there is none.
+Messages: none.
+Related: {c:previous_error}, {x:prog-primitives-build-previous-error}.
+
+.h3 previous_error [prog-primitives-build-previous-error]
+Makes the previous error current.
+.code
+previous_error ()
+.end
+Arguments: none.
+Result: 1, or 0 if there is none.
+Messages: none.
+Related: {c:next_error}, {x:prog-primitives-build-next-error}.
+
+.h3 run_command [prog-primitives-build-run-command]
+Runs a shell line, waits, and puts its output (standard output and error as
+lines) into the list; at most 4 million bytes.  The build is not touched.
+.code
+run_command (string command, out list output)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:command} | a string
+{c:output} | a variable of type list, set by the primitive
+.end
+Result: The exit status, 256 and the signal number if a signal ended it, or -1
+with a message if it could not run.
+Messages: A message is written in the cases named above.
+Related: {c:compile_command}, {x:prog-primitives-build-compile-command}.
+
+.h3 stop_job [prog-primitives-build-stop-job]
+Asks the running build to end: SIGTERM, or SIGKILL if force is not 0, sent to
+the process group of the job.
+.code
+stop_job (int force)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:force} | an int
+.end
+Result: 1 if a build was running.
+Messages: none.
+Related: {c:run_command}, {x:prog-primitives-build-run-command}.

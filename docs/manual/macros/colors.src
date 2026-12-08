@@ -1,0 +1,161 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module colors.
+.doc The colors module
+.h1 The colors module [mac-colors]
+.ix colors module
+.ix Color scheme
+.ix Color role
+.ix Light and dark scheme
+The module {c:colors} chooses a color scheme by name and changes the colors
+of one role of a scheme.  A scheme is a set of colors for all the roles of the
+screen; the roles are the text, the status row, the menus and so on.  The
+schemes that are installed are {c:default}, {c:brief}, {c:contrast}, {c:dark}
+and {c:light}.  The menu of the schemes and the dialog Color are in
+{x:mac-colorcmd}.
+
+.h2 Commands [mac-colors-commands]
+No key runs a command of the module: run it by name with {k:Shift-Alt-x}.
+.table 22 8 28
+Command | Key | What it does
+{c:colors::light} | none | Use the scheme light.
+{c:colors::dark} | none | Use the scheme dark.
+{c:colors::toggle} | none | Change from light to dark, and from any
+ | | other scheme to light.
+{c:colors::use} | none | Use the scheme whose name is the argument.
+{c:colors::set} | none | Set the colors of one role.
+{c:colors::save} | none | Write the scheme and the colors of the roles to
+ | | the configuration.
+.end
+{k:Shift-Alt-x} runs a command only when its module is loaded; before that
+the message is "colors::light undefined.".  The file {c:user.cb} in the
+directory of the configuration file loads the module with
+{c:load_macro("colors.cb")}.
+
+.h3 colors::use [mac-colors-use]
+{c:colors::use NAME} loads the scheme NAME, draws the whole screen again with
+its colors and shows the message "Color scheme NAME.".  The schemes are the
+files {c:NAME.scheme} in the directory {c:schemes} of the macro path, and the
+scheme {c:default}.  For a name that is not a scheme the message is "There is
+no color scheme 'NAME'." and the colors stay.  Without an argument the
+message is "Wrong arguments.  Usage: colors::use STRING".  The name of the
+scheme is kept in the configuration key {c:colors::scheme} when lmsb ends.
+
+{c:colors::light} and {c:colors::dark} do the same with the names light and
+dark.
+
+.h3 colors::toggle [mac-colors-toggle]
+The command uses the scheme dark when the scheme in use is light, and uses the
+scheme light in every other case.  The message is that of {c:colors::use}.
+
+.h3 colors::set [mac-colors-set]
+{c:colors::set ROLE FOREGROUND BACKGROUND} sets the foreground and the
+background of a role in the scheme in use; the screen is drawn again.  The
+three arguments are typed after the command name, separated by blanks.  A
+color is written {c:#rrggbb}, {c:#rgb} (each digit twice) or {c:X11::name},
+with the name of a color of the X Window System, for example {c:X11::salmon}.
+No other form is accepted, not even the name of a text color such as blue.
+.table 36 24
+Case | Message
+The color is not in one of the three forms | "A color is #rrggbb, #rgb or
+ | X11::name."
+The role does not exist | "'NAME' is not a color role."
+.end
+There is no message when the colors were set.  The change lasts until another
+scheme is used or lmsb ends; it is not written to the configuration, and
+{c:colors::save} writes it on demand.  The dialog Color of {x:mac-colorcmd}
+writes its changes at once.
+
+The roles are:
+.table 20 40
+Role | What it colors
+text | The text and its background.
+cursor | The cell of the cursor.
+status, title | The status row and the title row.
+border | The borders of the active window and of boxes.
+{c:border_inactive} | The borders of the other windows.
+block, match | The marked block and the search match.
+message, error | A message and an error on the status row.
+menu, selected | Menus; the selected item of a menu or list.
+dialog, hotkey | Dialogs; the hot key letter of an item.
+disabled | An item that cannot be chosen.
+comment, string, | The colors that a language uses for its comments,
+ keyword, number | strings, keywords and numbers.
+character, | A character literal and a preprocessor line.
+ preprocessor |
+scrollbar, | The track and the thumb of a scroll bar.
+ scrollthumb |
+{c:button} | The label and the face of a push button of a dialog.
+{c:button_edge} | The lit and the shaded edge of a button.
+{c:button_default} | The outline and the face of the default button.
+{c:button_focus} | The label and the face of the button with the focus.
+{c:button_pressed} | The label and the face of a pressed button.
+{c:button_disabled} | The label and the face of a button that cannot be
+ | used.
+.end
+
+.h3 colors::save [mac-colors-save]
+{c:colors::save} writes the name of the scheme in use to the key
+{c:colors::scheme} and the colors of every role, as the foreground and the
+background in the form {c:#rrggbb}, to the keys {c:colors::role::NAME} (all the
+roles of the table above), and then writes the configuration file; these are
+the keys which the dialog Color writes.  The message is "Colors saved.".  When
+the file cannot be written, the error of the file is the message instead.
+The next start reads the keys back: the scheme first, and then the colors of
+the roles over it.  The command takes no argument.
+
+.h3 Functions for macros [mac-colors-functions]
+{c:colors::get(role)} returns the colors of a role as a text
+"#rrggbb on #rrggbb", the foreground and the background, or an empty text for
+a role that does not exist.  With the scheme {c:default}, the role text gives
+"#aaaaaa on #000000".
+
+.h2 Settings [mac-colors-settings]
+The module reads no setting.  The program reads two at the start:
+.table 24 24 12
+Setting | Values | Default
+{c:colors::scheme} | The name of a scheme | default
+{c:colors::role::NAME} | Two colors, or none | none
+.end
+{c:colors::role::NAME} holds the foreground and the background of the role
+NAME, each as {c:#rrggbb} or {c:X11::name}, for example
+{c:colors::role::text = #55ff55 #101418}.  The dialog Color writes these keys.
+
+
+.h2 Messages [mac-colors-messages]
+.table 30 30
+Message | When it appears
+"Color scheme NAME." | A scheme was used.
+"There is no color scheme 'NAME'." | The name is not a scheme.
+"'NAME' is not a color role." | {c:colors::set} with a wrong role.
+"A color is #rrggbb, #rgb or | {c:colors::set} with a wrong color.
+ X11::name." |
+"Colors saved." | {c:colors::save} wrote the configuration.
+.end
+
+.h2 Example [mac-colors-example]
+Change between the light and the dark scheme, then give the text a red
+foreground on a black background.
+.code
+   Shift-Alt-x   colors::toggle                   Color scheme light.
+   Shift-Alt-x   colors::toggle                   Color scheme dark.
+   Shift-Alt-x   colors::set text #ff0000 #000000
+   Shift-Alt-x   colors::save                      Colors saved.
+.end
+
+.h2 Related [mac-colors-related]
+{x:mac-colorcmd} describes the dialog Color and the menu of the schemes.
+{x:mac-highlight} describes the colors of the text of a language.

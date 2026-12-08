@@ -1,0 +1,69 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module dir_files {
+    // The reason of the last failure.
+    static string why(void)
+    {
+        string reason;
+
+        inq_dir_error(reason);
+        return reason;
+    }
+
+    static string digit(int n)
+    {
+        string text;
+
+        sprintf(text, "%d", n);
+        return text;
+    }
+
+    // Copy, move and delete.  Every primitive gives 1 or 0.  A directory
+    // is copied only with flag 2, a name which exists is not replaced, a
+    // directory which is not empty is deleted only with flag 1, and the
+    // root is never deleted.
+    string changing(string root)
+    {
+        string work = root + "/work";
+        string trail;
+
+        make_directory(work + "/src/deep", 1);
+        set_backup(0);
+        insert("text\n");
+        output_file(work + "/src/f.txt");
+        write_buffer();
+        trail = digit(copy_file(work + "/src", work + "/copy", 0));
+        trail += digit(index(why(), "is a directory") != 0);
+        trail += digit(copy_file(work + "/src", work + "/copy", 2));
+        trail += digit(rename_file(work + "/copy", work + "/moved"));
+        trail += digit(rename_file(work + "/src", work + "/moved"));
+        trail += digit(index(why(), "the file exists") != 0);
+        trail += digit(delete_file(work + "/moved", 0));
+        trail += digit(delete_file(work + "/moved", 1));
+        trail += digit(delete_file("/", 1));
+        trail += digit(index(why(), "refused") != 0);
+        return trail;
+    }
+
+    // A name which is not there is an error with a reason.
+    string missing(string root)
+    {
+        string trail;
+
+        trail = digit(delete_file(root + "/work/none", 0));
+        return trail + " " + why();
+    }
+}

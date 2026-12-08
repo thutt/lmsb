@@ -1,0 +1,237 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the types and the declarations of the macro language.
+.doc The types and declarations of the macro language
+.h1 The types and declarations of the macro language [prog-macro-types]
+.ix types
+.ix Declarations
+.ix Macro language, types
+The macro language has four types, written {c:int}, {c:string}, {c:list} and
+{c:void}.  This manual describes the text of a macro file (comments, names,
+numbers, characters, strings and lines that start with #), the types and their
+values, and the declaration of variables with their scope.
+
+.h2 The text of a macro file [prog-macro-types-lexical]
+A macro text is bytes.  A line ends at a line feed, and a carriage return
+before it counts as a blank.  The lines and the columns in messages count from
+1, and a column counts bytes: a tab is one column.  Bytes above 127 pass
+through unchanged in strings and comments, so a file in UTF-8 works.
+
+.h3 Comments [prog-macro-types-comments]
+Both forms of C are allowed: {c:/* ... */} and {c://} to the end of the line.
+A block comment does not nest: a second {c:/*} inside it is text, and the
+first {c:*/} ends it.  A block comment that is not closed is the error
+"unterminated comment".
+
+.h3 Names and keywords [prog-macro-types-names]
+A name is letters, digits and underscores, and does not start with a digit.
+A name may also be a period followed by a name ({c:.c_indent}): macros that
+belong to a file extension are named so.  Names are case sensitive.
+
+The keywords are {c:int}, {c:string}, {c:void}, {c:list}, {c:static},
+{c:module}, {c:if}, {c:else}, {c:while}, {c:do}, {c:for}, {c:switch},
+{c:case}, {c:default}, {c:break}, {c:continue}, {c:return} and {c:loop}.  The
+words {c:for} and {c:continue} are reserved and start no statement.  The word
+{c:default} is also accepted as the name of a macro when it is not a label.
+The word {c:returns} is no keyword: it is special inside a macro
+({n:prog-macro-statements-return}).  The words {c:extern}, {c:global},
+{c:replacement}, {c:NULL} and {c:char} are ordinary names; a text that starts
+a declaration with {c:extern} or {c:global} is a syntax error.
+
+.h3 Numbers [prog-macro-types-numbers]
+A number is decimal or hexadecimal ({c:0x} or {c:0X} followed by digits in
+either case).  A number is a signed int of 64 bits.  There is no minus in a
+literal: {c:-5} is the operator {c:-} and the number 5.  There are no floating
+point numbers.
+.table 28 33
+Text | Meaning
+{c:0xFFFFFFFFFFFFFFFF} | A hexadecimal number may fill all 64 bits;
+ | this one is -1.
+{c:0xFFFFFFFF} | 4294967295.
+{c:010} | Decimal 10.  A leading zero marks an octal
+ | number only in a command string
+ | ({n:prog-macro-functions-commands}).
+{c:9223372036854775808} | The error "integer constant too large".
+{c:12ab} | The error "invalid number".
+.end
+
+.h3 Characters [prog-macro-types-characters]
+A character such as {c:'a'}, {c:'\n'} or {c:'\x41'} stands for the value of
+the byte as an int.  The escapes are {c:\n}, {c:\t}, {c:\r}, {c:\\}, {c:\'},
+{c:\"} and {c:\xHH} (one or two hexadecimal digits).  Any other character after
+a backslash stands for itself: {c:'\;'} is the character {c:;}.  Two
+characters in quotes ({c:'ab'}) are the error "unterminated or too long
+character constant".
+
+.h3 Strings [prog-macro-types-strings]
+A string is in double quotes and on one line, and the escapes of a character
+apply.  A string never holds a zero byte: {c:"\x00"} is the error "a string
+cannot hold a zero byte".  A string that is not closed on its line is the error
+"unterminated string".
+
+.h3 Lines that start with # [prog-macro-types-preprocessor]
+Lines that start with {c:#} are handled before the text is compiled.
+.table 22 39
+Line | What it does
+{c:#include "NAME"} | Includes the module NAME
+ | ({n:prog-macro-language-modules}).
+{c:#include <NAME>} | The same.
+{c:#define NAME text} | Replaces the name by the text where it stands as a
+ | name, not inside a string or a comment.  A line
+ | that ends in a backslash goes on.
+{c:#ifdef NAME} | Reads the lines up to {c:#else} or {c:#endif} when the
+ | name is defined.
+{c:#ifndef NAME} | The same when the name is not defined.
+{c:#else}, {c:#endif} | Close or turn a condition.
+{c:#undef NAME} | Removes a definition.
+.end
+An include may nest 16 deep, and conditions may nest 32 deep.  A replacement is
+not replaced again by the same name, so {c:#define A A} ends.  A definition with
+parameters ({c:#define F(x) x}) is the error "#define with parameters is not
+supported".  Any other directive ({c:#if}, {c:#pragma}) is the error "unknown
+directive".  The text that a false condition skips is still read as tokens, so
+it must be well formed: a string that is not closed is an error there too.
+.code
+#define LIMIT 3
+#define GREETING "hello"
+#ifdef LIMIT
+#define MODE "limited"
+#else
+#define MODE "free"
+#endif
+
+module pp_define {
+    string test(void)
+    {
+        string text;
+
+        sprintf(text, "%s %s %d", GREETING, MODE, LIMIT * 2);
+        return text;
+    }
+}
+# pp_define::test returns "hello limited 6".
+.end
+
+.h2 Types and values [prog-macro-types-values]
+.table 12 49
+Type | Values
+{c:int} | A signed number of 64 bits.  An overflow wraps around and is no
+ | error.  A comparison and the operators {c:!}, {c:&&} and {c:||} give 0 or
+ | 1.
+{c:string} | A string of bytes without a zero byte, at most 1048576 bytes.  It
+ | is compared byte by byte ({n:prog-macro-expressions-strings}).
+{c:list} | A list of ints and strings, at most 100000 items.  A list holds no
+ | list.  The items are counted from 1.
+{c:void} | What a macro gives when it returns nothing.  A void value cannot be
+ | stored, passed or used in an expression.
+.end
+A variable that is not given a value is 0, the empty string or the empty list.
+A value is copied when it is assigned, passed or returned; a list is copied
+whole, so two lists never share an item.  There are no references and no null
+value.
+
+The type of a value is checked when a macro runs.  There is no conversion
+between int and string in either direction: {c:"5" + 1} is an error, and so are
+a string used as a condition and an int given to a parameter that is a string.
+A literal of the wrong type in an assignment or in a declaration with an
+initializer is found when the file is loaded: "cannot assign string to int".
+To go from text to a number use {c:atoi}, and to go from a number to text use
+{c:sprintf} ({n:prog-primitives-strings}).
+
+.h2 Declarations [prog-macro-types-declarations]
+A local variable is declared with its type and may have an initializer.
+.code
+int a, b = 1;
+string name = "x" + "y";
+list items = [1, 2];
+.end
+A declaration may stand where a statement may stand, also inside a
+{c:switch}.  A variable that is not initialized has the zero of its type.  There
+is no void variable and no void parameter with a name.
+
+A variable declared inside a module block and outside any macro is a variable of
+the module.  It keeps its value between calls.  Its initializer runs when the
+module is loaded, in the order of the text, and may call macros.  A variable of
+the module may be used before its place in the text, because the whole module is
+read first.  There are no global variables.  A variable of another module is
+used by its full name, {c:module::variable}, which can be read and assigned;
+the module is loaded when it is not loaded yet.  A variable declared
+{c:static} is private to its module.
+.code
+module ty_decl {
+    int count;                  // A variable of the module: 0 at first.
+    string name = "lmsb";
+    static int hidden = 7;
+
+    int next(void)
+    {
+        count += 1;
+        return count;
+    }
+
+    string locals(void)
+    {
+        int a, b = 1;
+        string s;
+        list l = [1, "two"];
+        string text;
+
+        a = b + 1;
+        sprintf(text, "%d %d [%s] %s", a, b, s, name);
+        return text;
+    }
+}
+# ty_decl::locals returns "2 1 [] lmsb".  Each call of ty_decl::next
+# returns one more than the call before.
+.end
+
+.h2 Scope [prog-macro-types-scope]
+A name is looked up in this order, and nowhere else:
+.table 6 55
+Step | Where the name is looked for
+1 | A local variable or a parameter of the macro, the innermost block first.
+2 | A variable of the current module.
+.end
+A plain name that is neither is the error "'missing' is not declared in module
+'M'" when the file is loaded.  When exactly one other module has a public
+variable of that name, the message adds "the module 'N' has a variable of that
+name: write N::missing".  A name that is found in the macros that called does
+not exist: the scope is fixed by the text.
+
+Each block has a scope of its own, and a name is known from its declaration to
+the end of the block.  Declaring a name twice in one block is the error "'a' is
+already declared in this block".  A name in an inner block may hide a name of an
+outer block, of the parameters or of the module.  The parameters are in the
+outermost block of the macro, and the body is a block of its own, so the body
+may declare a name like a parameter.  A local variable may have the name of a
+macro, because a call is a name followed by a parenthesis; a variable of the
+module may not have the name of a macro of the module ("'x' is a macro of
+module 'M' and cannot also be a variable").
+.code
+module e_undecl {
+    int f(void)
+    {
+        return missing + 1;
+    }
+}
+# Loading fails with:
+#   e_undecl.cb:4:16: 'missing' is not declared in module 'e_undecl'
+.end
+
+.h2 Related [prog-macro-types-related]
+{x:prog-macro-language} describes modules, {x:prog-macro-expressions} the
+operators, {x:prog-macro-statements} the statements and
+{x:prog-macro-functions} the macros.

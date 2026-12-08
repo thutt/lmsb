@@ -1,0 +1,164 @@
+Copyright (c) 2026 Logic Magicians Software
+
+lmsb is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option)
+any later version.
+
+lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+details.
+
+You should have received a copy of the GNU General Public License along
+with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+Display characters of lmsb (worklist B16)
+=========================================
+
+Decision of 2026-12-04 (job AUDIT).  The characters which lmsb itself puts on
+the screen, apart from the text of the person, are chosen so that the default
+fonts need nothing but ASCII, the Latin-1 characters of the DOS set and
+the characters which lmsb draws itself.  lmsb draws the characters U+2500 to
+U+259F (lines, boxes, blocks and shades; src/boxdraw.c) and, since this
+decision, U+25B2, U+25BC and U+FFFD.  No font is asked for these, so they join
+and look the same in every font.  Everything else comes from the font.
+
+What is used now (checked by reading the code: every source, macro, help and
+test file of the tree is pure ASCII, so there is no character in a string
+literal; every code point is a number in the code listed in the last column).
+
+  Purpose                Character         Code point     Where in the code
+  ---------------------  ----------------  -------------  ------------------
+  Line between windows   light vertical    U+2502         windraw.c,
+                                                          VERTICAL_LINE
+  Frame of a menu        light box set     U+2500 2502    menu.c, BOX_*
+                         (lines, four      250C 2510
+                         corners, two      2514 2518
+                         tees)             251C 2524
+  Frame of a dialog      double box set    U+2550 2551    dialog.c, BOX_*
+                         (lines, corners)  2554 2557
+                                           255A 255D
+  Scroll bar track       light shade       U+2591         scrollbar.h,
+                                                          SCROLL_TRACK
+  Scroll bar thumb       full block        U+2588         scrollbar.h,
+                                                          SCROLL_THUMB
+  Scroll bar arrows      up and down       U+25B2 25BC    scrollbar.h,
+                         triangles                        SCROLL_ARROW_UP and
+                                                          _DOWN
+  List box track and     light shade and   U+2591 2588    dialog.c,
+  thumb in a dialog      full block                       SCROLL_TRACK and
+                                                          SCROLL_THUMB
+  Check box              [x] and [ ]       ASCII          dialog.c, draw of
+                                                          CONTROL_CHECK
+  Radio button           (*) and ( )       ASCII          dialog.c, draw of
+                                                          CONTROL_RADIO
+  Arrow of a list field  v                 ASCII          dialog.c, ARROW_FG
+  Modified file          *                 ASCII          statusrow.c,
+                                                          windraw.c
+  New file in a title    (new)             ASCII          windraw.c
+  Control character in   middle dot        U+00B7         windraw.c,
+  the text                                                windraw_glyph
+  Byte which is not      replacement       U+FFFD         screen.c and term.c,
+  UTF-8                  character                        REPLACEMENT;
+                                                          boxdraw.c draws it
+  Terminal window,       diamond           U+2666         term.c, graphics
+  DEC special graphics   shade             U+2592
+  (ESC ( 0), by letter   H F C L N V       ASCII          the control
+  from ` to ~                                             pictures
+                         degree, plus      U+00B0 00B1    (the 3rd to 6th,
+                         or minus                         9th and 10th)
+                         box characters    U+2500 2502    the scan lines (o
+                                           250C 2510      to s) are U+2594,
+                                           2514 2518      U+2500 three
+                                           251C 2524      times and U+2581
+                                           252C 2534
+                                           253C
+                         less or equal,    U+2264 2265
+                         greater or equal  03C0 2260
+                         pi, not equal     00A3 00B7
+                         pound, dot
+
+Bullets, check marks, ballot boxes, arrows other than the two triangles,
+ellipses and the angle brackets of buttons are not used anywhere.
+
+Which fonts have them (fc-list with the charset and spacing=100, checked on
+2026-12-04 on Ubuntu with fontconfig; Y is yes).  The first five are the
+default list of C18 in order.
+
+  Character   Liberation  Cousine  Nimbus    DejaVu    FreeMono  Noto Sans
+                 Mono               Mono PS   Sans Mono             Mono
+  ----------  ----------  -------  --------  --------  --------  ---------
+  U+2500 to        Y         Y        Y         Y         Y         Y
+  U+259F       (drawn by lmsb; the font is not asked)
+  U+25B2 25BC      Y         Y        Y         Y         Y         Y
+  U+FFFD           -         -        -         Y         Y         Y
+  U+2666           Y         Y        Y         Y         Y         -
+  U+00B7 00B0      Y         Y        Y         Y         Y         Y
+  U+00B1 00A3
+  U+2264 2265      Y         Y        Y         Y         Y         Y
+  U+2260 03C0
+  U+25C6           -         -        Y         Y         Y         Y
+  U+2409 240A      -         -        -         -         Y         -
+  U+23BA to 23BD   -         -        -         -         Y         Y
+
+Noto Mono and Courier Prime have almost none of these (Noto Mono has U+00B7,
+U+00B0, U+00B1, U+2264, U+2265, U+2260, U+03C0 and U+FFFD; Courier Prime has
+the Latin-1 ones and the three math ones and lacks the rest).  Courier Prime
+has spacing 90 (dual), so the F10 menu, which lists spacing 100 and 110 only,
+does not show it; the configuration key font::family can still name it (C18).
+
+Why these choices
+
+  - Liberation Mono, the default, lacks U+FFFD although it has the whole DOS
+    set.  Before this decision a byte which is not UTF-8 was drawn from
+    another font (or not at all if no font had it).  Now lmsb draws a half
+    shaded cell, which a person cannot take for text.  The code point stays
+    U+FFFD in the screen and in the dump of the screen (LMSB_SCREEN_DUMP), so
+    that a script sees the same character as before.
+  - The triangles U+25B2 and U+25BC are in the DOS set and in the five default
+    fonts, but not in Courier Prime, Noto Mono and some other fixed fonts.
+    The scroll bar is on every window, so lmsb draws them (a triangle half the
+    height of the cell and three quarters of its width, in the middle).
+  - The DEC special graphics set had six control pictures (U+2409 to U+240D
+    and U+2424, U+240B) and four scan lines (U+23BA to U+23BD) which only
+    FreeMono, and for the scan lines Noto Sans Mono, have, and a diamond
+    (U+25C6) which the first two defaults lack.  Programs of the terminal
+    window rarely use them (ncurses uses the diamond and the shade).  They are
+    now the card suit diamond U+2666, the letters H F C L N V, and lines which
+    lmsb draws.  The scan lines lose their height: the three middle ones are
+    all the line U+2500.
+  - The boxes and shades of dialogs, menus and scroll bars stay as they are:
+    they are in the range lmsb draws.
+  - Check boxes, radio buttons and the arrow of a list field are ASCII, so
+    no font matters.
+
+What happens when a glyph is missing
+
+The front end (src/xfront.c, font_for and draw_glyph) asks the chosen font
+first.  If the font lacks the character it asks fontconfig for a fixed pitch
+font which has it, keeps up to FALLBACK_MAX such fonts and clips each glyph
+to its cell (a character of East Asian width to its two cells, in which it
+is centered; its combining marks are placed by their ink).  If no installed
+font has the character the character is
+remembered as missing (at most MISSING_MAX of them) and drawn with the chosen
+font, which gives that font's shape for a missing glyph (an empty box or
+nothing).  The character keeps the number of cells of its width and nothing
+else on the screen is disturbed.  Characters of the text of a person are not
+changed by any of this: a character the person typed or loaded is shown as
+the font allows; only the characters in the table above are chosen by lmsb.
+
+Seen under Xvfb with Liberation Mono at 12 points (cell 10 by 19 pixels): a
+byte 0xFF in a file shows as a half shaded cell, a control character as a
+middle dot, and the scroll bar has a triangle at each end.
+
+To repeat the check
+
+  for cp in 25b2 25bc fffd 2666; do
+      echo "U+${cp}:"; fc-list ":charset=${cp}:spacing=100" family | sort -u
+  done
+
+Tests: tests/test_boxdraw.c (the triangles, the replacement cell and the
+characters which are left to the font), tests/test_term.c (test_charsets, the
+special graphics set), tests/test_windraw.c and tests/test_scrollbar.c (the
+code points used).

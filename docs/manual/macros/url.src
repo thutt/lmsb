@@ -1,0 +1,87 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module url.
+.doc The url module
+.h1 The url module [mac-url]
+.ix url module
+.ix Web address
+.ix curl
+The module {c:url} reads the page at an http or https address into a new
+buffer.  The transfer is made by the program {c:curl}, in the background: the
+window stays usable, and the buffer appears when the text has arrived.  The
+text is put in the buffer as it comes, with no conversion.
+
+The module has one command and no key.
+
+.h2 Commands [mac-url-commands]
+.table 22 14 24
+Command | Key | What it does
+{c:url::read} | none | Ask for an address and read it into a new
+ | | buffer.
+.end
+
+.h3 url::read [mac-url-read]
+The command asks "URL: ".  The line of the prompt is empty.  {k:Esc} gives
+the message "Cancelled." and reads nothing.
+
+The command starts the read with the primitive {c:url_read} and shows
+"Reading the address in the background."  When the text has arrived, a new
+buffer is made and shown in the current window.  Its name is the address, it
+is a scratch buffer (it can be left without a question about changes),
+and the message "Read N
+bytes from ADDRESS." is shown.  The buffer that was current stays as it was.
+
+The address must begin with {c:http://} or {c:https://}, has no blank and no
+control character, and names a host.  A redirect is followed, at most five
+times, and only to an http or https address.  A status of the server that
+means an error (404, for example) is an error of the read and gives no
+buffer.  A user name and password in the address do not appear in any
+message.  At most eight transfers of the network modules run at a time.
+
+.h2 Settings [mac-url-settings]
+The module reads no setting.
+
+.h2 Messages [mac-url-messages]
+.table 28 32
+Message | When it appears
+"Cancelled." | {k:Esc} in the prompt.
+"Reading the address in the | The read has started.
+ background." |
+"Read N bytes from ADDRESS." | The text has arrived.
+"Only http and https addresses | The address has another scheme.
+ are read." |
+"The address has no host." | There is nothing after the scheme.
+"The address has a blank or a | The address has a blank or a control
+ control ..." | character.
+"The address is too long." | The address has more than 4095 bytes.
+"Too many network jobs are | Eight transfers are running.
+ running." |
+"ADDRESS: curl: (22) ..." | The server answered with an error status.
+"ADDRESS: curl: (7) ..." | {c:curl} could not connect to the host.
+.end
+
+.h2 Example [mac-url-example]
+Read a page into a buffer.  The module must be loaded first, as
+{x:mac-execute} says.
+.code
+   Shift-Alt-x   load_macro "url.cb"   Enter
+   Shift-Alt-x   url::read   Enter
+   http://127.0.0.1:8099/index.html   Enter
+                 the message "Read 17 bytes from http://127.0.0.1:8099/..."
+.end
+
+.h2 Related [mac-url-related]
+{x:mac-remote} reads a file of another system.  {x:mac-mail} reads mail.

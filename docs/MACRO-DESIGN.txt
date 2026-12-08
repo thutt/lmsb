@@ -1,0 +1,1129 @@
+Copyright (c) 2026 Logic Magicians Software
+
+lmsb is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option)
+any later version.
+
+lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+details.
+
+You should have received a copy of the GNU General Public License along
+with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+The macro language of lmsb: design
+==================================
+
+Written for item C09 (compiler and interpreter).  It serves worklist items
+B12, B14 and B15 as a basis: it records what the engine does, so that the
+reference (B15) can be written from it and the open points can be probed in
+the original (B14).  The engine is built to this text (modules, 64 bit ints,
+no for, no continue, no optional arguments); where this text and the code
+disagreed, this text won.
+
+Compatibility.  The language is derived from CBRIEF, but it is its own
+language (owner's decision, 2026-12-02).  It is NOT source compatible with
+the shipped 40 year old CB files, and compatibility with them is not a goal
+and will not happen: they are not loaded, not converted and not wrapped in
+modules.  They are kept as a reference to what the original editor did, and
+the macros of lmsb are written new, in this language.  Where this text says that
+the sources "use" a construct, it is giving the reason for keeping something
+the language shares with them; nothing is promised about running them.
+
+Marks.  Each point carries one mark.
+
+  [O]  Observed: the shipped CBRIEF sources use it (the macro inventory,
+       the macro findings).  The sources show what the authors wrote, not
+       all that the compiler accepts, so "observed" is no proof of the exact
+       meaning.
+  [D]  Documented in a written source in this tree (the User's Guide in
+       the manual, or the macro notes).  GRIEF's documentation is
+       a guide only and is not cited as a source.
+  [N]  Newly designed here.  Either nothing was seen, or the meaning was not
+       settled; the open questions at the end list what to probe in the
+       original and what to ask the owner.
+
+Contents
+  1  What the engine is
+  2  Source text
+  3  Lexical rules
+  4  The preprocessor
+  5  Types and values
+  6  Declarations and scope
+  7  Expressions
+  8  Statements
+  9  Macros: definition, call, arguments, return
+ 10  Autoload, units, events, keys
+ 11  Lists
+ 12  Interpreter: tree or byte code
+ 13  Primitives and their registry
+ 14  The interface of the engine
+ 15  Errors
+ 16  Limits
+ 17  Open questions
+ 18  Files and tests
+ 19  Modules
+ 20  The editor and the start-up file
+
+
+1  What the engine is
+---------------------
+
+A library inside src/, with no dependence on X, the screen or the keyboard.
+It compiles CBRIEF text and runs it.  Everything the macros do to the editor
+goes through primitives, which are C functions registered by name.  The
+editor will register its commands the same way (write_buffer, edit_file,
+set_buffer and so on) when they exist.  [N]
+
+Parts:
+
+  macro_lex.c      Lexer and preprocessor: text to tokens.
+  macro_parse.c    Parser and compiler: tokens to a tree with the names
+                   resolved, and the checks which need no running.
+  macro_vm.c       The engine: the table of macros, the modules, loading,
+                   the interpreter, calls, errors, limits, the interface for
+                   primitives.
+  macro_value.c    Values: int, string, list.
+  macro_lib.c      Primitives of the language itself (strings, lists, formats,
+                   messages, arguments, events, keys, autoload).
+  macro_edit.c     Primitives on a buffer and a view (buffer.h, cursor.h).
+  macro_files.c    Primitives on files and prompts (files.h): write_buffer,
+                   edit_file, exit, set_backup, inq_names, output_file,
+                   read_string.
+  macro.h          The public interface.  The other headers are internal.
+
+The engine never calls abort or exit.  Every failure is an error return with
+a place (section 15).  After an error the engine is as usable as before.  [N]
+
+
+2  Source text
+--------------
+
+A source text is bytes.  A line ends at LF; CR before it is blank space.
+Lines and columns in errors count from ONE, and a column counts bytes (a tab
+is one column).  Bytes above 127 are allowed in strings and comments and pass
+through untouched, so a UTF-8 file works.  [N]
+
+The DOS characters of the shipped sources (characters.txt) are not handled by
+the engine; the shipped files are not loaded (see "Compatibility" above).  [N]
+
+
+3  Lexical rules
+----------------
+
+Comments.  Both forms, "/* */" and "//".  A block comment does not nest: a
+second "/*" inside one is text, and the first "*/" ends it.  [O]
+
+Numbers.  Decimal and hexadecimal (0x or 0X).  An int is a signed 64 bit
+number (owner's decision, question 2).  A decimal number above
+9223372036854775807 is an error.  A hexadecimal number may fill 64 bits:
+0xFFFFFFFFFFFFFFFF is -1, and 0xFFFFFFFF is 4294967295.  A number followed by
+letters or digits of no base is an error.  [O] for the forms, [N] for the
+limits.
+
+Characters.  'a', '\n', '\x41' and so on stand for the byte value as an int.
+The sources use '\;' as well, which is the character ;.  [O]
+
+Strings.  In double quotes, on one line.  The escapes \n \t \\ \" and \xHH
+(one or two hex digits) are seen in the sources.  [O]  Also known: \r, \'.  Any
+other character after a backslash stands for itself (as in '\;').  [N]  A
+string never holds a zero byte: "\x00" is an error.  [N]
+
+Names.  Letters, digits and underscore, not starting with a digit; or a period
+followed by a name (.c_indent), for the macros which belong to a file
+extension.  [O]
+
+Keywords.  int string void list static module if else while do for
+switch case default break continue return loop.  ("for" and "continue"
+are reserved but there is no such statement, section 8.)  [O] except "list",
+"static", "module" and "loop" [N].  There is no replacement mechanism and no
+keyword for it (section 10).  The old keywords "extern" and
+"global" are removed (section 6).  "char" is not reserved.  [O]  "default"
+is also accepted as the name of a macro when it is not a label (the sources
+do that).  [O]  "returns" is not a keyword but is special (section 9).
+
+Operators and punctuation.  ( ) { } [ ] ; , : :: ? ~ ... + - * / % & | ^ ! < > =
+++ -- == != <= >= && || << >> and the compound assignments += -= *= /= %= &= |=
+^= <<= >>=.  [O] for those the sources use (see inventory); the rest [N].
+"[" and "]" are only for list values [N].  "~" is bitwise not [N]
+(it was also the mark of an optional parameter, removed in section 9).
+
+
+4  The preprocessor
+-------------------
+
+  #include "file"  and  #include <file>   The text comes from the loader
+      function of the engine (macro_set_loader), which is told whether the
+      angle form was used.  Nested to 16 levels.  [O]
+  #define NAME text      No parameters.  The text is replaced where the name
+      is used as a name; a replacement is not replaced again by the same
+      name (so "#define A A" ends).  A line ending in a backslash goes on.  [O]
+      #define with parameters is an error.  [N]
+  #ifndef NAME ... #endif   [O]
+  #ifdef, #else, #undef     [N]
+  Anything else (#if, #pragma ...) is an error.  [N]
+
+Skipped text (a false condition) is still read as tokens, so it must be well
+formed: a string which is not closed is an error there too.  [N]  The names of
+included files appear in errors.
+
+
+5  Types and values
+-------------------
+
+int      A signed 64 bit number (owner's decision, question 2).  Overflow
+         wraps around, with no error.
+         Division and remainder by zero are errors.  Shifts need a count from
+         0 to 63.  [N]  A shift right (>>) is signed: it is an arithmetic
+         shift, which copies the sign bit, so -8 >> 1 is -4 and -1 >> 63 is
+         -1.  It is not an unsigned (logical) shift.  A shift left (<<)
+         shifts in zero bits and wraps like the other operations.  The
+         engine must not rely on the C compiler for >> of a negative number
+         (the result is implementation defined in C99): it computes the
+         arithmetic shift itself.  [N]  (Owner's decision.)
+string   A string of bytes without zero bytes.  Compared byte by byte,
+         unsigned (see "Order of strings" in section 7).  The size of one
+         string is limited (section 16).  [O] for the type, [N] for the
+         rest.
+list     A list of ints and strings (not of lists).  [N]  See section 11.
+void     The result of a macro which returns nothing.  It cannot be stored,
+         passed or used in an expression.  [N]
+         There is no NULL: every argument must be given (section 9).  [N]
+
+Values are copied when they are assigned, passed or returned; a list is copied
+whole.  There are no references and no shared lists.  [N]
+
+A variable which is not given a value is zero: 0, the empty string, the empty
+list.  [N]  (Question 4.)
+
+The type of an operand is checked when it runs.  There is no conversion
+between int and string.  [N]  (Question 7.)  The compiler finds a literal or a
+typed variable of the wrong type in an assignment or an initializer.  [N]
+
+
+6  Declarations and scope
+-------------------------
+
+Local variables: "int a, b = 1;" [O], with an initializer if wanted [O], in
+any place a statement may stand [O].  A block has its own scope; the same
+name twice in one block is an error.  [N]
+
+Variables of the module: declared inside the module block, outside any
+macro.  They keep their value.  Their initializers run when the module is
+loaded, in order.  [O]  (The sources call them variables of the file; with
+modules, section 19, the file is the module.)
+
+There are no global variables (owner's decision, replacing the keywords
+"global" and "extern" of the sources).  A variable of another module is used
+by its full name, module::variable, as a macro is:
+
+    quicksort::count = quicksort::count + 1;
+
+The module must be known: included (section 19) or loaded.  [N]
+
+A name is looked up in this order, and nowhere else:
+  1. a local variable or a parameter of the macro (the innermost block first);
+  2. a variable of the current module, found by its plain name (a variable
+     may be used before its declaration: the whole module is read first).
+A plain name which is neither is an error when the module is loaded (the
+parser reports it with the file, line and column).  A variable of another
+module is
+never found by its plain name, and the error names the module which has a
+variable of that name, when there is exactly one.  [N]  A name with a double
+colon is a module and a variable of it; the module must exist (it is loaded by
+its name if it is not, section 19) and the variable must be declared in it (and
+not "static", section 19).  The type of the variable is kept.  [N]  The
+dynamic scoping of GRIEF (a name found in the macros which called) is NOT
+implemented.  [N]
+(Question 6.)
+
+Visibility.  A variable of a module may be read and written from other
+modules by its full name.  A variable declared "static" is private to its
+module.  [D]  (Same rule as for macros, section 19.)
+
+The keywords "global" and "extern" are removed from the language; a source
+which has them is a syntax error.  [N]
+
+A macro may be declared before it is defined ("int f(int n);"), which has no
+effect.  [O] (extern void f(); in the sources.)
+
+
+7  Expressions
+--------------
+
+Precedence, from the loosest:
+
+  ,                                     comma           value of the last
+  = += -= *= /= %= &= |= ^= <<= >>=     right to left
+  ?:                                    right to left
+  logical or, logical and               stop early (question 5)
+  |  ^  &
+  == !=
+  < > <= >=
+  << >>
+  + -
+  * / %
+  prefix: - + ! ~ ++ --                 postfix: ++ --
+
+All as in C.  [O] for the operators in the sources, [N] for | ^ ~ << >> and
+the compound forms which they did not use.
+
+Int operations as in C on 64 bits, computed on unsigned numbers so that
+overflow wraps.  A comparison
+or ! gives 0 or 1.  && and || give 0 or 1 and do not run the right side
+when the left decides.  [N]
+
+String operations: + joins; == != < > <= >= compare.  [O]  Nothing else.
+
+Order of strings.  The comparison is by BYTES, each byte taken as an unsigned
+number from 0 to 255, from the first byte on; a string which is a prefix of
+another is the smaller; two strings are equal only if every byte is equal.
+So it is neither a comparison of ASCII only nor one that knows UTF-8, and it
+does not depend on the locale: it is the order of memcmp.  [N]  For text in
+UTF-8 this gives the order of the code points (UTF-8 was made so that byte
+order and code point order agree), so "Z" < "a" < "e" < "\xc3\xa9" (the letter
+e with an acute accent) < "\xe2\x82\xac" (the euro sign).  Upper case letters
+come before lower case ones, and an accented letter comes after "z"; there is
+no case folding, no accent folding and no dictionary order.  A string that is
+not valid UTF-8 is compared by its bytes in the same way, with no error.
+A comparison of text for a person (a sorted list in a dialog) is a primitive
+for that, not these operators.  [N]  The same order is used by switch to
+find equal strings (equality only).
+
+List operations: + adds an item or joins a list.  [N]
+
+Conditions (if, while, do, ?:, !, &&, ||) must be ints.  [N]
+
+An assignment is an expression with the assigned value.  [O]  The right side
+runs before the variable is read (compound forms).  [N]  Only a variable can
+be assigned or counted with ++ and --.
+
+Arguments of a call run from left to right.  [N]  Every argument must be
+given: f (a, , c), f (a, ) and f (,) are errors (owner's decision, section
+9).  A call with no arguments is f ().
+
+
+8  Statements
+-------------
+
+if, if else, while, do while, loop, break, return, blocks, the empty
+statement.  [O] except "loop" [N].  No goto.  [O]
+
+There is no for loop (owner's decision: a simplification of the language).
+The word "for" is reserved, and a for statement is a syntax error, like any
+other word in a place where it cannot stand.  A loop is written with while
+or do while.  [N]
+
+loop { ... } is the indefinite loop: its body runs again and again, with no
+condition.  It ends through break; (or return, which ends the macro, or a
+runaway stop, section 16).  [N]
+
+break; leaves the innermost loop, whichever kind it is: loop, while or do
+while.  In a loop which holds a switch, a break inside the switch acts on the
+LOOP.  [O]  (HELP.CB:512 says so.)  A break in a switch which is not in any
+loop leaves the switch.  A break with no loop and no switch around it is a
+syntax error.  [N]
+
+There is no continue statement (owner's decision).  The word is reserved and
+a continue is a syntax error.  A loop which would skip the rest of its body
+uses an if.  [N]
+
+There is no exit statement.  The primitive exit, which leaves the editor, is
+an ordinary primitive.  [N]
+
+switch (value) { ... }.  The value is an int or a string.  [O]  The case
+values are run in order, until one equals the value; a case value may be a
+call.  [O]  The statements after the matching label run up to the next label
+or the end, and then control LEAVES the switch: there is no fall through.  [O]
+Labels with nothing between them share their statements (case 1: case 2: x).
+[O]  default may stand anywhere and is taken only when no case matches.  [N]
+A case of another type than the switch is an error when it is reached.  [N]
+With duplicate cases the first wins.  [N]
+
+A statement which declares a variable may stand in a switch.  The variable of
+a group which was jumped over has no value ("not initialized") but has its
+type.  [N]
+
+
+9  Macros: definition, call, arguments, return
+----------------------------------------------
+
+Definition: [type] name (parameters) { body }.  The type is
+void, int, string, list, or nothing (the macro may then return any value).  [O]
+A parameter is "type name", a name alone (any type), "..." (any number of
+further arguments) or "void" alone (none).  Parameter names may be left out.
+[O]  The mark "~type name" of an optional parameter is removed.  [N]
+
+Calling.  Arguments are passed by value.  EVERY argument must be provided,
+for macros and for primitives alike: there are no optional parameters, no
+default values and no left out arguments (owner's decision).  A call with
+fewer arguments than the macro has parameters is an error, and so is a call
+with more arguments, unless the macro has "...".  A typed parameter given a
+value of another type is an error.  [N]
+
+Arguments by number: get_parm (n, var) copies argument n (from zero) into var
+and gives 1, or gives 0 if there is none (this happens only in a macro with
+"...").  The prompt, length and initial value of the original, which asked the
+person when the argument was missing, are removed with the optional arguments:
+a macro which wants an answer from the person calls a prompt primitive
+itself.  [N]  put_parm (n, value) sets
+argument n of the running macro, and also the variable which the caller passed
+as that argument, so that a macro hands results back.  [O] for the calls
+(124 and 16 uses); the meaning of the extra arguments of get_parm and the
+effect on the caller are [N].  (Question 9.)  The variable of get_parm must
+have the type of the argument.
+
+Results.  "return value;" and "returns (value);" both set the result and END
+the macro.  [N]  The sources use returns 244 times, always as the last thing a
+macro does, so the sources cannot say whether it ends the macro.  (Question
+1.)  A macro with a declared type returns the zero of the type if it returns
+nothing, and the value must have the type.  A void macro, or one without a
+type, may return a value which the caller uses.  [N]
+
+Depth.  Calls may nest to 100 (a limit, section 16).  Recursion works.  [N]
+
+Variables of a call are fresh at each call and keep nothing between calls.
+
+first_time () is 1 on the first run of the macro that calls it after the macro
+was loaded, and 0 later.  [O] for the use; the meaning is [N].
+
+
+10  Autoload, units, events, keys
+------------------------------
+
+There is no replacement.  (Owner's decision, 2026-12-02: the mechanism of the
+original, a macro defined in front of an earlier one of the same name with a
+stack of such macros, is removed from the language.)  A definition of a name
+which already exists in the same module is an error.  A macro of another
+module is reached by its full name (section 19), so no macro needs to take
+the place of another macro.  "replacement" is an ordinary word, not a
+keyword, and a source which uses it as the old keyword is a syntax error.
+[N]
+
+A macro may have the name of a primitive (owner's decision).  Inside its
+module a call of that plain name reaches the macro, which hides the
+primitive there.  The primitive stays reachable with the global prefix, a
+double colon before the name:
+
+    int insert(string text)       // a macro of the module, hides the primitive
+    {
+        return ::insert(text);    // the primitive, not this macro
+    }
+
+"::name" always means the primitive (or other name of the global scope) of
+that name and never a macro of the module.  The hiding is only inside the
+module which defines the macro: another module, and a command string or key
+assignment outside any module, still reach the primitive by its plain name,
+and reach the macro by its full name, module::insert.  (Owner's decision: the
+prefix is needed only in the module which defines the macro, because every
+symbol of an imported module must be qualified with the module name.)  "::"
+is one token; it may stand only in front of a name in an expression or a
+call, and "::name" with no primitive of that name is an error.  [N]
+
+Module.  macro_load_string names a text (the file name, which gives the name
+of the module); it defines the module: its macros and its variables.  Loading
+the same file again first unloads the module of that file (with its _final).  A
+text which fails defines nothing.  A macro named _init is not entered in the
+table; it is run once when the module has loaded, and so is a macro named
+_final when the module is unloaded (section 19); so every module may have
+both.  [N]  (Not seen in the sources; taken from how BRIEF is known to load
+macro files.  Question 14.)
+
+Autoload.  A call of module::name for a module which is not loaded loads the
+module by its name through the loader (the file NAME.cb); section 19.  Also
+autoload ("file", "module::name1", "module::name2") makes a stub for each full
+name: the first call loads the file through the loader, which must define that
+module, then calls the macro; if the file does not define it, the call fails
+with a message.  [O] for the primitive; [N] for the full names.  load_macro
+("file") loads at once.  [O]
+
+Events.  register_macro (event, "module::name") puts a command in the list of
+an event (0 to 7), named in full as in any command; unregister_macro takes it
+out; macro_fire_event or call_registered_macro runs them, the most recent
+first.  What the numbers mean (startup, new file, idle ...) is for the editor
+to decide.  [O] for the calls (21, 6 and 4 uses); [N] for the order.
+
+Commands.  execute_macro ("name arg arg") and the strings of assign_to_key
+are commands: the name of a primitive, or the full name of a macro
+(module::name), then arguments separated by blanks: a number (decimal, or 0x
+which may fill 64 bits), a string in double quotes with \" and \\, or a word,
+which is a string.  [O]  In a command the plain name is always a primitive
+(never a macro of the module which gives the command); a macro is named in
+full, and a static macro may be named only by the module which gave the
+command (execute_macro, assign_to_key, register_macro: the module of the
+running macro).  [N]  execute_macro may be given more arguments
+after the command; they are added after those of the string, and a variable
+passed this way can receive a result through put_parm.  [N]
+
+Keys.  assign_to_key ("<Alt-F10>", "command") stores the command under the
+key name, with the module which gave it.  The engine only keeps the table
+(macro_key_command, macro_key_execute); the editor's key handling (C07) uses
+it and decides the names.  [O]
+
+
+11  Lists
+--------
+
+New.  [N]  The sources use no list type.  A list holds ints and strings.
+
+  list l = [1, "two", 3];     a literal; a trailing comma is allowed
+  l += 4;  l += ["a", "b"];   an item is added, or a list is joined
+  list_count (l)              number of items
+  list_get (l, n)             item n, counting from ONE, like substr
+  list_set (l, n, v)          change item n (l must be a variable)
+  list_append (l, v)          add at the end
+  list_insert (l, n, v)       insert before item n (n may be count + 1)
+  list_remove (l, n)          take item n out
+  list_find (l, v)            position of the first equal item, or 0
+  list_join (l, sep)          one string
+  list_split (s, sep)         a list of the pieces
+
+The primitives which change a list take a variable (type "L" in a primitive
+description); they store a new list in it.  A list is a value, so copies do not
+share.  The size is limited.  There is no subscript syntax.
+
+
+12  Interpreter: tree or byte code
+----------------------------------
+
+Choice: a TREE interpreter.  The parser builds a tree in which names are
+already resolved (local slot, pointer to a variable of the module; the entry
+of a called macro is found when it first runs and then cached).  The
+interpreter walks it with a small recursive function for expressions and one
+for statements.  [N]
+
+Reasons: it is small and has few places for errors, and the first goal is a
+language which is right and tested; macro programs are short and mostly spend
+their time in primitives (editing, search), not in arithmetic.  Errors carry
+the place of every node for free.  Byte code would be faster, perhaps by 3 to
+5 times for loops of arithmetic, and would allow a compact saved form like the
+.CM files of the original; nothing in the interface (macro.h) depends on the
+choice, so a byte code compiler can replace macro_parse.c and the walk in
+macro_vm.c later.
+
+Cost of this choice, as it is now: a value is copied when read from a variable
+(a string is copied each time), arguments are allocated for each call, and the
+C stack is used in proportion to the depth of calls and of expressions; both
+depths are limited (section 16), which bounds the stack use.  Strings are
+the first thing to improve if speed matters (a shared, counted string).
+
+Memory.  A unit owns an arena which holds its tree and its names; unloading
+frees it at once.  Variables, macros and values are freed when the engine is
+freed.  The tests run under the address and undefined behaviour checks, which
+include leaks, and under valgrind.
+
+
+13  Primitives and their registry
+---------------------------------
+
+A primitive is a C function and a description, in a table:
+
+    struct macro_primitive {
+        const char *name;
+        const char *args;
+        macro_primitive_fn function;     /* int fn (struct macro_call *) */
+    };
+
+    static const struct macro_primitive table[] = {
+        { "insert", "s*", prim_insert },
+        { "inq_position", "II", prim_inq_position },
+        { "move_abs", "ii", prim_move_abs },
+        ...
+    };
+    macro_register_primitives (engine, table, count);
+
+The description "args" has one item for each argument:
+
+    i   an int           s   a string        l   a list      v   any value
+    I   S   L   V        a variable to be set (L is also read); the engine
+                         checks that it is a variable and that its type is
+                         right
+    *   at the end: any number of further values, also none
+
+Every argument which is described must be given; there is no mark for an
+optional one (section 9), and a description with any other character than
+these letters and a final star is refused when it is registered.  So "II" is
+inq_position (line, col) with both required, and "s*" is a string and then
+anything (insert and message).  The engine checks the count and the types
+before the function runs and reports the argument number and the macro call's
+place.  A name that is already a macro or primitive is an error, and then no
+primitive of that table is registered.
+
+In the function:
+
+    macro_arg_present (call, n)        was argument n given (only for the
+                                       extra arguments after "...")
+    macro_arg_int / _string / _list / _value (call, n)
+    macro_out_int / _string / _value (call, n, ...)    set an out variable
+    macro_return_int / _string / _value (call, ...)
+    macro_call_user (call)             the pointer given with macro_set_user
+    macro_format (call, n, &text)      format like message and sprintf
+    macro_fail (call, "format", ...)   report an error, returns 1
+    macro_call_message (call, is_error, text)
+
+The editor will keep its own state (buffers, windows, keyboard) and give it as
+the user pointer.  macro_edit.c shows it for one buffer and view: a struct
+macro_editor holds the view and the stack of saved positions, and
+macro_edit_register registers 25 primitives.  Positions in the language count
+from ONE; buffer.h and cursor.h count from ZERO; macro_edit.c converts.  [N]
+
+A primitive is also a macro: a command string, an assignment to a key and
+execute_macro reach it by its name.  A macro of a module may have the name
+of a primitive and hides it in that module; ::name reaches the primitive
+(section 10).
+
+Messages.  message and error write into a list kept by the engine (the last
+256, for tests; macro_message_count, macro_message_text) and call the message
+sink if the editor set one.  The engine decides nothing about display.
+
+
+14  The interface of the engine
+-------------------------------
+
+See macro.h.  In short:
+
+  macro_engine_new / free          macro_set_limits, macro_set_loader,
+  macro_set_message_sink, macro_set_user
+  macro_lib_register               the language library
+  macro_register_primitives        the tables of the editor
+  macro_load_string / load_file / unload (the module by its name)
+  macro_call (module::name, values) run a macro with values; result value
+  macro_execute (command string)   run a command (key assignments, menus)
+  macro_fire_event (event)         run the macros registered for an event
+  macro_key_command (key name)     the command assigned to a key
+  macro_key_execute (key name)     run it, as the module which assigned it
+  macro_exists, macro_variable     look at the tables (variable: module::name)
+  macro_message_count / text / clear
+
+Every function returns zero on success and nonzero on failure; the ones which
+can fail in the macros take a struct macro_error.
+
+
+15  Errors
+----------
+
+There are no aborts.  Every function of the engine returns nonzero on an error
+and fills a struct macro_error (a message of up to 199 bytes, the file, the line
+and column, and the name of the macro which was running).
+
+Compile time: the lexer, the preprocessor and the parser give the place of the
+token at which they stopped: an unclosed string, a missing semicolon, a break
+outside a loop, a variable declared twice, a literal of the wrong type, a
+macro defined twice, nesting which is too deep.  The first error ends the
+parse (no recovery).  The file is the one in which the token stands, so an
+error in an included file names that file.  Nothing of a unit is defined if
+its text has an error.
+
+Run time: the place is the node which failed (the operator, the call, the
+variable), with the macro in which it stood.  A failed argument check of a call
+names the called macro and the place of the call.  After an error the stack of
+calls is unwound and everything is freed.  macro_error_format writes
+"file:line:column: message (in macro)".
+
+Not caught when compiling: a call of a macro which does not exist (it may be
+loaded later, or autoloaded), the number of arguments of a call, a variable of
+another module, and any type which is not a literal.  They are errors when
+they run.  An undeclared plain name is caught when compiling.  [N]
+
+
+16  Limits
+---------
+
+All can be changed with macro_set_limits; the defaults come from
+macro_limits_default.
+
+  max_depth           100        nested calls of macros
+  max_steps           1000000    steps of one top level run (see below)
+  max_string          1048576    bytes of one string
+  max_list            100000     items of one list
+  max_source          16777216   bytes of one source text (16 MB)
+  max_include_depth   16         nested #include
+  max_parse_depth     100        nested statements and expressions
+  max_locals          500        variables of one macro
+  (fixed)             32         parameters of one macro
+  (fixed)             256        messages kept for tests
+  (fixed)             64         macros registered for one event
+  (fixed)             32         nested #ifdef
+
+A step is one evaluation of a node of the tree and one round of a loop.  The
+count starts again at each top level run (macro_call, macro_execute,
+macro_fire_event, macro_load_string) and goes on through calls inside it, so a
+macro which never ends stops with the message "more than N steps (runaway
+macro?)".  A call too deep stops with "calls nested more than N deep (runaway
+recursion?)".
+
+The two depths together bound the C stack.  The worst case, which a test runs
+(100 nested calls, each in an expression nested 45 levels deep), needs about
+1 MB in the release build and about 5 MB in the address checking build (found
+by lowering the limit of the stack with ulimit -s: the release test passes at
+1 MB and fails at 768 KB; the asan test passes at 6 MB and fails at 4 MB).  The
+usual 8 MB stack is enough.  A thread with a smaller stack must lower
+max_depth and max_parse_depth.  An ordinary deep recursion (the factorial and
+fibonacci tests) needs far less.  The parse depth counts about two for each
+level of parentheses, so 100 allows about 50 levels.  [N]  All values are
+guesses, since the original's limits are not known (question 12).
+
+
+17  Open questions
+------------------
+
+Probes of the original are the numbered questions of the macro findings
+(worklist B14).  Where the engine had to choose, the choice is given.
+
+ 1  Does returns end the macro?  Engine: yes, it sets the value and ends.
+    If the original goes on, only a macro which has statements after a
+    returns would differ; the sources have none.
+
+Ah, their semantic is Pascal like, to set the return value.  Let's be
+more modern and state that return exits the macro
+
+
+ 2  Size of int.  Engine: 32 bits, wrapping.
+
+64 bit, signed integers.
+
+ 3  Longest string and name.  Engine: 1 MB; names are limited by the
+    source.
+
+Agreed.
+
+ 4  Value of a variable not initialized.  Engine: zero, "", empty list.
+
+Integers 0.
+Strings, a zero-length string.
+
+
+ 5  Do && and || stop early; order of arguments.  Engine: yes; left to right.
+
+Yes.
+
+
+ 6  Name lookup (dynamic scoping).  Engine: local, file, global; no scoping
+    through callers.  Needs a probe, and a look at the 11 undeclared names
+    (they are globals) to see whether any other use depends on it.
+
+Agreed.
+
+ 7  Type errors, conversions.  Engine: no conversion; errors when
+     running.
+
+Agreed.
+ 
+ 8  Which operators and types exist although no source uses them.  Engine:
+    all C operators on ints; no floating point; lists are new.
+
+Agree.
+
+ 9  Optional and omitted arguments; get_parm and put_parm.  Engine: as in
+    section 9.  Does put_parm change the caller's variable in the original?
+    What are the third to fifth arguments of get_parm (prompt, length,
+    default)?
+
+No optional or omitted arguments.
+
+10  Chains of replacement.  Engine: a stack; the newest is called, a call in
+    it goes to the next one.
+
+Removed: there is no replacement (section 10).
+
+11  switch details.  Engine: first match wins; default taken last wherever it
+    stands; case of another type is an error.
+
+Agree.
+
+
+12  Compiler limits and messages.  Engine: the limits of section 16.
+
+Fine.
+
+
+13  Details of primitives which the sources do not explain: atoi (the second
+    argument; here the base), trim and ltrim (here trim removes trailing
+    blanks and ltrim leading), read (here: with the line end), restore_position
+    (here: 0 forgets the position without moving), delete_line (the column
+    here stays), inq_macro, what an up or down which cannot move returns
+    (here 0).
+
+Agreed.
+
+
+14  _init.  The sources do not define a macro of that name, but the shipped
+    macros are known to have one which runs at loading.  Engine: runs once
+    after loading and is not shared between units.  Confirm.
+
+Agree.
+Add _final that will be called when unloading.  If not defined, not called.
+
+15  A macro which returns nothing but is used as a value.  Engine: an error
+    for void (also for a primitive which returns nothing).  The original
+    primitives may all return an int.  Probe, or accept 1 for success.
+
+Error.
+
+
+16  Should strings be converted to ints (and back) when a typed variable is
+    assigned, or in get_parm?  Engine: no.
+
+No.
+17  What the file primitives return.  The manual and the sources do not say.
+    Engine [N]: write_buffer 1 if written, 0 if not; edit_file 1 if the file
+    was read or is new, 0 if not (the original may return the id of the
+    buffer, which waits for C01); exit 1 if the editor is to leave, 0 if not;
+    set_backup the old setting; inq_names 1; output_file 1 if the name was
+    changed.  A failure of reading or writing is a message marked as an
+    error and the result 0: it never stops the macro.  Probe, or accept.
+18  The questions of exit, edit_file and write_buffer.  The original asks
+    "n buffers have not been saved.  Exit [ynw]?" (y leaves, w writes all,
+    n and Esc stay).  Engine [N], until the dialogs and the list of buffers
+    exist: "Write changes? (y/n/Esc)" with y writing first and then leaving,
+    n leaving without a write, Esc staying; edit_file asks the same before it
+    replaces a modified buffer; write_buffer asks "Overwrite? (y/n/Esc)" when
+    the file on the disk is not the one that was read.  With no way to ask
+    every question is answered by Esc, so no text is lost.
+19  Backups.  The original keeps the backup in \brief\backup (BBACKUP).  Engine
+    [N]: NAME.bak next to the file (NAME with its extension, so a.c gives
+    a.c.bak), made before the first write of a session, by a hard link or a
+    copy.  The directory of backups is not configurable yet (C13).
+20  inq_names.  The manual does not describe it.  Engine [N]: the arguments
+    are the whole name, the extension without the dot, and the name of the
+    buffer, which is the name of the file without its directory.
+
+21  The identity of an included module file.  Engine [N]: the loader is
+    asked for the name of the #include as it stands, and then, if the name has
+    no period, for the name with ".cb"; the name under which a file was found
+    is its identity.  The same file included again, or already loaded, is
+    skipped; a different file with the same module name is the error "module X
+    is already defined in FILE".  A module file is lexed on its own, with no
+    #define of the including text and none passed on (section 19).  An
+    include is a module file when, after comments and preprocessor lines, the
+    word module comes first.  Confirm.
+22  Prompts for a name.  Engine [N]: edit_file (name) and output_file (name)
+    always take a name (an empty one is a message and the result 0); the
+    primitive read_string (prompt, variable) asks with the prompt of the
+    editor and gives 1 if answered, 0 if cancelled; macros/lmsb.cb has
+    lmsb::edit_key (Alt-e) and lmsb::output_key (Alt-o) which use it, and a key
+    which needs an argument has it in its command string ("delete_char 1" for
+    Del).  The prompt of output_file no longer shows the old name.  The get_parm
+    prompt and the engine's own prompter (macro_set_prompter) are removed.
+23  Commands and names.  Engine [N]: in a command string (execute_macro,
+    assign_to_key, register_macro, macro_execute, macro_call) a plain name is
+    always a primitive; a macro is named in full.  A static macro can be named
+    in a command only by the module which gave the command (the module is kept
+    with the key or the event).  A name which is none of these is an error
+    with the hint of the module which has a public macro of that name, when
+    exactly one has.
+24  A variable of the module may be used before its declaration in the file,
+    since the whole module is read first; a plain name which is no variable is
+    an error when the module is loaded.  A module variable and a macro of one
+    module may not have the same name.  Engine [N].  Confirm.
+25  _init and _final.  Engine [N]: neither is entered in the table or can be
+    called by name; an error in _final is written as an error message (with
+    file, line, column and module::_final) and the module is unloaded all the
+    same; a failing load unloads the included modules which had run their
+    _init, with their _final, in the reverse order; the module whose _init
+    failed gets no _final.
+26  The names of modules.  Engine [N]: a module name needs no rule against the
+    name of a primitive (module::name and name are different forms), and a
+    macro of a module may have the name of a primitive (section 10).  The name
+    of a module is not checked against the names of the macros of other
+    modules.
+27  Required arguments of the primitives which had optional ones.  Engine [N]:
+    substr (s, start, length); atoi (s, base); delete_char (count); read
+    (count: at most that many characters; a big number means no limit);
+    restore_position (move: 0 forgets, not 0 goes back); inq_position (line,
+    column); move_abs (line, column); move_rel (lines, columns); inq_names
+    (full, extension, buffer); get_parm (n, variable).
+28  The shape of the interface.  Engine [N]: macro_unload takes the name of the
+    module; macro_global is replaced by macro_variable ("module::name");
+    macro_key_execute runs the command of a key as the module which assigned
+    it; macro_prompter and macro_set_prompter are removed; macro_arg_present
+    stays and says only whether argument n was given (n < count).  A primitive
+    table whose description holds a character other than i s l v I S L V and a
+    final star is refused.
+29  The formats %x, %o and %u of an int which is negative show all 64 bits
+    (-1 is ffffffffffffffff); %d shows the signed value.  Engine [N].
+30  A command string number: decimal, octal (leading 0) and hex may be written;
+    a hex number may fill 64 bits (0xFFFFFFFFFFFFFFFF is -1); a decimal number
+    which does not fit is a string.  Engine [N].
+31  LMSB_MACRO_PATH.  Engine [N]: entries are taken as they stand (no tilde or
+    variable expansion); an entry is dropped when it is empty or is no
+    directory; the two directories of the program are always at the end and
+    are not checked; at most 16 directories in all (the two last always fit).
+32  The autoload primitive takes full names (module::name), since a plain name
+    cannot be a macro of a module; a plain name is an error.  A call of
+    module::name or a use of module::variable for a module which is not loaded
+    loads it by its name (NAME.cb) first, also for a variable.  Engine [N].
+33  Statements.  Engine [N]: "for" and "continue" are reserved words which no
+    statement starts with, so the error is "expected an expression before
+    'for'"; the word "loop" is reserved too; the words extern, global,
+    replacement and NULL are ordinary names; break outside a loop and a
+    switch is the syntax error "break outside of a loop or switch".
+
+For the owner: the most important decisions are 1, 6, 15 and 16, because the
+shipped macros depend on them in many places; the rest are details.
+
+
+18  Files and tests
+-----------------
+
+  src/macro.h src/macro_lex.[ch] src/macro_parse.[ch] src/macro_vm.[ch]
+  src/macro_value.c src/macro_lib.c src/macro_edit.[ch] src/macro_files.[ch]
+  tests/test_macro.c      added to TESTS in the Makefile; the objects of the
+                          macro engine are in CORE_OBJECTS
+  tests/test_macro_files.c  the primitives on files and prompts
+  tests/test_editor.c     the editor, macros/lmsb.cb and the search path
+  docs/MACRO-DESIGN.txt   this text
+  docs/MACRO-PRIMITIVES.txt   status of every primitive
+
+lmsb itself uses the engine through src/editor.[ch]: it loads macros/lmsb.cb
+(the module lmsb), runs its _init, and gives every key to the engine; see "The
+editor and the start-up file" below.  The Makefile builds the engine objects
+into the program and into the tests.
+
+Test.  tests/test_macro.c covers the lexer and the preprocessor (tokens, the
+64 bit limits of numbers, the new words and the double colon, every error with
+its place), parser errors (with the line and column; the words for, continue,
+extern, global and replacement as syntax errors; optional and left out
+arguments), arithmetic on 64 bits (wrapping, shifts and the signed >>), strings
+(also the order of the bytes across 0x7F), lists, control flow (loop, and
+break in every loop and in a switch), functions and recursion, variables and
+scope, the form of a module file (one block, none, two, nested, the name
+which is not the name of the file, text outside the block), qualified calls and
+variables, static macros and variables, the hint for a short name of another
+module, a macro which hides a primitive and ::name, autoload by the name of
+the module, includes of modules, _init and _final (order, not defined, when the
+engine is freed, after an error), events and key assignments with full names,
+execute_macro, the limits (recursion, runaway loops, string, list and source
+size), the registry of primitives, the messages, and the primitives on a real
+buffer and view.  One test runs a macro written in the style of the shipped
+sources (includes, define, a variable of the module, a switch on a string,
+returns, save_position and read, an _init which assigns a key and registers
+an event) as a module.  The text of the shipped sources is not in the tree
+available to this work; the macro there is modelled on the constructs counted
+in the inventory, not copied from a file.  The shipped .CB files are not run
+(see "Compatibility" in the introduction).
+
+Every test of an error checks the file, the line and the column, and the name
+of the macro as module::name.  Most tests write the macros as the body of a
+module t, in the file t.cb: the text is put between "module t { " and "}"
+on the same line, and the helper expect_error takes away the length of the
+prefix from a column on the first line.
+
+Check of the tests.  The tests were checked by changing the code in a copy
+outside the project, 120 times (one change at a time: a comparison, an off
+by one, a removed check, a swapped order, a removed copy, a 32 bit mask),
+over the lexer, the parser, the modules, the lookup of names, loop and
+break, the 64 bit ints and the shifts, _init and _final, the loader and the
+macro search path, and running every test program with a time limit.  Every
+change was found by a failing check, a crash, a sanitizer report or a
+timeout, except two which do not change the behaviour: the test of a text
+which starts with a word that only begins with "module" (the same error comes
+from the other path), and the limit of the steps in the one place where a
+statement is counted when the place where an expression is counted gives the
+same result.  The tests which were added because a change had not been found
+are the comment before a module file which is included, the static macro
+which the hint does not offer, a module which is loaded again by its name
+after it was unloaded, the module name which only starts with the file name,
+the order in which the variables of a module are set, the hint which is not
+given when two modules have the name, the limit of the depth of the
+includes, a key without an assignment (_invalid_key) and the Del key of the
+built-in keys.  The one thing which no test of the program reaches is that
+main.c reads LMSB_MACRO_PATH and not another variable (tests/test_editor.c tests
+macro_dirs, which main.c calls with that variable).  Run:
+
+      cd editor; source scripts/setup -o /tmp/lmsb-build; lmsb-build verify
+      source scripts/setup -b asan -o /tmp/lmsb-build-asan; lmsb-build test
+
+
+19  Modules
+-----------
+
+The owner requires that every macro file define a module:
+
+    module quicksort {
+        void quicksort(int low, int high)
+        {
+            ...
+        }
+    }
+
+The engine does this (src/macro_parse.c reads the module block, src/macro_vm.c
+holds the modules).  Points marked [D] are decisions made for the owner in the
+absence of an answer, to be confirmed; every other point is the owner's.  The
+decisions which the first build had to take beyond these are in the questions
+21 to 33 of section 17.
+
+Form.  A macro file holds exactly one module.  Outside the module block only
+preprocessor lines and comments may stand.  A file without a module block, or
+with two, is an error.  The old form (macros at file level, as in the shipped
+CBRIEF sources) is not accepted.  Modules do not nest.
+
+Name.  The name of the module is a name as in section 3, and it must be the
+base name of the file without its extension (quicksort in quicksort.cb), so
+that autoload finds a module by its name.  [D]
+
+Contents.  Everything a file could hold before: macros, variables of the file
+(now variables of the module),
+and the macros _init and _final of the module (see below).  A variable may
+be "static" (private to the module); see section 6.
+
+Names.  The scope designator is the double colon, as in C++ (owner's
+decision).  The full name of a macro is module::name, so the macro quicksort
+of the module quicksort is quicksort::quicksort.  The name after the double
+colon follows the rules of section 3, and so does the module name.  Variables
+of a module are used from other modules by their full name, module::variable
+(section 6); there are no global variables.
+
+Lookup of a name in a call, inside a module, in this order (variables are
+in section 6):
+  1. a local variable or a parameter, then a variable of the module;
+  2. a macro of the same module;
+  3. a primitive, by its plain name (hidden by a macro of the module of the
+     same name, section 10; "::name" reaches it then);
+  4. a macro of another module, by its full name only.
+Another module's macro is not reached by its short name: that is an
+error.  [D]  The error names the module which has such a macro, when there
+is exactly one.
+
+Visibility.  A macro of a module may be called from outside by its full
+name.  A macro declared "static" is private to its module: another module, a
+key assignment from another module, and execute_macro cannot name it.  [D]
+(Default public, so that the macros which the editor and the user call
+need no mark.)
+
+Outside any module (execute_macro, a key assignment, the command line, an
+event): the macro is named in full, module::name.  A short name is an error.
+[D]  The editor may offer a path of modules for short names later (it is the
+owner's choice whether that is wanted).
+
+Autoload.  A call of module::name for a module which is not loaded asks the
+loader (macro_set_loader) for the module by its name; the loader finds
+module.cb.  [D]  The loaded module must then really define that module, or
+the error is "file defines module X, not Y".
+
+_init and _final.  A module may define _init, which runs once after the
+module is loaded (it is not a macro that others can call), and _final
+(owner's decision, question 14), which runs when the module is unloaded.  If
+_final is not defined, nothing is called.  When the engine is freed, the
+_final of the modules still loaded run in the reverse order of loading.  [D]
+
+Errors.  A message names the module with the macro, as in
+"quicksort::sort, line 12, column 5: ..." (section 15).
+
+Includes and scope.  "#include" of a module file (a file whose first token,
+after comments and preprocessor lines, is the word module) outside a module
+block makes the module known in
+the global scope under its name (the owner's decision).  After
+
+    #include "quicksort"
+
+any code, in any module, may call quicksort::quicksort(...).  So the name of a
+module is a name of the global scope: it cannot also be the name of another
+module, and two files that define the same module name
+are an error ("module X is already defined in FILE").  [D]  Including a file
+again, which is the same module, does nothing.  [D]  A module which is used
+without being included or loaded is loaded through the loader by its name
+(autoload, section 10).  [D]  An #include inside a module block must not
+bring in a module block.  [D]
+
+The scope designator.  "::" is one token.  Between a module and a name it
+selects the name of that module (quicksort::quicksort); in front of a name
+alone it selects the global scope (::insert, section 10).  The period is not
+an operator of the language (the operator "..." of section 3 is unchanged).
+A name which starts with a period (.c_indent, section 3) can follow the
+double colon without any ambiguity: the macro .c_indent of the module indent
+is indent::.c_indent.  [N]
+
+How the engine does it.  The table of macros is keyed by the full name
+(module::name for a macro, the plain name for a primitive, so that a macro
+never replaces a primitive); the call of a name is found when it first runs,
+from the module whose code makes the call, and the entry is kept; the "unit" of
+section 10 is the module; the interface of section 14 takes full names
+(macro_call, macro_execute, macro_key_command).  The macros of lmsb itself
+(macros/lmsb.cb) are a module too: lmsb.cb is "module lmsb".  A module is
+unloaded (macro_unload, a reload of its file, the end of the engine) with its
+_final.
+
+A module which a text includes is lexed on its own: with its own memory and
+with no #define of the including text, so that it can stay when the including
+module is unloaded.  The loader is asked for the name as it stands in the
+#include, and, if that has no period, for the name with .cb.  The name under
+which the loader found the file is the identity of the file: the same file
+included again, or loaded before, is not loaded again; another file with the
+same module name is the error "module X is already defined in FILE".  All the
+modules of one load (the included ones first, in the order of the includes)
+are parsed, checked and put in before any of them runs its variable
+initializers and its _init; if one of them fails, the ones which had run their
+_init are unloaded with their _final, and none is left (the failing module gets
+no _final).
+
+Open details for the owner (all marked [D] above): the module name must equal
+the file name; default public with "static" for private; no short names from
+outside a module; a call of another module by its short name is an error; the
+order of _final; the rule for includes.
+
+
+20  The editor and the start-up file
+-----------------------------------
+
+(From the integration of task 83, and the modules.  The macros of lmsb.cb are
+the module lmsb: it is written in the language of this text, with no optional
+arguments, no for and no continue.)
+
+src/editor.[ch] hold the buffer, the view, the file, the engine and the last
+message, and handle one key at a time; main.c draws and feeds keys.  The
+start-up file macros/lmsb.cb (module lmsb) is looked for in the macro search
+path (item C20): the directories of the environment variable LMSB_MACRO_PATH (a
+list separated by colons, searched in order, the first file found wins; empty
+entries and directories which do not exist are skipped), then the directory
+macros beside the program, and ../share/lmsb/macros relative to the directory of
+the program, which are always last (macro_dirs).  The variable LMSB_MACRO_PATH
+replaces the old LMSB_MACROS.  The Makefile copies macros/lmsb.cb to the
+directory macros of the build directory.  The
+loader of the engine uses the same list for every other file, so a module is
+found by its name: the module NAME is in the file NAME.cb (autoload by the
+name, #include of a module, load_macro).
+
+Key names.  assign_to_key stores the string it is given and the engine does
+not check it, so the names cannot disagree with the engine.  lmsb.cb writes the
+names of keynames.c in angle brackets, as the manual does ("<Alt-x>",
+"<Ctrl-Left>", "<Keypad-Enter>"), and the editor looks a key up as "<" name
+">".  The command of a key is a primitive by its plain name, with its
+arguments if it needs any ("delete_char 1"), or a macro by its full name
+("lmsb::end_key"); the editor runs it with macro_key_execute, as the module
+which assigned it.  tests/test_editor.c reads lmsb.cb, checks that keynames.c
+can make every name in it (for some key and modifiers), that the engine holds
+the command of each, and that the command is a macro or a primitive.  Typed
+letters are not assigned: [N] a key which has no assignment and makes text
+runs the macro lmsb::_invalid_key (lmsb.cb defines it as self_insert) or, if
+there is none, self_insert; the original does this as its invalid key action.
+The primitive self_insert puts in the text of the key being handled; Enter makes
+a line break and Tab a tab.
+
+Home and End.  beginning_of_line is still the Home key: it calls view_home,
+which counts the presses in a row (see cursor.h).  A command which is not a
+move must tell the view (view_other_command); the file primitives do.  The
+End key is a macro in lmsb.cb, lmsb::end_key: end_of_line when pressed once,
+end_of_screen (end_of_window, then end_of_line) when pressed twice in a row,
+end_of_file (end_of_buffer) three times or more, using the primitive
+key_repeat, which counts the runs of the same key command.  end_of_line itself
+only goes to the end of the line.  end_of_screen and end_of_file are static
+macros of lmsb.
+
+Errors.  An error of a macro run by a key is the message
+"file:line:column: message (in module::macro)" in the status row; the editor
+goes on.  If there is no start-up file, or it does not load (it has a syntax
+error, defines no module, or another module than lmsb), one sentence goes to the
+standard error, the status row says so, and the editor uses a built-in table
+of the keys (editor.c) that has the cursor and editing keys and Alt-w, Alt-x
+and Alt-e (the editor asks for the name itself for Alt-e).
+
+The prompts.  edit_file, exit, output_file and write_buffer ask through two
+function pointers in struct macro_editor (ask: one key; prompt: a line), which
+main.c fills with the placeholder prompt of src/prompt.[ch] on the bottom row.
+The primitive read_string (prompt, variable) uses the prompt function; the
+macros lmsb::edit_key (Alt-e) and lmsb::output_key (Alt-o) call it, and then
+call edit_file and output_file with the name.  The command line (C08) replaces
+these two functions and nothing else.

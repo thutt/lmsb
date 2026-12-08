@@ -1,0 +1,95 @@
+/*
+ * Copyright (c) 2026 Logic Magicians Software
+ *
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+/*
+ * Commands for the mouse, ready to be assigned to mouse keys with
+ * assign_to_key, for example
+ *
+ *     assign_to_key("<Double-1>", "mouse::word_here");
+ *     assign_to_key("<Shift-Drag-1>", "mouse::drag_column");
+ *
+ * The default actions of the mouse are built in and need none of these; a
+ * command assigned to a mouse key takes the place of the default.  The
+ * primitives are described in docs/MACRO-REFERENCE.txt, part 9.23.
+ */
+
+module mouse {
+    /* Put the cursor where the mouse is. */
+    void place(void)
+    {
+        mouse_goto();
+    }
+
+
+    /* Mark the word under the mouse. */
+    void word_here(void)
+    {
+        mouse_goto();
+        mouse_word();
+    }
+
+
+    /* Mark the line under the mouse. */
+    void line_here(void)
+    {
+        mouse_goto();
+        mouse_line();
+    }
+
+
+    /* Extend the mark to the mouse. */
+    void extend(void)
+    {
+        mouse_extend();
+    }
+
+
+    /* Drag a stream mark (inclusive) to the mouse. */
+    void drag_stream(void)
+    {
+        mouse_drag(1);
+    }
+
+
+    /* Drag a column mark to the mouse. */
+    void drag_column(void)
+    {
+        mouse_drag(2);
+    }
+
+
+    /* Drag a line mark to the mouse. */
+    void drag_line(void)
+    {
+        mouse_drag(3);
+    }
+
+
+    /* Paste the primary selection at the mouse. */
+    void paste_primary(void)
+    {
+        mouse_goto();
+        mouse_paste(1);
+    }
+
+
+    /* Paste the clipboard at the mouse. */
+    void paste_clipboard(void)
+    {
+        mouse_goto();
+        mouse_paste(2);
+    }
+}

@@ -1,0 +1,188 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The help topics which are written by hand.  The format is in
+# docs/HELP-DESIGN.txt.
+
+%topic Help
+%title How to use the help of lmsb
+%alias help
+%alias start
+%alias contents
+This is the help of lmsb.  A page is a topic.  The words between double
+square brackets are links: put the cursor on one and press Enter.
+
+  [[Help keys]]            The keys which show help and move in it
+  [[Topic index]]          Every topic, with a filter: type to narrow
+  [[Commands]]             The commands which the keys run
+  [[Primitives]]           The functions of the macro language
+  [[Configuration keys]]   The keys of the configuration file
+  [[Language files]]       The data files which describe a language
+  [[Keys]]                 How keys and commands work
+  [[Macros]]               Writing macros: the guide and the reference
+
+To see what a key does, press the key which asks (see [[Key lookup]]).
+To see which keys run a command, see [[Command lookup]].  The manuals are
+in the directory docs of the source tree: the program reference
+(PROGRAM-REFERENCE.txt) and the macro reference (MACRO-REFERENCE.txt).
+%see Help keys
+%see Topic index
+%see Links and history
+
+%topic Help keys
+%title The keys which show help, and the keys in a help page
+%alias help keys
+The keys which start help (they work in every window):
+
+  Shift-Ctrl-F2  Help for the command which ran just before the key; at the
+                 start, this page.  [[help::context]]
+  Shift-Ctrl-F3  The index of all topics, with a filter.  [[help::topics]]
+  Shift-Ctrl-F4  Press a key and see what it does.  [[help::key_lookup]]
+  Shift-Ctrl-F5  Name a command and see its topic and its keys.
+                 [[help::command_lookup]]
+  Shift-F1    The list of key bindings (see [[keys::bindings]]).
+  Shift-Ctrl-F1  The same with the commands (see [[keys::bindings_full]]).
+
+The keys inside a help page (a read only buffer; every other key of the
+editor works as usual, so the text can be searched and copied):
+
+  Enter       Follow the link under the cursor, or the next on the line.
+  Tab         Move to the next link.   Shift-Tab  to the previous link.
+  Backspace   Go back to the topic before.   f  Go forward again.
+  h           List the topics seen, and choose one.
+  i           The index of topics.   k  Key lookup.   c  Command lookup.
+  q           Leave help (the buffer is thrown away).
+%see Links and history
+%see Topic index
+
+%topic Topic index
+%title Every topic, with a filter
+%alias index
+%alias topics
+The index lists every topic with its title.  Type to narrow the list: a
+topic stays when it contains the letters typed, in its name or its title.
+Case does not matter.  Backspace widens the list again.  Enter shows the
+topic, Esc leaves the index.  The list is in the order of the names.
+
+The topics are of these kinds: the commands of the keys ([[Commands]]),
+the primitives and the macros of the library ([[Primitives]]), the keys of
+the configuration file ([[Configuration keys]]), and the general topics
+which are written by hand (this one, [[Keys]], [[Language files]] and so
+on).
+%see Help keys
+
+%topic Links and history
+%title Links, going back, and the topics seen
+%alias links
+%alias history
+A link is a topic name between double square brackets.  Enter follows
+the link which holds the cursor; when the cursor is not on a link it takes
+the next link on the line, or else the first.  Tab and Shift-Tab move the
+cursor from link to link, also from line to line.
+
+Every topic shown is remembered.  Backspace goes back to the topic before,
+f goes forward again after going back, and h lists the topics seen so that
+one can be chosen.  A topic which is shown after going back drops the topics
+which lay ahead, as a web browser does.
+%see Help keys
+
+%topic Key lookup
+%title Press a key and see what it does
+%alias describe key
+%alias key help
+Press Shift-Ctrl-F4, then the key.  The key is not run.  The topic of its
+command is shown, with the keys which run that command now.  A key which
+has no command says so in the message line.  A key which makes a
+character is not assigned: it types the character.
+%command help::key_lookup
+%see Command lookup
+%see Help keys
+
+%topic Command lookup
+%title Name a command and see its keys
+%alias which keys
+%alias where is
+Press Shift-Ctrl-F5 and give the name of a command (Tab completes it).  The
+message line names the keys which run it now, and the topic of the command
+is shown when there is one.  The keys are those of the key table in use,
+with the changes of the key editor.
+%see Key lookup
+%see Help keys
+
+%topic help::context
+%title Help for the command which ran last
+%group Help keys
+Shows the topic of the command which the last key before this one ran: press
+Left, then Shift-Ctrl-F2, and the topic of the command left is shown.  When
+there is no such command or it has no topic, the topic Help is shown.  The
+topic has the keys which run the command, as they are now.
+%command help::context
+%see Help keys
+
+%topic help::topics
+%title The index of all topics
+%group Help keys
+Shows the index of topics with a filter; see [[Topic index]].
+%command help::topics
+%see Topic index
+
+%topic help::key_lookup
+%title Press a key and see what it does
+%group Help keys
+See [[Key lookup]].
+%command help::key_lookup
+
+%topic help::command_lookup
+%title Name a command and see its keys
+%group Help keys
+See [[Command lookup]].
+%command help::command_lookup
+
+%topic Keys
+%title How keys and commands work
+%alias key
+%alias key table
+Every key runs a command: a primitive (a function of the program) or a
+macro (module::name).  The key table is a data file, keytables/default.keys,
+read at the start; the key editor (Shift-F9) changes keys and writes them to
+the file of the person.  To find a key: [[Key lookup]].  To see all keys:
+Shift-F1 ([[keys::bindings]]).  The commands: [[Commands]].
+%see Commands
+%see Macros
+
+%topic Macros
+%title Writing macros
+%alias macro
+%alias macro language
+The editor is written in a macro language of its own: a file NAME.cb holds
+one module.  The Macro Language Guide (docs/MACRO-LANGUAGE-GUIDE.txt) is a
+tutorial from the first macro to dialogs and tests.  The Macro Reference
+(docs/MACRO-REFERENCE.txt) describes every primitive; its entries are the
+topics of [[Primitives]].  Macros are found in the macro path; see
+docs/BUILD.txt.
+
+To set things up at every start without changing lmsb.cb, write a module
+user in the file user.cb in the directory of the configuration file (the one
+with keys.txt).  lmsb loads it after lmsb.cb and runs its macro _init; an
+error is shown with its file, line and column and lmsb starts without it:
+
+  module user {
+      void _init(void)
+      {
+          assign_to_key("<Alt-d>", "delete_line");
+      }
+  }
+%see Primitives
+%see Keys

@@ -1,0 +1,311 @@
+#!/bin/bash
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+#
+# Checks the drawing of lmsb after a move of its window (worklist C37) under
+# a virtual display (Xvfb): the window is moved 50 times, 50 Expose and 50
+# ConfigureNotify events are sent to it (tests/xsend.c, which this script
+# builds), and the front end counts what it draws (the file named by the
+# environment variable LMSB_DRAW_STATS).  Expected: no cell is drawn again
+# (the picture of the window is kept off screen and copied), a window which
+# is not changed is not drawn at all, the picture of the window is the same
+# afterwards, and a resize draws each cell once.  It needs Xvfb, xdotool,
+# xwd (package x11-apps), a C compiler, libx11-dev and a DEBUG build in the
+# build directory of the environment (scripts/setup).  Usage:
+#
+#     source scripts/setup -b debug /tmp/lmsb-build
+#     lmsb-build
+#     scripts/xmove
+#
+# It prints what it saw and exits with status 0 if all was as expected.  It
+# makes a directory of its own under TMPDIR, never touches the real
+# configuration or state of the user, stops only the processes which it
+# started and removes the directory.
+#
+set -o pipefail;
+set -o nounset;
+set -o errexit;
+
+limit=300;
+readonly limit;
+work="";
+xvfb_pid="";
+lmsb_pid="";
+program="";
+window="";
+
+
+function cleanup
+{
+    if [[ -n "${lmsb_pid}" ]] && kill -0 "${lmsb_pid}" 2>/dev/null; then
+        kill "${lmsb_pid}" 2>/dev/null || true;
+    fi;
+    if [[ -n "${xvfb_pid}" ]] && kill -0 "${xvfb_pid}" 2>/dev/null; then
+        kill "${xvfb_pid}" 2>/dev/null || true;
+    fi;
+    if [[ -n "${work}" ]]; then
+        rm -rf "${work}";
+    fi;
+}
+
+
+function fail
+{
+    echo "xmove: FAILED: ${*}" >&2;
+    if [[ -f "${work}/stats" ]]; then
+        cat "${work}/stats" >&2;
+    fi;
+    exit 1;
+}
+
+
+# Wait until the command succeeds, at most ${limit} tenths of a second.
+function wait_for
+{
+    local what="${1}";
+    local count=0;
+
+    shift;
+    until "${@}"; do
+        count=$((count + 1));
+        if (( count > limit )); then
+            fail "timed out waiting for ${what}";
+        fi;
+        sleep 0.1;
+    done;
+}
+
+
+function file_not_empty
+{
+    [[ -s "${1}" ]];
+}
+
+
+function screen_has
+{
+    grep -qF -- "${1}" "${work}/screen.txt" 2>/dev/null;
+}
+
+
+# The value of a counter ("expose", "configure", "refresh", "cells",
+# "copies" or "flushes") in the file of the counters, or 0.
+function stat
+{
+    local value;
+
+    value="$(sed -n "s/.*[ :]${1} \([0-9]*\).*/\1/p" "${work}/stats" \
+        2>/dev/null | head -n 1)";
+    echo "${value:-0}";
+}
+
+
+# Whether the counter has at least the value.
+function stat_at_least
+{
+    (( $(stat "${1}") >= ${2} ));
+}
+
+
+# Reads the window from a picture of the whole display (what the person sees,
+# not what the server says the window holds) and prints the checksum of its
+# pixels, or the number of different pixel values with the argument "colors".
+# The place of the window is that which the server gives now.
+function window_pixels
+{
+    local x;
+    local y;
+    local width;
+    local height;
+    local WINDOW;
+    local X;
+    local Y;
+    local WIDTH;
+    local HEIGHT;
+    local SCREEN;
+
+    eval "$(xdotool getwindowgeometry --shell "${window}")";
+    x="${X}";
+    y="${Y}";
+    width="${WIDTH}";
+    height="${HEIGHT}";
+    xwd -root -silent | python3 -I -c '
+import hashlib
+import struct
+import sys
+
+data = sys.stdin.buffer.read()
+fields = struct.unpack(">25I", data[:100])
+header, bytes_per_line, ncolors = fields[0], fields[12], fields[19]
+base = header + ncolors * 12
+x, y, width, height = [int(v) for v in sys.argv[2:6]]
+rows = []
+for row in range(y, y + height):
+    start = base + row * bytes_per_line + x * 4
+    rows.append(data[start:start + width * 4])
+pixels = b"".join(rows)
+if sys.argv[1] == "colors":
+    print(len(set(pixels[i:i + 4] for i in range(0, len(pixels), 4))))
+else:
+    print(hashlib.md5(pixels).hexdigest())
+' "${1}" "${x}" "${y}" "${width}" "${height}";
+}
+
+
+# The picture of the window as a checksum.
+function picture
+{
+    window_pixels sum;
+}
+
+
+# The number of different pixel values in the window: a window which has
+# text, the title and the status row has several, a blank one has one.
+function color_count
+{
+    window_pixels colors;
+}
+
+
+function main
+{
+    local cells0;
+    local copies0;
+    local expose0;
+    local configure0;
+    local refresh0;
+    local picture0;
+    local step;
+
+    if [[ -z "${LMSB_BUILD_DIR-}" || "${LMSB_BUILD_TYPE-}" != "debug" ]]; then
+        echo "xmove: needs a debug build; run: source scripts/setup -b" \
+            "debug /tmp/lmsb-build" >&2;
+        exit 1;
+    fi;
+    program="${LMSB_BUILD_DIR}/lmsb";
+    [[ -x "${program}" ]] || fail "no program ${program}; run lmsb-build first";
+    command -v Xvfb >/dev/null || fail "Xvfb is not installed";
+    command -v xdotool >/dev/null || fail "xdotool is not installed";
+    command -v xwd >/dev/null || fail "xwd is not installed (x11-apps)";
+
+    work="$(mktemp -d "${TMPDIR:-/tmp}/bmove.XXXXXX")";
+    trap cleanup EXIT;
+    export HOME="${work}/home";
+    export LMSB_CONFIG="${work}/config";
+    export LMSB_STATE_DIR="${work}/state";
+    export LMSB_SCREEN_DUMP="${work}/screen.txt";
+    export LMSB_DRAW_STATS="${work}/stats";
+    unset LMSB_STATE XDG_CONFIG_HOME XDG_STATE_HOME LMSB_MACRO_PATH;
+    mkdir -p "${HOME}" "${work}/proj/.git";
+    seq 1 40 | sed 's/^/line /' > "${work}/proj/a.txt";
+    {
+        echo "window::columns = 80";
+        echo "window::rows = 30";
+        echo "autosave = false";
+    } > "${LMSB_CONFIG}";
+
+    cc -o "${work}/xsend" "$(dirname "${0}")/../tests/xsend.c" -lX11 ||
+        fail "cannot build tests/xsend.c";
+
+    Xvfb -screen 0 1280x800x24 -nolisten tcp -displayfd 3 \
+        3>"${work}/display" 2>"${work}/xvfb.log" &
+    xvfb_pid=${!};
+    wait_for "the display" file_not_empty "${work}/display";
+    export DISPLAY=":$(cat "${work}/display")";
+
+    (cd "${work}/proj" && exec "${program}" a.txt) 2> "${work}/lmsb.err" &
+    lmsb_pid=${!};
+    wait_for "the first screen" screen_has "a.txt";
+    window="$(xdotool search --class Lmsb | head -n 1)";
+    [[ -n "${window}" ]] || fail "no window";
+
+    # 1. Moves and sent events: the cells are not drawn again.
+    cells0="$(stat cells)";
+    copies0="$(stat copies)";
+    refresh0="$(stat refresh)";
+    expose0="$(stat expose)";
+    configure0="$(stat configure)";
+    picture0="$(picture)";
+    (( cells0 >= 80 * 30 )) || fail "the first draw drew ${cells0} cells";
+    for step in $(seq 1 50); do
+        xdotool windowmove "${window}" $((step * 5)) $((step * 3));
+    done;
+    "${work}/xsend" "${window}" 50;
+    wait_for "the events" stat_at_least expose $((expose0 + 50));
+    wait_for "the events" stat_at_least configure $((configure0 + 100));
+    echo "xmove: 50 moves, 50 Expose and 50 ConfigureNotify events received:" \
+        "$(( $(stat expose) - expose0 )) Expose," \
+        "$(( $(stat configure) - configure0 )) Configure";
+    (( $(stat cells) == cells0 )) ||
+        fail "cells were drawn again after the events:" \
+            "$(( $(stat cells) - cells0 ))";
+    (( $(stat refresh) == refresh0 )) ||
+        fail "the screen was drawn again after the events";
+    (( $(stat copies) - copies0 <= 100 )) ||
+        fail "more copies than events";
+    (( $(stat copies) > copies0 )) ||
+        fail "the exposed window was not painted again";
+    [[ "$(picture)" == "${picture0}" ]] ||
+        fail "the picture of the window changed";
+    (( $(color_count) >= 4 )) ||
+        fail "the window does not show the text: $(color_count) colors";
+    echo "xmove: cells drawn after the events: 0, copies:" \
+        "$(( $(stat copies) - copies0 ))";
+
+    # 2. A resize draws each cell once.
+    cells0="$(stat cells)";
+    configure0="$(stat configure)";
+    xdotool windowsize "${window}" 700 500;
+    wait_for "the resize" stat_at_least configure $((configure0 + 1));
+    wait_for "the draw" stat_at_least cells $((cells0 + 1));
+    (( $(stat cells) - cells0 <= 80 * 30 )) ||
+        fail "a resize drew more than every cell once:" \
+            "$(( $(stat cells) - cells0 ))";
+    echo "xmove: a resize drew $(( $(stat cells) - cells0 )) cells," \
+        "at most one for every cell";
+
+    # 3. A key which changes one line draws a few cells, not the screen.
+    cells0="$(stat cells)";
+    copies0="$(stat copies)";
+    xdotool key Down;
+    wait_for "the draw" stat_at_least cells $((cells0 + 1));
+    (( $(stat cells) - cells0 < 80 )) ||
+        fail "a key drew too many cells: $(( $(stat cells) - cells0 ))";
+    echo "xmove: a cursor key drew $(( $(stat cells) - cells0 )) cells";
+    wait_for "the copy" stat_at_least copies $((copies0 + 1));
+    (( $(color_count) >= 4 )) ||
+        fail "the window does not show the text after a key";
+
+    # 4. What the small copies showed is what the whole picture holds: an
+    # Expose copies all of the picture, and the window must not change.
+    picture0="$(picture)";
+    expose0="$(stat expose)";
+    "${work}/xsend" "${window}" 1;
+    wait_for "the event" stat_at_least expose $((expose0 + 1));
+    wait_for "the copy" stat_at_least copies $((copies0 + 2));
+    [[ "$(picture)" == "${picture0}" ]] ||
+        fail "the window differs from the picture after an Expose";
+    (( $(color_count) >= 4 )) ||
+        fail "the window does not show the text after an Expose";
+    echo "xmove: the picture after the small copies is the whole picture";
+
+    xdotool key alt+x;
+    wait_for "lmsb to exit" bash -c "! kill -0 ${lmsb_pid} 2>/dev/null";
+    lmsb_pid="";
+    echo "xmove: all as expected";
+}
+
+
+main "${@}";

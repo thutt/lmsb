@@ -1,0 +1,201 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# Eiffel.  A comment starts with two hyphens.  The escape of a string and of a
+# character is the percent sign (%N, %", %/65/).  A string goes on in the next
+# line when its line ends in a percent sign and the next one starts with one.
+# A verbatim string opens with "[ or "{ at the end of a line and closes with
+# ]" or }" at the start of one.  The words are not case sensitive.
+#
+# The indent knows the words which open a part that ends with end: the
+# instructions and the bodies of routines (do, once, deferred, external,
+# attribute), and redefine in an inherit part.  The word class opens nothing,
+# so that "deferred class" is closed by the last end (docs/LANGUAGE-DATA.txt
+# says what the rules can not find).
+
+language eiffel
+title "Eiffel"
+extensions e
+case-sensitive false
+tabs 4
+use-tabs true
+indent-mode smart
+
+# The registry: other names, file name globs, interpreters and the package
+# parameters (docs/LANGUAGE-DESIGN.txt).
+aliases ise-eiffel eiffelstudio
+patterns "*.e.in"
+trim-on-save true
+
+line-comment --
+string "\"" "\"" escape % wrapped
+string "\"[" "]\"" verbatim
+string "\"{" "}\"" verbatim
+character "'" "'" escape % max 12
+keywords across agent alias all and as assign attached attribute check class
+keywords convert create creation current debug deferred detachable do else
+keywords elseif end ensure expanded export external false feature from frozen
+keywords if implies indexing inherit inspect invariant is like local loop not
+keywords note obsolete old once only or precursor redefine rename require
+keywords rescue result retry select separate some then true tuple undefine
+keywords until variant void when xor
+
+bracket ( )
+bracket [ ]
+bracket { }
+block if end
+block inspect end
+block from end
+block across end
+block check end
+block debug end
+block do end
+block once end
+block deferred end
+block external end
+block attribute end
+block redefine end
+
+# The lines after these words are one step in.  The word create is an
+# instruction too, so only a line which ends in it counts.
+indent-after-start class inherit feature convert note indexing invariant
+indent-after-start require local ensure rescue
+indent-after-start then else elseif when until loop variant
+indent-after-start rename export undefine select
+indent-after-end create creation
+
+# The clauses of a block go to the line which opened it.
+middle else if inspect
+middle elseif if
+middle then if
+middle when inspect
+middle until from across
+middle loop from across
+middle variant from across
+middle invariant from across deferred
+middle all across
+middle some across
+middle ensure do once deferred external attribute
+middle rescue do once deferred external attribute
+middle alias external
+middle feature deferred
+middle inherit deferred
+middle create deferred
+middle note deferred
+middle select redefine
+
+# The parts of a routine line up with each other and with those of the routine
+# above; the parts of a class line up in the first column.
+align-with require require local do once deferred external attribute
+align-with local require local do once deferred external attribute
+align-with do require local do once deferred external attribute
+align-with once require local do once deferred external attribute
+align-with external require local do once deferred external attribute
+align-with attribute require local do once deferred external attribute
+align-with deferred require local do once deferred external attribute note
+align-with class note indexing
+align-with expanded note indexing
+align-with inherit class note indexing expanded deferred inherit
+align-with feature class feature inherit create note expanded deferred convert
+align-with create class create inherit feature note expanded deferred
+align-with convert class create inherit note expanded deferred
+align-with invariant class feature inherit create note expanded deferred
+# The first part of the first routine has none above: one step in from
+# the heading.
+align-first require local do once external attribute
+align-with export rename
+align-with undefine rename export
+align-with redefine rename export undefine
+align-with select rename export undefine
+electric ) ] }
+
+template-keys tab
+
+template i
+    | if \c then
+    |>
+    | end
+end
+
+template ie
+    | if \c then
+    |>
+    | else
+    |>
+    | end
+end
+
+template f
+    | from
+    |> \c
+    | until
+    |>
+    | loop
+    |>
+    | end
+end
+
+template a
+    | across \c as ic loop
+    |>
+    | end
+end
+
+template n
+    | inspect \c
+    | when then
+    |>
+    | else
+    |>
+    | end
+end
+
+template ch
+    | check
+    |> \c
+    | end
+end
+
+template db
+    | debug
+    |> \c
+    | end
+end
+
+template r
+    | \c
+    |>> --
+    |> require
+    |>>
+    |> local
+    |>>
+    |> do
+    |>>
+    |> ensure
+    |>>
+    |> end
+end
+
+template c
+    | class
+    |> \c
+    |
+    | create
+    |> make
+    |
+    | feature
+    |
+    | end
+end

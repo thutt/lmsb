@@ -1,0 +1,311 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the language verilog (docs/MANUAL-STYLE.txt, section 6).
+.doc The language Verilog and SystemVerilog
+.h1 The language Verilog and SystemVerilog [lang-verilog]
+.ix Verilog
+.ix SystemVerilog
+.ix verilog language
+The language {c:verilog} is the set of rules for Verilog and SystemVerilog
+files: modules, interfaces, packages, classes, tasks and functions, always and
+initial blocks, with the compiler directives that start with a back quote.  It
+is chosen for the files with the extensions {c:v}, {c:vh}, {c:sv} and {c:svh}.
+
+.h2 How the language is chosen [lang-verilog-choice]
+.table 22 38
+Rule | Value
+Extensions | {c:v}, {c:vh}, {c:sv}, {c:svh}
+Names and patterns | none
+Other names | {c:systemverilog}, {c:sv}
+First line | none
+Case of words | The words differ in case.
+.end
+The first of these rules that names a language decides: a modeline, the
+configuration, the data files, the first line.  A modeline names the language
+or one of its other names:
+.code
+// -*- mode: verilog -*-
+// lmsb: language=systemverilog
+.end
+{k:Shift-F7} shows the rule that chose the language, as in
+{c:verilog (extension)}.
+
+.h2 Tab stops and indent [lang-verilog-indent]
+.table 20 14 26
+Parameter | Default | Setting
+Tab stops | 2 | {c:lang::verilog::tabs}
+Tabs in the indent | false | {c:lang::verilog::use-tabs}
+Indent mode | smart | {c:lang::verilog::indent-mode}
+Indent step | 2 | {c:lang::verilog::indent-width}
+Blanks at the end of a line are removed on save | true |
+ {c:lang::verilog::trim-on-save}
+.end
+The indent step is the tab interval when {c:indent-width} is not set.
+{k:Shift-F7} shows the parameters of a Verilog buffer:
+.code
+verilog (extension), tabs 2, indent 2, smart
+.end
+
+.h3 What the smart indent does [lang-verilog-indent-rules]
+The step is 2 columns.  The new line takes its indent from the lines above it
+by these rules.
+- These pairs of words are blocks: {c:begin} and {c:end}, {c:module} and
+ {c:endmodule}, {c:function} and {c:endfunction}, {c:task} and {c:endtask},
+ {c:case}, {c:casex}, {c:casez} and {c:randcase} with {c:endcase}, {c:class}
+ and {c:endclass}, {c:package} and {c:endpackage}, {c:interface} and
+ {c:endinterface}, {c:program} and {c:endprogram}, {c:generate} and
+ {c:endgenerate}, {c:fork} and {c:join}, {c:join_any} or {c:join_none},
+ {c:covergroup} and {c:endgroup}, {c:clocking} and {c:endclocking}, {c:specify}
+ and {c:endspecify}, {c:primitive} and {c:endprimitive}, {c:table} and
+ {c:endtable}, {c:property} and {c:endproperty}, {c:sequence} and
+ {c:randsequence} with {c:endsequence}, {c:checker} and {c:endchecker},
+ {c:config} and {c:endconfig}.  The lines inside a block are one step in, and
+ the closing word stands in the column of the line that opens the block.  The
+ line of a closing word is put in place when {k:Enter} ends it, and not when
+ the word is typed.
+- The words {c:function}, {c:task}, {c:module}, {c:class}, {c:interface},
+ {c:property}, {c:sequence} and {c:fork} open no block in some places:
+ {c:extern function}, {c:pure function}, {c:import} and {c:export} lines,
+ {c:extern module}, {c:typedef class}, {c:virtual interface},
+ {c:assert property}, {c:cover sequence}, {c:wait fork} and {c:disable fork}.
+- A line that starts with {c:if}, {c:else}, {c:for}, {c:while}, {c:repeat},
+ {c:forever}, {c:foreach}, {c:always}, {c:always_ff}, {c:always_comb},
+ {c:always_latch}, {c:initial}, {c:final}, {c:wait}, {c:unique}, {c:unique0} or
+ {c:priority} and has no block of its own has its body on the next line, one
+ step in.  The statement after the body goes back.  A line that starts with
+ {c:else} stands in the column of its {c:if}.
+- A line of a compiler directive ({c:`define}, {c:`ifdef}, {c:`endif},
+ {c:`include} and the others) is indented as the code around it.  The lines
+ that a backslash at the end adds to a {c:`define} are not changed.
+- A line that ends in a comma, or in one of {c:=}, {c:<=}, {c:&&}, {c:||},
+ {c:+}, {c:-}, {c:*}, {c:&}, {c:|}, {c:^}, {c:?}, {c:|->} or {c:|=>}, goes on
+ in the next line, which is one step in.
+- After an open parenthesis, bracket or brace the next line stands under the
+ first character after it, or one step in when the bracket ends the line.  A
+ line that starts with a closing bracket stands in the column of the line that
+ opened it.  The header of a module, an interface, a class, a function or a
+ task that goes over lines has its body one step in from the line of the word.
+
+{k:Shift-Tab} moves a line out by one step.
+.code
+module m;
+always @(posedge clk) begin
+if (a) begin
+q <= 1;
+end else begin
+q <= 0;
+end
+case (s)
+0: q <= 1;
+default: q <= 0;
+endcase
+end
+endmodule
+.end
+Typed without leading blanks, with {k:Enter} after each line, these lines give:
+.code
+module m;
+  always @(posedge clk) begin
+    if (a) begin
+      q <= 1;
+    end else begin
+      q <= 0;
+    end
+    case (s)
+      0: q <= 1;
+      default: q <= 0;
+    endcase
+  end
+endmodule
+.end
+
+.h3 The indent numbers [lang-verilog-numbers]
+.table 24 10 26
+Number | Default | Setting
+{c:indent-open-brace} | false | {c:lang::verilog::indent-open-brace}
+{c:indent-close-brace} | false | {c:lang::verilog::indent-close-brace}
+{c:indent-function-braces} | false |
+ {c:lang::verilog::indent-function-braces}
+.end
+The language uses the three numbers for braces, and none of the other four
+({c:indent-begin-end}, {c:indent-block-contents}, {c:indent-block-end},
+{c:indent-declarations}).  They apply to a line that starts with one brace
+alone.  With {c:indent-close-brace} true a line that starts with {c:}}} is one
+step further in than the line that opened the brace:
+.code
+    x = {{
+      a
+    };
+.end
+becomes
+.code
+    x = {{
+      a
+      };
+.end
+The number {c:indent-open-brace} changes nothing here: the braces of this
+language hold no block, so an opening brace that stands alone on its line, and
+the lines after it, stay where the rules put them.  With
+{c:indent-close-brace} true the closing brace is moved as above.
+{k:Shift-F7} lists the numbers that are true.
+
+.h2 Comments, strings and brackets [lang-verilog-marks]
+A comment is {c://} to the end of the line, or {c:/* ... */}, which goes over
+lines.  A string starts and ends with {c:"}, and the backslash is its escape
+character.  A number may have a size and a base ({c:8'hFF}, {c:4'b1??0}), a
+base alone ({c:'hFF}), or be {c:'0} or {c:'1} alone.  A line that starts with a
+compiler directive ({c:`define}, {c:`ifdef}, {c:`include}, {c:`timescale} and
+the others) has the role of a directive, and so have the lines that a backslash
+adds to it; a line that starts with the use of a macro ({c:`uvm_info}) is code.
+The dollar sign and the back quote are part of a word: the name of a system
+task is one word.
+
+The brackets {c:( )}, {c:[ ]} and {c:{{ }}} match.  The words of the pairs
+above are blocks for the indent.  {k:Ctrl-]} and {k:Ctrl-[} look at the bracket
+characters only; a bracket in a string or a comment is skipped, and a block
+word is not matched.  The keys {k:)}, {k:]} and {k:}}} are electric: the line
+is put at the column of the line that opened the bracket when the key is typed.
+The key {k::} is not electric in this language and types the character only.
+
+.h2 Words and colors [lang-verilog-words]
+The roles are keyword, comment, string, number and directive.  The keywords are
+the reserved words of Verilog and SystemVerilog ({c:module}, {c:always},
+{c:begin}, {c:logic}, {c:class}, {c:covergroup} and the others), and the words
+differ in case.  A line of a compiler directive has the role directive.  The
+list of the words is the data file {c:macros/lang/verilog.lang}.  The colors
+follow the color scheme of the person ({n:mac-highlight}).
+
+.h2 Templates [lang-verilog-templates]
+{k:Tab} expands an abbreviation when the line holds only the abbreviation after
+its indent, with the cursor behind it.  The abbreviations differ in case:
+{c:if} expands and {c:IF} does not.  The lines of the text take the indent of
+the line of the abbreviation.  In the table a slash ends a line, a {c:>} at the
+start of a line stands for one indent step more, and {i:cursor} is the place of
+the cursor.
+.table 14 46
+Abbreviation | Lines given
+{c:mod} | {c:module} {i:cursor} {c:(} / > {c:input  logic clk,} / >
+ {c:input  logic rst_n} / {c:);} / (empty) / {c:endmodule}
+{c:alf} | {c:always_ff @(posedge clk or negedge rst_n) begin} / >
+ {c:if (!rst_n) begin} / >> {i:cursor} / > {c:end else begin} / >>
+ (empty) / > {c:end} / {c:end}
+{c:alc} | {c:always_comb begin} / > {i:cursor} / {c:end}
+{c:al} | {c:always @(}{i:cursor}{c:) begin} / > (empty) / {c:end}
+{c:ini} | {c:initial begin} / > {i:cursor} / {c:end}
+{c:beg} | {c:begin} / > {i:cursor} / {c:end}
+{c:if} | {c:if (}{i:cursor}{c:) begin} / > (empty) / {c:end}
+{c:ife} | {c:if (}{i:cursor}{c:) begin} / > (empty) / {c:end else begin} /
+ > (empty) / {c:end}
+{c:case} | {c:case (}{i:cursor}{c:)} / > {c:default: ;} / {c:endcase}
+{c:for} | {c:for (int i = 0; i < }{i:cursor}{c:; i++) begin} / > (empty) /
+ {c:end}
+{c:fn} | {c:function automatic void} {i:cursor}{c:();} / > (empty) /
+ {c:endfunction}
+{c:tsk} | {c:task automatic} {i:cursor}{c:();} / > (empty) / {c:endtask}
+{c:gen} | {c:generate} / > {i:cursor} / {c:endgenerate}
+.end
+A word that is no abbreviation, or an abbreviation with other text before it on
+the line, is not expanded, and {k:Tab} acts as in {n:lang-verilog-keys}.
+
+.h2 The routine list [lang-verilog-routines]
+{k:Ctrl-g} lists, in the order of the buffer, the lines that start with:
+.table 14 46
+Kind | Lines
+{c:module} | {c:module} or {c:macromodule} and the name, also after
+ {c:static} or {c:automatic}.
+{c:class} | {c:class} and the name, also after {c:virtual} or {c:interface}.
+{c:interface} | {c:interface} and the name.
+{c:package} | {c:package} and the name.
+{c:program} | {c:program} and the name.
+{c:function} | {c:function} with its return type and the name of the
+ function, also after {c:virtual}, {c:static}, {c:protected}, {c:local},
+ {c:extern} or {c:pure}.
+{c:task} | {c:task} and the name, with the same words before it.
+.end
+The line may be indented.  A line of the list reads
+{c:module     counter  (line 1)}, with the kind, the name and the line.  A
+buffer with none gives "There are no routines in this buffer."  {x:mac-routines}
+describes the list.
+
+.h2 Keys [lang-verilog-keys]
+.table 22 38
+Key | What it does
+{k:Enter}, {k:Keypad-Enter} | Break the line and give the new line the indent
+ of {x:lang-verilog-indent}.  A line that starts with a closing word is put
+ in place too.
+{k:Tab} | Slide the marked lines in by one tab stop; else expand the
+ abbreviation before the cursor; else insert blanks up to the next tab stop
+ ({c:use-tabs} is false).
+{k:Shift-Tab} | Slide the marked lines, or the cursor line, out by one tab
+ stop.
+{k:)}, {k:]}, {k:}}} | Type the character and put the line at the column of the
+ line that opened the bracket.
+{k::} | Type the character only.
+{k:Space} | Type a space.  No template expands on this key.
+{k:Ctrl-/} | Comment out the marked lines, or the cursor line: {c://} and a
+ blank at the start of the text, in the column of the least indented line.
+{k:Ctrl-\} | Take the comment away: the {c://} and one blank after it at the
+ start of each marked line that has them.
+{k:Ctrl-]} | Go to the bracket that matches the one at the cursor
+ ({n:mac-brace}).
+{k:Ctrl-[} | Go to the first bracket with no partner ({n:mac-brace}).
+{k:Shift-F3} | Give the marked lines, or the cursor line, the indent that the
+ language says; a line of blanks becomes empty.
+{k:Shift-F4} | Insert the scrap and indent the inserted lines.
+{k:Ctrl-g} | List the routines and go to the one chosen.
+{k:Ctrl-PgDn} | Go to the next routine below the cursor.
+{k:Ctrl-PgUp} | Go to the routine above the cursor.
+{k:Shift-F7} | Show the language of the buffer and its main parameters.
+{k:Ctrl-F3} | Choose the language of the buffer by its name.
+{k:Ctrl-F4} | Apply the parameters of the language again.
+.end
+{k:Ctrl-/} on the three lines {c:q <= 0;}, {c:end else begin} and
+{c:q <= q + 1;}, indented by 6, 4 and 6 columns, gives:
+.code
+    //   q <= 0;
+    // end else begin
+    //   q <= q + 1;
+.end
+{k:Ctrl-F3} asks "Language (empty: by the file): "; the name of a language
+gives "The language is NAME."  and an unknown name gives "There is no language
+NAME."  {k:Ctrl-F4} gives "The parameters of verilog are applied."
+{k:Ctrl-PgDn} and {k:Ctrl-PgUp} show the routine reached, or "There is no next
+routine."  and "There is no previous routine."  {k:Ctrl-g} shows the dialog
+"Routines".
+
+.h2 Settings [lang-verilog-settings]
+.table 34 16 10
+Setting | Values | Default
+{c:lang::verilog::tabs} | 1 to 32 | 2
+{c:lang::verilog::indent-width} | 1 to 32 | tab interval
+{c:lang::verilog::use-tabs} | true, false | false
+{c:lang::verilog::indent-mode} | none, regular, smart | smart
+{c:lang::verilog::trim-on-save} | true, false | true
+{c:lang::verilog::indent-open-brace} | true, false | false
+{c:lang::verilog::indent-close-brace} | true, false | false
+{c:lang::verilog::indent-function-braces} | true, false | false
+{c:lang::verilog::word-chars} | bytes | $ and `
+{c:lang::verilog::hook} | a command | none
+.end
+The settings replace the values of the data file {c:macros/lang/verilog.lang}.
+{c:indent-mode} with the value {c:regular} gives each new line the indent of
+the line above, and with {c:none} the indent is not changed.
+
+.h2 Related [lang-verilog-related]
+{x:prog-languages} describes the languages in general.  {x:lang-vhdl} is the
+other language of hardware description.  {x:mac-indent}, {x:mac-template},
+{x:mac-routines}, {x:mac-brace}, {x:mac-highlight} and {x:mac-startup} describe
+the modules behind the keys.

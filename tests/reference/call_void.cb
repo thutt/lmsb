@@ -1,0 +1,59 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module call_void {
+    // A macro with no type or void may return a value, and the caller
+    // may use it.
+    void odd(void)
+    {
+        return 5;
+    }
+
+    int use(void)
+    {
+        int n;
+
+        n = odd();
+        return n;
+    }
+
+    // The parameter is in the outermost block of the macro, so a local
+    // of the body may have its name.
+    int same_name(int a)
+    {
+        int a = 2;
+
+        return a;
+    }
+
+    // A name may be a macro of the module and a local variable.
+    int local_is_macro_name(void)
+    {
+        int use = 3;
+
+        return use;
+    }
+
+    // A macro name may start with a period.
+    int .c_indent(int n)
+    {
+        return n + 100;
+    }
+
+    int dot(void)
+    {
+        return .c_indent(1);
+    }
+}

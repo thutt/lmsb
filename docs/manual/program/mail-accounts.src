@@ -1,0 +1,112 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the program: the mail account files.
+.doc The mail account files
+.h1 The mail account files [prog-mail-accounts]
+.ix Mail account
+.ix mail-NAME
+.ix Password
+An account file {c:mail-NAME} tells the mail commands which server to read, as
+which user and with which password or token.  The commands
+{c:mail::list_messages} and {c:mail::fetch} read mail over IMAP or POP3 with
+the program {c:curl}.  {x:prog-network-mail} describes the commands.
+
+.h2 Where the file is [prog-mail-accounts-place]
+The file is {c:mail-NAME} in the configuration directory (see
+{n:prog-config-place}): the directory of the file named by {c:LMSB_CONFIG}, or
+{c:HOME/.lmsb}.  NAME is the name that a command asks for as "Mail account: ".
+It has from 1 to 64 of the letters, digits, dot, underscore and dash, and does
+not begin with a dot.
+
+The file must be a regular file of the user, with no permission for the group
+and the others: mode 0600.  The password and the token are only in this file
+and, for the time that {c:curl} runs, in a private temporary file; they are
+never in a macro, in the state, in a message or on a command line.
+
+.h2 The form of the file [prog-mail-accounts-form]
+A line is blank, a comment (the first character that is not blank is {c:#}), or
+{c:key = value}.  Blanks at the start and the end of the key and of the value
+are ignored.  The file has at most 8191 bytes.  The keys are these.
+.table 14 46
+Key | Value
+{c:protocol} | {c:imaps}, {c:imap}, {c:pop3s} or {c:pop3}.  Default
+ {c:imaps}.
+{c:host} | The name of the server, of letters, digits, dot, dash and underscore.
+ Needed.
+{c:port} | The port, of digits only.  Default: the port of the protocol.
+{c:user} | The user name.  Needed.
+{c:password} | The password.
+{c:token} | An OAuth bearer token, for a server that takes no password.  lmsb
+ does not fetch or renew a token: the person, or a script, writes it here.
+{c:tls} | {c:required}, or {c:none}.  Default {c:required}.
+.end
+Either {c:password} or {c:token} is needed; when both are given, the token is
+used.  The value {c:none} of {c:tls} is accepted only when the host is
+{c:localhost} or {c:127.0.0.1}.  A protocol without the {c:s} at its end
+({c:imap}, {c:pop3}) is made to use TLS, unless {c:tls} is {c:none}.  The field
+sizes are 15 bytes for {c:protocol}, 255 for {c:host}, {c:user} and
+{c:password}, 7 for {c:port}, 2047 for {c:token} and 15 for {c:tls}.
+
+For IMAP, an empty mailbox name lists the mailboxes of the account; a mailbox
+name lists its messages, as the answer of the server to a request for the flags
+and the envelope of each message, and a message is fetched by its number.  For
+POP3 the list has the number and the size of each message, a message is fetched
+by its number, and the mailbox name is ignored.
+
+.code
+# The file mail-work, with mode 0600.
+protocol = imaps
+host = imap.example.org
+user = me
+password = secret
+.end
+
+.h2 The problems [prog-mail-accounts-errors]
+A command that cannot use the account gives one of these messages as an error.
+FILE is the whole name of the account file.
+.table 40 20
+Message | Case
+"There is no account file FILE." | The file does not exist.
+"Cannot read the account file FILE." | The file cannot be opened.
+"The account file FILE is too large." | More than 8191 bytes.
+"FILE: the protocol is imap, imaps, pop3 or pop3s." | Another protocol.
+"FILE: host, user and a password or a token are needed." | A key is
+ | missing.
+"The mailbox or the account settings are not usable." | A port that is not
+ | digits, a host with a bad character, or a mailbox name that is too long.
+.end
+Four messages are longer than a line of this manual, and are shown in full
+here.  The first is for a name of an account that is not good, the second for a
+file that is not a regular file of the user or that has a permission for
+others, the third for a line with no {c:=}, an unknown key or a value that does
+not fit, and the fourth for a bad {c:tls}.
+.code
+The account name is not good (letters, digits and . _ - only).
+The account file FILE must be a file of yours with mode 0600 (chmod 600).
+FILE: line N is not good (key = value; keys are protocol, host, port, user,
+password, token, tls).
+FILE: tls is required, or none for a server on this computer (localhost or
+127.0.0.1).
+.end
+A failure of the program that reads the mail has its own message, which
+begins with "mail NAME MAILBOX : " as in this example.
+.code
+mail work : curl: (6) Could not resolve host: imap.example.org
+.end
+
+.h2 Related [prog-mail-accounts-related]
+{x:prog-network-mail} describes the commands, {x:mac-mail} the module and
+{x:prog-state-files-secrets} what the state never holds.

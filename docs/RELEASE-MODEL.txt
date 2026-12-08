@@ -1,0 +1,112 @@
+Copyright (c) 2026 Logic Magicians Software
+
+lmsb is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option)
+any later version.
+
+lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+details.
+
+You should have received a copy of the GNU General Public License along
+with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+
+THE RELEASE MODEL OF LMSB
+=========================
+
+This document defines the branches, the tags and the version numbers of lmsb
+and the steps of a release.  It follows the model of Strata (docs/VERSIONING.txt
+of that project) with the names changed.  The decisions are the owner's.
+
+1. Where the truth is
+---------------------
+
+Once the repository is on github, github holds the master version of the
+truth.  The work is done in a clone of the github repository.  Nobody on the
+working machine pushes to another machine: the owner pulls the work from the
+clone and pushes it to github.  There is no branch named main.
+
+2. The branches
+---------------
+
+The name of a branch is the version; there is no version file in the source
+tree.
+
+  development-<x>   The development branch of major line x (development-1).
+                    All development work on that line is done here, unless
+                    specified.  No development occurs on a release branch.
+  <x>.<y>.0         A release branch (for example 1.2.0).
+  v<x>.<y>.0        The tag of a release (for example v1.2.0).  It names the
+                    release commit and is never moved or deleted.
+  <x>.<y>.<z>       A defect branch (for example 1.2.57).  It holds the fix of
+                    one defect and nothing else.  The number z is the number
+                    of the defect ticket on github.
+
+When a release is made, a release branch is created at the top of the
+development branch of that major line and the release is tagged at once.  A
+release branch is not changed after it is created: no commit is added to it.
+A defect is reproduced at the tag of the release, fixed on a defect branch
+that starts at that tag, and the fix is then cherry-picked into the
+development branch of the same major line.  No release is made from a defect
+branch.
+
+The branches of work which a coordinator or a job makes (for example a branch
+for one item of the worklist) are short lived, are named after the item and
+are merged into the development branch; they are never released.
+
+The tags B1, B2 and so on of the old repository name the builds which were
+installed before the new repository was made.  They are not part of the
+release model and are not carried into the new repository.
+
+3. The version number
+---------------------
+
+A version is a triplet x.y.z.
+
+  x   The major version.  It changes only when a change breaks compatibility
+      with the older version: an incompatible change of the format of the
+      state file or of the configuration, or of the default keys.  A new
+      major version is a line of development of its own.
+  y   The minor version.  It is normally changed with each release.  A new
+      release has all the fixes of its major line.
+  z   The defect number: the number of the github ticket.  It is never
+      reused.  A release always has 0 as z.
+
+4. The steps of a release
+-------------------------
+
+A release is a point where the software meets the quality standards.  The
+steps, in this order, are done on the development branch:
+
+  1. Every item of the worklist which belongs to the release is done or
+     moved to a later release.
+  2. The notices: python3 -I -B scripts/add-notices TREE adds the license
+     notice (GNU General Public License version 3, the line "Copyright (c)
+     YEAR Logic Magicians Software") to every file which should have one, and
+     tests/check_notices.py passes.  The notices are committed on the
+     development branch BEFORE the release branch is made, because nothing is
+     committed to a release branch.
+  3. The check for material of the original program passes (item 6 of the
+     plan for the repository; the check is tests/check_original.py).
+  4. "lmsb-build verify", the window scripts and the build of the manuals pass
+     from a clean clone of the development branch.
+  5. The release branch x.y.0 is made at the tip of the development branch and
+     the tag vx.y.0 on the same commit.  The tag message names the release.
+  6. The installation files are built from the release branch.
+
+Nothing is pushed by the person or the program that makes the release; the
+owner pulls and pushes.
+
+5. Open items
+-------------
+
+  1. The program does not yet print its version (the way Strata does with
+     --version).  A tool that derives the version from the name of the branch
+     is to be written.
+  2. The tool which makes the release branch and the tag (steps 5 and 6) is
+     to be written.
+  3. The tests/check_original.py of step 3 is written with the scan of the
+     repository.

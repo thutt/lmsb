@@ -1,0 +1,217 @@
+/*
+ * Copyright (c) 2026 Logic Magicians Software
+ *
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * The session module: saving and restoring what a person wants back at the
+ * next start in the same project (docs/STATE-FORMAT.txt), and the histories
+ * which the state file keeps by name.  The primitives are in
+ * src/macro_config.c.  The module is loaded by its name on its first use.
+ *
+ * Besides the files, their places, the bookmarks and the layout of the windows
+ * (which the primitives keep), the session holds the settings of the person
+ * for the project: the current directory, the color scheme and the language
+ * which was chosen by hand for the current file (set_language).  They are the
+ * section "settings" of the session file, one line for each: "cwd PATH",
+ * "scheme NAME" and "language NAME PATH".  The prompt histories, the scrap and
+ * the ring of the scrap are kept by the editor itself when the state is
+ * written (src/session_prims.c).
+ */
+
+module session {
+    /* Put the settings of the person into the state: the directory, the
+     * color scheme and a language chosen by hand for the current file. */
+    static void keep_settings(void)
+    {
+        string text;
+        string directory;
+        string scheme;
+        string file;
+        string extension;
+        string buffer;
+        string language;
+
+        text = "";
+        directory = "";
+        inq_cwd(directory);
+        if (directory != "") {
+            text = text + "cwd " + directory + "\n";
+        }
+        scheme = "";
+        color_scheme_name(scheme);
+        if (scheme != "") {
+            text = text + "scheme " + scheme + "\n";
+        }
+        inq_names(file, extension, buffer);
+        language = inq_language();
+        if (file != "" && language != "" &&
+            language != language_for_extension(extension)) {
+            text = text + "language " + language + " " + file + "\n";
+        }
+        state_section_set("settings", text);
+    }
+
+
+    /* The text after a prefix at the start of a line, or "" when the line
+     * does not start with it. */
+    static string after(string line, string prefix)
+    {
+        if (substr(line, 1, strlen(prefix)) == prefix) {
+            return substr(line, strlen(prefix) + 1, strlen(line));
+        }
+
+        return "";
+    }
+
+
+    /* Use one line of the settings. */
+    static void use_setting(string line)
+    {
+        string current;
+        string value;
+        string name;
+        string path;
+        string file;
+        string extension;
+        string buffer;
+        int blank;
+
+        value = after(line, "cwd ");
+        if (value != "") {
+            set_cwd(value);
+        }
+        value = after(line, "scheme ");
+        if (value != "") {
+            /* The scheme in use is not read again: that would forget the
+             * colors which the person chose with the command Color. */
+            current = "";
+            color_scheme_name(current);
+            if (value != current) {
+                color_scheme(value);
+            }
+        }
+        value = after(line, "language ");
+        blank = index(value, " ");
+        if (blank > 0) {
+            name = substr(value, 1, blank - 1);
+            path = substr(value, blank + 1, strlen(value));
+            inq_names(file, extension, buffer);
+            if (file == path) {
+                set_language(name);
+            }
+        }
+    }
+
+
+    /* Use the settings which the state holds, line by line. */
+    static void use_settings(void)
+    {
+        string text;
+        string line;
+        int end;
+
+        if (!state_section_get("settings", text)) {
+            return;
+        }
+        loop {
+            end = index(text, "\n");
+            if (end == 0) {
+                break;
+            }
+            line = substr(text, 1, end - 1);
+            text = substr(text, end + 1, strlen(text));
+            use_setting(line);
+        }
+    }
+
+
+    /* The policy of the backup which the configuration names (the key
+     * backup::policy): 1 once, 2 every save, 3 numbered; once when the key is
+     * missing or says anything else. */
+    int backup_policy(void)
+    {
+        string name;
+
+        config_get("backup::policy", "once", name);
+        if (name == "every") {
+            return 2;
+        }
+        if (name == "numbered") {
+            return 3;
+        }
+
+        return 1;
+    }
+
+
+    /* Write the state file now, without a message: the open files with their
+     * places, the bookmarks, the layout, the settings, the histories, the
+     * scrap and the search settings.  The autosave calls this one. */
+    void save_quiet(void)
+    {
+        keep_settings();
+        state_save();
+    }
+
+
+    /* Write the state file now, and say so. */
+    void save(void)
+    {
+        search::save_state();
+        keep_settings();
+        if (state_save()) {
+            message("Session saved.");
+        }
+    }
+
+
+    /* Open the files of the saved session which still exist, at the places
+     * where they were left, and use the settings of the session. */
+    void restore(void)
+    {
+        state_restore();
+        use_settings();
+    }
+
+
+    /* Keep a line which the person typed, in the history of the given name
+     * (for example "search" or "edit").  A name which says it holds secrets
+     * is refused. */
+    void remember(string name, string text)
+    {
+        state_history_add(name, text);
+    }
+
+
+    /* The newest line of a history, or an empty string when it is empty. */
+    string newest(string name)
+    {
+        string text;
+
+        if (state_history_get(name, 0, text)) {
+            return text;
+        }
+
+        return "";
+    }
+
+
+    /* The number of lines which a history holds. */
+    int count(string name)
+    {
+        return state_history_count(name);
+    }
+}

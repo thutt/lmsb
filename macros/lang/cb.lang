@@ -1,0 +1,42 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The macro language of lmsb (files NAME.cb).  A line which starts with # is
+# a directive of the loader (#include "file" and #include <file>), so it is
+# drawn as a preprocessor line, which the command Color (Ctrl-F10) chooses.
+
+language cb
+title "lmsb macro language"
+extensions cb
+case-sensitive true
+tabs 4
+use-tabs false
+indent-mode smart
+
+line-comment //
+block-comment /* */
+comment-block true
+string "\"" "\"" escape "\\"
+preprocessor #
+keywords int string void list static module if else while do for switch
+keywords case default break continue return loop
+
+bracket ( )
+bracket [ ]
+bracket { } block
+
+electric { } ) ]
+
+routine-words module

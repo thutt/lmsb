@@ -1,0 +1,1929 @@
+Copyright (c) 2026 Logic Magicians Software
+
+lmsb is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option)
+any later version.
+
+lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+details.
+
+You should have received a copy of the GNU General Public License along
+with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+lmsb: reference manual of the program
+=====================================
+
+This is the manual of lmsb as it is built today.  It says what a person who
+uses the editor needs to know: how to start it, what the screen shows, every
+key of the default key table and what it does, how files are written and
+recovered, every key of the configuration file, the colors and fonts, the
+macro language in short, the control interface for an IDE, the limits, and
+(in part 10) what is not there yet.
+
+A test (tests/test_manual.c) checks this text against the program on every
+build: every key of the default key table, every option of the command line,
+every key of the configuration file and every environment variable which the
+program reads must be described here, and the list in part 10 must be the
+list of open items of worklist.txt.  If this text and the program differ,
+the test fails.  The designs of the parts, which say why things are as they
+are, are in docs/ (WINDOW-DESIGN, DIALOG-DESIGN, KEY-DESIGN, SEARCH-DESIGN,
+LANGUAGE-DATA, CONFIG-FORMAT, STATE-FORMAT, BUILD-DESIGN, IDE-PROTOCOL,
+NETWORK-DESIGN and LIMITS-NOTES); the language of the macros is in
+docs/MACRO-REFERENCE.txt.
+
+Contents
+  1  What lmsb is
+  2  Starting lmsb
+  3  The screen
+  4  Keys and commands
+  5  Files, backups, recovery and the state file
+  6  Configuration, colors and fonts
+  7  The macro language in short
+  8  The IDE interface and network access
+  9  Limits
+  10 What is not there yet
+
+
+1  What lmsb is
+---------------
+
+lmsb is a text editor for the X Window System which recreates the DOS editor
+BRIEF 3.1: one window of its own, a grid of character cells, the keys and
+the commands of BRIEF where a window manager leaves them alone, and a macro
+language of its own in the family of CBRIEF.  lmsb is written in C99 and draws
+with Xft and fontconfig; it needs an X display and nothing else at run
+time (ssh and curl are used only for remote files, URLs and mail, part 8).
+
+What it does today: edits text files in several buffers and several tiled
+windows; marks and copies characters, lines and columns; undoes and redoes;
+searches and translates with BRIEF's own pattern syntax or the conventional
+one; knows the indent rules, templates and comment keys of 40 languages;
+matches brackets; builds the file with the tool of its type and walks
+through the errors; keeps a session for each project (files, places,
+bookmarks, search settings); writes recovery files; reads a configuration
+file; and can be controlled by another program over a socket.
+
+Everything which a key does is a macro, and every key is a line of a data
+file, so the keys can be changed by the person (part 4, "Changing keys").
+The commands are the macros of the modules in the directory macros/ and the
+primitives of the program (docs/MACRO-PRIMITIVES.txt).
+
+lmsb is free software under the GNU General Public License version 3 (COPYING).
+
+
+2  Starting lmsb
+----------------
+
+  lmsb [OPTION]... [FILE]
+
+lmsb edits at most one file named on the command line.  Further files are
+opened from inside, with Alt-E.  Without a file lmsb starts with an empty
+buffer, called untitled, and restores the session of the project (part 5).
+With a file the session is not restored; at the end the file is added to
+the session (it goes first) and the other files of the session stay.
+
+The options, which are the options of src/args.c (lmsb --help prints them):
+
+  -h, --help            Print the usage on the standard output and exit with
+                        status 0.
+  -R, --read-only       Show the file read only: no command can change the
+                        text (part 3, "Read only buffers").  A file which
+                        the person cannot write is shown read only without
+                        this option.
+  --default-size        Start with the default window of 80 columns by 50
+                        rows and ignore the size saved in the configuration.
+                        Use it when the saved size does not fit the display.
+  --ide[=PATH]          Start the control server for an IDE on the socket
+                        PATH.  Without PATH the socket is LMSB_SOCKET, or a
+                        name in XDG_RUNTIME_DIR (part 8).
+  --                    End of the options: a name after it is a file, even
+                        if it begins with a dash.
+
+An unknown option, or a second file, writes one line and a short usage on
+the standard error and ends with status 2.  A name which is a single dash is
+a file name.
+
+The window.  The window has the size of the configuration (window::columns
+and window::rows, part 6) or, the first time and with --default-size, 80
+columns by 50 rows.  A size larger than the display is reduced to what fits
+(the display less 16 by 64 pixels for the frame of the window manager); a
+size below 20 columns by 5 rows is raised to that.  The size and the font
+are saved when lmsb ends normally (Alt-X, or closing the window), never after a
+crash.  Closing the window with the window manager is the same as Alt-X.
+
+Environment variables which lmsb reads:
+
+  LMSB_CONFIG       The path of the configuration file itself.  First choice.
+  HOME              The configuration is HOME/.lmsb/config when LMSB_CONFIG
+                    is not set; also the meaning of ~/ in a file name prompt.
+  LMSB_STATE_DIR    The directory where the state is kept (tests, IDEs and
+                    a second configuration use it).  Otherwise it is
+                    HOME/.lms-b; with no HOME either, a directory "state"
+                    next to the configuration file, and lmsb says so.
+  XDG_STATE_HOME    The recovery files are in XDG_STATE_HOME/lmsb/recovery
+                    (otherwise HOME/.local/state/lmsb/recovery) unless
+                    autosave::dir says otherwise.
+  LMSB_MACRO_PATH   The macro path: directories separated by colons, searched
+                    in order, then the directory macros beside the program and
+                    ../share/lmsb/macros.  An empty entry and a missing
+                    directory are skipped; at most 16 directories.  It finds the
+                    start-up file lmsb.cb, every module, the key tables, the
+                    language files, the color schemes and the build tool tables.
+  LMSB_SOCKET       The socket of the IDE interface (part 8).
+  XDG_RUNTIME_DIR   Where the socket of the IDE interface goes when LMSB_SOCKET
+                    is not set.
+  TMPDIR            Where the socket goes when neither of those is set; also
+                    where temporary files of network jobs are made.
+  PATH              Where the build and the network jobs find their programs.
+  SHELL             The program which a terminal window runs (part 3 of the
+                    terminals, docs/TERMINAL-DESIGN.txt); /bin/sh if it is not
+                    set or names no program.
+  LMSB_DRAW_STATS   The name of a file to which the front end writes the
+                    counters of its drawing (events received, cells drawn,
+                    copies to the window) when they change; for scripts/
+                    xmove and for finding a shimmer.  Not set: no counting.
+  LMSB_SCREEN_DUMP  Debug builds only: the file to which the text of the
+                    screen is written after every draw, so that a script can
+                    check the screen.  A release build never writes it.
+
+The configuration file is named by the first of LMSB_CONFIG and HOME which is
+set.  If none is set lmsb has no configuration file, keeps the
+settings in memory, and writes nothing.
+
+If lmsb.cb cannot be found, lmsb writes one sentence on the standard error, says
+so in the status row, and works with a small built-in table of keys.
+
+The macro file of the person.  After lmsb.cb has been loaded, lmsb loads the
+file user.cb from the directory of the configuration file, the one which has
+keys.txt (the directory of LMSB_CONFIG, or HOME/.lmsb/), and runs the macro
+_init of its module; then it reads keys.txt.  So a person sets things up (a
+setting with config_set, a key with assign_to_key, a macro of their own)
+without replacing lmsb.cb.  The file holds one module named user:
+
+    module user {
+        void hello(void)
+        {
+            message("Hello from user.cb.");
+        }
+
+
+        void _init(void)
+        {
+            assign_to_key("<Alt-d>", "delete_line");
+            assign_to_key("<Ctrl-Alt-u>", "user::hello");
+        }
+    }
+
+With no such file lmsb starts as before and says nothing.  A file which
+cannot be loaded (an error in the text or in _init) writes one sentence on
+the standard error and in the status row with the file, the line and the
+column, "The macro file of the user failed: .../user.cb:5:9: ...", and lmsb
+starts without it; what _init did before the error stays.  The file is not
+run when lmsb.cb itself failed (the built-in keys are used then).  A
+configuration with no directory (no variable is set) has no such file.  The
+file is read at the start only.  The settings which lmsb reads before it
+loads any macro (the window, the font, the backups and the highlight limit)
+are not changed by it.
+
+
+3  The screen
+-------------
+
+The screen is the whole window.  Its rows, from the top:
+
+The windows.  All rows except the last are the tiled area, cut into windows
+(part 4, "Windows").  With one window the first row is the title bar:
+
+   lmsb - NAME  [modified]
+
+where NAME is the name of the file as it was given (a whole path after a
+restore), the name of the buffer for a buffer which has a name and no file
+(the key bindings, a dired listing), or (new) for a buffer with neither.
+"[modified]" shows when the buffer has changes which are not written, and
+"[read only]" in its place when the buffer is read only.  With two or more
+windows each
+window has a title row of its own: the name of its buffer (with a "%" before
+it when the buffer is read only), a "*" when it is modified, and the line
+and column of its cursor at the right end.  A window
+which does not touch the right side of the screen has a border column at its
+right (a vertical line); the title row of the window below is the border
+between windows one above the other.  Borders and title rows have the colors
+of the roles border and title (the role border_inactive is not used yet).  The
+cursor is a cell in the cursor colors.  A window is at least 8 columns wide and
+3 rows high.
+
+The scroll bar and the scroll wheel.  Every window which is at least 10
+columns wide and 4 rows high (the title row and the border column counted) has
+a scroll bar in its last column, under the title row (the setting
+window::scrollbar, on by default, part 6).  The bar takes the place of the
+border column of a window which has one, so the text is as wide as before;
+a window which touches the right side of the screen gives one column of its
+text to the bar.  The first cell is an up arrow and the last a down arrow
+(arrow buttons of the color of the thumb); between them the track (the role
+scrollbar) has the thumb (the role scrollthumb, with a bevel), which is as long
+as the share of the
+text which the window shows (at least one cell) and stands where the first
+line shown stands among the lines of the file.  The thumb is worked out from
+the number of lines only, so a file of 300000 lines or 16 MiB costs nothing
+more.  When the whole text is shown, the bar is plain: track only.  The
+window of a terminal has a plain bar.  The left button: a click on an arrow
+scrolls one line, a click on the track above or below the thumb scrolls a
+page toward it (a page is the height of the window less one line), and
+both repeat while the button is held (the first repeat after 400 ms, then
+every 100 ms; the repeat on the track stops when the thumb reaches the
+mouse); dragging the thumb scrolls proportionally, the thumb following the
+mouse.  The wheel scrolls the window under the mouse, not the current
+window, by mouse::wheel_lines lines (3 by default) for each notch; with Shift
+or Ctrl it scrolls a page; the horizontal wheel scrolls by 8 columns.  It
+works over the bar too, in the lists of dialogs and menus, in the scrollback
+of a terminal window and in every buffer (dired and the key list are normal
+windows).  The text cursor stays at its place in the text while it is shown;
+when the scrolling would take it out of the window it goes to the nearest
+line (or column) which is shown, and keeps its wanted column.  The first
+line and the last line are the limits of the wheel (the last line may reach
+the top row, as with the keys); a window whose whole text is shown does not
+scroll.  An edge between two windows side by side is dragged by its title
+row cell, because the bar has the place of the rest of the border column.
+
+The mouse.  The settings are mouse::enable (on by default; off makes the
+program ignore the mouse apart from the scroll bar; the wheel does nothing),
+mouse::double_click_ms (400 at first, 100 to 2000; the longest time between the
+presses of a double or triple-click, which must also be in the same cell) and
+mouse::wheel_lines (part 6).  In the text of a window: button 1 click moves
+the cursor (also past the end of a line and into a tab), makes the window
+current and removes the mark which the mouse made (a mark made with the keys
+stays); dragging makes a non-inclusive mark from the cell of the press to the
+pointer, a column mark when Ctrl or Alt is down at the press; a double-click
+marks the word (a run of letters, digits and underscores, or of blanks, or of
+one other character), dragging after it extends by words; a triple-click marks
+the line, dragging after it extends by lines; Shift with a click extends the
+mark, or starts one at the cursor, and may be repeated.  A drag beyond the top
+or bottom of the window scrolls by the number of rows it is beyond, on every
+movement of the pointer (there is no timer, so a held pointer does not scroll
+by itself); beyond the sides the mark stops at the edge column.  Button 2
+(the middle button) pastes the X PRIMARY selection at the pointer as
+characters; it is one step of undo and leaves the scrap alone.  Button 3
+(the right button) opens the pop-up menu.  The mark which the mouse made is
+offered as the PRIMARY selection at the release of the button (at once for a
+double and triple-click).  Copy and cut put the scrap on the CLIPBOARD (the
+text only, as characters, at most 256000 bytes: no INCR transfers); when
+another program takes the clipboard, its text becomes the scrap, so that
+paste takes it, and a copy afterwards takes it back.  On a title row a click
+makes the window current without moving its cursor, a double-click zooms or
+ends the zoom; a press on the edge between two windows drags it; the scroll
+bar is as described above.  Dragging a title row to another window shows its
+buffer there when the button is released over the text of that window, or
+splits that window when it is released over its title row (the new window is
+below it) or its border column (the new window is at the right), and the new
+window shows the buffer; the first window keeps its buffer.  The name in the
+title row of a window below another is the handle (the rest of that row is
+the edge, which a drag resizes).  A double click on an edge splits a window at
+the cell: on the edge between side by side windows, the window at the left
+into an upper and a lower one at that row; on the edge between stacked
+windows, the window below into a left and a right one at that column; where
+the cell leaves less than a minimum window on one side, the halves are
+equal.  A click on the status row opens the command prompt "Command:" (the
+same as Shift-Alt-x).  Menus,
+dialogs and lists take clicks (a double-click chooses in a list) and the
+wheel; the wheel in the lists of dialogs scrolls mouse::wheel_lines
+lines (menus and pick lists keep one line).  Every press, double-click,
+triple-click, drag and wheel notch is a key which assign_to_key takes in the
+form <Mouse-1>, <Double-1>, <Triple-1>, <Drag-1> (and the same with 2 and 3),
+<Wheel-up>, <Wheel-down>, <Wheel-left> and <Wheel-right>, with the modifiers in
+front in the order of the other keys (<Shift-Ctrl-Drag-1>).  A command which is
+assigned to one runs in place of the default action and finds out what
+happened with the primitives inq_mouse, inq_mouse_text and mouse_cell, and can
+call mouse_goto, mouse_extend, mouse_word, mouse_line, mouse_drag, mouse_paste
+and mouse_primary to do the parts of the default.  A drag runs its command on
+every movement into another cell, with the modifiers of the press.  The macros
+of the module mouse (macros/mouse.cb) are ready to assign.  Differences from
+BRIEF: Alt-drag is a column mark and a triple-click marks a line (the window
+manager takes Alt-drag); button 2 pastes and button 3 opens the menu; a click
+in another window moves the cursor there.
+
+The text.  Tabs are shown as spaces up to the next tab stop.  A control
+character is shown as a middle dot, and a byte which is not part of a valid
+UTF-8 character is shown as a half shaded cell; the file keeps its bytes.
+Box, line, block and shade characters, the two triangles of the scroll bar
+and the half shaded cell are drawn by lmsb itself, so lines join and nothing
+depends on the font (docs/DISPLAY-CHARS.txt has the characters lmsb uses).
+The marked block is drawn in the colors of the role block (over everything
+but the cursor): for a line block the whole rows, for a column block the
+rectangle, for the others from the first to the last character, a line end
+included.  The match of a search is not drawn (part 10).
+
+Wide and combining characters.  A character of East Asian width (the
+properties W and F of Unicode 15.1: Chinese, Japanese and Korean characters,
+the full width forms, most emoji) takes two columns and two cells.  A
+combining mark takes none: it is drawn on the character before it, at most two
+marks for a character (the file keeps them all).  The characters whose width
+Unicode calls ambiguous take one.  Right and Left step over a wide character at
+once.  Up and Down keep the column, so the cursor can stand on the second
+column of a wide character, as it can inside a tab: the cursor then covers the
+whole character, typed text goes before it, and Right and Left go to its ends.
+Delete and Backspace take a character together with its marks.  A mark with no
+character before it (at the start of a line or after a tab) takes a column of
+its own.  A wide character which an edge of the window cuts is left blank; the
+window scrolls to show both columns of the one under the cursor.  Marks, column
+blocks (a character which the block touches is taken whole), word wrap, the
+column of the status row and of the macro primitives all count these columns.
+Text is not shaped: scripts which join or reorder their letters, text from
+right to left and emoji made of several characters are shown character by
+character.  Combining marks are placed over the character by the ink of the
+glyph, since no shaping is done.  The terminal windows use the same widths and
+drop combining marks.
+
+The colors of the text.  The text of a buffer which has a language is shown in
+colors by the role of each part: comments, strings, characters (the letter
+or digit in single quotes of C), keywords, numbers and preprocessor lines (the
+lines which start with # in C) each have the color of their own role in the
+color scheme (part 6); the rest is in the color of the text.  The cursor and
+the marked block are drawn over these colors.  Alt-V turns the colors on or
+off for the buffer; the switch is not saved.  A text which is larger than 4
+MiB is not colored (the status row says so once), so that a big file stays
+quick; part 6 says how to change that.
+
+The status row.  The last row shows, from the left: the name of the file of
+the current buffer (untitled when it has none) with a star when it has
+changes (a percent sign in front of the name instead, when the buffer is read
+only, see below), then the last message, and at the right end "Line: N  Col:
+N" (counted from one), with "Ovr" before it in overwrite mode.  A message
+stays until the next key.  An error message has a bang in the first column and
+is shown in the color of the role error, any other message in the color of the
+role message.  A message which is too long is cut where the position starts (at
+a whole character).  Typical messages: "Wrote 9 bytes to new.txt.", "Search
+completed.", "Pattern not found.", "Undo complete.", "Block deleted.",
+"Bookmark 3 dropped.", "Build ended: exit status 1, 1 error, 0 warnings.".
+
+Read only buffers.  A buffer has a read only flag.  In a read only buffer
+every command which would change the text is refused: insert, delete (every
+kind), replace, translate, paste, cut, undo and redo, the line edit commands
+(indent, slide, comment, enter, electric keys, templates), the word commands
+(delete a word, wrap, center, reformat) and a typed character.  Nothing is
+changed, no step of undo is made, the buffer is not marked as modified, and
+the error message "Buffer is read only." is shown; a macro goes on, and the
+editing primitive gives 0 (the primitive set_read_only, part 9.6 of
+docs/MACRO-REFERENCE.txt, sets the flag and returns the old one,
+inq_read_only and inq_buffer_read_only tell it).  Everything else works: the
+cursor, scrolling, search, marks and bookmarks, windows, the colors of the
+syntax, the copy of a block to the scrap (cutting is a change and is refused),
+the key table.  The flag is set for a file which the person cannot write (the
+file layer tells: no write permission), by the option --read-only (-R) of the
+program (part 2), and by the key bindings buffer; a macro which lists text
+sets it with set_read_only(1) after it filled the buffer.  A person clears it
+with set_read_only(0)
+(a command of a macro); saving a read only buffer is refused with the same
+message until then.  The flag is not saved in the state file.  Loading
+a whole text into the buffer ignores the flag on purpose: the file layer, the
+network layer (remote files, buffers filled from the net) and the recovery of
+a session work this way.  The IDE interface (part 8) answers an edit of a read
+only buffer with an error.  The list of buffers (Alt-B) marks a read only
+buffer with a percent sign after its name.
+
+The match of a search.  After a search has found its text the cursor stands
+at the start of the match, and the text of the match is drawn in the colors of
+the role match (part 6) until the next key which is not a search key (a
+command of the module search), or the cursor moves, or the text changes.  The
+cell of the cursor keeps the colors of the cursor.  The marked block is not
+drawn yet (part 10).
+
+The message line.  When a command asks for a line of text, or a question of
+one key, the question and the answer replace the status row ("Search for:",
+"Edit file:", "Write changes? (y/n/Esc)").
+
+Prompts.  A line prompt is edited with Left, Right, Home, End, Backspace, Del,
+Ctrl-Left and Ctrl-Right (by word), and Ctrl-U (remove everything before the
+cursor).  Enter ends the line, Esc and Ctrl-G give it up.  Up and Down walk
+through the lines which were typed before at the same kind of prompt; Down
+after the newest gives back what was typed.  Tab completes a file name (or, at
+a prompt for a command, a command name; see below for files and buffers); a
+second Tab in a row, or a Tab which can add nothing, shows a list of the
+choices.  A question of one key ("y/n/Esc") takes the letters shown (a
+capital is the small letter) and Esc; any other key is ignored.
+
+Names of files and directories.  Every prompt which asks for a file or a
+directory (Alt-e, Alt-o, the directory editor, Ctrl-d, and any prompt whose
+text has the word "file" or "directory" in it) works like the prompt of a
+shell with completion.  The line starts with the current directory and a slash
+("Edit file: /home/me/src/"), so that the current directory is always in view:
+a name typed at once is added to it, and a first key which makes a slash, a
+tilde or a dollar sign replaces it, so that a whole name can be typed.  Any
+key which moves the cursor or removes a character makes the text an ordinary
+text; Backspace erases from the end.  Tab completes the name as far as the
+entries agree.  A second Tab, or a Tab which can add nothing, shows the
+entries in a list above the line (a directory ends with a slash; names which
+start with a dot only when a dot was typed; "." and ".." complete to "../");
+Up, Down, PgUp, PgDn, Home and End choose, Enter puts the entry into the line,
+Esc closes the list.  A slash typed after a directory goes into it.  A tilde at
+the start and $NAME or ${NAME} are expanded to find the directory and when
+Enter ends the line, so that the name the macro gets is a plain path.
+Relative names are relative to the current directory.  The case of the letters
+matters unless the configuration key prompt::ignore_case is on.  Names with
+blanks and other odd characters need no quoting.  A directory which cannot be
+read gives no entries and no message.  The prompts for a directory (Ctrl-d,
+the directory editor, "Make directory") list directories only.  The terminal
+window and the build start in the directory of the file of the current buffer,
+or in the current directory when the buffer has no file.
+
+Menus.  A menu is a box with a single line border.  Up and Down move (they
+skip separators and disabled entries and wrap around), Home, End, PgUp and
+PgDn jump, Enter chooses or opens a sub-menu (marked ">"), Right opens a
+sub-menu, Left closes it, Esc closes the sub-menu or the menu, and the hot
+key letter of an entry (shown in red) chooses it.  The mouse: a click with
+the left button chooses, moving over an entry highlights it, a click outside
+closes the menu, and the wheel scrolls a long menu.
+
+Dialogs.  A dialog is a box with a double line border and a title.  Tab and
+Shift-Tab move between its controls.  Alt with the hot key letter of a label
+goes to its control.  Enter presses the default button (drawn with an outline in
+the accent color), Esc cancels, Space switches a check box, chooses a radio
+button or presses a
+button.  A text field is edited as a prompt line.  A list field changes with
+Up and Down, Space (next), a letter (the next choice which starts with it) and
+Alt-Down (a menu).  A list box takes Up, Down, PgUp, PgDn, Home and End and
+has a scroll bar.  A number field takes only digits and a minus sign.  The
+mouse works on every control.  A dialog is modal.
+
+Controls.  The buttons, check boxes, radio buttons and scroll bars of dialogs,
+the scroll bars of the edit windows and the grid of the Color dialog are
+drawn as controls, not as characters (docs/CONTROLS.txt).  A button is a
+raised face with a lit and a shaded edge and a label; the default button has
+an outline in the accent color, the button with the focus has a face in the
+focus color with a dotted line at each end, and a pressed button looks
+sunk.  A button acts when the mouse is let go on it; moving off it before the
+release does nothing.  A check box is a square with a tick, a radio button a
+circle with a dot, a scroll bar has arrow buttons, a track and a thumb, and
+the color grid has tiles with a ring on the tile of the cursor.  The colors
+are the roles button, button_edge, button_default, button_focus,
+button_pressed and button_disabled of the color scheme (part 6).
+
+
+4  Keys and commands
+--------------------
+
+How to read this part.  A key is written in angle brackets as the key
+table has it: <Alt-w> is Alt with w, <Shift-Ctrl-Left> is Shift and Ctrl
+with the Left arrow, <Keypad-plus> is the plus key of the keypad.  The base of
+a name is a key name (Left, Right, Up, Down, Home, End, PgUp, PgDn, Ins, Del,
+Backspace, Tab, Enter, Esc, space, Menu, F1 to F12, the Keypad- names and
+punctuation by name: minus, slash, backslash, bracketleft, bracketright) or
+one printable character such as <}>.  The modifiers come in the order Shift,
+Ctrl, Alt.  A key name which would make a character is that character: <a>.
+
+Each entry below is one key, its description, and in square brackets the
+command it runs: a primitive by its name (docs/MACRO-PRIMITIVES.txt) or a
+macro by its full name, module::name (macros/*.cb), then its arguments.
+
+The default key table is the data file macros/keytables/default.keys.  No key
+of it is one which window managers take by default (Alt-Tab, Alt-F1 to Alt-F4,
+Alt-F7, Alt-F8, Alt-Space, Alt-Left, Alt-Right, Ctrl-Alt with any key, the
+Super keys); this is why backward search, window changes and other commands
+of BRIEF are on other keys than in the original.  Where the original has a
+key in that group the text says what lmsb has instead.
+
+A key with no entry in the table which makes a character types the
+character.  A key with no entry which makes no character does nothing.  F10
+opens the font menu (part 6).
+
+Cursor keys.  Keys of the keypad do the same as the keys of the same name
+(with NumLock on the keypad types digits).  Moving left at the first column
+stays there; the cursor may go past the end of a line (virtual space, up to
+10000 columns) and Up and Down keep the wanted column.
+
+  <Left>                  Move the cursor one character left.
+                          [left]
+  <Right>                 Move the cursor one character right.
+                          [right]
+  <Up>                    Move the cursor one line up.
+                          [up]
+  <Down>                  Move the cursor one line down.
+                          [down]
+  <Home>                  Go to the first column of the line; pressed again
+                          at once to the first line shown; pressed a third
+                          time to the start of the buffer.  Any other
+                          command in between starts the count again.
+                          [beginning_of_line]
+  <End>                   Go to the end of the line; pressed again at once
+                          to the end of the last line shown; pressed a third
+                          time to the end of the buffer.  Any other command
+                          in between starts the count again.
+                          [lmsb::end_key]
+  <PgUp>                  Show the previous page of text.
+                          [page_up]
+  <PgDn>                  Show the next page of text.
+                          [page_down]
+  <Ctrl-Left>             Go to the start of the previous word.
+                          [prev_word]
+  <Ctrl-Right>            Go to the start of the next word.
+                          [next_word]
+  <Ctrl-Home>             Go to the first line of the buffer.
+                          [top_of_buffer]
+  <Ctrl-End>              Go to the end of the buffer.
+                          [end_of_buffer]
+  <Keypad-Left>           Same as <Left>.
+                          [left]
+  <Keypad-Right>          Same as <Right>.
+                          [right]
+  <Keypad-Up>             Same as <Up>.
+                          [up]
+  <Keypad-Down>           Same as <Down>.
+                          [down]
+  <Keypad-Home>           Same as <Home>.
+                          [beginning_of_line]
+  <Keypad-End>            Same as <End>.
+                          [lmsb::end_key]
+  <Keypad-PgUp>           Same as <PgUp>.
+                          [page_up]
+  <Keypad-PgDn>           Same as <PgDn>.
+                          [page_down]
+  <Ctrl-Keypad-Left>      Same as <Ctrl-Left>.
+                          [prev_word]
+  <Ctrl-Keypad-Right>     Same as <Ctrl-Right>.
+                          [next_word]
+  <Ctrl-Keypad-Home>      Same as <Ctrl-Home>.
+                          [top_of_buffer]
+  <Ctrl-Keypad-End>       Same as <Ctrl-End>.
+                          [end_of_buffer]
+
+Editing.  Typing inserts text; Ins switches to overwrite mode and back.
+Enter, Tab and Space are in the group of the languages; Keypad-Ins (paste) and
+Del are in the group of the scrap.
+
+Overwrite mode.  The status row shows "Ovr" before the position.  A typed
+character replaces the one under the cursor; at the end of a line, past it and
+inside the cells of a tab it is added.  Enter goes to the first column of the
+next line and breaks nothing (in a language with smart indenting it opens a
+new, indented line after the end of the line instead, as the original).  Tab
+goes to the next tab stop and puts nothing in (a marked block still slides
+in).  Backspace leaves blanks where the character was, passes a tab, and at
+the first column goes to the end of the line above without joining.  Del,
+paste and the primitive insert act as in insert mode.  The mode is one for all
+buffers; lmsb starts in insert mode.
+
+  <Ins>                   Switch between inserting and typing over; the
+                          message row says "Overwrite mode." or "Insert
+                          mode.".  The keypad Ins (with NumLock off) and
+                          <Shift-Ins> still paste.  BRIEF 3.1 pastes with Ins
+                          and switches with Alt-I, which lmsb uses for the
+                          incremental search.
+                          [lmsb::insert_key]
+
+  <Ctrl-Backspace>        Delete from the cursor back to the start of the
+                          previous word (the words are those of Ctrl-Left).
+                          Nothing happens at the start of the buffer.
+                          [words::delete_previous]
+  <Alt-Backspace>         Delete from the cursor to the start of the next
+                          word.  Nothing happens at the end of the buffer.
+                          [words::delete_next]
+  <Backspace>             Delete the character before the cursor; at the
+                          first column join the line to the one above.
+                          [backspace]
+
+Files and leaving.  The text of a buffer is written to its file (part 5).
+
+  <Alt-w>                 Write the buffer to its file and say "Wrote N bytes
+                          to NAME.".  A buffer with no name needs one from
+                          <Alt-o> first.  If the file was changed on the disk
+                          after it was read, lmsb asks whether to overwrite it.
+                          [write_buffer]
+  <Shift-Alt-w>           Write the marked block to a file of its own: the
+                          message row asks "Write block to file:", a file
+                          which exists is not overwritten, and the block is
+                          unmarked.  With no block marked it says so.
+                          [session_files::write_key]
+  <Alt-x>                 Leave lmsb.  For every buffer with changes the
+                          message row asks "Write changes? (y/n/Esc)": y
+                          writes it, n drops the changes, Esc stops the exit.
+                          The size of the window, the font and the session
+                          are saved when it ends.
+                          [exit]
+  <Alt-e>                 Ask for a file name ("Edit file:", Tab completes
+                          the path, see "Names of files and directories")
+                          and edit it in a buffer of its own, making the
+                          buffer if it is not open; the buffer shown before
+                          stays as it is, with its changes.
+                          [lmsb::edit_key]
+  <Alt-slash>             Show the current directory in the message row;
+                          pressed twice in a row it also puts the name into
+                          the scrap, so that paste inserts it.
+                          [cwd::pwd_key]
+  <Ctrl-d>                Change the current directory ("Change directory:",
+                          Tab completes directories).
+                          [cwd::cd_key]
+  <Alt-o>                 Ask for a new output file name ("Enter new output
+                          file name:"): the name to which the buffer is
+                          written from now on.
+                          [lmsb::output_key]
+  <Alt-d>                 Show the directory of the file of the buffer as a
+                          buffer of its own (the directory editor, below),
+                          with the cursor on the name of the file.  In a
+                          buffer with no file it shows the working directory.
+                          [dired::here]
+  <Ctrl-w>                Switch backups on or off ("Backups on." or
+                          "Backups off."): whether the first write of a
+                          file in a session keeps the old file as NAME.bak.
+                          [lmsb::backup_toggle]
+
+The directory editor.  <Alt-d> opens a buffer "dired: PATH" with one line for
+each entry of a directory: the mark, the mode, the owner, the size, the time
+and the name, sorted, with the columns aligned.  The buffer is read only, so
+its keys are commands, and they work on the entry at the cursor or on all the
+entries marked with a star.  The command line reaches dired::open, which asks
+for a directory.  Remote directories are not provided.  The first entry of
+every directory but the root is "..": Enter or f on it show the parent
+directory (o in another window), as the key ^ does, with the cursor on the
+directory left.  It cannot be marked, renamed, copied or changed in mode, and
+no pattern or narrowing touches it.  The cursor starts on the entry after it.
+The keys of the buffer:
+
+    Enter, f  open the file (a directory opens another dired buffer)
+    o         open it in another window         v   view it read only
+    ^         go up                             q   close the buffer
+    m, u      mark, unmark                      U   unmark all
+    d         mark for deletion                 x   delete the marked ones
+    R, C      rename or move, copy              +   make a directory
+    M         change the mode (octal)           g   draw it again
+    s         sort by name, time, size, extension
+    F         directories first                 .   show or hide dot names
+    a         narrow to a pattern               % m mark by a pattern
+    n, p      next, previous entry (also Down and Up)
+
+Every destructive step asks first, and the message row says what was done,
+"3 done, 1 failed: NAME: reason" when one file fails (the others go on).
+docs/DIRED.txt has the layout, the questions and the decisions.
+
+Build and errors.  The build runs the command of the type of the file
+(macros/tools/compile.txt: make when a Makefile is found above the file, else
+gcc or cc for C, and so on for C++, Python, Rust, Go and the macro files) in
+the background, and the editor stays usable.  The output is read for errors
+while the tool runs (patterns in macros/tools/*.fmt).  A build which a macro
+starts in the foreground (compile::build_now) holds the editor until it ends,
+but the window is drawn while it runs and the keys Esc and Ctrl-Break stop it
+("Build stopped."); every other key typed meanwhile is kept and acted on when
+the build is over.
+
+  <Alt-F10>               Write the buffer if it has changes, then start the
+                          build.  At its end the message row says "Build
+                          ended: exit status N, N errors, N warnings."
+                          [compile::build_key]
+  <Ctrl-n>                Go to the next error: open its file if it is not
+                          the buffer shown, move to its line and column and
+                          show its text in the message row.  The list stops
+                          at its ends; "There are no more errors." says so.
+                          [errors::go_next]
+  <Ctrl-p>                Go to the previous error.
+                          [errors::go_previous]
+
+Marks, the scrap, undo and repeat.  A mark has an anchor and the cursor as its
+other end; it follows the text when the text changes.  With no mark, copy
+and cut take the current line.  The scrap holds the last block copied or cut.
+
+  <Alt-m>                 Mark characters (a stream, both ends included).
+                          Pressed again, the mark is taken away; pressed
+                          after another mark key, it changes the kind.
+                          [mark 1]
+  <Alt-a>                 Mark characters, the end under the cursor not
+                          included (non-inclusive).
+                          [mark 4]
+  <Alt-l>                 Mark whole lines.
+                          [mark 3]
+  <Alt-c>                 Mark a rectangle of columns.
+                          [mark 2]
+  <Keypad-plus>           Copy the marked block, or the current line, to the
+                          scrap.  The mark is taken away.
+                          [copy 0]
+  <Keypad-minus>          Cut the marked block, or the current line, to the
+                          scrap.
+                          [cut 0]
+  <Keypad-Ins>            Paste the scrap at the cursor; the cursor ends
+                          after the pasted text.  "No scrap to insert." when
+                          the scrap is empty.  (<Ins> switches the typing
+                          mode.)
+                          [paste]
+  <Del>                   Delete the marked block (without the scrap), or
+                          the character under the cursor.
+                          [g4_keys::delete_key]
+  <Keypad-Del>            Same as <Del>.
+                          [g4_keys::delete_key]
+  <Alt-u>                 Undo the last step: a command is one step, and
+                          typed characters are grouped by word, blank and
+                          punctuation.  "Nothing to undo." at the start.
+                          [undo 1]
+  <Keypad-star>           Same as <Alt-u>.
+                          [undo 1]
+  <Ctrl-u>                Redo what was undone.
+                          [redo 1]
+  <Ctrl-r>                The repeat prefix: the message row shows "Repeat
+                          count = 1: type count or command."  Digits give
+                          the count, <Ctrl-r> again multiplies it by four,
+                          Esc cancels, and the next key runs that many
+                          times as one step of undo.
+                          [repeat::prefix]
+
+The module column has copy, cut, delete and paste which treat any block as a
+rectangle; no key is assigned to them (see "Changing keys").  Tabs inside a
+column block are taken whole.
+
+Languages: indent, templates, comments and brackets.  The rules of a language
+come from the data file macros/lang/NAME.lang, chosen by the extension or
+name of the file (part 6, "Languages").
+
+  <Enter>                 Break the line and indent the new line as the
+                          language says (smart indent for C and the like, the
+                          indent of the line above for plain text).
+                          [indent::enter_key]
+  <Keypad-Enter>          Same as <Enter>.
+                          [indent::enter_key]
+  <Tab>                   If a block is marked, slide its lines in by one tab
+                          stop.  Otherwise, if the text before the cursor is
+                          a template abbreviation, expand it (i becomes an if
+                          with its braces in C).  Otherwise insert a tab
+                          character when the language has use-tabs true, or
+                          blanks to the next stop when it is false (or after
+                          use_tab_char "n").  The
+                          command "tabs 5 9 13" sets the stops of the buffer
+                          (both are run with Shift-Alt-x).
+                          [template::tab_key]
+  <space>                 Insert a space; for a language which says so, expand
+                          a template first.
+                          [template::space_key]
+  <{>                     Type the character and put its line at the indent
+                          which the language gives an opening brace.
+                          [indent::electric {]
+  <}>                     Type the character and put its line at the indent
+                          which the language gives a closing brace.
+                          [indent::electric }]
+  <)>                     Type the character and fix the indent of the line.
+                          [indent::electric )]
+  <]>                     Type the character and fix the indent of the line.
+                          [indent::electric ]]
+  <:>                     Type the character and fix the indent of the line
+                          (labels, and case in C).
+                          [indent::electric :]
+  <Shift-Tab>             Slide the lines of the marked block, or the cursor
+                          line, out by one tab stop.
+                          [indent::slide_out_key]
+  <Ctrl-slash>            Comment out the lines of the marked block, or the
+                          cursor line.  A language with a line comment mark
+                          (Python, shell) gets the mark at the start of each
+                          line; C gets a line "/*" above and a line "*/"
+                          below the lines.
+                          [indent::comment_key]
+  <Ctrl-backslash>        Take the comment away again.  The marked lines must
+                          include both lines of a block comment, or lines
+                          which start with the mark.
+                          [indent::uncomment_key]
+  <Ctrl-bracketright>     Go to the bracket which matches the one at the
+                          cursor.  Strings and comments are skipped.
+                          [brace::goto_match]
+  <Ctrl-bracketleft>      Go to the first bracket of the buffer which has no
+                          partner and say what is wrong.
+                          [brace::check]
+  <Shift-F3>              Give the lines of the marked block, or the cursor
+                          line, the indent which the language says.  Only the
+                          white space at the start of the lines changes, and a
+                          line of blanks becomes empty.
+                          [indent::reindent_key]
+  <Shift-F4>              Insert the scrap like <Keypad-Ins>, then give the
+                          inserted lines the indent of the language.  A scrap of
+                          characters leaves the line it starts in alone, unless
+                          the cursor was in the indent; a scrap of columns is
+                          inserted as it is.
+                          [indent::paste_key]
+  <Shift-F7>              Say which language the buffer has, how it was found
+                          and its main parameters (tabs, indent step, indent
+                          mode, removal of trailing blanks when writing).
+                          [startup::show]
+  <Ctrl-F3>               Ask for the name of a language and choose it for the
+                          buffer; an empty answer finds it again from the file.
+                          [startup::choose]
+  <Ctrl-F4>               Give the buffer the tab stops of its language again
+                          and run the hook of the language.
+                          [startup::reapply]
+
+Keystroke macros.  A keystroke macro is a recording of keys.
+
+  <F7>                    Start recording the keys; press it again to stop
+                          (the key which stops it is not recorded).  An old
+                          recording is thrown away.
+                          [remember]
+  <F8>                    Play the recording once.  Playback stops with a
+                          message when a key of it fails.
+                          [playback 1]
+
+The font menu.
+
+  <F10>                   Open the font menu (part 6).
+                          [font::choose]
+
+Pop-up menu, key editor and key capture.
+
+  <Shift-F10>             Open the pop-up menu (write, edit, cut, copy, paste,
+                          undo, redo, mark characters, mark lines, the keys
+                          menu, exit).  The right mouse button does the same.
+                          The entries are in macros/popup.txt.
+                          [popup::open]
+  <Menu>                  Same as <Shift-F10>.
+                          [popup::open]
+  <Shift-F9>              The key editor: a list of the assignments, with "Add
+                          a key..." first.  A chosen assignment can get a new
+                          command, be taken away, or go back to the system
+                          table.  Changes are written to keys.txt.
+                          [keys::edit]
+  <Ctrl-F9>               Show the name and the number of the next key
+                          pressed, to find how a key is written.
+                          [key::show]
+
+Windows.  The screen is divided into tiled windows; a split makes a vertical
+edge (windows side by side) or a horizontal one (one above the other), again
+and again.  One buffer may be shown in several windows, each with its own
+cursor.  While a window is zoomed the other windows have no cells.
+
+  <F1>                    Go to the next window.
+                          [next_window]
+  <Ctrl-F1>               Go to the previous window.
+                          [prev_window]
+  <Shift-F1>              Show the key bindings in a read only buffer of its
+                          own (named "Key bindings"), made again at every
+                          call: for each key, the key and what it does.  The
+                          keys are in groups (cursor movement, editing,
+                          search and replace, windows and buffers, files,
+                          marks and bookmarks, macros and keystroke macros,
+                          colors and fonts, build and errors, other), each
+                          with a title line and its keys in the order of
+                          their names, in two columns: the key and a short
+                          description of the command (from macros/keytables/
+                          default.help; the name of the command where there
+                          is no description).  The key column is as wide as
+                          the longest key and a key is never cut; the
+                          description is cut with a tilde to what the window
+                          leaves, and is left out when the window leaves
+                          less than 12 columns.  A punctuation key with a
+                          modifier is shown with its character: <Ctrl-]> for
+                          <Ctrl-bracketright>, <Alt-,> for <Alt-comma>, and
+                          likewise for bracketleft, period, slash, backslash,
+                          semicolon, apostrophe, equal and grave; minus keeps
+                          its name (<Alt-minus>, because <Alt--> is hard to
+                          read), and so do the keys of the keypad, the keys
+                          without a modifier and space.  The key table keeps
+                          the long names.  In a window of 160 columns or more
+                          the groups are in two columns.  The key is a bold
+                          keyword and the description is drawn as a string.
+                          [keys::bindings]
+  <Shift-Ctrl-F1>         The same buffer in the full form, with three
+                          columns: the key, the command (at most 36
+                          columns, cut with a tilde where the window leaves
+                          less) and the description (at most 39 columns, at
+                          least 12 where the window leaves them).  The key
+                          is still never cut.  Pressing <Shift-F1> or
+                          <Shift-Ctrl-F1> while the buffer is shown makes it
+                          again in the form of the key, with the cursor at
+                          the top.  The command is a string and the
+                          description a comment.
+                          [keys::bindings_full]
+  <F2>                    Resize the current window: a menu of Wider and
+                          Narrower (by 4 columns), Taller and Shorter (by 2
+                          lines).  The mouse can drag an edge.
+                          [windows::resize_key]
+  <F3>                    Split the current window: a menu with "Side by side
+                          (vertical edge)" and "One above the other
+                          (horizontal edge)".  A split is refused when the
+                          halves would be too small.
+                          [windows::create_key]
+  <F4>                    Close the current window; its neighbour takes the
+                          space.  The last window is not closed ("This is
+                          the only window.").
+                          [windows::delete_key]
+  <Ctrl-z>                Zoom the window to the whole area ("Window
+                          zoomed."), or end the zoom.
+                          [windows::zoom_key]
+  <Shift-Ctrl-Left>       Go to the window on the left.
+                          [windows::left_key]
+  <Shift-Ctrl-Right>      Go to the window on the right.
+                          [windows::right_key]
+  <Shift-Ctrl-Up>         Go to the window above.
+                          [windows::up_key]
+  <Shift-Ctrl-Down>       Go to the window below.
+                          [windows::down_key]
+
+The scroll commands of the window.  They move the text under the cursor and
+keep the cursor on its text (probe finding P09).
+
+  <Ctrl-c>                Put the line of the cursor in the middle of the
+                          window (the first line stays the first near the
+                          start of the buffer).
+                          [scroll::center_key]
+  <Ctrl-t>                Put the line of the cursor at the top of the window.
+                          [scroll::top_key]
+  <Shift-Ctrl-t>          Put the line of the cursor at the bottom of the
+                          window.
+                          [scroll::bottom_key]
+  <Ctrl-Up>               Scroll the text up by one line (the window shows a
+                          later part of the buffer).
+                          [scroll::up_key]
+  <Ctrl-Down>             Scroll the text down by one line.
+                          [scroll::down_key]
+  <Alt-Home>              Put the column of the cursor at the left edge of
+                          the window.
+                          [scroll::left_key]
+  <Alt-End>               Put the column of the cursor at the right edge of
+                          the window.
+                          [scroll::right_key]
+
+The command prompt (probe finding P10).
+
+  <Shift-Alt-x>           Ask "Command:" and run the command which is typed
+                          (the name of a primitive or a macro, with its
+                          arguments).  Tab completes the name, Up and Down
+                          walk the lines typed before.  A name which is no
+                          command gives "NAME undefined.".  Arguments which do
+                          not fit are not run: "Wrong arguments.  Usage: NAME
+                          NUMBER" says what the command takes, or a sentence
+                          says which argument is wrong ("NAME: argument 1 must
+                          be a number.").
+                          [execute::prompt_key]
+
+Buffers.  A buffer is a text with its file, its marks, its undo history and
+its bookmarks.  lmsb holds up to 200 buffers.  A buffer takes the name of its
+file without the directory; a name in use gets <2>, <3>.
+
+  <Alt-b>                 The buffer list: name, whole path, and "*" for
+                          changes, the current buffer first and then the others,
+                          the one used last first.  Letters typed
+                          narrow the list to the buffers whose line contains
+                          them (case does not matter), Backspace widens it
+                          again, the first match is chosen, and Up, Down,
+                          PgUp, PgDn, Home and End move the choice.  The
+                          buffer chosen is shown in the current window.
+                          <Del> or <Ctrl-minus> delete the chosen buffer:
+                          one with changes asks "Buffer NAME has changes.
+                          Write them? (y/n/Esc)" (y writes it first, n
+                          drops the changes, Esc keeps the buffer), and the
+                          list comes back with the same filter and the
+                          choice at the same place.
+                          [buffers::list_key]
+  <Ctrl-b>                Switch to a buffer by name.  The prompt "Buffer:"
+                          lists, as the text is typed, up to eight buffers
+                          whose name starts with it, then those whose name
+                          contains it, then those whose file path contains it
+                          ("src/ma" finds main.c of the directory src); the
+                          letters are compared without regard to case, a
+                          buffer whose name is exactly the text goes first,
+                          and among the others the buffer used last goes
+                          first and the current buffer last.  Up and Down
+                          choose in the list, Enter shows the chosen buffer
+                          (or the first) in the current window, Tab completes
+                          the common start of the names and, when it can add
+                          nothing, shows all the names in a list.  An empty
+                          answer shows the buffer used before this one, so
+                          that the key toggles between the last two.  A name
+                          which is no buffer but an existing file asks "Open
+                          NAME? (y/n)" and opens it; any other name asks
+                          "Create NAME? (y/n)" and makes a new buffer.
+                          [buffers::switch_key]
+  <Alt-n>                 Show the next buffer.
+                          [buffers::next_key]
+  <Alt-minus>             Show the previous buffer.
+                          [buffers::prev_key]
+  <Ctrl-minus>            Delete the current buffer; if it has changes the
+                          message row asks whether to write them (y writes,
+                          n drops, Esc cancels).  The last buffer is
+                          replaced by an empty one.
+                          [buffers::delete_key]
+
+Recent files, the scrap ring and the routines.  These keys come from the
+session package.  The files which were opened or written are kept in a list
+(newest first, shared by every lmsb of the person, at most files::recent
+shown); the last scraps are kept in a ring (scrap::ring of them); the routines
+of a buffer (functions, procedures, classes) are found by rules which are data
+files of the language (macros/lang/NAME.routines: a kind and a regular
+expression whose first group is the name; a line which a rule of the kind skip
+matches has no entry; a language without such a file uses the routine words of
+its .lang file).  Every list narrows as letters are typed
+(case does not matter), Backspace widens it, Up, Down, PgUp, PgDn, Home and End
+move the choice, Enter takes it and Esc gives up.
+
+  <Ctrl-e>                The recent files which still exist, newest first;
+                          the one chosen is opened in a buffer.
+                          [history::recent_key]
+  <Shift-Ins>             The ring of the scrap: one line for each scrap with
+                          its first line, its kind and its size; the one
+                          chosen is pasted.
+                          [scrapper::paste_key]
+  <Ctrl-Ins>              The same list; the one chosen becomes the scrap, so
+                          that the next paste inserts it.
+                          [scrapper::pick_key]
+  <Shift-Del>             Empty the ring and the scrap, after the question
+                          "Clear the scrap ring (y/n)".
+                          [scrapper::clear_key]
+  <Ctrl-g>                The routines of the buffer (kind, name and line) in
+                          a list; the cursor goes to the line of the one
+                          chosen.
+                          [routines::list_key]
+  <Ctrl-PgDn>             Go to the next routine below the cursor.
+                          [routines::next_key]
+  <Ctrl-PgUp>             Go to the routine above the cursor.
+                          [routines::prev_key]
+
+Bookmarks.  A bookmark has a number from 0 to 99, follows the text, and is
+kept in the session state.  A number is held by one place at a time:
+dropping it again, in any buffer, moves it.
+
+  <Alt-j>                 A menu of the bookmarks which are dropped (number,
+                          buffer and line); the choice goes there, opening
+                          the file if need be.
+                          [bookmarks::jump_key]
+  <Alt-1>                 Drop bookmark 1 at the cursor.
+                          [drop_bookmark 1]
+  <Alt-2>                 Drop bookmark 2.
+                          [drop_bookmark 2]
+  <Alt-3>                 Drop bookmark 3.
+                          [drop_bookmark 3]
+  <Alt-4>                 Drop bookmark 4.
+                          [drop_bookmark 4]
+  <Alt-5>                 Drop bookmark 5.
+                          [drop_bookmark 5]
+  <Alt-6>                 Drop bookmark 6.
+                          [drop_bookmark 6]
+  <Alt-7>                 Drop bookmark 7.
+                          [drop_bookmark 7]
+  <Alt-8>                 Drop bookmark 8.
+                          [drop_bookmark 8]
+  <Alt-9>                 Drop bookmark 9.
+                          [drop_bookmark 9]
+  <Alt-0>                 Drop bookmark 0.
+                          [drop_bookmark 0]
+
+  <Alt-f>                 Reformat the paragraph at the cursor (or the marked
+                          lines) to the margin: the second line sets the
+                          hanging indent; one undo step.  The cursor goes to
+                          the line after the text, so pressing it again walks
+                          through a text.
+                          [wp::paragraph_key]
+  <Alt-h>                 Center the line between the left edge and the
+                          margin.
+                          [wp::center_key]
+  <Alt-r>                 Set the right margin (a column from 2 to 1000;
+                          the default is 70) by a prompt.
+                          [wp::margin_key]
+  <Alt-g>                 Turn word wrap at the margin on or off for the
+                          buffer.
+                          [wp::wrap_toggle]
+  <Shift-F2>              Turn justification on or off for the buffer.
+                          [wp::justify_toggle]
+  <Ctrl-F10>              The command Color: a dialog with the five questions
+                          of BRIEF (background, foreground,
+                          title, message and error color, each 0 to 255), a
+                          grid of all 256 colors (Alt-G goes to it, the
+                          arrows move its cursor and Enter sets the field
+                          named under it; a click on a cell sets the field
+                          which has the focus and moves on; Up and Down move
+                          between the fields) and a sample of the result.  The
+                          choice is drawn at once and kept in the
+                          configuration (part 6).
+                          [colorcmd::color]
+  <Ctrl-F11>              The menu of the color schemes: the one chosen is
+                          used at once and kept (colors::scheme).
+                          [colorcmd::scheme]
+
+  <Alt-v>                 Turn the syntax colors of the buffer on or off
+                          (part 3, part 6).
+                          [highlight::toggle_key]
+
+Terminals and claude (worklist C41 and C42; docs/TERMINAL-DESIGN.txt).  A
+terminal runs the shell of the person (the program $SHELL, else /bin/sh), or
+another program, on a pseudo terminal in a window: what is typed goes to the
+program, and what it prints is shown, with colors and with the cursor, so that
+vi, less, top and claude work.  The terminal has a buffer of its own
+("*term:NAME*") and fits the window which shows it.  In a terminal window every
+key goes to the program, except the prefix key Ctrl-]: the key after it is a
+command of the editor (the keys below, the window keys, Alt-W and the rest),
+and Ctrl-] twice sends Ctrl-] to the program.  Shift-PgUp, Shift-PgDn and the
+mouse wheel scroll through the lines which went off the top (10000 are kept),
+Shift-Ins pastes the scrap (with the markers of bracketed paste when the
+program asked for them), and a drag with the left button selects text and
+copies it to the scrap.  When the program ends the window says "[Process
+exited with status N]" and the next key closes it.  Ctrl-F8 shows the whole
+text of the terminal as an ordinary buffer to search it and mark and copy from
+it; the same key goes back.  The configuration key claude::command (part 6)
+names the program of Shift-F8, default claude.  The files which claude changes
+while lmsb has them open are noticed every two seconds: a buffer without changes
+is read again ("File changed on disk: reloaded NAME"), one with changes asks
+"NAME changed on disk; reload (y/n)?".  Nothing is ever typed into a terminal
+except by a key which the person presses, and never an Enter.
+
+  <Alt-F9>                A terminal with the shell, in the directory of the
+                          file of the current buffer.
+                          [term::shell]
+  <Ctrl-F7>               Ask for a command line and run it in a terminal.
+                          [term::command]
+  <Ctrl-F8>               Switch the window between the live terminal and its
+                          text (scrollback).
+                          [term::scrollback]
+  <Shift-F11>             End the terminal of the window and close its buffer;
+                          a program which still runs is asked about first.
+                          [term::close]
+  <Shift-F8>              Start claude (claude::command) in a terminal window;
+                          a missing program is the message "claude: command
+                          not found".
+                          [claude::run]
+  <Ctrl-F12>              Type the whole name of the file and the line of the
+                          cursor, as path:line, into the terminal of claude
+                          (no Enter).
+                          [claude::send_location]
+  <Shift-F12>             Paste the marked text into the terminal of claude
+                          (no Enter).
+                          [claude::send_selection]
+
+Search and translate.  A search starts at the cursor (a match under it
+counts) and goes in its direction; the cursor goes to the first character of
+the match, or does not move when nothing is found ("Pattern not found.").
+The prompts start empty; Up brings back older patterns and Enter alone takes
+the last one.  By default the pattern syntax is on: it is the syntax of
+BRIEF (? one character, * any characters, @ and + repeat the item before,
+| either, { } a group, [ ] a set, < or % beginning of line, > or $ end of
+line, \n \t \xHH, \c the cursor goes here) and every closure takes as few
+characters as it can; plain text and the conventional (POSIX) syntax are
+the other choices (docs/SEARCH-DESIGN.txt has the whole syntax and the
+replacement escapes \0 to \9, \U, \L, \E).  A marked block limits search and
+translate to the block.
+
+  <F5>                    Search forward ("Search for:").
+                          [search::forward]
+  <Alt-s>                 Same as <F5>.
+                          [search::forward]
+  <Alt-p>                 Search backward (BRIEF has Alt-F5).
+                          [search::backward]
+  <Shift-F5>              Search again with the last pattern, one character
+                          on in the direction of the last search.
+                          [search::again]
+  <Alt-period>            Search again forward with the last pattern, whatever
+                          the direction of the last search was.
+                          [search::again_forward]
+  <Alt-comma>             Search again backward with the last pattern.
+                          [search::again_backward]
+  <Ctrl-F5>               Switch between ignoring the case of letters and
+                          taking it as it is.
+                          [search::toggle_case]
+  <F6>                    Translate forward: prompts "Pattern:" and
+                          "Replacement:", then asks for each match "Change
+                          [Yes|No|Global|One]?" (y changes and goes on, n
+                          goes on, g changes this and all the rest, o
+                          changes this one and stops, Esc stops).  The
+                          translate is one step of undo; the end says
+                          "Translation complete; N occurrences changed."
+                          [search::translate_forward]
+  <Alt-t>                 Same as <F6>.
+                          [search::translate_forward]
+  <Alt-y>                 Translate backward (BRIEF has Alt-F6).
+                          [search::translate_backward]
+  <Shift-F6>              Translate again with the last pattern and
+                          replacement.
+                          [search::translate_repeat]
+  <Ctrl-F6>               Switch the pattern syntax on and off (plain text);
+                          the prompts say "(RE off)" when it is off.
+                          [search::toggle_regexp]
+  <Alt-i>                 Incremental search forward: "I-search:" on the
+                          message row, the cursor moves to the match after
+                          each key.  Backspace goes back one action, Ctrl-S
+                          and Ctrl-R find the next match forward and
+                          backward, Enter keeps the place, Esc returns to
+                          where the search began.  The text is plain.
+                          [search::incremental]
+  <Alt-k>                 Incremental search backward.
+                          [search::incremental_back]
+  <Alt-q>                 Switch the block search on and off: with it on, a
+                          search stays inside the marked block.
+                          [search::toggle_block]
+
+Help.  The help of lmsb is a set of topics, plain text files in macros/help
+(the format and the design are in docs/HELP-DESIGN.txt).  There is a topic for
+every command which a key runs, every primitive and every macro of the
+library, every key of the configuration file, the language data files, and
+the general subjects.  The topics of commands, primitives and configuration
+keys are made at build time from this manual and from docs/MACRO-REFERENCE.txt,
+so the help says what the manuals say.  A topic is shown in a read only buffer
+named Help, made again at every call, so the text can be searched and copied
+like any text.  The words between double square brackets in it are links.
+F1 stays "next window" and Alt-h stays "center line", as in the original, so
+the help is on the keys below; lmsb --help prints the options.
+
+  <Shift-Ctrl-F2>         Show the help of the command which ran just before
+                          this key (press Left, then Shift-Ctrl-F2, to read
+                          about
+                          Left), with the keys which run it as they are now; at
+                          the start, or for a command with no topic, the topic
+                          Help which has the links to everything else.
+                          [help::context]
+  <Shift-Ctrl-F3>         The list of all topics with a filter: the letters
+                          typed narrow the list to the topics which hold them in
+                          the name or the title, Backspace widens it, Enter
+                          shows the topic, Esc leaves.
+                          [help::topics]
+  <Shift-Ctrl-F4>         Press a key and see what it does: the key is not run;
+                          the topic of its command is shown, or the message line
+                          says that the key is not assigned.
+                          [help::key_lookup]
+  <Shift-Ctrl-F5>         Name a command (Tab completes) and see its keys in the
+                          message line and its topic.
+                          [help::command_lookup]
+
+In the Help buffer these keys work besides every other key of the editor:
+Enter follows the link under the cursor (or the next one on the line), Tab and
+Shift-Tab move to the next and the previous link, Backspace goes back to the
+topic before, f goes forward again, h lists the topics seen, i shows the topic
+list, k and c do the two lookups, and q leaves the help.  Shift-F1 and
+Shift-Ctrl-F1 above list the key bindings.
+
+The common style.  The file macros/keytables/common.keys has the editing keys
+of common editors.  It is not loaded at the start.  Load it with the macro
+keys::style ("common"), or name it in a key file of your own (see "Changing
+keys").  It changes these keys and leaves the others:
+
+  <Ctrl-s>                Write the buffer, as <Alt-w>.
+                          [write_buffer]
+  <Ctrl-z>                Undo, as <Alt-u> (and not zoom).
+                          [undo 1]
+  <Ctrl-y>                Redo, as <Ctrl-u>.
+                          [redo 1]
+  <Ctrl-c>                Copy, as <Keypad-plus>.
+                          [copy 0]
+  <Ctrl-x>                Cut, as <Keypad-minus>.
+                          [cut 0]
+  <Ctrl-v>                Paste, as <Keypad-Ins>.
+                          [paste]
+  <Ctrl-q>                Leave lmsb, as <Alt-x>.
+                          [exit]
+  <Ctrl-o>                Edit a file, as <Alt-e>.
+                          [lmsb::edit_key]
+
+Changing keys.  The system table is read first, then user.cb (see below),
+then the key file of the person, keys.txt, in the directory of the
+configuration file (the directory of LMSB_CONFIG, or HOME/.lmsb).  Its lines
+replace the assignments of the system table and of user.cb, and may name a
+command of user.cb (user::NAME).  The key editor (Shift-F9) writes it for
+you.  The file is plain text.  A line is one of:
+
+    # A comment, or a blank line.
+    <Alt-d> delete_line         A key and its command.
+    <Alt-g> goto_line 10        A command may have arguments.
+    <Alt-k><x> mark 1           A sequence of up to four keys.
+    unassign <Alt-w>            Take an assignment away.
+    map NAME                    The lines which follow go to the key map NAME
+                                (map global returns to the global map).
+
+The command is the rest of the line: a primitive by its name or a macro by
+its full name.  A bad line is reported with its number and skipped, and the
+good lines count.  A key sequence which is not assigned says "That key
+sequence is not assigned." and the keys are dropped.  Commands which have no
+key in the default table can be given one this way, for example delete_line,
+delete_to_eol, goto_line (with a line number as its argument), the module
+column (column::copy, column::cut, column::delete, column::paste), colors::
+toggle, session::save, compile::build_now, compile::stop, compile::status,
+errors::go_first, routines::count, autosave::now and the commands of the
+modules ide, remote, url and mail (part 8).  docs/KEY-DESIGN.txt describes
+the key maps (a global map, a stack of maps and a local map), the sequences,
+and the primitives which read keys.
+
+
+5  Files, backups, recovery and the state file
+----------------------------------------------
+
+Reading.  A file is read whole into a buffer.  Line ends (LF, CR LF, CR) are
+kept as the file has them, and so are the bytes of a binary file; text which
+is not UTF-8 is shown as pictures.  A file which does not exist gives an empty
+buffer with that name ("new").  Text which arrives from a network (part 8) is
+loaded only if the buffer was not changed meanwhile.
+
+Writing.  A write goes to a temporary file next to the file, which is flushed
+and renamed over it, so a failure leaves the old file whole.  The mode and
+owner of the file are kept, and a symbolic link is followed.  Before the
+first write of a file in a session, if backups are on (the key Ctrl-w, and
+the configuration key backup), the old file is kept as NAME.bak, once for
+each session.  The configuration key backup::policy chooses another rule:
+"every" keeps NAME.bak again at every write (it holds the text before the last
+write), and "numbered" keeps a new copy NAME.~1~, NAME.~2~ and so on at every
+write, of which the last backup::keep stay (the oldest are removed); the same
+holds in the directory of backup::dir.  The primitive set_backup chooses the
+policy for the file of the buffer (0 none, 1 once, 2 every, 3 numbered).  A
+file which exists and which the process may not write (a mode without write
+permission, or a read only file system) is not replaced: the status row asks
+"The file is read only on the disk.  Write it anyway? (y/n/Esc)", and y writes
+it with its mode kept.  If the file on the disk is not the one which was
+read (its size, time or identity changed) the status row asks "The file was
+changed on the disk.  Overwrite? (y/n/Esc)".  The backups are made next to
+the file, unless the configuration key backup::dir names a directory: every
+backup then goes there, as NAME.HASH.bak, where NAME is the name of the file
+(cut to 120 bytes) and HASH is 16 hexadecimal digits made from the real path
+of the file, so that two files of the same name in different places do not
+share a backup.  The directory is made with the mode 0700, with its parents,
+at the first backup if it is missing; if it cannot be made, or something which
+is not a directory has its name, the write fails and the file is as it was.
+
+The count of changes.  A buffer which has changes shows "[modified]" or "*"; the
+deleting of a buffer asks first.  The exit asks about one buffer with changes
+as "Write changes? (y/n/Esc)"; with changes in several buffers it asks once,
+"N files have changes: save all, discard all, review (a/d/r/Esc)": a writes
+them all (a file which cannot be written keeps the editor), d leaves and drops
+every change, r asks about each buffer in turn, and Esc stays.
+
+Reloading and locks.  A file which another program changes while it is open
+is read again when its buffer has no changes of its own (the message says
+"File changed on disk: reloaded NAME"), and with changes the status row asks
+"NAME changed on disk; reload (y/n)?" (part 8).  When a file is opened which
+another lmsb of the same person has open (a note in the directory locks of the
+state directory names its process), the message says "NAME is also open in
+another lmsb (process N)."; the file is opened all the same, and nothing is
+locked: it is a note, and the check of the disk before a write still catches
+two writers.  A note of a process which is gone is replaced without a word.
+
+Autosave and recovery.  A buffer with changes which are not written is
+written to a recovery file, never to the file itself: when no key was pressed
+for autosave::idle seconds (30), and in any case when the changes are older
+than autosave::interval seconds (300).  The message row says "Autosave
+complete." The recovery file is in autosave::dir as NAME.asv where NAME is the
+whole path with every byte which is not a letter, digit, dot, dash or
+underscore written as %HH (a slash is %2F); a buffer with no file is
+unnamed-N.asv.  It is removed after a save and at a normal exit; after a crash
+it stays.  The next time the file is opened, if a recovery file exists which
+is not older than the file, the status row asks "A recovery file exists for
+FILE.  Recover it? (y/n/Esc)": y puts its text in the buffer, which then
+counts as modified, n removes the recovery file, Esc leaves it for later.
+Autosave is off when autosave is off in the configuration.
+
+The state directory.  The state of lmsb is kept in one directory for the
+person, HOME/.lms-b (mode 0700, made when first needed; LMSB_STATE_DIR names
+another one).  No file or directory is made in a project any more.  The
+directory holds, for any number of files and projects:
+
+  files/XX/HASH     One small record for each file ever edited: the cursor,
+                    the top line, the bookmarks which are in the file, the
+                    time of the last use and the size and time of the file
+                    then.  It is read when the file is opened, by any means,
+                    and written when the file is left, saved or at the exit.
+  projects/HASH.txt One session for each project: the open files (paths, the
+                    current one first) and the layout of the windows.  The
+                    project directory is found by walking up from the
+                    directory where lmsb was started to the first directory
+                    which has a directory named .b or an entry named .git; if
+                    there is none, the starting directory is the project.
+  history.txt       The histories by name (at most state::history_lines each)
+                    and the search settings, merged under a lock because
+                    several lmsb can run.
+  scrap.txt         The scrap (at most 65536 bytes).
+  ring.txt          The ring of the last scraps (scrap::ring of them, each up
+                    to scrap::ring_bytes), newest first.
+  locks/HASH        The note of the process which has a file open.
+
+The files are plain ASCII text, written atomically with mode 0600; a bad line
+is reported on the standard error ("lmsb: state PATH line N: TEXT") and skipped,
+and a line or section which lmsb does not know is kept.  A few records are
+pruned at each start (state::prune_days, macro state::prune).  A state file
+which cannot be used, because it is not a state file at all or has a newer
+version than this lmsb understands, is moved aside as NAME.bad or NAME.newer
+(then NAME.bad.1 and so on) with a message at the start, and a good one takes
+its place at the next save; nothing is lost and the start never fails.  The
+session of a project holds, besides the files and the layout of the windows,
+the settings of the person for it: the current directory, the color scheme and
+the language which was chosen by hand for the current file.  The histories of
+every prompt, the scrap and the ring of the scrap are kept between sessions
+too.  A session in
+the old place PROJECT/.b/session is read once, copied into the new files and
+left alone.  The configuration stays in the XDG place, because it is written
+by the person and may be shared between computers, while the state is written
+only by the program.
+
+Restore.  lmsb started with no file name opens the files of the session, each in
+a buffer, makes the first one current at its place, restores the bookmarks
+(a bookmark waits until its file is opened) and the layout of the windows, and
+says "Restored PATH."  A file which is gone is reported ("The file PATH of the
+session is missing.") and skipped.  A state file of a newer version is never
+written over by an older lmsb.  The state never holds a password or a token.
+docs/STATE-FORMAT.txt has the exact formats.
+
+
+6  Configuration, colors and fonts
+----------------------------------
+
+The configuration file belongs to the person, and the state file to the
+project.  The file is read once at the start, before the window opens, and is
+written when a value changed: by the font menu (F10, Enter), when lmsb ends, and
+by the macro primitive config_save.  A write replaces the file atomically and
+keeps every comment, blank line and unknown key in its place; only values
+which changed are rewritten and new keys go to the end.  A file which does
+not exist is an empty configuration.
+
+The syntax.  A line is blank, a comment (the first character which is not
+blank is #), or a setting "key = value".  A key is up to 80 of the characters
+a-z, A-Z, 0-9, dot, colon, dash, underscore and plus.  Blanks around the key
+and the "=" and at the end of the value are ignored.  The value is the rest of
+the line (a # inside it is part of it), or a string in double quotes with the
+escapes \\ \" \n \r \t and \xHH.  There are no sections: the name of a key
+gives its scope with "::".  A problem (no "=", a bad key, a bad quoted
+value, an unknown key, a value which is not good for its key, a repeated key,
+a NUL byte) is reported with its line number on the standard error when lmsb
+starts ("lmsb: configuration PATH line N: TEXT"), the line is kept, a value
+which is not good gives the default, and for a repeated key the later value
+counts.
+
+The keys of the configuration file:
+
+  font::family        text      The font family of the window; chosen in the
+                                font menu.  Default: the first installed of
+                                Liberation Mono, Cousine, Nimbus Mono PS,
+                                DejaVu Sans Mono, FreeMono, Noto Sans Mono,
+                                Courier Prime.
+  font::size          number    Points, 6 to 48.  Default 12.
+  window::columns     whole     Columns of the window, 20 to 1000.  Saved at
+                                the exit.
+  window::rows        whole     Rows of the window, 5 to 1000.  Saved at the
+                                exit.
+  window::scrollbar   boolean   A scroll bar in the last column of every edit
+                                window (see the scroll bar).  Default true.
+  mouse::wheel_lines  whole     Lines which one notch of the scroll wheel
+                                scrolls, 1 to 20.  Default 3.
+  mouse::enable       boolean   Use the mouse (see the mouse).  Default true.
+  mouse::double_click_ms  whole  The longest time in milliseconds between the
+                                presses of a double or triple click, 100 to
+                                2000.  Default 400.
+  backup              boolean   Keep the old file as NAME.bak at the first
+                                write in a session.  Default true.
+  backup::policy      name      Which backups are made when backup is on: once
+                                (NAME.bak at the first write of a session),
+                                every (NAME.bak at every write) or numbered
+                                (NAME.~N~ copies).  Default once.
+  backup::keep        whole     How many numbered backups of a file stay, 1 to
+                                1000.  Default 5.
+  backup::dir         text      The directory of the backups (see "Writing").
+                                Empty or missing: next to the file.  Read at
+                                the start and when a macro sets it.
+  macro::path         text      The macro path, used when LMSB_MACRO_PATH is not
+                                set or is empty.
+  claude::command     text      The program of claude::run (part 11): a name
+                                and arguments split at blanks.  Default:
+                                claude.
+  colors::scheme      name      The color scheme: letters, digits, dash and
+                                underscore.  Default: default.
+  colors::role::NAME  pair      A role set by the command Color: two colors,
+                                the foreground and the background, each
+                                X11::name (such as X11::salmon) or #rrggbb,
+                                or none.
+                                Read after the scheme; a bad value is skipped
+                                with a note.
+  autosave            boolean   Autosave of recovery files.  Default true.
+  autosave::idle      whole     Seconds without a key before a changed buffer
+                                is written, 1 to 86400.  Default 30.
+  autosave::interval  whole     Seconds after which a changed buffer is
+                                written even while keys are pressed, 1 to
+                                86400.  Default 300.
+  autosave::dir       text      The directory of the recovery files.  Default
+                                XDG_STATE_HOME/lmsb/recovery or
+                                HOME/.local/state/lmsb/recovery.
+  prompt::ignore_case  boolean  Ignore the case of the letters when Tab
+                                completes the names of files (the names of
+                                buffers are always compared without regard to
+                                case).  Default false.
+  window::show_dir    boolean   The status row shows, after the name of the
+                                buffer, the directory of its file in
+                                parentheses when that is not the current
+                                directory.  Default false.
+  highlight::limit    whole     The size of text in bytes above which a
+                                buffer has no syntax colors, 0 to
+                                1000000000; 0 is no limit.  Default 4194304.
+  terminal::min_contrast  whole  The least ratio of contrast (1 to 21) of the
+                                text of a terminal window with its background,
+                                0 to 21; a cell with less is drawn with a
+                                foreground which can be read (the bright form
+                                of its color, the text color, white or
+                                black).  0 turns it off.  Default 3.
+  state::prune_days   whole     Records of files not used for this many days
+                                are removed a few at each start; 0 keeps
+                                them all, 0 to 36500.  Default 365.
+  state::history_lines  whole   The lines kept in each history, 1 to 10000.
+                                Default 200.
+  files::recent       whole     How many recent files the list of Ctrl-E shows
+                                and records, 0 to 1000; 0 turns the list off.
+                                Default 50.
+  scrap::ring         whole     How many scraps the ring keeps, 0 to 100; 0
+                                turns the ring off.  Default 10.
+  scrap::ring_bytes   whole     The longest scrap which the ring keeps, in
+                                bytes, 1 to 1048576; a longer scrap is the
+                                scrap but not in the ring.  Default 65536.
+  margins::left       whole     0 to 1000.  The columns which centering (Alt-h)
+                                leaves empty at the left: the line is centered
+                                between the column margins::left + 1 and the
+                                right margin.  Used only when it is less than
+                                the right margin minus one.  Default 0.
+  margins::right      whole     2 to 1000.  The right margin of a buffer for
+                                word processing (Alt-r sets it for one buffer)
+                                when the buffer first uses it.  Default 70.
+  editor::line_length  whole    The maximum line length which the macro
+                                primitive inq_line_length reports, as the flag
+                                -l of the original sets it: rounded up to a
+                                multiple of 16 and kept from 80 to 512.  The
+                                editor does not limit lines.  Default 144.
+  tabs::EXTENSION     numbers   The tab stops of files with that extension
+                                (tabs::c, tabs::py).  One number is an
+                                interval ("4": a stop every 4 columns); more
+                                numbers are stop columns counted from one and
+                                rising ("5 9 13": stops at 5, 9 and 13, then
+                                at the distance of the last two).  At most 32
+                                numbers from 1 to 1000.  Applied to every file
+                                which is read into a buffer (the command
+                                line, Alt-E, open_buffer, create_buffer and
+                                the restore of the session), after the tab
+                                stops of its language, which a file has when
+                                it is read.
+  lang::LANGUAGE::PARAMETER  language
+                                A parameter of a language, which takes the
+                                place of the value in its data file: tabs,
+                                indent-width, use-tabs, trim-on-save,
+                                indent-mode, the seven indent numbers
+                                (indent-open-brace, indent-close-brace,
+                                indent-function-braces, indent-begin-end,
+                                indent-block-contents, indent-block-end,
+                                indent-declarations; true or false), word-chars,
+                                hook or jp4nt (docs/CONFIG-FORMAT.txt has the
+                                values), as in lang::python::tabs = 2.  With
+                                lang::batch::jp4nt = true, "^" in batch files
+                                is the command separator of 4DOS and 4NT; it
+                                is false at first, and "^" is the escape of
+                                cmd.
+  lang::ext::EXTENSION  language  The language of the files with that extension
+                                (lang::ext::h = cpp).  Stronger than the data
+                                of the languages, weaker than a modeline.
+  lang::file::NAME    language  The language of the file with that whole name
+                                (lang::file::Jamfile = shell).  Stronger than
+                                lang::ext::
+
+The macro primitives config_get, config_set, config_save, config_unknown and
+config_path read and write these keys (docs/CONFIG-FORMAT.txt).
+
+Colors.  The cells of the screen hold palette numbers; a color scheme gives
+each of the 256 numbers its RGB value.  The numbers 16 to 73 belong to the
+roles, a foreground and a background each.  The roles are text, cursor,
+status, title, border, border_inactive, block, match, message, error, menu,
+selected, dialog, hotkey, disabled, and for languages comment, string,
+keyword, number, character and preprocessor, scrollbar and scrollthumb
+(the track and the thumb of the scroll bar of the windows), and for the push
+buttons button, button_edge, button_default, button_focus, button_pressed and
+button_disabled (docs/CONTROLS.txt).  A scheme which names none of the button
+roles gets colors worked out from its roles dialog and selected, so that a
+button always stands out from the dialog.  The program
+draws with every
+role: the language roles (see Syntax colors below), the block and the match,
+the menus, the dialogs, the prompt row and the messages.  The schemes are
+default (built in: the look of the text modes, grey on black and white on
+blue), dark, light, brief
+(the 16 colors of BRIEF: grey on black, the title bright white, the block and
+the match turned round) and contrast (high contrast), all in
+macros/schemes/NAME.scheme, found through the macro path.  The scheme is
+chosen by the menu (Ctrl-F11), by colors::scheme and by the macros colors::use
+("dark"), colors::light, colors::dark and colors::toggle, which redraw the
+whole screen at once; colors::set (role, foreground, background) changes a
+role until another scheme is used or lmsb ends, and colors::save writes the
+scheme and the colors of the roles to the configuration.  A scheme file has
+lines "palette.N = COLOR", "ROLE = COLOR on COLOR" and "ROLE = COLOR"; a
+COLOR is #rrggbb, #rgb or X11::name (a color of the
+X Window System such as X11::salmon).  After the colors a line may have
+style words: bold, italic, underline, plain ("keyword = X11::yellow on
+X11::black bold").
+A scheme starts from the default, so a file may set only what it changes.
+
+The command Color (Ctrl-F10) asks the five questions of BRIEF in one dialog:
+the background color, the foreground, the title, the message and the error
+color, each a color of the palette (0 to 255 in the macro language, where a
+number outside the range is refused with "Invalid color: must be 0-255").
+Only what you change is checked and written.  A foreground, title or message
+color with the color value of the background is refused with "Invalid color:
+same as background" when it or the background was changed.  It sets those of
+the roles text, title, message and error whose color or background changed,
+draws at once and writes their keys colors::role::NAME; with nothing changed it
+says "Colors not changed."  Choosing a scheme forgets the keys.
+
+The dialog shows all 256 colors at once, as a grid of 16 by 16 cells in their
+own colors (the number of a cell is 16 times its row plus its column), and a
+sample (the text, the title, the message and the error row) which changes as
+the fields do; nothing scrolls.  Each of the five fields shows its color as a
+patch; no number is shown or typed.  The color under the pointer is named
+under the grid, as X11::name when the X Window System has a name for it (for
+example X11::salmon) and as #rrggbb when not; with the pointer off the grid,
+the color of the cursor is named.  The keyboard chooses: the space bar (or
+Alt-G, or Tab past the buttons) goes from a field to the grid, whose cursor is
+on the color of the field; the arrows move it by a cell or a row, Home and End
+go to the ends of the row, PgUp and PgDn by four rows, Ctrl-Home and Ctrl-End
+to the first and the last color; Enter (or the space bar) sets the field named
+under the grid ("Enter sets: Background color").  The same field stays the one
+which is set, so a second color replaces the first.  Tab goes from the grid to
+the item after that field and Shift-Tab to the one before it.  The mouse
+chooses: a click on a field or on its label chooses the item, and a click on a
+cell sets it, without going on to another.  After the answer the command also
+chooses the colors of the roles of the languages (comment, string, keyword,
+number, character and preprocessor) for the new background and text, so that
+the highlighting stays visible: each differs from the background, the text and
+the other roles, and one of it and the background is light and the other dark
+(the DOS colors 7 and 9 to 15 are light).  Comments are green or cyan, strings
+brown or yellow, keywords bright cyan or bright white, numbers bright magenta,
+characters bright green and the preprocessor magenta where that can be read.  A
+role is never drawn in the color of the background of the text.
+
+Window colors.  window_color (color) gives the current window a background
+color, 0 to 7 (a DOS color); -1 takes it away.  The text cells of the window
+are drawn on it; a window made by a split has the color of its parent; the
+state file keeps it.  The block of the marked text has the colors of the role
+block, and the characters found by a search the role match while the cursor
+stays at the start of the match.
+
+Styles.  Bold and underline are drawn by the X front end (italic is kept in
+the scheme and in the cell but not drawn yet).  Bold uses a bold face of the
+same family when the system has one, else the text is drawn twice one pixel
+apart.  The title of the current window, and the hot key letters of menus
+and dialogs, are bold.
+
+Syntax colors.  A buffer whose language has comment marks, quotes, keywords or
+numbers (every language but text) is shown in the colors of the roles comment,
+string, character, keyword, number and preprocessor; the language is that of
+the extension of the file, or the one a macro chose with set_language (a
+buffer which is text has no colors).  Alt-V turns the colors on or off for
+the buffer.  The scanner works from a block comment or a multi-line string
+which opens above the window, however far above, and follows every edit; a
+file of 16 MiB stays quick to open, scroll and edit.  Above the size limit
+(highlight::limit, 4 MiB of text by default) a buffer is not colored and the
+status row says so once.  The macro primitives highlight_set, highlight_inq,
+highlight_role, highlight_set_limit and highlight_inq_limit (part 9 of
+docs/MACRO-REFERENCE.txt) work on the switch, ask the role of a place and
+set the limit for the session.  A scheme sets the colors: "comment = #6a9955
+on #101418" (docs/CONFIG-FORMAT.txt, section 6).
+
+Perl.  Perl is too complex to be colored and indented correctly in every case
+from the text of one file, and these limitations are accepted:
+  - A "/" at the end of a line after a bare word which the editor does not
+    know is read as a division; Perl decides by the declaration of the sub,
+    which may be in another file.
+  - A ?x? without "m" does not go over lines when its text starts with ":",
+    "=", "!" or "<".
+  - After a blank, the delimiters ":", ";", ",", "=" and "%" are not taken.
+  - A line which ends in "}" or "," ends the statement for the indent, except
+    in map, grep and sort chains and before a statement modifier which ends
+    in ";".
+  - Of the here documents which start on one line, four are followed.
+
+Fonts.  F10 opens the font menu, a menu (see "Menus" above): one
+entry for each installed font of fixed pitch, the one in use marked with a
+star, then a separator and the entries "+ Larger" and "- Smaller".  The keys
+and the mouse of every menu work; the hot keys of the last two entries are
+plus and minus.  An entry of a font uses it and keeps the choice in the
+configuration (font::family and font::size); the entries of the size change it
+by one point, from 6 to 48, and open the menu again; Esc closes the menu.  The
+whole display is drawn again with the new font.  The menu is the macro
+font::choose (macros/font.cb), which uses the primitives font_names, inq_font
+and set_font.  The
+default is Liberation Mono; a proportional font works, with each character
+placed in a cell as wide as the widest digit.  The window keeps its number of
+cells, so its size in pixels changes with the font.
+
+Languages.  The language of a buffer is found when its file is read, the same
+way for the file on the command line and for every file read later, by the
+first of these rules which names a language the program knows: a modeline in
+the first or last five lines (-*- mode: python -*-, vim: ft=python,
+lmsb: language=python); the configuration (lang::file::NAME, then
+lang::ext::EXTENSION); the whole file name, a glob, or the extension given in
+the data files macros/lang/NAME.lang; the program of a first line which starts
+with #! (python3, bash, env node).  A file for which no rule gives a language
+is plain text.  The program then gives the buffer the parameters of the
+language (tab stops), and runs the hook of the language, if it has one, before
+the file is shown.  The parameters (tabs, indent-width, use-tabs, indent-mode,
+trim-on-save, the indent numbers of the original, word-chars, hook) are in
+the data file and can be
+changed for each language with the configuration keys lang::NAME::PARAMETER;
+Shift-F7 shows them, Ctrl-F3 chooses the language by hand and Ctrl-F4 applies
+them again.  trim-on-save removes the blanks at the end of the lines when the
+file is written.  docs/LANGUAGE-DESIGN.txt has the details.  The data files
+macros/lang/NAME.lang give extensions and names.  The languages are c (C and
+C++), text, python, shell, rust, go, java, javascript (and TypeScript),
+json, xml, html, pascal, lazarus (Lazarus and Free Pascal: pas, pp, inc, lpr,
+lpk), modula2, oberon (Oberon-2: ob2, obn, ob; a file mod is Modula-2), ada,
+basic, cobol, fortran, eiffel (files NAME.e: tabs of 4, "--" comments,
+strings with the "%" escape and verbatim strings), zig, csharp (C#:
+cs, csx), swift, dart, r (R: r, R and .Rprofile), verilog (Verilog
+and SystemVerilog: v, vh, sv, svh), vhdl (VHDL: vhd, vhdl), php (PHP:
+code between "<?php" or "<?=" and "?>", the text around it plain),
+lisp (Common Lisp: lisp, lsp, cl and asd; Emacs Lisp is no part of it),
+perl (Perl, files pl and pm: POD is a comment), powershell
+(PowerShell: ps1, psm1, psd1), batch (MS-DOS batch and 4NT: bat, cmd,
+btm), d (D, version 2: d and di; a file foo.d whose first line is a rule
+of make, as gcc -MD writes it, is plain text), prolog (Prolog: pro; a file pl
+or P is Prolog when its first line is a comment, a clause or a directive of
+Prolog, else Perl or Pascal), pl1 (PL/I: pl1, pli, plx), systemc
+(SystemC: the extensions of C++, for a file whose first 100 lines include
+<systemc>, <systemc.h>, <tlm> or <tlm.h>), algol68 (Algol 68, bold words
+in upper or lower case: a68, alg), forth (regular Forth: fs, fth, 4th and
+forth; a file foo.fs whose first line is the first line of an F# file is
+plain text), cb (the macro language of lmsb,
+files NAME.cb, with # as the directive of the loader), and keys, the
+language of the key bindings list (Shift-F1 and Shift-Ctrl-F1): the key of
+each line is drawn as a keyword (bold), its command as a string, its
+description as a comment (in the short form, which has no command, as a
+string) and the title of a group as a directive.  A file gives
+the tab stops, the indent mode (none, the indent of the line above, or smart
+indent), the comment marks, the brackets, the templates and the keys which
+expand them.  C has tab stops of 3 (columns 1, 4, 7), as BRIEF had.  A person
+changes a language by putting a file of the same name in a directory in front
+of the others in LMSB_MACRO_PATH (docs/LANGUAGE-DATA.txt gives the format).  The
+build tools are in macros/tools/ the same way: compile.txt is the table of
+commands and NAME.fmt the patterns of one tool's messages.
+
+
+7  The macro language in short
+------------------------------
+
+The commands of lmsb are macros written in the macro language of lmsb, which is
+in the family of CBRIEF but is not source compatible with it.  A macro file
+NAME.cb holds one module: "module NAME { ... }".  Macros and variables in it
+are called by module::name; a plain name is a primitive or a macro of the same
+module; ::name reaches a primitive which a macro hides.  The numbers are 64 bit
+integers.  The language has int, string and list values, if, else, while, do,
+loop and break (there is no for and no continue), no optional arguments and
+no global variables.  A module is loaded when its name is first used, from the
+macro path.  Each module may have _init and _final macros.  The primitives are
+the functions which the program gives to macros (editing, files, keys,
+windows, search, marks, configuration, build, dialogs, network); each takes
+all its arguments.
+
+The start-up file macros/lmsb.cb defines the module lmsb: the macros of the End
+key, Alt-E, Alt-O and Ctrl-W, and its _init loads the key table; its macro
+user_keys, which the program runs after user.cb, loads the key file of the
+person. The modules which ship with lmsb are: autosave, bookmarks,
+brace, buffers, claude, colorcmd, colors, column, compile, copyright, cwd,
+dialog, dired, errors, execute, font, help, highlight, history, ide, indent,
+key, keys, mail, mouse, popup, prompt, remote, repeat, routines, scrapper,
+scroll, search, session, session_files, startup, state, template, term, url,
+windows, words and wp.  The user's own modules go in a directory of
+LMSB_MACRO_PATH; the file user.cb next to the configuration file is run at
+the start (part 2).
+
+The module startup has the commands of the language of the buffer (Shift-F7,
+Ctrl-F3, Ctrl-F4, startup::choose_language NAME, startup::change KEY VALUE,
+startup::problems); the program does the start of a file itself (part 6,
+"Languages").
+
+The module copyright is a sample of the extension mechanism: copyright::add
+puts the license notice of the project at the top of the buffer, in the
+comment form of the file type, unless it is already there.  It has no key.
+
+The complete reference of the language, the syntax, the rules and every
+primitive with examples, is docs/MACRO-REFERENCE.txt; the state of each
+primitive is in docs/MACRO-PRIMITIVES.txt; the design is in
+docs/MACRO-DESIGN.txt.  There is no key which runs a command by typing its
+name; give the command a key (see "Changing keys") or run it from the pop-up
+menu, from the key editor, or from an IDE (part 8).  lmsbcb FILE.cb... is a
+program, built next to lmsb, which loads macro files and prints their errors as
+FILE:LINE:COLUMN: message; the build key uses it for .cb files.
+
+
+8  The IDE interface and network access
+---------------------------------------
+
+The IDE interface.  Another program can read and change lmsb while it runs.
+lmsb listens on a Unix domain socket and speaks a line protocol: each message in
+each direction is one JSON object on one line.  Start it with --ide or
+--ide=PATH, or from a macro with ide::start (ide::stop stops it).  The path
+without an argument is LMSB_SOCKET, else XDG_RUNTIME_DIR/lmsb-PID.sock, else
+TMPDIR (or /tmp)/lmsb-UID-PID.sock.  The socket has mode 0600 and is removed at
+a normal exit.  There is no other authentication: whoever can connect can do
+what the person at the keyboard can do, so do not put the socket in a
+directory which others can write to and do not forward it.  The commands
+are hello (the answer has protocol 2), ping, buffers, read, insert, delete,
+replace, get_cursor, set_cursor, get_mark, set_mark, clear_mark, command (runs
+a key command by its name), open, open_buffer, switch_buffer, close_buffer,
+save, windows, split_window, close_window, focus_window, subscribe and
+unsubscribe.  The interface knows every buffer of the table of buffers (by its
+number, from 1) and every window: a request names its buffer with the field
+"buffer", and a request without it, or with 0, means the current buffer, which
+keeps clients of the first protocol working.  After subscribe (to one buffer
+or, with "all", to every buffer) the client gets a notification for each
+change of the text, with the number and the own version of the buffer, and
+notices when a buffer is made or removed.
+The server never blocks the editor: at most 8 clients, a request line of at
+most 4 MiB, a text of at most 8 MiB, at most 16 MiB of answers waiting for a
+slow client.  docs/IDE-PROTOCOL.txt is the whole protocol with examples.
+
+Network access.  Everything which goes over a network runs as a program that
+lmsb starts, so the window is never blocked: a job starts, the editor goes on,
+and a message says when the text has arrived.  At most 8 network jobs at a time
+and 16 MiB of output from one.  ssh and curl must be installed; if one is
+missing the message says which, and nothing else is lost.  No key is assigned:
+use the commands by name (see "Changing keys").
+
+  Remote files    A file name /ssh:USER@HOST:/PATH (or /ssh:HOST:/PATH) given to
+                  Alt-E is read through ssh into a buffer of its own (the
+                  buffer which was shown keeps its text); the macro
+                  remote::open reads into the current buffer and asks first
+                  when that buffer has changes.  The buffer is there at
+                  once and is filled when the text arrives.  Alt-W saves it
+                  back with a temporary file, a rename, the identity check and
+                  the backup.  ssh runs with BatchMode: it asks no question,
+                  so keys, ssh-agent and the host key must be arranged first.
+  URLs            url::read reads an http or https address into a new buffer
+                  named by the address (a scratch buffer: leaving it asks no
+                  question).
+  Mail            mail::list_messages and mail::fetch read a mailbox over IMAP
+                  or POP3 through curl.  The account is in the file mail-NAME
+                  in the configuration directory, which must have mode 0600
+                  (lines protocol, host, port, user, password, token, tls).
+                  The text of a list or of a message goes into a new scratch
+                  buffer named by the mailbox or the message.  A
+                  password or an OAuth token is never put in a macro, the
+                  state file, a message or a command line.  Reading only;
+                  there is no sending.  Mail is tested with a real curl against
+                  a small IMAP and POP3 server on this computer; a trial with
+                  a real account and the refresh of OAuth tokens are still to
+                  do (part 10).
+
+docs/NETWORK-DESIGN.txt has the details.
+
+
+9  Limits
+---------
+
+Fixed limits of the program:
+
+  Buffers                 200 buffers.
+  Windows                 64 windows; at least 8 columns by 3 rows each.
+  Bookmarks               numbers 0 to 99.
+  Virtual space           the cursor may go 10000 columns past the end of a
+                          line.
+  Key sequences           1 to 4 keys; a key table line up to 400 characters.
+  Macro source            16 MB for the text of one macro file.
+  History                 200 lines in each history (state::history_lines), 32
+                          histories; the scrap in the state 65536 bytes.
+  Files in the session    100.  Records of files: no limit.
+  Undo                    10000 steps and 16 MB for each buffer.
+  Search                  a pattern run is stopped after 40 million steps
+                          plus 100 for each byte ("The pattern needs too many
+                          steps"); at most 10 groups in the syntax of BRIEF.
+  Build                   one build at a time; 16 MB of output kept; 100000
+                          lines in the error list; at most 16 jobs.
+  Configuration           a key of up to 80 characters; tab stops 32 numbers.
+  Network jobs            8 at a time; 16 MiB of output.
+  IDE interface           8 clients; a request line of 4 MiB.
+  Window size             20 to 1000 columns, 5 to 1000 rows.
+
+Sizes which tests have proved, and which are not limits of the program (the
+text is held in memory): a buffer of 300,000 lines, a single line of 3 MB,
+and a file of exactly 16 MB (the size the owner documents), each loaded, edited
+and written byte for byte (docs/LIMITS-NOTES.txt).
+
+
+10 What is not there yet
+------------------------
+
+Each entry has the number of its item in worklist.txt (the test checks that
+every item listed here is open or active there, and that every item of the
+core editor and the modules which is open or active there is listed).  An
+entry says what a person will miss.
+
+  C36   Mail is not tried with a real IMAP or POP3 account (only with the
+        small server of the tests), and OAuth tokens are not refreshed: put a
+        valid token in the account file.
+  C110  Local Unix mail (the spool, a maildir, sendmail) is not there.
+  C111  The secrets of an account are kept only in the account file.
+  C112  IMAP cannot save the messages to files or delete them on the server.
+  C113  There is no setup of mail in the editor: write the account file.
+  C114  Mail cannot be sent at all (no local daemon, no SMTP).
+  C115  The indent numbers of C, Pascal, Lazarus and Modula-2 are checked
+        against the original only for the combinations which were probed;
+        BASIC, Oberon and Ada have none.
+  C116  There is no key to go to the start or the end of the block or the
+        function around the cursor (Ctrl-] needs the cursor on a bracket).
+  C58   A file is read whole into memory; there is no reader for very large
+        files (16 MB is tested).
+  C60   Undo restores the text only: it does not undo cursor moves, marks or the
+        scrap.
+  C70   Dragging a mark beyond a window scrolls only while the pointer moves (no
+        timer, and no sideways scroll).
+  C71   There is no left-handed swap of the mouse buttons.
+  C72   The window title is "lmsb" and the window has no icon.
+  C73   The input method for compose and dead keys is opened but not tested.
+  C74   Selections of more than 256000 bytes are not given to other programs and
+        a selection of another program above that is not taken (no INCR).
+  C75   Italic is not drawn by the front end.
+  P11   There is no debugger for macros; a macro error shows its file, line
+        and column, and a command can be run by name with Shift-Alt-x.
+  P14   The commands which save and load a keystroke macro have no key; they
+        are run by name (part 4, Shift-Alt-x).
+
+Other things which differ from BRIEF 3.1 and are not worklist items: the
+keys of BRIEF which window managers take are on other keys (part 4); there is
+no key to go to a line, delete a line or a word, or set tab stops (they
+are commands which can be given a key, part 4, "Changing keys"); a command
+is run by name with Shift-Alt-x; F1 and F2 do not wait for a direction key;
+F10 is the font menu; pop-up windows are the dialogs and menus (part 3); a go
+to a line past the end of the buffer goes to the last line (BRIEF 3.1 went to
+line 81 of a 60 line file in the probe); the primitives for the action of
+mouse button 2 are not provided (button 2 pastes and button 3 opens the menu,
+and assign_to_key changes them); the font menu lists the fonts of fixed pitch,
+and a proportional font is chosen by font::family (part 6).

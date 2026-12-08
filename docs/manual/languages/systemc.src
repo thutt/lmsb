@@ -1,0 +1,446 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the language systemc.
+.doc The language SystemC
+.h1 The language SystemC [lang-systemc]
+.ix SystemC
+.ix systemc language
+.ix TLM
+.ix Module
+The language {c:systemc} is the set of rules for C++ source files and header
+files of models written with the SystemC library (IEEE 1666): modules,
+processes, ports, signals and the main function of a simulation.  The files
+are ordinary C++ files; the language is chosen for a file that includes a
+header of the library.
+
+.h2 How the language is chosen [lang-systemc-choice]
+.table 22 38
+Rule | Value
+Extensions | {c:cpp}, {c:cc}, {c:cxx}, {c:c++},
+ | {c:h}, {c:hh}, {c:hpp}, {c:hxx}
+Names and patterns | none
+Other names | {c:sc}, {c:system-c}: for a
+ | modeline and for {k:Ctrl-F3}
+First line | none
+First lines | an include of the library (see
+ | below)
+Case of words | The words differ in case.
+.end
+The first of these rules that names a language decides: a modeline, the
+settings {c:lang::file::NAME} and {c:lang::ext::EXTENSION}, the names and
+patterns of the data files, the extensions of the data files, the first line
+(see {n:prog-languages-choice}).  Extensions are compared without regard to
+case.  The modelines {c:-*- mode: systemc -*-}, {c:vim: ft=systemc} and
+{c:lmsb: language=systemc}, and the same with {c:sc}, in the first or the last
+five lines of a file name this language.
+
+The extensions are those of C++, which the language {c:c} has as well (see
+{n:lang-c}).  The extension alone does not tell a SystemC file from another
+C++ file, so the data file says {c:needs-first-lines systemc-include}: the
+extension rule gives this language to a file only when one of its first 100
+lines is an include of the library, and gives the file to {c:c} otherwise.  An
+include line has {c:#} (blanks may stand before it and after it), {c:include},
+and then a name in angle brackets or in quotes.  The name, without a path in
+front of it, is {c:systemc}, {c:systemc.h}, {c:tlm} or {c:tlm.h}; a name that
+starts with {c:tlm_utils/} is accepted too:
+
+.code
+   #include <systemc>
+   #include <systemc.h>
+   #include "systemc.h"
+   #include <tlm.h>
+   #include <tlm_utils/simple_target_socket.h>
+.end
+
+A line that is a comment, a line {c:#include <systemc2>} and a name that only
+contains {c:systemc} ({c:asystemc}) do not count, and a file whose include is
+below line 100 goes to {c:c}.  A file that includes the library through a
+header of its own (for example {c:#include "model.h"}) is a C++ file: name the
+language with a modeline, with {c:lang::file::NAME} or with {k:Ctrl-F3}.  The
+modeline, the configuration and {k:Ctrl-F3} are stronger than this rule and
+give the language to any file.  The language has no interpreter.
+
+The language is found when the file is read, and the indent, the templates and
+the routine list keep it: an include line that is typed later does not change
+them until the file is read again or {k:Ctrl-F3} names the language.  The
+colors look at the text each time, so that they follow an include line that is
+typed or taken away.
+
+.h2 Tab stops and indent [lang-systemc-indent]
+.table 22 7 31
+Parameter | Default | Setting
+Tab stops | 4 | {c:lang::systemc::tabs}
+Tabs in the indent | false | {c:lang::systemc::use-tabs}
+Indent mode | smart | {c:lang::systemc::indent-mode}
+Indent step | 4 | {c:lang::systemc::indent-width}
+Blanks at the end of a | true | {c:lang::systemc::trim-on-save}
+ line are removed on |  |
+ save |  |
+Open-brace indent | false | {c:lang::systemc::indent-open-brace}
+Close-brace indent | false | {c:lang::systemc::indent-close-brace}
+Function-brace indent | false | {c:lang::systemc::indent-function-braces}
+.end
+
+The tab stops are every 4 columns.  The indent step is the tab interval,
+because the data file gives no {c:indent-width}.  The indent is made of
+blanks.  The indent mode {c:smart} gives the lines these indents:
+
+A line inside braces is one step in from the line that opens them.  The body
+of {c:if}, {c:else}, {c:for}, {c:while} and {c:do} without braces is one step
+in, and the statement after it goes back.  {c:else} stands at the column of
+its {c:if}.  A statement that does not end with {c:;}, {c:{{}, {c:}}}, {c:,}
+or {c::} goes on in the next line, one step in.  The labels {c:case} and
+{c:default} are one step in from their {c:switch}, and the lines after them
+one step more; {c:default} lines up with {c:case}.  A line inside parentheses
+stands under the first character after the open parenthesis.  A line that
+starts with {c:#} stands in the first column.
+
+A brace that stands alone on its line stands at the column of the statement
+above it, so that both styles of braces keep their form.  Type these lines,
+each ended with {k:Enter}, with no indent:
+
+.code
+   SC_MODULE(M)
+   {
+   void f()
+   {
+   if (a)
+   {
+   b();
+   }
+   else
+   {
+   c();
+   }
+   switch (a)
+   {
+   case 1:
+   b();
+   break;
+   default:
+   break;
+   }
+   }
+   };
+.end
+
+The file holds:
+
+.code
+   SC_MODULE(M)
+   {
+       void f()
+       {
+           if (a)
+           {
+               b();
+           }
+           else
+           {
+               c();
+           }
+           switch (a)
+           {
+               case 1:
+                   b();
+                   break;
+               default:
+                   break;
+           }
+       }
+   };
+.end
+
+The three indent numbers of braces act in this language.  Each is {c:false}
+by default, so that a brace stands at the column of the statement above it
+and a brace at the end of a line keeps its place.  {c:indent-open-brace}: with
+{c:true}, a brace that stands alone on its line is one step in from the
+statement above it, and the lines inside the braces stand at the same column.
+{c:indent-close-brace}: with {c:true}, a closing brace stands at the column of
+the lines inside the braces.  {c:indent-function-braces}: the braces that are
+not inside other braces stay in the first column unless this number and the
+other two are all {c:true}.  The numbers {c:indent-begin-end},
+{c:indent-block-contents}, {c:indent-block-end} and {c:indent-declarations}
+have no effect in this language.  With the defaults {k:Shift-F7} shows no box
+of indent numbers.
+
+The indent mode {c:regular} gives a new line the indent of the line above that
+is not blank, and {c:none} never changes an indent.  A line that starts inside
+a string or a block comment is never changed by the indent or by a slide.
+
+.h2 Comments, strings and brackets [lang-systemc-marks]
+A line comment starts with {c://} and runs to the end of the line.  A block
+comment starts with {c:/*}, ends with {c:*/} and goes over lines; block
+comments do not nest.  The comment keys write line comments.
+
+A string that starts and ends with {c:"} has the backslash as its escape
+character.  A raw string {c:R"(...)"} has no escape character and goes over
+lines; it ends at the first {c:)"}.  The prefixes {c:LR}, {c:uR}, {c:UR} and
+{c:u8R} start a raw string too.  A raw string with a delimiter
+({c:R"x(...)x"}) is not known: it ends at the first {c:)"}.  A character
+constant starts and ends with {c:'}; it holds one character or an escape
+sequence of at most 12 bytes.  A line that ends with a backslash goes on in
+the next line.
+
+The brackets {c:( )}, {c:[ ]} and {c:{{ }}} match; the braces make blocks.
+Angle brackets do not match, so that the {c:<} and {c:>} of
+{c:sc_in<bool>} are plain.  A bracket in a string, a character constant or a
+comment is not counted.  The electric keys of the data file are {c:{{}, {c:}}},
+{c:)}, {c:]} and {c::}: they type the character and put the line in place.
+
+.h2 Words and colors [lang-systemc-words]
+The words of the language are the keywords of C++ and the names of the
+library.  The names of the library are the macros {c:SC_MODULE}, {c:SC_CTOR},
+{c:SC_HAS_PROCESS}, {c:SC_METHOD}, {c:SC_THREAD} and {c:SC_CTHREAD}; the
+classes and types {c:sc_module}, {c:sc_in}, {c:sc_out}, {c:sc_inout},
+{c:sc_signal}, {c:sc_fifo}, {c:sc_clock}, {c:sc_event}, {c:sc_time},
+{c:sc_time_unit}, {c:sc_int}, {c:sc_uint}, {c:sc_bigint}, {c:sc_biguint},
+{c:sc_logic}, {c:sc_lv}, {c:sc_bv}, {c:sc_fixed}, {c:sc_ufixed} and others;
+the words {c:sensitive}, {c:dont_initialize}, {c:wait} and {c:next_trigger};
+the functions {c:sc_main}, {c:sc_start}, {c:sc_stop}, {c:sc_trace},
+{c:sc_spawn} and {c:sc_time_stamp}; the namespaces {c:sc_core} and {c:sc_dt};
+and the constants {c:SC_ZERO_TIME}, {c:SC_FS}, {c:SC_PS}, {c:SC_NS},
+{c:SC_US}, {c:SC_MS}, {c:SC_SEC}, {c:SC_LOGIC_0}, {c:SC_LOGIC_1},
+{c:SC_LOGIC_Z} and {c:SC_LOGIC_X}.  The list is the data file
+{c:macros/lang/systemc.lang}.  A word after {c:.} or {c:->} is plain text, so
+that {c:ev.notify()} and {c:p->wait} have no keyword; a word after {c:::} is
+a keyword, so that {c:sc_core::sc_time} has two.
+
+The colors follow these roles:
+
+.table 18 42
+Role | Text
+{c:comment} | Both kinds of comment.
+{c:string} | Every string, with its quotes, and every
+ | raw string.
+{c:character} | A character constant.
+{c:keyword} | A word of the list.
+{c:number} | A word that starts with a digit, with
+ | its start {c:0x}, its point, its exponent
+ | and its suffix ({c:f}, {c:ul}).
+{c:preprocessor} | A line that starts with {c:#}.
+.end
+
+All words of the list have the role {c:keyword}; the data have no separate
+role for the types of the library.
+
+.h2 Templates [lang-systemc-templates]
+{k:Tab} expands an abbreviation when the line holds only the abbreviation
+after its indent and the cursor is behind it.  The case matters.
+
+.table 14 46
+Abbreviation | What Tab gives
+{c:i} | An {c:if} with braces and an empty body line.
+{c:ie} | An {c:if} with braces, an {c:else} and two
+ | empty body lines.
+{c:w} | A {c:while} with braces and an empty body
+ | line.
+{c:f} | A {c:for} with braces and an empty body line.
+{c:d} | A {c:do} block with {c:while ();}.
+{c:sw} | A {c:switch} with a {c:case} and a
+ | {c:default}.
+{c:mod} | A module: {c:SC_MODULE()}, braces and an
+ | empty body line.
+{c:ctor} | A constructor: {c:SC_CTOR()}, braces and an
+ | empty body line.
+{c:inc} | The line {c:#include <>}.
+{c:def} | The line {c:#define }.
+{c:m} | The function {c:main} with {c:argc} and
+ | {c:argv}.
+.end
+
+The cursor stands at the place of the first typed text after the expansion:
+inside the parentheses of {c:i}, {c:ie}, {c:w}, {c:f}, {c:d}, {c:sw}, {c:mod}
+and {c:ctor}, inside the angle brackets of {c:inc}, after {c:#define } and on
+the body line of {c:m}.  The braces of {c:i}, {c:ie}, {c:w}, {c:f}, {c:d} and
+{c:sw} stand at the end of their line, as in the language C.  The braces of
+{c:mod} and {c:ctor} stand on lines of their own.  Typing {c:mod}, {k:Tab} and
+{c:M} gives:
+
+.code
+   SC_MODULE(M)
+   {
+
+   }
+.end
+
+The text is put in with the indent of the line that held the abbreviation; the
+body lines go one step in from it.  The function {c:m} is {c:main}, not
+{c:sc_main}.
+
+.h2 The routine list [lang-systemc-routines]
+{k:Ctrl-g} lists the routines of the buffer by the rules of the data file
+{c:macros/lang/systemc.routines}.  The entries have the kinds {c:type} and
+{c:function}.  The rules are those of the language C (see {n:lang-c}) with two
+more in front: a line {c:SC_MODULE(Name)} is a {c:type} entry with the name
+{c:Name}, and a line {c:SC_CTOR(Name)}, with or without a list of
+initializers after the parenthesis, is a {c:function} entry with the name
+{c:Name}.  A class, a structure, a union, an enum and a namespace have {c:type}
+entries; a definition of a function or of a method has a {c:function} entry.
+A module opens a scope like a class, so that the methods in its braces have
+entries; a function inside the braces of a function has none.  A declaration
+that ends with {c:;} and the control statements have none.  The macros
+{c:SC_METHOD(add);}, {c:SC_THREAD(run);} and {c:sensitive << clk;} are
+statements and have no entry.
+
+Example, the list of a file:
+
+.code
+   #include <systemc>
+   SC_MODULE(Adder)
+   {
+       sc_in<bool> clk;
+       void add()
+       {
+           if (x) {
+           }
+       }
+       SC_CTOR(Adder) : q(4)
+       {
+           SC_METHOD(add);
+       }
+   };
+   int sc_main(int argc, char **argv)
+   {
+       sc_start();
+   }
+.end
+
+{k:Ctrl-g} lists, one on each line, in the order of the buffer:
+
+.code
+   type       Adder  (line 2)
+   function   add  (line 5)
+   function   Adder  (line 11)
+   function   sc_main  (line 17)
+.end
+
+The cursor goes to the first column of the line of the entry that is chosen.
+{x:mac-routines} describes the dialog.
+
+.h2 Keys [lang-systemc-keys]
+.table 18 42
+Key | What it does
+{k:Enter} | Break the line and indent the new line by
+ | the rules of the language (see
+ | {n:lang-systemc-indent}).  The line that holds
+ | the cursor is put in place first when its
+ | indent depends on its text, as a line that
+ | starts with a brace.
+{k:Tab} | Expand the abbreviation before the cursor
+ | (see {n:lang-systemc-templates}).  With a block
+ | marked, slide its lines in to the next tab
+ | stop (4 columns).  In every other case
+ | insert a tab character, which the screen
+ | shows as the distance to the next tab stop.
+{k:Shift-Tab} | Slide the marked lines, or the cursor
+ | line, out to the tab stop before (4
+ | columns).
+{k:}}} | Type the brace and put its line in place:
+ | a line that starts with a closing brace
+ | goes to the indent of the line that opened
+ | the block (see {n:lang-systemc-indent}).
+{k:)} | Type the parenthesis and put its line in
+ | place: a line that starts with it goes to
+ | the column of the line that opened the
+ | parenthesis.
+{k:]} | The same for a line that starts with a
+ | closing square bracket.
+{k::} | Type the colon and put its line in place:
+ | {c:case} and {c:default} stand one step in
+ | from the {c:switch}, and {c:default} lines
+ | up with the {c:case} before it.
+{k:Ctrl-/} | Comment the marked lines, or the cursor
+ | line, out: put {c://} and a blank at the
+ | start of each line that is not blank, in
+ | the column of the least indented of the
+ | lines.  Blank lines stay as they are.
+{k:Ctrl-\} | Take the comment away: remove {c://} and
+ | the blank after it from each marked line,
+ | or the cursor line, that has the mark.  A
+ | line without the mark stays.
+{k:Ctrl-]} | Go to the bracket that matches the bracket
+ | at the cursor, or the one just before it:
+ | {c:( )}, {c:[ ]} and {c:{{ }}}.  Brackets
+ | in strings and comments are not counted
+ | (see {n:mac-brace}).
+{k:Ctrl-[} | Go to the first bracket of the buffer that
+ | has no partner and show what is wrong, or
+ | show "All brackets match." (see
+ | {n:mac-brace}).
+{k:Shift-F3} | Give the marked lines, or the cursor line,
+ | the indent that the language says.  Only
+ | the blanks at the start of the lines
+ | change, and a line of blanks becomes
+ | empty.
+{k:Shift-F4} | Insert the scrap and indent the inserted
+ | lines by the rules of the language.
+{k:Ctrl-g} | List the routines of the buffer and go to
+ | the one chosen (see
+ | {n:lang-systemc-routines}).
+{k:Ctrl-PgDn} | Go to the next routine below the cursor
+ | line; at the last one the message is
+ | "There is no next routine.".
+{k:Ctrl-PgUp} | Go to the previous routine above the
+ | cursor line; at the first one the message
+ | is "There is no previous routine.".
+{k:Shift-F7} | Show the language of the buffer and its
+ | main parameters (see {n:mac-startup}).
+{k:Ctrl-F3} | Ask for a language by name and choose it
+ | for the buffer; the prompt starts with the
+ | current directory, which must be erased
+ | first.
+{k:Ctrl-F4} | Give the buffer the tab stops of its
+ | language again; the message is "The
+ | parameters of systemc are applied.".
+.end
+
+{k:Shift-F7} shows, for a file of this language, a message such as
+{c:systemc (extension), tabs 4, indent 4, smart}; a message longer
+than 50 characters leaves out the last parameters, so that a window of 80
+columns does not cut it.  The word in parentheses after the name
+of the language is the rule that finds the language of the file
+({c:extension}, {c:modeline}, {c:config-name} and so on).  After {k:Ctrl-F3} it
+still names the rule for the file, and not the choice made by hand.
+{k:Ctrl-F3} asks "Language (empty: by the file): " and answers "The language
+is NAME." or, for a name that no language has, "There is no language NAME.".
+
+.h2 Settings [lang-systemc-settings]
+The keys {c:lang::systemc::tabs}, {c:lang::systemc::indent-width},
+{c:lang::systemc::use-tabs}, {c:lang::systemc::indent-mode},
+{c:lang::systemc::trim-on-save}, {c:lang::systemc::indent-open-brace},
+{c:lang::systemc::indent-close-brace} and
+{c:lang::systemc::indent-function-braces} replace the values of the data file
+{c:macros/lang/systemc.lang}.  {c:indent-mode} takes {c:none}, {c:regular} or
+{c:smart}; {c:tabs} and {c:indent-width} take 1 to 32; the others take
+{c:true} or {c:false}.  A value that is not valid is skipped and
+{c:startup::problems} says so.  The keys {c:lang::systemc::word-chars} and
+{c:lang::systemc::hook} give the bytes that are part of a word besides
+letters, digits and the underscore, and a command that runs when a file is set
+up.
+
+The setting {c:tabs::EXTENSION} gives the tab stops of the files with an
+extension and wins over {c:lang::systemc::tabs}.  {c:lang::ext::EXTENSION}
+and {c:lang::file::NAME} choose this language for a kind of file
+({c:lang::file::model.cpp = systemc}); with {c:lang::ext::cpp = systemc} every
+file with the extension {c:cpp} is SystemC, whatever it includes.
+
+.h2 Related [lang-systemc-related]
+{x:prog-languages} describes the languages in general.  {x:mac-indent},
+{x:mac-template}, {x:mac-routines}, {x:mac-brace}, {x:mac-highlight} and
+{x:mac-startup} describe the modules behind the keys.  {x:lang-c} is the
+language of the other C++ files, and {x:lang-verilog} and {x:lang-vhdl} are
+languages of hardware descriptions.

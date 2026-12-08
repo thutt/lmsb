@@ -1,0 +1,274 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the language algol68 (docs/MANUAL-STYLE.txt, section 6).
+.doc The language Algol 68
+.h1 The language Algol 68 [lang-algol68]
+.ix Algol 68
+.ix algol68 language
+The language {c:algol68} is the set of rules for Algol 68 files: programs of
+bold words ({c:BEGIN}, {c:END}, {c:IF}, {c:FI}, {c:PROC}, {c:MODE}), with
+comments between {c:CO} marks or between {c:#} marks, and blocks closed by
+{c:END}, {c:FI}, {c:ESAC} and {c:OD}.  It is chosen for the files with the
+extensions {c:a68} and {c:alg}.  The bold words are written in upper case
+(the names are then in lower case) or in lower case, and the language tells
+upper case from lower case.
+
+.h2 How the language is chosen [lang-algol68-choice]
+.table 22 38
+Rule | Value
+Extensions | {c:a68}, {c:alg}
+Names and patterns | none
+Other names | {c:algol-68}, {c:algol}, {c:a68g}
+First line | {c:#!/usr/bin/env a68g}, or the program {c:a68g} or
+ {c:algol68g} on the line {c:#!}
+Case of words | The words differ in case.
+.end
+The first of these rules that names a language decides: a modeline, the
+configuration, the data files, the first line.  A modeline names the language
+or one of its other names:
+.code
+# -*- mode: algol68 -*- #
+# lmsb: language=a68g #
+.end
+A file with the extension {c:a68} or {c:alg} is Algol 68.  A file with no
+such extension whose first line is {c:#!/usr/bin/env a68g} is Algol 68.
+{k:Shift-F7} shows the rule that chose the language, as in
+{c:algol68 (extension)}.
+
+.h2 Tab stops and indent [lang-algol68-indent]
+.table 20 14 26
+Parameter | Default | Setting
+Tab stops | 4 | {c:lang::algol68::tabs}
+Tabs in the indent | false | {c:lang::algol68::use-tabs}
+Indent mode | smart | {c:lang::algol68::indent-mode}
+Indent step | 4 | {c:lang::algol68::indent-width}
+Blanks at the end of a line are removed on save | true |
+ {c:lang::algol68::trim-on-save}
+.end
+The indent step is the tab interval when {c:indent-width} is not set.
+{k:Shift-F7} shows the parameters of an Algol 68 buffer in the message
+.code
+algol68 (extension), tabs 4, indent 4, smart
+.end
+The language has no indent numbers.
+
+.h3 What the smart indent does [lang-algol68-indent-rules]
+The step is 4 columns.  The new line takes its indent from the lines above it
+by these rules.  The rules apply to the words in upper case and in lower case
+alike; a word written in both ways ({c:Begin}) is no bold word and has no
+effect.
+- The lines after {c:BEGIN}, {c:IF}, {c:CASE} and {c:DO} are one step in from
+ the line of that word.  A line that holds {c:FOR i TO 3 DO} opens the block
+ with its {c:DO}.
+- The closing words {c:END}, {c:FI}, {c:ESAC} and {c:OD} stand in the column
+ of the line that holds their opening word.  The line of a closing word is put
+ in place when {k:Enter} ends it, and not when the word is typed.
+- A line that starts with {c:THEN}, {c:ELIF} or {c:ELSE} stands in the column
+ of its {c:IF}.  A line that starts with {c:IN} or {c:OUT} stands in the
+ column of its {c:CASE}.
+- The line after a line that starts with {c:THEN}, {c:ELIF}, {c:ELSE},
+ {c:IN} or {c:OUT} is one step in.
+- A {c:DO} on a line of its own stands in the column of the {c:FOR} line above
+ it.
+- After an open parenthesis or bracket the next line stands under the first
+ character after it, or one step in when the bracket ends the line.  A line
+ that starts with a closing bracket stands in the column of the line that
+ opened it.
+- A bracket or a bold word in a comment or in a string counts for nothing.
+
+The line after {c:PROC f = VOID:} is not indented: a {c:BEGIN} on that line
+stands in the column of the {c:PROC}, and so does a body written on the line
+below.  {k:Shift-Tab} moves a line out by one step.  This sample, typed
+without leading blanks, gives the indent shown:
+.code
+PROC find = (INT n) INT:
+BEGIN
+    INT r := 0;
+    IF n > 0
+    THEN
+        r := n
+    ELSE
+        r := 0
+    FI;
+    r
+END;
+.end
+
+.h2 Comments, strings and brackets [lang-algol68-marks]
+A comment is one of these, and goes over lines; comments do not nest.
+.table 24 36
+Mark | Comment
+{c:CO} ... {c:CO} | A comment; also {c:co} ... {c:co}.
+{c:COMMENT} ... {c:COMMENT} | A comment; also {c:comment} ... {c:comment}.
+{c:#} ... {c:#} | A comment.
+{c:||} ... {c:||} | A comment.
+{c:#!} | A comment up to the end of the line, when the mark stands
+ at the start of a line, as in the first line of a script.
+.end
+A mark that is a word ({c:CO}, {c:COMMENT}) is a mark only when no letter,
+digit or underscore stands before or after it: {c:count}, {c:co_x} and
+{c:comment1} start no comment.  A pragmat, from {c:PR} to {c:PR} or from
+{c:PRAGMAT} to {c:PRAGMAT} (and the same in lower case), goes over lines and
+has the role of a directive.
+
+A string starts and ends with {c:"}.  Two quotes in a string stand for one
+quote: {c:"The ""stock"" list"} is one string.  A string has no escape
+character and no character constant exists; a string that is not closed ends
+at the end of its line, and the next line starts with no string.
+
+The brackets {c:( )} and {c:[ ]} match.  The words {c:BEGIN} and {c:END},
+{c:IF} and {c:FI}, {c:CASE} and {c:ESAC}, and {c:DO} and {c:OD} are pairs for
+the indent, in upper case and in lower case.  {k:Ctrl-]} and {k:Ctrl-[} look
+at the bracket characters only; a bracket in a string or a comment is skipped,
+and a block word is not matched.  The keys {k:)} and {k:]} are electric: the
+line is put at the column of the line that opened the bracket when the key is
+typed.  The key {k:}}} and the key {k::} are not electric in this language
+and type the character only.
+
+The symbols {c::=}, {c:=:}, {c:::=}, {c:=/=} and {c:/=} have no color and no
+effect on the indent.
+
+.h2 Words and colors [lang-algol68-words]
+The roles are keyword, comment, string, number and directive.  The keywords
+are the bold words of the language and of the standard prelude, in upper case
+and in lower case: the words of the clauses ({c:BEGIN}, {c:END}, {c:IF},
+{c:THEN}, {c:ELIF}, {c:ELSE}, {c:FI}, {c:CASE}, {c:IN}, {c:OUT}, {c:ESAC},
+{c:FOR}, {c:FROM}, {c:BY}, {c:TO}, {c:WHILE}, {c:DO}, {c:OD}), the words of
+declarations ({c:PROC}, {c:OP}, {c:PRIO}, {c:MODE}, {c:STRUCT}, {c:UNION},
+{c:REF}, {c:HEAP}, {c:LOC}, {c:FLEX}, {c:LONG}, {c:SHORT}), the modes ({c:INT},
+{c:REAL}, {c:BOOL}, {c:CHAR}, {c:STRING}, {c:BITS}, {c:BYTES}, {c:COMPL},
+{c:FORMAT}, {c:FILE}, {c:CHANNEL}, {c:VOID}, {c:SEMA}), the values
+{c:SKIP}, {c:NIL}, {c:TRUE} and {c:FALSE}, and the operators of the prelude
+({c:AND}, {c:OR}, {c:NOT}, {c:MOD}, {c:OVER}, {c:ABS}, {c:IS}, {c:ISNT},
+{c:UPB}, {c:LWB} and the others).  Words are found with their case: {c:Begin}
+is no keyword.  A word that is not in the list, such as the name of a mode of
+the program, has no color.  The lower case form of a word is a keyword too, so
+that in the stropping with upper case bold words a name such as {c:in} or
+{c:file} is colored as a keyword.  A number is a word that starts with a digit
+or with a point and a digit: {c:42}, {c:1.5e-3}, {c:.5} and {c:16r1F}.  The
+list of the words is the data file {c:macros/lang/algol68.lang}.  The colors
+follow the color scheme of the person ({n:mac-highlight}).  The stropping
+with quotes ({c:'BEGIN'}) and the format texts {c:$ ... $} are not known.
+
+.h2 Templates [lang-algol68-templates]
+{k:Tab} expands an abbreviation when the line holds only the abbreviation after
+its indent, with the cursor behind it.  The abbreviations are in lower case,
+and the text they give is in upper case.  The lines of the text take the
+indent of the line of the abbreviation.  In the table a slash ends a line, a
+{c:>} at the start of a line stands for one indent step more, and {i:cursor}
+is the place of the cursor.
+.table 14 46
+Abbreviation | Lines given
+{c:b} | {c:BEGIN} / > {i:cursor} / {c:END}
+{c:i} | {c:IF} {i:cursor} {c:THEN} / > (empty) / {c:FI}
+{c:ie} | {c:IF} {i:cursor} {c:THEN} / > (empty) / {c:ELSE} / > (empty) /
+ {c:FI}
+{c:c} | {c:CASE} {i:cursor} {c:IN} / > (empty) / {c:OUT} / > (empty) /
+ {c:ESAC}
+{c:f} | {c:FOR} {i:cursor} {c:FROM 1 TO DO} / > (empty) / {c:OD}
+{c:w} | {c:WHILE} {i:cursor} {c:DO} / > (empty) / {c:OD}
+{c:p} | {c:PROC} {i:cursor} {c:= () VOID:} / {c:BEGIN} / > (empty) / {c:END}
+.end
+A word that is no abbreviation, or an abbreviation with other text before it on
+the line, is not expanded, and {k:Tab} acts as in {n:lang-algol68-keys}.
+
+.h2 The routine list [lang-algol68-routines]
+{k:Ctrl-g} lists, in the order of the buffer, the declarations of procedures,
+operators and modes.  A line that starts (after blanks) with {c:PROC} or
+{c:proc}, a name and {c:=} or {c::=} gives the kind {c:proc} and the name.  A
+line that starts with {c:OP} or {c:op}, the symbol or the name of the
+operator, a blank and {c:=} gives the kind {c:op} and the symbol.  A line that
+starts with {c:MODE} or {c:mode}, a name and {c:=} gives the kind {c:mode} and
+the name.  A declaration in a comment or a string is not listed.  A line of
+the list reads {c:proc  total  (line 45)}.  A declaration with a mode before
+the name ({c:PROC (INT) INT f = ...}), a second declaration after a comma and
+a name that holds blanks are not listed.  A buffer with none of them gives
+"There are no routines in this buffer."  {x:mac-routines} describes the list.
+
+.h2 Keys [lang-algol68-keys]
+.table 22 38
+Key | What it does
+{k:Enter}, {k:Keypad-Enter} | Break the line and give the new line the indent
+ of {x:lang-algol68-indent}.  A line that starts with {c:END}, {c:FI},
+ {c:ESAC}, {c:OD}, {c:THEN}, {c:ELIF}, {c:ELSE}, {c:IN} or {c:OUT} is put in
+ place too.
+{k:Tab} | Slide the marked lines in by one tab stop; else expand the
+ abbreviation before the cursor; else insert blanks up to the next tab stop
+ ({c:use-tabs} is false).
+{k:Shift-Tab} | Slide the marked lines, or the cursor line, out by one tab
+ stop.
+{k:)}, {k:]} | Type the character and put the line at the column of the line
+ that opened the bracket.
+{k:}}}, {k::} | Type the character only.
+{k:Space} | Type a space.  No template expands on this key.
+{k:Ctrl-/} | Comment out the marked lines, or the cursor line: a line
+ {c:CO} above them and a line {c:CO} below them, in the column of the least
+ indented line.
+{k:Ctrl-\} | Take the comment away: the marked lines must include both lines
+ of the block comment, the two {c:CO} lines.  With only one of them marked
+ nothing changes.
+{k:Ctrl-]} | Go to the bracket that matches the one at the cursor
+ ({n:mac-brace}).
+{k:Ctrl-[} | Go to the first bracket with no partner ({n:mac-brace}).
+{k:Shift-F3} | Give the marked lines, or the cursor line, the indent that the
+ language says; a line of blanks becomes empty.
+{k:Shift-F4} | Insert the scrap and indent the inserted lines.
+{k:Ctrl-g} | List the procedures, operators and modes and go to the one
+ chosen.
+{k:Ctrl-PgDn} | Go to the next declaration below the cursor.
+{k:Ctrl-PgUp} | Go to the declaration above the cursor.
+{k:Shift-F7} | Show the language of the buffer and its main parameters.
+{k:Ctrl-F3} | Choose the language of the buffer by its name.
+{k:Ctrl-F4} | Apply the parameters of the language again.
+.end
+{k:Ctrl-/} on the line {c:x := x + 1;}, indented by 4 columns, gives these
+three lines:
+.code
+    CO
+    x := x + 1;
+    CO
+.end
+{k:Ctrl-F3} asks "Language (empty: by the file): "; the name of a language
+gives "The language is NAME."  and an unknown name gives "There is no language
+NAME."  {k:Ctrl-F4} gives "The parameters of algol68 are applied."
+{k:Ctrl-PgDn} and {k:Ctrl-PgUp} show the declaration reached, or "There is no
+next routine."  and "There is no previous routine."  {k:Ctrl-g} shows the
+dialog "Routines".
+
+.h2 Settings [lang-algol68-settings]
+.table 36 16 8
+Setting | Values | Default
+{c:lang::algol68::tabs} | 1 to 32 | 4
+{c:lang::algol68::indent-width} | 1 to 32 | tab interval
+{c:lang::algol68::use-tabs} | true, false | false
+{c:lang::algol68::indent-mode} | none, regular, smart | smart
+{c:lang::algol68::trim-on-save} | true, false | true
+{c:lang::algol68::word-chars} | bytes | none
+{c:lang::algol68::hook} | a command | none
+.end
+The settings replace the values of the data file
+{c:macros/lang/algol68.lang}.  {c:indent-mode} with the value {c:regular}
+gives each new line the indent of the line above, and with {c:none} the indent
+is not changed.  The setting {c:tabs::EXTENSION} gives the tab stops of the
+files with an extension and wins over {c:lang::algol68::tabs};
+{c:lang::ext::EXTENSION} and {c:lang::file::NAME} choose this language for a
+kind of file ({c:lang::ext::txt = algol68}).
+
+.h2 Related [lang-algol68-related]
+{x:prog-languages} describes the languages in general.  {x:lang-modula2},
+{x:lang-pascal} and {x:lang-ada} are other languages with blocks closed by
+words.  {x:mac-indent}, {x:mac-template}, {x:mac-routines}, {x:mac-brace},
+{x:mac-highlight} and {x:mac-startup} describe the modules behind the keys.

@@ -1,0 +1,64 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module edit_chars {
+    // The place of the cursor as line * 100 + column.
+    static int where(void)
+    {
+        int line;
+        int column;
+
+        inq_position(line, column);
+
+        return line * 100 + column;
+    }
+
+    // next_char counts the end of a line as one character and a tab as
+    // one: from the last letter of line 1 three steps go over the end of
+    // the line and the tab of line 2.
+    int forward(void)
+    {
+        move_abs(1, 19);
+        next_char(3);
+
+        return where();
+    }
+
+    // prev_char goes the other way: two steps from the end of the tab.
+    int back(void)
+    {
+        move_abs(2, 9);
+        prev_char(2);
+
+        return where();
+    }
+
+    // 1 when all the steps were made, 0 when there was no room for any,
+    // and -1 when the text ended on the way.
+    int results(void)
+    {
+        int first;
+        int second;
+        int third;
+
+        move_abs(1, 3);
+        first = prev_char(2);
+        second = prev_char();
+        move_abs(1, 3);
+        third = prev_char(5);
+
+        return first * 100 + second * 10 + third;
+    }
+}

@@ -1,0 +1,45 @@
+/* Copyright (c) 2026 Logic Magicians Software */
+/*
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * The word commands of the original editor which the manual names (see
+ * the word notes): delete the next word (Alt-Backspace) and delete the
+ * previous word (Ctrl-Backspace).  A word is what word_at of src/cursor.c says
+ * it is, the rule of Ctrl-Left and Ctrl-Right.  The macros are the commands of
+ * the keys, so that a person can give the work to other keys or put their own
+ * macro of the same name in front of them.
+ */
+
+module words {
+    /*
+     * Ctrl-Backspace: delete from the cursor to the start of the previous
+     * word.  Nothing happens at the start of the buffer.
+     */
+    void delete_previous(void)
+    {
+        delete_previous_word();
+    }
+
+
+    /*
+     * Alt-Backspace: delete from the cursor to the start of the next word.
+     * Nothing happens at the end of the buffer.
+     */
+    void delete_next(void)
+    {
+        delete_next_word();
+    }
+}

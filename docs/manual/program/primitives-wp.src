@@ -1,0 +1,189 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The primitives of the group wp, one headline for each primitive.
+.doc Primitives for word processing
+.h1 Primitives for word processing [prog-primitives-wp]
+.ix primitives, wp
+The primitives for word processing set margins, word wrap and justification,
+and reformat paragraphs.  The entries are in alphabetic order.
+
+The settings of word processing belong to the buffer: the right margin (a
+column from 2 to 1000, 70 at first; text fills the columns 1 to the margin),
+word wrap (off at first) and justification (off at first).  The primitives work
+on the current buffer.
+
+A paragraph is a run of lines that are not empty (a line with nothing but
+blanks is empty).  It starts with a first line and goes on with the lines that
+have the indent of the second line (the hanging indent); a line of another
+indent starts a new paragraph.  To reformat a paragraph the words, which are
+runs of characters that are not blanks, are put into lines again: the first line
+with the indent of the old first line, the others with the indent of the old
+second line, the words one space apart, and no blanks at the end.  A word is
+never split, so a word that is wider than the margin has a line of its own.
+When justification is on, every line of the paragraph but the last is filled
+out to the margin with spaces between the words.  The line ends of the buffer
+are kept, and a paragraph that is formatted already is not changed.
+
+Widths count the columns of the buffer: a character of East Asian width is two,
+a combining mark none, a tab goes to the next tab stop and every other
+character is one.  {c:inq_position}, {c:move_abs} and the other primitives that
+name a column use the same columns.  A line is broken only at blanks.
+
+A command that changes the text is one step of undo, and it ends the step
+before it, so that it does not join the typing before it.  The commands of the
+keys are in the module {x:mac-wp}: {k:Alt-F} reformats the paragraph or the
+marked lines, {k:Alt-H} centers the line, {k:Alt-R} asks for the margin,
+{k:Alt-G} turns word wrap on or off and {k:Shift-F2} does the same for
+justification.
+
+.h2 The primitives [prog-primitives-wp-list]
+.h3 wrap_center_line [prog-primitives-wp-wrap-center-line]
+Centers the text of the cursor line between the first column and the margin:
+the blanks at its ends go and spaces (no tabs) are put in front; a line wider
+than the margin has no indent.  The cursor goes to the start of the text.
+.code
+wrap_center_line ()
+.end
+Arguments: none.
+Result: 1, or 0 when the cursor is beyond the last line.
+Messages: none.
+Related: {c:wrap_inq_justify}, {x:prog-primitives-wp-wrap-inq-justify}.
+
+.h3 wrap_inq_justify [prog-primitives-wp-wrap-inq-justify]
+Returns 1 if justification is on in the buffer, else 0.
+.code
+wrap_inq_justify ()
+.end
+Arguments: none.
+Result: 1 if justification is on in the buffer, else 0.
+Messages: none.
+Related: {c:wrap_set_justify}, {x:prog-primitives-wp-wrap-set-justify}.
+
+.h3 wrap_inq_margin [prog-primitives-wp-wrap-inq-margin]
+Returns the margin of the buffer.
+.code
+wrap_inq_margin ()
+.end
+Arguments: none.
+Result: The margin of the buffer.
+Messages: none.
+Related: {c:wrap_set_margin}, {x:prog-primitives-wp-wrap-set-margin}.
+
+.h3 wrap_inq_wrap [prog-primitives-wp-wrap-inq-wrap]
+Returns 1 if word wrap is on in the buffer, else 0.
+.code
+wrap_inq_wrap ()
+.end
+Arguments: none.
+Result: 1 if word wrap is on in the buffer, else 0.
+Messages: none.
+Related: {c:wrap_inq_margin}, {x:prog-primitives-wp-wrap-inq-margin}.
+
+.h3 wrap_paragraph [prog-primitives-wp-wrap-paragraph]
+Reformats the marked lines (every paragraph in them, the mark goes away; a
+mark of characters which ends at the start of a line does not take that line,
+a column mark takes the lines of its two ends), or, with no mark, the
+paragraph of the cursor line.  The cursor goes to the start of the line after
+the text which was reformatted, or to the end of the last line.
+.code
+wrap_paragraph ()
+.end
+Arguments: none.
+Result: 1, or 0 if there was nothing to reformat (the cursor line is empty, or
+the mark is empty).
+Messages: none.
+Related: {c:wrap_inq_wrap}, {x:prog-primitives-wp-wrap-inq-wrap}.
+
+.h3 wrap_set_justify [prog-primitives-wp-wrap-set-justify]
+Turns justification on or off for the buffer.
+.code
+wrap_set_justify (int on)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:on} | an int
+.end
+Result: The old state.
+Messages: none.
+Related: {c:wrap_inq_justify}, {x:prog-primitives-wp-wrap-inq-justify}.
+
+.h3 wrap_set_margin [prog-primitives-wp-wrap-set-margin]
+Sets the margin of the buffer.
+.code
+wrap_set_margin (int column)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:column} | an int
+.end
+Result: The margin it had.
+Messages: none.
+Errors: A column which is below 2 or above 1000 is an error.
+Related: {c:wrap_inq_margin}, {x:prog-primitives-wp-wrap-inq-margin}.
+
+.h3 wrap_set_wrap [prog-primitives-wp-wrap-set-wrap]
+Turns word wrap on (any value but 0) or off for the buffer.
+.code
+wrap_set_wrap (int on)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:on} | an int
+.end
+Result: The old state, 0 or 1.
+Messages: none.
+Related: {c:wrap_set_margin}, {x:prog-primitives-wp-wrap-set-margin}.
+
+.h3 wrap_text [prog-primitives-wp-wrap-text]
+Returns the text with every paragraph reformatted for the margin (tab stops
+every 8 columns), with justification if justify is not 0.  Nothing in the
+editor changes.
+.code
+wrap_text (string text, int margin, int justify)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:text} | a string
+{c:margin} | an int
+{c:justify} | an int
+.end
+Result: The text with every paragraph reformatted for the margin (tab stops
+every 8 columns), with justification if justify is not 0.
+Messages: none.
+Errors: A margin which is not a column from 2 to 1000 is an error.
+Related: {c:wrap_set_wrap}, {x:prog-primitives-wp-wrap-set-wrap}.
+
+.h3 wrap_typed [prog-primitives-wp-wrap-typed]
+For the key of a typed character: call it after {c:self_insert}.  When word
+wrap is on, the character is not a blank, the cursor is at the end of its line
+and the text of the line is wider than the margin, the line is broken at a
+blank so that the part which stays fits (the last such blank; when none leaves
+a part which fits, the first blank after the first word), and the rest, with
+the indent of the line, goes on a new line; this goes on while the new line is
+too wide.  The blank where the line breaks is removed.  The cursor goes to the
+end of the last line.
+.code
+wrap_typed ()
+.end
+Arguments: none.
+Result: The number of breaks made (0 when nothing was typed).
+{c:lmsb::_invalid_key} calls it, so word wrap works for every key which types.
+Messages: none.
+Related: {c:wrap_text}, {x:prog-primitives-wp-wrap-text}.

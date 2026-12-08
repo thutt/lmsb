@@ -1,0 +1,85 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module session_demo {
+    // A scrap is noted by the ring as soon as the ring is asked about:
+    // set_scrap_info makes the scrap, scrap_ring_count notes it.
+    int keep(string text, int kind)
+    {
+        set_scrap_info(text, kind);
+        return scrap_ring_count();
+    }
+
+    // The same for two lines.
+    int keep_lines(void)
+    {
+        set_scrap_info("first\nsecond\n", 3);
+        return scrap_ring_count();
+    }
+
+    // The ring, newest first: the first line of each scrap and its size.
+    string ring(void)
+    {
+        string labels = "";
+        string label;
+        int n = scrap_ring_count();
+        int i = 1;
+
+        while (i <= n) {
+            scrap_ring_label(i, label);
+            labels = labels + label + "|";
+            i++;
+        }
+        return labels;
+    }
+
+    // Make the second scrap the current one: it moves to the front.
+    int older(void)
+    {
+        return scrap_ring_use(2);
+    }
+
+    // The scrap which paste would insert.
+    string current(void)
+    {
+        string text;
+        int kind;
+
+        inq_scrap_text(text, kind);
+        return text;
+    }
+
+    // Empty the ring and the scrap.
+    int clear(void)
+    {
+        return scrap_ring_clear();
+    }
+
+    // The routines of the buffer by the rules of the language: kind,
+    // name and line of each.
+    string routines(string language)
+    {
+        list found;
+        string problem;
+        int n = routine_scan(language, found, problem);
+
+        return list_join(found, ";") + "|" + problem;
+    }
+
+    int scans(void)
+    {
+        return routine_scans();
+    }
+}

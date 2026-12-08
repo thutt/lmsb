@@ -1,0 +1,117 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the program: the environment variables.
+.doc The environment variables
+.h1 The environment variables [prog-environment]
+.ix Environment variable
+.ix LMSB_CONFIG
+.ix LMSB_STATE_DIR
+.ix LMSB_MACRO_PATH
+.ix LMSB_SOCKET
+.ix SHELL
+Every environment variable that lmsb reads is in the tables of this manual,
+with what it does.  An empty variable counts as not set unless the table says
+otherwise.
+
+.h2 The variables of lmsb [prog-environment-lmsb]
+.table 22 38
+Variable | What it does
+{c:LMSB_CONFIG} | The path of the configuration file.  It wins over {c:HOME}.
+ The configuration directory is the directory of this file, and holds
+ {c:keys.txt}, {c:user.cb} and the files {c:mail-NAME} too
+ (see {n:prog-config-place}).
+{c:LMSB_STATE_DIR} | The state directory.  It wins over {c:HOME/.lms-b}
+ (see {n:prog-state-files-place}).
+{c:LMSB_MACRO_PATH} | The macro path: directories separated by colons.  When it
+ is not set or is empty, the setting {c:macro::path} is used
+ (see {n:prog-macro-files-path}).
+{c:LMSB_SOCKET} | The path of the socket of the IDE interface that {c:--ide}
+ without a path starts.
+{c:LMSB_SCREEN_DUMP} | Only a debug build: the file to which lmsb writes the
+ | text
+ of the screen after every draw.  A release build ignores it.
+{c:LMSB_DRAW_STATS} | The file to which the window writes counters of its
+ | drawing.
+ Scripts that test the drawing use it.
+.end
+
+.h2 The variables of the system [prog-environment-system]
+.table 22 38
+Variable | What it does
+{c:HOME} | The home directory.  The configuration file is
+ {c:HOME/.lmsb/config} and the state directory {c:HOME/.lms-b}, unless the
+ variables above name others.  A {c:~} at the start of a file name in a
+ prompt, followed by a slash or by nothing, is {c:HOME}.  The recovery files
+ are in {c:HOME/.local/state/lmsb/recovery} when {c:XDG_STATE_HOME} is not
+ set.
+{c:XDG_STATE_HOME} | The recovery files are in {c:XDG_STATE_HOME/lmsb/recovery}
+ unless the setting {c:autosave::dir} names a directory.
+{c:XDG_RUNTIME_DIR} | When it is an absolute path and {c:LMSB_SOCKET} is not
+ | set,
+ the socket of the IDE interface is {c:XDG_RUNTIME_DIR/lmsb-PID.sock}.
+{c:TMPDIR} | The directory of the temporary files of the network jobs, which
+ are named {c:lmsb-net-} and six more characters, with mode 0600.  When
+ neither {c:LMSB_SOCKET} nor {c:XDG_RUNTIME_DIR} is usable, the socket of the
+ IDE interface is {c:TMPDIR/lmsb-UID-PID.sock}.  The default of the directory
+ is {c:/tmp}.
+{c:PATH} | The directories where lmsb looks for the programs that it starts: the
+ programs of the build tools ({c:gcc}, {c:make}, {c:python3} and the like), the
+ program of a terminal window, {c:ssh} and {c:curl}.
+{c:SHELL} | The program that a terminal window runs.  When the variable is not
+ set or is empty, the program {c:/bin/sh} runs.  The name of the window is
+ {c:*term:NAME*}, where NAME is the name of the program.
+{c:DISPLAY} | The display of the X Window System.  Without a display lmsb says
+ "cannot open the X display" and ends.
+.end
+In the socket names PID is the process number of lmsb and UID the number of the
+user.  {c:XDG_RUNTIME_DIR} and {c:TMPDIR} count for the socket only when they
+are absolute paths.
+
+.h2 The variables that lmsb sets [prog-environment-set]
+A terminal window and a build run with some variables that lmsb sets for the
+program that it starts.
+.table 22 38
+Program | Variables set
+A terminal window | {c:TERM=xterm-256color} and {c:COLORTERM=truecolor}.
+A build tool | {c:LC_MESSAGES=C} and {c:TERM=dumb}, so that the messages of
+ the tools have the form that lmsb reads.
+.end
+
+.h2 The variables in file names and in macros [prog-environment-names]
+A file name typed in a prompt may hold the variables of the environment as
+{c:${{NAME}}}, and also in the form with no braces.  lmsb replaces them by their
+values when the name is
+used; a variable that is not set is left in the name as written.  A {c:~} at
+the start is {c:HOME}.  A macro reads any variable with the primitive
+{c:inq_environment}, which gives the empty string for a variable that is not
+set (see {n:prog-primitives-build}).
+
+.h2 Example [prog-environment-example]
+Run lmsb with a private configuration, state and macro path, for a test.
+.code
+export LMSB_CONFIG=/tmp/test/config
+export LMSB_STATE_DIR=/tmp/test/state
+export LMSB_MACRO_PATH=/tmp/test/macros
+lmsb file.c
+.end
+The settings are read from {c:/tmp/test/config}, the state is written below
+{c:/tmp/test/state}, and the macros and data files of {c:/tmp/test/macros} hide
+those of the same names in the directory of the program.
+
+.h2 Related [prog-environment-related]
+{x:prog-starting-environment} lists the variables in the manual of the start,
+{x:prog-config} describes the configuration file, {x:prog-state-files} the
+state directory and {x:prog-macro-files} the macro path.

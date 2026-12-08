@@ -1,0 +1,241 @@
+/* Copyright (c) 2026 Logic Magicians Software */
+/*
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * Routines: the list of the routines (functions, procedures, methods) of the
+ * buffer, found by the data of its language.  A language which has a file
+ * lang/NAME.routines in the macro path is scanned by its rules (kind, regular
+ * expression with the name as its first group; src/session_routines.h); any
+ * other language by the words of its .lang file (routine_list).  The scan of a
+ * buffer is kept until the buffer changes.
+ *
+ * Ctrl-G shows the list in a filtered list (the kind, the name and the line;
+ * letters narrow it) and goes to the routine chosen; Ctrl-PgDn and Ctrl-PgUp
+ * go to the next and the previous routine.  The first three functions work on
+ * the list of the names and lines (name, line, name, line, ...) as before.
+ */
+
+module routines {
+    /* The routines of the buffer: name, line, name, line, ... */
+    list scan(void)
+    {
+        list found;
+
+        routine_list(found);
+        return found;
+    }
+
+
+    /* How many routines the buffer has. */
+    int count(void)
+    {
+        list found;
+
+        return routine_list(found);
+    }
+
+
+    /* The line of the routine of this name, or 0. */
+    int find(string name)
+    {
+        list found;
+        int n;
+        int i;
+
+        n = routine_list(found);
+        i = 1;
+        while (i <= n * 2) {
+            if (list_get(found, i) == name) {
+                return list_get(found, i + 1);
+            }
+            i += 2;
+        }
+        return 0;
+    }
+
+
+    /* The name of the routine which holds the line: the last one which starts
+     * at or above it, or an empty string. */
+    string at_line(int line)
+    {
+        list found;
+        int n;
+        int i;
+        string name;
+
+        name = "";
+        n = routine_list(found);
+        i = 1;
+        while (i <= n * 2) {
+            if (list_get(found, i + 1) > line) {
+                return name;
+            }
+            name = list_get(found, i);
+            i += 2;
+        }
+        return name;
+    }
+
+    /* The routines of the buffer as the list kind, name, line, kind, name,
+     * line, ... (lines from one): by the rules of the language when it has
+     * a file of rules, otherwise by its words, with the kind "routine". */
+    list entries(void)
+    {
+        list ruled;
+        list words;
+        list result;
+        string language;
+        string problem;
+        int n;
+        int i;
+
+        language = inq_language();
+        n = routine_scan(language, ruled, problem);
+        if (n >= 0) {
+            return ruled;
+        }
+        n = routine_list(words);
+        i = 1;
+        while (i <= n * 2) {
+            list_append(result, "routine");
+            list_append(result, list_get(words, i));
+            list_append(result, list_get(words, i + 1));
+            i += 2;
+        }
+
+        return result;
+    }
+
+
+    /* The line of a list for entry number k (from 1) of entries(). */
+    static string describe(list found, int k)
+    {
+        string text;
+
+        sprintf(text, "%-10s %s  (line %d)", list_get(found, k * 3 - 2),
+                list_get(found, k * 3 - 1), list_get(found, k * 3));
+
+        return text;
+    }
+
+
+    /* Ctrl-G: the list of the routines; the person types letters to narrow
+     * it and chooses one, and the cursor goes to its line.  Returns the line
+     * or 0. */
+    int list_key(void)
+    {
+        list found;
+        list items;
+        int n;
+        int k;
+        int choice;
+        int line;
+
+        found = entries();
+        n = list_count(found) / 3;
+        if (n == 0) {
+            message("There are no routines in this buffer.");
+
+            return 0;
+        }
+        k = 1;
+        while (k <= n) {
+            list_append(items, describe(found, k));
+            k = k + 1;
+        }
+        choice = dialog::pick_filter("Routines", items);
+        if (choice == 0) {
+            message("Cancelled.");
+
+            return 0;
+        }
+        line = list_get(found, choice * 3);
+        move_abs(line, 1);
+
+        return line;
+    }
+
+
+    /* The number (from 1) of the first entry whose line is after the line,
+     * or 0 when there is none. */
+    static int next_entry(list found, int line)
+    {
+        int n;
+        int k;
+
+        n = list_count(found) / 3;
+        k = 1;
+        while (k <= n) {
+            if (list_get(found, k * 3) > line) {
+                return k;
+            }
+            k = k + 1;
+        }
+
+        return 0;
+    }
+
+
+    /* Ctrl-PgDn: go to the next routine below the cursor. */
+    int next_key(void)
+    {
+        list found;
+        int line;
+        int column;
+        int k;
+
+        found = entries();
+        inq_position(line, column);
+        k = next_entry(found, line);
+        if (k == 0) {
+            message("There is no next routine.");
+
+            return 0;
+        }
+        move_abs(list_get(found, k * 3), 1);
+        message("%s", describe(found, k));
+
+        return list_get(found, k * 3);
+    }
+
+
+    /* Ctrl-PgUp: go to the routine before the cursor. */
+    int prev_key(void)
+    {
+        list found;
+        int line;
+        int column;
+        int n;
+        int k;
+
+        found = entries();
+        inq_position(line, column);
+        n = list_count(found) / 3;
+        k = n;
+        while (k >= 1) {
+            if (list_get(found, k * 3) < line) {
+                move_abs(list_get(found, k * 3), 1);
+                message("%s", describe(found, k));
+
+                return list_get(found, k * 3);
+            }
+            k = k - 1;
+        }
+        message("There is no previous routine.");
+
+        return 0;
+    }
+}

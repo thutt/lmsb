@@ -1,0 +1,24 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module net_remote_open {
+    // remote_open reads a file of the form /ssh:user@host:/path with ssh,
+    // in the background.  A name which is not of that form gives 0 and an
+    // error message.
+    int bad_name(void)
+    {
+        return remote_open("no_such_form");
+    }
+}

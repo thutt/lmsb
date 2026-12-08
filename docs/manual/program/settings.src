@@ -1,0 +1,286 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the program: the settings.
+.doc The settings
+.h1 The settings [prog-settings]
+.ix Settings
+.ix Setting
+.ix Default value
+Every key that lmsb knows in the configuration file (see {n:prog-config}) is a
+setting.  This manual lists the settings by area, with the type, the range,
+the default and what reads each one.  A setting with no line in the file has
+its default.  A key that is not listed here is an unknown key: lmsb keeps it
+and reads nothing from it (see {n:prog-config-problems}).
+
+.h2 The types and the way to read the tables [prog-settings-types]
+The types are those of {x:prog-config-types}: text, name, number, whole,
+boolean, numbers and colors.  A range is written "from 6 to 48" and includes
+both ends.  A value outside the range, or of another type, is not good: lmsb
+reports it at the start and uses the default.  The words "read at the start"
+mean that a change of the file takes effect at the next start of lmsb, and
+"read when it is used" that a macro which sets the key with {c:config_set}
+changes the behavior at once.
+
+.h2 Window and font [prog-settings-window]
+.table 24 36
+Setting | Values, default and use
+{c:font::family} | Text.  The font family of the window.  The default is the
+ first installed family of Liberation Mono, Cousine, Nimbus Mono PS, DejaVu
+ Sans Mono, FreeMono, Noto Sans Mono and Courier Prime.  A family that is
+ not installed is skipped.  Read at the start; written when a font is
+ chosen with {k:F10} and when lmsb ends.
+{c:font::size} | Number from 6 to 48.  The size of the font in points; a
+ decimal point is allowed.  Default 12.  Read at the start; written like
+ {c:font::family}.
+{c:window::columns} | Whole from 20 to 1000.  The columns of the window.
+ Default 80.  Read at the start; written when lmsb ends.  The option
+ {c:--default-size} ignores it.
+{c:window::rows} | Whole from 5 to 1000.  The rows of the window.  Default
+ 50.  Read and written like {c:window::columns}.
+{c:window::scrollbar} | Boolean.  Whether every edit window has a scroll bar
+ in its last column.  Default {c:true}.  Read when the screen is drawn.
+{c:window::show_dir} | Boolean.  Whether the status line shows the directory
+ of the file in parentheses after the name of the buffer when the directory
+ is not the current directory.  Default {c:false}.  Read when the status
+ line is drawn.
+.end
+When {c:window::columns} or {c:window::rows} is not good, both get their
+defaults.  A size larger than the display is reduced to what fits.  See
+{x:prog-screen-size} and {x:prog-screen-fonts}.
+
+.h2 The mouse [prog-settings-mouse]
+.table 24 36
+Setting | Values, default and use
+{c:mouse::enable} | Boolean.  Default {c:true}.  With {c:false} a click or a
+ drag in the text does not move the cursor or mark text, and the scroll wheel
+ does not scroll.  The scroll bar still works.  Read when it is used.
+{c:mouse::wheel_lines} | Whole from 1 to 20.  The lines that one notch of the
+ scroll wheel scrolls.  Default 3.  The wheel with {k:Shift} or {k:Ctrl}
+ scrolls a page.  Read when it is used.
+{c:mouse::double_click_ms} | Whole from 100 to 2000.  The longest time in
+ milliseconds between the presses of a double or triple click.  Default
+ 400.  Read when it is used.
+.end
+See {x:prog-mouse}.
+
+.h2 Files and backups [prog-settings-backup]
+.table 24 36
+Setting | Values, default and use
+{c:backup} | Boolean.  Whether a write keeps the old file as a backup.
+ Default {c:true}.  With {c:false} no backup is made, whatever
+ {c:backup::policy} says.  Read at the start; {k:Ctrl-w} switches the backups
+ for the session.
+{c:backup::policy} | Name.  Which backups are made when {c:backup} is
+ {c:true}: {c:once} keeps {c:NAME.bak} at the first write of a file in a
+ session, {c:every} keeps {c:NAME.bak} at every write, {c:numbered} keeps a
+ new copy {c:NAME.~1~}, {c:NAME.~2~} and so on at every write, and {c:none}
+ makes no backup.  Another name has the effect of {c:once}.  Default
+ {c:once}.  Read at the start and by the macros of the module {c:session}.
+{c:backup::keep} | Whole from 1 to 1000.  The numbered backups of a file that
+ stay; the oldest are removed.  Default 5.  Read at the start and when a
+ macro sets it.
+{c:backup::dir} | Text.  The directory of the backups.  A backup goes there
+ as {c:NAME.HASH.bak}, where HASH is 16 hexadecimal digits made from the real
+ path of the file; the directory is made with its parents if it is missing.
+ An empty value, or no key, puts the backup next to the file.  Read at the
+ start and when a macro sets it.
+{c:prompt::ignore_case} | Boolean.  Whether {k:Tab} completes the names of
+ files in a prompt without regard to the case of the letters.  The names of
+ buffers are always completed without regard to case.  Default
+ {c:false}.  Read when it is used.
+{c:files::recent} | Whole from 0 to 1000.  How many recent files the list of
+ {k:Ctrl-e} shows.  With 0 the list is off and no file is added to the history
+ of recent files, which is kept in the state (see {n:prog-state-files-history}).
+ Default 50.  Read when it is used.
+.end
+See {x:prog-files-backups}.
+
+.h2 Autosave [prog-settings-autosave]
+.table 24 36
+Setting | Values, default and use
+{c:autosave} | Boolean.  Whether a buffer with unsaved changes is written to
+ a recovery file.  Default {c:true}.  Read at the start.
+{c:autosave::idle} | Whole from 1 to 86400.  The seconds without a key before
+ a changed buffer is written.  Default 30.  Read at the start.
+{c:autosave::interval} | Whole from 1 to 86400.  The seconds after which a
+ changed buffer is written even while the person keeps typing.  Default 300.
+ Read at the start.
+{c:autosave::dir} | Text.  The directory of the recovery files.  The default
+ is {c:XDG_STATE_HOME/lmsb/recovery} or, when that variable is not set,
+ {c:HOME/.local/state/lmsb/recovery}.  Read at the start.
+.end
+See {x:prog-sessions-autosave}.
+
+.h2 State, history and the scrap [prog-settings-state]
+.table 24 36
+Setting | Values, default and use
+{c:state::prune_days} | Whole from 0 to 36500.  The records of files that were
+ not used for this many days are removed, a few at each start.  With 0 they
+ stay.  Default 365.  Read at the start.
+{c:state::history_lines} | Whole from 1 to 10000.  The lines that each history
+ keeps.  Default 200.  Read at the start.
+{c:scrap::ring} | Whole from 0 to 100.  How many earlier scraps the ring
+ keeps.  With 0 the ring is off.  Default 10.  Read when it is used.
+{c:scrap::ring_bytes} | Whole from 1 to 1048576.  The longest scrap, in bytes,
+ that the ring keeps.  A longer scrap is the scrap but not in the ring.
+ Default 65536.  Read when it is used.
+.end
+The files of the state are in {x:prog-state-files}.
+
+.h2 Search [prog-settings-search]
+The search and translate commands read no setting.  Their options (the pattern,
+the replacement, and the switches for regular expressions, case, the block and
+the direction) are kept in the state (see {n:prog-state-files-history}) and set
+by the commands themselves (see {n:prog-search}).
+
+.h2 Editing [prog-settings-editing]
+.table 24 36
+Setting | Values, default and use
+{c:margins::right} | Whole from 0 to 1000.  The right margin of a buffer for
+ word processing when the buffer first uses it.  A value below 2 or none
+ gives 70.  Read when it is used.
+{c:margins::left} | Whole from 0 to 1000.  The columns that centering leaves
+ empty at the left.  It counts only when it is more than 0 and less than the
+ right margin minus one.  Default 0.  Read when it is used.
+{c:editor::line_length} | Whole from 1 to 100000.  The number that the
+ primitive {c:inq_line_length} reports: the value is raised to 80 or lowered
+ to 512 when it is outside that range, and then rounded up to a multiple of
+ 16.  Default 144.  lmsb does not limit the length of a line.  Read when it is
+ used.
+{c:highlight::limit} | Whole from 0 to 1000000000.  The size of a buffer in
+ bytes above which it is not shown in syntax colors; a message on the status
+ line says so once.  With 0 there is no limit.  Default 4194304.  Read at the
+ start.
+.end
+See {x:prog-editing} and {x:prog-primitives-keys-inq-line-length}.
+
+.h2 The terminal windows and the claude command [prog-settings-terminal]
+.table 24 36
+Setting | Values, default and use
+{c:terminal::min_contrast} | Whole from 0 to 21.  The least ratio of contrast
+ between the foreground and the background of a cell of a terminal window as
+ it is drawn; 1 is the same color and 21 is black on white.  A cell with less
+ is drawn with a color that can be read.  With 0 the correction is off.
+ Default 3.  Read while lmsb runs.
+{c:claude::command} | Text.  The program that the command {c:claude::run}
+ ({k:Shift-F8}) starts in a terminal window, with its arguments.  The value is
+ split at blanks: there is no shell and no quoting, and no variable is
+ replaced.  Default {c:claude}.  Read when the command runs.
+.end
+The shell that a terminal window runs is named by the environment variable
+{c:SHELL} (see {n:prog-environment}).  See {x:prog-build} and {x:mac-claude}.
+
+.h2 Colors [prog-settings-colors]
+.table 24 36
+Setting | Values, default and use
+{c:colors::scheme} | Name.  The color scheme.  The names {c:default}, {c:dark},
+ {c:light}, {c:brief} and {c:contrast} are shipped.  Default {c:default}.
+ Read at the start, and written when a scheme is chosen.
+{c:colors::role::NAME} | Colors.  The colors of the role NAME, set after the
+ scheme is loaded.  Default: none, the color of the scheme.
+.end
+A value of {c:colors::role::NAME} is two colors, the foreground and the
+background, separated by blanks, or the word {c:none}, which leaves the role as
+the scheme has it.  A color is {c:#rrggbb}, {c:#rgb} (each digit is doubled)
+or {c:X11::name}, where name is a color of the X Window System in any case and
+without blanks, as in {c:X11::salmon} and {c:X11::darkseagreen}.  The names of
+the roles are listed in {x:prog-scheme-files-roles}.
+.code
+colors::scheme = dark
+colors::role::comment = X11::seagreen #101418
+colors::role::match = #000 #ffd700
+.end
+A key whose NAME is not a role, or whose value is not two colors, is reported
+as a problem of the colors when lmsb starts, and the other keys are used.  The
+command Color ({k:Ctrl-F10}) writes these keys.  Choosing a scheme sets every
+key to {c:none}.  See {x:prog-screen-colors}.
+
+.h2 The languages [prog-settings-languages]
+Four kinds of keys give a language its parameters and its files.
+.table 24 36
+Setting | Values, default and use
+{c:tabs::EXTENSION} | Numbers.  The tab stops of files with the extension,
+ which is the text after the last dot of the file name, in the case written
+ ({c:tabs::c}, {c:tabs::py}, {c:tabs::H}).  One number is an interval: 4
+ gives a stop every 4 columns.  More numbers are stop columns counted from 1
+ and rising: {c:5 9 13} gives stops at the columns 5, 9 and 13 and then at the
+ distance of the last two.  At most 32 numbers, each from 1 to 1000.  It
+ applies to every file read into a buffer, after the tab stops of the
+ language, so it wins over {c:lang::NAME::tabs}.  Default: none.
+{c:lang::NAME::PARAMETER} | Text.  A parameter of the language NAME, in place
+ of the value of its data file.  See below.
+{c:lang::ext::EXTENSION} | Text, the name of a language.  The language of files
+ with that extension, which is written in lower case in the key.  It wins
+ over the data of the languages and loses to a modeline.
+{c:lang::file::NAME} | Text, the name of a language.  The language of the file
+ with that whole name ({c:lang::file::Jamfile = shell}).  It wins over
+ {c:lang::ext::EXTENSION}.
+.end
+A language name in the last two keys is a name or an alias of a language.  A
+name that no language has leaves the rule out, and the next rule decides
+(see {n:prog-languages-choice}).
+
+The parameters of {c:lang::NAME::PARAMETER} are these.
+.table 24 36
+PARAMETER | Value
+{c:tabs} | Whole from 1 to 32.  The tab interval.
+{c:indent-width} | Whole from 1 to 32, or {c:tabs}, which takes the tab
+ interval.  The step of the indent.
+{c:use-tabs} | {c:true} or {c:false}.  Whether the white space that the
+ editor makes uses tab characters.
+{c:trim-on-save} | {c:true} or {c:false}.  Whether the blanks at the ends of
+ the lines are removed when the file is written.
+{c:indent-mode} | {c:none}, {c:regular} or {c:smart}.
+{c:indent-open-brace}, {c:indent-close-brace}, {c:indent-function-braces},
+ {c:indent-begin-end}, {c:indent-block-contents}, {c:indent-block-end},
+ {c:indent-declarations} | {c:true} or {c:false}.  The indent numbers
+ (see {n:prog-languages-indent}).
+{c:word-chars} | Text.  The bytes that are a part of a word besides letters,
+ digits, the underscore and the bytes above 127.  The empty value takes the
+ extra bytes away.
+{c:hook} | Text.  A command {c:MODULE::NAME} that runs when a file of the
+ language is set up.  The empty value takes the hook away.
+{c:jp4nt} | {c:true} or {c:false}.  Only for the language {c:batch}: whether
+ the caret is the command separator of 4DOS and 4NT (true) or the escape
+ character (false).  Default {c:false}.
+.end
+A key {c:lang::NAME::PARAMETER} with a parameter that is not in this table is
+an unknown key.  A value that is not good is skipped, and the command
+{c:startup::problems} says which (see {n:mac-startup}).  The configuration is
+applied when the languages are read at the first use, and the primitive
+{c:language_param} changes a parameter while lmsb runs without writing the
+file.  See {x:prog-languages-parameters}.
+
+.h2 The keys, the network and the mail [prog-settings-keys]
+No setting changes a key: a key is assigned in a key table (see
+{n:prog-key-files}).  No setting belongs to the network commands: the remote
+files use the configuration of {c:ssh} of the person, the URLs read no setting,
+and the accounts of the mail are files of their own (see
+{n:prog-mail-accounts}).
+
+.h2 The macro path [prog-settings-macros]
+.table 24 36
+Setting | Values, default and use
+{c:macro::path} | Text.  The macro path, directories separated by colons.  It
+ is used when the environment variable {c:LMSB_MACRO_PATH} is not set or is
+ empty.  Read at the start.
+.end
+See {x:prog-macro-files-path}.
+
+.h2 Related [prog-settings-related]
+{x:prog-config} describes the file.  {x:prog-primitives-settings} describes
+the primitives that read and write the settings, and {x:prog-starting} the
+start of lmsb.

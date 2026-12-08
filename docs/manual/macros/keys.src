@@ -1,0 +1,219 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module keys.  The module is the key editor and the list
+# of the key bindings; the language of the same name has a manual of its own.
+.doc The keys module
+.h1 The keys module [mac-keys]
+.ix keys module
+.ix Key editor
+.ix Key bindings
+.ix Key assignment
+The module {c:keys} lists the keys of the global key table with the commands
+that they run, and changes the assignments of keys to commands.  The changes
+work at once and are kept in the key file of the person.
+
+The key file is {c:keys.txt} in the directory of the configuration file.  It
+is read after the key table of the program and after {c:user.cb}, at every
+start, and its lines replace the lines of the key table and the keys which
+{c:user.cb} assigns.  The file is described in
+{x:mac-lmsb-keyfile}.  The module {c:keys} is also the name of a language,
+the language of the buffer of the key list; the manual {x:lang-keys} describes
+the language and this manual describes the module.
+
+.h2 Commands [mac-keys-commands]
+.table 22 17 21
+Command | Key | What it does
+{c:keys::bindings} | {k:Shift-F1} | List the keys and what they do.
+{c:keys::bindings_full} | {k:Shift-Ctrl-F1} | List the keys with their
+ | | commands and what they do.
+{c:keys::edit} | {k:Shift-F9} | Open the key editor.
+{c:keys::style} | none | Load a table of keys on top of the keys
+ | | which are assigned.
+.end
+
+.h3 keys::bindings [mac-keys-bindings]
+The command makes the buffer {c:Key bindings} and shows it in the current
+window.  The buffer lists every key of the global key table, with the keys
+which the key file of the person and the macros assigned, in groups.  It has
+the language {c:keys}, so that the colors tell the key, the command, the
+description and the title of a group apart, and it is read only: its text
+cannot be changed, and leaving does not ask to save it.  The cursor is at the
+top.  The message "The key bindings." is shown.
+
+The buffer is made again at every call, so that it shows what is assigned at
+that moment.  When the buffer exists, the command deletes it and makes it
+again, also when the other command ({c:keys::bindings_full}) made it.  When
+no buffer can be made, the error "There is no room for a buffer of the key
+bindings." is shown.
+
+The first line is the heading, for example "Key bindings: 155 keys." followed
+by the words "Shift-Ctrl-F1 adds the commands."  The number is the number
+of keys listed.  An
+empty line follows, then the groups.  A group is its title, one line for each
+key, and an empty line.  The keys of a group are in the order of their names
+as the key table writes them (the character order of the names, so that
+{c:<Ctrl-End>} comes before {c:<Left>} and a name with a capital letter comes
+before one with a small letter).  A group which has no key is not shown.
+.table 26 34
+Group | Keys in it
+Cursor movement | Cursor, page and word keys, bracket keys.
+Editing | Delete, copy, cut, paste, undo, redo, indent, comment
+ | and template keys, word processing, repeat.
+Search and replace | The keys of {c:search::}.
+Windows and buffers | The keys of {c:windows::} and {c:buffers::}.
+Files | Write, exit, edit, output file, directory, backups.
+Marks and bookmarks | The keys of marks and of bookmarks.
+Macros and keystroke macros | Record, play back, the key editor, the key
+ | lists and the key capture.
+Colors and fonts | The color dialog, the schemes, the font menu and the
+ | syntax colors.
+Build and errors | Build and the list of errors.
+Other | Every other command, also one which has no description.
+.end
+The group of a key comes from the file {c:keytables/default.help} in the
+macro path.  A command which the file does not name goes to the group which
+its module gives: the keys of {c:search::} to Search and replace,
+{c:windows::} and {c:buffers::} to Windows and buffers, {c:bookmarks::} to
+Marks and bookmarks, {c:keys::} and {c:key::} to Macros and keystroke macros,
+{c:colorcmd::}, {c:colors::}, {c:font::} and {c:highlight::} to Colors and
+fonts, {c:errors::} and {c:compile::} to Build and errors; any other to
+Other.
+
+The short form (this command) has two columns: the key and a description.
+Where the file has no description of the command, the name of the command is
+shown instead.  A key whose last part is a punctuation mark is shown with
+the mark when it has a modifier: {c:<Ctrl-]>} for {c:<Ctrl-bracketright>},
+{c:<Alt-,>} for {c:<Alt-comma>}.  The key {c:minus}, the keys without a
+modifier and the keys of the keypad keep their names.
+
+The columns follow the width of the window.  The key column is as wide as the
+longest key, and a key is never cut.  A text that is longer than its column
+ends in a tilde.  When the description would have less than 12 columns, it is
+left out and the line is the key alone.  A window of 160 columns or more shows
+the groups in two columns; a narrower window shows one.
+
+.h3 keys::bindings_full [mac-keys-bindings-full]
+The command makes the same buffer in the full form: three columns, the key,
+the command with its arguments, and the description.  The heading is "Key
+bindings: N keys.  Shift-F1 shows only the keys and what they do."  The
+command column is as wide as the longest command, at most 36 columns, or as
+much as is left when the description has 12 columns.  A description has at
+most 39 columns.  A window which is too narrow for a command of 4 columns
+shows the key alone.  A key which has no description in the file shows the key
+and the command.  The rest is as for {c:keys::bindings}.
+
+.h3 keys::edit [mac-keys-edit]
+The command opens the key editor, a dialog with the title {c:Keys}.  The
+dialog is a list.  Its first line is {c:Add a key...}.  Every other line is an
+assignment of the global map, a key and its command, for example
+{c:<Left> left}.  The lines which the key file of the person assigned are
+among them.  Choosing a line runs the action of the line.  Esc, or the
+button {c:Cancel}, leaves the editor; the list comes back after every action
+until the person leaves.
+
+Add a key.  The message "Press a key." is shown and the next key is read, as
+{x:mac-key-show} does, and is not run.  A dialog with the title {c:Command}
+and the question "Command of KEY:" follows, with an empty field.  A command is
+a primitive or a macro with its arguments, for example {c:undo 1} or
+{c:search::forward}.  The first word must be a primitive or a macro that is
+loaded or that a module of the macro path defines.  When it is, the message
+"KEY now runs COMMAND." is shown, the assignment works at once and a line is
+kept in the key file.  When it is not, a box with the title {c:Command} says
+"There is no command WORD." and nothing is assigned.
+
+Change an assignment.  Choosing a line of a key opens a menu with the title
+{c:Key KEY} and three actions.
+.table 28 32
+Action | What it does
+Change the command | Asks for a command as above, with the old command in
+ | the field.  The new command is kept in the key file.
+Take the key away | The key has no command.  The line {c:unassign KEY} is
+ | kept in the key file, so that the key stays free at the next start.
+Back to the system table | The line of the key is taken out of the key file.
+ | The message "KEY is the system key again at the next start." is shown.
+.end
+The old command in the field is selected when the dialog opens (it is shown in
+the colors turned round): the first character typed replaces all of it,
+{k:Backspace} and {k:Del} clear it, and a cursor key ({k:Home}, {k:End},
+{k:Left}, {k:Right}) takes the selection away and keeps the text to be
+edited.
+
+The editor reads the key with the same capture as {x:mac-key}, so that any key
+which the program gets can be assigned, also one which no command has.
+
+.h3 keys::style [mac-keys-style]
+The command {c:keys::style NAME} loads the table {c:keytables/NAME.keys} of the
+macro path on top of the keys which are assigned.  The keys of the table
+replace the same keys; the other keys stay.  It returns the number of lines of
+the table that were wrong; the first of them is shown as a message.  When the
+table does not exist, the error "The key table {c:keytables/NAME.keys} was not
+found." is shown, with the position of the call in front of it and
+"(in keys::style)" after it, and the command ends.  The program has one table
+of this kind, {c:keytables/common.keys}.
+.table 22 38
+Key | Command of {c:common}
+{k:Ctrl-s} | {c:write_buffer}
+{k:Ctrl-z} | {c:undo 1}
+{k:Ctrl-y} | {c:redo 1}
+{k:Ctrl-c} | {c:copy 0}
+{k:Ctrl-x} | {c:cut 0}
+{k:Ctrl-v} | {c:paste}
+{k:Ctrl-q} | {c:exit}
+{k:Ctrl-o} | {c:lmsb::edit_key}
+.end
+The keys of the default table stay, so that {k:Ctrl-z} is the undo and no
+longer the zoom of the window after the style is loaded.  The command has no
+key.  A person runs it with {k:Shift-Alt-x} and the text
+{c:keys::style common}, after the module is loaded (any use of {k:Shift-F1} or
+{k:Shift-F9} loads it), or calls it from a macro, for example from the file
+{c:user.cb}, which {x:mac-lmsb-user} describes.
+
+.h2 Settings [mac-keys-settings]
+The module reads no setting.
+
+.h2 Messages [mac-keys-messages]
+.table 28 32
+Message | When it appears
+"The key bindings." | A list of the key bindings is shown.
+"There is no room for a buffer of the key bindings." | The buffer of the list
+ | cannot be made (an error).
+"Press a key." | The editor waits for the key to add.
+"KEY now runs COMMAND." | A key was added.
+"There is no command WORD." | The first word of the command is not a
+ | command (a box).
+"KEY is the system key again at the next start." | The line of the key was
+ | taken out of the key file.
+"The key table {c:keytables/NAME.keys} was not found." | {c:keys::style}
+ was given a table that does not exist.
+.end
+
+.h2 Example [mac-keys-example]
+Give the key {k:Alt-z} the command {c:undo 1}.
+.code
+   Shift-F9         the dialog "Keys" opens
+   Return           on "Add a key..."; the message "Press a key."
+   Alt-z            the dialog "Command" asks "Command of <Alt-z>:"
+   undo 1  Return   the message "<Alt-z> now runs undo 1."
+   Esc              leaves the key editor
+.end
+The key file then has the line {c:<Alt-z> undo 1}, and {k:Alt-z} undoes the
+last change at once and at every later start.  To list the keys with their
+commands, press {k:Shift-Ctrl-F1}.
+
+.h2 Related [mac-keys-related]
+{x:mac-key} shows the name and the number of a key.  {x:mac-lmsb} loads the key
+table and the key file.  {x:lang-keys} is the language of the buffer of the
+list.  {x:mac-help} tells what a key does and which keys run a command.

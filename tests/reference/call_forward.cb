@@ -1,0 +1,48 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module call_forward {
+    int twice(int n);       // A declaration: it has no effect.
+
+    int use(void)
+    {
+        return twice(4);
+    }
+
+    int twice(int n)
+    {
+        return n * 2;
+    }
+
+    // The names of parameters may be left out.
+    int second(int, int b)
+    {
+        return b;
+    }
+
+    int pick(void)
+    {
+        return second(1, 2);
+    }
+
+    // A bare return ends the macro; the result is the zero of its type.
+    int bare(int n)
+    {
+        if (n > 0) {
+            return;
+        }
+        return 7;
+    }
+}

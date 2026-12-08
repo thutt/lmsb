@@ -1,0 +1,510 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the language rust.
+.doc The language Rust
+.h1 The language Rust [lang-rust]
+.ix Rust
+.ix rust language
+The language {c:rust} is the set of rules for Rust source files.
+
+.h2 How the language is chosen [lang-rust-choice]
+.table 22 38
+Rule | Value
+Extensions | {c:rs}
+Names and patterns | none
+Other names | {c:rs}: for a modeline and for
+ | {k:Ctrl-F3}
+First line | none
+Case of words | The words differ in case.
+.end
+The first of these rules that names a language decides: a modeline, the
+settings {c:lang::file::NAME} and {c:lang::ext::EXTENSION}, the names and
+patterns of the data files, the extensions of the data files, the first line
+(see {n:prog-languages-choice}).  Extensions are compared without regard to
+case.  The language has no interpreter.  The modelines {c:-*- mode: rust -*-},
+{c:vim: ft=rust} and {c:lmsb: language=rust} in the first or the last five
+lines of a file name this language.
+
+.h2 Tab stops and indent [lang-rust-indent]
+.table 22 7 31
+Parameter | Default | Setting
+Tab stops | 4 | {c:lang::rust::tabs}
+Tabs in the indent | false | {c:lang::rust::use-tabs}
+Indent mode | smart | {c:lang::rust::indent-mode}
+Indent step | 4 | {c:lang::rust::indent-width}
+Blanks at the end of a | true | {c:lang::rust::trim-on-save}
+ line are removed on |  |
+ save |  |
+Open-brace indent | false | {c:lang::rust::indent-open-brace}
+Close-brace indent | false | {c:lang::rust::indent-close-brace}
+Function-brace indent | false | {c:lang::rust::indent-function-braces}
+.end
+
+The tab stops are every 4 columns.  The indent step is the tab interval,
+because the data file gives no {c:indent-width}.  The indent is made of
+blanks.  The indent mode {c:smart} gives the lines these indents:
+
+A line inside braces, parentheses or square brackets is one step in from the
+line that opens them; the arms of a {c:match} are inside braces and so one
+step in.  A line of an attribute such as {c:#[derive(Debug)]} stands at the
+indent of the item that follows it.  Rust has no word that makes the next line
+the body of a statement without braces.  A line that goes on after an operator,
+as {c:let y = a +}, or that starts with {c:.}, {c:&&}, {c:||} or {c:+}, is one
+step in from its statement.
+
+Type these lines, each ended with {k:Enter}, with no indent:
+
+.code
+   fn f(a: i32) -> i32 {
+   if a > 0 {
+   return 1;
+   } else {
+   return 2;
+   }
+   match a {
+   1 => 3,
+   _ => 4,
+   }
+   }
+.end
+
+The file holds:
+
+.code
+   fn f(a: i32) -> i32 {
+       if a > 0 {
+           return 1;
+       } else {
+           return 2;
+       }
+       match a {
+           1 => 3,
+           _ => 4,
+       }
+   }
+.end
+
+Lists go one step in, and so does a continued operator:
+
+.code
+   struct S {
+   x: i32,
+   }
+   impl S {
+   fn g(&self) {
+   let v = vec![
+   1,
+   2,
+   ];
+   let y = a +
+   b;
+   }
+   }
+   #[derive(Debug)]
+   struct T;
+.end
+
+The file holds:
+
+.code
+   struct S {
+       x: i32,
+   }
+   impl S {
+       fn g(&self) {
+           let v = vec![
+               1,
+               2,
+           ];
+           let y = a +
+               b;
+       }
+   }
+   #[derive(Debug)]
+   struct T;
+.end
+
+The three indent numbers of braces act in Rust.  Each is {c:false} by default,
+so that a brace stands at the column of the statement above it.
+
+{c:indent-open-brace}: with {c:true}, a brace that stands alone on its line is
+one step in from the statement above it, and the lines inside the braces stand
+at the same column; with {c:false} the brace stands at the column of the
+statement above it.
+
+{c:indent-close-brace}: with {c:true}, a closing brace stands at the column of
+the lines inside the braces; with {c:false} it stands at the column of the
+line that opened the block.
+
+{c:indent-function-braces}: the braces that are not inside other braces (those
+of a function, a class or a namespace) stay in the first column unless this
+number and the other two are all {c:true}; then they are indented like any
+other brace.
+
+The numbers {c:indent-begin-end}, {c:indent-block-contents},
+{c:indent-block-end} and {c:indent-declarations} have no effect in this
+language.  {k:Shift-F7} shows the names of the numbers that are {c:true}.
+
+The effect of the numbers on this text, indented with {k:Shift-F3}:
+
+.code
+   fn g(a: i32)
+   {
+   if a
+   {
+   b();
+   }
+   while a {
+   c();
+   }
+   }
+.end
+
+With the defaults:
+
+.code
+   fn g(a: i32)
+   {
+       if a
+       {
+           b();
+       }
+       while a {
+           c();
+       }
+   }
+.end
+
+With {c:lang::rust::indent-open-brace}, {c:lang::rust::indent-close-brace} and
+{c:lang::rust::indent-function-braces} all {c:true}:
+
+.code
+   fn g(a: i32)
+       {
+       if a
+           {
+           b();
+           }
+       while a {
+           c();
+           }
+       }
+.end
+
+The indent mode {c:regular} gives a new line the indent of the line above that
+is not blank, and {c:none} never changes an indent.
+
+.h2 Comments, strings and brackets [lang-rust-marks]
+A line comment starts with {c://} and runs to the end of the line; the doc
+comments {c:///} and {c://!} are line comments.  A block comment starts with
+{c:/*}, ends with {c:*/} and goes over lines; block comments nest.  The
+comment keys write line comments.
+
+A string starts and ends with {c:"}, goes over lines and has the backslash as
+its escape character; {c:b"} and {c:c"} start byte and C strings of the same
+kind.  A raw string starts with {c:r"} or with {c:r#"} (up to five {c:#}) and
+ends with a quote and as many {c:#}; {c:br"} starts a raw byte string.  None
+has an escape character.  A character constant starts and ends with {c:'}
+({c:b'} for a byte) and holds at most 12 bytes between its quotes; a lifetime
+such as {c:'a} is no character constant and has the color of the text.  An
+attribute {c:#[ ... ]} or {c:#![ ... ]} has the role of a directive, goes over
+lines until its bracket closes, and counts the square brackets inside it.
+
+The brackets {c:( )}, {c:[ ]} and {c:{{ }}} match; the braces make blocks.
+Angle brackets do not match.
+
+The electric keys of the data file are {c:}}}, {c:)} and {c:]}.  The key table
+binds those and the key {c::} to {c:indent::electric}; the colon has no rule
+here.  A brace that stands alone on its line is put in place when the line is
+broken with {k:Enter} or indented with {k:Shift-F3}.
+
+.h2 Words and colors [lang-rust-words]
+The words of the language are the keywords of Rust (also the reserved ones,
+such as {c:abstract} and {c:yield}), {c:true}, {c:false}, {c:self} and
+{c:Self}.  The list is the data file {c:macros/lang/rust.lang}.
+
+The colors follow these roles: {c:comment} for both kinds of comment,
+{c:string} for strings of every form, {c:character} for character constants,
+{c:keyword} for the words of the list, {c:number} for a word that starts with
+a digit, and {c:preprocessor} for an attribute.  The word of a lifetime,
+{c:static} in {c:'static}, is a keyword as any word in the list is.
+
+.h2 Templates [lang-rust-templates]
+{k:Tab} expands an abbreviation when the line holds only the abbreviation
+after its indent and the cursor is behind it.  The case matters.
+
+.table 14 46
+Abbreviation | What Tab gives
+{c:fn} | An {c:fn} with an empty parameter list and
+ | braces.
+{c:if} | An {c:if} with braces and an empty body line.
+{c:ife} | An {c:if} with braces, an {c:else} and two
+ | empty body lines.
+{c:for} | A {c:for} with {c:in}, the cursor on the name.
+{c:wh} | A {c:while} with braces and an empty body
+ | line.
+{c:match} | A {c:match} with one arm {c:_ =>}.
+{c:impl} | An {c:impl} with braces.
+{c:st} | A {c:struct} with braces.
+.end
+
+The text of each template follows.  The character {c:@} marks the place of the
+cursor after the expansion and is not part of the text.  The empty body lines
+are indented one step and hold blanks until the file is written, when trailing
+blanks are removed.
+
+.code
+   fn:
+      fn @() {
+
+      }
+   if:
+      if @ {
+
+      }
+   ife:
+      if @ {
+
+      } else {
+
+      }
+   for:
+      for @ in  {
+
+      }
+   wh:
+      while @ {
+
+      }
+   match:
+      match @ {
+          _ => ,
+      }
+   impl:
+      impl @ {
+
+      }
+   st:
+      struct @ {
+
+      }
+.end
+
+The text is put in with the indent of the line that held the abbreviation; the
+body lines go one step in from it.
+
+.h2 The routine list [lang-rust-routines]
+{k:Ctrl-G} lists the routines of the buffer by the rules of the data file
+{c:macros/lang/rust.routines}.  The entries have the kinds {c:fn}, {c:type}
+and {c:impl}.  An {c:fn} entry is a line with {c:fn} and a name, after any of
+{c:pub} (also {c:pub(crate)}), {c:async}, {c:unsafe}, {c:const} and
+{c:extern}.  A {c:type} entry is a line with {c:struct}, {c:enum}, {c:trait}
+or {c:union} and a name, after {c:pub}.  An {c:impl} entry is a line with
+{c:impl}, optionally {c:unsafe} before it and generic parameters after it, and
+the first name that follows; {c:impl Shape for Vec<T>} is the entry {c:Shape}.
+
+Example, a text and its list:
+
+.code
+   use std::io;
+   pub struct Point {
+   x: i32,
+   }
+   enum Color {
+   Red,
+   }
+   pub trait Shape {
+   fn area(&self) -> i32;
+   }
+   union U {
+   a: u8,
+   }
+   impl Point {
+   pub fn new() -> Point {
+   Point { x: 0 }
+   }
+   }
+   impl<T> Shape for Vec<T> {
+   }
+   unsafe impl Send for Point {}
+   pub(crate) async fn run() {
+   }
+   const fn c() -> i32 {
+   0
+   }
+   fn main() {
+   }
+.end
+
+{k:Ctrl-G} lists these entries, one on each line, in the order of the buffer:
+
+.code
+   type       Point  (line 2)
+   type       Color  (line 5)
+   type       Shape  (line 8)
+   fn         area  (line 9)
+   type       U  (line 11)
+   impl       Point  (line 14)
+   fn         new  (line 15)
+   impl       Shape  (line 19)
+   impl       Send  (line 21)
+   fn         run  (line 22)
+   fn         c  (line 24)
+   fn         main  (line 27)
+.end
+
+The cursor goes to the first column of the line of the entry that is chosen.
+{x:mac-routines} describes the dialog.
+
+.h2 Keys [lang-rust-keys]
+.table 18 42
+Key | What it does
+{k:Enter} | Break the line and indent the new line by
+ | the rules of the language (see
+ | {n:lang-rust-indent}).  The line that
+ | holds the cursor is put in place first
+ | when its indent depends on its text, as a
+ | line that starts with a brace.
+{k:Tab} | Expand the abbreviation before the cursor
+ | (see {n:lang-rust-templates}).  With a
+ | block marked, slide its lines in to the
+ | next tab stop (4 columns).  In every other
+ | case insert blanks up to the next tab stop
+ | ({c:use-tabs} is false).
+{k:Shift-Tab} | Slide the marked lines, or the cursor
+ | line, out to the tab stop before (4
+ | columns).
+{k:}}} | Type the brace and put its line in place:
+ | a line that starts with a closing brace
+ | goes to the indent of the line that opened
+ | the block (see {n:lang-rust-indent}).
+{k:)} | Type the parenthesis and put its line in
+ | place: a line that starts with it goes to
+ | the column of the line that opened the
+ | parenthesis.
+{k:]} | The same for a line that starts with a
+ | closing square bracket.
+{k::} | Type the colon.  The language has no rule
+ | that puts a line with a colon in place.
+{k:Ctrl-/} | Comment the marked lines, or the cursor
+ | line, out: put {c://} and a blank at the
+ | start of each line that is not blank, in
+ | the column of the least indented of the
+ | lines.  Blank lines stay as they are.
+{k:Ctrl-\} | Take the comment away: remove {c://} and
+ | the blank after it from each marked line,
+ | or the cursor line, that has the mark.  A
+ | line without the mark stays.
+{k:Ctrl-]} | Go to the bracket that matches the bracket
+ | at the cursor, or the one just before it:
+ | {c:( )}, {c:[ ]} and {c:{{ }}}.  Brackets
+ | in strings and comments are not counted
+ | (see {n:mac-brace}).
+{k:Ctrl-[} | Go to the first bracket of the buffer that
+ | has no partner and show what is wrong, or
+ | show "All brackets match." (see
+ | {n:mac-brace}).
+{k:Shift-F3} | Give the marked lines, or the cursor line,
+ | the indent that the language says.  Only
+ | the blanks at the start of the lines
+ | change, and a line of blanks becomes
+ | empty.
+{k:Shift-F4} | Insert the scrap and indent the inserted
+ | lines by the rules of the language (see
+ | the example after this table).
+{k:Ctrl-G} | List the routines of the buffer and go to
+ | the one chosen (see
+ | {n:lang-rust-routines}).
+{k:Ctrl-PgDn} | Go to the next routine below the cursor
+ | line; at the last one the message is
+ | "There is no next routine.".
+{k:Ctrl-PgUp} | Go to the previous routine above the
+ | cursor line; at the first one the message
+ | is "There is no previous routine.".
+{k:Shift-F7} | Show the language of the buffer and its
+ | main parameters (see {n:mac-startup}).
+{k:Ctrl-F3} | Ask for a language by name and choose it
+ | for the buffer; the prompt starts with the
+ | current directory, which must be erased
+ | first.
+{k:Ctrl-F4} | Give the buffer the tab stops of its
+ | language again; the message is "The
+ | parameters of rust are applied.".
+.end
+
+Example of {k:Shift-F4}.  The line {c:foo();} of this text is copied into the
+scrap with {k:Keypad-plus}, and the cursor stands on the first line that is
+indented, which is the line above which the scrap goes:
+
+.code
+   foo();
+   fn f(a: i32) -> i32 {
+       return (1);
+   }
+.end
+
+A plain paste puts the line in as it was copied:
+
+.code
+   foo();
+   fn f(a: i32) -> i32 {
+   foo();
+       return (1);
+   }
+.end
+
+{k:Shift-F4} indents it as the language says:
+
+.code
+   foo();
+   fn f(a: i32) -> i32 {
+       foo();
+       return (1);
+   }
+.end
+
+{k:Shift-F7} shows, for a file of this language, the message
+{c:rust (extension), tabs 4, indent 4, smart}.  The word in
+parentheses after the name of the language is the rule that finds the language
+of the file ({c:extension}, {c:pattern}, {c:modeline}, and so on).  After
+{k:Ctrl-F3} it still names the rule for the file, and not the choice made by
+hand.  {k:Ctrl-F3} asks "Language (empty: by the file): " and answers "The
+language is NAME." or, for a name that no language has, "There is no language
+NAME.".
+
+.h2 Settings [lang-rust-settings]
+The keys {c:lang::rust::tabs}, {c:lang::rust::indent-width},
+{c:lang::rust::use-tabs}, {c:lang::rust::indent-mode},
+{c:lang::rust::trim-on-save}, {c:lang::rust::indent-open-brace},
+{c:lang::rust::indent-close-brace} and {c:lang::rust::indent-function-braces}
+replace the values of the data file {c:macros/lang/rust.lang}.
+{c:indent-mode} takes {c:none}, {c:regular} or {c:smart}; {c:tabs} and
+{c:indent-width} take 1 to 32; the others take {c:true} or {c:false}.  A value
+that is not valid is skipped and {c:startup::problems} says so.  The keys
+{c:lang::rust::word-chars} and {c:lang::rust::hook} give the bytes that are
+part of a word besides letters, digits and the underscore, and a command that
+runs when a file is set up.
+
+The setting {c:tabs::EXTENSION} gives the tab stops of the files with an
+extension and wins over {c:lang::rust::tabs}; {c:lang::ext::EXTENSION} and
+{c:lang::file::NAME} choose this language for a kind of file
+({c:lang::ext::txt = rust}).
+
+.h2 Related [lang-rust-related]
+{x:prog-languages} describes the languages in general.  {x:mac-indent},
+{x:mac-template}, {x:mac-routines}, {x:mac-brace}, {x:mac-highlight} and
+{x:mac-startup} describe the modules behind the keys.  {x:lang-zig},
+{x:lang-go} and {x:lang-swift} are other languages with braces.

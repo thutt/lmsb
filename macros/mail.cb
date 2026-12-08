@@ -1,0 +1,59 @@
+/*
+ * Copyright (c) 2026 Logic Magicians Software
+ *
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * Mail through IMAP or POP3, with the curl program (primitives mail_list and
+ * mail_fetch).  The account (server, user and password or token) is in the
+ * file mail-NAME in the configuration directory, with mode 0600; it is never
+ * given to a macro.  Sending is not done.  The design is in
+ * docs/NETWORK-DESIGN.txt.  No key is assigned: run "mail::list_messages" and
+ * "mail::fetch" by name.
+ */
+
+module mail {
+    /* List the messages of a mailbox (an empty mailbox lists the mailboxes
+     * of an IMAP account) into the buffer. */
+    void list_messages(void)
+    {
+        string account;
+        string mailbox;
+
+        if (read_string("Mail account: ", account) &&
+            read_string("Mailbox (INBOX): ", mailbox)) {
+            mail_list(account, mailbox);
+        } else {
+            error("Cancelled.");
+        }
+    }
+
+
+    /* Read one message, counted from 1, into the buffer. */
+    void fetch(void)
+    {
+        string account;
+        string mailbox;
+        string number;
+
+        if (read_string("Mail account: ", account) &&
+            read_string("Mailbox (INBOX): ", mailbox) &&
+            read_string("Message number: ", number)) {
+            mail_fetch(account, mailbox, atoi(number, 10));
+        } else {
+            error("Cancelled.");
+        }
+    }
+}

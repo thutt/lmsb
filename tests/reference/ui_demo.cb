@@ -1,0 +1,61 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module ui_demo {
+    // With no window there is no font to choose.
+    string fonts(void)
+    {
+        list names;
+        string family, text;
+        int size;
+
+        sprintf(text, "%d %d %d", font_names(names),
+                inq_font(family, size), set_font("Mono", 12));
+        return text;
+    }
+
+    // The word commands act on the text at the cursor.
+    string words(void)
+    {
+        string text;
+        int first, second;
+
+        move_abs(1, 5);
+        first = delete_next_word();
+        move_abs(1, 5);
+        second = delete_previous_word();
+        sprintf(text, "%d %d", first, second);
+        return text;
+    }
+
+    static int hidden(void)
+    {
+        return 1;
+    }
+
+    // The list has the primitives and the macros which are not static.
+    int commands(void)
+    {
+        list names;
+
+        command_names(names);
+        if (list_find(names, "ui_demo::commands") == 0 ||
+            list_find(names, "ui_demo::hidden") != 0 ||
+            list_find(names, "insert") == 0) {
+            return 0;
+        }
+        return list_count(names) > 50;
+    }
+}

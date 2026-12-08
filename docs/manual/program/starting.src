@@ -1,0 +1,221 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the program: starting lmsb.
+.doc Starting lmsb
+.h1 Starting lmsb [prog-starting]
+.ix Starting lmsb
+.ix Command line
+.ix Environment variables
+The command {c:lmsb} starts the editor in a window of its own on the X
+display, with at most one file named on the command line.
+
+.h2 The command line [prog-starting-command]
+.code
+lmsb [OPTION]... [FILE]
+.end
+The command edits at most one file.  Further files are opened from inside
+the editor with {k:Alt-e}.  Without a file, lmsb starts with an empty buffer
+named untitled and restores the session of the project (see
+{n:prog-sessions-restore}).  With a file, the session is not restored; when
+the editor ends, the file is added to the session at the first place and the
+other files of the session stay.
+
+.h3 Options [prog-starting-options]
+.table 18 42
+Option | What it does
+{c:-h}, {c:--help} | Print the usage on the standard output and end with
+ status 0.
+{c:-R}, {c:--read-only} | Show the file read only: no command can change
+ the text.  A file that the person cannot write is shown read only without
+ this option.
+{c:--default-size} | Start with the default window of 80 columns by 50 rows
+ and ignore the size saved in the configuration.
+{c:--ide[=PATH]} | Start the control server for an IDE on the socket
+ {c:PATH}.  Without {c:PATH} the socket is named by {c:LMSB_SOCKET}, or
+ is a file in the directory {c:XDG_RUNTIME_DIR}.
+{c:--} | End of the options: a name after it is a file, even when it begins
+ with a dash.
+.end
+A single dash is a file name.  An unknown option, or a second file, gives
+one line and a short usage on the standard error, and the status is 2.
+
+.h3 The window at the start [prog-starting-window]
+The window has the size of the settings {c:window::columns} and
+{c:window::rows}, or 80 columns by 50 rows when the size has never been saved
+or {c:--default-size} is given.  A size larger than the display is reduced to
+what fits (the display less 16 by 64 pixels for the frame of the window
+manager).  A size below 20 columns by 5 rows is raised to that size.  The
+size and the font are saved when the editor ends normally ({k:Alt-x}, or
+closing the window with the window manager), and are not saved after a crash.
+See {x:prog-screen-size}.
+
+.h2 Environment variables [prog-starting-environment]
+.table 20 40
+Variable | Use
+{c:LMSB_CONFIG} | The path of the configuration file.  First choice.
+{c:HOME} | The configuration file is {c:HOME/.lmsb/config} when
+ {c:LMSB_CONFIG} is not set.  A leading {c:~/} in a file name prompt means
+ this directory.
+{c:LMSB_STATE_DIR} | The directory of the state files.  Without it the
+ directory is {c:HOME/.lms-b}.  Without {c:HOME}, a directory {c:state} next
+ to the configuration file is used and the editor shows a message about it.
+{c:XDG_STATE_HOME} | The recovery files are in
+ {c:XDG_STATE_HOME/lmsb/recovery}, or in {c:HOME/.local/state/lmsb/recovery}
+ when it is not set, unless the setting {c:autosave::dir} names a directory.
+{c:LMSB_MACRO_PATH} | The macro path: directories separated by colons,
+ searched in order, and then the directory {c:macros} beside the program and
+ {c:../share/lmsb/macros}.  An empty entry and a missing directory are
+ skipped, at most 16 directories are used.  The setting {c:macro::path} is
+ used when this variable is not set or is empty.
+{c:LMSB_SOCKET} | The socket of the IDE interface.
+{c:XDG_RUNTIME_DIR} | The directory of the socket of the IDE interface when
+ {c:LMSB_SOCKET} is not set.  Its file is {c:lmsb-PID.sock}.
+{c:TMPDIR} | The directory of the socket when neither variable is set (the
+ default is {c:/tmp}), and of the temporary files of network jobs.
+{c:PATH} | Where the build and the network jobs find their programs.
+{c:SHELL} | The program that a terminal window runs.  The program
+ {c:/bin/sh} runs when the variable is not set or names no program.
+{c:LMSB_DRAW_STATS} | The name of a file to which the window writes the
+ counters of its drawing.  Used by scripts that test the drawing.
+{c:LMSB_SCREEN_DUMP} | A debug build writes the text of the screen to this
+ file after every draw.  A release build never writes it.
+.end
+The macro path finds the start-up file {c:lmsb.cb}, every module, the key
+tables, the language files, the color schemes and the tables of the build
+tools.  A person changes a language, a color scheme or a key table by putting
+a file of the same name in a directory that stands before the others in the
+macro path.
+
+.h2 The configuration directory [prog-starting-config]
+The configuration file belongs to the person.  Its directory is the
+directory of {c:LMSB_CONFIG}, or {c:HOME/.lmsb}.  The files in it:
+.table 18 42
+File | Content
+{c:config} | The settings, one {c:key = value} per line.  It is read once
+ at the start and written when a value changed (see below).
+{c:keys.txt} | The keys of the person (see {n:prog-keys-assign}).
+{c:user.cb} | The macro file of the person (see
+ {n:prog-starting-user}).
+{c:mail-NAME} | The account NAME for the mail commands (see
+ {n:prog-network-mail}).
+.end
+When neither {c:LMSB_CONFIG} nor {c:HOME} is set, lmsb has no configuration
+file, keeps the settings in memory and writes nothing.  A file that does not
+exist is an empty configuration.
+
+.h3 The configuration file [prog-starting-file]
+A line is blank, a comment (the first character that is not blank is
+{c:#}), or a setting {c:key = value}.  A key has up to 80 of the characters
+a-z, A-Z, 0-9, dot, colon, dash, underscore and plus.  Blanks around the key,
+around the {c:=} and at the end of the value are ignored.  The value is the
+rest of the line (a {c:#} in it is part of it), or a string in double quotes
+with the escapes {c:\\}, {c:\"}, {c:\n}, {c:\r}, {c:\t} and {c:\xHH}.  The
+file has no sections: the name of a key gives its scope with {c:::}, as in
+{c:window::columns}.
+
+The file is written when a value changed: by the font menu ({k:F10}), when
+lmsb ends, and by a macro.  A write replaces the file as a whole and keeps
+every comment, blank line and unknown key in its place; only changed values
+are rewritten and new keys go to the end.
+
+A problem in the file (no {c:=}, a bad key, a bad quoted value, an unknown
+key, a value that is not good for its key, a repeated key, a NUL byte) is
+reported with its line number on the standard error when lmsb starts, in the
+form "lmsb: configuration PATH line N: TEXT".  The line is kept in the file.
+A value that is not good gives the default.  For a repeated key the later
+value counts.
+
+.h3 The settings that a user of the editor needs [prog-starting-settings]
+Every setting is named in the manual of the command that reads it.  The
+table lists where.
+.table 26 34
+Setting | Manual
+{c:font::family}, {c:font::size} | {x:prog-screen-fonts}
+{c:window::columns}, {c:window::rows}, {c:window::scrollbar},
+ {c:window::show_dir} | {x:prog-screen}
+{c:mouse::enable}, {c:mouse::double_click_ms}, {c:mouse::wheel_lines} |
+ {x:prog-mouse}
+{c:backup}, {c:backup::policy}, {c:backup::keep}, {c:backup::dir} |
+ {x:prog-files-backups}
+{c:autosave}, {c:autosave::idle}, {c:autosave::interval},
+ {c:autosave::dir} | {x:prog-sessions-autosave}
+{c:state::prune_days}, {c:state::history_lines}, {c:files::recent},
+ {c:scrap::ring}, {c:scrap::ring_bytes} | {x:prog-sessions}
+{c:colors::scheme}, {c:colors::role::NAME}, {c:highlight::limit} |
+ {x:prog-screen-colors}
+{c:prompt::ignore_case} | {x:prog-files-prompt}
+{c:margins::left}, {c:margins::right} | {x:prog-editing-wp}
+{c:tabs::EXTENSION}, {c:lang::LANGUAGE::PARAMETER}, {c:lang::ext::EXT},
+ {c:lang::file::NAME} | {x:prog-languages}
+{c:claude::command}, {c:terminal::min_contrast} | {x:prog-build-terminal}
+{c:macro::path} | {x:prog-starting-environment}
+.end
+
+.h2 The macro file of the person [prog-starting-user]
+After {c:lmsb.cb} has been loaded, lmsb loads the file {c:user.cb} from the
+configuration directory and runs the macro {c:_init} of its module; the key
+file {c:keys.txt} is read after that.  The
+person sets a setting, a key or a macro of their own without replacing
+{c:lmsb.cb}.  The file holds one module named {c:user}.
+.code
+module user {
+    void hello(void)
+    {
+        message("Hello from user.cb.");
+    }
+
+
+    void _init(void)
+    {
+        assign_to_key("<Alt-d>", "delete_line");
+        assign_to_key("<Ctrl-Alt-u>", "user::hello");
+    }
+}
+.end
+With no such file lmsb starts and shows nothing.  A file that cannot be
+loaded (an error in the text or in {c:_init}) gives one sentence on the
+standard error and in the status line, with the file, the line and the
+column: "The macro file of the user failed: .../user.cb:5:9: ...".  lmsb
+starts without the file; what {c:_init} did before the error stays.  The
+file is not run when {c:lmsb.cb} itself failed.  The file is read at the
+start only.  The settings that lmsb reads before it loads any macro (the
+window, the font, the backups and the highlight limit) are not changed by
+it.
+
+.h2 The files that lmsb makes [prog-starting-files]
+.table 24 36
+File or directory | Content
+{c:HOME/.lmsb/config} | The settings.
+{c:HOME/.lmsb/keys.txt} | The keys written by the key editor.
+{c:HOME/.lms-b/} | The state directory, with mode 0700 (see
+ {n:prog-sessions-state}).
+{c:NAME.bak}, {c:NAME.~N~} | The backups of a file (see
+ {n:prog-files-backups}).
+{c:XDG_STATE_HOME/lmsb/recovery/} | The recovery files of buffers with
+ unsaved changes (see {n:prog-sessions-autosave}).
+The socket of the IDE | Only with {c:--ide}; mode 0600, removed at a normal
+ exit.
+.end
+No file or directory is made in a project.
+
+.h2 When the start-up file is missing [prog-starting-missing]
+When {c:lmsb.cb} cannot be found, lmsb writes one sentence on the standard
+error and in the status line, and works with a small built-in table of keys.
+Check {c:LMSB_MACRO_PATH}.
+
+.h2 Related [prog-starting-related]
+{x:prog-screen} describes the window.  {x:prog-sessions} describes the state
+and the session.  {x:prog-keys} describes the keys.

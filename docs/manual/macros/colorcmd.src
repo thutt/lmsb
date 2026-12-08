@@ -1,0 +1,134 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module colorcmd.
+.doc The colorcmd module
+.h1 The colorcmd module [mac-colorcmd]
+.ix colorcmd module
+.ix Color dialog
+.ix Color grid
+.ix Scheme menu
+The module {c:colorcmd} has two commands: the dialog Color, which sets the
+colors of the text, the title, the messages and the errors, and the menu of
+the color schemes.  Both draw the screen again at once and keep the choice in
+the configuration.
+
+.h2 Commands [mac-colorcmd-commands]
+.table 24 16 20
+Command | Key | What it does
+{c:colorcmd::color} | {k:Ctrl-F10} | Open the dialog Color.
+{c:colorcmd::scheme} | {k:Ctrl-F11} | Open the menu of the color schemes.
+.end
+
+.h3 colorcmd::color [mac-colorcmd-color]
+The command opens the dialog Color with five fields at the left, each shown
+as a patch of its color: Background color, Foreground color, Title color,
+Message color and Error color.  Under them the dialog shows a sample of four
+rows (the text, the title, a message and an error) in the colors of the
+fields, and at the right a grid of all 256 colors of the palette.  The
+buttons are OK and Cancel.  The fields start with the colors that the roles
+text, title, message and error have now.
+
+The fields are set from the grid.
+.table 24 36
+Key | Result
+{k:Tab}, {k:Shift-Tab} | Move between the fields and the buttons.
+{k:Space}, {k:Alt-G} | Go from a field to the grid.
+Arrow keys | Move the cursor of the grid.
+{k:Enter} in the grid | Set the field named under the grid to the color
+ | of the cursor; the sample shows it.
+{k:Esc} | Cancel: no color changes and no message.
+.end
+{k:Alt} with the red letter of a label ({k:Alt-B}, {k:Alt-F}, {k:Alt-T},
+{k:Alt-M}, {k:Alt-E}) goes to that field.  A click on a cell of the grid sets
+the field named under the grid.  The line under the grid shows the color of
+the cursor as {c:#rrggbb} or {c:X11::name} and the text "Enter sets: " with
+the name of the field.
+
+When OK is pressed the colors are checked.
+.table 32 28
+Case | Result
+A number is not 0 to 255 | The error "Invalid color: must be
+ | 0-255".
+A foreground, title or message color is | The error "Invalid color: same
+ the color of the background | as background".
+.end
+After an error the dialog stays open.  Only a color that differs from the one
+the role had is checked against the background.  The grid yields only the
+numbers 0 to 255, so the first error cannot be reached from the keyboard or
+the mouse.
+
+When the colors are good, the roles text, title, message and error whose
+color or background changed are set, with the background of the first field as
+their background.  When the foreground of the text changed, the roles comment,
+string, keyword, number, character and preprocessor are set with the new
+background too.  The configuration is written at once with the keys
+{c:colors::role::NAME}.  The message is "Colors set.".  When nothing differs
+from the colors before, the message is "Colors not changed.".
+
+.h3 colorcmd::scheme [mac-colorcmd-scheme]
+The command opens the dialog "Color scheme" with a list of the schemes:
+{c:default}, {c:brief}, {c:contrast}, {c:dark} and {c:light}.  The cursor is on
+the scheme in use.  OK chooses the scheme under the cursor, draws the screen
+with it, writes the configuration key {c:colors::scheme} at once and shows
+"Color scheme NAME.".  Cancel or {k:Esc} changes nothing.  A scheme sets every
+role, so the keys {c:colors::role::NAME} that the dialog Color wrote hold the
+value none afterwards.  The macro {c:colors::set} changes a role for the
+session only; {c:colors::save} of {x:mac-colors} writes the scheme and the
+colors of the roles on demand, in the same keys.
+
+.h3 Functions for macros [mac-colorcmd-functions]
+{c:colorcmd::problem} and {c:colorcmd::problem_of_change} return the text of
+the first fault of the five numbers of the dialog, or an empty text.
+{c:colorcmd::apply} sets the four roles from five numbers, and
+{c:colorcmd::apply_change} does so for the roles that differ from the old
+numbers; both write the configuration.
+
+.h2 Settings [mac-colorcmd-settings]
+The module reads no setting.  It writes the keys {c:colors::role::NAME} and
+{c:colors::scheme}, which {x:mac-colors} describes.  The numbers 0 to 15 of
+the palette are the sixteen colors of a text screen: 0 black, 1 blue, 2 green,
+3 cyan, 4 red, 5 magenta, 6 brown, 7 white, 8 dark gray, 9 to 14 the bright
+forms of 1 to 6 and 15 bright white; 16 to 255 are the other colors of the
+palette.  The colors of the numbers belong to the scheme in use.
+
+.h2 Messages [mac-colorcmd-messages]
+.table 30 30
+Message | When it appears
+"Colors set." | The dialog Color changed a color.
+"Colors not changed." | OK, and nothing differs.
+"Invalid color: must be 0-255" | A number is outside 0 to 255.
+"Invalid color: same as | The foreground, title or message color
+ background" | equals the background.
+"Color scheme NAME." | A scheme was chosen.
+.end
+
+.h2 Example [mac-colorcmd-example]
+Make the text green.
+.code
+   Ctrl-F10         the dialog Color opens
+   Tab, Space       the grid takes the keys; the field is Foreground color
+   Right (3 times)  the cursor of the grid moves
+   Enter            the field shows green (number 10); the sample too
+   OK               the message "Colors set."
+.end
+The configuration then holds a line such as
+{c:colors::role::text = #55ff55 #101418}.  When the foreground is set to the
+color of the background, OK gives the error "Invalid color: same as
+background" and the dialog stays open.
+
+.h2 Related [mac-colorcmd-related]
+{x:mac-colors} describes the schemes and the roles.  {x:mac-font} describes
+the font menu.  {x:mac-dialog} describes the dialogs of other modules.

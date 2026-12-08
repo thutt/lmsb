@@ -1,0 +1,140 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# C and C++.  The tab stops are the original editor's for C: columns 1, 4, 7
+# (an interval of 3), so that the smart indent goes in steps of three and
+# a slide out from column 5 removes one space.  Change "tabs" to 4 for the
+# style of most C code today.
+
+language c
+title "C and C++"
+extensions c h cc cpp cxx hpp hh hxx c++ ino
+case-sensitive true
+tabs 3
+use-tabs false
+indent-mode smart
+
+# The registry: other names, file name globs, interpreters and the package
+# parameters (docs/LANGUAGE-DESIGN.txt).
+aliases c++ cpp cplusplus objc
+patterns "*.h.in" "*.c.in" "*.inl" "*.tcc" "*.ipp"
+indent-width 3
+trim-on-save true
+# The indent numbers of the original (c:s 1 1 0, docs/LANGUAGE-DATA.txt).
+indent-open-brace true
+indent-close-brace true
+indent-function-braces false
+
+line-comment //
+block-comment /* */
+comment-block true
+string "\"" "\"" escape "\\"
+character "'" "'" escape "\\" max 12
+preprocessor #
+continuation "\\"
+keywords auto break case char const continue default do double else enum
+keywords extern float for goto if inline int long register restrict return
+keywords short signed sizeof static struct switch typedef union unsigned void
+keywords volatile while _Bool _Complex _Imaginary bool class namespace
+keywords template typename public private protected virtual new delete this
+keywords throw try catch using operator friend explicit mutable nullptr true
+keywords false constexpr noexcept override final static_assert decltype typeid
+keywords dynamic_cast static_cast reinterpret_cast const_cast NULL
+
+bracket ( )
+bracket [ ]
+bracket { } block
+
+# A line which goes on, and the body of if, else, for, while and do which has
+# no braces.
+control-words if else for while do
+statement-end ; { } , :
+continuation-indent true
+
+# The labels of a switch are one step in, and the next one lines up with the
+# one before.
+indent-after-start case default
+align-with case case default
+align-with default case default
+align-with else if else
+electric { } ) ] :
+
+routine-c true
+routine-depth 0 0
+routine-scope true
+routine-exclude if for while switch return sizeof catch else do typeof
+routine-exclude __attribute__ alignof defined static_assert decltype
+routine-exclude throw new delete case
+
+template-keys tab
+
+template i
+    | if (\c) {
+    |>
+    | }
+end
+
+template ie
+    | if (\c) {
+    |>
+    | } else {
+    |>
+    | }
+end
+
+template w
+    | while (\c) {
+    |>
+    | }
+end
+
+template f
+    | for (\c; ; ) {
+    |>
+    | }
+end
+
+template d
+    | do {
+    |>
+    | } while (\c);
+end
+
+template sw
+    | switch (\c) {
+    |> case :
+    |>> break;
+    |> default:
+    |>> break;
+    | }
+end
+
+template inc
+    | #include <\c>
+end
+
+template def
+    | #define \c
+end
+
+template m
+    | int
+    | main(int argc, char **argv)
+    | {
+    |> \c
+    |
+    |> return 0;
+    | }
+end

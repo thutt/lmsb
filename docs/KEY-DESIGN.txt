@@ -1,0 +1,300 @@
+Copyright (c) 2026 Logic Magicians Software
+
+lmsb is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option)
+any later version.
+
+lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+details.
+
+You should have received a copy of the GNU General Public License along
+with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+Keys: the key table as data, key maps, keystroke macros, the key editor
+========================================================================
+
+Package G3 (items C07, M02, M11, M12, M16).  Written 2026-12-03.
+
+Files
+-----
+
+  src/keytable.[ch]       The key names, the key table, the key maps and the
+                          reading of a table file.  No dependence on X or on
+                          the macro engine.
+  src/keystroke.[ch]      Keystroke macros (record, play back, files) and
+                          the queue of pushed back keys.  No dependence on the
+                          editor.
+  src/macro_keys.[ch]     The state of the keys of one editor and the
+                          primitives of the macro language which use it.
+  macros/keytables/default.keys   The default key table (data).
+  macros/keytables/common.keys    A second style (see section 2).
+  macros/keys.cb          The key editor (module keys).
+  macros/key.cb           The key capture (module key).
+  macros/popup.cb, popup.txt      The pop-up menu (module popup).
+  tests/test_keytable.c, test_keystroke.c, test_macro_keys.c
+
+1  Key names
+------------
+
+A key is written in angle brackets as the manual writes it and as
+src/keynames.c makes it: <Alt-w>, <Ctrl-Home>, <Shift-F5>, <Keypad-plus>,
+<}>.  The modifiers are Shift, Ctrl and Alt; a name is made canonical when
+it is read (the modifiers in the order Shift, Ctrl, Alt), so <Alt-Ctrl-x>
+and <Ctrl-Alt-x> are one key.  The base of a name is one of the named keys
+(Left, Right, Up, Down, Home, End, PgUp, PgDn, Ins, Del, Backspace, Tab,
+Enter, Esc, space, Pause, PrtSc, Menu, ScrollLock, minus, equal, comma,
+period, slash, backslash, semicolon, apostrophe, grave, bracketleft,
+bracketright, F1 to F12 and the Keypad- names), or one printable character
+(any Unicode character above the blank).  The name of a key which makes a
+character without Ctrl and Alt is the character (as keynames.c does), so
+<a> is the key a and <Shift-a> is a with Shift and neither Ctrl nor Alt
+(which the front end names <A>).  A name is bad if it is none of these:
+"<Foo>", "<F13>", "<ab>" are errors, with a sentence which says so.
+
+A sequence is one to four keys written one after the other: <Alt-k><x>.
+
+The integer of a key (key_to_int, int_to_key, read_char, push_back): the
+character (the Unicode code point) for a key of one character, or 0x200000
+plus the place of a named key in the list of keynames above, plus the
+modifiers: Shift 0x1000000, Ctrl 0x2000000, Alt 0x4000000.  So <a> is 97
+and <Alt-a> is 0x4000061.  0 is "no key" (a bad name gives 0).
+
+2  The key table file
+---------------------
+
+A plain text file; lines:
+
+    # A comment (a line which starts with a number sign), or a blank line.
+    <Alt-w>        write_buffer          A key and its command.
+    <Alt-k><x>     mark 1                A sequence.
+    unassign <Alt-w>                     Takes the assignment away.
+    map NAME                             The lines which follow go to the
+                                         map NAME (made if it is new).
+    map global                           Back to the global map.
+
+The command is the rest of the line, as assign_to_key takes it: a primitive
+by its plain name or a macro by its full name, then its arguments.  There is
+no comment at the end of a line (the text is the command).  A line is at most
+400 characters.
+
+The file is found like a macro file, through the macro path (the directories
+of LMSB_MACRO_PATH, then the directory macros beside the program, then
+../share/lmsb/macros): the start-up file lmsb.cb loads
+keytables/default.keys with the primitive load_key_table; the program then
+loads user.cb and runs lmsb::user_keys, which reads the key file of the user
+with load_user_keys (so the key file wins over the keys of user.cb and may
+name its commands).  lmsb.cb has no other assignment.  If the
+default table is not found the start fails and the editor uses its built-in
+keys and says so (the same way as when lmsb.cb itself is missing).
+
+Errors.  A bad line is reported with its line number ("keys.txt:7: unknown
+command 'frob'") and skipped, the good lines count, and the first sentence is
+the message of the editor.  Bad: a key which is not a name; no command after
+the key; a command (its first word) which does not exist (a primitive, a
+loaded macro, or a macro of a module whose file the loader can find); a key
+twice in one file (a duplicate: the first stays); a key which makes a
+conflict, that is, a sequence which is the beginning of another sequence of
+the same file, or the other way (<Alt-k> and <Alt-k><x>); a map line with no
+name; unassign of a key which has no assignment; a line which is too long or
+has a zero byte.  The lines after a bad map line are skipped.
+
+A style is a table of its own, loaded on top of the keys which are assigned:
+keytables/common.keys gives the editing keys of common editors (Ctrl-s, Ctrl-z,
+Ctrl-y, Ctrl-c, Ctrl-x, Ctrl-v, Ctrl-q, Ctrl-o).  keys::style ("common") loads
+it; a table named in lmsb.cb (or a macro of the user's) can load it at start.
+
+The user's file is read after the system table and after user.cb.  Its lines
+replace the assignments of the system table without a word (also one which
+is the beginning of a sequence, or one of its sequences), and unassign takes
+assignments away.  The file is
+<configuration directory>/keys.txt, where the configuration directory is the
+one of the configuration file (src/config.h): macro_keys_set_user_path.
+
+3  Key maps
+-----------
+
+There is the global map (id 1), any number of other maps (new_keyboard,
+copy_keyboard, "map NAME" in a table file), a stack of maps (keyboard_push,
+keyboard_pop) and one local map (use_local_keyboard; the editor has one
+buffer for now, so there is one local map; the buffers package may keep one
+for each buffer by calling use_local_keyboard when the buffer changes).
+
+Lookup goes through the stack from the top, then the local map, then the
+global map.  A map decides for a key if it has an assignment with exactly the
+keys pressed so far or one which begins with them; the first such map in the
+order above wins.  So a map on the stack shadows the keys of the maps below
+it, also the beginning of a sequence, and a key which a map does not have
+is looked up in the next map.  assign_to_key assigns in the map on top of the
+stack (the global map if the stack is empty).  A map made by a table file with
+the name ".c" is the map of the file type .c (use_file_type_keyboard (".c")
+makes it the local map; the extension is given with or without the dot).
+
+An assignment which would make another unreachable (a sequence and its
+beginning) replaces it: assigning <Alt-k> removes <Alt-k><x>, and assigning
+<Alt-k><x> removes <Alt-k>.  A table file reports the conflict instead
+within one file (section 2).
+
+4  Sequences and the invalid key
+--------------------------------
+
+The keys of a sequence are given one at a time (macro_keys_resolve).  There
+is no timeout: the next key decides.
+
+  - If an assignment has exactly the keys so far, the command runs.
+  - Otherwise, if the keys so far begin a longer assignment, the key is kept
+    and nothing else happens (the editor shows nothing).
+  - Otherwise: with no keys pending, the key is not assigned and the invalid
+    key action runs if the key makes a character (lmsb::_invalid_key, which
+    types it).  With keys pending, the sequence is not assigned: the message
+    "That key sequence is not assigned." is an error, the keys are dropped,
+    and the last key is neither run nor typed.  The next key starts a new
+    sequence.
+
+A key stroke which no map knows by name (key-0x...) is not assigned.  The
+mark-and-repeat prefix of the marks package works on the key which makes a
+command, as before; the keys of a pending sequence do not count for it.
+
+5  Keystroke macros
+-------------------
+
+  remember        Starts recording (an old recording is thrown away), or stops
+                  it.  The key which stops it is not recorded.  The keys
+                  which a macro reads with read_char while recording are
+                  recorded as well.
+  playback n      Plays the recording n times; each key is given to the
+                  editor as if it was pressed (so it makes text, runs its
+                  command, can be part of a sequence).  Result 0 if all keys
+                  worked, 1 if a key failed (a key with no command, or a
+                  command which ended with an error: the playback stops there
+                  and says "Playback stopped: a key failed."), 2 nothing was
+                  recorded, 3 recording is on or playbacks are nested more
+                  than four deep (a recording may contain the playback key),
+                  4 the count is below one.  The result is an int for the
+                  caller; the messages are errors.
+  inq_keystroke_macro   0 idle, 1 recording, 2 playing back.
+  save_keystroke_macro (file), load_keystroke_macro (file)    1 or 0.
+
+The file of a keystroke macro is plain text, one key on each line, "<Alt-x>"
+or "<Keypad-5> 5" (the text which the key makes is given if it is not the
+name), comments with a number sign.  A bad file changes nothing and says on
+which line.  Nothing is recorded during a playback.
+
+push_back (key) puts a key in front of the keyboard queue (the last pushed is
+the next).  read_char () takes the next key (the queue first, else the front
+end; 0 if there is no way to read) and gives its integer.  The editor handles
+the pushed back keys after the command which pushed them, in order, to a
+nesting of four.  inq_kbd_char () shows the next pushed back key (0 if
+none), keyboard_flush () throws the queue and any pending sequence away.
+
+inq_idle_time () is the number of seconds since the last key (the clock is
+a hook, so that a test sets it); inq_idle_default () is 2.  set_ctrl_state
+stores a number and gives the old one (the X server owns the state of Ctrl;
+nothing is simulated).  insert_mode is
+in src/macro_edit.c: it gives and sets the typing mode (Ins, item C67).
+inq_command () is the command which runs (as it was assigned, with its
+arguments); inq_assignment (key) is the command of a key in the maps in use,
+or an empty string.  keyboard_typeables () assigns self_insert to every
+character key (the printable ASCII keys and space) in the map on top.
+
+6  The user's key file and the key editor
+-----------------------------------------
+
+save_user_key (key, command) assigns now and writes the line to the key file
+of the user, replacing a line of the same key; remove_user_key (key) takes the
+key away now and writes "unassign key"; reset_user_key (key) forgets the
+user's own line (the system's key is back at the next start).  The text of the
+file is kept as it was read: comments, blank lines and the maps other than
+the global one stay; new lines are written in a global part at the end
+(after "map global" if the file has other maps).  The file is written
+atomically (config_write_atomic).
+
+macros/keys.cb: keys::edit shows the assignments of the global map in a list
+(keyboard_assignments), "Add a key..." first.  A key is read with key::capture
+(read_char: any key which the program gets), then the command is asked for and
+checked (inq_macro).  A chosen assignment has a menu: change the command, take
+the key away, go back to the system table.  macros/key.cb: key::capture
+(name) puts the name of the next key in the variable, key::show shows the name
+and the number of a key in a box.
+
+7  The pop-up menu
+------------------
+
+macros/popup.txt lists the entries as "Label | command", one on each line;
+"-" is a separator, an entry indented by two more blanks than the line above
+is in the sub-menu of that line (which then has no command), lines which are
+empty or start with a number sign are left out.  popup::open reads the file
+through the macro path (read_data_file), shows it with menu_run and runs the
+command of the chosen entry.  Keys: <Shift-F10> and <Menu>; the right mouse
+button (main.c calls popup::open on a press of button 3 when no menu is
+open).
+
+8  The keys which are not assigned, and why
+--------------------------------------------
+
+The survey of the keys (editor/keys, B17) found that the X server takes 14
+combinations in all window managers; the report itself is not in this copy of
+the tree, so the default table avoids, besides Alt-Tab, Alt-Space, Alt-F1 to
+Alt-F4, Alt-F7, Alt-F8, Alt-Left, Alt-Right and every key with Ctrl and Alt
+together (which the window managers use to switch desktops and open
+terminals), the keys with the Super key (lmsb has no name for them).  A test
+(test_macro_keys.c, test_default_table) checks the table against this list.
+The keys of the table which stay near that border: Alt-F10 (build, as
+before) and Shift-F9, Ctrl-F9 and Shift-F10 (key editor, key capture and the
+pop-up menu, which have no key in Brief).
+
+9  Decisions where the design was silent
+-----------------------------------------
+
+D1  The lookup order is stack, local map, global map, and a key which a map
+    does not have goes on to the next map (Brief's pushed keyboards are
+    modal; here a pushed map only shadows).  To change: lookup () in
+    keytable.c.
+D2  Integers of keys are the code point plus modifier bits (section 1), not
+    the codes of the DOS keyboard; 0 means no key.
+D3  A bad second key of a sequence is an error and is dropped (section 4).
+D4  A conflict is an error in a table file and a replacement in
+    assign_to_key and in the user's file.
+D5  playback takes the number of times (the language has no optional
+    argument) and gives a result code; remember is the toggle.
+D6  The key table is mirrored into the flat table of the engine
+    (macro_key_command), so that tests and macros which read it keep working;
+    the lookup of the editor uses the maps.
+D7  The engine's assign_to_key is replaced at registration by the one of
+    macro_keys.c (it assigns into the maps and into the flat table); the
+    function pointer of the registered primitive is changed, so that
+    macro_lib.c needs no edit.
+D8  Maps are not per buffer yet (one buffer); see section 3.
+
+Keys under X (B17, C31)
+-----------------------
+
+keys/xkeys sends every one of F1 to F12, Home, End, Insert, Delete, PgUp,
+PgDn, the arrows and the keypad keys with the eight combinations of Shift,
+Ctrl and Alt to a running lmsb and reads the name which the key capture
+(Ctrl-F9) shows, so the table is what the editor sees.  The result for the
+keycodes of a PC keyboard is keys/results/x-keys-keycode.txt; with the survey
+of the window managers (keys/results/wm-report.txt) keys/xkeysum.py makes the
+table keys/results/x-keys.txt, which says for each combination whether it
+reaches the editor under every manager, how many of twelve managers take it,
+or that the X server takes it (Ctrl+Alt with F1 to F12, Keypad-minus and
+Keypad-plus: 14 combinations which must not be bound).
+
+Findings.  Every other combination arrives with the right name.  The keypad
+keys have their own names (Keypad-Home for the 7 with NumLock off, and so on),
+so the keypad is told from the cursor and edit keys.  Insert and Delete are
+named Ins and Del.  When a key is sent by the name of its keysym
+(xdotool key F5, keys/results/x-keys-keysym.txt) xdotool puts the keysym on a
+spare keycode with the Alt modifier for F1 to F12, Keypad-slash, Keypad-star,
+Keypad-minus and Keypad-plus, and the editor then (rightly) sees Alt-F5; with
+Ctrl the keysym sent is lost.  A script which needs these keys sends them by
+keycode (xdotool key 71 is F5, 86 is Keypad-plus).  This explains item C31:
+the editor reads the state and keycode as the server gives them, and a real
+keyboard sends the keycodes.  The keys of the default table which some
+managers take are listed in the header of macros/keytables/default.keys; none
+is taken by the X server.  The survey of 2026-12-06 added whole sessions of
+xfce4, GNOME Shell on X11 and KDE Plasma, and jwm and i3 (17 rows in all,
+keys/results/wm-report.txt); their findings are in the same header.
+

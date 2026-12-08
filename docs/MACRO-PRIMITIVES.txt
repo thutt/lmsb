@@ -1,0 +1,1585 @@
+Copyright (c) 2026 Logic Magicians Software
+
+lmsb is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option)
+any later version.
+
+lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+details.
+
+You should have received a copy of the GNU General Public License along
+with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+Primitives of the macro language: status
+=========================================
+
+Written for item C09.  The list of names is the primitive list, which
+comes from the shipped CBRIEF sources: 147 primitives which are called and
+not defined, and 13 which a macro replaces and also calls.  Sixteen more
+names are only given in strings (commands for assign_to_key and
+execute_macro); they are in the last section.
+
+Status words
+  done      Registered by the engine or by macro_edit.c, and tested in
+            tests/test_macro.c.
+  missing   Not there.  The note says what it needs.
+
+"Guess" in a note means that the behaviour is not documented here and has
+not been probed in the original (worklist B14); see MACRO-DESIGN.txt,
+"Open questions".
+
+How a primitive is added
+-----------------------
+
+Write a function "int fn (struct macro_call *call)", describe its arguments
+in a string ("siI" is a string, an int, and a variable to be set) and put
+both in a table of struct macro_primitive, which the editor gives to
+macro_register_primitives.  The letters are i s l v (a value) and I S L V (a
+variable which the primitive sets), and a star at the end allows any number of
+further values.  Every argument which is described must be given: there are
+no optional arguments, no left out arguments and no NULL (owner's decision,
+2026-12-02), and the registration of a description with any other character
+is refused.  The engine checks the number and the types of the arguments
+first.  Example, from macro_edit.c: { "move_abs", "ii", prim_move_abs }.
+MACRO-DESIGN.txt describes the helpers.
+
+Names.  A primitive is named by its plain name, in any module, in a command
+string and in a key assignment.  A macro of a module may have the same name
+and then hides the primitive inside its own module; ::name reaches the
+primitive (MACRO-DESIGN.txt, section 10).  A primitive takes and gives 64 bit
+ints (int64_t).
+
+Done
+----
+
+  assign_to_key          done.  Language library.  Stores key name and command,
+                         with the module which gave it; macro_key_command reads
+                         it and macro_key_execute runs it as that module.  The
+                         command is a primitive by its plain name or a macro
+                         by its full name ("lmsb::end_key").  Key names are not
+                         yet checked or normalized (C07).
+  atoi                   done.  Language library.  atoi (s, base), both
+                         required; the base is 0 (automatic) or from 2 to 36;
+                         a number which does not fit 64 bits is the nearest
+                         int; a guess, see open question 13.
+  autoload               done.  Language library.  autoload (file, name, ...): a
+                         stub for each full name (module::name); the file is
+                         loaded by the loader on the first call, and must
+                         define that module.  A call of module::name for a
+                         module which is not loaded loads NAME.cb without any
+                         stub.
+  backspace              done.  Editor library (view_backspace).
+  beginning_of_line      done.  Editor library.  The key Home: column 1; again
+                         at once the top of the window, then the top of the
+                         buffer.
+  call_registered_macro  done.  Language library.  Runs every macro registered
+                         for the event.
+  compile                done.  Build (macro_build.c).  New.
+                         compile (command, modes), both required.  A
+                         foreground build polls the keys: Esc and Ctrl-Break
+                         stop it ("Build stopped."), other keys are kept for
+                         after it (docs/BUILD-DESIGN.txt 16).  Starts a
+                         build as a background job (src/jobs.c) in the
+                         directory of the file of the buffer (the working
+                         directory if it has no name).  An empty command is
+                         the command of the table tools/compile.txt for the
+                         extension of the file (the first line of that
+                         extension whose condition holds); the output goes
+                         into a text store and the error list is made from it
+                         while the job runs.  The modes are the sum of 1
+                         (background: return at once) and 2 (warnings only:
+                         the list keeps only the warnings; the counts are of
+                         all).  Any other number is an error of the macro.
+                         Returns 0 with a message (an error) if the build did
+                         not start (a build is running, no command, no such
+                         directory), 1 for a background build which was
+                         started, and otherwise, after the build ended, its
+                         state as compile_status gives it (2, 3 or 4).
+                         Messages: "Build ended: exit status N, E errors, W
+                         warnings." (an error unless N is 0) and "Build
+                         stopped: signal N, ...".  See docs/BUILD-DESIGN.txt.
+  compile_command        done.  Build.  New.  compile_command (extension,
+                         command), both required: use this command for the
+                         files with this extension (no dot) before the table.
+                         An empty command takes the choice back.  Returns 1,
+                         or 0 with a message if there is no room (16
+                         extensions) or a text is too long.  The place for the
+                         user's configuration until the configuration files
+                         (C13) exist.
+  compile_output         done.  Build.  New.  compile_output (lines), a list
+                         variable which is required: the output of the last
+                         build (standard output and error, in order) as a
+                         list of lines, without line ends; a line longer than
+                         8192 bytes is cut.  A zero byte is a question mark.
+                         Returns the number of lines.
+  compile_status         done.  Build.  New.  compile_status (status, errors,
+                         warnings), three variables which are required: the
+                         exit status of the last build (the number of the
+                         signal if a signal ended it, zero while it runs),
+                         the numbers of errors and of warnings which the tool
+                         printed (all of them, also those which the list does
+                         not keep).  Returns the state: 0 no build yet, 1
+                         running, 2 ended with status 0, 3 ended with another
+                         status, 4 ended by a signal.
+  compress               done.  Language library.  compress (s): each run of
+                         blanks (spaces, tabs) becomes its last character;
+                         the blanks at the end go (probe 54).
+  copy                   done. Marks and scrap (macro_marks.c). copy (append):
+                         the marked block (or, with no mark, the line of the
+                         cursor) goes into the scrap with its kind, and the
+                         block is unmarked; the cursor does not move. append
+                         not 0 adds to the scrap, which must be empty or of the
+                         same kind; another kind is refused (a message, result
+                         0). A block with nothing in it is a message and 0.
+                         Returns 1 if the scrap was set. Messages: "Block
+                         copied to scrap.", "Lines copied to scrap.", "Line
+                         copied to scrap." (no mark), "Columns copied to
+                         scrap."; with append "... appended to scrap.". The
+                         argument is required.
+  cut                    done. Marks and scrap. cut (append): as copy, and the
+                         block is deleted; the cursor goes to the start of a
+                         character block, to the first line of a line block
+                         (column kept), to the top left corner of a column
+                         block. With no mark the line is cut ("Line cut to
+                         scrap."). Messages "Block cut to scrap.", "Lines cut
+                         to scrap.", "Columns cut to scrap.". A column which
+                         ends inside a tab takes the whole tab. Returns 1 if
+                         cut.
+  delete_block           done. Marks and scrap. Deletes the marked block
+                         without the scrap and unmarks it ("Block deleted.",
+                         "Columns deleted."); the cursor goes where cut puts
+                         it. Returns 1 if a block was deleted, 0 if no block is
+                         marked.
+  delete_char            done.  Editor library.  delete_char (count), the count
+                         is required (a key assignment says "delete_char 1");
+                         at the end of a line it joins the next line.
+  delete_line            done.  Editor library.  The column is kept (guess, to
+                         probe).
+  delete_to_eol          done.  Editor library.  The line end stays.
+  down                   done.  Editor library.  Returns 1 if the cursor moved,
+                         0 if not.
+  drop_anchor            done. Marks and scrap. drop_anchor (kind), the kind is
+                         required: 1 inclusive (the character under the cursor
+                         is marked), 2 column, 3 line, 4 non-inclusive. Marks
+                         from the cursor; a mark which exists is replaced. Any
+                         other kind is an error. There is one mark at a time.
+                         The anchor follows the changes of the text
+                         (src/marks.h). Returns 1.
+  edit_file              done.  Files (macro_files.c).  edit_file (name), the
+                                name is required (an empty name is refused with
+                                a message); a macro which wants the name from
+                                the person asks first with read_string, as
+                                lmsb::edit_key does.  A modified buffer asks
+                                "Write changes? (y/n/Esc)" first.  Returns 1 if
+                                read or a new file, 0 if not (a message, as an
+                                error).  One buffer only until C01: it reads
+                                into the buffer, returns no buffer id [N].  A
+                                remote name (/ssh:HOST:/PATH) gets a buffer of
+                                its own, shown at once and filled when the
+                                text arrives; no question is asked then.
+  end_of_buffer          done.  Editor library.  End of the last line of text.
+  end_of_line            done.  Editor library.  The column after the last
+                         character of the line, and nothing else.  The rule
+                         of the End key (End End: end of the screen, End End
+                         End: end of the file) is the macro end_key in
+                         macros/lmsb.cb.
+  goto_old_line          done.  Editor library, from probe 53.  goto_old_line
+                         (n) goes to the line which had the number n when the
+                         text was loaded or last written; 1 if the cursor
+                         moved, 0 if not (there already, or the line is
+                         gone); beyond the lines the last line; below 1 an
+                         error.
+  ide_clients            done.  Control server.  New.  ide_clients (), no
+                         arguments: the number of programs which are connected
+                         to the control server, 0 when it does not run.
+  ide_start              done.  Control server.  New.  ide_start (path, actual),
+                         both required, the second a string variable: starts
+                         the server on the socket at the path (an empty path
+                         chooses LMSB_SOCKET or the default,
+                         docs/IDE-PROTOCOL.txt) and puts the path in use into
+                         the variable.  Returns 1
+                         if the server runs now, 0 with a message if it could
+                         not start or runs already.
+  ide_stop               done.  Control server.  New.  ide_stop (): disconnects
+                         the clients, removes the socket and stops the server.
+                         Returns 1 if it ran, else 0.  A command which a client
+                         sent may call it: the answer is sent first.
+  inq_line_length        done.  Editor library, from probe 51.  144, or the key
+                         editor::line_length rounded up to a multiple of 16
+                         and kept from 80 to 512; lmsb does not limit lines.
+  inq_mode               done.  Editor library, from probe 51.  1 inserting, 0
+                         overwriting (insert_mode ()).
+  key_repeat             done.  Editor library.  New.  How many times in a row
+                         the command of the key being handled has run (1 for
+                         the first); used by end_key in macros/lmsb.cb.
+  end_of_window          done.  Editor library.  Last line of the window, column
+                         kept.
+  error                  done.  Language library.  Like message, marked as an
+                         error; the macro goes on.
+  error_clear            done.  Build.  New.  Empties the error list (the
+                         output is kept).  Returns 1.
+  error_count            done.  Build.  New.  error_count (kind), required:
+                         the number of entries in the error list, of the kind
+                         0 (all), 1 (errors), 2 (warnings) or 3 (notes).
+                         Another number is an error of the macro.
+  error_current          done.  Build.  New.  error_current (file, line,
+                         column, kind, text), five variables which are
+                         required: the current error of the list.  The file is
+                         whole and plain (made from the directory of the
+                         build, or of make); the line and the column count
+                         from 1 and are 0 if the tool gave none; the kind is
+                         1, 2 or 3 as for error_count.  Returns the number of
+                         the error in the list from 1, or 0 if there is no
+                         current error (the variables are then "" and 0).
+  error_parse            done.  Build.  New.  error_parse (lines, directory),
+                         both required: makes the error list from a list of
+                         lines (the output of a tool, for example from
+                         run_command) with the rules of tools/*.fmt; the
+                         directory (empty for none) is what relative names are
+                         resolved against.  Items which are not strings are
+                         left out.  Returns the number of errors in the list,
+                         or 0 with a message if a build is running.
+  execute_macro          done.  Language library.  Command string (a primitive
+                         by its plain name or a macro by its full name) and
+                         extra arguments; extra variables can receive
+                         put_parm.  A static macro of the module which runs
+                         execute_macro can be named.
+  exit                   done.  Files.  Sets the quit flag of the editor.  With
+                                changes it asks "Write changes? (y/n/Esc)": y
+                                writes first (a failed write does not exit), n
+                                exits, Esc stays.  Returns 1 if the editor is to
+                                leave, else 0 [N].  The original asks "n buffers
+                                have not been saved. Exit [ynw]?"; the list of
+                                buffers and that prompt wait for C01 and the
+                                dialogs.
+  first_error            done.  Build.  New.  Makes the first error current.
+                         Returns 1, or 0 if the list is empty.
+  first_time             done.  Language library.  True on the first run of the
+                         calling macro since it was loaded.
+  get_parm               done.  Language library.  get_parm (n, variable):
+                         argument n of the running macro, from zero, goes
+                         into the variable, and the result is 1; the result
+                         is 0 if there is no such argument (a macro with
+                         "...").  The prompt, the length and the default of
+                         the original are removed with the optional
+                         arguments: a macro asks the person with read_string.
+  goto_line              done.  Editor library.  Line counts from 1; a line past
+                         the end goes to the last.
+  index                  done.  Language library.  Position from 1, 0 if absent;
+                         empty needle gives 0.
+  command_problem        done.  New (P15).  command_problem (line): "" if the
+                         arguments of the command string fit what it takes,
+                         else the sentence for the person who typed it.
+  inq_macro              done.  Language library.  1 if a macro (by its full
+                         name, module::name), a primitive (by its plain name)
+                         or an autoload of the name exists (guess).
+  inq_mark_size          done. Marks and scrap. The number of bytes of the
+                         marked block (a column block counts each row with its
+                         line feed), 0 if nothing is marked. The original gives
+                         a size too; the unit is a guess.
+  inq_marked             done. Marks and scrap. inq_marked (start line, start
+                         column, end line, end column): all four are variables,
+                         counted from 1. The ends are in the order of the text;
+                         for a column mark they are the corners (the lesser and
+                         the greater line and column). No adjustment is made
+                         for the kind. Returns the kind of the mark (1 to 4),
+                         or 0 with the four set to 0 if there is no mark.
+  inq_modified           done.  Editor library.  Uses buffer_modified.
+  next_char              done.  Editor library, from probe 52.  next_char (n)
+                         moves n characters (one without n): the end of a
+                         line and a tab are one each.  1, 0 (no room) or -1
+                         (some room).  lmsb stops at the end of the text.
+  prev_char              done.  Editor library, from probe 52.  The same
+                         backwards.
+  set_read_only          done.  Read only buffers.  set_read_only (flag)
+                         sets the read only flag of the current buffer
+                         (buffer_set_read_only) and returns the old flag.
+  inq_read_only          done.  Read only buffers.  The flag of the current
+                         buffer (buffer_read_only).
+  inq_buffer_read_only   done.  Read only buffers.  inq_buffer_read_only (id):
+                         the flag of the buffer with the number, or -1.
+  inq_names              done.  Files.  inq_names (full_name, extension,
+                                buffer_name), all three required variables:
+                                the whole name (made absolute), the text after
+                                the last dot, the NAME OF THE BUFFER (the name
+                                of the file without its directory unless it was
+                                set; "untitled" for a buffer with no name).
+                                The first two are empty when the file has no
+                                name.  Returns 1.
+                                The order and meaning are a guess; the manual is
+                                silent.
+  inq_position           done.  Editor library.  inq_position (line, column),
+                         both variables required.  Line and column count
+                         from 1.
+  inq_scrap              done. Marks and scrap. inq_scrap (lines, kind), both
+                         variables: the number of lines of the scrap and its
+                         kind (0 empty, 1 characters, 2 columns, 3 lines).
+                         Returns 1 if the scrap holds something. The original
+                         returns the id of the scrap buffer; lmsb has no buffer
+                         for it (inq_scrap_text reads it).
+  inq_scrap_text         done. Marks and scrap. New. inq_scrap_text (text,
+                         kind), both variables: the bytes of the scrap as a
+                         string, and the kind. Returns 1 if the scrap holds
+                         something a string can hold (no zero byte); else the
+                         text is empty and the result is 0.
+  inq_undo               done. Undo. New. inq_undo (undoable, redoable), both
+                         variables: the steps which undo and redo can go
+                         through. Returns the first.
+  insert                 done.  Editor library.  Formats like message.  Always
+                         inserts, also in overwrite mode (insert_mode).
+  left                   done.  Editor library.  Returns 1 if the cursor moved.
+  load_macro             done.  Language library.  Loads a file through the
+                         loader (the name of the file, lmsb.cb or NAME.cb);
+                         failure is an error of the macro.  The file defines
+                         one module; a module which is loaded already is not
+                         loaded again while a macro runs.
+  lower                  done.  Language library.  ASCII letters only.
+  ltrim                  done.  Language library.  Removes blanks at the start
+
+  mail_fetch             done.  Mail.  New.  mail_fetch (account, mailbox,
+                         number), all required: reads one message (counted from
+                         1) of the account into a new scratch buffer, in the
+                         background,
+                         with curl.  The account is the file mail-NAME of the
+                         configuration directory with mode 0600 (docs/
+                         NETWORK-DESIGN.txt).  Returns 1 if the job started,
+                         0 with a message if not (a missing account or program,
+                         a number below 1).
+  mail_list              done.  Mail.  New.  mail_list (account, mailbox), both
+                         required: lists the messages of the mailbox (an empty
+                         mailbox on IMAP: the mailboxes) into a new scratch
+                         buffer, in the background.  Returns 1 if the job
+                         started, else 0 with a message.
+  mark                   done. Marks and scrap. mark (kind): the key Alt-M of
+                         the original. With no mark it drops one of the kind at
+                         the cursor; with a mark of the same kind it takes the
+                         mark away; with a mark of another kind it changes the
+                         kind and keeps the anchor. Returns 1 if there is a
+                         mark afterwards, else 0.
+  message                done.  Language library.  Formats; captured by the
+                         engine and given to a sink.
+  move_abs               done.  Editor library.  move_abs (line, column), both
+                         required; they count from 1; clamps.
+  move_rel               done.  Editor library.  move_rel (lines, columns), both
+                         required; distances may be negative; clamps at 1.
+  next_error             done.  Build.  New.  Makes the next error current (the
+                         first, if none is current).  Returns 1, or 0 if there
+                         is no next error (nothing changes).  The macro
+                         errors::go_next (Ctrl-N) goes to its place.
+  next_word              done.  Editor library, new name.  The key Ctrl-Right
+                                (view_word_right).  Returns 1 if the cursor
+                                moved, else 0.
+  nothing                done.  Language library.  Does nothing.
+  output_file            done.  Files, from the manual (Change output file,
+                                Alt+O).  Optional name; without it the prompt
+                                asks (lmsb::output_key).  A name which is a file
+                                already is refused, as the manual says.  Returns
+                                1 if the name was changed, else 0.  The next
+                                write goes there and starts the backup rule
+                                again.  Not in the primitive list.
+  page_down              done.  Editor library.  Returns 1 if the cursor moved.
+  page_up                done.  Editor library.  Returns 1 if the cursor moved.
+  paste                  done. Marks and scrap. Inserts the scrap before the
+                         cursor with the rules of its kind (src/scrap.h):
+                         characters as typed text; lines as new lines before
+                         the line of the cursor; columns into the lines from
+                         the cursor down at its column (short lines padded as
+                         virtual space is, short rows filled to the width when
+                         text follows, lines made as needed).  The cursor goes
+                         to the end of the pasted text: after the last
+                         character; at the start of the line which follows the
+                         pasted lines; after the last row of the rectangle, on
+                         the line of that row.  "Scrap inserted.", "Columns
+                         inserted.", or "No scrap to insert." (an error,
+                         result 0).
+  prev_word              done.  Editor library, new name.  The key Ctrl-Left
+                                (view_word_left).  Returns 1 if the cursor
+                                moved, else 0.
+  previous_error         done.  Build.  New.  Makes the previous error
+                         current.  Returns 1, or 0 if there is none (nothing
+                         changes).  The macro errors::go_previous (Ctrl-P)
+                         goes to its place.
+  put_parm               done.  Language library.  Sets argument n and the
+                         variable the caller passed.
+  raise_anchor           done. Marks and scrap. Takes the mark away. Returns 1
+                         if there was one.
+  read                   done.  Editor library.  read (count), the count is
+                         required: at most that many characters from the cursor
+                         to the end of the line, with the line end if all of
+                         them fit (a very large count is no limit; guess, to
+                         probe).
+  redo                   done. Undo. New. redo (count): redo up to count undone
+                         steps; the cursor goes to the end of the text put back
+                         (the start of text taken out). Returns the number of
+                         steps redone. "Redo complete.", "Nothing to redo.". A
+                         new change discards the steps which were undone.
+  register_macro         done.  Language library.  Events 0 to 7; the meaning of
+                         each number is the editor's.  The command is named as
+                         in execute_macro; it runs as the module which
+                         registered it.
+  remote_open            done.  Remote files.  New.  remote_open (name), a name
+                         /ssh:user@host:/path: reads the file into the
+                         current buffer in the background with ssh; the
+                         text appears when it arrives and a message says so.
+                         Returns 1 if the job
+                         started, 0 with a message if not.  edit_file and
+                         write_buffer take remote names too.
+  repeat_start           done. Repeat prefix. New. repeat_start (command):
+                         waits for a repeat count. The argument is the full
+                         name of the macro which the key runs (repeat::prefix),
+                         so that the key pressed again multiplies the count by
+                         four. Digits make the count, Esc cancels, the next key
+                         which has a command runs it count times as one step
+                         (src/macro_marks.h). Returns 1.
+  restore_position       done.  Editor library.  restore_position (move), the
+                         argument is required: 0 only forgets the position,
+                         not 0 goes back to it (guess, to probe).
+  returns                done.  Part of the language, not a primitive: sets the
+                         value and ends the macro.
+  right                  done.  Editor library.  Returns 1 if the cursor moved.
+  rindex                 done.  Language library.  Position from 1 of the last
+                         match, 0 if absent.
+  run_command            done.  Build.  New.  run_command (command, output),
+                         both required, the second a list variable: runs a
+                         line with the shell in the working directory, waits
+                         for it, and puts its output (standard output and
+                         standard error, as lines) into the list; at most 4
+                         million bytes are kept.  Returns the exit status, 256
+                         and the number of the signal if a signal ended it, or
+                         -1 with a message if it could not run.  The editor
+                         does not handle keys while it waits.  The build and
+                         the error list are not touched.
+  save_position          done.  Editor library.  A stack of 64 positions.
+  self_insert            done.  Editor library.  Inserts the text of the key
+                                being handled (macro_editor.typed): a character,
+                                a tab for Tab, a line break for Enter
+                                (view_enter).  Used by the action of a key which
+                                has no assignment (_invalid_key in lmsb.cb).  An
+                                error if the key has no text.  Returns 1.
+  set_backup             done.  Files.  set_backup (policy): 0 no backups, 1
+                                NAME.bak before the first write of a session
+                                (any other number except 2 and 3), 2 NAME.bak
+                                before every write, 3 numbered copies
+                                NAME.~N~, of which backup::keep stay.  Returns
+                                the old policy, 0 to 3 [N].
+  set_scrap_info         done. Marks and scrap. set_scrap_info (text, kind):
+                         the scrap becomes the text, of the kind 1
+                         (characters), 2 (columns, the rows ended by line
+                         feeds) or 3 (lines); an empty text empties it. The
+                         original takes one argument, the line ends of its
+                         scrap buffer, which lmsb does not have. Returns 1.
+  set_undo_limit         done. Undo. New. set_undo_limit (steps, bytes): the
+                         most steps and the most bytes of text the history of
+                         the buffer holds (10000 and 16 MB at first); the
+                         oldest steps go first, the newest step always stays,
+                         so 0 keeps one step. Returns 1.
+  sprintf                done.  Language library.  %d %i %u %x %X %o %c %s %%,
+                         flags - 0 + space, width, precision.
+  stop_job               done.  Build.  New.  stop_job (force), required: asks
+                         the running build to end: SIGTERM, or SIGKILL if
+                         force is not 0, sent to the process group of the job
+                         by the process id of its job (never by name).
+                         Returns 1 if a build was running, else 0.  The build
+                         ends (and its message is given) when the editor next
+                         reads the output.
+  strlen                 done.  Language library.  Bytes.
+  substr                 done.  Language library.  substr (s, start, length),
+                         all required.  Start counts from 1; out of range
+                         gives "".  A negative start or length is an error.
+  swap_anchor            done. Marks and scrap. The anchor goes to the cursor
+                         and the cursor to where the anchor was. Returns 1, or
+                         0 if there is no mark.
+  top_of_buffer          done.  Editor library.
+  top_of_window          done.  Editor library.  First line of the window,
+                         column kept.
+  trim                   done.  Language library.  Removes blanks at the end
+
+  undo                   done. Undo. New. undo (count): undo up to count steps
+                         of the buffer. A step is what one command changed (a
+                         macro is one step, unless it calls undo_boundary);
+                         typed characters in a row are one step per run of the
+                         same kind (src/undo.h). The cursor goes to the place
+                         of the change. Undoing back to the saved text makes
+                         the buffer unmodified. Returns the number of steps
+                         undone. "Undo complete.", "Nothing to undo.". The
+                         original also undoes moves of the cursor, marks and
+                         the scrap; lmsb does not yet.
+  undo_boundary          done. Undo. New. Ends the step which is being made, so
+                         that a macro can make its own steps (also when each is
+                         one typed character). Returns 1.
+  unregister_macro       done.  Language library.
+  up                     done.  Editor library.  Returns 1 if the cursor moved.
+  upper                  done.  Language library.  ASCII letters only.
+  url_read               done.  URLs.  New.  url_read (url): reads an http or
+                         https address into a new scratch buffer, in the
+                         background,
+                         with curl.  Returns 1 if the job started, 0 with a
+                         message if not.
+  write_block            done. Marks and scrap. write_block (name): writes the
+                         bytes of the marked block to the file and unmarks it.
+                         A file which exists is not overwritten (a message); no
+                         mark is a message. Returns 1 if written, else 0. The
+                         name is required.
+  write_buffer           done.  Files.  Writes the file of the buffer (no block
+                                writing yet).  Asks "Overwrite? (y/n/Esc)" if
+                                the disk has another file than the one read.
+                                Returns 1 if written, 0 if not (a message, as an
+                                error).  Message "Wrote N bytes to NAME."  No
+                                block write and no prompt for a name; use
+                                output_file.
+
+Session, configuration, colors and autosave (G5; src/macro_config.c).  All
+arguments are required.  The modules macros/session.cb, colors.cb and
+autosave.cb wrap them.  These names are not in the primitive list.
+
+  config_get             done.  config_get (key, default, value): the value of
+                         the key goes to the variable, or the default when the
+                         key is missing or its value is not good for a key
+                         which lmsb knows.  Returns 1 if the key has a good
+                         value, else 0.  Item C13; docs/CONFIG-FORMAT.txt.
+  config_set             done.  config_set (key, value): set a key in memory.
+                         Returns 1; 0, with an error message, for a key which
+                         is not a good name or a value which is not good for a
+                         key which lmsb knows.
+  config_save            done.  config_save (): write the configuration file,
+                         atomically.  Returns 1, or 0 with a message.
+  config_unknown         done.  config_unknown (index, key): the unknown key
+                         with the number (from zero) goes to the variable.
+                         Returns 1 if there is one, else 0.
+  config_path            done.  config_path (path): the path of the
+                         configuration file, or an empty string.  Returns 1 if
+                         there is a file name.
+  state_path             done.  state_path (path): the path of the session
+                         file of the project (in the state directory), or an
+                         empty string.  Returns 1 if there is one.  Items C15
+                         and C28; docs/STATE-FORMAT.txt.
+  state_dir              done.  state_dir (path): the state directory, or an
+                         empty string.  Returns 1 if there is one.  Item C28.
+  state_save             done.  state_save (): note the file of the editor with
+                         its place and write the state: the records of the
+                         files, the session of the project, the histories and
+                         the scrap, atomically.  Returns 1, or 0 with a
+                         message (also for a state file of a newer version,
+                         which is not overwritten).
+  state_file_get         done.  state_file_get (path, line, column, top): the
+                         record of a file.  Returns 1 if there is one, else 0.
+                         Item C28.
+  state_file_put         done.  state_file_put (path, line, column, top): write
+                         the record of a file.  Returns 1, or 0 with a message.
+                         Item C28.
+  state_prune            done.  state_prune (): remove old file records
+                         (state::prune_days), a bounded number at a time.
+                         Returns the number removed.  Item C28.
+  state_restore          done.  state_restore (): open the first file of the
+                         saved session which exists, at its place.  A missing
+                         file is reported and the next is tried; a buffer with
+                         changes is not replaced.  Returns 1 if a file was
+                         opened, else 0.
+  state_history_add      done.  state_history_add (name, text): add a line to
+                         the history of that name as its newest.  Returns 1; 0
+                         for a bad name, a name which says it holds secrets, or
+                         a text with a line end.
+  state_history_count    done.  state_history_count (name): the number of lines
+                         of the history (0 if none).
+  state_history_get      done.  state_history_get (name, index, text): the line
+                         with the number, 0 being the newest.  Returns 1 if
+                         there is one, else 0.
+  state_bookmark_set     done.  state_bookmark_set (number, path, line,
+                         column): keep bookmark 0 to 99 for the next session.
+                         Returns 1, or 0 for a number out of range.
+  state_bookmark_get     done.  state_bookmark_get (number, path, line,
+                         column): the bookmark.  Returns 1 if there is one,
+                         else 0.
+  state_scrap_set        done.  state_scrap_set (type, text): keep the scrap,
+                         cut to 65536 bytes.  Returns 1, or 0 for a bad type.
+  state_scrap_get        done.  state_scrap_get (type, text): the scrap which
+                         the state holds.  Returns 1 if there is one, else 0.
+  state_search_set       done.  state_search_set (pattern, replacement, regex,
+                         case, block, backward): keep the search settings.
+                         Returns 1.
+  state_search_get       done.  state_search_get (pattern, replacement, regex,
+                         case, block, backward): the search settings.  Returns
+                         1 if the state holds them, else 0.
+  state_section_set      done.  state_section_set (name, text): keep a section
+                         of the state file for another module (the windows
+                         package: name windows); the text is its lines joined
+                         with line ends, and an empty text removes the section.
+                         Returns 1; 0, with a message, for a reserved or bad
+                         name or a line which is not allowed.
+  state_section_get      done.  state_section_get (name, text): the lines of
+                         the section joined with line ends.  Returns 1 if there
+                         is such a section, else 0.
+  color_set              done.  color_set (role, foreground, background): set
+                         the colors of a role (#rrggbb, #rgb or X11::name) and
+                         draw again.  Returns 1; 0, with a message, for a bad
+                         role or color.  Item C24.
+  color_get              done.  color_get (role, foreground, background): the
+                         colors of a role as #rrggbb.  Returns 1, or 0 for a
+                         bad role.
+  color_palette          done.  color_palette (number, color): the color of
+                         palette number 0 to 255 as #rrggbb.  Returns 1, or 0
+                         for a number out of range.
+  color_scheme           done.  color_scheme (name): use the scheme NAME.scheme
+                         of the macro path, or the built-in default, remember
+                         it in the configuration and draw again.  Returns 1; 0,
+                         with a message, if there is no such scheme.
+  color_scheme_name      done.  color_scheme_name (name): the name of the
+                         scheme in use.  Returns 1.
+  color_set_role         done.  color_set_role (role, foreground, background):
+                         give a role two colors by number (0 to 255), keep
+                         them as colors::role::NAME (each as X11::name or
+                         #rrggbb) and draw again.  Returns 1; 0, with
+                         "Invalid color: must be 0-255" or a message about
+                         the role.  Item C24 (src/macro_colors2.c).
+  color_syntax_roles     done.  C39.  color_syntax_roles (background, text):
+                         choose the colors of the roles of the languages
+                         (comment, string, keyword, number, character,
+                         preprocessor) for this background and text color
+                         (src/rolepick.c): none is the background, the text or
+                         an earlier role, and each can be read on the
+                         background (one light, one dark).  They get the
+                         background and are kept as colors::role::NAME.  Returns
+                         1; 0, with "Invalid color: must be 0-255", for a number
+                         outside 0 to 255.
+  color_overrides_clear  done.  color_overrides_clear (): set every key
+                         colors::role::NAME to none.  Returns how many.
+  color_style            done.  color_style (role, style): the style words of
+                         a role (bold, italic, underline, plain).  Returns 1,
+                         or 0 with a message.
+  color_style_get        done.  color_style_get (role, style): the style words
+                         of a role.  Returns 1, or 0 for a bad role.
+  color_scheme_list      done.  color_scheme_list (index, name): the name of
+                         the scheme with that number from zero ("default"
+                         first, then the files NAME.scheme in order).  Returns
+                         1, or 0 past the last.
+  autosave_now           done.  autosave_now (): write the recovery file of the
+                         buffer now if it has changes.  Returns the number
+                         written (0 or 1), or -1 after a failure (a message
+                         tells).  Item M14.
+  autosave_set           done.  autosave_set (enabled, idle, interval): switch
+                         autosave on or off and set the idle time and the
+                         forced interval in seconds (1 to 86400).  Returns 1,
+                         or 0 for a time out of range.
+  autosave_get           done.  autosave_get (enabled, idle, interval): the
+                         settings of autosave.  Returns 1.
+  autosave_discard       done.  autosave_discard (): remove the recovery file
+                         of the buffer.  Returns 1.
+
+  The primitives of package G2 (dialogs, menus, prompts, messages), in
+  macro_dialog.c.  The design is in docs/DIALOG-DESIGN.txt.  Everything the
+  person does is a result, never an error of the macro; a mistake of the macro
+  (a handle which is not a dialog, a field which does not exist, a description
+  with an error) is an error of the macro.  Without a display (no front end)
+  every primitive which waits returns 0.
+  ask_key                done.  ask_key (question, choices): a question of one
+                         key on the command line.  "choices" are the letters
+                         which answer it (a capital gives the small letter);
+                         Esc answers 0.  Returns the letter as a number (121
+                         for y), or 0.  The macro prompt::yes_no uses it.
+  choice_list            done.  choice_list (title, items, first): a dialog
+                         with a list box (scroll bar, OK and Cancel).  "items"
+                         is a list (an int is shown as a number); "first" is
+                         the number of the item which starts selected (from
+                         1; another number gives the first item).  Returns the
+                         number of the item chosen, from 1, or 0 for Cancel.
+  choice_filter          done (new).  C51.  choice_filter (title, items,
+                         first): like choice_list, with a line "Filter:"
+                         over the list instead of the buttons.  The letters
+                         typed narrow the list to the items which contain
+                         them (case does not matter), Backspace widens it,
+                         the first match is chosen, Up, Down, PgUp, PgDn,
+                         Home and End move, Enter takes the item and Esc
+                         gives up; a click takes a line.  Returns the place
+                         of the item in the list given, from 1, or 0.
+  choice_filter_delete   done (new).  C93.  choice_filter_delete (title,
+                         items, first, filter, filter_now): choice_filter in
+                         which Del and Ctrl-minus ask to delete the chosen
+                         item (the result is its place with a minus sign).
+  dialog_create          done.  dialog_create (description): make a dialog from
+                         the text of the description (the format is in
+                         DIALOG-DESIGN.txt section 3.1).  Returns its handle,
+                         from 1.  At most 16 dialogs are open at once.
+  dialog_focus           done.  C38.  dialog_focus (handle, variable): the name
+                         of the control which has the focus, or had it when
+                         the dialog ended (a click on a swatch does not move
+                         it).  Returns 1.
+  dialog_set_focus       done.  C38.  dialog_set_focus (handle, name): the
+                         control which has the focus in the next run (now, if
+                         the dialog is open).  Returns 1; 0 for a name which
+                         is none, or a control which cannot have the focus
+                         (a text, a swatch).
+  dialog_free            done.  dialog_free (handle): throw the dialog away.
+                         Returns 1.
+  dialog_get             done.  dialog_get (handle, name, variable): the value
+                         of a field as a string (an edit field its text, a
+                         check box "1" or "0", a radio group the value of the
+                         button which is on, a list box the selected item).
+                         Returns 1.
+  dialog_get_int         done.  dialog_get_int (handle, name): the value as a
+                         number (an int field its number, a check box 0 or 1, a
+                         list box, a list field and a radio group the number of
+                         the item, from 1; a list box with no selection 0).
+  dialog_run             done.  dialog_run (handle, variable): show the dialog
+                         and wait.  The name of the button which ended it is
+                         put into the variable ("" if the events ended).
+                         Returns 1 if a button which is not a cancel button
+                         ended it, 0 for Cancel and Esc.  The dialog can run
+                         again; the values stay.
+  dialog_set             done.  dialog_set (handle, name, text): set a field
+                         from a string.  Returns 1, or 0 if the text does not
+                         suit the field (a list field, a list box and a radio
+                         group take only one of their items, an int field only
+                         a number).
+  dialog_set_int         done.  dialog_set_int (handle, name, number): set a
+                         field from a number (the same cases as dialog_get_int).
+                         Returns 1, or 0 if the number does not suit the field.
+  dialog_set_items       done.  dialog_set_items (handle, name, items): replace
+                         the items of a list box or a list field by a list; the
+                         first is selected.  Returns 1.
+  history_add            done.  history_add (kind, text): add a line to the
+                         history of a kind of prompt (an empty line is not
+                         kept, a line which is there goes to the end).  Returns
+                         1.
+  history_count          done.  history_count (kind): the number of lines.
+  history_get            done.  history_get (kind, number, variable): the line
+                         from 1 (the oldest) into the variable.  Returns 1, or
+                         0 if there is no such line.
+  inq_message            done.  C08 (was missing).  inq_message (variable): the
+                         last message which was shown.  Returns 1 if there is
+                         one.  A message which the level kept back is not it.
+  inq_msg_level          done.  C08 (was missing).  inq_msg_level (): the level,
+                         from 0 to 3; the start value is 3.
+  menu_run               done.  menu_run (title, entries): a pop-up menu in the
+                         middle of the screen.  "entries" is a list of strings,
+                         each an entry in the form of DIALOG-DESIGN.txt section
+                         2 (a "&" marks the hot key, "~" in front disables, "-"
+                         is a separator, two more blanks of indentation make a
+                         sub-menu of the entry above).  Returns the place of
+                         the chosen entry in the list, from 1, or 0.
+  pause_on_error         done.  C08 (was missing).  pause_on_error (on): not 0
+                         makes an error message wait for a key (space, Enter
+                         or Esc) before the macro goes on.  Returns the old
+                         setting, 1 or 0.
+  prompt_names           done.  prompt_names (names): the list of names which
+                         Tab completes in a prompt with the completion "name".
+                         Returns 1.
+  prompt_read            done.  prompt_read (question, history, completion,
+                         initial, variable): a line of text on the command line.
+                         "history" is the kind of prompt (Up and Down walk its
+                         lines; the line which ends with Enter is added).
+                         "completion" is "none", "file" (Tab completes file
+                         names, a second Tab shows a menu), "dir" (the same for
+                         directories only), "name" (the names of prompt_names)
+                         or "buffer" (the names of the open buffers, with the
+                         live list of matches under the line; Enter puts the
+                         name of the chosen buffer into the line, an empty
+                         line stays empty).  A prompt for a file or a directory
+                         with an empty initial text starts with the current
+                         directory.  Returns 1 and puts the line into the
+                         variable, or 0 for Esc (the variable stays).
+  set_msg_level          done.  C08 (was missing).  set_msg_level (level): 0
+                         shows only errors; 1 to 3 show every message (guess:
+                         the manual has no values).  Returns the old level.  Any
+                         other level is an error.
+  read_string            changed.  Now uses the command line: the history is of
+                         the kind "the text of the prompt without the colon and
+                         the blanks", and a prompt which has the word "file" in
+                         it completes file names.  The answer is as before.
+  The macros of macros/dialog.cb (module dialog): message_box (title, text),
+  confirm (title, text), ask_string (title, label, initial, variable), pick
+  (title, items) and quote (text); and of macros/prompt.cb (module prompt):
+  line (question, history, initial, variable), file (question, initial,
+  variable), command (question, initial, variable) and yes_no (question).  The
+  variable of a macro is its last argument; the macro puts the answer into it
+  with put_parm.
+  Keys (package G3, src/macro_keys.c, docs/KEY-DESIGN.txt).  A key is a
+  string in angle brackets: "<Alt-w>", "<Alt-k><x>".  An int for a key is the
+  code point, or 0x200000 plus a named key, plus Shift 0x1000000, Ctrl
+  0x2000000, Alt 0x4000000; 0 is no key.  A map is an int, 1 for the global
+  map.  assign_to_key (above) now assigns into the map on top of the stack.
+  assign_to_key          changed.  A bad key name, an empty command or a command
+                         of 400 characters or more is an error.
+  copy_keyboard          done.  copy_keyboard (map): a new map with the same
+                         assignments.  Returns its id, or 0 if there is no such
+                         map.
+  inq_assignment         done.  inq_assignment (key): the command of the key in
+                         the maps in use (stack, local, global), or "".
+  inq_command            done.  inq_command (): the command which runs, as it
+                         was assigned (with its arguments), or "".
+  inq_idle_default       done.  inq_idle_default (): 2 (seconds; guess).
+  inq_idle_time          done.  inq_idle_time (): the seconds since the last
+                         key.
+  inq_kbd_char           done.  inq_kbd_char (): the next pushed back key as an
+                         int, 0 if there is none; it stays in the queue.
+  inq_keyboard           done.  inq_keyboard (): the map on top of the stack
+                         (1 if the stack is empty).
+  inq_keystroke_macro    done.  inq_keystroke_macro (): 0 idle, 1 recording, 2
+                         playing back.
+  inq_local_keyboard     done.  inq_local_keyboard (): the local map, 0 if none.
+  insert_mode            done.  insert_mode (): 1 inserting, 0 overwriting.
+                         insert_mode (n) sets the mode (0 overwrite) and
+                         returns the one of before.
+  int_to_key             done.  int_to_key (n): the name of the key, "" if n is
+                         no key.
+  key_to_int             done.  key_to_int (key): the int of one key, 0 if the
+                         text is not one key.
+  keyboard_flush         done.  keyboard_flush (): throws the pushed back keys
+                         and the pending keys of a sequence away.
+  keyboard_pop           done.  keyboard_pop (delete): takes the map on top off
+                         the stack and returns its id (0 if the stack was
+                         empty); not 0 for delete also throws the map away.
+  keyboard_push          done.  keyboard_push (map): puts a map on the stack.
+                         Returns 1, or 0 if there is no such map or the stack
+                         (16) is full.
+  keyboard_typeables     done.  keyboard_typeables (): assigns self_insert to
+                         every character key in the map on top.
+  playback               changed.  playback (times): plays the recording; the
+                         result is 0, or 1 a key failed, 2 nothing recorded, 3
+                         recording or too deep, 4 a bad count (with an error
+                         message).  The original has no count.
+  push_back              done.  push_back (key): puts the key (an int) at the
+                         front of the queue.  Returns 1, or 0 for a bad int.
+  read_char              done.  read_char (): the next key as an int, from the
+                         queue or from the window; 0 if it cannot be read.
+  save_keystroke_macro   done.  save_keystroke_macro (file): 1, or 0 with an
+                         error message.
+  set_ctrl_state         done.  set_ctrl_state (n): stores n, returns the old
+                         value; nothing else (guess).
+  use_local_keyboard     done.  use_local_keyboard (map): the local map; 0 for
+                         none.  Returns the old one.  A map which is not there
+                         is an error.
+  New names (the original does not have them):
+  keyboard_assignments   done.  keyboard_assignments (map, list): the strings
+                         "<key> command" of a map into the list (a variable);
+                         returns how many.
+  load_key_table         done.  load_key_table (file): reads a key table file
+                         found in the macro path into the global map; returns
+                         the number of lines which were wrong (the first is the
+                         message).  A file which is not found is an error.
+  load_keystroke_macro   done.  load_keystroke_macro (file): 1, or 0 with an
+                         error message.
+  load_user_keys         done.  load_user_keys (): reads the key file of the
+                         user, if there is one; returns the number of bad lines.
+  new_keyboard           done.  new_keyboard (): an empty map; its id.
+  read_data_file         done.  read_data_file (name, list): the lines of a data
+                         file in the macro path, without blank lines and
+                         comments, into the list (a variable); returns how
+                         many, 0 if the file is not there.
+  remember               done.  remember (): starts or stops the recording of a
+                         keystroke macro; returns 1 while recording.
+  remove_user_key        done.  remove_user_key (key): takes the key away and
+                         keeps that in the key file of the user.  1, or 0 with
+                         a message.
+  reset_user_key         done.  reset_user_key (key): forgets the line of the
+                         user for the key.  1, or 0 with a message.
+  save_user_key          done.  save_user_key (key, command): assigns and keeps
+                         it in the key file of the user.  1, or 0 with a
+                         message.
+  use_file_type_keyboard done.  use_file_type_keyboard (extension): the map
+                         named ".extension" becomes the local map; returns
+                         its id, 0 (and no local map) if there is none.
+  user_keys_file         done.  user_keys_file (): the path of the key file of
+                         the user, "" if there is none.
+  The macros of macros/key.cb (module key): capture (name) and show (); of
+  macros/keys.cb (module keys): edit (); of macros/popup.cb (module popup):
+  open () and load (labels, commands).
+
+  Search (package S1, src/macro_search.c, design in docs/SEARCH-DESIGN.txt).
+  Every argument is given.  A line or a column counts from one.  The code of
+  the syntax ("regexp") is 0 plain text, 1 the syntax of the original, 2 the
+  conventional (POSIX) syntax, -2 the syntax of the original with closures
+  which take as much as they can; any other value is an error of the macro.
+  "case" is nonzero when upper and lower case differ.  "block" is nonzero to
+  search only the marked block.  A bad pattern is a message (an error line,
+  with the place in the pattern) and the result 0; inq_search_status tells
+  what happened.  The messages "Search completed." and "Pattern not found." are
+  made by the macros of module search.
+
+  inq_search             done.  inq_search (name): an option: regexp (1 the
+                         syntax is on, 0 plain text), syntax (1 original, 2
+                         POSIX), case (1 case differs), block (the block
+                         search toggle), wrap, word (whole word), maximal,
+                         keep_case, steps (0 is the default limit), forward
+                         (1 if the last search went forward).  An unknown name
+                         is an error.
+  inq_search_match       done.  inq_search_match (start line, start column,
+                         end line, end column): the place of the last match
+                         found, from one; the end is the first place after it.
+                         Returns 1 if there was one.
+  inq_search_pattern     done.  inq_search_pattern (search, translate,
+                         replacement): the last patterns.  Returns 1 if there
+                         has been a search.
+  inq_search_status      done.  inq_search_status (message, position): how the
+                         last search or translate ended: 0 found, 1 not found,
+                         2 bad pattern, 3 too many steps, 4 no block, 5
+                         cancelled.  For a bad pattern the message and the
+                         character of the pattern (from one).
+  inq_search_tag         done.  inq_search_tag (n, text): the text which the
+                         tag n (0 to 9) of the last match matched.  Returns 1
+                         if the tag took part, else 0 and "".
+  isearch                done.  isearch (backward): search as the person types
+                         (the command line shows I-search and the pattern; see
+                         SEARCH-DESIGN.txt for the keys).  Returns 1 if the
+                         person kept the place (Enter), 0 for Esc or if there
+                         is no screen.
+  search_again           done.  search_again (): the last search pattern again
+                         in the direction of the last search, from one
+                         character on.  Returns the length of the match, or 0
+                         with a message if there is none ("No previous search
+                         pattern." too).
+  search_back            done.  search_back (pattern, regexp, case, length,
+                         block): the last match which starts at or before the
+                         cursor; the cursor goes to its start (or to \c).
+                         Returns the length of the match in characters (1 for
+                         an empty match) and puts it into "length" (0 for an
+                         empty match); returns 0 and leaves the cursor if
+                         there is none.  Remembers the pattern for
+                         search_again.  The original has other results.
+  search_fwd             done.  search_fwd (pattern, regexp, case, length,
+                         block): the first match which starts at or after the
+                         cursor, as search_back.
+  search_string          done.  search_string (pattern, text, regexp, case,
+                         length): the position of the first match in the
+                         string (bytes from one) or 0; "length" is its length
+                         in bytes.  A bad pattern is the message
+                         "search_string: invalid pattern: ..." and 0.
+  set_search             done.  set_search (name, value): sets an option (see
+                         inq_search); returns the old value.  A syntax other
+                         than 1 or 2, a negative step limit and an unknown name
+                         are errors.
+  set_search_pattern     done.  set_search_pattern (search, translate,
+                         replacement): puts the last patterns back (a restored
+                         session).  Returns 1.
+  translate              done.  translate (pattern, replacement, regexp, case,
+                         direction, block, mode): replaces the matches from
+                         the cursor, forward if "direction" is not 0.  The mode
+                         is 0 the first match only, 1 all of them, 2 ask for
+                         each (the question "Change [Yes|No|Global|One]?" with
+                         the keys y n g o; Esc stops).  The replacement has
+                         \0 to \9, \c, \n, \t, \xHH, \\, \U, \L, \E.  Returns
+                         the number of replacements.  One step of undo.  The
+                         cursor ends after the last replacement.
+  translate_again        done.  translate_again (): the last translate again,
+                         in its direction and mode; a marked block limits it.
+                         Returns the number of replacements ("No previous
+                         translate pattern." if there was none).
+
+  Languages (package G6, src/macro_lang.c, data in macros/lang, see
+  docs/LANGUAGE-DATA.txt).  All are new names: the originals are macros of the
+  files INDENT, BRACE, ROUTINES and the language packages.  A line number or a
+  column counts from one; a width of an indent is a number of columns.  The
+  language is the one of the file name of the buffer (the language "text" if
+  there is none) or the one chosen with set_language.
+
+  calc_indent            done.  calc_indent (line).  The indent in columns
+                         which the language gives to the line (the line may
+                         be the one after the last), by the rules of its
+                         indent mode: the indent of the line above for
+                         regular, the smart rules, or the indent the line has
+                         for none.  Changes nothing.
+  check_brackets         done.  check_brackets (angles, line, column, text).
+                         0 if every bracket of the buffer has its partner.
+                         Otherwise the first wrong bracket is given, with its
+                         line and column and its character as a string, and
+                         the result is 1 for an opening bracket which is never
+                         closed (the innermost), 2 for a closing bracket with
+                         nothing open, 3 for a closing bracket which does not
+                         belong to the one which is open.  Strings and
+                         comments are skipped by the language.  A nonzero
+                         "angles" counts < and > as a pair even if the
+                         language does not say so.
+  comment_block          done.  comment_block (first, last).  Comments the
+                         lines out: line comment marks in the column of the
+                         least indent, or a block comment with the marks on
+                         lines of their own in the column where it opens
+                         (LANGUAGE-DATA.txt).  Returns the number of lines
+                         changed or added, 0 if nothing was done (no comment
+                         form, blank lines only).  The cursor stays.
+  expand_template        done.  Expands the abbreviation before the cursor if
+                         the line holds only it (after the indent) and it is
+                         the name of a template of the language; the cursor
+                         goes to the place which the template gives.  Returns
+                         1 if it expanded, else 0.
+  indent_line            done.  indent_line (line).  Sets the indent of the
+                         line to calc_indent and returns the width; a line of
+                         blanks becomes empty and the width is 0.  A cursor
+                         on that line stays on its text.
+  inq_language           done.  The name of the language of the buffer ("" if
+                         there is none).
+  language_for_extension done.  language_for_extension (text).  The name of
+                         the language of a file name or an extension (with or
+                         without the dot), or "".
+  language_names         done.  language_names (list).  The names of the known
+                         languages; returns how many.
+  language_setting       done.  language_setting (name, key).  A value of the
+                         data as a string: name, title, tabs, indent-width,
+                         use-tabs, indent-mode, trim-on-save, the seven
+                         indent numbers (true or false), word-chars, hook,
+                         extensions, filenames, patterns,
+                         interpreters, aliases, template-keys, electric,
+                         comment (the line comment marks), block-comment (the
+                         first pair), case-sensitive, and source (the rule
+                         which found the language of the buffer).  An empty
+                         name is the language of the buffer.  "" for an
+                         unknown language or key.
+  detect_language        done (new, LANG).  detect_language (source).  The name
+                         of the language which the registry (src/langreg.c)
+                         finds for the buffer now, "" if no rule gives one;
+                         the rule goes to the variable: modeline, config-name,
+                         config-extension, filename, pattern, extension,
+                         interpreter or none.  Changes nothing.
+  language_param         done (new, LANG).  language_param (name, key, value).
+                         Changes a parameter of a language (tabs, indent-width,
+                         use-tabs, indent-mode, trim-on-save, the seven
+                         indent numbers, word-chars, hook); an empty name is
+                         the language of the buffer.  Returns 1, or 0 with a
+                         message.  A new tabs reaches the tab stops of the
+                         buffer at once.
+  reapply_language       done (new, LANG).  Gives the buffer the tab stops of
+                         its language again and runs its hook with the event
+                         reapply.  Returns 1 if the buffer has a language.
+  language_notes         done (new, LANG).  language_notes (text).  What is
+                         wrong in the lang.* keys of the configuration, in
+                         a .lang file (file name and line), in a bad rule of
+                         a .routines file or in a hook, one sentence on each
+                         line.  Returns 1 if there is something.
+  lang_electric          done.  lang_electric (text).  After a key made its
+                         text: if it is one of the "electric" bytes of the
+                         language and the line is one whose indent depends on
+                         its text (it starts with a closing bracket or word,
+                         an opening block bracket, or a word which outdents or
+                         aligns), the line gets its indent.  Returns 1 if the
+                         indent changed.
+  lang_enter             done.  The Enter key with indent: a line which starts
+                         with a closing word is put in place, the line is
+                         broken, the new line gets its indent, and a line
+                         which was only blank becomes empty.  Without a
+                         language, or with indent mode none, it only breaks
+                         the line.  Returns 1.
+  line_indent            done.  line_indent (line).  The width in columns of
+                         the white space which starts the line (0 for a line
+                         which does not exist).
+  line_roles             done.  line_roles (line, roles).  Sets "roles" to one
+                         letter for each byte of the line: . normal, c comment,
+                         s string, h character, k keyword, n number, p
+                         directive; returns the length of the line.  This is
+                         the scanner of lang_scan_line for the first
+                         highlighting (C27).
+  highlight_set          done (C27, new).  highlight_set (on).  The switch of
+                         the syntax colors of the current buffer; returns the
+                         old switch.
+  highlight_inq          done (C27, new).  highlight_inq ().  1 if the current
+                         buffer is shown in syntax colors now (switch on, a
+                         language other than text, not above the size limit).
+  highlight_role         done (C27, new).  highlight_role (line, column).  The
+                         role of the character at the place as a string:
+                         comment, string, character, keyword, number,
+                         preprocessor, or "" for none.
+  highlight_set_limit    done (C27, new).  highlight_set_limit (bytes).  The
+                         size of text above which buffers have no colors
+                         (0: no limit); returns the old limit.
+  highlight_inq_limit    done (C27, new).  highlight_inq_limit ().  The limit.
+  match_bracket          done.  match_bracket (line, column, match_line,
+                         match_column).  1 and the place of the partner of
+                         the bracket at the place; 0 if there is none there;
+                         -1 if the bracket has no partner.  The place is
+                         given in screen columns (a tab counts as many as it
+                         covers).  Counts only brackets of the same pair.
+  routine_list           done.  routine_list (list).  The routines of the
+                         buffer as the list name, line, name, line, ...;
+                         returns how many routines.  Only the list; the menu
+                         is routines::list_key (package SESSION).
+  routine_scan           done (package SESSION).  routine_scan (language,
+                         list, problem): the routines of the buffer by the
+                         rules of lang/NAME.routines as kind, name, line, ...;
+                         "problem" describes the first bad rule or is "".
+                         Returns how many, or -1 when the language has no
+                         rules file.  The scan is cached by the change counter
+                         of the buffer (src/session_prims.c).
+  routine_scans          done (package SESSION).  routine_scans (): how many
+                         scans routine_scan made since the start.
+  scrap_ring_count       done (package SESSION).  scrap_ring_count (): the
+                         number of scraps in the ring of the scrap.
+  scrap_ring_label       done (package SESSION).  scrap_ring_label (n, text):
+                         the line of a list for scrap n (1 is the newest):
+                         first line, kind and size.  Returns 1, or 0 out of
+                         range.
+  scrap_ring_use         done (package SESSION).  scrap_ring_use (n): scrap n
+                         becomes the scrap and moves to the front of the ring.
+                         Returns 1, or 0 out of range.
+  scrap_ring_clear       done (package SESSION).  scrap_ring_clear (): empties
+                         the ring and the scrap; returns how many there were.
+  set_indent             done.  set_indent (line, width).  Gives the line the
+                         indent (tabs as far as the tab stops go if the
+                         language wants them, then spaces).  Returns 1, or 0
+                         if there is no language, the line does not exist or
+                         the width is negative.
+  set_language           done.  set_language (name).  The name may be an alias
+                         ("c++", "typescript").  Chooses the language of
+                         the buffer and gives the buffer its tab stops;
+                         returns 1.  An empty name goes back to the language
+                         of the file name.  0 for a name which is unknown.
+  slide_in               done.  slide_in (first, last).  Moves the indent of
+                         each non blank line of the range to the next tab stop
+                         of the language (lines which start inside a string
+                         stay).  Returns the number of lines changed.
+  slide_out              done.  slide_out (first, last).  The same to the stop
+                         before; an indent of 0 stays.
+  uncomment_block        done.  uncomment_block (first, last).  Undoes
+                         comment_block: the two lines of a block comment, or
+                         the comment mark and one blank after it at the start
+                         of each line which has one.  Returns the number of
+                         lines changed or removed.
+
+Buffers, windows and bookmarks (package G1; src/macro_windows.c)
+----------------------------------------------------------------
+
+Buffers have numbers from 1 (never used again).  Windows have numbers from 1
+(never used again); a window number of 0 means the current window where a
+primitive takes one.  Directions are 0 left, 1 right, 2 up, 3 down.  Lines and
+columns count from 1.  Every argument is required.  The design is in
+docs/WINDOW-DESIGN.txt.  Names marked (new) are not in the primitive list.
+
+  create_buffer          done.  create_buffer (title, file, system).  Makes a
+                         buffer and returns its number (0 if it fails).  The
+                         title is the name; with none the name of the file;
+                         with neither "untitled".  A file which is not empty
+                         is read in (a file which does not exist is a new
+                         file).  A nonzero system makes a scratch buffer
+                         (no question when it is left with changes).  The
+                         buffer does not become current.
+  delete_buffer          done.  delete_buffer (id).  Removes the buffer with no
+                         question.  Windows which show it show the next buffer;
+                         the last buffer is replaced by an empty one.  1, or 0.
+  delete_buffer_ask      done (new).  C93.  delete_buffer_ask (id):
+                         delete_curr_buffer for the buffer with this number.
+  delete_curr_buffer     done (new).  delete_curr_buffer ().  The manual's name
+                         of Ctrl-minus.  Asks "Write them? (y/n/Esc)" when the
+                         buffer has changes and is not scratch; y writes it
+                         first (a buffer which cannot be written stays).
+  set_buffer             done.  set_buffer (id).  Shows the buffer in the
+                         current window; it is the buffer of all primitives
+                         from then on, and the place where its cursor was
+                         comes back.  1, or 0 for a number which is no buffer.
+  attach_buffer          done.  The same as set_buffer (one table of buffers
+                         has no buffer without a window to act on).
+  next_buffer            done.  next_buffer ().  Shows the next buffer of the
+                         table (the order of making), round the end; returns
+                         its number.  prev_buffer (new) is the same backwards.
+  inq_buffer             done.  inq_buffer ().  The number of the current
+                         buffer.  (The original has an optional argument; there
+                         are no optional arguments.)
+  inq_views              done.  inq_views (id).  In how many windows the buffer
+                         is shown; 0 for a number which is no buffer.
+  inq_buffer_info        done (new).  inq_buffer_info (id, name, file,
+                         modified, scratch, views): five variables.  Returns 1
+                         or 0.  The file is the whole name or "".
+  inq_buffer_count       done (new).  How many buffers there are.
+  inq_buffer_at          done (new).  inq_buffer_at (index).  The number of the
+                         buffer which is the index-th in the order of use,
+                         counting from 1: the current buffer is the first, then
+                         the others, the most recently used first.
+  find_buffer            done (new).  find_buffer (name).  The buffer which has
+                         this name or whose file has this name; 0 if none.
+  set_buffer_name        done (new).  set_buffer_name (name).  Renames the
+                         current buffer ("<2>" is added to a name in use).
+  open_buffer            done (new).  open_buffer (name).  Edits a file in a
+                         buffer of its own, which the current window shows; the
+                         buffer which was shown stays with its changes.  A file
+                         a buffer has already is shown in that buffer.
+  create_window          done.  create_window (left, bottom, right, top,
+                         title).  Makes a TILED window: the window which holds
+                         the cell (left, top) is split, side by side when the
+                         rectangle is narrower than that window, else one above
+                         the other.  The rectangle is a hint and the title is
+                         not kept.  The new window becomes current; returns its
+                         number, or 0.  create_tiled_window is the same.
+  split_window           done (new).  split_window (how).  0 side by side, 1
+                         one above the other.  The new window shows the same
+                         buffer with a copy of the view, is to the right or
+                         below, and becomes current.  Returns its number or 0.
+  create_edge            done.  create_edge (direction).  A new window on that
+                         side of the current one, which becomes current.  (The
+                         original takes no argument and asks.)
+  delete_window          done.  delete_window (id).  Closes it; the neighbour
+                         takes the space.  1, or 0 (the only window stays).
+  change_window          done.  change_window (direction).  Goes to the window
+                         on that side; returns its number, or 0 if none.
+  next_window            done.  next_window ().  The next window in the order of
+                         the screen, round the end; its number.  prev_window
+                         (new) goes backwards.
+  set_window             done.  set_window (id).  Makes it current.  1 or 0.
+  inq_window             done.  The number of the current window.
+  inq_window_count       done (new).  How many windows.
+  inq_window_id          done (new).  inq_window_id (index).  The number of the
+                         index-th window of the screen, from 1; 0 if none.
+  neighbor_window        done (new).  neighbor_window (id, direction).  The
+                         number of the window next to it, or 0.
+  inq_window_size        done.  inq_window_size (width, height).  The text area
+                         of the current window, in columns and lines.
+  inq_window_info        done.  inq_window_info (id, left, top, width, height).
+                         The rectangle on the screen, with the title row and
+                         the border, from 1.  0 for a window hidden by a zoom.
+  inq_screen_size        done.  inq_screen_size (rows, columns).  The windows
+                         and the row of messages below them.
+  inq_top_left           done.  inq_top_left (top, left).  The line and column
+                         at the top left of the current window.
+  set_top_left           done.  set_top_left (top, left).  Scrolls the window.
+                         The cursor stays if it is still shown, else it moves
+                         into the window.
+  above, above_eq        done.  above (a, b): window a lies wholly above window
+                         b; above_eq (a, b): a starts at the row of b or above.
+  below, below_eq        done.  The same the other way round.  (The sources
+                         call these with other arguments, which are not
+                         documented; this meaning is a guess.)  0 when a
+                         number is no window.
+  zoom_window            done (new).  zoom_window ().  Zooms the current window
+                         to the whole screen, or ends the zoom.  Returns 1 if
+                         it is zoomed now.
+  move_edge              done (new).  move_edge (direction, cells).  Moves the
+                         edge of the current window on that side by that many
+                         cells in that direction (negative: back); stops at the
+                         minimum sizes; returns the cells moved.
+  resize_window          done (new).  resize_window (wider, taller).  Moves
+                         the right (else left) and the bottom (else top) edge
+                         to make the window bigger or, negative, smaller.
+  display_windows        done.  display_windows (flag).  0 draws no windows, 1
+                         draws them.  Returns the old setting.
+  refresh                done.  Does nothing (the screen is drawn after every
+                         key); returns 1.
+  window_color           done.  window_color (number).  The background color
+                         0 to 7 of the current window (the cells of its text
+                         are drawn on it); a negative number takes it away; a
+                         number above 7 is refused with a message.  Returns
+                         the old one, minus one for none.  inq_window_color ()
+                         gives it.  Item C24 (the window argument of the
+                         original is not taken: set_window comes first).
+  drop_bookmark          done.  drop_bookmark (number).  Bookmark 0 to 99 at the
+                         cursor.  A number is held by one place; dropping it
+                         again moves it, from any buffer.  It follows the text
+                         and is kept in the session state.  1, or 0.
+  goto_bookmark          done.  goto_bookmark (number).  Goes there, showing
+                         its buffer in the current window; a file of the
+                         session which is not open is opened.  1, or 0.
+  inq_bookmark           done (new).  inq_bookmark (number, line, column,
+                         buffer).  Where it is.  Returns 1 or 0.
+  clear_bookmark         done (new).  clear_bookmark (number).  1, or 0.
+  wrap_set_margin        done.  wrap_set_margin (column): the right margin of
+                         the current buffer, a column from 2 to 1000 (70 at
+                         first).  Returns the old margin; another column is an
+                         error.
+  wrap_inq_margin        done.  wrap_inq_margin (): the right margin of the
+                         current buffer.
+  wrap_set_wrap          done.  wrap_set_wrap (on): word wrap on (not 0) or off
+                         for the current buffer (off at first).  Returns the old
+                         state.
+  wrap_inq_wrap          done.  wrap_inq_wrap (): 1 if word wrap is on in the
+                         buffer.
+  wrap_set_justify       done.  wrap_set_justify (on): justification on or off
+                         for the buffer (off at first).  Returns the old state.
+  wrap_inq_justify       done.  wrap_inq_justify (): 1 if justification is on in
+                         the buffer.
+  wrap_paragraph         done.  wrap_paragraph (): reformat the marked lines
+                         (the mark goes away) or the paragraph of the cursor
+                         line, for the margin of the buffer; one step of undo.
+                         The cursor goes to the start of the line after.
+                         Returns 1, or 0 if there was nothing to reformat.  See
+                         WP-DESIGN.txt.
+  wrap_center_line       done.  wrap_center_line (): center the text of the
+                         cursor line between the first column and the margin.
+                         Returns 1, or 0 beyond the last line.
+  wrap_typed             done.  wrap_typed (): after self_insert, break the line
+                         at the margin when word wrap is on (lmsb::_invalid_key
+                         calls it).  Returns the number of breaks.
+  wrap_text              done.  wrap_text (text, margin, justify): the text with
+                         every paragraph reformatted for the margin; nothing in
+                         the editor changes.  A margin which is not from 2 to
+                         1000 is an error.
+  font_names             done.  font_names (names): puts the names of the
+                         installed fonts of fixed pitch into the list
+                         variable, sorted; returns how many (0 when the
+                         program has no window).
+  inq_font               done.  inq_font (family, size): puts the family and
+                         the size in points (rounded) of the font in use into
+                         the variables.  Returns 1, or 0 when there is no
+                         window.
+  set_font               done.  set_font (family, size): uses another font,
+                         draws everything again and keeps the choice in the
+                         configuration (font::family, font::size).  Returns 1,
+                         or 0 when the font cannot be used, the size is not
+                         from 6 to 48, or there is no window.
+  command_names          done.  command_names (names): puts the names which a
+                         command may have into the list variable, sorted: the
+                         primitives by their plain names and the macros by
+                         their full names (static macros, _init and _final
+                         are left out).  Returns how many.  Command name
+                         completion of a prompt uses the same list.
+  delete_next_word       done.  delete_next_word (): delete from the cursor to
+                         the start of the next word (the place of next_word).
+                         Returns 1, or 0 at the end of the buffer.  The cursor
+                         stays.
+  delete_previous_word   done.  delete_previous_word (): delete from the start
+                         of the previous word (the place of prev_word) to the
+                         cursor, which then stands there.  Returns 1, or 0 at
+                         the start of the buffer.
+
+Directories and the directory editor (item C44; src/macro_dir.c)
+-----------------------------------------------------------------
+
+Every file is reached through one table of system calls (struct dir_ops in
+macro_dir.h), so a test can make any call fail.  A failure is never an error
+of the macro: the primitive gives 0 (-1 for dir_list) and keeps the reason,
+which inq_dir_error gives.  The entries and the examples are in part 9.21 of
+docs/MACRO-REFERENCE.txt, the module in docs/DIRED.txt.  All are new names.
+
+  dir_list               done (new).  dir_list (path, names, modes, owners,
+                         sizes, times, flags).  The five lists have one string
+                         for each entry; the mode is ten characters as ls -l
+                         writes them.  Flags: 1 names with a dot, 16 "." and
+                         "..", 2 directories first, 4, 8, 12 sort by time,
+                         size, extension.  Sorted by the bytes of the name.
+                         Returns the count, or -1.
+  file_stat              done (new).  file_stat (path, fields): name, size,
+                         mode, owner, time, type, link target and the type
+                         after following links (eight strings).  1, or 0.
+  dir_absolute           done (new).  dir_absolute (path): the whole name, by
+                         the text alone ("." and ".." taken out).
+  dir_match              done (new).  dir_match (pattern, name): a shell
+                         pattern (with * ? [) or a part of the name; case
+                         matters; the empty pattern matches all.
+  inq_cwd                done (new).  C50.  inq_cwd (text): the current
+                         directory (the working directory of the process).
+                         Returns 1, or 0 with the reason kept.
+  set_cwd                done (new).  C50.  set_cwd (path): makes the path the
+                         current directory; a tilde and variables are
+                         expanded.  Returns 1, or 0 with the reason kept.
+  inq_dir_error          done (new).  inq_dir_error (text): the reason of the
+                         last failure of these primitives.  1 if there is one.
+  rename_file            done (new).  rename_file (from, to): nothing is
+                         replaced; between file systems copy and delete.
+  copy_file              done (new).  copy_file (from, to, flags): 1 replace,
+                         2 a directory with all in it (links copied as links,
+                         never followed).  A copy which fails is removed.
+  make_directory         done (new).  make_directory (path, parents): with
+                         parents the directories on the way are made too.
+  delete_file            done (new).  delete_file (path, flags): flag 1 a
+                         directory with all in it; a link is removed as a
+                         link; "/", "." and ".." and names ending in them are
+                         refused; it never asks.
+  chmod_file             done (new).  chmod_file (path, mode): 0 to 07777.
+  dir_layout             done (new).  dir_layout (path, flags, pattern,
+                         old_names, old_marks, text, names, marks, column):
+                         the lines of a dired buffer for a directory (in
+                         chunks), the names joined with slashes, the marks
+                         and the column of the names.  Returns the count.
+  dir_pick               done (new).  dir_pick (names, marks, kind, picked):
+                         the names which have a mark.  Returns how many.
+  dir_mark_match         done (new).  dir_mark_match (pattern, names, marks,
+                         new_marks): a star for the names which match.
+  set_buffer_keyboard    done (new).  set_buffer_keyboard (map): the key map
+                         of the current buffer (0 for none); returns the old
+                         one.  Keys are looked up in it as in the local map.
+  inq_buffer_keyboard    done (new).  inq_buffer_keyboard (): that map.
+
+  Help (package HELP; the manual is in docs/MACRO-REFERENCE.txt 9.23):
+  help_load              done (new).  help_load (): read the help files named in
+                         help/files.txt of the macro path; returns the number of
+                         topics.
+  help_count             done (new).  help_count (): the number of topics.
+  help_name              done (new).  help_name (topic): the name of a topic,
+                         numbered from 1.
+  help_title             done (new).  help_title (topic): its title or "".
+  help_group             done (new).  help_group (topic): its group or "".
+  help_find              done (new).  help_find (name): the topic of a name or
+                         alias, 0 if none.
+  help_for_command       done (new).  help_for_command (command): the topic of a
+                         command (the whole, else its first word), 0 if none.
+  help_commands          done (new).  help_commands (topic, list): the commands
+                         a topic names; returns how many.
+  help_page              done (new).  help_page (topic, list): the lines of the
+                         page of a topic; returns how many.
+  help_filter            done (new).  help_filter (text, list): the topics the
+                         text selects, best first; returns how many.
+  help_link              done (new).  help_link (line, column, name): the link
+                         which holds the column; returns its start column or 0.
+  help_link_next         done (new).  help_link_next (line, column, name): the
+                         first link which starts after the column.
+  help_link_prev         done (new).  help_link_prev (line, column, name): the
+                         last link which starts before the column.
+  help_visit             done (new).  help_visit (topic): note a topic as shown
+                         in the history.
+  help_back              done (new).  help_back (): move back in the history;
+                         returns the topic, 0 at the first.
+  help_forward           done (new).  help_forward (): move forward; returns the
+                         topic, 0 at the last.
+  help_history           done (new).  help_history (list): the topics seen;
+                         returns the place of the current one, 0 if none.
+  inq_prior_command      done (new).  inq_prior_command (): the command which
+                         ran before the one which runs now, or "".
+
+System, tabs and the table of macros (C61 to C65)
+-------------------------------------------------
+
+The arguments and results are in docs/MACRO-REFERENCE.txt, part 9.  Where the
+manual of the original is silent, the meaning is taken from the calls in the
+macro sources of the original.
+
+  cd                     done.  C61.  cd (directory); "" or nothing shows it.
+  getwd                  done.  C61.  getwd (out directory).  The original
+                         takes a drive letter first; there are no drives.
+  exist                  done.  C61.  A file or a directory.
+  del                    done.  C61.  One file, no wild cards; an edited file
+                         is refused.
+  file_pattern           done.  C61.  A shell pattern; returns the count.
+  find_file              done.  C61.  (name, size, date, time, mode), all
+                         optional from the end; date YYYYMMDD, time HHMMSS.
+  beep                   done.  C63.
+  date                   done.  C63.  Returns "YYYY-MM-DD"; sets (year, month,
+                         day, month_name).
+  time                   done.  C63.  Returns "HH:MM:SS"; sets (hours,
+                         minutes, seconds, hundredths).
+  version                done.  C63.  Shows the notice; returns "1.0".
+  distance_to_tab        done.  C64.
+  tabs                   done.  C64.  tabs (stop, ...), or asks.
+  use_tab_char           done.  C64.  "y", "n", a number, or nothing to
+                         toggle; for each buffer.
+  delete_macro           done.  C65.  Unloads a module.
+  inq_called             done.  C65.
+  set_calling_name       done.  C65.
+  dos                    done.  C62.  Runs a line, its output goes to the
+                         messages; with nothing, a terminal window.  The
+                         further arguments of the original are not taken.
+  inq_environment        done.  C62.
+  inq_cmd_line           done.  C62.  The arguments of the program.  The
+                         macro sources of the original use it as the text typed
+                         at a prompt; that meaning is not provided.
+  inq_system             done.  C62.  Whether a buffer is a system buffer.
+  transfer               done.  C62.  (buffer, line, column, line, column),
+                         both ends included, to the cursor.
+  process                done.  C62.  Runs keys until a key runs exit, which
+                         then only ends this process.
+
+Missing, by what they need
+--------------------------
+
+  Mouse (C12, closed; not planned): the BRIEF primitives for the action of
+  button 2 are not provided (button 2 pastes and button 3 opens the menu;
+  both can be assigned to another command with assign_to_key).
+      _mouse_action inq_mouse_action set_mouse_action
+
+  Probed and done (C66, the probe notes, probes 51 to 54): goto_old_line,
+  compress, inq_line_length, inq_mode, next_char and prev_char, listed in
+  the alphabetical table above.
+
+  Search and regular expressions (C10): done, see the section Search (package
+  S1) above.
+
+Counts
+------
+
+  names in the primitive list        160
+  done                           151
+  missing                        9
+
+Done names which are not in the primitive list: inq_scrap_text, inq_undo, redo,
+repeat_start, set_undo_limit, undo and undo_boundary (marks, scrap, undo and
+the repeat prefix), output_file (the manual names it),
+Done names which are not in the primitive list: the primitives for languages
+(calc_indent to uncomment_block above), the five highlight primitives
+(highlight_set, highlight_inq, highlight_role, highlight_set_limit and
+highlight_inq_limit, C27), output_file (the manual names it),
+read_string (new: read_string (prompt, variable) asks the person for a line
+with the prompt of the editor and puts it into the variable; it gives 1 if the
+person answered, 0 if the person cancelled or there is no way to ask),
+next_word and prev_word (new, for the keys), and the list
+primitives list_count, list_get, list_set, list_append, list_insert,
+list_remove, list_find, list_join and list_split.  They belong to the list
+type, which is new (MACRO-DESIGN.txt).
+
+Commands which the sources only name in strings
+-----------------------------------------------
+
+Given to assign_to_key or execute_macro.  They run as primitives, since
+macro_execute reaches primitives by their plain name.  A primitive which needs
+arguments gets them in the command string: "delete_char 1".
+
+  beginning_of_line      done
+  down                   done
+  drop_bookmark          done
+  end_of_buffer          done
+  end_of_line            done
+  exit                   done
+  insert_mode            done
+  left                   done
+  nothing                done
+  page_down              done
+  page_up                done
+  right                  done
+  self_insert            done
+  set_backup             done
+  top_of_buffer          done
+  up                     done
+
+Terminals and claude (job TERM, items C41 and C42; src/macro_term.c).  All
+arguments are required.  The macros macros/term.cb and macros/claude.cb wrap
+them.  These names are not in the primitive list.
+
+  term_open              done.  term_open (command, directory, error): starts
+                         the command (split at blanks, no shell; empty is the
+                         shell of the person) in a new terminal which the
+                         current window shows live; returns the number of the
+                         terminal, or 0 with the reason in the variable.
+  term_send              done.  term_send (id, text): types the text into the
+                         terminal as it is.  Returns 1, or 0 when there is no
+                         such terminal or its program ended.
+  term_paste             done.  term_paste (id, text): a paste, with the
+                         markers of bracketed paste if the program asked for
+                         them.  Returns 1 or 0.
+  term_close             done.  term_close (id): ends the program, removes the
+                         terminal and its buffer.  Returns 1 or 0.
+  term_list              done.  term_list (ids): the numbers of the terminals
+                         in the list variable; returns how many.
+  term_title             done.  term_title (id, title): the title which the
+                         program set, else the name of the buffer; returns 1
+                         or 0.
+  term_id                done.  term_id (): the terminal whose buffer the
+                         current window shows, or 0.
+  term_live              done.  term_live (id): 1 if the current window shows
+                         the terminal live.
+  term_scrollback        done.  term_scrollback (id, on): shows the scrollback
+                         as text (on) or the live terminal.  Returns 1 or 0.
+  term_state             done.  term_state (id, status): 1 while it runs, 0
+                         when it ended (status is the exit status), -1 if
+                         there is no such terminal.
+  term_copy              done.  term_copy (id, what): puts the selection (0),
+                         the screen (1) or all the text (2) into the scrap.
+                         Returns 1 or 0.
+  term_text              done.  term_text (id, what, text): the same text in
+                         the variable; returns its length or -1.
+  term_paste_marked      done.  term_paste_marked (id): pastes the marked text
+                         of the current buffer into the terminal; the mark and
+                         the scrap are not touched.  Returns 1 or 0.
+  term_set_prefix        done.  term_set_prefix (key): the key (a name as the
+                         key tables write it) which starts a command of the
+                         editor in a terminal window.  Returns 1 or 0.
+
+The mouse (C12), new primitives of lmsb (src/macro_mouse.c)
+-----------------------------------------------------------
+
+  inq_mouse        done (new).  inq_mouse (out column, out row, out button,
+                   out clicks, out mods): the last mouse event.
+  inq_mouse_text   done (new).  inq_mouse_text (out line, out column): the
+                   text place of the last event; returns the area (0 none,
+                   1 text, 2 title row, 3 border, 4 scroll bar, 5 status row).
+  mouse_cell       done (new).  mouse_cell (column, row): the area of a cell.
+  mouse_goto       done (new).  Current window and cursor to the event.
+  mouse_extend     done (new).  Extend the mark to the event.
+  mouse_word       done (new).  Mark the word under the cursor.
+  mouse_line       done (new).  Mark the line of the cursor.
+  mouse_drag       done (new).  mouse_drag (kind): carry the mark to the event.
+  mouse_paste      done (new).  mouse_paste (which): paste the primary (1) or
+                   the clipboard (2) as characters.
+  mouse_primary    done (new).  Make the marked block the primary selection.

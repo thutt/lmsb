@@ -1,0 +1,81 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module edit_more {
+    string spot(void)
+    {
+        int line, column;
+        string text;
+
+        inq_position(line, column);
+        sprintf(text, "%d,%d", line, column);
+        return text;
+    }
+
+    // Words: next_word and prev_word move by a word.
+    string words(void)
+    {
+        string trail;
+
+        move_abs(1, 1);
+        next_word();
+        trail = spot();
+        next_word();
+        trail += " " + spot();
+        prev_word();
+        trail += " " + spot();
+        return trail;
+    }
+
+    // inq_modified says whether the buffer has changes not written.
+    int modified(void)
+    {
+        int before = inq_modified();
+
+        insert("x");
+        return before * 10 + inq_modified();
+    }
+
+    // The window primitives keep the column.  A short buffer fits in the
+    // window, so its top and its end are the ends of the text.
+    string window(void)
+    {
+        string trail;
+
+        move_abs(2, 3);
+        top_of_window();
+        trail = spot();
+        end_of_window();
+        trail += " " + spot();
+        page_down();
+        trail += " " + spot();
+        page_up();
+        trail += " " + spot();
+        return trail;
+    }
+
+    // A key which has no text cannot be typed by self_insert.
+    void typed(void)
+    {
+        self_insert();
+    }
+
+    // key_repeat counts how often the key which is running was pressed in
+    // a row.  Outside of a key it is 1.
+    int repeats(void)
+    {
+        return key_repeat();
+    }
+}

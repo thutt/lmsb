@@ -1,0 +1,196 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# D (version 2).  Block comments of the form /+ +/ nest, those of the form
+# /* */ do not; a doc comment (///, /** */, /++ +/) is a comment.  A string
+# may go over lines.  The wysiwyg strings r"..." and `...`, the hex strings
+# x"..." and the delimited strings have no escapes.  The delimited strings
+# q"(...)", q"[...]", q"{...}" and q"<...>" count their brackets, as the token
+# string q{...} counts its braces; q"ID ... ID" ends at a line which starts
+# with the identifier and a quote.  Any other delimiter (q"/.../") is one of
+# the bytes listed below.  A suffix (c, w, d) of a string is plain text.
+# An attribute (@safe, @name) has the role of a directive; the line starting
+# with # (#line, #!) is a directive.  A file foo.d whose first line is a rule
+# of make is the list of dependencies which gcc -MD writes, and not D.
+
+language d
+title "D"
+extensions d di
+case-sensitive true
+tabs 4
+use-tabs false
+indent-mode smart
+
+# The registry: other names, file name globs, interpreters and the package
+# parameters (docs/LANGUAGE-DESIGN.txt).
+aliases dlang
+interpreters rdmd dub dmd ldc gdc
+trim-on-save true
+unless-first-line make-rule
+
+line-comment //
+block-comment /* */
+block-comment /+ +/ nested
+string "\"" "\"" escape "\\" multiline
+string "r\"" "\"" raw multiline
+string "x\"" "\"" raw multiline
+string "`" "`" raw multiline
+string "q\"(" ")\"" raw multiline nested
+string "q\"[" "]\"" raw multiline nested
+string "q\"{" "}\"" raw multiline nested
+string "q\"<" ">\"" raw multiline nested
+string "q{" "}" raw multiline nested
+string "q\"/" "/\"" raw multiline
+string "q\"|" "|\"" raw multiline
+string "q\"!" "!\"" raw multiline
+string "q\"#" "#\"" raw multiline
+string "q\"'" "'\"" raw multiline
+string "q\"~" "~\"" raw multiline
+string "q\"+" "+\"" raw multiline
+string "q\"=" "=\"" raw multiline
+string "q\"*" "*\"" raw multiline
+string "q\"@" "@\"" raw multiline
+string "q\"^" "^\"" raw multiline
+string "q\"%" "%\"" raw multiline
+string "q\"&" "&\"" raw multiline
+string "q\"-" "-\"" raw multiline
+string "q\"." ".\"" raw multiline
+string "q\"," ",\"" raw multiline
+string "q\":" ":\"" raw multiline
+string "q\";" ";\"" raw multiline
+string "q\"?" "?\"" raw multiline
+string "q\"$" "$\"" raw multiline
+heredoc "q\"" close "\""
+character "'" "'" escape "\\" max 12
+preprocessor #
+attribute-mark @
+member-marks .
+keywords abstract alias align asm assert auto body bool break byte case cast
+keywords catch cdouble cent cfloat char class const continue creal dchar
+keywords debug default delegate delete deprecated do double else enum export
+keywords extern false final finally float for foreach foreach_reverse
+keywords function goto idouble if ifloat immutable import in inout int
+keywords interface invariant ireal is lazy long macro mixin module new
+keywords nothrow null out override package pragma private protected public
+keywords pure real ref return scope shared short static struct super switch
+keywords synchronized template this throw true try typedef typeid typeof
+keywords ubyte ucent uint ulong union unittest ushort version void volatile
+keywords wchar while with __FILE__ __FILE_FULL_PATH__ __MODULE__ __LINE__
+keywords __FUNCTION__ __PRETTY_FUNCTION__ __gshared __traits __vector
+keywords __parameters __DATE__ __EOF__ __TIME__ __TIMESTAMP__ __VENDOR__
+keywords __VERSION__
+
+bracket ( )
+bracket [ ]
+bracket { } block
+
+# A line which goes on, and the body of if, else, for and the like which has
+# no braces.
+control-words if else for foreach foreach_reverse while do with synchronized
+control-words version debug
+statement-end ; { } , :
+continuation-indent true
+
+# The labels of a switch are one step in, and the next one lines up with the
+# one before.
+indent-after-start case default
+align-with case case default
+align-with default case default
+align-with else if else static version debug
+electric { } ) ] :
+
+routine-c true
+routine-depth 0 2
+routine-scope true
+routine-exclude if for foreach foreach_reverse while switch return catch else
+routine-exclude do synchronized with scope version debug assert cast new
+routine-exclude throw typeof typeid delete mixin pragma super is in out
+routine-exclude function delegate case static
+
+template-keys tab
+
+template i
+    | if (\c)
+    | {
+    |>
+    | }
+end
+
+template ie
+    | if (\c)
+    | {
+    |>
+    | }
+    | else
+    | {
+    |>
+    | }
+end
+
+template f
+    | for (\c; ; )
+    | {
+    |>
+    | }
+end
+
+template fe
+    | foreach (\c; )
+    | {
+    |>
+    | }
+end
+
+template w
+    | while (\c)
+    | {
+    |>
+    | }
+end
+
+template sw
+    | switch (\c)
+    | {
+    |> case :
+    |>> break;
+    |> default:
+    |>> break;
+    | }
+end
+
+template try
+    | try
+    | {
+    |>
+    | }
+    | catch (\c)
+    | {
+    |>
+    | }
+end
+
+template ut
+    | unittest
+    | {
+    |> \c
+    | }
+end
+
+template main
+    | void main()
+    | {
+    |> \c
+    | }
+end

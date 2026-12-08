@@ -1,0 +1,230 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the language cobol.
+.doc The language COBOL
+.h1 The language COBOL [lang-cobol]
+.ix COBOL
+.ix cobol language
+.ix Fixed form
+.ix Sequence area
+The language {c:cobol} is the set of rules for COBOL source files in fixed
+form: sequence numbers in columns 1 to 6, the indicator in column 7, the
+divisions, sections and paragraphs in area A (column 8) and the statements in
+area B (column 12).  The language is chosen for the files with the extensions
+{c:cob}, {c:cbl}, {c:cpy} and {c:cobol}.
+
+.h2 How the language is chosen [lang-cobol-choice]
+.table 22 38
+Rule | Value
+Extensions | {c:cob}, {c:cbl}, {c:cpy}, {c:cobol}
+Names and patterns | none
+First line | none
+Other names | {c:cob}
+Case of words | The words do not differ in case.
+.end
+The first of these rules that names a language decides: a modeline, the
+configuration, the data files, the first line ({n:prog-languages-choice}).
+The other name is for a modeline such as {c:*> -*- mode: cobol -*-}, for the
+command {c:startup::choose_language} and for the settings
+{c:lang::ext::EXTENSION} and {c:lang::file::NAME}.  The extension of a file is
+compared without regard to case.
+
+.h2 Tab stops and indent [lang-cobol-indent]
+.table 22 12 26
+Parameter | Default | Setting
+Tab stops | columns 8, 12, 16 to 72 | {c:lang::cobol::tabs}
+Tabs in the indent | false | {c:lang::cobol::use-tabs}
+Indent mode | smart | {c:lang::cobol::indent-mode}
+Indent step | 4 | {c:lang::cobol::indent-width}
+Blanks at the end of a line are removed on save | true |
+ {c:lang::cobol::trim-on-save}
+.end
+The tab stops are the columns of the areas: 8, 12, 16 and so on up to 72, and
+then every 4 columns.  {k:Shift-F7} shows the values for a buffer: "cobol
+(extension), tabs 4, indent 4, smart".  The indent step is the
+distance of the tab stops (4) when {c:indent-width} is not set.  The language
+has no indent numbers.
+
+The columns of a line have these meanings:
+.table 16 44
+Columns | Meaning
+1 to 6 | The sequence area.  The scanner and the indent skip it, and
+ {k:Shift-F3} does not change it.
+7 | The indicator.  A {c:*} or a {c:/} makes the line a comment line, and all
+ of it has the role comment.
+8 to 11 | Area A.  Indent level zero is column 8; the indent never goes
+ below it.
+12 to 72 | Area B.
+after 72 | Not text: the characters have the role comment.
+.end
+The language has no rule for a continuation line (a {c:-} in column 7), and
+{k:Enter} does not wrap a statement at column 72.
+
+The smart indent works from the words of the lines.  The line that follows
+a line that starts with one of these words is indented as follows:
+.table 28 32
+Line starts with | Next line
+{c:IF} | One step in, up to {c:END-IF}.
+{c:EVALUATE} | One step in, up to {c:END-EVALUATE}.
+{c:ELSE} | One step in; the {c:ELSE} itself is at the column of its
+ {c:IF}.
+{c:PROCEDURE} | One step in, to column 12; the lines after it stay there.
+.end
+The words {c:END-IF} and {c:END-EVALUATE} are put at the column of the
+{c:IF} or {c:EVALUATE} when {k:Enter} ends the line.  {c:WHEN} lines are one
+step in an {c:EVALUATE} and so are their statements.  {c:PERFORM} and
+{c:END-PERFORM} are not a pair: the lines between them are not indented.  A
+paragraph name is indented like a statement: in the procedure division it is in
+column 12.  An {c:IF} that a period ends, with no {c:END-IF}, stays open for
+the indent.  A line typed in column 1 stays in column 1; the lines after it
+start in column 8.
+
+The lines below are typed one after the other, after one {k:Tab}, each without
+a leading blank and each ended with {k:Enter}; the buffer holds this (blanks
+shown as typed):
+.code
+         IDENTIFICATION DIVISION.
+         PROGRAM-ID. HELLO.
+         PROCEDURE DIVISION.
+             MAIN.
+             IF X > 1
+                 DISPLAY "A"
+             ELSE
+                 DISPLAY "B"
+             END-IF.
+             EVALUATE X
+                 WHEN 1
+                 DISPLAY "1"
+             END-EVALUATE.
+             STOP RUN.
+.end
+
+.h2 Comments, strings and brackets [lang-cobol-marks]
+A comment is a line with {c:*} or {c:/} in column 7, or the text from {c:*>}
+to the end of the line, or the text after column 72.  A string starts and ends
+with {c:"} or with {c:'}; the language has no escape character.  The
+parentheses {c:( )} match.  The pairs {c:IF} with {c:END-IF} and {c:EVALUATE}
+with {c:END-EVALUATE} are blocks for the indent.  The key {k:)} is electric:
+the line is indented again when the key is typed, as the line that opened the
+parenthesis.  The language has no other electric key.  The hyphen is part of
+a word ({c:word-chars}), so {c:PROGRAM-ID} and {c:END-IF} are single words.
+
+.h2 Words and colors [lang-cobol-words]
+The words of the data file {c:macros/lang/cobol.lang} have the role keyword:
+the divisions and sections, the verbs ({c:MOVE}, {c:PERFORM}, {c:DISPLAY} and
+so on), {c:PIC}, {c:VALUE}, the figurative constants {c:ZERO}, {c:SPACE} and
+their plurals, and the scoped terminators.  A comment line, text after
+{c:*>} and text after column 72 have the role comment; strings and numbers have
+their own roles.  Because the words do not differ in case, {c:move} and
+{c:MOVE} have the same color.  The colors follow the color scheme of the
+person.
+
+.h2 Templates [lang-cobol-templates]
+{k:Tab} expands an abbreviation when the cursor is at its end and nothing else
+stands on the line after the indent.  The abbreviation may start in column 1 or
+later: the text then starts in column 8.  The abbreviation is written in either
+case; the text is in capitals.  The mark {c:|} below is the cursor.
+.table 14 46
+Abbreviation | What Tab gives
+{c:id} | {c:IDENTIFICATION DIVISION.}, then {c:PROGRAM-ID. |}, then
+ {c:ENVIRONMENT DIVISION.}, {c:DATA DIVISION.}, {c:WORKING-STORAGE SECTION.}
+ and {c:PROCEDURE DIVISION.}, and {c:STOP RUN.} one step in.
+{c:perf} | {c:PERFORM | UNTIL}, an empty line one step in, then
+ {c:END-PERFORM}.
+{c:mov} | {c:MOVE | TO}.
+{c:if} | {c:IF |}, an empty line one step in, then {c:END-IF}.
+{c:ev} | {c:EVALUATE |}, {c:WHEN} one step in, an empty line two steps in,
+ then {c:END-EVALUATE}.
+{c:disp} | {c:DISPLAY |}.
+.end
+The new lines have the indent of the line of the abbreviation.
+
+.h2 The routine list [lang-cobol-routines]
+{k:Ctrl-G} lists the paragraphs, found by the rule of the file
+{c:macros/lang/cobol.routines}.  A paragraph is a line whose name starts in
+column 8 or after it, after the six columns of the sequence area and the
+indicator column (the columns may be blank), and is followed by a period and
+nothing else.  The name may hold letters, digits and hyphens and starts with a
+letter or a digit, in either case.  Every entry has the kind {c:paragraph}, as
+in {c:paragraph  MAIN-PARA  (line 4)}.  The indent puts a paragraph name that
+is typed in the procedure division in column 12, and it is listed there.  A
+section header ({c:NAME SECTION.}), a paragraph with text after the period, a
+comment line and the statements of one word ({c:EXIT.}, {c:GOBACK.},
+{c:CONTINUE.} and the scope terminators such as {c:END-IF.}) have no entry.
+The dialog is described in {x:mac-routines}.
+
+.h2 Keys [lang-cobol-keys]
+.table 22 38
+Key | What it does
+{k:Enter} | Break the line and indent the new line as the language says; a
+ | line that starts with {c:ELSE}, {c:END-IF} or {c:END-EVALUATE} is put in
+ | place.
+{k:Tab} | Expand the abbreviation before the cursor; with a marked block,
+ | slide the lines in by one stop; otherwise insert blanks up to the next
+ | tab stop (8, 12, 16 and so on).
+{k:Shift-Tab} | Slide the marked lines, or the cursor line, out by one stop,
+ | not further than column 8.
+{k:)} | Type the character and indent the line again.
+{k:Ctrl-/} | Put {c:*> } at the smallest indent of the marked lines, or at
+ | the indent of the cursor line, and make columns 1 to 6 of each of them
+ | blank.
+{k:Ctrl-\} | Take away the {c:*> } at the start of the marked lines, or of the
+ | cursor line, keeping the indent.
+{k:Ctrl-]} | Go to the matching parenthesis ({n:mac-brace}).
+{k:Ctrl-[} | Go to the first parenthesis with no partner ({n:mac-brace}).
+{k:Shift-F3} | Give the marked lines the indent that the language says.
+{k:Shift-F4} | Insert the scrap and indent the inserted lines.
+{k:Ctrl-G} | List the paragraphs and go to the one chosen.
+{k:Ctrl-PgDn} | Go to the next paragraph.
+{k:Ctrl-PgUp} | Go to the previous paragraph.
+{k:Shift-F7} | Show the language of the buffer and its main parameters.
+{k:Ctrl-F3} | Choose the language of the buffer by its name.
+{k:Ctrl-F4} | Give the buffer the tab stops of its language again.
+.end
+{k:Ctrl-/} and {k:Ctrl-\} work on the marked lines, or on the cursor line when
+nothing is marked.
+.caution {k:Ctrl-/} writes blanks over columns 1 to 6 of the lines that it
+changes: the line {c:000800 DISPLAY "A"} becomes
+{c:       *> DISPLAY "A"}, and the sequence number is lost.  {k:Ctrl-\} does
+not bring it back.
+
+{k:Shift-F3} on a comment line that has {c:*} or {c:/} in column 7 moves the
+character to the column of the indent, and the line is no longer a comment
+line.  The messages of {k:Ctrl-]} and {k:Ctrl-[} are "The cursor is not on a
+bracket.", "Unmatched ( at line N, column M." and "All brackets match."; a
+parenthesis in a string or in a comment line is not counted.  {k:Ctrl-G} shows
+"There are no routines in this buffer." when the buffer has no paragraph.
+
+.h2 Settings [lang-cobol-settings]
+The keys {c:lang::cobol::tabs}, {c:lang::cobol::use-tabs},
+{c:lang::cobol::indent-mode}, {c:lang::cobol::indent-width},
+{c:lang::cobol::trim-on-save} and {c:lang::cobol::word-chars} replace the
+values of the data file {c:macros/lang/cobol.lang}.  The value of {c:tabs} is
+one number from 1 to 32, which replaces the columns of the areas by a stop
+every that many columns, or a list of two or more rising stop columns counted
+from column 1, as in {c:lang::cobol::tabs = 8 12 16}; the step of the indent
+is then the distance of the last two stops.  The setting {c:tabs::EXTENSION},
+as in {c:tabs::cob = 5 9 13}, gives the stops of the files with an extension
+and wins.  The values of the other keys are {c:true} or {c:false} for
+{c:use-tabs} and {c:trim-on-save}, {c:none}, {c:regular} or {c:smart} for
+{c:indent-mode}, and a number from 1 to 32 for {c:indent-width}.
+
+.h2 Related [lang-cobol-related]
+{x:prog-languages} describes the languages in general.  {x:mac-indent} and
+{x:mac-template} describe the indent and the templates, {x:mac-routines} the
+routine list, {x:mac-brace} the bracket keys and {x:mac-startup} the keys
+{k:Shift-F7}, {k:Ctrl-F3} and {k:Ctrl-F4}.  {x:lang-fortran} describes the other
+language of fixed form.

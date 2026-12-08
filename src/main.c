@@ -1,0 +1,1012 @@
+/* Copyright (c) 2026 Logic Magicians Software */
+/*
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * lmsb.  The program: a window with the text of a file and the status row, and
+ * the loop which gives the keys to the editor (editor.h).  The keys, the
+ * saving, the leaving and the font menu (F10, macros/font.cb) are macros over
+ * the primitives; this file draws, shows the layers (the command line, menus
+ * and dialogs of layer.h) over the window, gives them the events while a
+ * primitive waits for the person, and gives the font primitives of
+ * macro_ui.h their functions.
+ */
+
+#define _POSIX_C_SOURCE 200809L
+
+#include "args.h"
+#include "session_prims.h"
+#include "buffer.h"
+#include "buildkeys.h"
+#include "buildtype.h"
+#include "mouse_text.h"
+#include "colordraw.h"
+#include "colors.h"
+#include "complete.h"
+#include "cursor.h"
+#include "editor.h"
+#include "frontend.h"
+#include "layer.h"
+#include "macro_config.h"
+#include "macro_dialog.h"
+#include "macro_ui.h"
+#include "scrollbar.h"
+#include "statusrow.h"
+#include "windraw.h"
+#include "conv.h"
+#include "unused.h"
+
+#include <fcntl.h>
+#include <limits.h>
+#include <locale.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <time.h>
+#include <unistd.h>
+
+#define START_COLUMNS 80
+#define START_ROWS 50
+#define START_SIZE 12.0
+#define MINIMUM_SIZE 6.0
+#define MAXIMUM_SIZE 48.0
+
+/* The fonts to try, in order, when lmsb starts. */
+static const char *const first_choices[] = {
+    "Liberation Mono", "Cousine", "Nimbus Mono PS", "DejaVu Sans Mono",
+    "FreeMono", "Noto Sans Mono", "Courier Prime", NULL
+};
+
+struct state {
+    struct frontend *fe;
+    struct macro_ui ui;
+    struct editor editor;
+    struct layer_stack layers;
+    struct layer_host host;
+    struct macro_dialog dialogs;
+    struct session_env *session;
+    struct scrollctl scroll;    /* The button held on a scroll bar. */
+    unsigned long palette_seen;
+    struct buildkeys buildkeys; /* Keys kept during a foreground build. */
+    int quit;
+    int close_pending;      /* Closed while a macro ran process. */
+};
+
+
+/* A buffer is removed: its recovery file goes with it. */
+static void
+buffer_removed(void *context, const struct file *proxy)
+{
+    struct state *state = context;
+
+    autosave_discard(&state->session->autosave, proxy);
+}
+
+
+/* The bell of the macro primitive beep. */
+static void
+ring_bell(void *context)
+{
+    struct state *state = context;
+
+    fe_bell(state->fe);
+}
+
+
+/* The status row: the file name with a star when it has changes or a percent
+ * sign before it when it is read only, the last message with its error mark,
+ * and the position (statusrow.h). */
+static void
+draw_status(struct state *state, struct screen *screen)
+{
+    struct editor *editor = &state->editor;
+    struct view *view = &state->editor.view;
+    struct message_line message;
+    char directory[PATH_MAX];
+    char name[PATH_MAX * 3];
+    int shown = editor_status_state(editor);
+
+    snprintf(name, sizeof name, "%s", editor->buffers.active->name);
+    if (config_bool(&state->session->config, "window::show_dir", 0) != 0 &&
+        getcwd(directory, sizeof directory) != NULL) {
+        complete_status_name(editor->buffers.active->name, editor->file.path,
+                             directory, name, sizeof name);
+    }
+    message_line_set(&message, editor->message_is_error, editor->message);
+    statusrow_draw(screen, screen->rows - 1, name, shown, view->line + 1,
+                   view->column + 1, &message);
+}
+
+
+static void
+draw_main(struct state *state)
+{
+    struct screen *screen = fe_screen(state->fe);
+    struct editor *editor = &state->editor;
+    int rows = screen->rows > 2 ? screen->rows - 1 : 1;
+    char note[HL_NOTICE];
+
+    if (editor->windows.columns != screen->columns ||
+        editor->windows.rows != rows) {
+        windows_resize(&editor->windows, screen->columns, rows);
+    }
+    windraw_draw(&editor->windows, screen);
+    if (highlight_take_notice(&editor->highlight, note, sizeof note) != 0) {
+        editor_message(editor, 0, note);
+    }
+    colordraw_marks(editor, screen);
+    draw_status(state, screen);
+}
+
+
+/* Write the UTF-8 form of a code point; returns the number of bytes. */
+static size_t
+encode_utf8(uint32_t code, unsigned char *out)
+{
+    if (code < 0x80) {
+        out[0] = code & 0x7f;
+
+        return 1;
+    }
+    if (code < 0x800) {
+        out[0] = 0xc0 | ((code >> 6) & 0x1f);
+        out[1] = 0x80 | (code & 0x3f);
+
+        return 2;
+    }
+    if (code < 0x10000) {
+        out[0] = 0xe0 | ((code >> 12) & 0x0f);
+        out[1] = 0x80 | ((code >> 6) & 0x3f);
+        out[2] = 0x80 | (code & 0x3f);
+
+        return 3;
+    }
+    out[0] = 0xf0 | ((code >> 18) & 0x07);
+    out[1] = 0x80 | ((code >> 12) & 0x3f);
+    out[2] = 0x80 | ((code >> 6) & 0x3f);
+    out[3] = 0x80 | (code & 0x3f);
+
+    return 4;
+}
+
+
+/* Write the controls of the screen (screen.h) to the file of the screen dump
+ * with ".controls" added: one line for each, "control KIND COLUMN ROW WIDTH
+ * HEIGHT FLAGS START LENGTH" with numbers.  A script reads them to find a
+ * button or a bar. */
+static void
+dump_controls(const struct screen *screen, const char *path)
+{
+    char name[PATH_MAX + 16];
+    FILE *stream;
+    int i;
+
+    snprintf(name, sizeof name, "%s.controls", path);
+    stream = fopen(name, "w");
+    if (stream == NULL) {
+        return;
+    }
+    for (i = 0; i < screen->control_count; i++) {
+        const struct screen_control *control = &screen->controls[i];
+
+        fprintf(stream, "control %u %d %d %d %d %u %d %d\n", control->kind,
+                control->column, control->row, control->width,
+                control->height, control->flags, control->start,
+                control->length);
+    }
+    fclose(stream);
+}
+
+
+/* A debug build writes the text of the screen to the file named by the
+ * environment variable LMSB_SCREEN_DUMP after every draw, so that a script can
+ * check what the person would see (docs/BUILD.txt).  A release build never
+ * does. */
+static void
+dump_screen(const struct screen *screen)
+{
+    const char *path = getenv("LMSB_SCREEN_DUMP");
+    FILE *stream;
+    int row;
+    int column;
+
+    if (path == NULL || path[0] == '\0') {
+        return;
+    }
+    stream = fopen(path, "w");
+    if (stream == NULL) {
+        return;
+    }
+    for (row = 0; row < screen->rows; row++) {
+        for (column = 0; column < screen->columns; column++) {
+            unsigned char bytes[4];
+            size_t length;
+
+            const struct cell *cell = screen_cell(screen, column, row);
+            int i;
+
+            if ((cell->ch & SCREEN_TAIL) != 0) {
+                continue;
+            }
+            length = encode_utf8(cell->ch, bytes);
+            fwrite(bytes, 1, length, stream);
+            for (i = 0; i < SCREEN_MARKS && cell->mark[i] != 0; i++) {
+                length = encode_utf8(cell->mark[i], bytes);
+                fwrite(bytes, 1, length, stream);
+            }
+        }
+        fputc('\n', stream);
+    }
+    fclose(stream);
+    dump_controls(screen, path);
+}
+
+
+/* The time in milliseconds, from a clock which does not go back. */
+static long long
+now_ms(void)
+{
+    struct timespec now;
+    long long seconds;
+
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    seconds = now.tv_sec;
+
+    return seconds * 1000 + now.tv_nsec / 1000000;
+}
+
+
+static void
+draw(struct state *state)
+{
+    windows_set_scrollbar(&state->editor.windows,
+                          config_bool(&state->session->config,
+                                      "window::scrollbar", 1));
+    screen_controls_clear(fe_screen(state->fe));
+    draw_main(state);
+    layer_stack_compose(&state->layers, fe_screen(state->fe));
+    colordraw_fix_roles(&state->session->scheme, fe_screen(state->fe));
+    colors_style_screen(&state->session->scheme, fe_screen(state->fe));
+    fe_refresh(state->fe);
+    if (lmsb_debug) {
+        dump_screen(fe_screen(state->fe));
+    }
+}
+
+
+/* Write the configuration if a value changed; a failure is shown on the
+ * status row. */
+static void
+save_config(struct state *state)
+{
+    struct session_env *session = state->session;
+    char message[PATH_MAX + 200];
+
+    if (session->config.modified != 0 &&
+        config_save(&session->config, message, sizeof message) !=
+        CONFIG_OK) {
+        editor_message(&state->editor, 1, message);
+    }
+}
+
+
+/* Keep the font and its size as the choice of the person. */
+static void
+remember_font(struct state *state)
+{
+    struct session_env *session = state->session;
+    char text[64];
+
+    config_set(&session->config, "font::family", fe_font_family(state->fe));
+    snprintf(text, sizeof text, "%g", fe_font_size(state->fe));
+    config_set(&session->config, "font::size", text);
+    save_config(state);
+}
+
+
+/* Keep the size of the window, in columns and rows of cells. */
+static void
+remember_size(struct state *state)
+{
+    const struct screen *screen = fe_screen(state->fe);
+
+    config_set_window_size(&state->session->config, screen->columns,
+                           screen->rows);
+}
+
+
+/* The font primitives (macro_ui.h): the installed families, the font in
+ * use, and the change of the font, which the configuration keeps. */
+static int
+ui_font_names(void *context, macro_ui_name_function add, void *add_context)
+{
+    struct font_list fonts;
+    int i;
+
+    LMSB_UNUSED(context);
+    if (fe_font_families(&fonts, 0) != 0) {
+        return 1;
+    }
+    for (i = 0; i < fonts.count; i++) {
+        add(add_context, fonts.names[i]);
+    }
+    fe_free_font_list(&fonts);
+
+    return 0;
+}
+
+
+static const char *
+ui_font_family(void *context)
+{
+    struct state *state = context;
+
+    return fe_font_family(state->fe);
+}
+
+
+static double
+ui_font_size(void *context)
+{
+    struct state *state = context;
+
+    return fe_font_size(state->fe);
+}
+
+
+static int
+ui_set_font(void *context, const char *family, double size)
+{
+    struct state *state = context;
+
+    if (size < MINIMUM_SIZE || size > MAXIMUM_SIZE ||
+        fe_set_font(state->fe, family, size) != 0) {
+        return 1;
+    }
+    remember_font(state);
+
+    return 0;
+}
+
+
+/*
+ * The events for the layers (menus, dialogs and the prompt, which a primitive
+ * opens and waits for): draw, wait for the next event of the window, and
+ * give it in the form of layer.h.  Returns zero when the window has no more
+ * events.
+ */
+static int
+layer_next_event(void *context, struct layer_event *out)
+{
+    struct state *state = context;
+    struct event event;
+
+    memset(out, 0, sizeof *out);
+
+    /* While a prompt or a dialog waits, the terminals wait too: a wake up
+     * for their descriptors would look like the end of the events. */
+    fe_set_wait_fds(state->fe, NULL, 0);
+    for (;;) {
+        draw(state);
+        if (fe_wait_event(state->fe, &event, -1) == 0) {
+            return 0;
+        }
+        switch (event.type) {
+        case EVENT_KEY:
+            if (event.key.pressed == 0) {
+                break;
+            }
+            out->type = LAYER_EVENT_KEY;
+            snprintf(out->name, sizeof out->name, "%s", event.key.name);
+            snprintf(out->text, sizeof out->text, "%s", event.key.text);
+            out->mods = event.key.mods;
+            out->clicks = 0;
+
+            return 1;
+        case EVENT_MOUSE:
+            out->type = LAYER_EVENT_MOUSE;
+            out->action = event.mouse.action == MOUSE_PRESS ? LAYER_PRESS :
+                event.mouse.action == MOUSE_RELEASE ? LAYER_RELEASE :
+                event.mouse.action == MOUSE_HOVER ? LAYER_HOVER :
+                LAYER_MOVE;
+            out->button = event.mouse.button;
+            out->column = event.mouse.column;
+            out->row = event.mouse.row;
+            out->mods = event.mouse.mods;
+            out->clicks = event.mouse.clicks;
+
+            return 1;
+        case EVENT_CLOSE:
+            out->type = LAYER_EVENT_CLOSE;
+
+            return 1;
+        case EVENT_RESIZE:
+        case EVENT_SELECTION_LOST:
+            break;
+        default:
+            break;
+        }
+    }
+}
+
+
+/* A key for read_char: the next key event of the window. */
+static int
+read_key(void *context, struct ks_key *key)
+{
+    struct layer_event event;
+
+    memset(key, 0, sizeof *key);
+    while (layer_next_event(context, &event) != 0) {
+        if (event.type == LAYER_EVENT_KEY) {
+            snprintf(key->name, sizeof key->name, "%s", event.name);
+            snprintf(key->text, sizeof key->text, "%s", event.text);
+            key->mods = event.mods;
+
+            return 1;
+        }
+        if (event.type == LAYER_EVENT_CLOSE) {
+            return 0;
+        }
+    }
+
+    return 0;
+}
+
+
+/* The keys: read_char reads from the window, and the key file of the user
+ * is next to the configuration file. */
+static void
+keys_setup(struct state *state, const struct session_env *session)
+{
+    char path[PATH_MAX];
+    char *slash;
+
+    macro_keys_set_reader(&state->editor.keys, read_key, state);
+    if (session->config.path[0] == '\0') {
+        return;
+    }
+    snprintf(path, sizeof path, "%s", session->config.path);
+    slash = strrchr(path, '/');
+    if (slash != NULL && strlen(path) + strlen("keys.txt") < sizeof path) {
+        strcpy(slash + 1, "keys.txt");
+        macro_keys_set_user_path(&state->editor.keys, path);
+        if (strlen(path) + strlen("user.cb") < sizeof path) {
+            strcpy(slash + 1, "user.cb");
+            editor_set_user_macro(&state->editor, path);
+        }
+    }
+}
+
+
+static void
+layer_size(void *context, int *columns, int *rows)
+{
+    struct state *state = context;
+
+    *columns = fe_screen(state->fe)->columns;
+    *rows = fe_screen(state->fe)->rows;
+}
+
+
+/* A recovery file may wait for the file which was opened; ask whether to
+ * use it.  Yes puts its text into the buffer, no removes the recovery file,
+ * and Esc leaves it for later. */
+static void
+offer_recovery(struct state *state)
+{
+    struct editor *editor = &state->editor;
+    struct session_env *session = state->session;
+    char recovery[PATH_MAX * 2];
+    char message[PATH_MAX + 200];
+    char question[PATH_MAX + 200];
+    int answer;
+
+    if (editor->file.path == NULL ||
+        autosave_pending(&session->autosave, editor->file.path, recovery,
+                         sizeof recovery) == 0) {
+        return;
+    }
+    snprintf(question, sizeof question, "A recovery file exists for %s.  "
+             "Recover it? (y/n/Esc)", editor->file.path);
+    answer = editor->macros.ask != NULL ?
+        editor->macros.ask(editor->macros.hook_context, question, "yn") :
+        0;
+    if (answer == 'y') {
+        if (autosave_recover(&session->autosave, &editor->file, message,
+                             sizeof message) == 0) {
+            editor_message(editor, 0, "Recovered the autosaved text.");
+        } else {
+            editor_message(editor, 1, message);
+        }
+    } else if (answer == 'n') {
+        autosave_drop_pending(&session->autosave, editor->file.path);
+    }
+}
+
+
+/* The window system behind the keys of a foreground build (buildkeys.h). */
+static int
+build_read_event(void *context, struct event *event)
+{
+    struct state *state = context;
+
+    return fe_wait_event(state->fe, event, 0);
+}
+
+
+static void
+build_draw_window(void *context)
+{
+    draw(context);
+}
+
+
+/* The selections of the window system for the mouse (mouse.h). */
+static void
+selection_own(void *context, int which, const char *bytes, size_t length)
+{
+    struct state *state = context;
+
+    fe_selection_own(state->fe, which, bytes, length);
+}
+
+
+static int
+selection_fetch(void *context, int which, char **bytes, size_t *length)
+{
+    struct state *state = context;
+
+    return fe_selection_fetch(state->fe, which, bytes, length);
+}
+
+
+/* The settings of the mouse, which may change while the editor runs. */
+static void
+mouse_settings(struct state *state)
+{
+    const struct config *config = &state->session->config;
+
+    state->editor.mouse.enabled = config_bool(config, "mouse::enable", 1);
+    mouse_set_wheel_enabled(state->editor.mouse.enabled);
+    mouse_set_wheel_lines(conv_int(config_int(config, "mouse::wheel_lines",
+                                           SCROLL_LINES_DEFAULT)));
+    fe_set_double_click_ms(state->fe,
+                           conv_ulong(config_int(
+                               config, "mouse::double_click_ms",
+                               MOUSE_DOUBLE_DEFAULT_MS)));
+}
+
+
+static void
+handle_event(struct state *state, const struct event *event)
+{
+    struct editor *editor = &state->editor;
+
+    switch (event->type) {
+    case EVENT_KEY:
+        if (event->key.pressed == 0) {
+            break;
+        }
+        mouse_before_key(editor, event->key.name);
+        editor_key(editor, event->key.name, event->key.text,
+                   event->key.mods);
+        break;
+    case EVENT_MOUSE:
+        if (event->mouse.action == MOUSE_HOVER) {
+            break;
+        }
+        if (terms_mouse(&editor->terms,
+                        event->mouse.action == MOUSE_PRESS ? TERMS_PRESS :
+                        event->mouse.action == MOUSE_RELEASE ?
+                        TERMS_RELEASE : TERMS_MOVE, event->mouse.button,
+                        event->mouse.column, event->mouse.row) != 0) {
+            break;
+        }
+        if (mouse_wheel_override(editor, &event->mouse) != 0) {
+            break;
+        }
+        if (mouse_wheel_off(editor, &event->mouse) != 0) {
+            break;
+        }
+        if (scrollctl_event(&state->scroll, &editor->windows,
+                            event->mouse.action == MOUSE_PRESS ?
+                            SCROLL_PRESS :
+                            event->mouse.action == MOUSE_RELEASE ?
+                            SCROLL_RELEASE : SCROLL_MOVE,
+                            event->mouse.button, event->mouse.column,
+                            event->mouse.row, event->mouse.mods,
+                            config_int(&state->session->config,
+                                       "mouse::wheel_lines",
+                                       SCROLL_LINES_DEFAULT),
+                            now_ms()) != 0) {
+            break;
+        }
+        mouse_handle(editor, &event->mouse);
+        break;
+    case EVENT_SELECTION_LOST:
+        mouse_clipboard_taken(editor);
+        break;
+    case EVENT_RESIZE:
+        break;
+    case EVENT_CLOSE:
+        if (editor->macros.process_depth > 0) {
+            state->close_pending = 1;
+        } else {
+            editor_command(editor, "exit");
+        }
+        break;
+    default:
+        break;
+    }
+    if (editor->quit != 0) {
+        state->quit = 1;
+    }
+}
+
+
+/* What is done when the program is idle, and after every event: draw again
+ * with the colors if the scheme changed, and write the recovery file of a
+ * buffer which is due. */
+static void
+idle_work(struct state *state)
+{
+    terms_set_contrast(&state->editor.terms, state->session->scheme.palette,
+                       config_int(&state->session->config,
+                                  "terminal::min_contrast",
+                                  TERMS_MIN_CONTRAST));
+    struct session_env *session = state->session;
+    struct file *files[BUFFERLIST_MAX];
+    char message[PATH_MAX + 200];
+    size_t count;
+    int result;
+
+    if (session->palette_serial != state->palette_seen) {
+        fe_set_palette(state->fe, session->scheme.palette);
+        layer_set_palette(session->scheme.palette);
+        state->palette_seen = session->palette_serial;
+    }
+    count = bufferlist_files(&state->editor.buffers, files, BUFFERLIST_MAX);
+    result = autosave_poll(&session->autosave, files, count, message,
+                           sizeof message);
+    if (message[0] != '\0') {
+        editor_message(&state->editor, result < 0, message);
+    }
+    if (result > 0) {
+        /* The session is kept with the recovery files, not only at the
+         * exit; a failure shows as the message. */
+        editor_command(&state->editor,
+                       state->editor.builtin_keys == 0 ? "session::save_quiet"
+                       : "state_save");
+    }
+}
+
+
+/* The milliseconds which the loop may wait for an event: until the next
+ * recovery file is due, or for ever (minus one). */
+static int
+wait_time(struct state *state)
+{
+    struct file *files[BUFFERLIST_MAX];
+    size_t count = bufferlist_files(&state->editor.buffers, files,
+                                    BUFFERLIST_MAX);
+    long long wait;
+
+    wait = autosave_next_ms(&state->session->autosave, files, count);
+    if (wait < 0) {
+        return -1;
+    }
+
+    return wait > INT_MAX ? INT_MAX : conv_int(wait);
+}
+
+
+/* One turn of the loop of the editor: draw, wait for an event or for the time
+ * of the next piece of work, and handle it. */
+static void
+loop_step(struct state *state)
+{
+    struct editor *editor = &state->editor;
+    struct session_env *session = state->session;
+    struct event event;
+    int wait;
+    int build_wait;
+
+    while (buildkeys_take(&state->buildkeys, &event) != 0) {
+        handle_event(state, &event);
+    }
+    draw(state);
+    wait = wait_time(state);
+    build_wait = editor_wait_ms(editor);
+    if (build_wait >= 0 && (wait < 0 || build_wait < wait)) {
+        wait = build_wait;
+    }
+    build_wait = scrollctl_wait(&state->scroll, now_ms());
+    if (build_wait >= 0 && (wait < 0 || build_wait < wait)) {
+        wait = build_wait;
+    }
+    {
+        int fds[FE_WAIT_MAX];
+
+        fe_set_wait_fds(state->fe, fds,
+                        terms_fds(&editor->terms, fds, FE_WAIT_MAX));
+    }
+    mouse_settings(state);
+    if (fe_wait_event(state->fe, &event, wait) != 0) {
+        autosave_activity(&session->autosave);
+        handle_event(state, &event);
+    }
+    mouse_sync_clipboard(editor);
+    scrollctl_tick(&state->scroll, &editor->windows, now_ms());
+    editor_poll(editor);
+    if (editor->quit != 0) {
+        state->quit = 1;
+    }
+    idle_work(state);
+}
+
+
+/* One turn of the loop for the primitive process.  Returns zero when the
+ * editor is about to end, so that process ends too. */
+static int
+process_step(void *context)
+{
+    struct state *state = context;
+
+    if (state->quit != 0 || state->close_pending != 0) {
+        return 0;
+    }
+    loop_step(state);
+
+    return state->quit == 0 && state->close_pending == 0;
+}
+
+
+/* The name of the running program, for the directory of the macros. */
+static void
+program_path(const char *argv0, char *path, size_t size)
+{
+    ssize_t length = readlink("/proc/self/exe", path, size - 1);
+
+    if (length <= 0) {
+        snprintf(path, size, "%s", argv0);
+
+        return;
+    }
+    path[length] = '\0';
+}
+
+
+int
+main(int argc, char **argv)
+{
+    struct state state;
+    struct args args;
+    struct session_places places;
+    struct session_env *session;
+    char error[200];
+    char text[EDITOR_MESSAGE];
+    char program[PATH_MAX];
+    char directory[PATH_MAX];
+    char dirs[EDITOR_DIRS][PATH_MAX];
+    const char *macro_path;
+    const char *families[8 + 1];
+    int columns;
+    int rows;
+    size_t family_count = 0;
+    size_t i;
+    struct editor *editor = &state.editor;
+
+    if (args_parse(argc, argv, &args, error, sizeof error) != 0) {
+        fprintf(stderr, "%s\n%s", error, args_short_usage());
+
+        return 2;
+    }
+    if (args.help != 0) {
+        fputs(args_help_text(), stdout);
+
+        return 0;
+    }
+
+    memset(&state, 0, sizeof state);
+    setlocale(LC_ALL, "");
+    session = malloc(sizeof *session);
+    if (session == NULL) {
+        return 1;
+    }
+    session_env_init(session);
+    state.session = session;
+    memset(&places, 0, sizeof places);
+    places.config_override = getenv("LMSB_CONFIG");
+    places.xdg_state = getenv("XDG_STATE_HOME");
+    places.home = getenv("HOME");
+    places.state_override = getenv("LMSB_STATE_DIR");
+    places.directory = getcwd(directory, sizeof directory) != NULL ?
+        directory : NULL;
+    session_env_load_config(session, &places);
+
+    if (editor_init(editor, START_COLUMNS, START_ROWS - 2) != 0) {
+        return 1;
+    }
+    if (argc > 1) {
+        editor->macros.program_args = argv + 1;
+        editor->macros.program_arg_count = conv_size(argc - 1);
+    }
+    program_path(argv[0], program, sizeof program);
+    macro_path = getenv("LMSB_MACRO_PATH");
+    if (macro_path == NULL || macro_path[0] == '\0') {
+        macro_path = config_string(&session->config, "macro::path", NULL);
+    }
+    editor_set_dirs(editor, dirs, macro_dirs(program, macro_path, dirs,
+                                             EDITOR_DIRS));
+    layer_stack_init(&state.layers);
+    state.host.stack = &state.layers;
+    state.host.next_event = layer_next_event;
+    state.host.size = layer_size;
+    state.host.context = &state;
+    macro_dialog_init(&state.dialogs, &state.host);
+    macro_dialog_install(&editor->macros, &state.dialogs);
+    session_env_start(session, &places, editor->dirs, editor->dir_count);
+    macro_config_attach(session);
+    keys_setup(&state, session);
+    bufferlist_set_hooks(&editor->buffers, buffer_removed, &state,
+                         windows_changed, &editor->windows);
+    file_set_backup(&editor->file,
+                    session_backup_policy(config_bool(&session->config,
+                                                      "backup", 1),
+                                          config_string(&session->config,
+                                                        "backup::policy",
+                                                        NULL)));
+    file_set_backup_keep(config_int(&session->config, "backup::keep",
+                                    FILE_BACKUP_KEEP));
+    highlight_set_limit(&editor->highlight,
+                        conv_size(config_int(&session->config,
+                                             "highlight::limit",
+                                             HL_LIMIT_DEFAULT)));
+    file_set_backup_dir(config_string(&session->config, "backup::dir", ""));
+    if (session->notes[0] != '\0') {
+        fputs(session->notes, stderr);
+    }
+    if (editor_startup(editor, text, sizeof text) != 0) {
+        fprintf(stderr, "lmsb: %s\n", text);
+    } else if (editor_user_startup(editor, text, sizeof text) != 0) {
+        fprintf(stderr, "lmsb: %s\n", text);
+    }
+    if (args.ide != 0) {
+        char ide_message[PATH_MAX + 200];
+
+        if (ide_start(&editor->ide, args.ide_path != NULL ? args.ide_path : "",
+                      ide_message, sizeof ide_message) != 0) {
+            fprintf(stderr, "lmsb: %s\n", ide_message);
+        }
+    }
+    if (args.file != NULL) {
+        enum files_status status = editor_open(editor, args.file, text,
+                                               sizeof text);
+
+        if (status == FILES_ERROR) {
+            fprintf(stderr, "lmsb: cannot read %s\n", text);
+            macro_dialog_free(&state.dialogs);
+            editor_free(editor);
+            session_env_free(session);
+            free(session);
+
+            return 1;
+        }
+        if (status == FILES_NEW && editor->builtin_keys == 0) {
+            editor_message(editor, 0, "New file.");
+        }
+        session_env_apply_file(session, &editor->file);
+    } else {
+        editor_command(editor, editor->builtin_keys == 0 ? "session::restore" :
+                       "state_restore");
+    }
+    if (args.read_only != 0) {
+        buffer_set_read_only(editor->buffer, 1);
+    }
+    if (editor->builtin_keys == 0) {
+        editor_command(editor, "search::restore_state");
+    }
+
+    /* The size of the window: the one saved in the configuration, unless the
+     * option asks for the default or the saved one is missing or bad. */
+    config_window_size(&session->config, START_COLUMNS, START_ROWS,
+                       args.default_size, &columns, &rows);
+    {
+        const char *family = config_string(&session->config, "font::family",
+                                           NULL);
+
+        if (family != NULL) {
+            families[family_count] = family;
+            family_count++;
+        }
+    }
+    for (i = 0; first_choices[i] != NULL && family_count < 8; i++) {
+        families[family_count] = first_choices[i];
+        family_count++;
+    }
+    families[family_count] = NULL;
+
+    state.fe = fe_open(columns, rows, families,
+                       config_number(&session->config, "font::size",
+                                     START_SIZE));
+    if (state.fe == NULL) {
+        macro_dialog_free(&state.dialogs);
+        editor_free(editor);
+        session_env_free(session);
+        free(session);
+
+        return 1;
+    }
+    state.ui.context = &state;
+    state.ui.font_names = ui_font_names;
+    state.ui.font_family = ui_font_family;
+    state.ui.font_size = ui_font_size;
+    state.ui.set_font = ui_set_font;
+    editor->macros.ui = &state.ui;
+    editor->macros.bell = ring_bell;
+    editor->macros.bell_context = &state;
+    editor->mouse.hooks.context = &state;
+    editor->mouse.hooks.own = selection_own;
+    editor->mouse.hooks.fetch = selection_fetch;
+    buildkeys_init(&state.buildkeys, build_read_event, build_draw_window,
+                   &state);
+    build_set_idle(&editor->build, buildkeys_idle, &state.buildkeys);
+    fe_set_palette(state.fe, session->scheme.palette);
+    layer_set_palette(session->scheme.palette);
+    state.palette_seen = session->palette_serial;
+    offer_recovery(&state);
+
+    editor->macros.process = process_step;
+    editor->macros.process_context = &state;
+    while (state.quit == 0) {
+        loop_step(&state);
+
+        /* The window was closed while a macro ran process. */
+        if (state.close_pending != 0) {
+            state.close_pending = 0;
+            editor_command(editor, "exit");
+            if (editor->quit != 0) {
+                state.quit = 1;
+            }
+        }
+    }
+    editor->macros.process = NULL;
+
+    /* A normal exit, by a key or by closing the window: keep the size and
+     * the font, the session, and forget the recovery files. */
+    remember_size(&state);
+    remember_font(&state);
+    save_config(&state);
+    if (editor->builtin_keys == 0) {
+        editor_command(editor, "search::save_state");
+    }
+    editor_command(editor, editor->builtin_keys == 0 ? "session::save_quiet" :
+                   "state_save");
+    if (editor->message_is_error != 0 && editor->message[0] != '\0') {
+        fprintf(stderr, "lmsb: %s\n", editor->message);
+    }
+    autosave_discard_all(&session->autosave);
+    macro_config_attach(NULL);
+    editor->macros.bell = NULL;
+    fe_close(state.fe);
+    macro_dialog_free(&state.dialogs);
+    editor_free(editor);
+    session_env_free(session);
+    free(session);
+
+    return 0;
+}

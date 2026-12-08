@@ -1,0 +1,589 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The makefile of lmsb.  The build directory and the build type come from the
+# environment which
+#
+#     source scripts/setup [-b debug|release|asan|tsan|msan] /tmp/lmsb-build
+#
+# prepares.  Everything a build makes goes to the build directory, which is
+# outside the source tree.  Nothing is ever written into the source tree.
+#
+# The default target builds everything.  "make help" lists the targets.  The
+# normal way to build is the script scripts/lmsb-build.
+
+SRCROOT := $(abspath $(CURDIR))
+PROJECT := $(abspath $(CURDIR)/..)
+
+# Only "help" works without a build directory.
+ifneq ($(MAKECMDGOALS),help)
+ifeq ($(LMSB_BUILD_DIR),)
+$(error LMSB_BUILD_DIR is not set.  Run: source scripts/setup /tmp/lmsb-build)
+endif
+O := $(abspath $(LMSB_BUILD_DIR))
+ifneq ($(filter $(PROJECT)/%,$(O)/),)
+$(error refusing to build inside the source tree \
+        ($(O) is inside $(PROJECT)); use scripts/setup)
+endif
+endif
+
+LMSB_BUILD_TYPE ?= debug
+PREFIX ?= /usr/local
+CC ?= cc
+CC_IS_CLANG := $(shell $(CC) --version 2>/dev/null | grep -c clang)
+
+# The hardening of every build type: stack protectors, no common symbols, and
+# a position independent program with a read-only relocation table and no lazy
+# binding (tests/check_hardening.py looks at the result).  The release type
+# also checks the calls of the C library which write into a buffer; that needs
+# an optimizing compiler, so the other types do not have it, and the compiler
+# of some systems defines the macro already, so it is undefined first.
+HARDEN_COMPILE := -fstack-protector-strong -fno-common -fPIE
+HARDEN_LINK := -pie -Wl,-z,relro,-z,now
+
+ifeq ($(LMSB_BUILD_TYPE),debug)
+TYPE_FLAGS := -O0 -g -DLMSB_DEBUG
+else ifeq ($(LMSB_BUILD_TYPE),release)
+TYPE_FLAGS := -O2 -DLMSB_RELEASE -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=2
+else ifeq ($(LMSB_BUILD_TYPE),asan)
+TYPE_FLAGS := -O1 -g -fno-omit-frame-pointer \
+	-fsanitize=address,undefined -DLMSB_ASAN
+else ifeq ($(LMSB_BUILD_TYPE),tsan)
+TYPE_FLAGS := -O1 -g -fno-omit-frame-pointer -fsanitize=thread -DLMSB_TSAN
+else ifeq ($(LMSB_BUILD_TYPE),msan)
+# The memory sanitizer is a feature of clang; gcc has none.
+ifeq ($(CC_IS_CLANG),0)
+$(error the build type msan needs clang (the memory sanitizer is not in gcc); \
+        use: CC=clang source scripts/setup -b msan DIR)
+endif
+TYPE_FLAGS := -O1 -g -fno-omit-frame-pointer -fsanitize=memory \
+	-fsanitize-memory-track-origins -DLMSB_MSAN
+else
+$(error LMSB_BUILD_TYPE must be debug, release, asan, tsan or msan, not \
+        $(LMSB_BUILD_TYPE))
+endif
+
+PACKAGES := x11 xft fontconfig
+# The warnings of the compiler, all of them errors.  The base group is the one
+# which has always been on.  -Wconversion includes -Wsign-conversion in C.
+WARNINGS_BASE := -Wall -Wextra -Wpedantic -Wshadow -Wconversion \
+	-Wstrict-prototypes -Wmissing-prototypes \
+	-Wformat=2 -Wcast-qual -Wwrite-strings -Wundef -Wredundant-decls \
+	-Wold-style-definition -Wnested-externs -Wswitch-enum
+
+# The options of gcc which were added in item B22, in groups.  Group 1 is the
+# flow of control: tests and branches which repeat each other, a switch with
+# no default, and a jump over the start of a variable.  -Wunreachable-code is
+# accepted by gcc and does nothing in any version since 4.5; it stays so that
+# the list is the one of the item.
+WARNINGS_GCC_FLOW := -Wlogical-op -Wduplicated-cond -Wduplicated-branches \
+	-Wswitch-default -Wjump-misses-init -Wunreachable-code
+
+# Group 2 is data: alignment, the promotion of floats, the comparison of
+# floats, the cast of the result of a function, and what the optimizer can
+# prove about overflow, aliasing and null pointers.
+WARNINGS_GCC_DATA := -Wcast-align -Wdouble-promotion -Wfloat-equal \
+	-Wbad-function-cast -Wstrict-overflow=2 -Wstrict-aliasing=2 \
+	-Wnull-dereference
+
+# Group 3 is the text of formats and the declarations: the signs of the
+# arguments of a format, the size of the output, a function which is not
+# static and has no prototype, and a macro which is never used.
+WARNINGS_GCC_TEXT := -Wformat-signedness -Wformat-overflow=2 \
+	-Wformat-truncation=1 -Wmissing-declarations -Wunused-macros
+
+# Group 4 is the hazards: arrays and stack memory of a size which is not
+# known, nested functions which need an executable stack, packed structures,
+# and features of newer C standards.
+WARNINGS_GCC_HAZARD := -Wvla -Walloca -Wtrampolines -Wpacked \
+	-Wc99-c11-compat
+
+# Options of item B22 which are NOT used, with the reason:
+#   -Wformat-truncation=2   Level 2 warns for every %s directive whose
+#                           argument is a string of unknown length written to
+#                           a fixed buffer, and a path buffer is never large
+#                           enough for the longest string the type allows
+#                           (about 300 reports for the code which already
+#                           checks the result of snprintf).  Level 1, which
+#                           -Wall includes, finds the real cases.
+
+# clang: -Weverything, less the options which fight the style of the code or
+# have no meaning for C99 code.  The gcc groups above do not apply to it, as
+# -Weverything has the matching options.
+#   -Wno-unsafe-buffer-usage      Every use of a pointer with an index or an
+#                                 addition is reported (thousands); that is
+#                                 how C is written.
+#   -Wno-padded                   Reports the layout of every structure.
+#   -Wno-implicit-void-ptr-cast, -Wno-implicit-int-enum-cast, -Wno-c++-keyword,
+#   -Wno-nrvo                     Compatibility with C++, which lmsb is not.
+#   -Wno-covered-switch-default   The opposite of -Wswitch-default, which the
+#                                 gcc build has on.
+#   -Wno-declaration-after-statement  C99 allows declarations anywhere.
+#   -Wno-disabled-macro-expansion, -Wno-reserved-macro-identifier  Macros of
+#                                 the C library and the feature macros which
+#                                 the system headers need.
+#   -Wno-missing-noreturn         C99 has no way to say noreturn.
+#   -Wno-format-nonliteral        The functions which pass a format and a
+#                                 va_list on to vsnprintf.
+#   -Wno-unreachable-code         The build type is a constant of the
+#                                 program (src/buildtype.h): code for the
+#                                 other types is compiled, then removed.
+#   -Wno-used-but-marked-unused   The checked functions of the C library of
+#                                 the release type (_FORTIFY_SOURCE) are
+#                                 marked unused in the headers.
+WARNINGS_CLANG := -Weverything -Wno-unsafe-buffer-usage -Wno-padded \
+	-Wno-implicit-void-ptr-cast -Wno-implicit-int-enum-cast \
+	-Wno-c++-keyword -Wno-nrvo -Wno-covered-switch-default \
+	-Wno-declaration-after-statement -Wno-disabled-macro-expansion \
+	-Wno-reserved-macro-identifier -Wno-missing-noreturn \
+	-Wno-format-nonliteral -Wno-unreachable-code \
+	-Wno-used-but-marked-unused
+
+ifeq ($(CC_IS_CLANG),0)
+WARNINGS_COMPILER := $(WARNINGS_GCC_FLOW) $(WARNINGS_GCC_DATA) \
+	$(WARNINGS_GCC_TEXT) $(WARNINGS_GCC_HAZARD)
+else
+WARNINGS_COMPILER := $(WARNINGS_CLANG)
+endif
+WARNINGS := $(WARNINGS_BASE) $(WARNINGS_COMPILER) -Werror
+CFLAGS_ALL = -std=c99 $(TYPE_FLAGS) $(HARDEN_COMPILE) $(WARNINGS) -MMD -Isrc \
+	-DLMSB_MACROS_SOURCE='"$(SRCROOT)/macros"' \
+	$(shell pkg-config --cflags $(PACKAGES))
+LIBS := $(shell pkg-config --libs $(PACKAGES))
+LDFLAGS_ALL = $(TYPE_FLAGS) $(HARDEN_LINK)
+
+VPATH := src:tests
+OBJ = $(O)/obj
+PROGRAM_OBJECTS = main args charwidth screen boxdraw ctldraw keynames buffer \
+	cursor xfront \
+	files prompt editor macro_lex macro_parse macro_vm macro_value \
+	macro_lib macro_edit macro_files \
+	macro_system \
+	macro_dir \
+	config \
+	state \
+	statedir \
+	colors \
+	x11colors \
+	fontface \
+	colordraw \
+	damage \
+	rolepick \
+	macro_colors2 \
+	autosave \
+	macro_config \
+	jobs \
+	errors \
+	build \
+	macro_build \
+	layer \
+	menu \
+	dialog \
+	macro_dialog \
+	marks \
+	scrap \
+	undo \
+	macro_marks \
+	lang \
+	lang_forms \
+	lang_edit \
+	langreg \
+	macro_lang \
+	keytable \
+	keystroke \
+	macro_keys \
+	bufferlist \
+	window \
+	windraw \
+	scrollbar \
+	highlight \
+	macro_highlight \
+	statusrow \
+	matchmark \
+	macro_windows \
+	ide \
+	macro_ide \
+	netbuf \
+	buildkeys \
+	pty \
+	term \
+	termkeys \
+	termwin \
+	macro_term \
+	filewatch \
+	remote \
+	url \
+	mail \
+	pattern \
+	search \
+	macro_search \
+	wrap \
+	macro_wrap \
+	complete \
+	picklist \
+	macro_path \
+	macro_ui \
+	mouse \
+	mouse_text \
+	macro_mouse \
+	session_ring \
+	session_lock \
+	session_routines \
+	session_prims \
+	help \
+	macro_help
+TESTS = test_screen test_keynames test_boxdraw test_buffer test_cursor \
+	test_macro test_args test_files \
+	test_macro_files test_prompt test_editor \
+	test_config \
+	test_state \
+	test_statedir \
+	test_colors \
+	test_colorattr \
+	test_damage \
+	test_ctldraw \
+	test_syntaxcolors \
+	test_colorcmd \
+	test_windowcolor \
+	test_autosave \
+	test_macro_config \
+	test_jobs \
+	test_errors \
+	test_macro_build \
+	test_layer \
+	test_menu \
+	test_dialog \
+	test_macro_dialog \
+	test_complete \
+	test_path \
+	test_marks \
+	test_scrap \
+	test_undo \
+	test_macro_marks \
+	test_reference \
+	test_lang \
+	test_langreg \
+	test_startup \
+	test_reindent \
+	test_phpps \
+	test_indent \
+	test_indentparams \
+	test_brace \
+	test_conv \
+	test_keytable \
+	test_keystroke \
+	test_macro_keys \
+	test_bufferlist \
+	test_window \
+	test_windraw \
+	test_highlight \
+	test_statusrow \
+	test_matchmark \
+	test_macro_windows \
+	test_probe_dialog \
+	test_probe_commands \
+	test_ide \
+	test_netbuf \
+	test_mailserver \
+	test_remote \
+	test_url \
+	test_mail \
+	test_pattern \
+	test_search \
+	test_macro_search \
+	test_wrap \
+	test_macro_wrap \
+	test_macro_ui \
+	test_filetabs \
+	test_term \
+	test_pty \
+	test_termwin \
+	test_filewatch \
+	test_macro_term \
+	test_margins \
+	test_words \
+	test_readonly \
+	test_dired \
+	test_scrollbar \
+	test_mouse \
+	test_session \
+	test_session_prims \
+	test_help \
+	test_macro_help \
+	test_guide \
+	test_manual \
+	test_layout
+
+# The macro files and their data (the languages, the color schemes, the key
+# tables, the help topics and the tables of the build tools) go to the
+# directory macros of the build directory, in the same tree as in the source.
+# They are found by wildcard, so that a new file needs no new rule.
+MACRO_SOURCES := $(wildcard \
+	macros/*.cb macros/*.txt \
+	macros/lang/*.lang macros/lang/*.routines \
+	macros/schemes/*.scheme \
+	macros/keytables/*.keys macros/keytables/*.help \
+	macros/tools/*.fmt macros/tools/*.txt \
+	macros/help/*.hlp macros/help/*.txt)
+MACRO_FILES = $(MACRO_SOURCES:%=$(O)/%) $(O)/macros/help/generated.hlp
+
+# Where an older build put the same files: beside the program.  A build
+# directory which was used before is cleaned of them.
+OLD_MACRO_FILES = $(MACRO_SOURCES:macros/%=$(O)/%) $(O)/help/generated.hlp
+OLD_MACRO_DIRS = $(O)/lang $(O)/schemes $(O)/keytables $(O)/tools $(O)/help
+REMOVE_OLD_MACROS = rm -f $(OLD_MACRO_FILES); \
+	for d in $(OLD_MACRO_DIRS); do \
+		if [ -d $$d ]; then rmdir --ignore-fail-on-non-empty $$d; fi; \
+	done
+
+.PHONY: all test help clean analyze macro-files docs install-docs
+
+# Keep the objects of the tests, so that a second run is fast.
+.SECONDARY:
+
+all: $(O)/lmsb $(O)/lmsbcb macro-files
+
+# The manuals (worklist C117): a Strata document and a PDF file of every
+# source of docs/manual.  This is a target of its own and is not part of "all":
+# the PDF files are made by the Printer of Strata, so strprint must be in the
+# PATH (Strata must be installed).  The sources and the generator are the
+# prerequisites, so that a change of one of them makes the manuals again.
+MANUAL_SOURCES := $(sort $(wildcard docs/manual/program/*.src \
+	docs/manual/macros/*.src docs/manual/languages/*.src \
+	docs/manual/index.src))
+MANUAL_TOOLS := scripts/mkdocs scripts/docgen/mkmanual.py
+
+docs: $(O)/docs/docs.stamp
+
+$(O)/docs/docs.stamp: $(MANUAL_SOURCES) $(MANUAL_TOOLS)
+	@mkdir -p $(@D)
+	scripts/mkdocs
+	@touch $@
+
+# The install system (not there yet) takes the files that docs.list names, in
+# the folder docs of the build directory, to PREFIX/share/lmsb/.
+install-docs: docs
+	@mkdir -p $(DESTDIR)$(PREFIX)/share/lmsb/doc \
+		$(DESTDIR)$(PREFIX)/share/lmsb/pdf
+	@for f in `cat $(O)/docs/docs.list`; do \
+		d=$${f%%/*}; \
+		cp $(O)/docs/$$f $(DESTDIR)$(PREFIX)/share/lmsb/$$d/; \
+	done
+
+macro-files: $(MACRO_FILES)
+	@$(REMOVE_OLD_MACROS)
+
+$(MACRO_SOURCES:%=$(O)/%): $(O)/%: %
+	@mkdir -p $(@D)
+	cp $< $@
+
+# One of the help topics is made from the manuals at build time
+# (scripts/mkhelp.py).
+$(O)/macros/help/generated.hlp: scripts/mkhelp.py docs/MACRO-REFERENCE.txt \
+	docs/PROGRAM-REFERENCE.txt macros/keytables/default.help
+	@mkdir -p $(@D)
+	python3 -I -B scripts/mkhelp.py docs/MACRO-REFERENCE.txt \
+		docs/PROGRAM-REFERENCE.txt macros/keytables/default.help $@
+
+$(O)/lmsb: $(PROGRAM_OBJECTS:%=$(OBJ)/%.o)
+	$(CC) $(LDFLAGS_ALL) -o $@ $^ $(LIBS)
+
+$(OBJ)/%.o: %.c
+	@mkdir -p $(OBJ)
+	$(CC) $(CFLAGS_ALL) -c -o $@ $<
+
+# The unit tests need no display.  Each is a program which exits with a
+# status that is not zero when a check fails.
+CORE_OBJECTS = args charwidth screen keynames boxdraw ctldraw buffer cursor \
+	macro_lex \
+	macro_parse macro_vm macro_value macro_lib macro_edit macro_files files \
+	macro_system \
+	macro_dir \
+	prompt editor \
+	config \
+	state \
+	statedir \
+	colors \
+	x11colors \
+	fontface \
+	colordraw \
+	damage \
+	rolepick \
+	macro_colors2 \
+	autosave \
+	macro_config \
+	jobs \
+	errors \
+	build \
+	macro_build \
+	layer \
+	menu \
+	dialog \
+	macro_dialog \
+	marks \
+	scrap \
+	undo \
+	macro_marks \
+	lang \
+	lang_forms \
+	lang_edit \
+	langreg \
+	macro_lang \
+	keytable \
+	keystroke \
+	macro_keys \
+	bufferlist \
+	window \
+	windraw \
+	scrollbar \
+	highlight \
+	macro_highlight \
+	statusrow \
+	matchmark \
+	macro_windows \
+	ide \
+	macro_ide \
+	netbuf \
+	buildkeys \
+	pty \
+	term \
+	termkeys \
+	termwin \
+	macro_term \
+	filewatch \
+	remote \
+	url \
+	mail \
+	pattern \
+	search \
+	macro_search \
+	wrap \
+	macro_wrap \
+	complete \
+	picklist \
+	macro_path \
+	macro_ui \
+	mouse \
+	mouse_text \
+	macro_mouse \
+	session_ring \
+	session_lock \
+	session_routines \
+	session_prims \
+	help \
+	macro_help
+
+$(O)/tests/%: $(OBJ)/%.o $(CORE_OBJECTS:%=$(OBJ)/%.o)
+	@mkdir -p $(O)/tests
+	$(CC) $(LDFLAGS_ALL) -o $@ $^
+
+# The program lmsbcb is the macro compiler of lmsb; the command of the build for
+# .cb files runs it.
+$(O)/lmsbcb: $(OBJ)/lmsbcb.o $(CORE_OBJECTS:%=$(OBJ)/%.o)
+	$(CC) $(LDFLAGS_ALL) -o $@ $^
+
+# The test of the build runs lmsbcb.
+$(O)/tests/test_macro_build: | $(O)/lmsbcb
+
+# The test of the layout of the build looks at what a build made.
+$(O)/tests/test_layout: | $(O)/lmsb $(O)/lmsbcb macro-files
+
+# Each test program runs as a target of its own, so that make -j runs them at
+# the same time.  The tests share nothing: each makes its own directory under
+# TMPDIR.
+RUN_TESTS = $(TESTS:%=run-%)
+
+# No test reads or changes the data of the person who runs it: each has a
+# home directory, a configuration and a state directory of its own
+# (tests/check_isolation.py).
+TEST_HOME = $(abspath $(O))/home/$*
+TEST_ENV = env -u XDG_CONFIG_HOME -u XDG_STATE_HOME -u LMSB_MACRO_PATH \
+	HOME=$(TEST_HOME) LMSB_CONFIG=$(TEST_HOME)/config \
+	LMSB_STATE_DIR=$(TEST_HOME)/state
+
+.PHONY: $(RUN_TESTS)
+
+$(RUN_TESTS): run-%: $(O)/tests/%
+	@echo "running $*"
+	@rm -rf $(TEST_HOME) && mkdir -p $(TEST_HOME)
+	@$(TEST_ENV) $(O)/tests/$*
+
+test: $(RUN_TESTS)
+	@echo "all tests passed ($(LMSB_BUILD_TYPE))"
+
+# The static analyzer of gcc (-fanalyzer) over the program and the code of the
+# unit tests which it shares.  The analysis is not a build type, because it
+# makes no program: each source file is compiled to nothing, with the analyzer
+# on and its warnings as errors, and the file which passed is noted in the
+# build directory.  The analyzer needs gcc 15 or newer (see below).  The
+# reports which
+# were examined and are not defects stay off for the file, each with its
+# reason:
+#   jobs     Out of bounds read: the analyzer loses the null pointer which
+#            ends the vector of the shell (copy_vector counts to it).
+#   ide      Leak of a file descriptor: the listening descriptor is kept in
+#            the structure of the server and closed by ide_stop; the analyzer
+#            does not follow it through the structure.
+#   macro_value  Leak of a copy of a string: the copy is stored through the
+#            pointer of the caller, into memory which the analyzer takes to
+#            have moved when the list is grown by realloc.
+ANALYZE_SKIP_jobs := -Wno-analyzer-out-of-bounds
+ANALYZE_SKIP_ide := -Wno-analyzer-fd-leak
+ANALYZE_SKIP_macro_value := -Wno-analyzer-malloc-leak
+ANALYZE_SOURCES := $(sort $(PROGRAM_OBJECTS) $(CORE_OBJECTS) lmsbcb)
+
+$(O)/analyze/%.ok: %.c
+	@mkdir -p $(O)/analyze
+	$(CC) -std=c99 -O1 -fanalyzer -Werror -MMD -MF $(O)/analyze/$*.d \
+		-Isrc -DLMSB_RELEASE \
+		-DLMSB_MACROS_SOURCE='"$(SRCROOT)/macros"' \
+		$(shell pkg-config --cflags $(PACKAGES)) \
+		$(ANALYZE_SKIP_$*) -c -o /dev/null $<
+	@touch $@
+
+-include $(ANALYZE_SOURCES:%=$(O)/analyze/%.d)
+
+# The analyzer of gcc 14 and older reports the string functions of this code
+# (an out of bounds read of a string which a test has just made, a null
+# argument which a test has just checked), so the check needs gcc 15 or newer.
+CC_MAJOR := $(shell $(CC) -dumpversion 2>/dev/null | cut -d. -f1)
+ANALYZER_USABLE := $(shell test "$(CC_IS_CLANG)" = 0 && \
+	test "$(CC_MAJOR)" -ge 15 2>/dev/null && echo yes)
+ifeq ($(ANALYZER_USABLE),yes)
+analyze: $(ANALYZE_SOURCES:%=$(O)/analyze/%.ok)
+	@echo "analyze: nothing reported"
+else
+analyze:
+	@echo "analyze: skipped; it needs gcc 15 or newer ($(CC) is not)"
+endif
+
+help:
+	@echo "all    Build lmsb in the build directory (the default)."
+	@echo "test   Build and run the unit tests."
+	@echo "analyze Run the static analyzer of gcc (-fanalyzer) over the sources."
+	@echo "docs   Make the manuals: Strata documents and PDF files (not in"
+	@echo "       all; strprint of Strata must be in the PATH)."
+	@echo "install-docs Copy the documents and the PDF files to PREFIX."
+	@echo "clean  Remove what the build made in the build directory."
+	@echo "help   Show this list."
+	@echo "Use scripts/lmsb-build; it also has verify and check-tools."
+
+# The build directory holds only products, so these are all that is removed.
+clean:
+	rm -rf $(O)/obj $(O)/tests $(O)/lmsb $(O)/lmsbcb $(O)/macros \
+		$(O)/docs
+	@$(REMOVE_OLD_MACROS)
+
+-include $(wildcard $(O)/obj/*.d)

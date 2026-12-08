@@ -1,0 +1,35 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module edit_modes {
+    // inq_mode is 1 when typing inserts and 0 when it types over.
+    int mode(void)
+    {
+        int before;
+
+        before = inq_mode();
+        insert_mode(0);
+
+        return before * 10 + inq_mode();
+    }
+
+    // The longest line of the original: 144 unless the configuration key
+    // editor::line_length says another (rounded up to a multiple of 16,
+    // from 80 to 512).
+    int length(void)
+    {
+        return inq_line_length();
+    }
+}

@@ -1,0 +1,236 @@
+Copyright (c) 2026 Logic Magicians Software
+
+lmsb is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option)
+any later version.
+
+lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+details.
+
+You should have received a copy of the GNU General Public License along
+with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+Mouse design for lmsb
+=====================
+
+Target: X11 on Unix-style systems.  This design is implemented (worklist C12;
+the open parts are listed at the end).  It starts from the mouse commands in
+chapter 3 of the BRIEF User's Guide, as observed in the original
+(the mouse notes), and changes them where they would clash with how
+X11 programs behave.
+
+Principles
+----------
+  1. Every mouse action is a named command.  The mouse only chooses the
+     command and gives it a position.  The same commands serve the keyboard,
+     macros and the external control interface.
+  2. Bindings are data, like key maps: every press, double click, triple
+     click, drag and wheel notch is a key (Mouse-1, Double-1, Triple-1,
+     Drag-1, Wheel-up and so on, with Shift-, Ctrl- and Alt- in front) which
+     assign_to_key takes; a command assigned to one runs in place of the
+     default.
+  3. Nothing needs the mouse.
+  4. A mouse selection is an ordinary BRIEF mark, so that every block
+     command works on it.
+  5. Follow X11 conventions where they differ from DOS habits.
+
+Text area
+---------
+  Action                      Result
+  --------------------------  ---------------------------------------------
+  Button 1 click              Move the cursor there (virtual space is
+                              allowed, and so is a place inside a tab) and
+                              make that window current.  A mark which the
+                              mouse made is removed (a mark of the keyboard
+                              stays).
+  Button 1 drag               Non-inclusive mark from the press cell.
+  Ctrl or Alt + button 1 drag Column mark.
+  Button 1 double click       Mark the word; dragging extends by words.
+  Button 1 triple click       Mark the line (a line mark); drag extends.
+  Shift + button 1            Extend the mark, or make one from the cursor.
+  Button 2 click              Paste the X primary selection at the pointer.
+  Button 3 click              Pop-up menu.  A mark is kept, so the menu can
+                              cut or copy it.
+  Wheel                       Scroll the window under the pointer by
+                              mouse.wheel_lines lines (3), without moving the
+                              cursor if it stays visible.  It does not change
+                              windows.  Shift or Ctrl: a page.
+  Horizontal wheel            Scroll by 8 columns.
+  Drag beyond an edge         Scroll while extending, by the number of rows
+                              the pointer is beyond, on each movement of the
+                              pointer.
+
+Windows and controls
+--------------------
+  Action                      Result
+  --------------------------  ---------------------------------------------
+  Click in another window     Make it current and move the cursor there.
+  Click a title row           Make it current; the cursor does not move.
+  Double click a title row    Zoom or end the zoom.
+  Drag a title row to the     Show the buffer of the first window there; the
+    text of another window    first window keeps it.
+  Drag a title row to the     Split that window: the new window is below it
+    title row of another      and shows the buffer.
+  Drag a title row to the     Split that window: the new window is at the
+    border of another         right of it and shows the buffer.
+  Drag a shared edge          Resize the two windows.
+  Double click an edge        Split a window at that row or column (see Q14).
+  Scroll bar                  As in src/scrollbar.h (arrows, track, thumb).
+  Click the status row        Open the command prompt ("Command: ").
+  In menus                    A click chooses.
+  In lists                    A click selects, a double click opens.
+  In both                     A click outside cancels; the wheel scrolls
+                              (the lists of dialogs scroll
+                              mouse.wheel_lines lines, menus one line).
+
+Scrap, selection and clipboard
+------------------------------
+  - Marking text with the mouse makes it the X primary selection when the
+    button is released (at once for a double or triple click).  It does not
+    change the scrap.
+  - The scrap commands (copy, cut, paste) work as in BRIEF.  After every
+    command the program offers the text of the scrap as the X clipboard
+    (UTF8_STRING, STRING and TEXT; TARGETS is answered).
+  - Paste takes the clipboard when another program set it after the last
+    scrap command: when another program takes the clipboard from lmsb its
+    text becomes the scrap at once, and when a key whose command is paste is
+    pressed and another program owns a clipboard which lmsb never owned, its
+    text becomes the scrap first.  Otherwise paste takes the scrap, so that
+    line and column types are kept.  The text from another program is a
+    character block.
+  - A middle button paste is one step of undo and does not change the scrap.
+  - Selections are transferred in one property, so there is no INCR: a
+    selection of more than 256000 bytes is not offered to other programs, and
+    one of another program of that size is not taken.  The wait for the answer
+    of another program is half a second, counted in polls and not by the
+    clock.
+
+Differences from BRIEF, and why
+-------------------------------
+  BRIEF                          lmsb               Reason
+  -----------------------------  -----------------  ----------------------
+  Alt + drag: line mark          Triple click       X window managers
+  Alt + Ctrl + drag: normal mark (plain drag only)  usually take Alt+drag
+                                                    (Alt or Ctrl + drag
+                                                    is a column mark).
+  Button 2 click: copy           Primary paste      X convention.  Copy is
+  Ctrl + button 2: cut                              in the menu and on the
+  Double button 2: paste                            keys.
+  Shift + button 2: menu         Button 3           X convention.
+  Click other window: no cursor  Moves the cursor   Usual today.  The title
+    move                                            row keeps the old way.
+  Double click an edge: split    Same (C69)         Done; the menu and the
+                                                    keys split too.
+
+Events and external control
+---------------------------
+  - Cursor, mark and window changes made with the mouse are reported through
+    the same change notifications as changes made with keys (see B5).
+  - The macro language has inq_mouse (cell, button, click count, modifiers),
+    inq_mouse_text (the text place and what was hit: text, title row, border,
+    scroll bar, status row), mouse_cell, and the actions mouse_goto,
+    mouse_extend, mouse_word, mouse_line, mouse_drag, mouse_paste and
+    mouse_primary (docs/MACRO-REFERENCE.txt, part 9.23).  The module mouse
+    (macros/mouse.cb) has ready commands for assign_to_key.
+
+Stages (all done)
+-----------------
+  1. Click to move and to change windows, drag, word and line marks, wheel.
+  2. Primary selection and clipboard.
+  3. Pop-up menu, lists and dialogs.
+  4. Edges, title rows, scroll bars.
+  5. Configurable bindings and macro access.
+
+Decided
+-------
+  X11 conventions are followed, so the middle button pastes the primary
+  selection.
+  The wheel and the scroll bar (C49, src/scrollbar.[ch]): the buttons 4 and
+  5 scroll the window under the mouse, 6 and 7 scroll by columns; a press of
+  a button 4 to 7 is one notch (the release is ignored).  Each edit window has
+  a vertical bar in its last column; it takes the place of the border column,
+  so the drag of an edge starts at the title row cell of the border column
+  (the rows under it belong to the bar).  The bar acts on a press of the left
+  button and keeps its state until the release; the repeats of an arrow or of
+  the track are driven by the time which main.c gives (no clock in the module).
+
+  Decisions of the job MOUSE (2026-12-04).  Each can be reversed as said.
+  Q1  lmsb draws no close and zoom buttons: a double click on the title row
+      zooms, F4 deletes the window.  Reverse: draw a cell in the title row and
+      test for it in mouse_locate (src/mouse_text.c).
+  Q2  A plain drag makes a non-inclusive mark, as BRIEF did (the keyboard mark
+      is inclusive); a double click makes an inclusive mark of the word.
+      Reverse: the kind in mouse_do_drag.
+  Q3  Ctrl or Alt at the press makes the drag a column mark.  The modifiers
+      are those of the press, not of the later movements.  Reverse: the test
+      of press_mods in mouse_do_drag.
+  Q4  A word is a run of letters, digits, underscores and bytes of 0x80 and
+      above; on blanks (space, tab) the double click marks the run of blanks;
+      on another character it marks the run of that character.  A double
+      click past the end of the line marks nothing.  Reverse: class_of.
+  Q5  Clicks are counted by mouse_click_count (src/mouse.c) with the setting
+      mouse.double_click_ms (400): the same button, the same cell, within the
+      time; the click after a triple click is a single click again.  The
+      time is the one the X server stamps on the events, so tests give any
+      time.  Dialog lists use the same count.
+  Q6  The state machine ignores a second button pressed during a drag.  A
+      drag step is made when the pointer enters another cell; a release is
+      not a key.
+  Q7  Which mark is "the mark of the mouse" is kept as a flag, so a mark made
+      with the keys stays on a click.  A mark made with the keys after a drag
+      of the mouse (and not replaced) still counts as the mouse's until the
+      next click.
+  Q8  The primary selection is made at the release (and at once for a double
+      or triple click) so that a drag is not slowed by the transfers.
+  Q9  The wheel in the lists of dialogs scrolls mouse.wheel_lines lines (the
+      same setting as the windows); menus and pick lists keep one line for a
+      notch, because their tests and use are line by line.  Reverse:
+      mouse_wheel_lines() in menu.c and picklist.c.
+  Q10 Autoscroll while dragging beyond the window is driven by the movements of
+      the pointer (no timer).  A timer is open work.
+  Q11 The wait for an answer of another program to a selection request is ten
+      polls of 50 ms (half a second); it is the only wait in the front end and
+      never depends on a clock reading.
+  Q12 Key names for the macro language: Mouse-N, Double-N, Triple-N and
+      Drag-N (N 1 to 3), Wheel-up, Wheel-down, Wheel-left and Wheel-right;
+      they were added at the end of the list of key names, so the numbers of
+      the other keys did not change.  The wheel notch keys are looked at
+      before the scroll code, so an assignment takes the wheel over.
+  Q13 mouse.enable (on) turns off everything of the mouse except the wheel and
+      the scroll bar.
+
+  Decisions of the package B job MOUSE (C68, C69).  Each can be reversed as
+  said.
+  Q14 A click of button 1 on the status row runs execute::prompt_key (the
+      command prompt, Shift-Alt-x); a double click does nothing there, and
+      buttons 2 and 3 do not open it.  A key assigned to Mouse-1 runs first,
+      as for every press.  Reverse: the case MOUSE_AREA_STATUS of
+      default_press (src/mouse_text.c).
+  Q15 The handle of a title row drag.  The title row of a window below
+      another is the edge between them, which a drag resizes, so there only
+      the cells of the name of the buffer are the handle of the window; the
+      rest of the row is the edge.  The title row of any other window is all
+      a handle.  The border column is always the edge.  The drop is made at
+      the release of button 1: over the text of another window it shows the
+      buffer there (that window becomes current); over the title row it
+      splits the window with the new one below, over its border column or its
+      scroll bar with the new one at the right, and the new window shows the
+      buffer and is current.  A drop on the same window, on a window which
+      shows a terminal, while zoomed, or on nothing does nothing; a split
+      which is too small says "Window would be too small.".  Reverse:
+      title_handle and title_drop in src/mouse_text.c.
+  Q16 A double click on an edge splits as the original did: on the edge
+      between side by side windows the window at the left is split at that
+      row, on the edge between stacked windows the window below is split at
+      that column, so that the new edge lies where the click was.  When that
+      leaves less than a minimum window (the cell of the title row of the
+      border column always does) the halves are equal.  A double click on the
+      name in a title row zooms, as before.  Reverse: split_at_edge.
+
+Open
+----
+  Close and zoom buttons (decided against), horizontal scrolling while
+  dragging, a timer for autoscroll, INCR transfers.

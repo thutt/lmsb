@@ -1,0 +1,178 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the program: the mouse.
+.doc The mouse
+.h1 The mouse [prog-mouse]
+.ix Mouse
+.ix Selection
+.ix Scroll wheel
+.ix Pop-up menu
+The mouse moves the cursor, marks text, pastes the X selection, scrolls
+windows, drags window edges and opens the pop-up menu; every action is a
+command that a key can also run.
+
+.h2 Settings [prog-mouse-settings]
+.table 28 12 20
+Setting | Default | Meaning
+{c:mouse::enable} | true | Use the mouse.  The value false makes lmsb ignore
+ the mouse, except the scroll bar.
+{c:mouse::double_click_ms} | 400 | The longest time in milliseconds between the
+ presses of a double or triple click, 100 to 2000.  The presses must also be in
+ the same cell.
+{c:mouse::wheel_lines} | 3 | The lines that one notch of the wheel scrolls, 1
+ to 20.
+.end
+
+.h2 The text of a window [prog-mouse-text]
+.table 28 32
+Action | Result
+Button 1 click | Move the cursor there (past the end of a line, and into a
+ tab too) and make the window current.  A mark that the mouse made is
+ removed; a mark made with the keys stays.
+Button 1 drag | A non-inclusive mark from the cell of the press to the pointer.
+Ctrl or Alt with button 1 drag | A column mark.  The modifiers are those of
+ the press.
+Button 1 double click | Mark the word.  A drag after it extends by words.
+Button 1 triple click | Mark the line.  A drag after it extends by lines.
+Shift with button 1 | Extend the mark, or start one at the cursor.  It may be
+ repeated.
+Button 2 click | Paste the X primary selection at the pointer, as characters.
+Button 3 click | Open the pop-up menu.  A mark is kept.
+Wheel | Scroll the window under the pointer.
+.end
+A drag beyond the top or the bottom of the window scrolls by the number of
+rows that the pointer is beyond, on every movement of the pointer; a held
+pointer that does not move does not scroll.  Beyond the sides the mark stops at
+the edge column.  A second button pressed during a drag is ignored.
+
+.h3 Marks made with the mouse [prog-mouse-marks]
+A mark of the mouse is an ordinary mark, so that every block command works on
+it (see {n:prog-editing-marks}).  A word is a run of letters, digits and
+underscores, or a run of blanks, or a run of one other character.  A double
+click past the end of the line marks nothing.  A drag, a double click and a
+triple click offer the marked text as the X primary selection, when the button
+is released (at once for a double and a triple click).  The scrap stays as it
+is.  A button 2 paste is one step of undo and leaves the scrap alone.
+
+.h3 The scrap and the clipboard [prog-mouse-scrap]
+Copy and cut put the scrap on the X clipboard as text, at most 256000 bytes.
+When another program takes the clipboard, its text becomes the scrap, so that
+paste inserts it as a character block, and a copy afterwards takes the
+clipboard back.  A selection of more than 256000 bytes is not given to other
+programs, and one of another program of that size is not taken.  The wait for an
+answer of another program is half a second.
+
+.h2 Windows and the status line [prog-mouse-windows]
+.table 28 32
+Action | Result
+Click in a window | Make it current and move the cursor there.
+Click on a title row | Make the window current; the cursor does not move.
+Double click on a title row | Zoom the window, or end the zoom.
+Press on an edge, drag | Move the edge and resize the two windows.
+Double click on an edge | Split a window at that cell.
+Drag a title row to the text of another window | Show the buffer there; the
+ first window keeps its buffer.
+Drag a title row to the title row of another window | Split that window; the
+ new window is below it and shows the buffer.
+Drag a title row to the border column of another window | Split that window;
+ the new window is at the right and shows the buffer.
+Click on the status line | Open the prompt "Command:", as {k:Shift-Alt-x}.
+.end
+An edge between windows side by side is the border column; it is dragged by
+the cell of the title row, because the scroll bar has the place of the rest of
+the border column.  An edge between windows one above the other is the title
+row of the lower window; the name of the buffer in that row is the handle of the
+window, and the rest of the row is the edge.  The title row of any other window
+is all a handle.  A drop that is made on the same window, on a window that shows
+a terminal, while a window is zoomed, or on nothing does nothing.  A split that
+would be too small gives the message "Window would be too small."
+
+A double click on the edge between windows side by side splits the window at
+the left into an upper and a lower window at that row.  On the edge between
+windows one above the other it splits the window below into a left and a right
+window at that column.  Where the cell leaves less than a minimum window on one
+side, the halves are equal.
+
+.h2 The scroll wheel and the scroll bar [prog-mouse-wheel]
+The wheel scrolls the window under the pointer, not the current window, by
+{c:mouse::wheel_lines} lines for each notch.  With {k:Shift} or {k:Ctrl} it
+scrolls a page, and the horizontal wheel scrolls by 8 columns.  It works over
+the scroll bar, in the lists of dialogs, in menus, in the scrollback of a
+terminal window and in every buffer, such as a dired buffer and the key list.
+The lists of dialogs scroll {c:mouse::wheel_lines} lines; menus and pick lists
+scroll one line.  The text cursor stays at its place in the text while it is
+shown; when the scrolling would take it out of the window it goes to the
+nearest line or column that is shown and keeps its wanted column.  The first
+line and the last line are the limits of the wheel (the last line may reach the
+top row); a window whose whole text is shown does not scroll.  The setting
+{c:mouse::enable} false turns the wheel off (the scroll bar still works).
+
+.h3 The scroll bar [prog-mouse-bar]
+The left button works on the scroll bar (see {n:prog-screen-scrollbar}):
+.table 28 32
+Action | Result
+Click on an arrow | Scroll one line.
+Click on the track above or below the thumb | Scroll a page toward it; a page
+ is the height of the window less one line.
+Hold the button | The scroll repeats, first after 400 ms and then every 100
+ ms.  The repeat on the track stops when the thumb reaches the pointer.
+Drag the thumb | Scroll in proportion, the thumb following the pointer.
+.end
+
+.h2 Menus and dialogs [prog-mouse-menus]
+In a menu or a list, a click chooses; in a list of a dialog a double click
+chooses.  A click outside cancels.  The wheel scrolls.  Every control of a
+dialog takes the mouse (see {n:prog-screen-dialogs}).
+
+.h3 The pop-up menu [prog-mouse-popup]
+Button 3, {k:Shift-F10} and {k:Menu} open the pop-up menu, whose entries are:
+.table 24 34
+Entry | Command
+Write the file | {c:write_buffer}
+Edit a file... | {c:lmsb::edit_key}
+Cut | {c:cut 0}
+Copy | {c:copy 0}
+Paste | {c:paste}
+Undo | {c:undo 1}
+Redo | {c:redo 1}
+Mark characters | {c:mark 1}
+Mark lines | {c:mark 3}
+Keys, Key editor... | {c:keys::edit}
+Keys, Show a key... | {c:key::show}
+Exit | {c:exit}
+.end
+The entries are in the file {c:macros/popup.txt} of the macro path, one entry
+for each line as {c:Label | command}; a {c:-} is a separator and a line
+indented two more blanks than the line above is in the sub-menu of that line.
+The letter after an {c:&} is the hot key.  {x:mac-popup} describes the module.
+
+.h2 The keys of the mouse [prog-mouse-keys]
+Every press, double click, triple click, drag and wheel notch is a key that
+{c:assign_to_key} takes: {c:<Mouse-1>}, {c:<Double-1>}, {c:<Triple-1>},
+{c:<Drag-1>} and the same with 2 and 3, and {c:<Wheel-up>}, {c:<Wheel-down>},
+{c:<Wheel-left>} and {c:<Wheel-right>}.  The modifiers stand in front in the
+order of the other keys, as in {c:<Shift-Ctrl-Drag-1>}.  A command assigned to
+one of these keys runs in place of the default action.  A drag runs its command
+on every movement into another cell, with the modifiers of the press.  The
+module {c:mouse} has commands that are ready to assign: {c:mouse::place},
+{c:mouse::word_here}, {c:mouse::line_here}, {c:mouse::extend},
+{c:mouse::drag_stream}, {c:mouse::drag_column}, {c:mouse::drag_line},
+{c:mouse::paste_primary} and {c:mouse::paste_clipboard}.  {x:mac-mouse}
+describes them.
+
+.h2 Related [prog-mouse-related]
+{x:prog-windows} describes windows.  {x:prog-editing} describes marks and the
+scrap.  {x:prog-screen} describes the scroll bar and the menus.

@@ -1,0 +1,94 @@
+Keys which reach lmsb under X (B17, C31)
+=========================================
+
+Made by keys/xkeysum.py from keys/xkeys (the keys as lmsb names
+them, sent by the keycodes of a PC keyboard) and the survey of
+12 window managers (keys/results/wm-report.txt):
+awesome, fluxbox, fvwm, herbstluftwm, icewm, kwin, marco, metacity, mutter,
+openbox, twm, xfwm4.
+
+Key            -   S   C   A   SC  SA  CA  SCA
+F1             .   .   3   5   .   .   X   .  
+F2             .   .   3   5   .   1   X   .  
+F3             .   .   3   1   .   1   X   .  
+F4             .   .   3   7   .   1   X   .  
+F5             .   .   2   5   .   1   X   .  
+F6             .   .   2   5   .   4   X   .  
+F7             .   .   2   5   .   1   X   .  
+F8             .   .   2   5   .   .   X   .  
+F9             .   .   2   4   .   1   X   .  
+F10            .   .   2   6   .   1   X   .  
+F11            .   .   2   3   .   1   X   .  
+F12            .   .   2   2   .   1   X   .  
+Home           .   .   .   .   .   .   1   .  
+End            .   .   .   .   .   .   1   .  
+Insert         .   .   .   1   .   .   .   .  
+Delete         .   .   .   1   .   .   2   .  
+PgUp           .   .   .   .   .   1   .   .  
+PgDn           .   .   .   .   .   1   .   .  
+Up             .   .   .   .   .   1   5   3  
+Down           .   .   .   .   .   1   6   4  
+Left           .   .   .   .   .   1   7   4  
+Right          .   .   .   .   .   1   7   4  
+Keypad-7       .   .   .   .   .   .   2   .  
+Keypad-8       .   .   .   .   .   .   2   .  
+Keypad-9       .   .   .   .   .   .   2   .  
+Keypad-4       .   .   .   .   .   .   2   .  
+Keypad-5       .   .   .   .   .   .   2   1  
+Keypad-6       .   .   .   .   .   .   2   .  
+Keypad-1       .   .   .   .   .   .   2   .  
+Keypad-2       .   .   .   .   .   .   2   .  
+Keypad-3       .   .   .   .   .   .   2   .  
+Keypad-0       .   .   .   .   .   .   .   .  
+Keypad-period  .   .   .   .   .   .   .   .  
+Keypad-Enter   .   .   .   .   .   .   .   .  
+Keypad-slash   .   .   .   .   .   .   .   .  
+Keypad-star    .   .   .   .   .   .   .   .  
+Keypad-minus   .   .   .   .   .   .   X   .  
+Keypad-plus    .   .   .   .   .   .   X   .  
+
+  .  reaches lmsb with the name of the key under every manager
+  N  reaches lmsb, but N of the 12 managers take the combination
+  X  never reaches a client: the X server takes it
+
+Names which differ from the label of the key (the same under
+every combination, with the modifiers in front):
+  Insert         is named <Ins>
+  Delete         is named <Del>
+  Keypad-7       is named <Keypad-Home>
+  Keypad-8       is named <Keypad-Up>
+  Keypad-9       is named <Keypad-PgUp>
+  Keypad-4       is named <Keypad-Left>
+  Keypad-5       is named <Keypad-Center>
+  Keypad-6       is named <Keypad-Right>
+  Keypad-1       is named <Keypad-End>
+  Keypad-2       is named <Keypad-Down>
+  Keypad-3       is named <Keypad-PgDn>
+  Keypad-0       is named <Keypad-Ins>
+  Keypad-period  is named <Keypad-Del>
+
+Sent by the name of the keysym (xdotool key NAME), which differs
+from the keycode of a real keyboard for these keys (item C31).
+The names which arrive are those of the keycode run plus the
+Alt modifier which xdotool adds; the editor is right.  The cells
+are what arrived for the keycode run / the keysym run.
+  F1             4 of 8 differ, as <F1> / <Alt-F1>
+  F2             4 of 8 differ, as <F2> / <Alt-F2>
+  F3             4 of 8 differ, as <F3> / <Alt-F3>
+  F4             4 of 8 differ, as <F4> / <Alt-F4>
+  F5             4 of 8 differ, as <F5> / <Alt-F5>
+  F6             4 of 8 differ, as <F6> / <Alt-F6>
+  F7             4 of 8 differ, as <F7> / <Alt-F7>
+  F8             4 of 8 differ, as <F8> / <Alt-F8>
+  F9             4 of 8 differ, as <F9> / <Alt-F9>
+  F10            4 of 8 differ, as <F10> / <Alt-F10>
+  F11            4 of 8 differ, as <F11> / <Alt-F11>
+  F12            4 of 8 differ, as <F12> / <Alt-F12>
+  Keypad-slash   4 of 8 differ, as <Keypad-slash> / <Alt-Keypad-slash>
+  Keypad-star    4 of 8 differ, as <Keypad-star> / <Alt-Keypad-star>
+  Keypad-minus   4 of 8 differ, as <Keypad-minus> / <Alt-Keypad-minus>
+  Keypad-plus    4 of 8 differ, as <Keypad-plus> / <Alt-Keypad-plus>
+
+The 14 combinations of the X server: Ctrl+Alt with F1 to F12 (a
+switch of the virtual terminal) and with Keypad-minus and
+Keypad-plus.  Bind nothing to them.

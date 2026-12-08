@@ -1,0 +1,278 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the language modula2 (docs/MANUAL-STYLE.txt, section 6).
+.doc The language Modula-2
+.h1 The language Modula-2 [lang-modula2]
+.ix Modula-2
+.ix modula2 language
+The language {c:modula2} is the set of rules for Modula-2 files: modules with
+{c:CONST}, {c:TYPE} and {c:VAR} sections, procedures, and blocks closed by
+{c:END}.  It is chosen for the files with the extensions {c:mod}, {c:def},
+{c:mi} and {c:md}.  The words of the language are in upper case, and the
+language tells upper case from lower case.
+
+.h2 How the language is chosen [lang-modula2-choice]
+.table 22 38
+Rule | Value
+Extensions | {c:mod}, {c:def}, {c:mi}, {c:md}
+Names and patterns | none
+Other names | {c:modula-2}, {c:m2}
+First line | none
+Case of words | The words differ in case.
+.end
+The first of these rules that names a language decides: a modeline, the
+configuration, the data files, the first line.  A modeline names the language
+or one of its other names:
+.code
+(* -*- mode: modula2 -*- *)
+(* lmsb: language=m2 *)
+.end
+A file with the extension {c:mod} is Modula-2.  An Oberon-2 file with that
+extension is given its language with {k:Ctrl-F3} and the name {c:oberon}
+({n:lang-oberon}).  {k:Shift-F7} shows the rule that chose the language, as in
+{c:modula2 (extension)}.
+
+.h2 Tab stops and indent [lang-modula2-indent]
+.table 20 14 26
+Parameter | Default | Setting
+Tab stops | 2 | {c:lang::modula2::tabs}
+Tabs in the indent | false | {c:lang::modula2::use-tabs}
+Indent mode | smart | {c:lang::modula2::indent-mode}
+Indent step | 2 | {c:lang::modula2::indent-width}
+Blanks at the end of a line are removed on save | true |
+ {c:lang::modula2::trim-on-save}
+.end
+The indent step is the tab interval when {c:indent-width} is not set.
+{k:Shift-F7} shows the parameters of a Modula-2 buffer in the message
+.code
+modula2 (extension), tabs 2, indent 2, smart
+.end
+and then, in a box, the indent number that is true: {c:block-contents}.
+
+.h3 What the smart indent does [lang-modula2-indent-rules]
+The step is 2 columns.  The new line takes its indent from the lines above it
+by these rules.  The words are upper case; a word in lower case ({c:begin}) has
+no effect on the indent.
+- The lines after {c:IF}, {c:WHILE}, {c:FOR}, {c:LOOP}, {c:CASE}, {c:RECORD},
+ {c:WITH} and {c:REPEAT} are one step in from the line of that word.  The lines
+ after {c:BEGIN} are one step in or level with {c:BEGIN}, as
+ {c:indent-block-contents} says.
+- The closing words {c:END} and {c:UNTIL} stand in the column of the line that
+ holds their opening word.  The line of a closing word is put in place when
+ {k:Enter} ends it, and not when the word is typed.
+- A line that starts with {c:ELSE} or {c:ELSIF} stands in the column of its
+ {c:IF}, and a line that starts with {c:ELSE} stands in the column of its
+ {c:CASE}.  The line after {c:ELSE} or {c:ELSIF} is one step in.
+- After a line that starts with {c:VAR}, {c:CONST} or {c:TYPE} the next line is
+ one step in.
+- A line that starts with {c:VAR}, {c:CONST}, {c:TYPE} or {c:PROCEDURE} stands
+ in the column of the nearest line above that starts with one of these words.
+ A line that starts with {c:BEGIN} stands in the column of the
+ nearest line above that starts with {c:VAR}, {c:CONST}, {c:TYPE},
+ {c:PROCEDURE} or {c:MODULE}.
+- After an open parenthesis or bracket the next line stands under the first
+ character after it, or one step in when the bracket ends the line.  A line
+ that starts with a closing bracket stands in the column of the line that
+ opened it.
+
+A declaration section ends at the next section word, {c:PROCEDURE} or
+{c:BEGIN}: these lines stand level, so that the sections and the procedures do
+not climb like a staircase.  A {c:VAR} inside a procedure stands in the column
+of its heading.  {k:Shift-Tab} moves a line out by one step.
+
+.h3 The indent numbers [lang-modula2-numbers]
+.table 24 10 26
+Number | Default | Setting
+{c:indent-block-contents} | true |
+ {c:lang::modula2::indent-block-contents}
+{c:indent-block-end} | false | {c:lang::modula2::indent-block-end}
+{c:indent-declarations} | false | {c:lang::modula2::indent-declarations}
+.end
+The numbers take effect at once.  {k:Shift-F7} lists the numbers that are true.
+.table 24 36
+Number | What it does to the lines
+{c:indent-block-contents} | true: the statements between {c:BEGIN} and
+ {c:END} are one step in from {c:BEGIN}.  false: they are level with
+ {c:BEGIN}.  The contents of the other blocks are always one step in.
+{c:indent-block-end} | true: the closing word of an {c:IF}, {c:WHILE},
+ {c:FOR}, {c:LOOP}, {c:CASE}, {c:RECORD}, {c:WITH} or {c:REPEAT} block
+ ({c:END}, {c:UNTIL}) is one step in from the opening word, with the lines
+ of the block.  false: it is level with the opening word.  The {c:END} of a
+ {c:BEGIN} is always level with {c:BEGIN}.
+{c:indent-declarations} | true: the declarations after the line {c:MODULE}
+ ({c:VAR}, {c:CONST}, {c:TYPE}, {c:PROCEDURE}) are one step in, the body of
+ a procedure is one step in from its heading, and the {c:BEGIN} of the module
+ is one step less than that body.  false: the declarations are in the first
+ column, the body of a procedure is level with its heading, and the
+ {c:BEGIN} of the module is in the first column.  A section word ({c:VAR})
+ always holds the line after it one step in.
+.end
+The settings {c:indent-open-brace}, {c:indent-close-brace},
+{c:indent-function-braces} and {c:indent-begin-end} are read for every language
+and change nothing in Modula-2, which has no braces and no control words.  This
+sample, typed without leading blanks, shows the three numbers:
+.code
+MODULE m;
+VAR a: INTEGER;
+PROCEDURE q;
+BEGIN
+IF a THEN
+b;
+END;
+WHILE c DO
+d;
+END;
+END q;
+BEGIN
+q;
+END m.
+.end
+These are the columns of the 14 lines (the first column is 0) with the numbers
+{c:indent-block-contents}, {c:indent-block-end} and {c:indent-declarations}.
+The first row holds the defaults.
+.table 20 40
+Numbers | Columns of the lines
+true, false, false | 0, 0, 0, 0, 2, 4, 2, 2, 4, 2, 0, 0, 2, 0
+false, false, false | 0, 0, 0, 0, 0, 2, 0, 0, 2, 0, 0, 0, 0, 0
+true, true, true | 0, 2, 2, 4, 6, 8, 8, 6, 8, 8, 4, 2, 4, 2
+.end
+
+.h2 Comments, strings and brackets [lang-modula2-marks]
+A comment starts with {c:(*} and ends with {c:*)}.  It goes over lines and
+comments nest: {c:(* a (* b *) c *)} is one comment.  The language has no line
+comment.  A string starts and ends with {c:'} or with {c:"}.  A string has no
+escape character and ends at the end of its line when it is not closed.
+
+The brackets {c:( )} and {c:[ ]} match.  The words {c:IF}, {c:WHILE}, {c:FOR},
+{c:LOOP}, {c:CASE}, {c:RECORD}, {c:WITH} and {c:BEGIN} are pairs with {c:END},
+and {c:REPEAT} is a pair with {c:UNTIL}, for the indent.  {k:Ctrl-]} and
+{k:Ctrl-[} look at the bracket characters only; a bracket in a string or a
+comment is skipped, and a block word is not matched.  The key {k:)} is
+electric: the line is put at the column of the line that opened the bracket
+when the key is typed.  The keys {k:]}, {k:}}} and {k::} are not electric in
+this language and type the character only.
+
+.h2 Words and colors [lang-modula2-words]
+The roles are keyword, comment, string and number.  The keywords are the
+reserved words, written in upper case ({c:BEGIN}, {c:END}, {c:IF},
+{c:PROCEDURE}, {c:RECORD} and the others), the words {c:TRUE}, {c:FALSE} and
+{c:NIL}, and the type names {c:INTEGER}, {c:CARDINAL}, {c:REAL}, {c:BOOLEAN}
+and {c:CHAR}.  Words are found with their case: {c:begin} is no keyword.  A
+number is a word that starts with a digit.  The list of the words is the data
+file {c:macros/lang/modula2.lang}.  The colors follow the color scheme of the
+person ({n:mac-highlight}).
+
+.h2 Templates [lang-modula2-templates]
+{k:Tab} expands an abbreviation when the line holds only the abbreviation after
+its indent, with the cursor behind it.  The abbreviations are in upper case and
+are found with their case: {c:B} expands and {c:b} does not.  The lines of the
+text take the indent of the line of the abbreviation.  In the table a slash
+ends a line, a {c:>} at the start of a line stands for one indent step more,
+and {i:cursor} is the place of the cursor.
+.table 14 46
+Abbreviation | Lines given
+{c:B} | {c:BEGIN} / > {i:cursor} / {c:END;}
+{c:I} | {c:IF} {i:cursor} {c:THEN} / > (empty) / {c:END;}
+{c:WH} | {c:WHILE} {i:cursor} {c:DO} / > (empty) / {c:END;}
+{c:FOR} | {c:FOR} {i:cursor} {c::=} {c:TO} {c:DO} / > (empty) / {c:END;}
+{c:LO} | {c:LOOP} / > {i:cursor} / {c:END;}
+{c:CAS} | {c:CASE} {i:cursor} {c:OF} / > a line with a bar and a colon /
+ {c:END;}
+{c:PRO} | {c:PROCEDURE} {i:cursor}{c:;} / {c:BEGIN} / > (empty) / {c:END} {c:;}
+.end
+The second line of {c:CAS} is a vertical bar, a blank and a colon, one step in.
+A word that is no abbreviation, or an abbreviation with other text before it on
+the line, is not expanded, and {k:Tab} acts as in {n:lang-modula2-keys}.
+
+.h2 The routine list [lang-modula2-routines]
+{k:Ctrl-g} lists, in the order of the buffer, the lines that start with
+{c:PROCEDURE} (the line may be indented), with the kind {c:procedure} and the
+name that follows, which may hold dots.  A line of the list reads
+{c:procedure  Sq  (line 12)}.  A buffer with no procedure gives "There are no
+routines in this buffer."  {x:mac-routines} describes the list.
+
+.h2 Keys [lang-modula2-keys]
+.table 22 38
+Key | What it does
+{k:Enter}, {k:Keypad-Enter} | Break the line and give the new line the indent
+ of {x:lang-modula2-indent}.  A line that starts with {c:END} or {c:UNTIL} is
+ put in place too.
+{k:Tab} | Slide the marked lines in by one tab stop; else expand the
+ abbreviation before the cursor; else insert blanks up to the next tab stop
+ ({c:use-tabs} is false).
+{k:Shift-Tab} | Slide the marked lines, or the cursor line, out by one tab
+ stop.
+{k:)} | Type the character and put the line at the column of the line that
+ opened the bracket.
+{k:]}, {k:}}}, {k::} | Type the character only.
+{k:Space} | Type a space.  No template expands on this key.
+{k:Ctrl-/} | Comment out the marked lines, or the cursor line: a line {c:(*}
+ above them and a line {c:*)} below them, in the column of the least
+ indented line.
+{k:Ctrl-\} | Take the comment away: the marked lines must include both lines
+ of the block comment, the {c:(*} and the {c:*)}.  With only one of them
+ marked nothing changes.
+{k:Ctrl-]} | Go to the bracket that matches the one at the cursor
+ ({n:mac-brace}).
+{k:Ctrl-[} | Go to the first bracket with no partner ({n:mac-brace}).
+{k:Shift-F3} | Give the marked lines, or the cursor line, the indent that the
+ language says; a line of blanks becomes empty.
+{k:Shift-F4} | Insert the scrap and indent the inserted lines.
+{k:Ctrl-g} | List the procedures and go to the one chosen.
+{k:Ctrl-PgDn} | Go to the next procedure below the cursor.
+{k:Ctrl-PgUp} | Go to the procedure above the cursor.
+{k:Shift-F7} | Show the language of the buffer and its main parameters.
+{k:Ctrl-F3} | Choose the language of the buffer by its name.
+{k:Ctrl-F4} | Apply the parameters of the language again.
+.end
+{k:Ctrl-/} on the line {c:DEC(n);}, indented by 4 columns, gives these three
+lines:
+.code
+    (*
+    DEC(n);
+    *)
+.end
+{k:Ctrl-F3} asks "Language (empty: by the file): "; the name of a language
+gives "The language is NAME."  and an unknown name gives "There is no language
+NAME."  {k:Ctrl-F4} gives "The parameters of modula2 are applied."
+{k:Ctrl-PgDn} and {k:Ctrl-PgUp} show the procedure reached, or "There is no
+next routine."  and "There is no previous routine."  {k:Ctrl-g} shows the
+dialog "Routines".
+
+.h2 Settings [lang-modula2-settings]
+.table 34 16 10
+Setting | Values | Default
+{c:lang::modula2::tabs} | 1 to 32 | 2
+{c:lang::modula2::indent-width} | 1 to 32 | tab interval
+{c:lang::modula2::use-tabs} | true, false | false
+{c:lang::modula2::indent-mode} | none, regular, smart | smart
+{c:lang::modula2::trim-on-save} | true, false | true
+{c:lang::modula2::indent-block-contents} | true, false | true
+{c:lang::modula2::indent-block-end} | true, false | false
+{c:lang::modula2::indent-declarations} | true, false | false
+{c:lang::modula2::word-chars} | bytes | none
+{c:lang::modula2::hook} | a command | none
+.end
+The settings replace the values of the data file {c:macros/lang/modula2.lang}.
+{c:indent-mode} with the value {c:regular} gives each new line the indent of
+the line above, and with {c:none} the indent is not changed.
+
+.h2 Related [lang-modula2-related]
+{x:prog-languages} describes the languages in general.  {x:lang-oberon} is the
+language of Oberon-2 files, and {x:lang-pascal} and {x:lang-lazarus} are the
+languages with the same block structure.  {x:mac-indent}, {x:mac-template},
+{x:mac-routines}, {x:mac-brace}, {x:mac-highlight} and {x:mac-startup} describe
+the modules behind the keys.

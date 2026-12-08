@@ -1,0 +1,248 @@
+Copyright (c) 2026 Logic Magicians Software
+
+lmsb is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option)
+any later version.
+
+lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+details.
+
+You should have received a copy of the GNU General Public License along
+with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+Buffers and windows: design
+===========================
+
+Written for the package G1 (items C01 the table of buffers, C06, C23, M07,
+M08 and the bookmarks of C11).  The code is src/bufferlist.[ch] (the table),
+src/window.[ch] (the tiling), src/windraw.[ch] (drawing),
+src/macro_windows.[ch] (primitives, the exit question and the state), the
+macros buffers.cb, windows.cb, bookmarks.cb and g1_keys.cb, and the tests
+test_bufferlist, test_window, test_windraw and test_macro_windows.  The
+primitives are listed in MACRO-PRIMITIVES.txt.
+
+
+1. The table of buffers
+-----------------------
+
+lmsb holds up to BUFFERLIST_MAX (200) buffers.  Each entry (struct bufent) has a
+number (from 1, never used again), a name, its text buffer, its file (the
+src/files layer), its mark and history of undo, the place where the cursor
+was last (a view), the flag "scratch" and the bookmarks.  The scrap and the
+repeat state of src/macro_marks.[ch] belong to the editor and are shared.
+
+The slot.  struct editor keeps ONE set of working structures: editor.buffer,
+editor.view, editor.file and editor.marks.  They always hold the CURRENT
+buffer.  Everything which used them before (the primitives, main.c, the
+tests) works unchanged, and the addresses never change.  bufferlist_activate
+copies the slot into the entry which was current and loads the slot from the
+other entry.  The observer of every buffer is the state of the marks of the
+editor, which updates the mark and the history of the slot, so only the
+current buffer may be changed; every change goes through the slot.
+
+Order.  The table is in the order of making (next_buffer and prev_buffer go
+round in that order).  The order of use (the buffer list of Alt-B) is kept
+with a counter: the current buffer is first, then the others, the one shown
+or made last before the rest.
+
+Names.  A buffer takes the name of its file without the directory, and
+follows output_file (bufferlist_sync_name, called after every command and by
+the primitives of this package).  A name which is given (create_buffer with a
+title, set_buffer_name) stays.  A name in use gets "<2>", "<3>".  A buffer
+with no name is "untitled".
+
+Deleting.  delete_buffer removes without a question (for macros).  The
+question is that of delete_curr_buffer (Ctrl-minus): "Write them?", y writes
+(and a buffer with no file name stays), n drops, Esc cancels.  A scratch
+buffer is never asked about.  Windows which show a deleted buffer show the
+next buffer; the last buffer is replaced by an empty one.
+
+Exit.  exit asks about the current buffer first (as before) and then about
+each other modified buffer, in the order of the table; Esc stops the exit.
+
+Bookmarks.  Numbers 0 to 99.  A number is held by one place at a time (as in
+the original): dropping it again, in any buffer, moves it.  A bookmark is a
+mark (src/marks.h) which follows the text.  In the session state a bookmark
+is a "marks" entry with the whole name of the file, written when the state is
+saved; at the start the entries whose file is not open wait ("pending") and
+become real when the file is opened (open_buffer, goto_bookmark opens the
+file).  A bookmark of a buffer which has no file is not saved.
+
+Autosave.  The recovery files are keyed by struct file pointers, which would
+change on every exchange of the slot.  bufferlist_files gives a copy
+("proxy") for each buffer which keeps its address while the buffer exists,
+and the owner is told when a buffer is removed (main.c discards the recovery
+file then).
+
+
+2. The windows
+--------------
+
+The screen is the tiled area (all rows except the last, which is the row of
+messages) cut into windows.  The windows are the leaves of a binary tree; a
+split is side by side (a vertical edge) or one above the other.  A window
+has a rectangle.  Its first row is its TITLE ROW, the cells under it show the
+text, and a window which does not touch the right side of the area has a
+BORDER COLUMN as its last column.  The title row of the window below is the
+border between stacked windows.  The rectangles always cover the area with
+no gap and no overlap; the model test checks it after 4000 random splits,
+closes, resizes, zooms, focus changes and screen resizes.
+
+Minimum size.  WINDOW_MIN_WIDTH 8 and WINDOW_MIN_HEIGHT 3 (title row and two
+lines).  A split is refused when the halves would be smaller; an edge cannot
+be moved below the minimum of what is on either side.  When the screen is
+smaller than the windows need, the tiling stays exact and some windows get
+no cells (the layout comes back when the screen grows).
+
+Layout and resize.  A split keeps the share of its first half as a ratio
+(of 65536), so a resize of the screen keeps the proportions, within the
+minimum sizes.  Moving an edge by cells sets the ratio (rounded up so that
+the cells come back exactly).
+
+Views.  The view of the current window is editor.view (the "live" view); the
+other windows keep their view in the window.  Changing the current window, or
+showing another buffer in it, saves one view and loads the other.  The same
+buffer may be in any number of windows, each with its own cursor; an edit
+moves the cursors and top lines of the other windows with the text
+(windows_changed).  set_buffer shows the buffer in the CURRENT WINDOW (there
+is no buffer which is current but not shown); the place where the cursor was
+last in that buffer comes back.
+
+Close.  The neighbour takes the space (the sibling of the tree, with all its
+windows).  If the window was current, the window of the sibling next to it
+becomes current.  The last window is not closed.
+
+Zoom.  A zoomed window fills the area; the others have empty rectangles.
+Changing the window while zoomed zooms the new window; a split and a close
+end the zoom.
+
+Mouse.  A press of button 1 on an edge starts a drag (the cell of a border
+column, or of the title row of the lower window); moves put the edge at the
+cell; the release ends it.  A press in a window makes it current and, in the
+text, moves the cursor there.  (The manual's double click for create window
+and the close button are not made; the keys do it.)
+
+
+3. Drawing
+----------
+
+src/windraw.c draws every window into the screen: the title row with the
+name of the buffer, the mark "*" for changes, and the line and column at the
+right end; the text (tabs, UTF-8, pictures for control characters and bad
+bytes, as before); the border column; the cursor cell of the current window.
+With one window the title row is the title bar of before (" lmsb - " and the
+whole file name, "  [modified]").  The status row (message, file name,
+"Line: n  Col: n") is drawn by src/statusrow.c, called from main.c, and shows
+the current window.  The layer
+stack of the dialogs is composed over it.  display_windows 0 draws nothing.
+
+Colors of the text (C27).  Each character of the text is drawn in the foreground
+of the role which src/highlight.c gives its byte (comment, string, character,
+keyword, number, preprocessor; see docs/LANGUAGE-DATA.txt), for the buffer of
+every window.  struct windows has a pointer to the highlighting (NULL: no
+syntax colors).  The marked block of the current buffer is drawn over the text
+in the colors of the role block (lines of a line block whole, the rectangle of
+a column block, the characters of the others up to and including the line end
+of every line but the last), in each window which shows the buffer, and the
+cursor cell over the block.  The match of a search is not drawn (C33).
+
+
+4. Keys (macros/g1_keys.cb)
+---------------------------
+
+Where the manual names them: F1 change window, F2 resize, F3 create, F4
+delete, Ctrl-Z zoom (Alt-F2 in the original; taken by window
+managers), Alt-B buffer list, Alt-E edit file (lmsb.cb),
+Alt-N next buffer, Alt-minus previous buffer, Ctrl-minus delete buffer, Alt-J
+jump to a bookmark, Alt-1 to Alt-0 drop bookmarks 1 to 9 and 0.
+
+The manual's F1 and F2 wait for a direction key, and a macro cannot read a
+key.  So: F1 goes to the next window and Ctrl-F1 to the previous one;
+Shift-Ctrl with an arrow key goes to the window in that direction (Alt with
+an arrow is taken by window managers); the macros windows::narrower_key,
+wider_key, shorter_key and taller_key change the size by one cell (no key:
+window managers take Shift-Alt with the arrows; they can be assigned in the
+user's key file); F2 opens a menu (wider, narrower, taller,
+shorter by a few cells); F3 opens a menu (side by side or one above the
+other).  Alt-B and Alt-J use the list of the dialog toolkit.
+
+
+5. The state of the session
+---------------------------
+
+state_save (src/macro_config.c) calls macro_windows_state_save, which notes
+the files of the other buffers (the current one is noted last by the caller,
+so it stays first), the bookmarks and the section "windows".  state_restore
+calls macro_windows_state_restore after it has opened the first file: it
+opens the other files in buffers, takes the bookmarks and restores the
+layout.  The section is written when there are two windows or more, or one
+window which has a color.
+Lines (all counts from one):
+
+  size COLUMNS ROWS            the area when saved (information only)
+  zoom N                       the window which was zoomed (its place in the
+                               order of the screen), or 0
+  S side RATIO | S stacked RATIO   a split, then its two halves (depth first)
+  W CURRENT LINE COLUMN TOP LEFT PATH
+                               a window: 1 if current, the cursor, the
+                               top-left place, the whole name of the file
+                               ("-" for none: it shows the current buffer)
+  B COLOR                      after a W line: the background color 0 to 7 of
+                               that window (C24); a window with none has no B
+                               line, an old file has none, and a bad number
+                               leaves the window with no color
+
+A line which is not understood ends the reading of the layout; a file which
+is gone leaves the window with the buffer it has.
+
+
+6. Limits and open points
+-------------------------
+
+At most 200 buffers and 64 windows.  window_color gives the background of the
+text of a window: a number 0 to 7 (a DOS color, the palette number of the same
+value), or none (minus one), which is the default and the look of the scheme.
+colordraw_windows (src/colordraw.c, called at the end of windraw_draw) gives
+the cells of the text rectangle which have the background of the text (the
+role text and the roles of the languages) that background; the cells of the
+cursor, the block and the match keep theirs.  A window made by a split has the
+color of the window it came from.  The color does not choose a text color
+which differs from it: grey text on a grey window cannot be read.  The
+layout of a buffer which has no file is not restored (a window of it shows
+the current buffer).  The pop-up windows of the original (create_window on the
+whole screen) are the dialogs of C08.
+
+Terminals (C41).  A window may show a terminal LIVE: the field "term" of
+struct window is the number of the terminal (zero for an ordinary window).
+windraw_draw draws such a window's text rectangle through the function
+windows->draw_term (set by the editor to terms_draw, src/termwin.c), which
+draws the cell grid of the emulator over the text of the buffer; the title
+row shows the name of the buffer, and the cursor of the window is the cursor
+of the emulator.  A split copies the field, so both windows show the terminal,
+and the terminal has the size of the smaller one.  The window shows the buffer
+of the terminal as text (field zero) when term_scrollback asked for it.  See
+docs/TERMINAL-DESIGN.txt.
+
+The scroll bar and the wheel (C49, src/scrollbar.[ch]).  A window which is at
+least WINDOW_BAR_WIDTH (10) columns wide and WINDOW_BAR_HEIGHT (4) rows high
+has a vertical bar in its last column under the title row, when the setting
+window::scrollbar is on (struct windows has the field scrollbar, which the
+program sets from the configuration before every draw, and
+windows_has_scrollbar tells the rule).  Decision: the bar takes the place of
+the border column of a window which has one, so a window with a border has the
+text as wide as before and a window at the right side of the screen gives one
+column of its text to the bar; windows_text_rect makes the text rectangle one
+column narrower than the window in both cases, and the views get that width
+from windows_layout.  The title row cell of the border column is still the
+border, so the title row cell is where an edge between two windows side by
+side is dragged (windows_edge_at is unchanged; the program asks the bar first,
+and the bar takes the cells of its own rows).  The bar is drawn by
+scrollbar_draw, which windraw_draw calls after the border; a terminal window
+has a plain bar.  The thumb is worked out from the number of lines
+(buffer_cursor_lines) and the first line shown only.  The wheel scrolls the
+window under the mouse (windows_window_at), not the current one, and keeps the
+rules of the view: the cursor goes to the nearest line or column which is
+shown, with the wanted column, only when it would leave the window.

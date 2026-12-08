@@ -1,0 +1,160 @@
+/*
+ * Copyright (c) 2026 Logic Magicians Software
+ *
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * Dialog boxes: a window of controls over the screen, described by data.  The
+ * controls are static text, edit fields (a string, a file name, an integer,
+ * text which is not blank, or one of a list of choices), check boxes, radio
+ * buttons, push buttons, list boxes with a scroll bar, and swatches (a text
+ * drawn in two DOS colors, which may follow the numbers in int fields, and
+ * which may be clicked), and a grid of the 256 palette numbers with a
+ * cursor which sets an int field.  Tab and Shift-Tab
+ * move from one control to the next, Space toggles, Enter presses the
+ * default button, Esc cancels, Alt with the hot key of a label goes to the
+ * control, and the mouse works on every control.  The dialog is drawn in a
+ * layer (layer.h); it needs no display.
+ *
+ * The format of the description is written in docs/DIALOG-DESIGN.txt.  A
+ * short example:
+ *
+ *     dialog 40 6 "Find"
+ *     text 0 0 "&Pattern:"
+ *     edit pattern 10 0 28 string ""
+ *     check case 0 2 "&Match case"
+ *     button ok 8 4 "OK" default
+ *     button cancel 20 4 "Cancel" cancel
+ *
+ * After the dialog ran, dialog_button says which button ended it and the
+ * values of the fields are read with dialog_get_text and dialog_get_int.
+ */
+
+#ifndef DIALOG_H
+#define DIALOG_H
+
+#include "layer.h"
+
+#include <stddef.h>
+#include <stdint.h>
+
+#define DIALOG_NAME 32
+#define DIALOG_LABEL 128
+#define DIALOG_CONTROLS 128
+#define DIALOG_INT_DIGITS 18
+
+struct dialog;
+
+
+/*
+ * Read the description.  Returns zero and a dialog (free it with
+ * dialog_free), or nonzero with "error" set to "line N: what is wrong".
+ */
+int
+dialog_parse(const char *text, struct dialog **dialog, char *error,
+             size_t size);
+
+
+void
+dialog_free(struct dialog *dialog);
+
+
+/*
+ * Make the layer of the dialog for a screen of the given size, in the middle
+ * of it, and clear the result of an earlier run.  The layer belongs to the
+ * dialog; push it on a stack or give it to layer_host_run.  The focus is on
+ * the first control which can have it.  Returns NULL if memory is short.
+ */
+struct layer *
+dialog_open(struct dialog *dialog, int columns, int rows);
+
+
+/* Whether a button was pressed, or the dialog was cancelled. */
+int
+dialog_done(const struct dialog *dialog);
+
+
+/* Nonzero if the dialog ended with a button which is not a cancel button. */
+int
+dialog_accepted(const struct dialog *dialog);
+
+
+/* The name of the button which ended the dialog: the cancel button for Esc
+ * (the empty string if there is none). */
+const char *
+dialog_button(const struct dialog *dialog);
+
+
+/*
+ * The value of a control as text.  An edit field and a list field give their
+ * text, a check box "1" or "0", a group of radio buttons the value of the
+ * button which is on, a list box the item which is selected (empty if none).
+ * Returns nonzero if there is no such control or it has no value.
+ */
+int
+dialog_get_text(const struct dialog *dialog, const char *name, char *text,
+                size_t size);
+
+
+/*
+ * The value as a number: an integer field its number (zero if empty), a check
+ * box 0 or 1, a list box, a list field and a group of radio buttons the
+ * number of the item or button which is selected, counting from 1 (a list
+ * box with no selection gives 0).  Returns nonzero if there is no such
+ * control or it has no value.
+ */
+int
+dialog_get_int(const struct dialog *dialog, const char *name, int64_t *value);
+
+
+/* Set the value as text (the same cases as dialog_get_text; a list field, a
+ * list box and a radio group need a text which is one of their items).
+ * Returns nonzero if that is not possible. */
+int
+dialog_set_text(struct dialog *dialog, const char *name, const char *text);
+
+
+/* Set the value as a number (the same cases as dialog_get_int).  Returns
+ * nonzero if that is not possible. */
+int
+dialog_set_int(struct dialog *dialog, const char *name, int64_t value);
+
+
+/* Replace the items of a list box or a list field.  The first is selected
+ * (a list field keeps its text if it is among them).  Returns nonzero if the
+ * control has no items or memory is short. */
+int
+dialog_set_items(struct dialog *dialog, const char *name,
+                 char *const *items, size_t count);
+
+
+/*
+ * The name of the control which has the focus (after a run, the one which
+ * had it when the dialog ended: a click on a swatch does not move it), or
+ * the empty string if the dialog has no controls.  Returns zero.
+ */
+int
+dialog_focus_name(const struct dialog *dialog, char *text, size_t size);
+
+
+/*
+ * Put the focus on the control of that name in the next run of the dialog
+ * (at once if it is open).  Returns nonzero if there is no such control or
+ * it cannot have the focus (a text, a swatch).
+ */
+int
+dialog_set_focus(struct dialog *dialog, const char *name);
+
+#endif

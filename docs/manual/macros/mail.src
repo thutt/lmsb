@@ -1,0 +1,147 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module mail.
+.doc The mail module
+.h1 The mail module [mac-mail]
+.ix mail module
+.ix IMAP
+.ix POP3
+.ix Mail account
+The module {c:mail} lists the messages of a mailbox and reads one message
+into a buffer.  The module reads mail through IMAP or POP3 with the program
+{c:curl}, in the background: the window stays usable.  The module does not
+send mail.  The text that the server sends is put in the buffer as the
+server gave it.
+
+The module has two commands and no key.  The account (server, user, password
+or token) is kept in a file of the configuration directory, see
+{x:mac-mail-account}, and is never shown to a
+macro.
+
+.h2 Commands [mac-mail-commands]
+.table 24 12 24
+Command | Key | What it does
+{c:mail::list_messages} | none | Ask for an account and a mailbox and list
+ | | the messages of the mailbox in a new
+ | | buffer.
+{c:mail::fetch} | none | Ask for an account, a mailbox and a number
+ | | and read that message into a new buffer.
+.end
+
+.h3 mail::list_messages [mac-mail-list-messages]
+The command asks two questions: "Mail account: " (the name of an account,
+the NAME of the file {c:mail-NAME}) and "Mailbox (INBOX): ".  {k:Esc} in
+either question gives the message "Cancelled." and starts nothing.  The
+message "Listing the mailbox in the background." shows that the job runs.
+
+When the answer has arrived, a new scratch buffer is made and shown in the
+current window.  Its name is {c:mail NAME MAILBOX}, and the message "Read N
+bytes from mail NAME MAILBOX." is shown.  The buffer holds the answer of the
+server:
+.table 14 42
+Protocol | What the buffer holds
+IMAP | One line for each message, the answer of the server to a FETCH of the
+ | flags and the envelope (date, subject, sender).  The first line begins
+ | with "* 1 FETCH".  An empty mailbox name lists the mailboxes of the
+ | account, one line for each, for example "* LIST () "/" INBOX".
+POP3 | One line for each message: its number and its size in bytes.  The
+ | mailbox name is not used.
+.end
+
+.h3 mail::fetch [mac-mail-fetch]
+The command asks "Mail account: ", "Mailbox (INBOX): " and "Message number: ".
+A message is numbered from 1, as the list shows it.  The message "Fetching
+the message in the background." shows that the job runs.
+
+The message goes into a new scratch buffer that is shown in the current
+window.  Its name is {c:mail NAME MAILBOX message N}, and the message "Read N
+bytes from mail NAME MAILBOX message N." is shown.  The buffer holds the
+headers and the body of the message.  With POP3 the mailbox name is not used.
+
+A number below 1, or text that is not a number, gives the message "The
+message number is from 1 to 1000000000." and nothing is started.  A number
+for which the server has no message gives a message that begins with the name
+of the new buffer and the error of {c:curl}.
+
+.h2 Settings [mac-mail-settings]
+The module reads no setting of the configuration file.  The accounts are
+files of the configuration directory.
+
+.h3 The account file [mac-mail-account]
+The file {c:mail-NAME} is in the directory of the configuration file
+(the directory of the file named by {c:LMSB_CONFIG}, else {c:~/.lmsb}).  The
+file must belong to the person and have no permission for group and others
+(mode 0600).  The name NAME has letters, digits and the characters . _ - only.
+A line is {c:key = value}; a line that begins with # is a comment.  The keys:
+.table 14 42
+Key | Value
+protocol | {c:imaps} (the default), {c:imap}, {c:pop3s} or {c:pop3}.
+host | The name of the server.  Needed.
+port | The port of the server.  The default is that of the protocol.
+user | The user name.  Needed.
+password | The password.  A password or a token is needed.
+token | An OAuth token, for servers that do not take a password.  The
+ | person puts the token in the file; the program does not get or renew it.
+tls | {c:required} (the default) or {c:none}.  {c:none} is accepted only
+ | for the host {c:localhost} or {c:127.0.0.1}.
+.end
+A protocol without the s ({c:imap}, {c:pop3}) is changed to TLS by the
+program, unless {c:tls = none} is set for a server on the same system.  The
+password and the token are not shown in a message and are not given to a
+macro.
+
+.h2 Messages [mac-mail-messages]
+.table 28 32
+Message | When it appears
+"Cancelled." | {k:Esc} in a question.
+"Listing the mailbox in the | A list has started.
+ background." |
+"Fetching the message in the | A fetch has started.
+ background." |
+"Read N bytes from LABEL." | The answer has arrived.
+"The account name is not good | NAME has a character that is not allowed.
+ ..." |
+"There is no account file ..." | The file {c:mail-NAME} does not exist.
+"The account file ... must be a | The file has a mode other than 0600 or
+ file of yours ..." | belongs to another user.
+"...: line N is not good ..." | A line of the account file is not
+ | {c:key = value} with a known key.
+"...: host, user and a password | The account lacks one of them.
+ or a token are needed." |
+"...: tls is required, or none | {c:tls = none} is set for another host.
+ ..." |
+"The message number is from 1 | The number is below 1.
+ to 1000000000." |
+"LABEL: ..." | The server refused or the connection
+ | failed, for example "Access denied".
+.end
+
+.h2 Example [mac-mail-example]
+Read the second message of the inbox of the account {c:work}.  The file
+{c:mail-work} is in the configuration directory.  The module must be loaded
+first, as {x:mac-execute} describes.
+.code
+   Shift-Alt-x   load_macro "mail.cb"   Enter
+   Shift-Alt-x   mail::list_messages   Enter
+   work   Enter     INBOX   Enter       the buffer "mail work INBOX"
+   Shift-Alt-x   mail::fetch   Enter
+   work   Enter     INBOX   Enter     2   Enter
+                                       the buffer "mail work INBOX message 2"
+.end
+
+.h2 Related [mac-mail-related]
+{x:mac-url} reads an address of the web.  {x:mac-remote} reads a file of
+another system.

@@ -1,0 +1,289 @@
+Key survey under X window managers (item B17)
+=============================================
+
+Made with keymatrix.py and keyprobe in a window of b's own kind, with an
+X server of its own for each manager (Xvfb, XTEST injection).  Raw results:
+results/windowmanagers.  This report is made by keywm.py.
+
+Summary
+-------
+  The baseline: 14 combinations never reach any client, because the X
+  server itself takes them: Ctrl+Alt with F1 to F12 (virtual terminal
+  switch) and Ctrl+Alt with Keypad-minus and Keypad-plus.  awesome, kwin
+  and twm lose exactly these 14 and nothing else; KDE Plasma (the whole
+  session, kde) loses these 14 and 4 more (Alt-space, Alt-F2, Shift+Alt-F2
+  and Shift+Ctrl+Alt-space, which open the launcher).
+  The keypad keys arrive with their own keycodes in every run, so
+  lmsb can tell the keypad from the cursor and edit keys.  The keypad
+  combinations which do not arrive are the ones that a manager takes.
+  Managers and sessions which take more (with the number which arrive of
+  720): kde 702, herbstluftwm 705, openbox 692, i3 684, mutter 679,
+  metacity 678, marco 676, gnome 676, fluxbox 681, fvwm 699, jwm 688,
+  xfwm4 663, xfce4 648, icewm 630.  lmsb should offer a way to rebind each
+  key which a manager takes (the user can also free it in the manager).
+  The sessions xfce4 (xfce4-session with its panel), kde (Plasma, with
+  startplasma-x11) and gnome (GNOME Shell on X11, run on Debian 13: GNOME
+  50 of Ubuntu 26.04 has no X11 session) take more than their window
+  manager alone: xfce4 also takes Ctrl-F1 to Ctrl-F12 (the desktop
+  switch), Alt-F9 and Alt-F10, and gnome Alt-F10.
+  In the first run of i3 and jwm (the earlier results were not usable) i3
+  needed its own configuration file (it started a wizard which took the
+  keyboard) and jwm kept a menu open after Alt-F1; both are now handled by
+  survey-wm.sh and keymatrix.py.  Some plain keys show as swallowed in i3
+  and gnome (j k l semicolon Return in i3, t in gnome): a combination
+  which was tried before them left the manager in a mode in which these
+  keys are bound, so they are an effect of the order of the tests.
+  The sessions were run on Ubuntu 26.04 (jwm, i3, xfce4, kde) and Debian 13
+  (gnome) in Xvfb displays of 1600x1200 with a private home and the
+  default configuration of the manager.
+
+awesome (awesome)
+-----------------
+  720 combinations: 706 arrive unchanged, 14 swallowed,
+  0 with the modifiers changed, 0 closed the window
+  focus lost by 0, other windows opened by 0
+    Ctrl+Alt         F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 KP_Subtract KP_Add
+  keypad: 256 combinations, 4 not delivered
+  (every keypad key has its own keycode)
+
+fluxbox (Fluxbox)
+-----------------
+  720 combinations: 681 arrive unchanged, 37 swallowed,
+  0 with the modifiers changed, 2 closed the window
+  focus lost by 23, other windows opened by 2
+    Alt              Tab space F1 F2 F4(closed-window) F5(closed-window) F9
+                     F10 F11
+    Ctrl             F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12
+    Ctrl+Alt         F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 Left Right Delete
+                     KP_Subtract KP_Add
+    Shift+Alt        Tab
+  opened windows:
+    Alt+F2: fbrun, FbRun
+    Shift+Ctrl+F1: x-terminal-emulator, URxvt
+  keypad: 256 combinations, 4 not delivered
+  (every keypad key has its own keycode)
+
+fvwm (FVWM)
+-----------
+  720 combinations: 699 arrive unchanged, 21 swallowed,
+  0 with the modifiers changed, 0 closed the window
+  focus lost by 8, other windows opened by 2
+    Alt              Tab F1
+    Ctrl             F1 F2 F3 F4
+    Ctrl+Alt         Escape F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 KP_Subtract
+                     KP_Add
+  opened windows:
+    -+KP_7: x-terminal-emulator, URxvt
+    Shift+Ctrl+F1: x-terminal-emulator, URxvt
+  keypad: 256 combinations, 4 not delivered
+  (every keypad key has its own keycode)
+  key alone: Menu swallowed
+
+gnome (GNOME Shell)
+-------------------
+  720 combinations: 676 arrive unchanged, 43 swallowed,
+  0 with the modifiers changed, 1 closed the window
+  focus lost by 29, other windows opened by 0
+    -                t
+    Alt              grave Tab Escape space F2 F4(closed-window) F5 F6 F7 F8
+                     F10
+    Ctrl+Alt         Tab Escape F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 Up Down
+                     Left Right Delete KP_Subtract KP_Add
+    Shift+Alt        grave Tab Escape F6
+    Shift+Ctrl+Alt   r Tab Escape Up Down Left Right
+  keypad: 256 combinations, 4 not delivered
+  (every keypad key has its own keycode)
+  key alone: Super_L swallowed
+
+herbstluftwm (herbstluftwm)
+---------------------------
+  720 combinations: 705 arrive unchanged, 15 swallowed,
+  0 with the modifiers changed, 0 closed the window
+  focus lost by 1, other windows opened by 0
+    Ctrl+Alt         F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 KP_Subtract KP_Add
+    Shift+Alt        q
+  keypad: 256 combinations, 4 not delivered
+  (every keypad key has its own keycode)
+
+i3 (i3)
+-------
+  720 combinations: 684 arrive unchanged, 35 swallowed,
+  0 with the modifiers changed, 1 closed the window
+  focus lost by 20, other windows opened by 1
+    -                j k l semicolon Return
+    Alt              w e r Return space Up Down Left Right
+    Ctrl+Alt         F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 KP_Subtract KP_Add
+    Shift+Alt        q(closed-window) e space Up Down Left Right
+    Shift+Ctrl       Return
+  opened windows:
+    Shift+Ctrl+Return: x-terminal-emulator, URxvt
+  keypad: 256 combinations, 4 not delivered
+  (every keypad key has its own keycode)
+
+icewm (IceWM 3.7.4 (Linux/x86_64))
+----------------------------------
+  720 combinations: 630 arrive unchanged, 89 swallowed,
+  0 with the modifiers changed, 1 closed the window
+  focus lost by 86, other windows opened by 1
+    Alt              grave Tab Escape space F1 F2 F3 F4(closed-window) F5 F6
+                     F7 F8 F9 F10 F11 F12
+    Ctrl             Escape
+    Ctrl+Alt         t d h 1 2 3 4 5 6 7 8 9 0 minus equal Escape space F1 F2
+                     F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 Down Left Right Delete
+                     KP_7 KP_8 KP_9 KP_4 KP_5 KP_6 KP_1 KP_2 KP_3 KP_Subtract
+                     KP_Add
+    Shift            Escape
+    Shift+Alt        Tab Escape F2 F3 F4 F5 F6 F7 F9 F10 F11 F12
+    Shift+Ctrl+Alt   1 2 3 4 5 6 7 8 9 0 minus equal Down Left Right KP_5
+  opened windows:
+    Ctrl+Alt+t: x-terminal-emulator, URxvt
+  keypad: 256 combinations, 24 not delivered
+  (every keypad key has its own keycode)
+  key alone: Super_L swallowed
+
+jwm (JWM)
+---------
+  720 combinations: 688 arrive unchanged, 31 swallowed,
+  0 with the modifiers changed, 1 closed the window
+  focus lost by 17, other windows opened by 0
+    Alt              1 2 3 4 5 6 7 8 9 Tab F1 F2 F4(closed-window) F10 Up Down
+                     Left Right
+    Ctrl+Alt         F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 KP_Subtract KP_Add
+  keypad: 256 combinations, 4 not delivered
+  (every keypad key has its own keycode)
+
+kde (KWin)
+----------
+  720 combinations: 702 arrive unchanged, 18 swallowed,
+  0 with the modifiers changed, 0 closed the window
+  focus lost by 4, other windows opened by 2
+    Alt              space F2
+    Ctrl+Alt         F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 KP_Subtract KP_Add
+    Shift+Alt        F2
+    Shift+Ctrl+Alt   space
+  opened windows:
+    Ctrl+F8: plasmashell, plasmashell
+    Shift+Ctrl+Alt+space: krunner, krunner
+  keypad: 256 combinations, 4 not delivered
+  (every keypad key has its own keycode)
+
+kwin (KWin)
+-----------
+  720 combinations: 706 arrive unchanged, 14 swallowed,
+  0 with the modifiers changed, 0 closed the window
+  focus lost by 0, other windows opened by 0
+    Ctrl+Alt         F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 KP_Subtract KP_Add
+  keypad: 256 combinations, 4 not delivered
+  (every keypad key has its own keycode)
+
+marco (Metacity (Marco))
+------------------------
+  720 combinations: 676 arrive unchanged, 43 swallowed,
+  0 with the modifiers changed, 1 closed the window
+  focus lost by 29, other windows opened by 0
+    Alt              grave Tab Escape space F1 F2 F4(closed-window) F5 F6 F7
+                     F8 F9 F10
+    Ctrl+Alt         d Tab Escape F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 Up
+                     Down Left Right KP_Subtract KP_Add
+    Shift+Alt        grave Tab Escape F6
+    Shift+Ctrl+Alt   Tab Escape Up Down Left Right
+  keypad: 256 combinations, 4 not delivered
+  (every keypad key has its own keycode)
+
+metacity (Metacity)
+-------------------
+  720 combinations: 678 arrive unchanged, 41 swallowed,
+  0 with the modifiers changed, 1 closed the window
+  focus lost by 27, other windows opened by 0
+    Alt              grave Tab Escape space F1 F2 F4(closed-window) F5 F6 F7
+                     F8 F10
+    Ctrl+Alt         Tab Escape F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 Up Down
+                     Left Right KP_Subtract KP_Add
+    Shift+Alt        grave Tab Escape F6
+    Shift+Ctrl+Alt   Tab Escape Up Down Left Right
+  keypad: 256 combinations, 4 not delivered
+  (every keypad key has its own keycode)
+
+mutter (Mutter)
+---------------
+  720 combinations: 679 arrive unchanged, 40 swallowed,
+  0 with the modifiers changed, 1 closed the window
+  focus lost by 27, other windows opened by 0
+    Alt              grave Tab Escape space F2 F4(closed-window) F5 F6 F7 F8
+                     F10
+    Ctrl+Alt         Tab Escape F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 Up Down
+                     Left Right KP_Subtract KP_Add
+    Shift+Alt        grave Tab Escape F6
+    Shift+Ctrl+Alt   Tab Escape Up Down Left Right
+  keypad: 256 combinations, 4 not delivered
+  (every keypad key has its own keycode)
+  key alone: Super_L swallowed
+
+openbox (Openbox)
+-----------------
+  720 combinations: 692 arrive unchanged, 27 swallowed,
+  0 with the modifiers changed, 1 closed the window
+  focus lost by 13, other windows opened by 0
+    Alt              Tab Escape space F4(closed-window)
+    Ctrl+Alt         Tab F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 Up Down Left
+                     Right KP_Subtract KP_Add
+    Shift+Alt        Tab Up Down Left Right
+  keypad: 256 combinations, 4 not delivered
+  (every keypad key has its own keycode)
+
+twm (unknown (no EWMH check window))
+------------------------------------
+  720 combinations: 706 arrive unchanged, 14 swallowed,
+  0 with the modifiers changed, 0 closed the window
+  focus lost by 0, other windows opened by 0
+    Ctrl+Alt         F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 KP_Subtract KP_Add
+  keypad: 256 combinations, 4 not delivered
+  (every keypad key has its own keycode)
+
+xfce4 (Xfwm4)
+-------------
+  720 combinations: 648 arrive unchanged, 71 swallowed,
+  0 with the modifiers changed, 1 closed the window
+  focus lost by 63, other windows opened by 12
+    -                g
+    Alt              Tab space F1 F2 F3 F4(closed-window) F6 F7 F8 F9 F10 F11
+                     F12 Insert Delete
+    Ctrl             Escape F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12
+    Ctrl+Alt         t d f l Escape F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 Up
+                     Down Left Right Home End Delete KP_7 KP_8 KP_9 KP_4 KP_5
+                     KP_6 KP_1 KP_2 KP_3 KP_Subtract KP_Add
+    Shift            y
+    Shift+Alt        Tab Escape Prior Next
+    Shift+Ctrl       Escape
+    Shift+Ctrl+Alt   t Delete
+  opened windows:
+    -+F12: xfce4-panel, Xfce4-panel
+    -+Left: xfce4-panel, Xfce4-panel
+    -+g: Thunar, Thunar
+    Alt+Up: xfce4-panel, Xfce4-panel
+    Ctrl+Home: xfce4-panel, Xfce4-panel
+    Shift+Alt+Escape: xfsettingsd, Xfsettingsd
+    Shift+Ctrl+Alt+t: x-terminal-emulator, URxvt
+    Shift+Ctrl+F10: xfce4-panel, Xfce4-panel
+    Shift+Ctrl+F2: xfce4-appfinder, Xfce4-appfinder
+    Shift+Ctrl+F3: xfce4-appfinder, Xfce4-appfinder
+    Shift+Right: xfce4-panel, Xfce4-panel
+    Shift+y: xfce4-mime-helper, Xfce4-mime-helper
+  keypad: 256 combinations, 22 not delivered
+  (every keypad key has its own keycode)
+
+xfwm4 (Xfwm4)
+-------------
+  720 combinations: 663 arrive unchanged, 56 swallowed,
+  0 with the modifiers changed, 1 closed the window
+  focus lost by 51, other windows opened by 0
+    Alt              Tab space F4(closed-window) F6 F7 F8 F9 F10 F11 F12
+                     Insert Delete
+    Ctrl             F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12
+    Ctrl+Alt         d F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 Up Down Left
+                     Right Home End KP_7 KP_8 KP_9 KP_4 KP_5 KP_6 KP_1 KP_2
+                     KP_3 KP_Subtract KP_Add
+    Shift+Alt        Tab Prior Next
+  keypad: 256 combinations, 22 not delivered
+  (every keypad key has its own keycode)
+

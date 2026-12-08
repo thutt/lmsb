@@ -1,0 +1,357 @@
+/*
+ * Copyright (c) 2026 Logic Magicians Software
+ *
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * The commands of the colors: Color, which asks the five questions of BRIEF
+ * (the background, the foreground, the title, the message and the error
+ * color) in one dialog, and the scheme menu.  The numbers are the colors of a
+ * PC text screen: 0 black, 1 blue, 2 green, 3 cyan, 4 red, 5 magenta, 6
+ * brown, 7 white, 8 dark grey, 9 to 14 the bright forms of 1 to 6 and 15
+ * bright white; 16 to 255 are the other colors of the palette (docs/
+ * CONFIG-FORMAT.txt).  Every answer, the background too, is 0 to 255.  Two
+ * checks: a number outside the range is refused ("Invalid color: must be
+ * 0-255"), and so is a foreground, title or message color which has the same
+ * color value as the background in the palette ("Invalid color: same as
+ * background").  The choice is drawn at
+ * once and kept in the configuration (the keys colors::role::NAME, see
+ * docs/CONFIG-FORMAT.txt); the scheme menu uses the files NAME.scheme of the
+ * macro path and keeps the choice (colors::scheme).  The keys are in
+ * keytables/default.keys.  The design is in docs/COLOR-DESIGN.txt.
+ */
+
+module colorcmd {
+    /* The value 0 to 255 of one channel of a color written #rrggbb: the
+     * channel 0 is red, 1 green and 2 blue. */
+    static int channel(string color, int which)
+    {
+        return atoi(substr(color, 2 + which * 2, 2), 16);
+    }
+
+
+    /* The squared distance of two colors written #rrggbb. */
+    static int distance(string first, string second)
+    {
+        int total;
+        int which;
+        int delta;
+
+        total = 0;
+        which = 0;
+        while (which < 3) {
+            delta = channel(first, which) - channel(second, which);
+            total = total + delta * delta;
+            which = which + 1;
+        }
+
+        return total;
+    }
+
+
+    /* The palette number (0 to 255) of the color which a role has now: the
+     * first number with the same color, else the number of the nearest
+     * color, so that a field never shows a wrong color.  The fallback is
+     * used when the role does not exist. */
+    static int dos_of(string role, int which, int fallback)
+    {
+        string foreground;
+        string background;
+        string wanted;
+        string palette;
+        int number;
+        int best;
+        int best_distance;
+        int this_distance;
+
+        if (color_get(role, foreground, background) == 0) {
+            return fallback;
+        }
+        wanted = foreground;
+        if (which == 1) {
+            wanted = background;
+        }
+        best = fallback;
+        best_distance = 1000000;
+        number = 0;
+        while (number < 256) {
+            color_palette(number, palette);
+            this_distance = distance(palette, wanted);
+            if (this_distance < best_distance) {
+                best = number;
+                best_distance = this_distance;
+            }
+            number = number + 1;
+        }
+
+        return best;
+    }
+
+
+    /* The description of the dialog of the command Color: the five fields
+     * at the left, each shown as a patch of its color, with the sample of
+     * the result under them (the text, the title, the message and the error
+     * row in the colors of the fields, which changes as they do), and at the
+     * right the grid of all 256 colors with a cursor.  The space bar or Tab
+     * goes from a field to the grid; the arrows move the cursor, and Enter
+     * sets the field named under the grid (src/dialog.c, the controls color
+     * and grid).  The dialog is 70 by 22 cells with its frame and fits a
+     * window of 80 by 24. */
+    static string description(void)
+    {
+        string source;
+
+        source = "dialog 66 19 \"Color\"\n";
+        source = source + "text 0 0 \"&Background color:\"\n";
+        source = source + "color bg 20 0 8 0\n";
+        source = source + "text 0 1 \"&Foreground color:\"\n";
+        source = source + "color fg 20 1 8 7\n";
+        source = source + "text 0 2 \"&Title color:\"\n";
+        source = source + "color title 20 2 8 15\n";
+        source = source + "text 0 3 \"&Message color:\"\n";
+        source = source + "color message 20 3 8 7\n";
+        source = source + "text 0 4 \"&Error color:\"\n";
+        source = source + "color error 20 4 8 12\n";
+        source = source + "text 0 10 \"Sample:\"\n";
+        source = source + "swatch s_text 0 11 31 \" Text: the quick fox\" " +
+            "fg bg\n";
+        source = source + "swatch s_title 0 12 31 \" Title: lmsb - a.txt\" " +
+            "title bg\n";
+        source = source + "swatch s_message 0 13 31 \" Message: Colors " +
+            "set.\" message bg\n";
+        source = source + "swatch s_error 0 14 31 \" Error: Not found.\" " +
+            "error bg\n";
+        source = source + "button ok 4 17 \"OK\" default\n";
+        source = source + "button cancel 14 17 \"Cancel\" cancel\n";
+        source = source + "text 0 6 \"Space or Alt-&G: color grid;\"\n";
+        source = source + "text 0 7 \"arrows move, Enter sets the field\"\n";
+        source = source + "text 0 8 \"named under it.\"\n";
+        source = source + "grid colors 34 0\n";
+
+        return source;
+    }
+
+
+    /* Nonzero if the palette color with this number has the color value
+     * which is written in "other". */
+    static int same(int number, string other)
+    {
+        string palette;
+
+        color_palette(number, palette);
+
+        return palette == other;
+    }
+
+
+    /* Nonzero if the pair of a color and the background must be looked at:
+     * one of the two is not what it was.  An old number of -1 is none. */
+    static int changed(int number, int old, int background, int old_back)
+    {
+        return number != old || background != old_back;
+    }
+
+
+    /* The first problem of the five numbers, as the message of BRIEF, or an
+     * empty string if they are good.  The old numbers are those which the
+     * colors had; only what differs from them is checked against the
+     * background. */
+    string problem_of_change(int background, int foreground, int title,
+                             int message, int error, int old_back,
+                             int old_fore, int old_title, int old_message)
+    {
+        string back;
+
+        if (background < 0 || background > 255 || foreground < 0 ||
+            foreground > 255 || title < 0 || title > 255 || message < 0 ||
+            message > 255 || error < 0 || error > 255) {
+            return "Invalid color: must be 0-255";
+        }
+        color_palette(background, back);
+        if ((changed(foreground, old_fore, background, old_back) &&
+             same(foreground, back)) ||
+            (changed(title, old_title, background, old_back) &&
+             same(title, back)) ||
+            (changed(message, old_message, background, old_back) &&
+             same(message, back))) {
+            return "Invalid color: same as background";
+        }
+
+        return "";
+    }
+
+
+    /* The first problem of the five numbers when all are new. */
+    string problem(int background, int foreground, int title, int message,
+                   int error)
+    {
+        return problem_of_change(background, foreground, title, message,
+                                 error, -1, -1, -1, -1);
+    }
+
+
+    /* Give the roles text, title, message and error these colors where they
+     * differ from the old ones, and keep them in the configuration.  A role
+     * whose color and background are as they were is left as it is.  Returns
+     * 1 if something was changed. */
+    int apply_change(int background, int foreground, int title, int message,
+                     int error, int old_back, int old_fore, int old_title,
+                     int old_message, int old_error)
+    {
+        int text_changed;
+        int any;
+
+        text_changed = changed(foreground, old_fore, background, old_back);
+        any = text_changed;
+        if (text_changed) {
+            color_set_role("text", foreground, background);
+        }
+        if (changed(title, old_title, background, old_back)) {
+            color_set_role("title", title, background);
+            any = 1;
+        }
+        if (changed(message, old_message, background, old_back)) {
+            color_set_role("message", message, background);
+            any = 1;
+        }
+        if (changed(error, old_error, background, old_back)) {
+            color_set_role("error", error, background);
+            any = 1;
+        }
+        if (text_changed) {
+            color_syntax_roles(background, foreground);
+        }
+        if (any) {
+            config_save();
+        }
+
+        return any;
+    }
+
+
+    /* Give the four roles these colors, as the command of BRIEF does, and
+     * keep them in the configuration.  Returns 1. */
+    int apply(int background, int foreground, int title, int message,
+              int error)
+    {
+        apply_change(background, foreground, title, message, error,
+                     -1, -1, -1, -1, -1);
+
+        return 1;
+    }
+
+
+    /* The command Color.  Returns 1 if the colors were changed. */
+    int color(void)
+    {
+        string button;
+        string text;
+        int handle;
+        int ran;
+        int background;
+        int foreground;
+        int title;
+        int message_color;
+        int error_color;
+        int old_back;
+        int old_fore;
+        int old_title;
+        int old_message;
+        int old_error;
+        int done;
+
+        handle = dialog_create(description());
+        old_back = dos_of("text", 1, 0);
+        old_fore = dos_of("text", 0, 7);
+        old_title = dos_of("title", 0, 15);
+        old_message = dos_of("message", 0, 7);
+        old_error = dos_of("error", 0, 12);
+        dialog_set_int(handle, "bg", old_back);
+        dialog_set_int(handle, "fg", old_fore);
+        dialog_set_int(handle, "title", old_title);
+        dialog_set_int(handle, "message", old_message);
+        dialog_set_int(handle, "error", old_error);
+        done = 0;
+        while (done == 0) {
+            ran = dialog_run(handle, button);
+            if (ran == 0) {
+                dialog_free(handle);
+
+                return 0;
+            }
+            background = dialog_get_int(handle, "bg");
+            foreground = dialog_get_int(handle, "fg");
+            title = dialog_get_int(handle, "title");
+            message_color = dialog_get_int(handle, "message");
+            error_color = dialog_get_int(handle, "error");
+            text = problem_of_change(background, foreground, title,
+                                     message_color, error_color, old_back,
+                                     old_fore, old_title, old_message);
+            if (text == "") {
+                done = 1;
+            } else {
+                error(text);
+            }
+        }
+        dialog_free(handle);
+        if (apply_change(background, foreground, title, message_color,
+                         error_color, old_back, old_fore, old_title,
+                         old_message, old_error) == 0) {
+            message("Colors not changed.");
+
+            return 0;
+        }
+        message("Colors set.");
+
+        return 1;
+    }
+
+
+    /* The scheme menu: the schemes of the macro path in a list.  The one
+     * chosen is used at once and kept (colors::scheme).  Returns 1 if a scheme
+     * was chosen. */
+    int scheme(void)
+    {
+        list names;
+        string name;
+        string current;
+        int index;
+        int first;
+        int choice;
+
+        color_scheme_name(current);
+        index = 0;
+        first = 1;
+        while (color_scheme_list(index, name)) {
+            names += name;
+            if (name == current) {
+                first = index + 1;
+            }
+            index = index + 1;
+        }
+        choice = choice_list("Color scheme", names, first);
+        if (choice == 0) {
+            return 0;
+        }
+        name = list_get(names, choice);
+        if (color_scheme(name) == 0) {
+            return 0;
+        }
+        config_save();
+        message("Color scheme " + name + ".");
+
+        return 1;
+    }
+}

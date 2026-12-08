@@ -1,0 +1,456 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The primitives of the group strings, one headline for each primitive.
+.doc Primitives for strings, lists and formats
+.h1 Primitives for strings, lists and formats [prog-primitives-strings]
+.ix primitives, strings
+The primitives for strings, lists and formats measure, cut, search and convert
+strings, build and read lists, and format text.  Each entry gives the call,
+the arguments, the result and the messages.  The entries are in alphabetic
+order.  The language rules for calls are in {x:prog-macro-functions}.
+
+The text of a string is bytes.  The primitives that look inside a string
+count bytes: a character of UTF-8 that has more than one byte counts for
+each of them.  The positions in a string count from 1.
+
+A list holds ints and strings, counted from 1.  A primitive that changes a
+list takes the list as a variable and puts a new list into it.  A list is a
+value: a copy does not share the items.  The operators {c:+} and {c:+=} join
+lists, and {c:[1, "two"]} is a list literal.
+
+The formats of {c:sprintf}, {c:message}, {c:error} and {c:insert} follow
+the format of the C library, reduced to what a macro needs.  After a percent
+sign come the flags {c:-} (left), {c:0} (zeros), {c:+} and a blank (sign), a
+width, a point with a precision, and the conversion.
+.table 14 47
+Conversion | Meaning
+{c:d} {c:i} | An int, signed decimal.
+{c:u} | An int as unsigned: -1 shows all 64 bits.
+{c:x} {c:X} {c:o} | Hexadecimal (small letters, capitals) and octal, as
+ | unsigned numbers.
+{c:c} | An int from 1 to 255 as one byte.
+{c:s} | A string; the precision cuts it.
+{c:%} | A percent sign.
+.end
+A conversion takes the next value.  A missing value is the error "the
+format needs more arguments".  A value of the wrong type is the error "%d
+needs an int argument" (or "%s needs a string argument").  Another letter is
+the error "bad conversion in format".
+
+.h2 The primitives [prog-primitives-strings-list]
+.h3 atoi [prog-primitives-strings-atoi]
+Returns the number which s holds: blanks are skipped, then a sign, then digits
+in the base.  The base is 0 (0x gives hex, a leading 0 gives octal, else
+decimal) or from 2 to 36.  A string with no digits gives 0; a number which
+does not fit is the nearest int.
+.code
+atoi (string s, int base)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:s} | a string
+{c:base} | an int
+.end
+Result: The number which s holds: blanks are skipped, then a sign, then digits
+in the base.
+Messages: none.
+Related: {c:sprintf}, {x:prog-primitives-strings-sprintf}.
+
+.h3 compress [prog-primitives-strings-compress]
+Returns s with every run of blanks (spaces and tabs) cut to its last character
+and the blanks at its end taken away; a string of blanks gives "".  Line ends
+and other characters stay.
+.code
+compress (string s)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:s} | a string
+.end
+Result: s with every run of blanks (spaces and tabs) cut to its last character
+and the blanks at its end taken away; a string of blanks gives "".
+Messages: none.
+Related: {c:trim}, {x:prog-primitives-strings-trim}.
+
+.h3 error [prog-primitives-strings-error]
+Writes a message in the status row, marked as an error, with the format of
+sprintf.  The macro goes on.
+.code
+error (string format, ...)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:format} | a string
+Further values | Any number of values.
+.end
+Result: None; the value is void.
+Messages: none.
+Related: {c:pause_on_error}, {x:prog-primitives-strings-pause-on-error}.
+
+.h3 index [prog-primitives-strings-index]
+Returns the position (from 1) of the first place needle occurs in s, or 0.  An
+empty needle gives 0.
+.code
+index (string s, string needle)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:s} | a string
+{c:needle} | a string
+.end
+Result: The position (from 1) of the first place needle occurs in s, or 0.
+Messages: none.
+Related: {c:rindex}, {x:prog-primitives-strings-rindex}.
+
+.h3 inq_message [prog-primitives-strings-inq-message]
+The last message which was shown goes into text.  A message which the level
+kept back is not it.
+.code
+inq_message (out string text)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:text} | a variable of type string, set by the primitive
+.end
+Result: 1 if there is one, else 0.
+Messages: none.
+Related: {c:message}, {x:prog-primitives-strings-message}.
+
+.h3 inq_msg_level [prog-primitives-strings-inq-msg-level]
+Returns the level, from 0 to 3.
+.code
+inq_msg_level ()
+.end
+Arguments: none.
+Result: The level, from 0 to 3.
+Messages: none.
+Related: {c:set_msg_level}, {x:prog-primitives-strings-set-msg-level}.
+
+.h3 list_append [prog-primitives-strings-list-append]
+Adds the item at the end.
+.code
+list_append (out list l, value item)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:l} | a variable of type list, set by the primitive
+{c:item} | a value of any type
+.end
+Result: None; the value is void.
+Messages: none.
+Related: {c:list_count}, {x:prog-primitives-strings-list-count}.
+
+.h3 list_count [prog-primitives-strings-list-count]
+Returns the number of items.
+.code
+list_count (list l)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:l} | a list
+.end
+Result: The number of items.
+Messages: none.
+Related: {c:list_append}, {x:prog-primitives-strings-list-append}.
+
+.h3 list_find [prog-primitives-strings-list-find]
+Returns the position of the first item of the same type and value, or 0.
+.code
+list_find (list l, value item)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:l} | a list
+{c:item} | a value of any type
+.end
+Result: The position of the first item of the same type and value, or 0.
+Messages: none.
+Related: {c:list_count}, {x:prog-primitives-strings-list-count}.
+
+.h3 list_get [prog-primitives-strings-list-get]
+Returns item n, of the type it has. n must be from 1 to the count.
+.code
+list_get (list l, int n)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:l} | a list
+{c:n} | an int
+.end
+Result: Item n, of the type it has. n must be from 1 to the count.
+Messages: none.
+Related: {c:list_find}, {x:prog-primitives-strings-list-find}.
+
+.h3 list_insert [prog-primitives-strings-list-insert]
+Puts the item in before item n (n may be the count plus one, for the end).
+.code
+list_insert (out list l, int n, value item)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:l} | a variable of type list, set by the primitive
+{c:n} | an int
+{c:item} | a value of any type
+.end
+Result: None; the value is void.
+Messages: none.
+Related: {c:list_get}, {x:prog-primitives-strings-list-get}.
+
+.h3 list_join [prog-primitives-strings-list-join]
+Returns the items as one string, ints as decimal numbers, with the separator
+between them.
+.code
+list_join (list l, string separator)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:l} | a list
+{c:separator} | a string
+.end
+Result: The items as one string, ints as decimal numbers, with the separator
+between them.
+Messages: none.
+Related: {c:list_insert}, {x:prog-primitives-strings-list-insert}.
+
+.h3 list_remove [prog-primitives-strings-list-remove]
+Takes item n out.
+.code
+list_remove (out list l, int n)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:l} | a variable of type list, set by the primitive
+{c:n} | an int
+.end
+Result: None; the value is void.
+Messages: none.
+Related: {c:list_join}, {x:prog-primitives-strings-list-join}.
+
+.h3 list_set [prog-primitives-strings-list-set]
+Replaces item n.  The item must be an int or a string.
+.code
+list_set (out list l, int n, value item)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:l} | a variable of type list, set by the primitive
+{c:n} | an int
+{c:item} | a value of any type
+.end
+Result: None; the value is void.
+Messages: none.
+Related: {c:list_remove}, {x:prog-primitives-strings-list-remove}.
+
+.h3 list_split [prog-primitives-strings-list-split]
+Returns a list of the pieces of s between whole copies of the separator (an
+empty separator splits nothing).  "a,b,,c" gives four pieces, one of them
+empty.
+.code
+list_split (string s, string separator)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:s} | a string
+{c:separator} | a string
+.end
+Result: A list of the pieces of s between whole copies of the separator (an
+empty separator splits nothing).
+Messages: none.
+Related: {c:list_set}, {x:prog-primitives-strings-list-set}.
+
+.h3 lower [prog-primitives-strings-lower]
+Returns s with the ASCII capitals made small letters.
+.code
+lower (string s)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:s} | a string
+.end
+Result: s with the ASCII capitals made small letters.
+Messages: none.
+Related: {c:upper}, {x:prog-primitives-strings-upper}.
+
+.h3 ltrim [prog-primitives-strings-ltrim]
+Returns s without the white space at its start.
+.code
+ltrim (string s)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:s} | a string
+.end
+Result: s without the white space at its start.
+Messages: none.
+Related: {c:trim}, {x:prog-primitives-strings-trim}.
+
+.h3 message [prog-primitives-strings-message]
+Writes a message in the status row with the format of sprintf.  A message is
+kept in a list of the last 256, which the editor shows and a test reads.
+.code
+message (string format, ...)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:format} | a string
+Further values | Any number of values.
+.end
+Result: None; the value is void.
+Messages: none.
+Related: {c:inq_message}, {x:prog-primitives-strings-inq-message}.
+
+.h3 pause_on_error [prog-primitives-strings-pause-on-error]
+With a number which is not 0, an error message waits for a key (space, Enter
+or Esc) before the macro goes on.
+.code
+pause_on_error (int on)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:on} | an int
+.end
+Result: The old setting, 1 or 0.
+Messages: none.
+Related: {c:error}, {x:prog-primitives-strings-error}.
+
+.h3 rindex [prog-primitives-strings-rindex]
+Returns the position (from 1) of the last place that needle occurs in s, or 0.
+.code
+rindex (string s, string needle)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:s} | a string
+{c:needle} | a string
+.end
+Result: The position (from 1) of the last place that needle occurs in s, or 0.
+Messages: none.
+Related: {c:index}, {x:prog-primitives-strings-index}.
+
+.h3 set_msg_level [prog-primitives-strings-set-msg-level]
+0 shows only errors; 1 to 3 show every message (3 is the start value).
+.code
+set_msg_level (int level)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:level} | an int
+.end
+Result: The old level.
+Messages: none.
+Errors: Another number is an error.
+Related: {c:inq_msg_level}, {x:prog-primitives-strings-inq-msg-level}.
+
+.h3 sprintf [prog-primitives-strings-sprintf]
+Puts the text of the format, with the values filled in, into result.  The
+formats are in {x:prog-primitives-strings}.
+.code
+sprintf (out string result, string format, ...)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:result} | a variable of type string, set by the primitive
+{c:format} | a string
+Further values | Any number of values.
+.end
+Result: None; the value is void.
+Messages: none.
+Related: {c:atoi}, {x:prog-primitives-strings-atoi}.
+
+.h3 strlen [prog-primitives-strings-strlen]
+Returns the number of bytes of s.
+.code
+strlen (string s)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:s} | a string
+.end
+Result: The number of bytes of s.
+Messages: none.
+Related: {c:substr}, {x:prog-primitives-strings-substr}.
+
+.h3 substr [prog-primitives-strings-substr]
+Returns the part of s which starts at start (from 1) and has at most length
+bytes.  A start past the end, or a length which reaches past it, gives what is
+there, which may be "".
+.code
+substr (string s, int start, int length)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:s} | a string
+{c:start} | an int
+{c:length} | an int
+.end
+Result: The part of s which starts at start (from 1) and has at most length
+bytes.
+Messages: none.
+Errors: A start below 1 or a length below 0 is an error.
+Related: {c:strlen}, {x:prog-primitives-strings-strlen}.
+
+.h3 trim [prog-primitives-strings-trim]
+Returns s without the white space (blank, tab, line end, carriage return, form
+feed, vertical tab) at its end.
+.code
+trim (string s)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:s} | a string
+.end
+Result: s without the white space (blank, tab, line end, carriage return, form
+feed, vertical tab) at its end.
+Messages: none.
+Related: {c:ltrim}, {x:prog-primitives-strings-ltrim}.
+
+.h3 upper [prog-primitives-strings-upper]
+Returns s with the ASCII letters a to z made capitals.  Other bytes stay.
+.code
+upper (string s)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:s} | a string
+.end
+Result: s with the ASCII letters a to z made capitals.
+Messages: none.
+Related: {c:lower}, {x:prog-primitives-strings-lower}.

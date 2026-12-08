@@ -1,0 +1,70 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module dialog_demo {
+    // A dialog is made from a description, one control on each line.
+    string form(void)
+    {
+        string source = "dialog 30 6 \"Settings\"\n" +
+            "text 1 0 \"&Name:\"\n" +
+            "edit name 8 0 20 string \"abc\"\n" +
+            "edit count 8 1 6 int \"7\"\n" +
+            "check wrap 1 2 \"Wrap lines\" on\n" +
+            "radio mode fast 1 3 \"Fast\"\n" +
+            "radio mode slow 12 3 \"Slow\" on\n" +
+            "button ok 2 5 \"OK\" default\n" +
+            "button cancel 12 5 \"Cancel\" cancel\n";
+        int handle = dialog_create(source);
+        string name, wrap, mode, button;
+
+        dialog_set(handle, "name", "changed");
+        dialog_set_int(handle, "count", 42);
+        dialog_get(handle, "name", name);
+        dialog_get(handle, "wrap", wrap);
+        dialog_get(handle, "mode", mode);
+        return name + " " + wrap + " " + mode + " " +
+            sprintf_int(dialog_get_int(handle, "count")) + " " +
+            sprintf_int(dialog_run(handle, button)) +
+            dialog_free_text(handle);
+    }
+
+    string sprintf_int(int n)
+    {
+        string text;
+
+        sprintf(text, "%d", n);
+        return text;
+    }
+
+    string dialog_free_text(int handle)
+    {
+        dialog_free(handle);
+        return " freed";
+    }
+
+    // The things which wait for a person return 0 when no person is there
+    // to answer, as when macros run without a display.
+    string waiting(void)
+    {
+        string line;
+        int a = ask_key("Sure?", "yn");
+        int b = menu_run("Menu", ["&One", "Two"]);
+        int c = choice_list("Pick", ["x", "y"], 1);
+        int d = prompt_read("Name: ", "names", "none", "", line);
+
+        return sprintf_int(a) + sprintf_int(b) + sprintf_int(c) +
+            sprintf_int(d);
+    }
+}

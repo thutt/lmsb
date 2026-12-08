@@ -1,0 +1,368 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the language forth.
+.doc The language Forth
+.h1 The language Forth [lang-forth]
+.ix Forth
+.ix forth language
+.ix F# files
+The language {c:forth} is the set of rules for source files of regular Forth
+(the standard of ANS and of Forth 2012, as Gforth and the other systems read
+it), in which a program is a list of words that are separated by blanks.
+
+.h2 How the language is chosen [lang-forth-choice]
+.table 22 38
+Rule | Value
+Extensions | {c:fs}, {c:fth}, {c:4th}, {c:forth}
+Names and patterns | none
+Other names | {c:gforth}, {c:fth}: for a modeline and for
+ | {k:Ctrl-F3}
+First line | {c:#!} with {c:gforth}, {c:gforth-fast},
+ | {c:gforth-itc}, {c:pfe}, {c:vfx}, {c:vfxlin},
+ | {c:swiftforth}, {c:iforth} or {c:sf}; the first
+ | line of an F# file stops the extension rule
+Case of words | The words do not differ in case.
+.end
+The first of these rules that names a language decides: a modeline, the
+settings {c:lang::file::NAME} and {c:lang::ext::EXTENSION}, the names and
+patterns of the data files, the extensions of the data files, the first line
+(see {n:prog-languages-choice}).  Extensions are compared without regard to
+case, so that {c:Main.FS} is a Forth file.  The modelines
+{c:-*- mode: forth -*-}, {c:vim: ft=forth} and {c:lmsb: language=forth}, and
+the same with {c:gforth}, in the first or the last five lines of a file name
+this language.
+
+The interpreters of the first line are the names listed in the table.  A
+version at the end of a name is cut off.  The interpreter counts only for a
+file to which no name rule gives a language: a file named {c:run} that starts
+with {c:#!/usr/bin/env gforth} is a Forth file, and {k:Shift-F7} shows it as
+{c:forth (interpreter)}.
+
+The extension {c:fs} is also the extension of F# files, and the program has no
+language for F#.  The language {c:forth} says that a file whose first line is
+the first line of an F# file does not fit the extension rule.  A first line
+is the first line of an F# file when it starts in the first column with one of
+these:
+
+.table 22 38
+Start of the line | Example
+{c://} | {c:// Note}
+{c:(*} | {c:(* Note *)}
+{c:[<} | {c:[<Literal>]}
+{c:module } | {c:module Main}
+{c:namespace } | {c:namespace A.B}
+{c:open } | {c:open System}
+{c:let } | {c:let x = 1}
+{c:#light}, {c:#nowarn} | {c:#light}
+{c:#r }, {c:#load }, {c:#if } | {c:#r "a.dll"}
+.end
+Such a file has no language, and so no colors.  A modeline in the first or the
+last five lines, the setting {c:lang::file::NAME}, and {k:Ctrl-F3} are stronger
+than this rule and give the language {c:forth} to the file all the same.  The
+rule looks at the first line only: a file that starts with an empty line or
+with a Forth comment ({c:\} or {c:(}) is Forth, whatever stands in the lines
+below.  A first line that starts with a blank is not the first line of an F#
+file.
+
+.h2 Tab stops and indent [lang-forth-indent]
+.table 22 7 31
+Parameter | Default | Setting
+Tab stops | 4 | {c:lang::forth::tabs}
+Tabs in the indent | false | {c:lang::forth::use-tabs}
+Indent mode | smart | {c:lang::forth::indent-mode}
+Indent step | 4 | {c:lang::forth::indent-width}
+Blanks at the end of a | true | {c:lang::forth::trim-on-save}
+ line are removed on |  |
+ save |  |
+.end
+
+The tab stops are every 4 columns.  The indent step is the tab interval,
+because the data file gives no {c:indent-width}.  The indent is made of
+blanks.  The indent numbers of braces and of begin and end words are all
+false.  The indent mode {c:smart} counts the pairs of words
+that the data file lists and gives the lines these indents:
+
+.table 22 38
+Pair | Words
+Definition | {c::} and {c:;}, {c::noname} and {c:;}
+Condition | {c:if} and {c:then} or {c:endif}
+Loop | {c:begin} and {c:until}, {c:again} or {c:repeat}
+Counted loop | {c:do} or {c:?do} and {c:loop} or {c:+loop}
+Choice | {c:case} and {c:endcase}, {c:of} and {c:endof}
+Compilation | {c:[if]} and {c:[then]}
+Code | {c:code} and {c:end-code}
+.end
+
+The lines inside a pair are one step in from the line that holds its opening
+word.  A line that starts with a closing word stands at the column of the line
+that holds the opening word.  The words {c:else}, {c:while} and {c:[else]}
+stand at the column of the line that holds the opening word of their pair
+({c:if}, {c:begin}, {c:[if]}), and the line after them is one step in.  A line
+that closes several pairs that earlier lines opened ({c:then ;}, {c:loop ;},
+{c:repeat drop ;}) belongs to the definition that it ends: the line after it
+stands at the column of that definition.  A word is a run of bytes without
+blanks, so that {c:2dup}, {c:(x)} and {c:a\b} are no opening or closing words,
+and a word in a comment or in a string is not counted.  The lines inside a
+comment {c:( ... )} that goes over lines keep their indent.  The indent does
+not depend on the case of the words.
+
+{k:Shift-F3} gives a text this form.  This text:
+
+.code
+   : sign ( n -- )
+   dup 0< if
+   drop ." negative"
+   else
+   0= if ." zero" else ." positive" then
+   then cr ;
+   : twice ( n -- n )
+   2 * ;
+.end
+
+becomes:
+
+.code
+   : sign ( n -- )
+       dup 0< if
+           drop ." negative"
+       else
+           0= if ." zero" else ." positive" then
+       then cr ;
+   : twice ( n -- n )
+       2 * ;
+.end
+
+.h2 Comments, strings and brackets [lang-forth-marks]
+A word is every run of bytes that are not blanks.  A mark counts only as a
+word of its own: it stands at the start of the line or after a blank, and a
+blank or the end of the line follows it.  So {c:\x} and {c:(x)} are words,
+and so is {c:a\b}.
+
+.table 22 38
+Text | Role
+{c:\} to the end of the line | comment
+{c:( } up to the next {c:)}, over lines | comment
+{c:s" } up to the next {c:"} | string
+{c:." } up to the next {c:"} | string
+{c:c" } up to the next {c:"} | string
+{c:z" } up to the next {c:"} | string
+{c:abort" } up to the next {c:"} | string
+{c:s\" } up to the next {c:"} | string
+{c:.( } up to the next {c:)} | string
+{c:'a'} | character
+.end
+
+The marks of the strings are written in lower case ({c:s"}) and in upper case
+({c:S"}); a form with both cases ({c:Abort"}) is a plain word.  In a string
+that {c:s\"} opens, a backslash takes the byte after it away, so that {c:\"}
+does not close the string.  A string, and the text of {c:.(}, that is not
+closed ends at the end of its line.  A comment {c:( ... )} that is not closed
+goes on in the next lines.  Only the opening mark must be a word of its own:
+the comment ends at the first {c:)} after it, also inside a word, as the word
+{c:(} of the standard does (it reads up to the next {c:)}).  So {c:( a)b}
+is the comment {c:( a)} and the word {c:b}; the same holds for {c:.(}.  The
+comment key {k:Ctrl-/} puts {c:\} and a blank
+in front of the marked lines, and {k:Ctrl-\} takes them away (see
+{n:lang-forth-keys}).
+
+The language declares no brackets: {k:Ctrl-]} shows "The cursor is not on a
+bracket." and {k:Ctrl-[} shows "All brackets match." in every text.  The keys
+{c:"}, {c:)} and {c:;} are not electric.
+
+.h2 Words and colors [lang-forth-words]
+The colors of this language use these roles: {c:keyword}, {c:comment},
+{c:string}, {c:character} and {c:number}.  The role {c:directive} is not used.
+The data file {c:macros/lang/forth.lang} lists the keywords: the words that
+define ({c::}, {c:;}, {c:variable}, {c:constant}, {c:create}, {c:does>},
+{c:value}, {c:defer}, {c:code}), the words that control the flow ({c:if},
+{c:else}, {c:then}, {c:do}, {c:loop}, {c:begin}, {c:until}, {c:while},
+{c:repeat}, {c:case}, {c:of}, {c:leave}, {c:[if]}) and the standard words of
+the stack, arithmetic, memory, input and output, strings, files and floating
+point ({c:dup}, {c:+}, {c:@}, {c:type}, {c:compare}, {c:f+}).  A word is a
+keyword as a whole, whatever its case.
+
+A number is a word with these parts: an optional sign ({c:+} or {c:-}), an
+optional base mark, and digits.  The mark {c:#} or {c:&} is for decimal digits,
+{c:$} or {c:0x} for hexadecimal digits, {c:%} for binary digits; a sign may
+also stand after the mark.  A number without a mark is decimal.  A point
+after the digits makes a double number ({c:1.}), and a decimal number may have
+a point inside ({c:3.14}, {c:.5}) and an exponent ({c:1.5e-3}, {c:1e}).  A
+word that has other bytes than these is no number: {c:1+}, {c:2dup}, {c:0=}
+and {c:12abc} are not numbers, and the first three are keywords.  The
+digits of a number with a mark must fit its base: {c:%102} and {c:0xg} are plain
+words.  The letters {c:a} to {c:f} are digits only after {c:$} and {c:0x}.
+
+A character literal is a quote, one character and a quote, as a word of its
+own ({c:'a'}); a character of more than one byte counts as one.  The word
+{c:'} alone is a keyword.
+
+.h2 Templates [lang-forth-templates]
+.table 20 40
+Abbreviation | What Tab gives
+{c:i} | {c:if}, a line one step in, and {c:then}; the
+ | cursor stands after {c:if }.
+{c:ie} | {c:if}, a line one step in, {c:else}, a line
+ | one step in, and {c:then}; the cursor stands
+ | after {c:if }.
+{c:d} | {c::}, a line one step in, and {c:;}; the cursor
+ | stands after {c:: }.
+{c:do} | {c:do}, a line one step in, and {c:loop}; the
+ | cursor stands after {c:do }.
+{c:bu} | {c:begin}, a line one step in, and {c:until};
+ | the cursor stands in the line between.
+{c:bw} | {c:begin}, a line one step in, {c:while}, a line
+ | one step in, and {c:repeat}; the cursor stands
+ | in the first line between.
+{c:ca} | {c:case}, a line one step in, and {c:endcase};
+ | the cursor stands in the line between.
+.end
+
+The text is put in with the indent of the line that held the abbreviation; the
+body lines go one step in from it.  The abbreviations are written in lower
+case.
+
+.h2 The routine list [lang-forth-routines]
+{k:Ctrl-g} lists the definitions of the buffer by the rules of the data file
+{c:macros/lang/forth.routines}.  The entries have the kinds {c:colon} and
+{c:code}:
+
+.table 14 46
+Kind | Line
+{c:colon} | A line that starts with {c::}, blanks and a name.  The
+ | name is the next word, up to the next blank.
+{c:code} | A line that starts with {c:code}, blanks and a name.
+.end
+
+The line is read without its comments and strings, and the case of
+{c:code} does not matter.  Only a definition that starts a line is listed:
+{c:: f ... ;} after another word in the line has no entry, and neither has
+{c::noname}.  A line inside a comment, such as {c:( : hidden )}, has no entry.
+Two definitions of one name give two entries.
+
+Example, a text and its list:
+
+.code
+   \ A comment.
+   : square ( n -- n*n )
+       dup * ;
+     : Cube dup square * ;
+   CODE fast 1 2 END-CODE
+   \ : not-this
+   s" : not-this" type
+   : x
+.end
+
+{k:Ctrl-g} lists these entries, one on each line, in the order of the buffer:
+
+.code
+   colon      square  (line 2)
+   colon      Cube  (line 4)
+   code       fast  (line 5)
+   colon      x  (line 8)
+.end
+
+The cursor goes to the first column of the line of the entry that is chosen.
+{x:mac-routines} describes the dialog.
+
+.h2 Keys [lang-forth-keys]
+.table 18 42
+Key | What it does
+{k:Enter} | Break the line and indent the new line by
+ | the rules of the language (see
+ | {n:lang-forth-indent}).
+{k:Tab} | Expand the abbreviation before the cursor
+ | (see {n:lang-forth-templates}).  With a
+ | block marked, slide its lines in to the
+ | next tab stop (4 columns).  In every other
+ | case insert a tab character, which the
+ | screen shows as the distance to the next
+ | tab stop.
+{k:Shift-Tab} | Slide the marked lines, or the cursor
+ | line, out to the tab stop before (4
+ | columns).
+{k:Ctrl-/} | Comment the marked lines, or the cursor
+ | line, out: put {c:\} and a blank at the
+ | start of each line that is not blank, in
+ | the column of the least indented of the
+ | lines.  Blank lines stay as they are.
+{k:Ctrl-\} | Take the comment away: remove {c:\} and
+ | the blank after it from each marked line,
+ | or the cursor line, that has the mark.  A
+ | line without the mark stays.
+{k:Ctrl-]} | Go to the bracket that matches the bracket
+ | at the cursor; the language has no brackets
+ | (see {n:lang-forth-marks}).
+{k:Ctrl-[} | Go to the first bracket of the buffer that
+ | has no partner and show what is wrong, or
+ | show "All brackets match." (see
+ | {n:mac-brace}).
+{k:Shift-F3} | Give the marked lines, or the cursor line,
+ | the indent that the language says.  Only
+ | the blanks at the start of the lines
+ | change, and a line of blanks becomes
+ | empty.
+{k:Shift-F4} | Insert the scrap and indent the inserted
+ | lines by the rules of the language.
+{k:Ctrl-g} | List the definitions of the buffer and go
+ | to the one chosen (see
+ | {n:lang-forth-routines}).
+{k:Ctrl-PgDn} | Go to the next definition below the cursor
+ | line; at the last one the message is
+ | "There is no next routine.".
+{k:Ctrl-PgUp} | Go to the previous definition above the
+ | cursor line; at the first one the message
+ | is "There is no previous routine.".
+{k:Shift-F7} | Show the language of the buffer and its
+ | main parameters (see {n:mac-startup}).
+{k:Ctrl-F3} | Ask for a language by name and choose it
+ | for the buffer; the prompt starts with the
+ | current directory, which must be erased
+ | first.
+{k:Ctrl-F4} | Give the buffer the tab stops of its
+ | language again; the message is "The
+ | parameters of forth are applied.".
+.end
+
+{k:Shift-F7} shows, for a file of this language, a message of the form
+{c:forth (extension), tabs 4, indent 4, smart}.  The word in
+parentheses after the name of the language is the rule that finds the language
+of the file ({c:extension}, {c:interpreter}, {c:modeline}, and so on).
+{k:Ctrl-F3} asks "Language (empty: by the file): " and answers "The language is
+NAME." or, for a name that no language has, "There is no language NAME.".
+
+.h2 Settings [lang-forth-settings]
+The keys {c:lang::forth::tabs}, {c:lang::forth::indent-width},
+{c:lang::forth::use-tabs}, {c:lang::forth::indent-mode} and
+{c:lang::forth::trim-on-save} replace the values of the data file
+{c:macros/lang/forth.lang}.  {c:indent-mode} takes {c:none}, {c:regular} or
+{c:smart}; {c:tabs} and {c:indent-width} take 1 to 32; {c:use-tabs} and
+{c:trim-on-save} take {c:true} or {c:false}.  A value that is not valid is
+skipped and {c:startup::problems} says so.  The keys
+{c:lang::forth::word-chars} and {c:lang::forth::hook} give the bytes that are
+part of a word besides letters, digits and the underscore, and a command that
+runs when a file is set up.  The data file lists every printing byte as a part
+of a word.
+
+The setting {c:tabs::EXTENSION} gives the tab stops of the files with an
+extension and wins over {c:lang::forth::tabs}; {c:lang::ext::EXTENSION} and
+{c:lang::file::NAME} choose this language for a kind of file
+({c:lang::ext::txt = forth}, {c:lang::file::boot.f = forth}).
+
+.h2 Related [lang-forth-related]
+{x:prog-languages} describes the languages in general.  {x:mac-indent},
+{x:mac-template}, {x:mac-routines}, {x:mac-brace}, {x:mac-highlight} and
+{x:mac-startup} describe the modules behind the keys.  {x:lang-pascal} and
+{x:lang-modula2} are other languages with words that open and close blocks.

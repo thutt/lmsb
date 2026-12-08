@@ -1,0 +1,140 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module term.
+.doc The term module
+.h1 The term module [mac-term]
+.ix term module
+.ix Terminal
+.ix Shell in a window
+.ix Scrollback
+The module {c:term} runs a shell, or any program, in a window of lmsb, on a
+terminal of its own.  Programs that fill the screen (an editor, a pager) work
+in it.  A terminal has a buffer named {c:*term:PROGRAM*}, where PROGRAM is the
+name of the program.
+
+In a window that shows a terminal every key goes to the program, with three
+exceptions: the command key {k:Ctrl-]}, {k:Shift-PgUp} and {k:Shift-PgDn}, which
+scroll the window through the scrollback by one screen, and {k:Shift-Ins},
+which pastes the scrap.  After the command key the next key is a command of
+lmsb, as if the window were an ordinary one; the commands of this module are
+reached that way.  The command key twice sends {k:Ctrl-]} to the program.  The
+message "Terminal: type a command of the editor, or the same key again to
+send it to the program." is shown after the command key.
+
+.h2 Commands [mac-term-commands]
+.table 22 14 24
+Command | Key | What it does
+{c:term::shell} | {k:Alt-F9} | Open a terminal with the shell.
+{c:term::command} | {k:Ctrl-F7} | Ask for a command line and run it in a
+ | | terminal.
+{c:term::scrollback} | {k:Ctrl-F8} | Show the text of the terminal, or go
+ | | back to the live terminal.
+{c:term::close} | {k:Shift-F11} | End the terminal of the window and
+ | | close its buffer.
+{c:term::copy_screen} | none | Copy the screen of the terminal to the
+ | | scrap.
+.end
+
+In a window that shows a live terminal, press {k:Ctrl-]} before each key of
+the table.  The keys work as they are in every other window, and in the
+window of the scrollback text.
+
+.h3 term::shell [mac-term-shell]
+The command opens a terminal that runs the shell of the person: the program
+named by the environment variable {c:SHELL}, else {c:/bin/sh}.  The shell
+starts in the directory of the file of the current buffer; for a buffer with
+no file it starts in the directory in which lmsb runs.  The terminal is shown
+in the current window.
+
+.h3 term::command [mac-term-command]
+The command asks "Run in a terminal:", with a history of its own.  An empty
+line, or {k:Esc}, does nothing.  Otherwise the line is split at blanks into a
+program and its arguments (no shell is run, so quotes and variables mean
+nothing) and the program is started in a terminal, in the directory of the
+file of the current buffer.  A program that is not found in the search path
+gives the message "NAME: command not found" as an error, and no terminal is
+made.  When the program ends, the window shows "[Process exited with status
+N]" (N is 128 plus the number of the signal for a program that a signal
+ended), and the next key closes the terminal and its buffer.
+
+.h3 term::scrollback [mac-term-scrollback]
+The command switches the window between the live terminal and its text.  The
+text is a copy of the scrollback and of the screen: the usual commands of
+lmsb (search, marks, copy, windows) work on it, and what the program writes
+afterward is not in it until the next switch.  The message "Scrollback of the
+terminal: Ctrl-F8 goes back." is shown when the text is shown.  The same
+key in the window of the text shows the live terminal again.  In a window that
+shows no terminal the error "There is no terminal here." is shown.
+
+.h3 term::close [mac-term-close]
+The command ends the terminal of the window and closes its buffer.  While
+the program still runs, the question "The program still runs.  End it? (y/n)"
+is asked, and any answer but {k:y} keeps the terminal.  Without a terminal in
+the window, the error of {c:term::scrollback} is shown.  Closing
+the last window that shows a terminal does not end the program; the command
+does.
+
+.h3 term::copy_screen [mac-term-copy-screen]
+The command copies the screen of the terminal of the window to the scrap and
+shows no message.  In a
+window that shows no terminal, or when the terminal has nothing to copy, the
+error "Nothing to copy." is shown.  The command has no key; run it with
+{k:Shift-Alt-x} after the command key.
+
+.h3 What the module offers to other macros [mac-term-macros]
+{c:term::start(command, directory)} opens a terminal for the command line in
+the directory, shows the reason when it fails, and returns the number of the
+terminal, or 0.  {c:term::directory()} returns the directory of the file of
+the current buffer.  The primitives are {c:term_open}, {c:term_send},
+{c:term_close}, {c:term_id}, {c:term_state}, {c:term_live}, {c:term_scrollback}
+and {c:term_copy}.
+
+.h2 Settings [mac-term-settings]
+The module reads no setting.  The program reads the setting
+{c:terminal::min_contrast} when it draws a terminal window: a cell whose text
+and background have a ratio of contrast below the value (0 to 21, default 3;
+0 turns the correction off) is drawn with a more readable color.
+
+.h2 Messages [mac-term-messages]
+.table 28 32
+Message | When it appears
+"Run in a terminal:" | The prompt of {c:term::command}.
+"NAME: command not found" | The program is not found.
+"There is no terminal here." | {c:term::scrollback} or {c:term::close} in
+ | a window with no terminal.
+"Scrollback of the terminal: | The text of the terminal is shown.
+ Ctrl-F8 goes back." |
+"The program still runs.  End it? | {c:term::close} on a running program.
+ (y/n)" |
+"Nothing to copy." | {c:term::copy_screen} found nothing.
+"[Process exited with status N]" | The program ended; shown in the window.
+.end
+
+.h2 Example [mac-term-example]
+Open a shell next to the file, look at the output of a command in the
+scrollback, and end the shell.
+.code
+   Alt-F9                  a terminal with the shell in the window
+   ls -l  Enter            type to the shell
+   Ctrl-]  Ctrl-F8         the text of the terminal; search and mark work
+   Ctrl-F8                 back to the live terminal
+   Ctrl-]  Shift-F11       the question "The program still runs. ..."
+   y                       the terminal and its buffer are closed
+.end
+
+.h2 Related [mac-term-related]
+{x:mac-claude} starts claude in a terminal.  {x:mac-execute} runs a command
+by name.

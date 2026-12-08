@@ -1,0 +1,81 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module cwd.
+.doc The cwd module
+.h1 The cwd module [mac-cwd]
+.ix cwd module
+.ix Current directory
+.ix Change directory
+The module {c:cwd} shows the current directory, puts its name in the scrap and
+changes it.  lmsb has one current directory.  The names of files that are
+not complete start from it in the prompts for files, and the prompts for
+files show it as the text to begin with.
+
+.h2 Commands [mac-cwd-commands]
+.table 22 17 21
+Command | Key | What it does
+{c:cwd::pwd_key} | {k:Alt-/} | Show the current directory; pressed
+ | | twice, put it in the scrap.
+{c:cwd::cd_key} | {k:Ctrl-D} | Ask for a directory and make it the
+ | | current directory.
+{c:cwd::to_scrap} | none | Put the name of the current directory in
+ | | the scrap.
+.end
+{c:cwd::to_scrap} is run by name with {k:Shift-Alt-x} ({n:mac-execute}) once
+the module has been loaded by one of its keys.
+
+.h3 cwd::pwd_key [mac-cwd-pwd-key]
+The command shows the name of the current directory as a message.  When the
+key is pressed twice in a row, the command puts the name in the scrap as
+characters, so that a paste inserts it, and shows the message "Directory NAME
+is in the scrap.".  Further presses in a row do the same.  When the
+directory cannot be found, the message of the system is shown as an error.
+
+.h3 cwd::cd_key [mac-cwd-cd-key]
+The command asks "Change directory: " in the prompt of the status row.  The
+prompt starts with the name of the current directory and completes
+directories only with {k:Tab}.  {k:Enter} makes the directory of the answer
+the current directory and shows the message "Directory is now NAME".  A name
+that is not a directory shows the message of the system as an error, for
+example "/nonexistent: No such file or directory", and the directory stays.
+{k:Esc} and an empty answer show the error "Cancelled.".
+
+.h2 Settings [mac-cwd-settings]
+The module reads no setting.
+
+.h2 Messages [mac-cwd-messages]
+.table 32 28
+Message | When it appears
+"Directory NAME is in the scrap." | {c:cwd::pwd_key} pressed twice, or
+ | {c:cwd::to_scrap}.
+"Directory is now NAME" | {c:cwd::cd_key} changed the directory.
+"Cancelled." | {c:cwd::cd_key} ended with {k:Esc} or an empty
+ | answer.
+"The current directory cannot be found." | {c:cwd::to_scrap} when there is
+ | no current directory.
+.end
+
+.h2 Example [mac-cwd-example]
+Change to a directory below the current one.
+.code
+   Ctrl-D       the prompt "Change directory: /work/proj/"
+   sub Enter    the message "Directory is now /work/proj/sub"
+   Alt-/        the message "/work/proj/sub"
+.end
+
+.h2 Related [mac-cwd-related]
+{x:mac-dired} lists the files of a directory.
+{x:mac-term} opens a terminal window in the current directory.

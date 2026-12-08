@@ -1,0 +1,110 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module marks_more {
+    int a, b, c, d;
+
+    string area(void)
+    {
+        string text;
+        int kind = inq_marked(a, b, c, d);
+
+        sprintf(text, "%d: %d,%d to %d,%d", kind, a, b, c, d);
+        return text;
+    }
+
+    // swap_anchor exchanges the cursor and the anchor; raise_anchor takes
+    // the mark away.
+    string swapping(void)
+    {
+        string trail;
+
+        move_abs(1, 2);
+        drop_anchor(1);
+        move_abs(2, 4);
+        trail = area();
+        swap_anchor();
+        inq_position(a, b);
+        trail += sprintf_at(a, b);
+        raise_anchor();
+        trail += " " + area();
+        return trail;
+    }
+
+    string sprintf_at(int line, int column)
+    {
+        string text;
+
+        sprintf(text, " cursor %d,%d", line, column);
+        return text;
+    }
+
+    // mark (kind) is the key Alt-M: it drops, changes or removes a mark.
+    string toggling(void)
+    {
+        string trail;
+        int first = mark(3);        // Drops a line mark: 1.
+        int second = mark(1);       // Another kind: the mark changes.
+        int third = mark(1);        // The same kind: the mark goes: 0.
+
+        sprintf(trail, "%d %d %d", first, second, third);
+        return trail;
+    }
+
+    // The size of the marked text, in bytes.
+    int size(void)
+    {
+        move_abs(1, 1);
+        drop_anchor(1);
+        move_abs(1, 4);
+        return inq_mark_size();
+    }
+
+    int cut_block(void)
+    {
+        move_abs(1, 1);
+        drop_anchor(1);
+        move_abs(1, 4);
+        cut(0);
+        return inq_mark_size();
+    }
+
+    int delete_it(void)
+    {
+        move_abs(1, 1);
+        drop_anchor(3);
+        return delete_block();
+    }
+
+    int write_it(string name)
+    {
+        move_abs(1, 1);
+        drop_anchor(3);
+        move_abs(2, 1);
+        return write_block(name);
+    }
+
+    string history(void)
+    {
+        int undoable, redoable;
+        string text;
+
+        set_undo_limit(100, 100000);
+        insert("z");
+        inq_undo(undoable, redoable);
+        sprintf(text, "%d %d", undoable, redoable);
+        return text;
+    }
+}

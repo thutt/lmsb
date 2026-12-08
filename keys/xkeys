@@ -1,0 +1,272 @@
+#!/bin/bash
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+#
+# Survey of the keys which reach lmsb itself under X (worklist B17 and C31).
+# For each key of the list (F1 to F12, Home, End, Insert, Delete, PgUp, PgDn,
+# the four arrows and the keypad) and each of the eight combinations of
+# Shift, Ctrl and Alt, the script sends the key to a running lmsb and reads
+# the name which lmsb gave it, by the key capture of the program (Ctrl-F9,
+# macros/key.cb), so the result is what the editor sees and not what an X
+# client sees (keys/keyprobe.c and keys/results do that).
+#
+# The mode says how the key is sent:
+#
+#   keycode   by the keycode of a PC keyboard of the "evdev" type, as a real
+#             keyboard sends it.  This is what the editor must be right for.
+#   keysym    by the name of the keysym, as xdotool key F5 does.  xdotool
+#             remaps a spare keycode for a keysym which the keyboard has on
+#             a place which does not match, and the function keys and the
+#             keypad can then arrive with other names (item C31); this mode
+#             records what the scripts which use xdotool get.
+#
+# Usage:
+#
+#     source scripts/setup -b debug /tmp/lmsb-build
+#     lmsb-build
+#     keys/xkeys keycode|keysym OUTPUT-FILE
+#
+# The output has one line for each combination: "sent KEY MODS got NAME",
+# where NAME is the key name which lmsb gave (in angle brackets) or "none"
+# if no key arrived.  The environment variable XKEYS_ONLY, a list of key
+# names separated by blanks, limits the run.  Keys are sent with an X
+# server of its own (Xvfb, no window manager), so this shows what lmsb does
+# with the keys and not what a window manager takes; keys/xkeysum.py puts the
+# two together.  It makes a directory of its own under TMPDIR, stops only the
+# processes which it started and removes the directory.
+#
+set -o pipefail;
+set -o nounset;
+set -o errexit;
+
+limit=30;
+readonly limit;
+columns=80;
+readonly columns;
+rows=24;
+readonly rows;
+work="";
+xvfb_pid="";
+lmsb_pid="";
+program="";
+
+# The keys: name, keycode (an evdev keyboard) and the keysym for xdotool.
+keys=(
+    "F1 67 F1" "F2 68 F2" "F3 69 F3" "F4 70 F4" "F5 71 F5" "F6 72 F6"
+    "F7 73 F7" "F8 74 F8" "F9 75 F9" "F10 76 F10" "F11 95 F11" "F12 96 F12"
+    "Home 110 Home" "End 115 End" "Insert 118 Insert" "Delete 119 Delete"
+    "PgUp 112 Prior" "PgDn 117 Next" "Up 111 Up" "Down 116 Down"
+    "Left 113 Left" "Right 114 Right"
+    "Keypad-7 79 KP_Home" "Keypad-8 80 KP_Up" "Keypad-9 81 KP_Prior"
+    "Keypad-4 83 KP_Left" "Keypad-5 84 KP_Begin" "Keypad-6 85 KP_Right"
+    "Keypad-1 87 KP_End" "Keypad-2 88 KP_Down" "Keypad-3 89 KP_Next"
+    "Keypad-0 90 KP_Insert" "Keypad-period 91 KP_Delete"
+    "Keypad-Enter 104 KP_Enter" "Keypad-slash 106 KP_Divide"
+    "Keypad-star 63 KP_Multiply" "Keypad-minus 82 KP_Subtract"
+    "Keypad-plus 86 KP_Add"
+);
+# The combinations: name, the modifier keycodes and keysyms.
+combos=("- - -" "Shift 50 shift" "Ctrl 37 ctrl" "Alt 64 alt"
+        "Shift+Ctrl 50,37 shift,ctrl" "Shift+Alt 50,64 shift,alt"
+        "Ctrl+Alt 37,64 ctrl,alt" "Shift+Ctrl+Alt 50,37,64 shift,ctrl,alt");
+
+
+function cleanup
+{
+    local pid;
+
+    for pid in "${lmsb_pid}" "${xvfb_pid}"; do
+        if [[ -n "${pid}" ]] && kill -0 "${pid}" 2>/dev/null; then
+            kill "${pid}" 2>/dev/null || true;
+        fi;
+    done;
+    if [[ -n "${work}" ]]; then
+        rm -rf "${work}";
+    fi;
+}
+
+
+function fail
+{
+    echo "xkeys: FAILED: ${*}" >&2;
+    if [[ -f "${work}/screen.txt" ]]; then
+        cat "${work}/screen.txt" >&2;
+    fi;
+    exit 1;
+}
+
+
+function file_not_empty
+{
+    [[ -s "${1}" ]];
+}
+
+
+# Wait until the command succeeds, at most ${limit} tenths of a second.
+# Returns nonzero on a time out.
+function wait_for
+{
+    local count=0;
+
+    shift;
+    until "${@}"; do
+        count=$((count + 1));
+        if (( count > limit )); then
+            return 1;
+        fi;
+        sleep 0.1;
+    done;
+}
+
+
+function has_text
+{
+    grep -q "${1}" "${work}/screen.txt" 2>/dev/null;
+}
+
+
+function has_no_text
+{
+    ! grep -q "${1}" "${work}/screen.txt" 2>/dev/null;
+}
+
+
+# Send one key with the modifiers: the mode, the key's keycode and keysym,
+# the modifiers' keycodes and keysyms (or "-").
+function send
+{
+    local mode="${1}";
+    local code="${2}";
+    local sym="${3}";
+    local mod_codes="${4}";
+    local mod_syms="${5}";
+    local args=();
+    local item;
+
+    if [[ "${mode}" == "keycode" ]]; then
+        if [[ "${mod_codes}" != "-" ]]; then
+            for item in ${mod_codes//,/ }; do
+                args+=(keydown "${item}");
+            done;
+        fi;
+        args+=(key "${code}");
+        if [[ "${mod_codes}" != "-" ]]; then
+            for item in ${mod_codes//,/ }; do
+                args+=(keyup "${item}");
+            done;
+        fi;
+        xdotool "${args[@]}";
+    elif [[ "${mod_syms}" == "-" ]]; then
+        xdotool key "${sym}";
+    else
+        xdotool key "${mod_syms//,/+}+${sym}";
+    fi;
+}
+
+
+function main
+{
+    local mode="${1-}";
+    local output="${2-}";
+    local window;
+    local only="${XKEYS_ONLY-}";
+    local key;
+    local combo;
+    local name;
+    local code;
+    local sym;
+    local combo_name;
+    local mod_codes;
+    local mod_syms;
+    local got;
+
+    if [[ "${mode}" != "keycode" && "${mode}" != "keysym" ]] ||
+       [[ -z "${output}" ]]; then
+        echo "Usage: xkeys keycode|keysym OUTPUT-FILE" >&2;
+        exit 2;
+    fi;
+    if [[ -z "${LMSB_BUILD_DIR-}" || "${LMSB_BUILD_TYPE-}" != "debug" ]]; then
+        echo "xkeys: needs a debug build; run: source scripts/setup -b" \
+            "debug /tmp/lmsb-build" >&2;
+        exit 1;
+    fi;
+    program="${LMSB_BUILD_DIR}/lmsb";
+    [[ -x "${program}" ]] || fail "no program ${program}; run lmsb-build first";
+    command -v Xvfb >/dev/null || fail "Xvfb is not installed";
+    command -v xdotool >/dev/null || fail "xdotool is not installed";
+
+    work="$(mktemp -d "${TMPDIR:-/tmp}/bkeys.XXXXXX")";
+    trap cleanup EXIT;
+    export HOME="${work}/home";
+    export LMSB_CONFIG="${work}/config";
+    export LMSB_STATE_DIR="${work}/state";
+    export LMSB_SCREEN_DUMP="${work}/screen.txt";
+    unset LMSB_STATE XDG_CONFIG_HOME XDG_STATE_HOME LMSB_MACRO_PATH;
+    mkdir -p "${HOME}" "${work}/proj/.git";
+    echo "text" > "${work}/proj/a.txt";
+    {
+        echo "window.columns = ${columns}";
+        echo "window.rows = ${rows}";
+        echo "autosave = off";
+    } > "${LMSB_CONFIG}";
+
+    Xvfb -screen 0 1280x800x24 -nolisten tcp -displayfd 3 \
+        3>"${work}/display" 2>"${work}/xvfb.log" &
+    xvfb_pid=${!};
+    wait_for "the display" file_not_empty "${work}/display" ||
+        fail "no display";
+    export DISPLAY=":$(cat "${work}/display")";
+
+    (cd "${work}/proj" && exec "${program}" a.txt) 2> "${work}/lmsb.err" &
+    lmsb_pid=${!};
+    wait_for "the first screen" has_text "^text" || fail "no first screen";
+    window="$(xdotool search --class Lmsb | head -n 1)";
+    [[ -n "${window}" ]] || fail "no window";
+    xdotool windowfocus "${window}" || true;
+
+    : > "${output}";
+    for key in "${keys[@]}"; do
+        read -r name code sym <<< "${key}";
+        if [[ -n "${only}" && " ${only} " != *" ${name} "* ]]; then
+            continue;
+        fi;
+        for combo in "${combos[@]}"; do
+            read -r combo_name mod_codes mod_syms <<< "${combo}";
+
+            # Ctrl-F9 asks for the next key and shows its name.
+            xdotool keydown 37 key 75 keyup 37;
+            sleep 0.1;
+            send "${mode}" "${code}" "${sym}" "${mod_codes}" "${mod_syms}";
+            got="none";
+            if wait_for "the name" has_text "(number"; then
+                got="$(grep "(number" "${work}/screen.txt" |
+                    sed -n 's/.*\(<[^>]*>\).*(number.*/\1/p' | head -n 1)";
+                [[ -n "${got}" ]] || got="none";
+                xdotool key 36;
+            else
+                # No key arrived: the capture still waits; give it a key.
+                xdotool key 24;
+                wait_for "the name" has_text "(number" || true;
+                xdotool key 36;
+            fi;
+            wait_for "the end of the box" has_no_text "(number" || true;
+            echo "sent ${name} ${combo_name} got ${got}" >> "${output}";
+        done;
+    done;
+    echo "xkeys: ${mode}: $(wc -l < "${output}") combinations in ${output}";
+}
+
+
+main "${@}";

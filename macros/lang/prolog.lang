@@ -1,0 +1,108 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# Prolog (ISO, and the usual words of SWI-Prolog, GNU Prolog and YAP).  A
+# comment starts with % (or with #!, the line of a script) or is a block
+# /* */ (which does not nest).  A quoted
+# atom 'x', a string "x" and a code list `x` are strings: a quote written
+# twice inside, or a backslash escape, belongs to them, and a backslash at
+# the end of a line goes on in the next one.  A character code (0'a, 0'\n,
+# 0''') is a character, and a number may be written with a radix (16'FF).
+# A line whose first byte which is not blank is ":" (":-") is a directive,
+# all of it.  A variable (a capital letter
+# or _ first) is plain text, as is every atom which is not a word listed
+# below.  The extension pl is also Perl, and p is also Pascal: the first line
+# tells (see extensions-if-first-line).
+
+language prolog
+title "Prolog"
+extensions pro
+case-sensitive true
+tabs 4
+use-tabs false
+indent-mode smart
+
+# The registry: other names, file name globs, interpreters and the package
+# parameters (docs/LANGUAGE-DESIGN.txt).  The extensions pl and P name Prolog
+# only when the first line is a clause, a directive or a comment of Prolog,
+# or names one of the interpreters.
+extensions-if-first-line clause pl P
+aliases swipl swi-prolog gprolog yap
+interpreters swipl yap gprolog gplc scryer-prolog
+trim-on-save true
+
+line-comment % #!
+block-comment /* */
+string "\"" "\"" escape "\\" doubled
+string "'" "'" escape "\\" doubled
+string "`" "`" escape "\\" doubled
+character "0'" "'" escape "\\" max 12 code
+number-chars '
+preprocessor :
+keywords abolish abs acyclic_term append arg assert asserta assertz atom
+keywords atom_chars atom_codes atom_concat atom_length atom_number
+keywords atom_string atomic atomic_list_concat bagof between call callable
+keywords catch char_code close compare compound copy_term current_op
+keywords current_output current_prolog_flag current_input discontiguous
+keywords div dynamic false fail findall float flush_output forall format
+keywords functor ground halt ignore include initialization integer is
+keywords is_list keysort last length listing maplist member memberchk
+keywords module msort mod multifile nb_getval nb_setval nl nonvar not
+keywords nth0 nth1 number number_chars number_codes number_vars numlist
+keywords once op open phrase predsort print read read_term rem retract
+keywords retractall reverse same_length select set_prolog_flag setof sort
+keywords sub_atom sub_string succ sum_list sumlist table term_to_atom
+keywords throw true use_module var write write_canonical write_term
+keywords writeln writeq ensure_loaded consult string string_chars
+keywords string_codes string_concat string_length string_to_atom
+keywords split_string sformat tab nb_current b_getval b_setval
+keywords aggregate_all exclude include foldl partition delete subtract
+keywords union intersection list_to_set sumlist max_list min_list
+keywords max_member min_member sort permutation flatten exclude assertion
+keywords must_be is_dict get_dict put_dict dict_pairs tabling
+
+bracket ( )
+bracket [ ]
+bracket { }
+
+statement-end .
+continue-after :- --> ,
+outdent-words -> ;
+electric ) ] }
+
+routine-c false
+
+template-keys tab
+
+template cl
+    | \c :-
+    |>
+end
+
+template dc
+    | \c -->
+    |>
+end
+
+template ite
+    | (   \c
+    | ->
+    | ;
+    | )
+end
+
+template mod
+    | :- module(\c, []).
+end

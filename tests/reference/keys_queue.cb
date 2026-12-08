@@ -1,0 +1,56 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module keys_queue {
+    string number(int n)
+    {
+        string text;
+
+        sprintf(text, "%d", n);
+        return text;
+    }
+
+    // push_back puts a key in front of the queue of keys; inq_kbd_char
+    // shows the next one and keyboard_flush throws them away.
+    string pushing(void)
+    {
+        string trail;
+
+        trail = number(push_back(key_to_int("<z>")));
+        trail += " " + number(inq_kbd_char() == key_to_int("<z>"));
+        keyboard_flush();
+        trail += " " + number(inq_kbd_char());
+        return trail;
+    }
+
+    // read_char takes the next key; with no way to read it gives 0.
+    int reading(void)
+    {
+        return read_char();
+    }
+
+    // The command which runs, the idle time and the other small state.
+    string state(void)
+    {
+        string trail;
+
+        trail = "[" + inq_command() + "] ";
+        trail += number(inq_idle_default()) + " ";
+        trail += number(insert_mode()) + " ";
+        trail += number(set_ctrl_state(5)) + number(set_ctrl_state(0));
+        trail += " " + number(inq_idle_time() >= 0);
+        return trail;
+    }
+}

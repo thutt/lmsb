@@ -1,0 +1,54 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module ops_edge {
+    // Division truncates towards zero; % has the sign of the left side.
+    int division(void)
+    {
+        return -7 / 2 * 10 + -7 % 3;
+    }
+
+    // The smallest int divided by -1 wraps, with remainder 0; it is no
+    // error.
+    int smallest(void)
+    {
+        int m = 0x8000000000000000;
+
+        return (m / -1 == m) + (m % -1 == 0) * 2;
+    }
+
+    // Comparisons give 0 or 1, so they can be compared again.
+    int chained(void)
+    {
+        return 1 < 2 < 3;
+    }
+
+    int unary(void)
+    {
+        return - - 3 + ~~5 + !!4;
+    }
+
+    // A comma gives the last value.  In an argument list it needs
+    // parentheses.
+    int comma(void)
+    {
+        return plus_one((1, 2));
+    }
+
+    int plus_one(int n)
+    {
+        return n + 1;
+    }
+}

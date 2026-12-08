@@ -1,0 +1,296 @@
+Copyright (c) 2026 Logic Magicians Software
+
+lmsb is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option)
+any later version.
+
+lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+details.
+
+You should have received a copy of the GNU General Public License along
+with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+Terminals, the shell and claude in lmsb
+=======================================
+
+This is the design of the worklist items C41 (a shell in the editor) and
+C42 (claude in the editor).  The decision of the owner is a real terminal on
+a pseudo terminal with an emulator of our own, not a line buffer, so that
+programs which fill the screen (vi, less, top) and claude itself work.
+
+1  The parts
+------------
+
+  src/pty.[ch]       The pseudo terminal: open, fork the program in a session
+                     of its own, size, nonblocking read and write, end.
+  src/term.[ch]      The emulator: bytes in, a grid of cells out.  No display
+                     and no pseudo terminal are needed.
+  src/termkeys.c     The bytes which a terminal expects for an editor key, and
+                     for a paste.
+  src/termwin.[ch]   The glue: a terminal has a buffer and is shown by
+                     windows; the main loop reads and writes through it; keys
+                     and the mouse; the drawing of a window from the grid.
+  src/macro_term.[ch]  The macro primitives term_open and the others.
+  src/filewatch.[ch]   Files which change on disk (C42).
+  macros/term.cb, macros/claude.cb   The commands and their keys.
+
+2  The pseudo terminal (src/pty.c)
+----------------------------------
+
+posix_openpt, grantpt, unlockpt and ptsname are used (no libutil is linked).
+The child calls setsid, opens the slave (which makes it the controlling
+terminal on Linux), TIOCSCTTY, makes it the descriptors 0, 1 and 2, closes
+every other descriptor, sets the signals to their defaults and unblocks them,
+changes the directory, sets TERM=xterm-256color and COLORTERM=truecolor (and
+the variables the caller gave), and runs the program with execv.  The program
+is looked for in PATH by the parent before the fork, so that "NAME: command
+not found" is a message and no process starts.  The program is $SHELL (when it
+names a program), else /bin/sh, when none is given.  system() and popen() are
+not used.
+
+The master descriptor is nonblocking.  pty_resize sets the size with
+TIOCSWINSZ and sends SIGWINCH to the process group.  pty_close sends SIGHUP and
+SIGCONT to the process group, closes the master, waits up to a second (in
+steps of ten milliseconds, counted, not timed) and then sends SIGKILL to the
+process and to its group; the process is always reaped with waitpid, so no
+zombie is left.  The exit status or the signal is kept.  A process which ended
+by itself is reaped by pty_poll_exit.
+
+3  The emulator (src/term.c)
+----------------------------
+
+The grid is struct cell of screen.h.  The colors are palette numbers of the
+color scheme: the 16 colors are the 16 DOS colors of the scheme (ANSI red is
+DOS color 4 and so on), and the 256 colors and the 24 bit colors are matched
+to the nearest color of the palette (a weighted distance on the red, green and
+blue values) among the 16 DOS colors and the color cube and greys; the numbers
+of the roles are never chosen.  The default colors are those of the role text
+(term_set_colors), and cells which have the old default colors take new ones.
+Bold, italic and underline are the attribute bits of the cell; reverse video
+swaps the two colors in the cell; dim is the color 8 (the dark grey) when the
+foreground is the default one; blink, conceal and strike are ignored.  A
+cleared cell has the background color of the pen (as xterm does).
+
+Supported:
+  C0 controls: BS, HT, LF, VT, FF, CR, SO, SI (BEL and the rest are ignored).
+  ESC: 7 8 (save and restore the cursor), D E M H (index, next line, reverse
+    index, tab set), c (full reset), # 8 (fill with E), ( and ) with 0 (DEC
+    special graphics: line drawing) or any other set (ASCII); * + % and ESC
+    with a space and one more byte are skipped.
+  CSI: the finals @ A B C D E F G H I J K L M P S T X Z ` and the lower case
+    letters abdefghlmnrsuc (each of them),
+    with the parameters 0 to 65535 (more than 16 are skipped, a colon is a
+    semicolon), the private marker ?, and the sequence CSI ! p (soft reset).
+    J takes 0 1 2 3 (3 empties the scrollback).  g takes 0 and 3.
+  SGR: 0 1 2 3 4 7 21 22 23 24 27 30-37 38 39 40-47 48 49 90-97 100-107, where
+    38 and 48 take 5;N and 2;R;G;B.
+  Modes: 4 (insert), 20 (newline), and the private modes 1 (application cursor
+    keys), 6 (origin), 7 (autowrap), 25 (cursor visible), 47 1047 1049 (the
+    alternate screen; 1049 saves the cursor and clears the screen, 1047 clears
+    it too), 1048 (save and restore the cursor), 2004 (bracketed paste).  Any
+    other mode is accepted and ignored (the mouse modes among them: the mouse
+    is the editor's).
+  Answers (read with term_reply and written to the program): CSI 5 n gives
+    CSI 0 n, CSI 6 n gives CSI row ; column R (also the private form), CSI c
+    gives CSI ? 1 ; 2 c, CSI > c gives CSI > 0 ; 0 ; 0 c.
+  OSC 0 and 2 set the title (control characters become a question mark, the
+    text is cut at 255 bytes); every other OSC is skipped.  The end is BEL or
+    ESC \.  DCS, SOS, PM and APC strings are skipped to their end.
+  UTF-8: decoded with the usual checks (overlong forms, surrogates, values
+    above 10FFFF and cut sequences give U+FFFD, and the byte after a cut
+    sequence is looked at again). A character takes the number of columns of
+    term_char_width (the tables of src/charwidth.c, which the buffer uses too,
+    and the format characters of direction and joining, which take none). A
+    wide character fills two cells, the second has the code 0; a combining
+    character takes no cell and is dropped (not drawn on its base); a wide
+    character which does not fit in the last column goes to the next row.
+
+Not supported: 8 bit C1 controls, the mouse reporting modes, sixel, DECSLRM
+(margins at the sides), DECCOLM (132 columns), the window operations CSI t, the
+title stack, hyperlinks, the colon form of SGR 38 with an empty color space
+(38:2::R:G:B), and combining characters on their base.  They are skipped and
+never lose sync: the parser is a state machine of the usual kind in which
+every state leaves on a final byte, on CAN or SUB, or on ESC, and every state
+is entered by one byte at a time, so a stream cut at any place gives the same
+result (tests/test_term.c: the model test).
+
+Autowrap follows xterm: the cursor stays on the last column with a flag, and
+the next printed character wraps.  A line feed at the bottom of the scroll
+region scrolls it; the lines which leave at the top of the main screen when
+the region starts at the top row are kept in the scrollback (a ring of lines,
+TERM_SCROLLBACK_DEFAULT = 10000, trailing blanks cut), and the alternate screen
+keeps none.  A resize keeps the text where it is, puts the rows which no
+longer fit at the top of the main screen into the scrollback (the cursor stays
+on the screen), blanks the new rows, and makes the scroll region the whole
+screen.  Text is not reflowed.
+
+4  The keys (src/termkeys.c)
+----------------------------
+
+The name of the key and its modifiers are those of src/keynames.c.  Printable
+characters send their text.  Ctrl with a letter sends the control code (and
+Ctrl with space, 2, [, \, ], 6, -, 7 and 8 those of the usual table); Alt
+sends ESC before the bytes; Enter sends CR; Backspace sends DEL (Ctrl-
+Backspace sends BS); Tab sends HT and Shift-Tab CSI Z; Esc sends ESC.  The
+cursor keys, Home and End send CSI A..D, CSI H and CSI F, or SS3 in the
+application mode of the program (Keypad keys with the same name are the same);
+Ins Del PgUp PgDn send CSI 2 ~, 3 ~, 5 ~ and 6 ~; F1 to F4 send SS3 P..S and F5
+to F12 send CSI 15 ~ 17 ~ 18 ~ 19 ~ 20 ~ 21 ~ 23 ~ 24 ~.  With a modifier the
+form is the one of xterm: CSI 1 ; m final or CSI number ; m ~, where m is 1
+plus 1 for shift, 2 for alt and 4 for ctrl.  A key with no bytes (Pause, Ctrl
+with a punctuation key which has no code) sends nothing and is not given to
+the editor either.
+
+A paste (term_paste_bytes) turns each line feed into a return, drops the ESC
+bytes of the text (so a paste cannot end itself), and is put between CSI 200 ~
+and CSI 201 ~ when the program set the mode 2004.
+
+5  The terminal window (src/termwin.c)
+--------------------------------------
+
+A terminal has a buffer in the table of buffers (scratch, the name
+"*term:PROGRAM*") and a field "term" in each window (struct window) which says
+that the window shows the terminal LIVE: the window draws the grid of the
+emulator in its text rectangle, and the keys go to the program.  With the
+field zero the same window shows the buffer, which holds the scrollback and
+the screen as text, made when term_scrollback (key Ctrl-F8) is asked for.  In
+that view the normal commands work (search, marks, copy, windows); the text is
+a copy, so what the program writes later is not in it until the next switch.
+The buffer is not read only: the owner's flag (C43) lands in another job, and
+edits of the copy lose nothing.  A split makes the new window show the same
+terminal live.
+
+The size of the terminal is the size of the text rectangle of the smallest
+window which shows it live; every change of the layout (split, close, zoom,
+the size of the window of the program) makes the emulator and the pseudo
+terminal that size again (terms_poll does it after every event).
+
+The main loop: terms_fds gives the master descriptors, fe_set_wait_fds gives
+them to fe_wait_event, which wakes up when one of them has data (and returns
+no event), editor_poll calls terms_poll, which reads at most 16 blocks of 16384
+bytes for each terminal and each call, feeds the emulator, writes the answers
+and the queued keys, and notices the end of the process.  terms_wait_ms asks
+for a wake up every 250 ms while a process runs, to notice an end which does
+not close the descriptor.  The drawing is the normal drawing of the windows
+(the damage code finds the cells which changed).  Nothing blocks, but pty_close
+(a terminal which is closed while its program runs) waits up to one second.
+
+Keys in a live window go to the program, except these.  The prefix key (the
+default is Ctrl-], and term_set_prefix changes it; F12 is the other good
+choice) starts a command of the editor: the key which follows it is handled by
+the editor as if the window were an ordinary one (so Alt-W, Ctrl-F8 and the
+window keys work), and the prefix key twice sends it to the program.  Shift-
+PgUp and Shift-PgDn scroll the window through the scrollback by a screenful,
+Shift-Ins pastes the scrap, and any other key sends its bytes and goes back to
+the end of the text.  The mouse wheel scrolls by three lines.  A drag of the
+left button selects text (drawn in the color of a block, as a stream of cells
+from the start to the end, in lines of the scrollback and the screen); when the
+button is released the text of the cells goes to the scrap (blanks at the end
+of each line are left out).  A click makes the window current.
+
+When the process has ended the window shows "[Process exited with status N]"
+(N is 128 and the number of the signal for a program which a signal ended), the
+cursor is not drawn, and the next key closes the terminal and its buffer
+without a question.  term::close (Shift-F11) ends a running program after a
+question.  A terminal whose buffer was removed (delete_buffer, the buffer
+list) is ended in the next poll.  A window which shows another buffer leaves
+the terminal running; it is not shown until a window shows its buffer again
+(the buffer list, or term_scrollback and Alt-E).  Closing the last window which
+shows a terminal is NOT an end of the program (decision 3 below).
+
+Readable colors (worklist C48).  A program may draw dark blue (the prompt of
+bash) on a background which the owner chose blue.  When a cell is drawn,
+terms_readable_fg (src/termwin.c) takes the foreground and the background of
+the cell as the emulator stored them (after the swap of reverse video), finds
+their ratio of contrast with rolepick_ratio (src/rolepick.c, the function
+which also judges the colors of the language roles: (L1 + 0.05) / (L2 + 0.05)
+with the luminance of the RGB values of the scheme) and keeps the foreground
+if the ratio is at least terminal::min_contrast (default 3, 0 to 21, 0 is off).
+If not, the foreground drawn is the bright form of the same color (the DOS
+colors 0 to 7 have one, 8 to 15), if that is readable, else the text color of
+the scheme, else white or black, whichever contrasts more.  The background is
+never changed, the cells of a selection keep the colors of the role block, and
+the emulator keeps the colors the program wrote.  Bold is not changed.
+main.c gives the terminals the palette and the key at every idle step
+(terms_set_contrast), so that a change of the scheme or of the key shows at
+once.
+
+6  Claude (macros/claude.cb)
+----------------------------
+
+claude::run reads the configuration key claude::command (default "claude"),
+splits it at blanks into the program and its arguments (no shell, no quote),
+and opens a terminal in the directory of the file of the current buffer (else
+the directory of the editor).  A program which is not found is the message
+"claude: command not found" (the name of the program as the command has it) and
+nothing else: no buffer, no terminal.
+
+claude::send_location types path:line (the whole name of the file of the
+current buffer and the line of the cursor) and claude::send_selection pastes
+the marked text; both go to the terminal which claude::run started (while it
+runs) or else to the newest terminal, and neither sends Enter.  Nothing is sent
+without a key press of the person: no timer, no event of a file and no
+macro of the editor types into a terminal on its own.
+
+Files changed on disk (src/filewatch.c): every FILEWATCH_INTERVAL_MS (2000 ms
+on the monotonic clock) the editor compares the identity of each buffer with a
+file (device, inode, size and time, files.h) with the disk.  A buffer with no
+changes is read again with file_open, the cursor stays at its line, and the
+message is "File changed on disk: reloaded NAME".  A buffer with changes asks
+"NAME changed on disk; reload (y/n)?" through the question hook of the editor;
+y reads the file and loses the changes, n and Esc keep the text and the
+question is not asked again for the same state of the disk.  A removed file is
+left alone; so are buffers with no file and remote files.  The look is made
+from editor_poll with a time which the caller gives, so tests use a time of
+their own.  The look "on focus" is not made: the front end gives no focus
+events, and the interval is short.
+
+7  Decisions
+------------
+
+ 1. The emulator is ours; a line buffer cannot run claude.  (Owner.)
+ 2. The scrollback is kept as cells in the emulator (10000 lines, set with
+    term_set_limit) and becomes text when a window asks for it, instead of a
+    buffer which is always up to date: no cost for every line of output, and
+    the text of a full screen program is never mixed with its history.
+ 3. A terminal ends when its buffer is removed, when term::close is used, or
+    when the editor ends; not when a window which shows it is closed, because
+    a shell with work in it must not be lost by a closed window.  The
+    question of the owner ("a question if it still runs") is asked by
+    term::close.  To get the other behaviour a macro can call term_close in
+    the window close command.
+ 4. The prefix key is Ctrl-], configurable with term_set_prefix.  Ctrl-] is
+    also a key of the editor, which a terminal window hides.
+ 5. The keys of the editor in a terminal window need the prefix key, because
+    Alt keys are for programs (the shell, emacs).  Alt-F9 shell, Ctrl-F7
+    command, Ctrl-F8 scrollback, Shift-F11 close, Shift-F8 claude, Ctrl-F12
+    location and Shift-F12 selection are free keys which no window manager
+    takes (Alt-u, the example of the package, is undo).
+ 6. The unit of the pseudo terminal size is the smallest window, as tmux does.
+ 7. The width of characters is the table of src/charwidth.c (it was a table
+    in term.c before the buffer had widths).  Combining characters are
+    dropped.
+ 8. Wide and combining handling, 24 bit colors mapped to the nearest color of
+    the palette: the roles of the scheme are not candidates, so a scheme change
+    never makes a program's colors the colors of the editor's own roles.
+
+8  Tests
+-------
+
+  tests/test_term.c      Exact grids for hand written streams and recordings
+                         (vi, less, top, ls --color, a long line, claude's
+                         box and cursor), colors, UTF-8, wide characters,
+                         charsets, scroll regions, scrollback, alternate
+                         screen, resize, replies, keys, paste, a model test
+                         (random streams cut at random places, and byte by
+                         byte, against the whole stream) and a fuzz loop of
+                         200000 bytes with six seeds.
+  tests/test_pty.c       Real pseudo terminals with scripts as programs.
+  tests/test_termwin.c   The terminal windows, with no display.
+  tests/test_macro_term.c  The primitives and the macros with fake programs.
+  tests/test_filewatch.c   The files which change on disk.
+  scripts/xterm_demo     A run in an X session (Xvfb): opens a terminal,
+                         types a command, and looks at the screen dump.

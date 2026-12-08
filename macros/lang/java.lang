@@ -1,0 +1,116 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# Java.  The methods are the routines which stand one level inside a class.
+
+language java
+title "Java"
+extensions java
+case-sensitive true
+tabs 4
+use-tabs false
+indent-mode smart
+
+# The registry: other names, file name globs, interpreters and the package
+# parameters (docs/LANGUAGE-DESIGN.txt).
+patterns "*.java.in"
+trim-on-save true
+
+line-comment //
+block-comment /* */
+string "\"" "\"" escape "\\"
+string "\"\"\"" "\"\"\"" escape "\\" multiline
+character "'" "'" escape "\\" max 12
+keywords abstract assert boolean break byte case catch char class const
+keywords continue default do double else enum extends final finally float for
+keywords goto if implements import instanceof int interface long native new
+keywords package private protected public return short static strictfp super
+keywords switch synchronized this throw throws transient try void volatile
+keywords while true false null var record sealed permits
+
+bracket ( )
+bracket [ ]
+bracket { } block
+
+control-words if else for while do
+statement-end ; { } ,
+indent-after-start case default
+align-with case case default
+align-with default case default
+align-with else if else
+electric { } ) ] :
+
+# Lines which go on: an operator at the end of one or the start of the next.
+continue-after = -> && || + - * / % += -= *= /= |= &= == !=
+continue-before . && || + ? :
+continue-not-after , ( [ { ;
+continue-level-after }
+continue-aligned && ||
+
+routine-c true
+routine-depth 1 1
+routine-exclude if for while switch return catch else do synchronized
+routine-exclude throw new super this try case assert
+
+template-keys tab
+
+template i
+    | if (\c) {
+    |>
+    | }
+end
+
+template ie
+    | if (\c) {
+    |>
+    | } else {
+    |>
+    | }
+end
+
+template f
+    | for (\c; ; ) {
+    |>
+    | }
+end
+
+template w
+    | while (\c) {
+    |>
+    | }
+end
+
+template try
+    | try {
+    |>
+    | } catch (\c) {
+    |>
+    | }
+end
+
+template sw
+    | switch (\c) {
+    |> case :
+    |>> break;
+    |> default:
+    |>> break;
+    | }
+end
+
+template main
+    | public static void main(String[] args) {
+    |> \c
+    | }
+end
