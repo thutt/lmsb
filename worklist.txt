@@ -2453,6 +2453,35 @@ C173 open    [R1 p1] The manuals in a text format for a read-only buffer
              at most 78 columns, and a screen test for the key on a Forth
              buffer.
 
+C174 open    [R1 p2] A language configuration editor on a key (owner,
+             2026-12-08: "It would be nice if there was a language config
+             editor tied to a special key.  Pressing it for C, for example,
+             would bring up the syntax highlight colors, the brace style
+             (with a live example), the indent, and usage of tabs.  Then
+             accepted, the state is saved in the user's config file.").
+             Decisions (coordinator): one key (a free one; the writer picks
+             and documents it) opens a dialog for the language of the current
+             buffer.  Parts of the dialog: (1) the colors of the highlight
+             classes of that language (comment, string, number, keyword and
+             the others the language has), each chosen with the color
+             selector; (2) the brace style (for example K&R, Allman, GNU,
+             Whitesmiths, as far as the language has them) with a live
+             example, a few lines of code in that language, which changes
+             as the choice changes and shows the colors, the indent and the
+             tabs of the other parts; (3) the indent width; (4) tabs: the
+             use of tab characters or spaces, and the tab stops.  OK saves
+             to the user's configuration file (the existing keys lang::* and
+             tabs::*, and new keys for the brace style and the colors of
+             classes, documented in docs/CONFIG-FORMAT.txt), applies the
+             change to the open buffers of the language at once, and Cancel
+             changes nothing.  A language without a brace style shows only
+             the other parts.  The brace style must act on the smart indent
+             and the templates of the language (docs/LANGUAGE-DESIGN.txt);
+             where a language has one style only, the item is not shown.
+             Tests: the dialog by a screen test for C, the saved keys, the
+             live example for every style, a bad value in the file is
+             refused as the config reader does now.
+
 Modules to reimplement (details in the module notes)
 ------------------------------------------------------
 "Probe" is how far the original has been observed.  Status is the state of
