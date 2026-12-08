@@ -175,6 +175,9 @@ function verify
         "${source_tree}";
     python3 -I -B "${source_tree}/tests/check_architecture_manual.py" \
         --selftest;
+    python3 -I -B "${source_tree}/tests/check_strata_docs.py" \
+        "${source_tree}";
+    python3 -I -B "${source_tree}/tests/check_strata_docs.py" --selftest;
     python3 -I -B "${source_tree}/tests/check_lang_texts.py" \
         "${source_tree}";
     echo "== license notices";

@@ -1,0 +1,40 @@
+#!/bin/bash
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+#
+# Make the Strata documents of the manuals and keep them in docs/strata of
+# the source tree, so that they are part of the repository.  Run it after a
+# manual source changes and commit the result; tests/check_strata_docs.py
+# (in lmsb-build verify) fails while the kept documents are out of date.  The
+# Printer of Strata is not needed: the PDF files are not kept.
+#
+set -o pipefail;
+set -o nounset;
+set -o errexit;
+
+here="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")";
+readonly here;
+source_tree="$(cd "${here}/.." && pwd -P)";
+readonly source_tree;
+work="$(mktemp -d "${TMPDIR:-/tmp}/keep-docs.XXXXXX")";
+readonly work;
+trap 'rm -rf "${work}"' EXIT;
+
+LMSB_BUILD_DIR="${work}" "${here}/mkdocs" --documents;
+mkdir -p "${source_tree}/docs/strata";
+find "${source_tree}/docs/strata" -name '*.doc' -type f -delete;
+cp "${work}/docs/doc/"*.doc "${source_tree}/docs/strata/";
+echo "keep-docs: $(ls "${source_tree}/docs/strata/"*.doc | wc -l) documents" \
+    "kept in docs/strata";

@@ -163,6 +163,12 @@ function make_pdf
 function main
 {
     need_build_directory;
+    # With --documents only the Strata documents are made (the Printer is not
+    # needed); scripts/keep-docs and tests/check_strata_docs.py use it.
+    if [[ "${1-}" == "--documents" ]]; then
+        make_documents;
+        return;
+    fi;
     # The Printer is needed, so it is looked for before any work is done.
     if ! command -v strprint > /dev/null; then
         echo "mkdocs: strprint (the Printer of Strata) is not in the PATH;" \
