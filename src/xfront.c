@@ -26,7 +26,6 @@
 
 #include "boxdraw.h"
 #include "charwidth.h"
-#include "buildtype.h"
 #include "colors.h"
 #include "damage.h"
 #include "fontface.h"
@@ -1469,11 +1468,6 @@ fe_open(int columns, int rows, const char *const *families, double size)
         free(fe);
 
         return NULL;
-    }
-
-    if (lmsb_debug) {
-        fprintf(stderr, "lmsb: font %s, %.0f points, cell %d by %d pixels\n",
-                fe->family, fe->size, fe->cell_width, fe->cell_height);
     }
 
     /* A size which does not fit the display is made smaller. */

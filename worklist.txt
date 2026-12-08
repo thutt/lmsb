@@ -2399,6 +2399,12 @@ C170 open    [R1 p1] The color palette selector shows the same color twice
              distinct, and add a test that fails for a duplicate.  Related to
              C169, which shows the same color #00aaaa.
 
+C171 done    [R1 p1] The editor must not announce the font on every start
+             (owner, 2026-12-08).  The line "lmsb: font NAME, N points, cell
+             W by H pixels" was written to the error output in the debug
+             build; it is removed (src/xfront.c).  The font and the cell size
+             stay available through the font primitives.
+
 Modules to reimplement (details in the module notes)
 ------------------------------------------------------
 "Probe" is how far the original has been observed.  Status is the state of
