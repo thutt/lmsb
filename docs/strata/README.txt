@@ -27,6 +27,7 @@ docs/manual/master.txt.
 
 To make them again after a source changes, run scripts/keep-docs and commit
 the result.  "lmsb-build verify" fails while the documents are out of date
-(tests/check_strata_docs.py).  The PDF files are made from these documents
-with the Printer of Strata ("lmsb-build docs") and are not kept in the
-repository.
+(tests/check_strata_docs.py).  The PDF files are made only at a release, from
+these documents, with the Printer of Strata ("lmsb-build docs" in the steps
+of docs/RELEASE-MODEL.txt); they are attached to the release and are not kept
+in the repository.

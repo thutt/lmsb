@@ -16,13 +16,17 @@
 #
 # Make the manuals of lmsb from their sources (worklist item C117).  Usage:
 #
-#     mkdocs
+#     mkdocs [--documents]
 #
 # The sources are docs/manual/program, macros and languages, and the index
-# docs/manual/index.src.  The documents
-# are made with the generator in scripts/docgen (a copy of the generator of
-# Strata, see scripts/docgen/STRATA-COPY.txt) and go to
-# LMSB_BUILD_DIR/docs/doc; a PDF file of each goes to LMSB_BUILD_DIR/docs/pdf.
+# docs/manual/index.src.  The documents are made from them with the generator
+# in scripts/docgen (a copy of the generator of Strata, see
+# scripts/docgen/STRATA-COPY.txt), and kept in docs/strata by
+# scripts/keep-docs.  Without an option this script makes the PDF files of a
+# release: it checks that the kept documents are current, copies them to
+# LMSB_BUILD_DIR/docs/doc and makes a PDF file of each in
+# LMSB_BUILD_DIR/docs/pdf.  The option --documents makes the documents from
+# the sources instead and makes no PDF file.
 # The file LMSB_BUILD_DIR/docs/docs.list names every product, for the install.
 # A document is named by the kind and the name of its source: mac-brace.doc,
 # lang-json.doc, prog-NAME.doc.
@@ -160,22 +164,49 @@ function make_pdf
 }
 
 
+function use_kept_documents
+{
+    local name;
+
+    need_build_directory;
+    # The documents of the release are the ones kept in the repository, and
+    # they must be the ones which the sources make.
+    if ! python3 -I -B "${source_tree}/tests/check_strata_docs.py" \
+        "${source_tree}"; then
+        echo "mkdocs: the documents in docs/strata are out of date;" \
+            "run scripts/keep-docs and commit them." >&2;
+        exit 1;
+    fi;
+    rm -rf "${out}/doc";
+    mkdir -p "${out}/doc";
+    cp "${source_tree}/docs/strata/"*.doc "${out}/doc/";
+    : > "${out}/docs.list";
+    for name in "${out}/doc/"*.doc; do
+        echo "doc/$(basename "${name}")" >> "${out}/docs.list";
+    done;
+    echo "mkdocs: $(wc -l < "${out}/docs.list") documents of docs/strata" \
+        "copied to ${out}/doc";
+}
+
+
 function main
 {
     need_build_directory;
-    # With --documents only the Strata documents are made (the Printer is not
-    # needed); scripts/keep-docs and tests/check_strata_docs.py use it.
+    # With --documents only the Strata documents are made from the sources
+    # (the Printer is not needed); scripts/keep-docs and
+    # tests/check_strata_docs.py use it.
     if [[ "${1-}" == "--documents" ]]; then
         make_documents;
         return;
     fi;
-    # The Printer is needed, so it is looked for before any work is done.
+    # The PDF files are made at a release, from the documents kept in
+    # docs/strata; the Printer is needed, so it is looked for first.
     if ! command -v strprint > /dev/null; then
         echo "mkdocs: strprint (the Printer of Strata) is not in the PATH;" \
             "install Strata to make the manuals." >&2;
         exit 1;
     fi;
-    make_documents;
+    use_kept_documents;
     make_pdf;
 }
 

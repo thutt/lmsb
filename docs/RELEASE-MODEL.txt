@@ -91,11 +91,17 @@ steps, in this order, are done on the development branch:
      committed to a release branch.
   3. The check for material of the original program passes (item 6 of the
      plan for the repository; the check is tests/check_original.py).
-  4. "lmsb-build verify", the window scripts and the build of the manuals pass
-     from a clean clone of the development branch.
+  4. "lmsb-build verify" and the window scripts pass from a clean clone of the
+     development branch.  The verify includes tests/check_strata_docs.py: the
+     Strata documents kept in docs/strata are the ones which the manual
+     sources make (scripts/keep-docs makes them again).
   5. The release branch x.y.0 is made at the tip of the development branch and
      the tag vx.y.0 on the same commit.  The tag message names the release.
-  6. The installation files are built from the release branch.
+  6. The PDF files of the manuals are made from the release branch with
+     "lmsb-build docs", which prints the Strata documents of docs/strata with
+     the Printer of Strata.  The PDF files are made only here: they are
+     attached to the release and are not kept in the repository.
+  7. The installation files are built from the release branch.
 
 Nothing is pushed by the person or the program that makes the release; the
 owner pulls and pushes.
