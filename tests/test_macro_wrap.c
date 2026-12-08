@@ -469,7 +469,7 @@ test_center(void)
     run(&editor, "probe::center");
     CHECK(probe_int(&editor, "a") == 1);
     CHECK(buffer_is(&editor, "a\n    abc\n"));
-    CHECK(cursor_is(&editor, 1, 4));
+    CHECK(cursor_is(&editor, 1, 6));
 
     /* One step of undo. */
     run(&editor, "undo 1");
@@ -483,6 +483,68 @@ test_center(void)
     CHECK(probe_int(&editor, "a") == 0);
     CHECK(buffer_is(&editor, "a\n    abc\n"));
     finish(&editor);
+}
+
+
+/* The cursor of the centered line: C168.  Each case is the text of the line,
+ * the column of the cursor before (counted from one in the call of move_abs),
+ * the margin, the text after centering and the column after (from zero). */
+struct center_cursor_case {
+    const char *before;
+    int column;
+    const char *margin;
+    const char *after;
+    size_t cursor;
+};
+
+static const struct center_cursor_case center_cursor_cases[] = {
+    /* At the start of the text, in the middle, on the last character. */
+    { "abc\n", 1, "11", "    abc\n", 4 },
+    { "abc\n", 2, "11", "    abc\n", 5 },
+    { "abc\n", 3, "11", "    abc\n", 6 },
+    /* After the end of the text: the same distance from the end. */
+    { "abc\n", 4, "11", "    abc\n", 7 },
+    { "abc\n", 7, "11", "    abc\n", 10 },
+    /* In the blanks before the text: the start of the text. */
+    { "      abc\n", 2, "11", "    abc\n", 4 },
+    { "  abc\n", 1, "11", "    abc\n", 4 },
+    /* The text moves to the left, because it was indented too far. */
+    { "          abc\n", 12, "11", "    abc\n", 5 },
+    /* The blanks at the end are removed; the cursor in them keeps the
+       distance from the end of the text. */
+    { "abc   \n", 5, "11", "    abc\n", 8 },
+    /* A line wider than the margin: no indent, the cursor moves left. */
+    { "   abcdefghijkl\n", 7, "11", "abcdefghijkl\n", 3 },
+    { "abcdefghijkl\n", 5, "11", "abcdefghijkl\n", 4 },
+    /* An empty line and a line of blanks: the cursor stays at the start. */
+    { "\n", 1, "11", "\n", 0 },
+    { "    \n", 3, "11", "\n", 0 },
+    /* A tab before the text. */
+    { "\tabc\n", 1, "11", "    abc\n", 4 },
+};
+
+
+static void
+test_center_cursor(void)
+{
+    size_t i;
+
+    for (i = 0; i < sizeof center_cursor_cases / sizeof center_cursor_cases[0];
+         i++) {
+        const struct center_cursor_case *test = &center_cursor_cases[i];
+        struct editor editor;
+        char command[64];
+
+        start(&editor, test->before);
+        snprintf(command, sizeof command, "wrap_set_margin %s", test->margin);
+        run(&editor, command);
+        snprintf(command, sizeof command, "move_abs 1 %d", test->column);
+        run(&editor, command);
+        run(&editor, "probe::center");
+        CHECK(buffer_is(&editor, test->after));
+        CHECK(cursor_is(&editor, 0, test->cursor));
+        finish(&editor);
+    }
 }
 
 
@@ -824,6 +886,7 @@ main(void)
     test_wrap_text();
     test_paragraph();
     test_center();
+    test_center_cursor();
     test_typing();
     test_module();
     test_copyright();

@@ -8212,9 +8212,10 @@ before it, so that it does not join the typing before it.
   wrap_center_line ()
       Centers the text of the cursor line between the first column and the
       margin: the blanks at its ends go and spaces (no tabs) are put in front;
-      a line wider than the margin has no indent.  The cursor goes to the
-      start of the text.  Returns 1, or 0 when the cursor is beyond the last
-      line.
+      a line wider than the margin has no indent.  The cursor keeps its place
+      in the line: in the blanks before the text it goes to the start of the
+      text, after the end of the text it keeps its distance from the end.
+      Returns 1, or 0 when the cursor is beyond the last line.
 
   wrap_typed ()
       For the key of a typed character: call it after self_insert.  When word
@@ -8397,8 +8398,8 @@ before it, so that it does not join the typing before it.
           }
 
           // wrap_center_line puts the text of the cursor line in the middle
-          // between the first column and the margin, and the cursor at its
-          // start.
+          // between the first column and the margin.  The cursor
+          // keeps its place: here it is two columns after the end of the text.
           string center(void)
           {
               wrap_set_margin(11);
@@ -8418,7 +8419,7 @@ before it, so that it does not join the typing before it.
       buffer-is a b\n\nc\nd\n
       buffer abc\n
       run wp_edit::center
-      result "1 1,5"
+      result "1 1,9"
       buffer-is \s\s\s\sabc\n
 
 The macros of the module wp (9.14) are the commands of the keys: Alt-F

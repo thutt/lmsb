@@ -2381,10 +2381,13 @@ C167 open    [R1 p1] Remote files must behave as local files (owner,
              message when sshd is missing.  Each point is documented when it
              is done; the section "Limits of remote files" of network.src
              lists what is left.
-C168 open    [R1 p3] Alt-H (center) leaves the cursor at the start of the
+C168 done    [R1 p3] Alt-H (center) leaves the cursor at the start of the
              line (owner, 2026-12-08).  It should leave the cursor at the same
              position in the line as before the centering, moved by the
              blanks that the centering added.
+             Done: wrap_center_line keeps the cursor in the text (blanks
+             before the text: the start of the text; after the end: the same
+             distance from the end); tests in test_macro_wrap.c.
 C169 open    [R1 p1] Regression (owner, 2026-12-08): in an untitled file press
              Alt-H to center a line, then Enter.  The cursor returns to the
              column of the centered line, which is right, but the blanks of

@@ -224,7 +224,10 @@ margin.  {k:Shift-F2} shows "Justify on." or "Justify off."
 {k:Alt-h} puts the text of the cursor line, without the blanks at its ends, at
 the column (margin - width) / 2, so that the space on the right is the larger
 when the difference is odd.  A line that is wider than the margin gets no
-indent.  The cursor goes to the start of the text.  The setting
+indent.  The cursor keeps its place in the line: in the blanks before the text
+or at its start it goes to the start of the text, inside the text it moves
+with the text, and after the end of the text it keeps its distance from the
+end of the text.  The setting
 {c:margins::left} (0 to 1000, default 0) leaves that many columns empty at the
 left: the line is centered between the column {c:margins::left} + 1 and the
 right margin.  It is used only when it is less than the right margin minus

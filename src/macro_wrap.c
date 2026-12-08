@@ -353,9 +353,31 @@ prim_paragraph(struct macro_call *call)
 }
 
 
+/* Set first to the offset of the first byte of the text of the line that is
+ * not a blank, and end to the offset after its last such byte.  A line of
+ * blanks gives first equal to end. */
+static void
+text_span(const char *text, size_t length, size_t *first, size_t *end)
+{
+    size_t start = 0;
+    size_t stop = length;
+
+    while (start < length && (text[start] == ' ' || text[start] == '\t')) {
+        start++;
+    }
+    while (stop > start && (text[stop - 1] == ' ' || text[stop - 1] == '\t')) {
+        stop--;
+    }
+    *first = start;
+    *end = stop;
+}
+
+
 /* The primitive wrap_center_line: center the line of the cursor between the
- * first column and the margin.  The cursor goes to the start of the text of
- * the line.  Returns 1. */
+ * first column and the margin.  The cursor keeps its place in the text: in
+ * the blanks before the text or at its start it goes to the start of the
+ * text, inside the text it moves with the text, and after the end of the text
+ * it keeps its distance from the end.  Returns 1. */
 static int
 prim_center_line(struct macro_call *call)
 {
@@ -365,7 +387,14 @@ prim_center_line(struct macro_call *call)
     size_t line = editor->view->line;
     size_t length = 0;
     const char *text;
-    size_t offset = 0;
+    size_t first;
+    size_t end;
+    size_t old_start;
+    size_t old_end;
+    size_t new_start;
+    size_t new_end;
+    size_t column = editor->view->column;
+    size_t target;
 
     if (setting == NULL) {
         return no_memory(call);
@@ -374,6 +403,10 @@ prim_center_line(struct macro_call *call)
     if (line >= buffer_line_count(buffer)) {
         return macro_return_int(call, 0);
     }
+    text = buffer_line_text(buffer, line, &length);
+    text_span(text, length, &first, &end);
+    old_start = buffer_column_of_offset(buffer, line, first);
+    old_end = buffer_column_of_offset(buffer, line, end);
     undo_edge(editor);
     if (wrap_center_between(buffer, line, setting->left,
                             setting->margin) != 0) {
@@ -382,11 +415,17 @@ prim_center_line(struct macro_call *call)
     }
     undo_edge(editor);
     text = buffer_line_text(buffer, line, &length);
-    while (offset < length && (text[offset] == ' ' || text[offset] == '\t')) {
-        offset++;
+    text_span(text, length, &first, &end);
+    new_start = buffer_column_of_offset(buffer, line, first);
+    new_end = buffer_column_of_offset(buffer, line, end);
+    if (first == end || column <= old_start) {
+        target = new_start;
+    } else if (column >= old_end) {
+        target = new_end + (column - old_end);
+    } else {
+        target = column - old_start + new_start;
     }
-    view_goto(editor->view, line, buffer_column_of_offset(buffer, line,
-                                                          offset));
+    view_goto(editor->view, line, target);
 
     return macro_return_int(call, 1);
 }

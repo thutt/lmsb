@@ -128,7 +128,9 @@ wrap_center_line.  The text of the cursor line, without the blanks at its
 ends, is put at the column (margin - width) / 2 (counted from zero) with
 spaces, so the space on the right is the larger when the difference is odd.
 A line which is wider than the margin gets no indent.  An empty line becomes
-empty.  The cursor goes to the start of the text.  With a left margin L (the
+empty.  The cursor keeps its place: before the text it goes to the start of
+the text, inside the text it moves with it, after the end it keeps its
+distance from the end of the text.  With a left margin L (the
 configuration key margins::left, used when it is less than the right margin
 minus one) the text is put at the column L + (margin - L - width) / 2, and a
 line which is as wide as the space between the margins or wider has no

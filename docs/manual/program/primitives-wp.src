@@ -53,7 +53,10 @@ justification.
 .h3 wrap_center_line [prog-primitives-wp-wrap-center-line]
 Centers the text of the cursor line between the first column and the margin:
 the blanks at its ends go and spaces (no tabs) are put in front; a line wider
-than the margin has no indent.  The cursor goes to the start of the text.
+than the margin has no indent.  The cursor keeps its place in the line: in the
+blanks before the text it goes to the start of the text, inside the text it
+moves with the text, and after the end of the text it keeps its distance from
+the end.
 .code
 wrap_center_line ()
 .end
