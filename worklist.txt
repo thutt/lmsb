@@ -2426,6 +2426,33 @@ C172 open    [R1 p1] Alt-b makes a buffer list buffer (owner, 2026-12-08):
              in the dialog) is kept as a key of that buffer if it is simple,
              and otherwise dropped and noted in docs/DECISIONS.txt.
 
+C173 open    [R1 p1] The manuals in a text format for a read-only buffer
+             (owner, 2026-12-08: "Besides make documentation in Strata
+             format, I'd like it to be presented in a text-based file format
+             that can display inside a read only buffer of B.  For example,
+             I'm editing a Forth file, and I press some special key, and I am
+             presented the manual of the Forth language.").
+             Decisions (coordinator): a second output of the manual sources
+             (docs/manual/*.src, by scripts/docgen) is plain text with the
+             help-link markup of the help system (docs/HELP-DESIGN.txt: a
+             link on Enter, Backspace goes back, the history), one file or
+             topic for each manual document (a document is a chapter such as
+             a language, a module, a program chapter), with the references
+             {x:} and {n:} as links, the tables set in plain columns of at
+             most 78 columns, and the index entries as topics of the help
+             index.  It is made at build time (lmsb-build all), installed
+             with the macros, and is not kept in the repository (the Strata
+             .doc files stay the kept form).  A key (one that is free; the
+             writer picks it, documents it and puts it in the key tables)
+             shows the manual of the language of the current buffer in a
+             read-only buffer ("manual::language"); when the language has no
+             manual, the general manual index opens.  A second command opens
+             the manual index (all documents, with a filter as the topic
+             index has).  Tests: the text of each document is made without
+             an error, every link goes to a topic that exists, every line has
+             at most 78 columns, and a screen test for the key on a Forth
+             buffer.
+
 Modules to reimplement (details in the module notes)
 ------------------------------------------------------
 "Probe" is how far the original has been observed.  Status is the state of
