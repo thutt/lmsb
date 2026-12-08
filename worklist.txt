@@ -2408,6 +2408,24 @@ C171 done    [R1 p1] The editor must not announce the font on every start
              build; it is removed (src/xfront.c).  The font and the cell size
              stay available through the font primitives.
 
+C172 open    [R1 p1] Alt-b makes a buffer list buffer (owner, 2026-12-08):
+             Alt-b must create a new read-only buffer and fill it with the
+             set of the current edit buffers; a click on a line with a buffer
+             name, or Enter on it, switches to that buffer.  Today Alt-b
+             (buffers::list_key) shows a dialog "Buffers (Del deletes)".
+             Decisions (coordinator): the buffer is named "Buffers"; it is
+             made again, with the buffers that exist now, at every Alt-b
+             (the same buffer is reused when it exists, as for "Key
+             bindings"); one line for each edit buffer with the name, the
+             whole path and the mark * for a changed buffer, as the dialog
+             shows today; the cursor starts on the line of the buffer that was
+             current; Enter or a click switches the current window to that
+             buffer and the list buffer stays in the list; Esc or a switch
+             back needs no special key; the list buffer is not counted among
+             the buffers it lists.  The delete of a buffer from the list (Del
+             in the dialog) is kept as a key of that buffer if it is simple,
+             and otherwise dropped and noted in docs/DECISIONS.txt.
+
 Modules to reimplement (details in the module notes)
 ------------------------------------------------------
 "Probe" is how far the original has been observed.  Status is the state of
