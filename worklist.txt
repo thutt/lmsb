@@ -2331,6 +2331,58 @@ C166 done    [R1 p3] docs/manual/languages/fortran.src says "tabs 4" in the
              Done 2026-12-07: the fortran manual shows the real message,
              "fortran (extension), tabs 7 10 13 16 ..., indent 3".
 
+C167 open    [R1 p1] Remote files must behave as local files (owner,
+             2026-12-08: "Ssh should just work!  If passwordless is
+             configured, no password is requested.  If it is not configured,
+             it will prompt for a password.  Then all other operations on the
+             remote computer must behave identically to the way they behave on
+             the local computer.  If there are any editing limitations, list
+             them and document them.").
+             Part 1, ssh asks: drop BatchMode.  ssh runs with
+             SSH_ASKPASS_REQUIRE=force and a small helper program of lmsb as
+             SSH_ASKPASS; the helper sends the question over a unix socket of
+             the editor, which shows it in a dialog (the answer to a password
+             or a passphrase is not echoed; a host key question is a yes/no
+             dialog), and gives the answer back.  Nothing is stored.  The
+             connection should be shared (ControlMaster, a socket in the
+             private directory of lmsb) so that one answer serves every read
+             and save of a session.  The editor stays usable while the
+             question is open; a cancel ends the job with a message.
+             Part 2, the same checks as for a local file: a change on the other
+             end is noticed while the buffer is open (the check of filewatch
+             through the shared connection) and the question to read again is
+             asked; completion and a list of remote directories in the
+             file dialog and at the "Edit file" prompt; the commands which
+             start a program (build, the error list, shell commands) use the
+             remote directory of the buffer, or say that they do not; the
+             session file and the recovery of an autosave keep the remote
+             name.  Each point is tested first, because the code was read but
+             not run against a real host; what stays different is documented.
+             Part 3, tests: a local sshd on a private port with a private key
+             (and one with a password through the askpass helper) for the
+             tests; they are skipped with a message when sshd is missing.
+             Documented now (before the work): the limits are listed in
+             docs/manual/program/network.src, section "Limits of remote
+             files", and in docs/NETWORK-DESIGN.txt.
+
+C168 open    [R1 p3] Alt-H (center) leaves the cursor at the start of the
+             line (owner, 2026-12-08).  It should leave the cursor at the same
+             position in the line as before the centering, moved by the
+             blanks that the centering added.
+C169 open    [R1 p1] Regression (owner, 2026-12-08): in an untitled file press
+             Alt-H to center a line, then Enter.  The cursor returns to the
+             column of the centered line, which is right, but the blanks of
+             the fill are drawn in a color such as #00aaaa, which is not one
+             of the five colors that can be chosen for a selection.  Find
+             which color the fill takes and why, and give it the color of the
+             text background.
+C170 open    [R1 p1] The color palette selector shows the same color twice
+             (owner, 2026-12-08): position (0, 3) is #00aaaa and position
+             (1, 13) is the same color, which defeats the purpose of the
+             selector.  Check every pair of the palette, make all entries
+             distinct, and add a test that fails for a duplicate.  Related to
+             C169, which shows the same color #00aaaa.
+
 Modules to reimplement (details in the module notes)
 ------------------------------------------------------
 "Probe" is how far the original has been observed.  Status is the state of

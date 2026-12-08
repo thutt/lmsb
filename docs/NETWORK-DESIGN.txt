@@ -106,6 +106,21 @@ the person forces after "changed" is made through file_save with force, as
 for a local file.  A remote file which cannot be read gives an error message
 and the buffer and the name stay as they were.
 
+Limits now (2026-12-08; item C167 of the worklist removes most of them):
+  - ssh never asks (BatchMode=yes): no password, no passphrase, no host key
+    question.  The design of C167 is SSH_ASKPASS_REQUIRE=force with a helper
+    that asks the editor over a unix socket, and a shared connection
+    (ControlMaster) so that one answer serves a whole session.
+  - A change of the remote file is not noticed while the buffer is open
+    (src/filewatch.c skips a file with a back end, and file_check_disk
+    answers FILES_OK for it); the save finds it and is refused.
+  - Whole files only, at most 16 MiB; at most 8 jobs; one save at a time.
+  - No remote directories: no list, no completion, no browsing.
+  - Identity of one second, no device and inode; the backup is a copy.
+  - Programs that commands start (build, error list, shell) run locally.
+  - Not yet tested against a real host: the session file and the recovery of
+    an autosave with a remote name.
+
 Primitives: remote_open (name), and edit_file and write_buffer take remote
 names.  Macro: remote::open, which asks "Replace its text?" first when the
 buffer has changes.

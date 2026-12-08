@@ -82,6 +82,42 @@ The other end needs a POSIX {c:sh} with {c:mktemp}, {c:stat}, {c:cat}, {c:cp},
 a remote file has a resolution of one second.  Remote directories are not
 provided.
 
+.h2 Limits of remote files [prog-network-limits]
+A remote buffer is edited like a local one, with the differences of this
+table.
+.table 18 43
+Limit | What happens
+No question | {c:ssh} runs with {c:BatchMode=yes}, so it
+ | asks for no password, no passphrase and no
+ | host key.  Such a host can be used only
+ | after the key and the host key are
+ | arranged in a shell.
+No notice of changes | A remote file is not looked at while it
+ | is open.  A change on the other end is
+ | found at the save, which is refused.  The
+ | question to read the file again is not
+ | asked.
+Whole files | A read or a save moves the whole file, up
+ | to 16 MiB.  Eight network jobs run at
+ | most, and one remote save at a time.
+Names | A path has at most 1023 bytes.  There is
+ | no list of the files of a remote
+ | directory, no completion of a remote name
+ | and no browsing: the whole name is typed.
+Identity | The time has a resolution of one second,
+ | there is no device and no inode, and the
+ | backup {c:NAME.bak} is a copy.
+The other end | A POSIX {c:sh} with {c:mktemp}, {c:stat}, {c:cat},
+ | {c:cp}, {c:mv}, {c:chmod} and {c:readlink} is
+ | needed.
+Local commands | The commands that start a program (build,
+ | the error list, the shell commands) run on
+ | this system, in a local directory, not on
+ | the remote one.
+.end
+These limits are on the worklist as item C167, which also makes {c:ssh} ask
+for a password and gives a remote buffer the checks of a local one.
+
 .h2 URLs [prog-network-url]
 The macro {c:url::read} asks "URL:" and reads an http or https address into a
 new scratch buffer named by the address.  The message is "Read N bytes from
