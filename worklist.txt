@@ -2336,35 +2336,51 @@ C167 open    [R1 p1] Remote files must behave as local files (owner,
              configured, no password is requested.  If it is not configured,
              it will prompt for a password.  Then all other operations on the
              remote computer must behave identically to the way they behave on
-             the local computer.  If there are any editing limitations, list
-             them and document them.").
-             Part 1, ssh asks: drop BatchMode.  ssh runs with
-             SSH_ASKPASS_REQUIRE=force and a small helper program of lmsb as
-             SSH_ASKPASS; the helper sends the question over a unix socket of
-             the editor, which shows it in a dialog (the answer to a password
-             or a passphrase is not echoed; a host key question is a yes/no
-             dialog), and gives the answer back.  Nothing is stored.  The
-             connection should be shared (ControlMaster, a socket in the
-             private directory of lmsb) so that one answer serves every read
-             and save of a session.  The editor stays usable while the
-             question is open; a cancel ends the job with a message.
-             Part 2, the same checks as for a local file: a change on the other
-             end is noticed while the buffer is open (the check of filewatch
-             through the shared connection) and the question to read again is
-             asked; completion and a list of remote directories in the
-             file dialog and at the "Edit file" prompt; the commands which
-             start a program (build, the error list, shell commands) use the
-             remote directory of the buffer, or say that they do not; the
-             session file and the recovery of an autosave keep the remote
-             name.  Each point is tested first, because the code was read but
-             not run against a real host; what stays different is documented.
-             Part 3, tests: a local sshd on a private port with a private key
-             (and one with a password through the askpass helper) for the
-             tests; they are skipped with a message when sshd is missing.
-             Documented now (before the work): the limits are listed in
-             docs/manual/program/network.src, section "Limits of remote
-             files", and in docs/NETWORK-DESIGN.txt.
-
+             the local computer."; then, of the limits: "Unacceptable" for the
+             missing password, the missing notice of changes, the whole-file
+             moves, the path limit, the missing directory list and the local
+             shell; "They must" for the session file and the recovery).
+             Decisions (coordinator, from the owner's words):
+             1. ssh asks.  Drop BatchMode.  ssh runs with
+                SSH_ASKPASS_REQUIRE=force and a small helper program of lmsb
+                as SSH_ASKPASS; the helper sends the question over a unix
+                socket of the editor, which shows it in a dialog (the answer
+                to a password or a passphrase is not echoed; a host key
+                question is a yes/no dialog) and gives the answer back.
+                Nothing is stored.  One shared connection (ControlMaster, a
+                socket in a private directory) serves every read, save,
+                watch, listing and command of a host in a session, so the
+                question is asked once.  The editor stays usable while the
+                question is open; a cancel ends the job with a message.
+             2. A change on the other end is noticed while the buffer is
+                open, as for a local file: the same check and the same
+                question to read again (stat of the file through the shared
+                connection at the interval of the local check).
+             3. Editing is transparent: no limit of 16 MiB for a remote file
+                other than the limit of a local file; a ninth job waits in a
+                queue and is not refused; a second save waits and is not
+                refused.
+             4. A remote path may be as long as a local path (PATH_MAX of this
+                system), not 1023 bytes.
+             5. Remote directories: a list of the files, completion of a name
+                at the "Edit file" prompt and in the file dialog, and the
+                browsing of the directory tree (there was no reason for the
+                lack; it was left out of the first design).
+             6. The needs of the other end are explained and documented (done
+                2026-12-08, for the owner's review: network.src); the aim is
+                to need fewer of them.
+             7. A shell request of a buffer with a remote name runs on the
+                remote system, in the directory of the file: the shell
+                command, build and the error list (the output comes back
+                into the buffers as for a local command).  There was no
+                reason for the local run; it was not designed.
+             8. The session file and the recovery of an autosave keep a remote
+                name and open it again (asking as in 1 when needed).
+             Tests: a local sshd on a private port with a private key, and
+             one with a password through the askpass helper; skipped with a
+             message when sshd is missing.  Each point is documented when it
+             is done; the section "Limits of remote files" of network.src
+             lists what is left.
 C168 open    [R1 p3] Alt-H (center) leaves the cursor at the start of the
              line (owner, 2026-12-08).  It should leave the cursor at the same
              position in the line as before the centering, moved by the

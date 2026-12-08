@@ -118,6 +118,34 @@ Local commands | The commands that start a program (build,
 These limits are on the worklist as item C167, which also makes {c:ssh} ask
 for a password and gives a remote buffer the checks of a local one.
 
+.h2 What the other end needs [prog-network-needs]
+The read and the save run a short script of the POSIX {c:sh} on the other end.
+Each program the script calls has one purpose.
+.table 14 47
+Program | Why it is needed
+{c:sh} | Runs the script; the text of the script is sent
+ | in the {c:ssh} command.
+{c:stat} | Gives the size and the time of the file, which is
+ | the identity that the save compares, so that a
+ | change on the other end is found.
+{c:cat} | Sends the bytes of the file at a read, and takes
+ | the bytes of a save from the connection.
+{c:mktemp} | Makes a new private file next to the file for the
+ | save, so that the file is replaced whole or not at
+ | all.
+{c:mv} | Renames that file over the old one, which is the
+ | step that cannot be half done.
+{c:cp} | Makes the backup {c:NAME.bak} before the first
+ | save of a session, keeping the mode and the time.
+{c:chmod} | Gives the new file the mode of the old one.  The
+ | form {c:--reference} is GNU only: on a system with
+ | another {c:chmod} the mode of the old file is not
+ | kept.
+{c:readlink} | Follows a link, so that the save replaces the file
+ | and not the link.  The form {c:-f} is GNU only;
+ | without it the link itself is replaced.
+.end
+
 .h2 URLs [prog-network-url]
 The macro {c:url::read} asks "URL:" and reads an http or https address into a
 new scratch buffer named by the address.  The message is "Read N bytes from
