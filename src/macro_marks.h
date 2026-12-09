@@ -16,9 +16,8 @@
  */
 
 /*
- * The primitives of the macro language for marks, the scrap, undo and redo,
- * and the repeat prefix (the list is in docs/MACRO-PRIMITIVES.txt), and the
- * state they work on.
+ * The primitives of the macro language for marks, the scrap, undo and redo
+ * (the list is in docs/MACRO-PRIMITIVES.txt), and the state they work on.
  *
  * One struct macro_marks belongs to the editor.  It owns the mark, the scrap
  * and the history of undo of the buffer, and it is the observer of the
@@ -30,19 +29,11 @@
  * does; marks.h, scrap.h and buffer.h count from zero.  These primitives
  * convert.
  *
- * The editor calls two functions, from the handling of a key.
- * macro_marks_command at the start of every command, which ends the step of
- * undo which was being made (so every command is one step, however many
- * changes it makes).  macro_marks_key with the key and its command, which
- * keeps the repeat prefix: see below.
- *
- * Repeat prefix.  The macro repeat::prefix calls repeat_start (its own full
- * name), which makes the editor wait for a count.  While it waits, digit keys
- * make the count (the first digit starts a new count, as in the original),
- * the key whose command is the prefix macro again multiplies the count by
- * four, Esc cancels, and the next key which has a command is run as many times
- * as the count says, as one step of undo.  The count is at most
- * MACRO_MARKS_REPEAT_MAX.  A command which fails stops the repeating.
+ * The editor calls macro_marks_command at the start of every command, which
+ * ends the step of undo which was being made (so every command is one step,
+ * however many changes it makes).  The repeat prefix is the macro module repeat
+ * (macros/repeat.cb), which counts the keys with the event key_filter and asks
+ * the editor to run a command several times with key_times.
  */
 
 #ifndef MACRO_MARKS_H
@@ -55,19 +46,12 @@
 #include "scrap.h"
 #include "undo.h"
 
-#define MACRO_MARKS_COMMAND 96
-#define MACRO_MARKS_REPEAT_MAX 1000000ul
-
 struct macro_marks {
     struct buffer *buffer;
     struct view *view;
     struct marks marks;
     struct scrap scrap;
     struct undo *undo;
-    int repeat_pending;
-    int repeat_fresh;
-    unsigned long repeat_count;
-    char repeat_command[MACRO_MARKS_COMMAND];
     void (*chain)(void *context, const struct change *change);
     void *chain_context;    /* Called after the mark and the history. */
 };
@@ -112,18 +96,5 @@ macro_marks_command(struct macro_marks *marks);
  * also when the save was made inside a macro with more changes after it. */
 void
 macro_marks_saved(struct macro_marks *marks);
-
-
-/*
- * A key is pressed; "command" is its command, or NULL if it has none, and
- * "text" the text it makes.  Returns how many times to run the command: one
- * when no repeat prefix is waiting, the count when one is, and zero when the
- * key was used up by the prefix (a digit, the prefix again, Esc, or a count of
- * zero).  What the person is to see (the prompt of the count) is written to
- * "note" ("" if nothing).
- */
-unsigned long
-macro_marks_key(struct macro_marks *marks, const char *name, const char *text,
-                const char *command, char *note, size_t size);
 
 #endif

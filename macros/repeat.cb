@@ -23,15 +23,102 @@
  * Digits type the count (the first digit starts a new count), the same key
  * again multiplies the count by four (1, 4, 16, 64, ...), Esc cancels, and the
  * next key which has a command runs it that many times as one step of undo.
- * The editor keeps the count (src/editor.c asks macro_marks_key for every
- * key); this macro only starts it, and tells the editor the name by which the
- * key reaches it, so that the editor knows when the key is pressed again.
+ *
+ * While the prefix waits, the module is a key filter (the event key_filter):
+ * it sees each key before the editor does and consumes the digits, the prefix
+ * key and Esc.  For any other key it tells the editor with key_times how often
+ * to run the command of the key, and lets the key through.  A command which
+ * fails ends the repeating (the editor does that).
  */
 
 module repeat {
-    /* Wait for a repeat count and a command. */
+    int waiting;        // Whether the prefix waits for a count and a key.
+    int fresh;          // Whether the next digit starts a new count.
+    int count;          // The count so far.
+
+    // The largest count; the same as the limit of key_times.
+    static int limit(void)
+    {
+        return 1000000;
+    }
+
+
+    static void show(void)
+    {
+        message("Repeat count = %d: type count or command.", count);
+    }
+
+
+    // The prefix is over; the editor needs no more help from the filter.
+    static void finish(void)
+    {
+        waiting = 0;
+        event_unregister("key_filter", "repeat::filter");
+    }
+
+
+    // Make the count at most the limit.
+    static void clip(void)
+    {
+        if (count > limit()) {
+            count = limit();
+        }
+    }
+
+
+    // The event key_filter while the prefix waits.  Returns 1 for a key which
+    // the prefix used up, and 0 for the key which gets the count.
+    static int filter(string name, string text)
+    {
+        string command;
+
+        if (waiting == 0) {
+            finish();
+            return 0;
+        }
+        if (name == "Esc") {
+            finish();
+            message("Command cancelled.");
+            return 1;
+        }
+        if (strlen(text) == 1 && text >= "0" && text <= "9") {
+            if (fresh != 0) {
+                count = 0;
+                fresh = 0;
+            }
+            count = count * 10 + atoi(text, 10);
+            clip();
+            show();
+            return 1;
+        }
+        command = "";
+        if (text == "") {
+            command = inq_assignment("<" + name + ">");
+            if (command == "") {
+                // A key with no command does not end the prefix.
+                return 0;
+            }
+        }
+        if (command == "repeat::prefix") {
+            count = count * 4;
+            clip();
+            fresh = 1;
+            show();
+            return 1;
+        }
+        finish();
+        key_times(count);
+        return 0;
+    }
+
+
+    // Wait for a repeat count and a command.
     void prefix(void)
     {
-        repeat_start("repeat::prefix");
+        waiting = 1;
+        fresh = 1;
+        count = 1;
+        event_register("key_filter", "repeat::filter");
+        show();
     }
 }

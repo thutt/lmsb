@@ -79,10 +79,11 @@ module core_events {
 
 
     static void h_buffer_changed(int buffer, string kind, int line, int column,
-                                 int length)
+                                 int length, int end_line, int end_column)
     {
         log += "buffer_changed " + num(buffer) + " " + kind + " " + num(line) +
-            " " + num(column) + " " + num(length);
+            " " + num(column) + " " + num(length) + " " + num(end_line) +
+            " " + num(end_column);
     }
 
 

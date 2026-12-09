@@ -1062,6 +1062,77 @@ test_read_string(void)
 }
 
 
+/* The hooks of the core: a key filter which consumes keys, push_keys which
+ * puts keys into the input, and the range of the event buffer_changed. */
+static void
+test_hooks(void)
+{
+    struct editor editor;
+    struct macro_value result;
+    struct macro_error error;
+    static const char unit[] =
+        "module hooks {\n"
+        "    string log;\n"
+        "    int filter(string name, string text)\n"
+        "    {\n"
+        "        if (name == \"F7\") {\n"
+        "            push_keys(\"a b\");\n"
+        "            return 1;\n"
+        "        }\n"
+        "        if (name == \"F6\") {\n"
+        "            return 1;\n"
+        "        }\n"
+        "        return 0;\n"
+        "    }\n"
+        "    void changed(int buffer, string kind, int line, int column,\n"
+        "                 int length, int end_line, int end_column)\n"
+        "    {\n"
+        "        sprintf(log, \"%s%s %d %d %d %d %d|\", log, kind, line,\n"
+        "                column, length, end_line, end_column);\n"
+        "    }\n"
+        "    string get(void)\n"
+        "    {\n"
+        "        return log;\n"
+        "    }\n"
+        "    int bad(void)\n"
+        "    {\n"
+        "        return push_keys(\"a NoSuchKey\");\n"
+        "    }\n"
+        "    void _init(void)\n"
+        "    {\n"
+        "        event_register(\"key_filter\", \"hooks::filter\");\n"
+        "        event_register(\"buffer_changed\", \"hooks::changed\");\n"
+        "    }\n"
+        "}\n";
+
+    start(&editor, "");
+    CHECK(macro_load_string(editor.engine, "hooks.cb", unit, strlen(unit),
+                            &error) == 0);
+    /* A consumed key does nothing, even if it has a command. */
+    CHECK(editor_key(&editor, "F6", "", 0) == 0);
+    CHECK(buffer_is(&editor, ""));
+    type_text(&editor, "x");
+    /* The pushed keys are handled, in order, as if typed. */
+    CHECK(editor_key(&editor, "F7", "", 0) == 0);
+    CHECK(buffer_is(&editor, "xab"));
+    /* A list with a name which is no key pushes nothing. */
+    CHECK(macro_execute(editor.engine, "hooks::bad", &result, &error) == 0);
+    CHECK(result.type == MACRO_INT && result.i == 0);
+    macro_value_clear(&result);
+    CHECK(buffer_is(&editor, "xab"));
+    editor_events_run(&editor, 1000);
+    press(&editor, "Backspace");
+    press(&editor, "Backspace");
+    editor_events_run(&editor, 1000);
+    CHECK(buffer_is(&editor, "x"));
+    CHECK(macro_execute(editor.engine, "hooks::get", &result, &error) == 0);
+    CHECK(result.type == MACRO_STRING);
+    CHECK_TEXT(result.s, "insert 1 1 3 1 4|delete 1 2 2 1 4|");
+    macro_value_clear(&result);
+    editor_free(&editor);
+}
+
+
 /* No start-up file, or one which does not load: the built-in keys. */
 static void
 test_builtin_keys(void)
@@ -1530,6 +1601,7 @@ main(void)
     test_edit_another();
     test_macro_error();
     test_read_string();
+    test_hooks();
     test_builtin_keys();
     test_invalid_key();
     test_search_path();

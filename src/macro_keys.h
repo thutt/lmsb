@@ -50,6 +50,9 @@ typedef int (*mk_reader)(void *context, struct ks_key *key);
 /* The time in seconds, from any starting point. */
 typedef long (*mk_clock)(void *context);
 
+/* The most that key_times takes. */
+#define KEY_TIMES_MAX 1000000
+
 struct macro_keys {
     struct keytable table;
     struct keystroke ks;
@@ -68,6 +71,7 @@ struct macro_keys {
     long ctrl_state;
     char current[MK_COMMAND];       /* The command which runs now. */
     unsigned depth;                 /* Pushed back keys being handled. */
+    unsigned long times;            /* How often the key runs (key_times). */
 };
 
 enum mk_resolve {

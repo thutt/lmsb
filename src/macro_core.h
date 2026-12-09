@@ -73,7 +73,7 @@ struct file_buffers {
 #define CORE_QUEUE_MAX 4096
 
 /* The values which an event hands to its command. */
-#define CORE_EVENT_ARGS 6
+#define CORE_EVENT_ARGS 8
 
 /* The time of one call of macro_core_deliver, in milliseconds. */
 #define CORE_BUDGET_MS 20
@@ -289,6 +289,7 @@ enum core_event_id {
     EV_KEY,
     EV_MOUSE,
     EV_RESIZE,
+    EV_KEY_FILTER,
     EV_COUNT
 };
 
@@ -308,6 +309,8 @@ struct core_change {
     size_t line;                /* From one. */
     size_t column;              /* From one, in bytes. */
     size_t length;
+    size_t end_line;            /* From one; the end of the range. */
+    size_t end_column;          /* From one, in bytes. */
 };
 
 struct core_map_item {
@@ -338,6 +341,7 @@ struct macro_core {
     struct core_map map[MAP_MAX];
     char error[200];            /* The reason of the last failure. */
     int delivering;             /* A command of an event is running. */
+    int filtering;              /* A key filter command is running. */
     int modal;                  /* Events may run while a primitive waits. */
     struct core_timer timer[TIMER_MAX];
     int next_timer;
@@ -559,10 +563,23 @@ macro_core_fire(struct macro_core *core, enum core_event_id event,
 
 
 /* Note a change of a buffer: kind 0 insert, 1 delete; line and column count
- * from one.  The changes of a buffer in a row are one event of the kind. */
+ * from one.  The range is from (line, column) to (end_line, end_column): for
+ * an insertion the end of the new text in the text as it is after, for a
+ * deletion the end of the removed text in the text as it was before.  Changes
+ * of a buffer in a row which are of the same kind and continue each other
+ * (typed text, repeated deletion of one line) are one event. */
 void
 macro_core_note_change(struct macro_core *core, int buffer, int kind,
-                       size_t line, size_t column, size_t length);
+                       size_t line, size_t column, size_t length,
+                       size_t end_line, size_t end_column);
+
+
+/* Run the commands of the event key_filter for a key, at once.  Returns 1
+ * when a command consumed the key (it gave 1), else 0.  A command which
+ * fails is reported and does not consume the key. */
+int
+macro_core_key_filter(struct macro_core *core, const char *name,
+                      const char *text);
 
 
 /* Queue the event of the changes which were noted. */

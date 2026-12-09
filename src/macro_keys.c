@@ -732,6 +732,26 @@ prim_keyboard_flush(struct macro_call *call)
 }
 
 
+/* key_times (count): the editor runs the command of the key which it is
+ * handling count times (as one step of undo) and not once.  It is meant for a
+ * command of the event key_filter, which gives 0 to let the key through.  A
+ * count of 0 runs nothing.  The count is from 0 to 1000000.  Returns 1, or 0
+ * for a count out of range. */
+static int
+prim_key_times(struct macro_call *call)
+{
+    struct macro_keys *keys = keys_of(call);
+    int64_t count = macro_arg_int(call, 0);
+
+    if (count < 0 || count > KEY_TIMES_MAX) {
+        return macro_return_int(call, 0);
+    }
+    keys->times = conv_ulong(count);
+
+    return macro_return_int(call, 1);
+}
+
+
 static int
 prim_push_back(struct macro_call *call)
 {
@@ -746,6 +766,62 @@ prim_push_back(struct macro_call *call)
     }
 
     return macro_return_int(call, 1);
+}
+
+
+/* The most keys which one call of push_keys takes. */
+#define PUSH_KEYS_MAX 256
+
+
+/* push_keys (keys): put keys into the input of the editor.  The keys are
+ * names separated by blanks, each with or without the angle brackets ("a",
+ * "<Ctrl-A>", "<Esc>"); they are handled in the order given, as if typed,
+ * after the key which is being handled (or, from an event, at once).  Returns
+ * the number of keys pushed; when a name is not a key or the queue is full,
+ * no key is pushed and the result is 0. */
+static int
+prim_push_keys(struct macro_call *call)
+{
+    struct macro_keys *keys = keys_of(call);
+    const char *text = macro_arg_string(call, 0);
+    struct ks_key found[PUSH_KEYS_MAX];
+    size_t count = 0;
+    size_t i;
+
+    while (text[0] != '\0') {
+        char name[KT_SEQ + 4];
+        size_t length;
+        int width;
+
+        while (text[0] == ' ' || text[0] == '\t') {
+            text++;
+        }
+        if (text[0] == '\0') {
+            break;
+        }
+        length = strcspn(text, " \t");
+        if (length >= KT_SEQ || count >= PUSH_KEYS_MAX) {
+            return macro_return_int(call, 0);
+        }
+        width = conv_int(conv_i64(length));
+        if (text[0] == '<') {
+            snprintf(name, sizeof name, "%.*s", width, text);
+        } else {
+            snprintf(name, sizeof name, "<%.*s>", width, text);
+        }
+        if (keystroke_key_from_name(name, &found[count]) != 0) {
+            return macro_return_int(call, 0);
+        }
+        count++;
+        text += length;
+    }
+    for (i = count; i > 0; i--) {
+        if (keystroke_push_back(&keys->ks, &found[i - 1]) != 0) {
+            return macro_return_int(call, 0);
+        }
+    }
+
+    return macro_return_int(call, conv_int(conv_i64(count)));
 }
 
 
@@ -1249,7 +1325,9 @@ static const struct macro_primitive primitives[] = {
     { "use_file_type_keyboard", "s", prim_use_file_type_keyboard },
     { "keyboard_typeables", "", prim_keyboard_typeables },
     { "keyboard_flush", "", prim_keyboard_flush },
+    { "key_times", "i", prim_key_times },
     { "push_back", "i", prim_push_back },
+    { "push_keys", "s", prim_push_keys },
     { "read_char", "", prim_read_char },
     { "inq_kbd_char", "", prim_inq_kbd_char },
     { "inq_keystroke_macro", "", prim_inq_keystroke_macro },

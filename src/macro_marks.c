@@ -16,8 +16,7 @@
  */
 
 /*
- * The primitives for marks, the scrap, undo and the repeat prefix.  See
- * macro_marks.h.
+ * The primitives for marks, the scrap and undo.  See macro_marks.h.
  */
 
 #define _POSIX_C_SOURCE 200809L
@@ -97,63 +96,6 @@ void
 macro_marks_saved(struct macro_marks *state)
 {
     undo_sync(state->undo);
-}
-
-
-/* ---- The repeat prefix ---- */
-
-static void
-prompt_count(const struct macro_marks *state, char *note, size_t size)
-{
-    snprintf(note, size, "Repeat count = %lu: type count or command.",
-             state->repeat_count);
-}
-
-
-unsigned long
-macro_marks_key(struct macro_marks *state, const char *name, const char *text,
-                const char *command, char *note, size_t size)
-{
-    note[0] = '\0';
-    if (state->repeat_pending == 0) {
-        return 1;
-    }
-    if (strcmp(name, "Esc") == 0) {
-        state->repeat_pending = 0;
-        snprintf(note, size, "Command cancelled.");
-
-        return 0;
-    }
-    if (text[0] >= '0' && text[0] <= '9' && text[1] == '\0') {
-        if (state->repeat_fresh != 0) {
-            state->repeat_count = 0;
-            state->repeat_fresh = 0;
-        }
-        state->repeat_count = state->repeat_count * 10 +
-            conv_size(text[0] - '0');
-        if (state->repeat_count > MACRO_MARKS_REPEAT_MAX) {
-            state->repeat_count = MACRO_MARKS_REPEAT_MAX;
-        }
-        prompt_count(state, note, size);
-
-        return 0;
-    }
-    if (command == NULL) {
-        return 1;
-    }
-    if (strcmp(command, state->repeat_command) == 0) {
-        state->repeat_count *= 4;
-        if (state->repeat_count > MACRO_MARKS_REPEAT_MAX) {
-            state->repeat_count = MACRO_MARKS_REPEAT_MAX;
-        }
-        state->repeat_fresh = 1;
-        prompt_count(state, note, size);
-
-        return 0;
-    }
-    state->repeat_pending = 0;
-
-    return state->repeat_count;
 }
 
 
@@ -827,31 +769,6 @@ prim_inq_undo(struct macro_call *call)
 }
 
 
-/* ---- The repeat prefix ---- */
-
-/* The primitive repeat_start (command): wait for a count and a command.  The
- * argument is the full name of the macro which the prefix key runs, so that
- * pressing the key again multiplies the count by four. */
-static int
-prim_repeat_start(struct macro_call *call)
-{
-    struct macro_marks *state = state_of(call);
-    const char *command = macro_arg_string(call, 0);
-    char note[96];
-
-    snprintf(state->repeat_command, sizeof state->repeat_command, "%s",
-             command);
-    state->repeat_pending = 1;
-    state->repeat_fresh = 1;
-    state->repeat_count = 1;
-    other_command(state);
-    prompt_count(state, note, sizeof note);
-    macro_call_message(call, 0, note);
-
-    return macro_return_int(call, 1);
-}
-
-
 static const struct macro_primitive primitives[] = {
     { "drop_anchor", "i", prim_drop_anchor },
     { "raise_anchor", "", prim_raise_anchor },
@@ -871,8 +788,7 @@ static const struct macro_primitive primitives[] = {
     { "redo", "i", prim_redo },
     { "undo_boundary", "", prim_undo_boundary },
     { "set_undo_limit", "ii", prim_set_undo_limit },
-    { "inq_undo", "II", prim_inq_undo },
-    { "repeat_start", "s", prim_repeat_start }
+    { "inq_undo", "II", prim_inq_undo }
 };
 
 

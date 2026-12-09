@@ -308,7 +308,8 @@ editor_changed(void *context, struct bufent *entry, const struct change *change)
         macro_core_note_change(&editor->core, entry->id,
                                change->kind == CHANGE_INSERT ? 0 : 1,
                                change->line + 1, change->offset + 1,
-                               change->length);
+                               change->length, change->end_line + 1,
+                               change->end_offset + 1);
     }
 }
 
@@ -879,6 +880,7 @@ editor_events_run(struct editor *editor, int budget_ms)
     macro_marks_command(&editor->marks);
     done = macro_core_deliver(&editor->core, budget_ms);
     if (done > 0) {
+        editor_keys_pushed(editor);
         bufferlist_sync_name(&editor->buffers);
         session_prims_after_command(&editor->macros);
         if (editor->macros.quit != 0) {
@@ -947,7 +949,6 @@ handle_key(struct editor *editor, const char *name, const char *text,
 {
     char command_text[MK_COMMAND];
     char module_text[MK_MODULE];
-    char note[EDITOR_MESSAGE];
     const char *command;
     unsigned long times;
     int assigned = 0;
@@ -997,11 +998,7 @@ handle_key(struct editor *editor, const char *name, const char *text,
     }
     macro_keys_set_current(&editor->keys, command != NULL ? command : "");
     matchmark_key(&editor->macros.match, command);
-    times = macro_marks_key(&editor->marks, name, text, command, note,
-                            sizeof note);
-    if (note[0] != '\0') {
-        editor_message(editor, 0, note);
-    }
+    times = editor->keys.times;
     if (times == 0) {
         return 0;
     }
@@ -1059,12 +1056,26 @@ editor_key(struct editor *editor, const char *name, const char *text,
            int mods)
 {
     int result;
-    struct ks_key key;
 
     if (terms_key(&editor->terms, name, text, mods) != 0) {
         return 0;
     }
-    result = handle_key(editor, name, text, mods);
+    editor->keys.times = 1;
+    if (macro_core_key_filter(&editor->core, name, text) != 0) {
+        result = 0;
+    } else {
+        result = handle_key(editor, name, text, mods);
+    }
+    editor_keys_pushed(editor);
+
+    return result;
+}
+
+
+void
+editor_keys_pushed(struct editor *editor)
+{
+    struct ks_key key;
 
     /* The keys which a macro pushed back are handled next, in order. */
     while (editor->keys.depth < KS_MAX_DEPTH &&
@@ -1073,6 +1084,4 @@ editor_key(struct editor *editor, const char *name, const char *text,
         editor_key(editor, key.name, key.text, key.mods);
         editor->keys.depth--;
     }
-
-    return result;
 }

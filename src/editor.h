@@ -246,4 +246,10 @@ int
 editor_key(struct editor *editor, const char *name, const char *text,
            int mods);
 
+
+/* Handle the keys which a macro pushed back (push_back, push_keys), in the
+ * order in which they were pushed, as if they had been typed. */
+void
+editor_keys_pushed(struct editor *editor);
+
 #endif

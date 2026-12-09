@@ -358,7 +358,8 @@ module autosave {
 
     /* The event buffer_changed: note the time of the first change since the
      * last write. */
-    void on_changed(int buffer, string kind, int line, int column, int length)
+    void on_changed(int buffer, string kind, int line, int column, int length,
+                    int end_line, int end_column)
     {
         if (map_has(dirty, str(buffer)) == 0) {
             map_set(dirty, str(buffer), clock_ms());

@@ -433,13 +433,8 @@ Done
                          primitive file_place_cursor (name, line, column)
                          puts the cursor of a file which is read in the
                          background.
-  repeat_start           done. Repeat prefix. New. repeat_start (command):
-                         waits for a repeat count. The argument is the full
-                         name of the macro which the key runs (repeat::prefix),
-                         so that the key pressed again multiplies the count by
-                         four. Digits make the count, Esc cancels, the next key
-                         which has a command runs it count times as one step
-                         (src/macro_marks.h). Returns 1.
+  repeat_start           removed.  The repeat prefix is the macro module repeat
+                         (macros/repeat.cb) on the key filter and key_times.
   restore_position       done.  Editor library.  restore_position (move), the
                          argument is required: 0 only forgets the position,
                          not 0 goes back to it (guess, to probe).
@@ -834,6 +829,10 @@ module macros/autosave.cb does the work on the events of the core.)
                          returns the one of before.
   int_to_key             done.  int_to_key (n): the name of the key, "" if n is
                          no key.
+  key_times              done (new).  key_times (count): the editor runs the
+                         command of the key it handles count times, as one
+                         step of undo; for the event key_filter.  Returns 1,
+                         or 0 for a count out of 0 to 1000000.
   key_to_int             done.  key_to_int (key): the int of one key, 0 if the
                          text is not one key.
   keyboard_flush         done.  keyboard_flush (): throws the pushed back keys
@@ -852,6 +851,10 @@ module macros/autosave.cb does the work on the events of the core.)
                          message).  The original has no count.
   push_back              done.  push_back (key): puts the key (an int) at the
                          front of the queue.  Returns 1, or 0 for a bad int.
+  push_keys              done (new).  push_keys (keys): puts keys into the
+                         input of the editor, to be handled as typed.  keys
+                         are names separated by blanks ("a <Ctrl-A>");
+                         returns how many, 0 for a bad name (none pushed).
   read_char              done.  read_char (): the next key as an int, from the
                          queue or from the window; 0 if it cannot be read.
   save_keystroke_macro   done.  save_keystroke_macro (file): 1, or 0 with an
@@ -1478,8 +1481,7 @@ Counts
   missing                        9
 
 Done names which are not in the primitive list: inq_scrap_text, inq_undo, redo,
-repeat_start, set_undo_limit, undo and undo_boundary (marks, scrap, undo and
-the repeat prefix), output_file (the manual names it),
+set_undo_limit, undo and undo_boundary (marks, scrap and undo), output_file (the manual names it),
 Done names which are not in the primitive list: the primitives for languages
 (calc_indent to uncomment_block above), the five highlight primitives
 (highlight_set, highlight_inq, highlight_role, highlight_set_limit and

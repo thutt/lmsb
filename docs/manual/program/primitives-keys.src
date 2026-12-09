@@ -211,6 +211,24 @@ Result: The name of the key with that integer, "" if there is none.
 Messages: none.
 Related: {c:key_to_int}, {x:prog-primitives-keys-key-to-int}.
 
+.h3 key_times [prog-primitives-keys-key-times]
+Makes the editor run the command of the key which it is handling that many
+times, as one step of undo, and not once.  It is meant for a command which
+{c:event_register} gave to the event {c:key_filter}, and which gives 0 to let
+the key through; the count is for that key only.  A count of 0 runs nothing.
+When a command fails, the repetition stops.
+.code
+key_times (int count)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:count} | an int
+.end
+Result: 1, or 0 for a count which is not from 0 to 1000000.
+Messages: none.
+Related: {c:push_keys}, {x:prog-primitives-keys-push-keys}.
+
 .h3 key_to_int [prog-primitives-keys-key-to-int]
 Returns the integer of the key (one key, not a sequence), 0 if the text is no
 key name.
@@ -374,6 +392,25 @@ Argument | Type
 Result: 1, or 0 for a bad integer.
 Messages: none.
 Related: {c:keyboard_push}, {x:prog-primitives-keys-keyboard-push}.
+
+.h3 push_keys [prog-primitives-keys-push-keys]
+Puts keys into the input of the editor, to be handled as if they were typed.
+The keys are names separated by blanks, each with or without the angle
+brackets, for example {c:"a <Ctrl-A> <Esc>"}.  They are handled in the order
+given, after the key which is being handled, or at once when the macro runs
+for an event.  A key which was pushed may push more keys, up to four levels.
+.code
+push_keys (string keys)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:keys} | a string
+.end
+Result: The number of keys pushed.  0 when a name is not a key, when there are
+more than 256 keys or when the queue is full; then no key is pushed.
+Messages: none.
+Related: {c:push_back}, {x:prog-primitives-keys-push-back}.
 
 .h3 read_char [prog-primitives-keys-read-char]
 Returns the next key as an integer, from the queue or from the keyboard; 0 if

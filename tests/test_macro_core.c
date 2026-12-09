@@ -670,8 +670,9 @@ test_events(void)
     struct macro_error error;
     const char *want =
         "file_opened 1 ev.txt|file_saved 1 ev.txt|startup|"
-        "buffer_created 2|buffer_changed 2 insert 3 4 7|"
-        "buffer_changed 2 delete 1 1 2|buffer_changed 3 insert 1 1 1|"
+        "buffer_created 2|buffer_changed 2 insert 3 4 7 3 11|"
+        "buffer_changed 2 delete 1 1 2 1 3|"
+        "buffer_changed 3 insert 1 1 1 1 2|"
         "language_set 2 c|file_closed 2 /p/f.c|buffer_deleted 2|"
         "idle|key <Alt-x>|extra <Alt-x>|key <Ctrl-c>|mouse press 4 5 1|"
         "resize 24 80|shutdown";
@@ -681,12 +682,12 @@ test_events(void)
     run_steps(&env, "core_events", "", 20);
     macro_core_fire(&env.core, EV_STARTUP, "");
     macro_core_fire(&env.core, EV_BUFFER_CREATED, "i", 2L);
-    /* Changes of one command are one event, if the buffer and the kind are
-     * the same. */
-    macro_core_note_change(&env.core, 2, 0, 3, 4, 3);
-    macro_core_note_change(&env.core, 2, 0, 3, 7, 4);
-    macro_core_note_change(&env.core, 2, 1, 1, 1, 2);
-    macro_core_note_change(&env.core, 3, 0, 1, 1, 1);
+    /* Changes in a row are one event, if the buffer and the kind are the
+     * same and each change continues the one before. */
+    macro_core_note_change(&env.core, 2, 0, 3, 4, 3, 3, 7);
+    macro_core_note_change(&env.core, 2, 0, 3, 7, 4, 3, 11);
+    macro_core_note_change(&env.core, 2, 1, 1, 1, 2, 1, 3);
+    macro_core_note_change(&env.core, 3, 0, 1, 1, 1, 1, 2);
     macro_core_fire(&env.core, EV_LANGUAGE_SET, "is", 2L, "c");
     macro_core_fire(&env.core, EV_FILE_CLOSED, "is", 2L, "/p/f.c");
     macro_core_fire(&env.core, EV_BUFFER_DELETED, "i", 2L);
