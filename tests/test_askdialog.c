@@ -185,7 +185,7 @@ main(void)
 
     signal(SIGPIPE, SIG_IGN);
     snprintf(base, sizeof base, "%s",
-             tmpdir != NULL && strlen(tmpdir) <= 40 && tmpdir[0] == '/' ?
+             tmpdir != NULL && strlen(tmpdir) <= 32 && tmpdir[0] == '/' ?
              tmpdir : "/tmp");
     screen = screen_new(COLUMNS, ROWS);
     CHECK(screen != NULL);
