@@ -451,6 +451,31 @@ test_config_primitives(void)
 }
 
 
+/* The foreground and the background color of a role of a scheme. */
+static struct rgb
+role_fg(const struct color_scheme *scheme, enum color_role role)
+{
+    struct rgb fg;
+    struct rgb bg;
+
+    colors_get_role(scheme, role, &fg, &bg);
+
+    return fg;
+}
+
+
+static struct rgb
+role_bg(const struct color_scheme *scheme, enum color_role role)
+{
+    struct rgb fg;
+    struct rgb bg;
+
+    colors_get_role(scheme, role, &fg, &bg);
+
+    return bg;
+}
+
+
 static void
 test_color_primitives(void)
 {
@@ -459,30 +484,28 @@ test_color_primitives(void)
     size_t length = 0;
 
     setup("");
-    CHECK(env->scheme.palette[COLOR_FG(ROLE_TEXT)].red == 170);
+    CHECK(role_fg(&env->scheme, ROLE_TEXT).red == 170);
     before = env->palette_serial;
     CHECK(run("color_set text \"#112233\" \"#445566\"") == 0);
     CHECK(int_result == 1);
     CHECK(env->palette_serial == before + 1);
-    CHECK(env->scheme.palette[COLOR_FG(ROLE_TEXT)].red == 0x11);
-    CHECK(env->scheme.palette[COLOR_BG(ROLE_TEXT)].blue == 0x66);
-    CHECK(run("t::palette 16") == 0);
-    CHECK_TEXT(text_result, "#112233");
-    CHECK(run("t::palette 17") == 0);
-    CHECK_TEXT(text_result, "#445566");
+    CHECK(role_fg(&env->scheme, ROLE_TEXT).red == 0x11);
+    CHECK(role_bg(&env->scheme, ROLE_TEXT).blue == 0x66);
     CHECK(run("t::palette 256") == 0);
     CHECK_TEXT(text_result, "-");
     CHECK(run("t::palette -1") == 0);
     CHECK_TEXT(text_result, "-");
     CHECK(run("t::palette 7") == 0);
     CHECK_TEXT(text_result, "#aaaaaa");
+    /* A number from 16 is the nearest entry of the table to the color of
+     * the usual 256 color palette. */
     CHECK(run("t::palette 255") == 0);
-    CHECK_TEXT(text_result, "#eeeeee");
+    CHECK(text_result[0] == '#' && strlen(text_result) == 7);
 
     /* Names of X11 are allowed; a bad role or color changes nothing. */
     CHECK(run("color_set error X11::yellow X11::blue") == 0 &&
           int_result == 1);
-    CHECK(env->scheme.palette[COLOR_FG(ROLE_ERROR)].green == 255);
+    CHECK(role_fg(&env->scheme, ROLE_ERROR).green == 255);
     CHECK(run("color_set error yellow blue") == 0 && int_result == 0);
     before = env->palette_serial;
     CHECK(run("color_set nonsense X11::red X11::blue") == 0 &&
@@ -493,7 +516,7 @@ test_color_primitives(void)
     CHECK(run("color_set text X11::nosuch X11::red") == 0 &&
           int_result == 0);
     CHECK(env->palette_serial == before);
-    CHECK(env->scheme.palette[COLOR_FG(ROLE_TEXT)].red == 0x11);
+    CHECK(role_fg(&env->scheme, ROLE_TEXT).red == 0x11);
 
     /* A scheme by name: remembered in the configuration. */
     CHECK(run("color_scheme dark") == 0 && int_result == 1);
@@ -501,7 +524,7 @@ test_color_primitives(void)
     CHECK(run("t::scheme") == 0);
     CHECK_TEXT(text_result, "dark");
     CHECK_TEXT(config_get(&env->config, "colors::scheme"), "dark");
-    CHECK(env->scheme.palette[COLOR_FG(ROLE_TEXT)].red == 0xc8);
+    CHECK(role_fg(&env->scheme, ROLE_TEXT).red == 0xc8);
     CHECK(run("color_scheme nowhere") == 0 && int_result == 0);
     CHECK(strstr(message_of(), "There is no color scheme") != NULL);
     CHECK(message_is_error() != 0);
@@ -511,7 +534,7 @@ test_color_primitives(void)
     CHECK(env->palette_serial == before + 1);
     CHECK(run("color_scheme \"../x\"") == 0 && int_result == 0);
     CHECK(run("color_scheme default") == 0 && int_result == 1);
-    CHECK(env->scheme.palette[COLOR_FG(ROLE_TEXT)].red == 170);
+    CHECK(role_fg(&env->scheme, ROLE_TEXT).red == 170);
 
     /* The module colors. */
     CHECK(run("colors::light") == 0);

@@ -144,14 +144,16 @@ same_color(struct rgb a, struct rgb b)
 static struct rgb
 fg_of(int column, int row)
 {
-    return colors_rgb(&env->scheme, screen_cell(screen, column, row)->fg);
+    return env->scheme.table[env->scheme.role_fg[
+        screen_cell(screen, column, row)->role]];
 }
 
 
 static struct rgb
 bg_of(int column, int row)
 {
-    return colors_rgb(&env->scheme, screen_cell(screen, column, row)->bg);
+    return env->scheme.table[env->scheme.role_bg[
+        screen_cell(screen, column, row)->role]];
 }
 
 
@@ -274,7 +276,7 @@ check_window(int background, int text)
     struct rgb string;
     struct rgb back;
 
-    screen_fill(screen, 0, 0, COLUMNS, ROWS, 'Z', 1, 1);
+    screen_fill(screen, 0, 0, COLUMNS, ROWS, 0x5a, ROLE_STATUS);
     windraw_draw(&editor.windows, screen);
     colordraw_fix_roles(&env->scheme, screen);
 
@@ -284,11 +286,11 @@ check_window(int background, int text)
     comment = fg_of(12, 1);
     string = fg_of(0, 2);
     back = bg_of(0, 1);
-    if (!same_color(back, env->scheme.palette[background])) {
+    if (!same_color(back, colors_rgb(&env->scheme, conv_uint(background)))) {
         printf("bg %d text %d: cell bg %d\n", background, text,
-               screen_cell(screen, 0, 1)->bg);
+               env->scheme.role_bg[screen_cell(screen, 0, 1)->role]);
     }
-    CHECK(same_color(back, env->scheme.palette[background]));
+    CHECK(same_color(back, colors_rgb(&env->scheme, conv_uint(background))));
     CHECK(!same_color(keyword, back));
     CHECK(!same_color(number, back));
     CHECK(!same_color(comment, back));
@@ -299,13 +301,13 @@ check_window(int background, int text)
     CHECK(!same_color(number, comment));
     CHECK(!same_color(number, string));
     CHECK(!same_color(comment, string));
-    CHECK(!same_color(keyword, env->scheme.palette[text]));
-    CHECK(!same_color(number, env->scheme.palette[text]));
-    CHECK(!same_color(comment, env->scheme.palette[text]));
-    CHECK(!same_color(string, env->scheme.palette[text]));
+    CHECK(!same_color(keyword, colors_rgb(&env->scheme, conv_uint(text))));
+    CHECK(!same_color(number, colors_rgb(&env->scheme, conv_uint(text))));
+    CHECK(!same_color(comment, colors_rgb(&env->scheme, conv_uint(text))));
+    CHECK(!same_color(string, colors_rgb(&env->scheme, conv_uint(text))));
 
     /* The plain text keeps the text color. */
-    CHECK(same_color(fg_of(4, 1), env->scheme.palette[text]));
+    CHECK(same_color(fg_of(4, 1), colors_rgb(&env->scheme, conv_uint(text))));
 }
 
 
@@ -326,7 +328,9 @@ test_every_pair(void)
                 continue;
             }
             snprintf(command, sizeof command,
-                     "colorcmd::apply %d %d 15 7 12", background, text);
+                     "colorcmd::apply %u %u 15 7 12",
+                     colors_palette_entry(&env->scheme, conv_uint(background)),
+                     colors_palette_entry(&env->scheme, conv_uint(text)));
             CHECK(run(command) == 0 && result_int == 1);
 
             /* The roles are pairwise different, differ from the text and
@@ -334,12 +338,16 @@ test_every_pair(void)
             for (i = 0; i < ROLEPICK_COUNT; i++) {
                 struct rgb fg;
                 struct rgb bg;
+                struct rgb back_color = colors_rgb(&env->scheme,
+                                                   conv_uint(background));
+                struct rgb text_color = colors_rgb(&env->scheme,
+                                                   conv_uint(text));
                 int j;
 
                 colors_get_role(&env->scheme, roles[i], &fg, &bg);
-                CHECK(same_color(bg, env->scheme.palette[background]));
-                CHECK(!same_color(fg, env->scheme.palette[background]));
-                CHECK(!same_color(fg, env->scheme.palette[text]));
+                CHECK(same_color(bg, back_color));
+                CHECK(!same_color(fg, back_color));
+                CHECK(!same_color(fg, text_color));
                 for (j = i + 1; j < ROLEPICK_COUNT; j++) {
                     struct rgb other;
                     struct rgb ignored;
@@ -378,12 +386,17 @@ test_primitive(void)
         char second[40];
 
         colors_get_role(&env->scheme, roles[i], &fg, &bg);
-        CHECK(same_color(fg, env->scheme.palette[chosen[i]]));
-        CHECK(same_color(bg, env->scheme.palette[1]));
+        CHECK(same_color(fg, colors_rgb(&env->scheme, conv_uint(chosen[i]))));
+        CHECK(same_color(bg, colors_rgb(&env->scheme, conv_uint(1))));
         snprintf(key, sizeof key, "colors::role::%s", rolepick_name(i));
-        colors_format_name(&env->scheme.palette[chosen[i]], first,
-                           sizeof first);
-        colors_format_name(&env->scheme.palette[1], second, sizeof second);
+        {
+            struct rgb text_color = colors_rgb(&env->scheme,
+                                               conv_uint(chosen[i]));
+            struct rgb back_color = colors_rgb(&env->scheme, 1);
+
+            colors_format_name(&text_color, first, sizeof first);
+            colors_format_name(&back_color, second, sizeof second);
+        }
         snprintf(value, sizeof value, "%s %s", first, second);
         CHECK(config_get(&env->config, key) != NULL);
         CHECK_TEXT(config_get(&env->config, key), value);
@@ -402,7 +415,7 @@ test_primitive(void)
         struct rgb bg;
 
         colors_get_role(&env->scheme, ROLE_COMMENT, &fg, &bg);
-        CHECK(same_color(fg, env->scheme.palette[chosen[0]]));
+        CHECK(same_color(fg, colors_rgb(&env->scheme, conv_uint(chosen[0]))));
     }
 
     /* Choosing a scheme forgets them like the other overrides. */
@@ -418,10 +431,9 @@ test_primitive(void)
 static void
 test_fix_roles(void)
 {
-    static const uint8_t role_fg[ROLEPICK_COUNT] = {
-        COLOR_FG(ROLE_COMMENT), COLOR_FG(ROLE_STRING),
-        COLOR_FG(ROLE_KEYWORD), COLOR_FG(ROLE_NUMBER),
-        COLOR_FG(ROLE_CHARACTER), COLOR_FG(ROLE_PREPROCESSOR)
+    static const uint8_t language_role[ROLEPICK_COUNT] = {
+        ROLE_COMMENT, ROLE_STRING, ROLE_KEYWORD, ROLE_NUMBER, ROLE_CHARACTER,
+        ROLE_PREPROCESSOR
     };
     struct color_scheme scheme;
     struct screen *small = screen_new(8, 2);
@@ -431,15 +443,14 @@ test_fix_roles(void)
 
     CHECK(small != NULL);
     colors_default(&scheme);
+    colors_activate(&scheme);
     for (column = 0; column < ROLEPICK_COUNT; column++) {
-        /* The foreground of the role is the color of the background of the
-         * text, for the first three roles; the others differ. */
+        /* The foreground of the role is its own background, for the first
+         * three roles; the others differ. */
         colors_set_role(&scheme, roles[column], column < 3 ? &same : &other,
-                        &other);
-        screen_put(small, column, 0, 'a', role_fg[column],
-                   COLOR_BG(ROLE_TEXT));
-        screen_put(small, column, 1, 'b', role_fg[column],
-                   COLOR_BG(ROLE_TEXT));
+                        &same);
+        screen_put(small, column, 0, 'a', language_role[column]);
+        screen_put(small, column, 1, 'b', language_role[column]);
     }
     colors_set_role(&scheme, ROLE_TEXT, &other, &same);
     colordraw_fix_roles(&scheme, small);
@@ -449,23 +460,28 @@ test_fix_roles(void)
         for (row = 0; row < 2; row++) {
             const struct cell *cell = screen_cell(small, column, row);
 
-            CHECK(cell->bg == COLOR_BG(ROLE_TEXT));
             CHECK(cell->ch == (row == 0 ? 'a' : 'b'));
             if (column < 3) {
-                CHECK(cell->fg == COLOR_FG(ROLE_TEXT));
+                /* The text color on the background of the role. */
+                CHECK(scheme.role_fg[cell->role] ==
+                      scheme.role_fg[ROLE_TEXT]);
+                CHECK(scheme.role_bg[cell->role] ==
+                      scheme.role_bg[roles[column]]);
             } else {
-                CHECK(cell->fg == role_fg[column]);
+                CHECK(cell->role == language_role[column]);
             }
         }
     }
 
     /* A cell which is not a role of a language is left alone, even when its
      * colors are the same. */
-    screen_put(small, 7, 0, 'x', COLOR_BG(ROLE_KEYWORD), COLOR_BG(ROLE_TEXT));
-    screen_put(small, 7, 1, 'y', COLOR_FG(ROLE_TEXT), COLOR_BG(ROLE_TEXT));
+    colors_set_role(&scheme, ROLE_TITLE, &same, &same);
+    screen_put(small, 7, 0, 'x', ROLE_TITLE);
+    screen_put(small, 7, 1, 'y', ROLE_TEXT);
     colordraw_fix_roles(&scheme, small);
-    CHECK(screen_cell(small, 7, 0)->fg == COLOR_BG(ROLE_KEYWORD));
-    CHECK(screen_cell(small, 7, 1)->fg == COLOR_FG(ROLE_TEXT));
+    CHECK(screen_cell(small, 7, 0)->role == ROLE_TITLE);
+    CHECK(screen_cell(small, 7, 1)->role == ROLE_TEXT);
+    colors_activate(NULL);
     screen_free(small);
 }
 

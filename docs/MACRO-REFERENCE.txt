@@ -5216,8 +5216,42 @@ docs/STATE-FORMAT.txt.
       The colors of a role as #rrggbb.  Returns 1, or 0 for a bad role.
 
   color_palette (int number, out string color)
-      The color of palette number 0 to 255 as #rrggbb.  Returns 1, or 0 for a
-      number out of range.
+      The color of the number 0 to 255 of the terminal palette as #rrggbb: the
+      numbers 0 to 15 are 16 entries of the color table which the scheme sets,
+      the others are the entries nearest to the colors of the usual 256 color
+      palette.  Returns 1, or 0 for a number out of range.
+
+  color_table (int entry, out string color)
+      The color of entry 0 to 255 of the color table of the scheme (item C175:
+      256 different colors, ordered by hue and lightness) as #rrggbb.  Returns
+      1, or 0 for an entry out of range.
+
+  color_table_set (int entry, string color)
+      Sets an entry of the color table to a color (#rrggbb, #rgb or X11::name)
+      so that any color can be chosen; the roles which use the entry have the
+      new color and keep it in the configuration.  Returns 1; 0, with a
+      message, for a bad entry or color, or a color which another entry has
+      (the 256 colors of the table stay different).
+
+  color_role_set (string role, int foreground, int background)
+      Gives the role two entries of the color table, 0 to 255, keeps the choice
+      in the configuration (the key colors::role::NAME) and draws again.
+      Returns 1; 0, with the message "Invalid color: must be 0-255", for an
+      entry outside 0 to 255, and 0 for a role which does not exist.
+
+  color_role_entry (string role, int background)
+      The entry of the color table (0 to 255) which the role uses for its
+      foreground (background is 0) or its background, so that a color can be
+      taken from a role.  Returns the entry, or -1 for a role which does not
+      exist.
+
+  color_role_list (int index, out string name)
+      The name of the role with the number index, from zero, in the order of
+      the roles of the color selector.  Returns 1, or 0 when there is none.
+
+  color_syntax_table (int background, int text)
+      As color_syntax_roles, with entries of the color table for the background
+      and the text color.  Returns 1, or 0 with a message.
 
   color_scheme (string name)
       Uses the scheme NAME.scheme of the macro path, or the built-in default,
@@ -6491,7 +6525,16 @@ buffer; "void" macros return nothing.)
       what was changed is checked and written.  A foreground, title or
       message color which has the color value of the background is refused
       with "Invalid color: same as background" when it or the background
-      changed.  Returns 1 if something changed, else 0.
+      changed.  The button From role takes any of the five colors from a role.
+      Returns 1 if something changed, else 0.
+  colorcmd::roles ()
+      The dialog of the roles (Shift-Ctrl-F10): a list of all the roles of the
+      editor, each row the name of the role in its own colors with a patch of
+      its foreground and one of its background, two color fields and the grid
+      of the 256 entries of the color table.  Load shows the colors of the
+      chosen role in the fields, and Set role gives the role the two colors
+      and keeps them in the configuration (colors::role::NAME).  Returns 1 if
+      a role was set, else 0.
   colorcmd::problem (int background, int foreground, int title,
                      int message, int error)
       The first fault of the five numbers as the message of BRIEF, or an
@@ -10310,6 +10353,12 @@ names, with the place where each is described.
   color_get                          9.11
   color_overrides_clear              9.11
   color_palette                      9.11
+  color_role_set                     9.11
+  color_role_entry                   9.11
+  color_role_list                    9.11
+  color_syntax_table                 9.11
+  color_table                        9.11
+  color_table_set                    9.11
   color_scheme                       9.11
   color_scheme_list                  9.11
   color_scheme_name                  9.11
@@ -10320,6 +10369,7 @@ names, with the place where each is described.
   colorcmd::apply                    9.14
   colorcmd::color                    9.14
   colorcmd::problem                  9.14
+  colorcmd::roles                    9.14
   colorcmd::scheme                   9.14
   colors::dark                       9.14
   colors::get                        9.14

@@ -106,6 +106,7 @@ distance(const struct rgb *a, const struct rgb *b)
 
 struct fixture {
     struct color_scheme scheme;
+    struct screen_colors colors;
     struct screen *screen;
     struct raster *raster;
     int cell_width;
@@ -136,20 +137,24 @@ fixture_open(struct fixture *fx, const char *file, int cell_width,
             colors_parse(&fx->scheme, bytes, length, NULL);
         }
     }
+    fx->colors.table = fx->scheme.table;
+    fx->colors.role_fg = fx->scheme.role_fg;
+    fx->colors.role_bg = fx->scheme.role_bg;
+    colors_activate(&fx->scheme);
     fx->screen = screen_new(COLUMNS, ROWS);
     fx->raster = calloc(1, sizeof *fx->raster);
     fx->cell_width = cell_width;
     fx->cell_height = cell_height;
     fx->raster->width = COLUMNS * cell_width;
     fx->raster->height = ROWS * cell_height;
-    screen_fill(fx->screen, 0, 0, COLUMNS, ROWS, ' ', COLOR_FG(ROLE_DIALOG),
-                COLOR_BG(ROLE_DIALOG));
+    screen_fill(fx->screen, 0, 0, COLUMNS, ROWS, ' ', ROLE_DIALOG);
 }
 
 
 static void
 fixture_close(struct fixture *fx)
 {
+    colors_activate(NULL);
     screen_free(fx->screen);
     free(fx->raster);
 }
@@ -165,7 +170,7 @@ paint(struct fixture *fx, const struct screen_control *control)
     for (row = 0; row < ROWS; row++) {
         for (column = 0; column < COLUMNS; column++) {
             const struct cell *cell = screen_cell(fx->screen, column, row);
-            struct rgb color = fx->scheme.palette[cell->bg];
+            struct rgb color = fx->scheme.table[fx->scheme.role_bg[cell->role]];
             int x;
             int y;
 
@@ -181,7 +186,7 @@ paint(struct fixture *fx, const struct screen_control *control)
     ctldraw_bounds(control, fx->cell_width, fx->cell_height,
                    &fx->raster->bound_x, &fx->raster->bound_y,
                    &fx->raster->bound_width, &fx->raster->bound_height);
-    ctldraw_control(put_rect, fx->raster, fx->scheme.palette, fx->screen,
+    ctldraw_control(put_rect, fx->raster, &fx->colors, fx->screen,
                     control, fx->cell_width, fx->cell_height);
 }
 
@@ -192,22 +197,19 @@ static struct screen_control
 button(struct fixture *fx, unsigned int flags)
 {
     struct screen_control control;
-    uint8_t fg = COLOR_FG(ROLE_BUTTON);
-    uint8_t bg = COLOR_BG(ROLE_BUTTON);
+    uint8_t role = ROLE_BUTTON;
 
     if ((flags & SCREEN_CTL_DEFAULT) != 0) {
-        bg = COLOR_BG(ROLE_BUTTON_DEFAULT);
+        role = colors_mix_role(ROLE_BUTTON, ROLE_BUTTON_DEFAULT);
     }
     if ((flags & SCREEN_CTL_FOCUS) != 0) {
-        fg = COLOR_FG(ROLE_BUTTON_FOCUS);
-        bg = COLOR_BG(ROLE_BUTTON_FOCUS);
+        role = ROLE_BUTTON_FOCUS;
     }
     if ((flags & SCREEN_CTL_PRESSED) != 0) {
-        fg = COLOR_FG(ROLE_BUTTON_PRESSED);
-        bg = COLOR_BG(ROLE_BUTTON_PRESSED);
+        role = ROLE_BUTTON_PRESSED;
     }
-    screen_fill(fx->screen, 4, 3, 8, 1, ' ', fg, bg);
-    screen_text(fx->screen, 6, 3, "OK", fg, bg);
+    screen_fill(fx->screen, 4, 3, 8, 1, ' ', role);
+    screen_text(fx->screen, 6, 3, "OK", role);
     control.kind = SCREEN_CTL_BUTTON;
     control.column = 4;
     control.row = 3;
@@ -281,11 +283,11 @@ check_buttons(const char *file)
         fixture_open(&fx, file, 10, 19);
         control = button(&fx, states[i]);
         paint(&fx, &control);
-        dialog = fx.scheme.palette[COLOR_BG(ROLE_DIALOG)];
+        dialog = fx.scheme.table[fx.scheme.role_bg[ROLE_DIALOG]];
         face = face_of(&fx);
         faces[i] = face;
         cell = screen_cell(fx.screen, 6, 3);
-        label = fx.scheme.palette[cell->fg];
+        label = fx.scheme.table[fx.scheme.role_fg[cell->role]];
 
         /* The face is not the color of the dialog, in any state but the
          * pressed one, which is darker still. */
@@ -396,7 +398,7 @@ check_focus_ring(void)
     fixture_open(&fx, "dark", 10, 19);
     control = button(&fx, SCREEN_CTL_FOCUS);
     paint(&fx, &control);
-    mark = fx.scheme.palette[COLOR_FG(ROLE_BUTTON_FOCUS)];
+    mark = fx.scheme.table[fx.scheme.role_fg[ROLE_BUTTON_FOCUS]];
     for (y = 3 * 19 + 4; y < 4 * 19 - 4; y++) {
         struct rgb a = pixel(fx.raster, 4 * 10 + 4, y);
         struct rgb b = pixel(fx.raster, 12 * 10 - 5, y);
@@ -447,7 +449,7 @@ check_marks(const char *file)
          * The box itself differs from the dialog. */
         CHECK(differing >= 10);
         {
-            struct rgb dialog = a.scheme.palette[COLOR_BG(ROLE_DIALOG)];
+            struct rgb dialog = a.scheme.table[a.scheme.role_bg[ROLE_DIALOG]];
             struct rgb inside = pixel(a.raster, 40 + 15, 3 * 19 + 9);
             struct rgb mark = pixel(b.raster, 40 + 15, 3 * 19 + 9);
 
@@ -520,7 +522,7 @@ check_grid(void)
 
     fixture_open(&fx, NULL, 10, 19);
     for (i = 0; i < 16; i++) {
-        screen_fill(fx.screen, 4 + 2 * i, 1, 2, 1, ' ', 0, conv_uchar(i));
+        screen_fill(fx.screen, 4 + 2 * i, 1, 2, 1, ' ', conv_uchar(i));
     }
     control.kind = SCREEN_CTL_GRID;
     control.column = 4;

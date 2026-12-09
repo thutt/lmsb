@@ -160,8 +160,8 @@ cell_differs(const struct cell *cell, const struct cell *shown)
         }
     }
 
-    return cell->ch != shown->ch || cell->fg != shown->fg ||
-        cell->bg != shown->bg || cell->attr != shown->attr;
+    return cell->ch != shown->ch || cell->role != shown->role ||
+        cell->attr != shown->attr;
 }
 
 

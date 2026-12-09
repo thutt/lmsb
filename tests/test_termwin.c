@@ -637,10 +637,37 @@ test_paste(void)
 
 
 /* The ratio which a drawn foreground has with its background. */
-static double
-drawn_ratio(const struct rgb *palette, int fg, int bg)
+/* The color scheme which the tests use, the active one. */
+static struct color_scheme the_scheme;
+
+
+/* The table entry of a number of the terminal palette of a scheme. */
+static uint8_t
+E(const struct color_scheme *scheme, unsigned int number)
 {
-    return rolepick_ratio(&palette[fg], &palette[bg]);
+    return conv_uchar(colors_palette_entry(scheme, number));
+}
+
+
+/* The table entries of the foreground and the background of a screen cell. */
+static uint8_t
+cell_fg(const struct cell *cell)
+{
+    return the_scheme.role_fg[cell->role];
+}
+
+
+static uint8_t
+cell_bg(const struct cell *cell)
+{
+    return the_scheme.role_bg[cell->role];
+}
+
+
+static double
+drawn_ratio(const struct color_scheme *scheme, int fg, int bg)
+{
+    return rolepick_ratio(&scheme->table[fg], &scheme->table[bg]);
 }
 
 
@@ -654,20 +681,22 @@ make_scheme(struct color_scheme *scheme, int kind)
 
     colors_default(scheme);
     for (i = 0; kind == 1 && i < 16; i++) {
-        scheme->palette[i].red = conv_uchar(255 - scheme->palette[i].red);
-        scheme->palette[i].green = conv_uchar(255 - scheme->palette[i].green);
-        scheme->palette[i].blue = conv_uchar(255 - scheme->palette[i].blue);
+        struct rgb *color = &scheme->table[E(scheme, conv_uint(i))];
+
+        color->red = conv_uchar(255 - color->red);
+        color->green = conv_uchar(255 - color->green);
+        color->blue = conv_uchar(255 - color->blue);
     }
     if (kind == 2) {
-        scheme->palette[COLOR_BG(ROLE_TEXT)] = scheme->palette[1];
+        scheme->role_bg[ROLE_TEXT] = E(scheme, 1);
     }
     if (kind == 3) {
-        scheme->palette[7].red = 100;
-        scheme->palette[7].green = 100;
-        scheme->palette[7].blue = 100;
-        scheme->palette[8].red = 50;
-        scheme->palette[8].green = 50;
-        scheme->palette[8].blue = 50;
+        scheme->table[E(scheme, 7)].red = 100;
+        scheme->table[E(scheme, 7)].green = 100;
+        scheme->table[E(scheme, 7)].blue = 100;
+        scheme->table[E(scheme, 8)].red = 50;
+        scheme->table[E(scheme, 8)].green = 50;
+        scheme->table[E(scheme, 8)].blue = 50;
     }
 }
 
@@ -688,24 +717,23 @@ test_readable_pairs(void)
         make_scheme(&scheme, kind);
         for (fg = 0; fg < 16; fg++) {
             for (bg = 0; bg < 16; bg++) {
-                uint8_t drawn = terms_readable_fg(scheme.palette, 3,
-                                                  conv_uchar(fg),
-                                                      conv_uchar(bg));
-                int was_readable = drawn_ratio(scheme.palette, fg, bg) >= 3;
+                uint8_t f = E(&scheme, conv_uint(fg));
+                uint8_t b = E(&scheme, conv_uint(bg));
+                uint8_t drawn = terms_readable_fg(&scheme, 3, f, b);
+                int was_readable = drawn_ratio(&scheme, f, b) >= 3;
 
-                CHECK(terms_readable_fg(scheme.palette, 0, conv_uchar(fg),
-                                        conv_uchar(bg)) == fg);
-                CHECK(terms_readable_fg(NULL, 3, conv_uchar(fg),
-                                        conv_uchar(bg)) == fg);
+                CHECK(terms_readable_fg(&scheme, 0, f, b) == f);
+                CHECK(terms_readable_fg(NULL, 3, f, b) == f);
                 if (was_readable != 0) {
-                    CHECK(drawn == fg);
+                    CHECK(drawn == f);
                 } else {
-                    CHECK(drawn_ratio(scheme.palette, drawn, bg) >= 3);
-                    CHECK(drawn != fg);
+                    CHECK(drawn_ratio(&scheme, drawn, b) >= 3);
+                    CHECK(drawn != f);
                 }
                 if (kind != 1 && fg < 8 && was_readable == 0 &&
-                    drawn_ratio(scheme.palette, fg + 8, bg) >= 3) {
-                    CHECK(drawn == fg + 8);
+                    drawn_ratio(&scheme, E(&scheme, conv_uint(fg + 8)), b) >=
+                    3) {
+                    CHECK(drawn == E(&scheme, conv_uint(fg + 8)));
                 }
             }
         }
@@ -721,27 +749,40 @@ test_readable_choice(void)
 {
     struct color_scheme scheme;
 
+    uint8_t tf;
+    uint8_t tb;
+
     make_scheme(&scheme, 0);
-    CHECK(terms_readable_fg(scheme.palette, 3, 1, 0) == 9);
-    CHECK(terms_readable_fg(scheme.palette, 3, 1, 1) ==
-          COLOR_FG(ROLE_TEXT));
-    CHECK(terms_readable_fg(scheme.palette, 3, 9, 1) ==
-          COLOR_FG(ROLE_TEXT));
-    CHECK(terms_readable_fg(scheme.palette, 3, 7, 7) == 0);
-    CHECK(terms_readable_fg(scheme.palette, 3, 0, 8) == 0);
-    CHECK(terms_readable_fg(scheme.palette, 3, 0, 1) == COLOR_FG(ROLE_TEXT));
-    CHECK(terms_readable_fg(scheme.palette, 3, COLOR_FG(ROLE_TEXT),
-                            COLOR_BG(ROLE_TEXT)) == COLOR_FG(ROLE_TEXT));
-    CHECK(terms_readable_fg(scheme.palette, 3, 15, 15) == 0);
-    CHECK(terms_readable_fg(scheme.palette, 3, 0, 0) == 8);
-    scheme.palette[COLOR_FG(ROLE_TEXT)] = scheme.palette[0];
-    CHECK(terms_readable_fg(scheme.palette, 3, 0, 1) == 15);
-    CHECK(terms_readable_fg(scheme.palette, 3, 7, 7) == COLOR_FG(ROLE_TEXT));
-    CHECK(terms_readable_fg(scheme.palette, 3, COLOR_FG(ROLE_TEXT),
-                            COLOR_BG(ROLE_TEXT)) == 15);
-    CHECK(terms_readable_fg(scheme.palette, 1, 1, 0) == 1);
-    CHECK(terms_readable_fg(scheme.palette, 21, 1, 0) == 15);
-    CHECK(terms_readable_fg(scheme.palette, 22, 1, 0) == 1);
+    tf = scheme.role_fg[ROLE_TEXT];
+    tb = scheme.role_bg[ROLE_TEXT];
+    CHECK(terms_readable_fg(&scheme, 3, E(&scheme, 1), E(&scheme, 0)) ==
+          E(&scheme, 9));
+    CHECK(terms_readable_fg(&scheme, 3, E(&scheme, 1), E(&scheme, 1)) == tf);
+    CHECK(terms_readable_fg(&scheme, 3, E(&scheme, 9), E(&scheme, 1)) == tf);
+    CHECK(terms_readable_fg(&scheme, 3, E(&scheme, 7), E(&scheme, 7)) ==
+          E(&scheme, 0));
+    CHECK(terms_readable_fg(&scheme, 3, E(&scheme, 0), E(&scheme, 8)) ==
+          E(&scheme, 0));
+    CHECK(terms_readable_fg(&scheme, 3, E(&scheme, 0), E(&scheme, 1)) == tf);
+    CHECK(terms_readable_fg(&scheme, 3, tf, tb) == tf);
+    CHECK(terms_readable_fg(&scheme, 3, E(&scheme, 15), E(&scheme, 15)) ==
+          E(&scheme, 0));
+    CHECK(terms_readable_fg(&scheme, 3, E(&scheme, 0), E(&scheme, 0)) ==
+          E(&scheme, 8));
+    scheme.role_fg[ROLE_TEXT] = E(&scheme, 0);
+    tf = scheme.role_fg[ROLE_TEXT];
+    CHECK(terms_readable_fg(&scheme, 3, E(&scheme, 0), E(&scheme, 1)) ==
+          E(&scheme, 15));
+    CHECK(terms_readable_fg(&scheme, 3, E(&scheme, 7), E(&scheme, 7)) == tf);
+    /* The text color is now the entry of the terminal color 0, which has the
+     * bright form 8 (an entry is shared by the roles and the palette). */
+    CHECK(terms_readable_fg(&scheme, 3, tf, tb) == E(&scheme, 8));
+    CHECK(terms_readable_fg(&scheme, 1, E(&scheme, 1), E(&scheme, 0)) ==
+          E(&scheme, 1));
+    CHECK(terms_readable_fg(&scheme, 21, E(&scheme, 1), E(&scheme, 0)) ==
+          E(&scheme, 15));
+    CHECK(terms_readable_fg(&scheme, 22, E(&scheme, 1), E(&scheme, 0)) ==
+          E(&scheme, 1));
 }
 
 
@@ -814,13 +855,13 @@ test_contrast_drawing(void)
     struct color_scheme scheme;
     struct screen *screen;
     const struct cell *cell;
-    const struct cell *stored;
+    const struct term_cell *stored;
     int id;
 
     make_scheme(&scheme, 0);
     setup(&ed);
-    CHECK(ed.terms.min_contrast == 3 && ed.terms.palette == NULL);
-    terms_set_contrast(&ed.terms, scheme.palette, 3);
+    CHECK(ed.terms.min_contrast == 3 && ed.terms.scheme == NULL);
+    terms_set_contrast(&ed.terms, &scheme, 3);
     id = open_script(&ed, "printf '\\033[34;44mAA\\033[0m \\033[34;40mBB"
                      "\\033[0m \\033[7;34;47mCC\\033[0m \\033[34mDD\\033[0m "
                      "\\033[7;34;40mEE\\033[0m\\n'\necho second\nread x\n",
@@ -832,33 +873,34 @@ test_contrast_drawing(void)
 
     cell = screen_cell(screen, 0, 1);
     CHECK(cell->ch == 'A');
-    CHECK(cell->bg == 1);
-    CHECK(cell->fg != 1);
-    CHECK(drawn_ratio(scheme.palette, cell->fg, cell->bg) >= 3);
+    CHECK(cell_bg(cell) == E(&scheme, 1));
+    CHECK(cell_fg(cell) != E(&scheme, 1));
+    CHECK(drawn_ratio(&scheme, cell_fg(cell), cell_bg(cell)) >= 3);
     cell = screen_cell(screen, 3, 1);
-    CHECK(cell->fg == 9 && cell->bg == 0);
+    CHECK(cell_fg(cell) == E(&scheme, 9) && cell_bg(cell) == E(&scheme, 0));
     cell = screen_cell(screen, 6, 1);
-    CHECK(cell->fg == 7 && cell->bg == 1);
+    CHECK(cell_fg(cell) == E(&scheme, 7) && cell_bg(cell) == E(&scheme, 1));
     cell = screen_cell(screen, 9, 1);
     CHECK(cell->ch == 'D');
-    CHECK(cell->fg == 9);
-    CHECK(cell->bg == COLOR_BG(ROLE_TEXT));
+    CHECK(cell_fg(cell) == E(&scheme, 9));
+    CHECK(cell_bg(cell) == scheme.role_bg[ROLE_TEXT]);
     cell = screen_cell(screen, 12, 1);
     CHECK(cell->ch == 'E');
-    CHECK(cell->fg == COLOR_FG(ROLE_TEXT) && cell->bg == 1);
+    CHECK(cell_fg(cell) == scheme.role_fg[ROLE_TEXT] &&
+          cell_bg(cell) == E(&scheme, 1));
 
     /* The emulator keeps what the program wrote. */
     stored = terms_find(&ed.terms, id)->term->cells;
     CHECK(stored != NULL);
-    CHECK(stored[0].fg == 1 && stored[0].bg == 1);
-    CHECK(stored[12].fg == 0 && stored[12].bg == 1);
+    CHECK(stored[0].fg == E(&scheme, 1) && stored[0].bg == E(&scheme, 1));
+    CHECK(stored[12].fg == E(&scheme, 0) && stored[12].bg == E(&scheme, 1));
 
     /* The key off. */
-    terms_set_contrast(&ed.terms, scheme.palette, 0);
+    terms_set_contrast(&ed.terms, &scheme, 0);
     windraw_draw(&ed.windows, screen);
-    CHECK(screen_cell(screen, 0, 1)->fg == 1);
-    CHECK(screen_cell(screen, 12, 1)->fg == 0);
-    CHECK(screen_cell(screen, 3, 1)->fg == 1);
+    CHECK(cell_fg(screen_cell(screen, 0, 1)) == E(&scheme, 1));
+    CHECK(cell_fg(screen_cell(screen, 12, 1)) == E(&scheme, 0));
+    CHECK(cell_fg(screen_cell(screen, 3, 1)) == E(&scheme, 1));
     screen_free(screen);
     terms_close(&ed.terms, id);
     editor_free(&ed);
@@ -919,18 +961,16 @@ test_drawing(void)
     text[6] = '\0';
     CHECK_TEXT(text, "second");
     cell = screen_cell(screen, 6, 1);
-    CHECK(cell->fg == 4);
+    CHECK(cell_fg(cell) == E(&the_scheme, 4));
     CHECK((cell->attr & CELL_BOLD) != 0);
     cell = screen_cell(screen, 0, 1);
-    CHECK(cell->fg == COLOR_FG(ROLE_TEXT));
-    CHECK(cell->bg == COLOR_BG(ROLE_TEXT));
+    CHECK(cell->role == ROLE_TEXT);
 
     /* The title row has the name of the buffer; the cell under the cursor of
      * the terminal has the colors of the cursor. */
     CHECK(strncmp(text, "second", 6) == 0);
     cell = screen_cell(screen, 0, 3);
-    CHECK(cell->fg == COLOR_FG(ROLE_CURSOR));
-    CHECK(cell->bg == COLOR_BG(ROLE_CURSOR));
+    CHECK(cell->role == ROLE_CURSOR);
 
     /* The cursor is not drawn when the program hid it. */
     terms_send(&ed.terms, id, "\n", 1);
@@ -938,14 +978,15 @@ test_drawing(void)
     ed.terms.table[0]->term->cursor_visible = 0;
     windraw_draw(&ed.windows, screen);
     cell = screen_cell(screen, 0, 3);
-    CHECK(cell->bg == COLOR_BG(ROLE_TEXT));
+    CHECK(cell_bg(cell) == the_scheme.role_bg[ROLE_TEXT]);
 
     /* A selection is drawn in the colors of a block. */
     CHECK(terms_mouse(&ed.terms, TERMS_PRESS, 1, 0, 1) == 1);
     CHECK(terms_mouse(&ed.terms, TERMS_MOVE, 1, 3, 1) == 1);
     windraw_draw(&ed.windows, screen);
-    CHECK(screen_cell(screen, 2, 1)->bg == COLOR_BG(ROLE_BLOCK));
-    CHECK(screen_cell(screen, 5, 1)->bg == COLOR_BG(ROLE_TEXT));
+    CHECK(screen_cell(screen, 2, 1)->role == ROLE_BLOCK);
+    CHECK(cell_bg(screen_cell(screen, 5, 1)) ==
+          the_scheme.role_bg[ROLE_TEXT]);
     CHECK(terms_mouse(&ed.terms, TERMS_RELEASE, 1, 3, 1) == 1);
 
     /* A window which does not show the terminal live shows its buffer. */
@@ -1102,6 +1143,9 @@ int
 main(void)
 {
     struct sigaction action;
+
+    colors_default(&the_scheme);
+    colors_activate(&the_scheme);
 
     memset(&action, 0, sizeof action);
     action.sa_handler = on_alarm;

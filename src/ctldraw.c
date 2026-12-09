@@ -22,21 +22,21 @@
 struct painter {
     ctl_rect_function rect;
     void *context;
-    const struct rgb *palette;
+    const struct screen_colors *colors;
 };
 
 
 static struct rgb
 role_fg(const struct painter *p, enum color_role role)
 {
-    return p->palette[COLOR_FG(role)];
+    return p->colors->table[p->colors->role_fg[role]];
 }
 
 
 static struct rgb
 role_bg(const struct painter *p, enum color_role role)
 {
-    return p->palette[COLOR_BG(role)];
+    return p->colors->table[p->colors->role_bg[role]];
 }
 
 
@@ -206,10 +206,10 @@ paint_mark(const struct painter *p, const struct screen *screen,
 {
     const struct cell *cell = screen_cell(screen, control->column,
                                           control->row);
-    struct rgb surface = p->palette[cell != NULL ? cell->bg :
-                                    COLOR_BG(ROLE_DIALOG)];
-    struct rgb inkc = p->palette[cell != NULL ? cell->fg :
-                                 COLOR_FG(ROLE_DIALOG)];
+    struct rgb surface = p->colors->table[p->colors->role_bg[
+        cell != NULL ? cell->role : ROLE_DIALOG]];
+    struct rgb inkc = p->colors->table[p->colors->role_fg[
+        cell != NULL ? cell->role : ROLE_DIALOG]];
     struct rgb mark = role_fg(p, ROLE_BUTTON);
     struct rgb well;
     struct rgb light = role_fg(p, ROLE_BUTTON_EDGE);
@@ -393,9 +393,25 @@ paint_grid(const struct painter *p, const struct screen *screen,
     for (i = 1; i < control->height; i++) {
         fill(p, x, y + i * cell_height - 1, tiles * tile_width, 1, &dialog);
     }
-    if (cell != NULL) {
-        struct rgb under = p->palette[cell->bg];
+    if (screen->grid_table != NULL) {
+        int k;
 
+        /* Every tile has its exact color of the table, whatever the cells
+         * under the grid hold. */
+        for (k = 0; k < tiles * control->height; k++) {
+            fill(p, x + (k % tiles) * tile_width,
+                 y + (k / tiles) * cell_height, tile_width - 1,
+                 cell_height - 1, &screen->grid_table[k % COLORS_TABLE_SIZE]);
+        }
+    }
+    if (cell != NULL) {
+        struct rgb under = p->colors->table[p->colors->role_bg[cell->role]];
+
+        if (screen->grid_table != NULL) {
+            under = screen->grid_table[(control->length * tiles +
+                                        control->start) %
+                                       COLORS_TABLE_SIZE];
+        }
         fill(p, cx, cy, tile_width, cell_height, &under);
     }
     /* The cursor: a ring of white around a ring of black, so that it shows
@@ -432,7 +448,8 @@ ctldraw_bounds(const struct screen_control *control, int cell_width,
 
 void
 ctldraw_control(ctl_rect_function rect, void *context,
-                const struct rgb *palette, const struct screen *screen,
+                const struct screen_colors *colors,
+                const struct screen *screen,
                 const struct screen_control *control, int cell_width,
                 int cell_height)
 {
@@ -444,7 +461,7 @@ ctldraw_control(ctl_rect_function rect, void *context,
 
     painter.rect = rect;
     painter.context = context;
-    painter.palette = palette;
+    painter.colors = colors;
     ctldraw_bounds(control, cell_width, cell_height, &x, &y, &width, &height);
     switch (control->kind) {
     case SCREEN_CTL_BUTTON:
@@ -464,6 +481,11 @@ ctldraw_control(ctl_rect_function rect, void *context,
     {
         struct rgb edge = role_fg(&painter, ROLE_DIALOG);
 
+        if ((control->flags & SCREEN_CTL_TABLE) != 0 &&
+            screen->grid_table != NULL) {
+            fill(&painter, x, y, width, height,
+                 &screen->grid_table[control->start % COLORS_TABLE_SIZE]);
+        }
         round_frame(&painter, x, y + 1, width, height - 2, &edge);
         break;
     }

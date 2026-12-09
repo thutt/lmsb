@@ -128,28 +128,24 @@ draw(struct picklist *list)
     char shown[PICKLIST_FILTER + 16];
     int row;
 
-    screen_fill(surface, 0, 0, list->columns, 1, ' ', LAYER_PROMPT_FG,
-                LAYER_PROMPT_BG);
-    screen_text(surface, 1, 0, list->title, LAYER_PROMPT_FG, LAYER_PROMPT_BG);
+    screen_fill(surface, 0, 0, list->columns, 1, ' ', LAYER_PROMPT);
+    screen_text(surface, 1, 0, list->title, LAYER_PROMPT);
     snprintf(shown, sizeof shown, "Filter: %s_", list->filter);
-    screen_fill(surface, 0, 1, list->columns, 1, ' ', LAYER_MENU_FG,
-                LAYER_MENU_BG);
-    screen_text(surface, 1, 1, shown, LAYER_MENU_FG, LAYER_MENU_BG);
+    screen_fill(surface, 0, 1, list->columns, 1, ' ', LAYER_MENU);
+    screen_text(surface, 1, 1, shown, LAYER_MENU);
     for (row = 0; row < list->body; row++) {
         size_t at = list->top + conv_size(row);
         int chosen = at == list->selected;
-        uint8_t fg = LAYER_MENU_FG;
-        uint8_t bg = LAYER_MENU_BG;
+        uint8_t role = LAYER_MENU;
 
         if (chosen != 0) {
-            layer_highlight(LAYER_SELECT_FG, LAYER_SELECT_BG, LAYER_MENU_FG,
-                            LAYER_MENU_BG, &fg, &bg);
+            role = layer_highlight(LAYER_SELECT, LAYER_MENU);
         }
 
-        screen_fill(surface, 0, row + 2, list->columns, 1, ' ', fg, bg);
+        screen_fill(surface, 0, row + 2, list->columns, 1, ' ', role);
         if (at < list->matches) {
-            screen_text(surface, 1, row + 2, list->lines[list->shown[at]], fg,
-                        bg);
+            screen_text(surface, 1, row + 2, list->lines[list->shown[at]],
+                        role);
         }
     }
 }

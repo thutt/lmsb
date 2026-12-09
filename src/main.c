@@ -695,13 +695,28 @@ handle_event(struct state *state, const struct event *event)
 }
 
 
+/* Give the front end the color table and the roles of the scheme of the
+ * session, and make the scheme the one which the core draws with. */
+static void
+set_front_end_colors(struct frontend *fe, struct session_env *session)
+{
+    struct screen_colors colors;
+
+    colors_activate(&session->scheme);
+    colors.table = session->scheme.table;
+    colors.role_fg = session->scheme.role_fg;
+    colors.role_bg = session->scheme.role_bg;
+    fe_set_colors(fe, &colors);
+}
+
+
 /* What is done when the program is idle, and after every event: draw again
  * with the colors if the scheme changed, and write the recovery file of a
  * buffer which is due. */
 static void
 idle_work(struct state *state)
 {
-    terms_set_contrast(&state->editor.terms, state->session->scheme.palette,
+    terms_set_contrast(&state->editor.terms, &state->session->scheme,
                        config_int(&state->session->config,
                                   "terminal::min_contrast",
                                   TERMS_MIN_CONTRAST));
@@ -712,8 +727,7 @@ idle_work(struct state *state)
     int result;
 
     if (session->palette_serial != state->palette_seen) {
-        fe_set_palette(state->fe, session->scheme.palette);
-        layer_set_palette(session->scheme.palette);
+        set_front_end_colors(state->fe, session);
         state->palette_seen = session->palette_serial;
     }
     count = bufferlist_files(&state->editor.buffers, files, BUFFERLIST_MAX);
@@ -1085,8 +1099,7 @@ main(int argc, char **argv)
     buildkeys_init(&state.buildkeys, build_read_event, build_draw_window,
                    &state);
     build_set_idle(&editor->build, buildkeys_idle, &state.buildkeys);
-    fe_set_palette(state.fe, session->scheme.palette);
-    layer_set_palette(session->scheme.palette);
+    set_front_end_colors(state.fe, session);
     state.palette_seen = session->palette_serial;
     offer_recovery(&state);
 

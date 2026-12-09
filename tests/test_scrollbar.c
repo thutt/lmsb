@@ -297,10 +297,8 @@ test_layout_and_cells(void)
     CHECK(bar.rows == height && bar.track == height - 2);
     for (row = 1; row <= height; row++) {
         CHECK(glyph(COLUMNS - 1, row) == SCROLL_TRACK);
-        CHECK(screen_cell(screen, COLUMNS - 1, row)->fg ==
-              COLOR_FG(ROLE_SCROLLBAR));
-        CHECK(screen_cell(screen, COLUMNS - 1, row)->bg ==
-              COLOR_BG(ROLE_SCROLLBAR));
+        CHECK(screen_cell(screen, COLUMNS - 1, row)->role == ROLE_SCROLLBAR);
+        CHECK(screen_cell(screen, COLUMNS - 1, row)->role == ROLE_SCROLLBAR);
     }
     CHECK(glyph(COLUMNS - 2, 1) == 'L' || glyph(COLUMNS - 2, 1) == ' ');
     CHECK(scrollbar_part_at(&bar, 1) == SCROLL_NONE);
@@ -314,22 +312,20 @@ test_layout_and_cells(void)
     CHECK(bar.plain == 0 && bar.start == 0 && bar.length >= 1);
     CHECK(glyph(COLUMNS - 1, bar.row) == SCROLL_ARROW_UP);
     CHECK(glyph(COLUMNS - 1, bar.row + bar.rows - 1) == SCROLL_ARROW_DOWN);
-    CHECK(screen_cell(screen, COLUMNS - 1, bar.row)->fg ==
-          COLOR_FG(ROLE_BORDER));
-    CHECK(screen_cell(screen, COLUMNS - 1, bar.row)->bg ==
-          COLOR_BG(ROLE_BORDER));
+    CHECK(screen_cell(screen, COLUMNS - 1, bar.row)->role == ROLE_BORDER);
+    CHECK(screen_cell(screen, COLUMNS - 1, bar.row)->role == ROLE_BORDER);
     for (row = 0; row < bar.track; row++) {
         struct cell *cell = screen_cell(screen, COLUMNS - 1,
                                         bar.row + 1 + row);
 
         if (row >= bar.start && row < bar.start + bar.length) {
             CHECK(cell->ch == SCROLL_THUMB);
-            CHECK(cell->fg == COLOR_FG(ROLE_SCROLLTHUMB));
-            CHECK(cell->bg == COLOR_BG(ROLE_SCROLLTHUMB));
+            CHECK(cell->role == ROLE_SCROLLTHUMB);
+            CHECK(cell->role == ROLE_SCROLLTHUMB);
         } else {
             CHECK(cell->ch == SCROLL_TRACK);
-            CHECK(cell->fg == COLOR_FG(ROLE_SCROLLBAR));
-            CHECK(cell->bg == COLOR_BG(ROLE_SCROLLBAR));
+            CHECK(cell->role == ROLE_SCROLLBAR);
+            CHECK(cell->role == ROLE_SCROLLBAR);
         }
     }
     /* The bar is also a control of the screen (worklist C94): the front

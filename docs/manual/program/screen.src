@@ -190,9 +190,9 @@ names none of them gets colors worked out from the roles {c:dialog} and
 {c:selected}, so that a button stands out from the dialog.
 
 .h2 Colors [prog-screen-colors]
-The cells of the screen hold palette numbers, and a color scheme gives each of
-the 256 numbers its RGB value.  The numbers 16 to 73 belong to the roles,
-each a foreground and a background.  The roles are:
+The cells of the screen hold one role index each, and a color scheme gives
+each role the entries of its foreground and of its background in the color
+table of 256 colors.  The roles of the editor are:
 .table 22 38
 Group | Roles
 Text | {c:text}, {c:cursor}, {c:status}, {c:title}, {c:border},
@@ -227,7 +227,8 @@ the screen again; {c:colors::set} changes one role until the scheme changes
 or lmsb ends, and {c:colors::save} writes the scheme and the colors of the
 roles to the configuration.
 
-A scheme file has lines {c:palette.N = COLOR}, {c:ROLE = COLOR on COLOR} and
+A scheme file has lines {c:table.N = COLOR}, {c:palette.N = COLOR},
+{c:ROLE = COLOR on COLOR} and
 {c:ROLE = COLOR}.  A color is {c:#rrggbb}, {c:#rgb} or {c:X11::name}, a color
 name of the X Window System such as {c:X11::salmon}.  After the colors a line
 may have the style words {c:bold}, {c:italic}, {c:underline} and {c:plain},
@@ -256,14 +257,16 @@ is 0 to 1000000000.
 .h3 The command Color [prog-screen-color-dialog]
 {k:Ctrl-F10} runs the command {c:colorcmd::color}.  The dialog asks for the
 background color, the foreground color, and the title, message and error
-colors, each a color of the palette.  The dialog shows each field as a patch
-of its color, with no number.  A grid of 16 by 16 cells shows all 256 colors,
-each in its own color; the number of a cell is 16 times its row plus its
-column.  A sample of the text, the title, the message and the error row
-changes as the fields change.  Under the grid the dialog names the color under
-the pointer, as {c:X11::name} when the X Window System has a name for it and
-as {c:#rrggbb} when it has none.  With the pointer off the grid, the color of
-the grid cursor is named.
+colors, each an entry of the color table.  The dialog shows each field as a
+patch of its color, with no number.  A grid of 16 by 16 cells shows all 256
+colors, each in its own color; the number of a cell is 16 times its row plus
+its column, and it is the entry of the color table.  The key
+{k:Shift-Ctrl-F10} runs {c:colorcmd::roles}, which shows the roles and sets
+each from the grid.  A sample of the text, the title, the message and the
+error row changes as the fields change.  Under the grid the dialog names the
+color under the pointer, as {c:X11::name} when the X Window System has a name
+for it and as {c:#rrggbb} when it has none.  With the pointer off the grid,
+the color of the grid cursor is named.
 
 The keyboard chooses a color as follows.  The space bar, {k:Alt-g}, or
 {k:Tab} past the buttons goes from a field to the grid, whose cursor is on

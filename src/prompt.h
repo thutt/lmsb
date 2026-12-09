@@ -316,7 +316,7 @@ message_line_key(struct message_line *line);
  * is marked by a bang in the first column and by its colour. */
 void
 message_line_draw(const struct message_line *line, struct screen *screen,
-                  int row, unsigned char fg, unsigned char bg);
+                  int row, uint8_t role);
 
 
 /* The widgets. */

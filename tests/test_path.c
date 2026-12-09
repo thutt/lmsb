@@ -660,7 +660,7 @@ fixture_start(struct fixture *fx)
 static void
 row_of(struct fixture *fx, int row, char *out, size_t size)
 {
-    screen_fill(fx->screen, 0, 0, SCREEN_COLUMNS, SCREEN_ROWS, '.', 7, 0);
+    screen_fill(fx->screen, 0, 0, SCREEN_COLUMNS, SCREEN_ROWS, '.', ROLE_TEXT);
     layer_stack_compose(&fx->stack, fx->screen);
     screen_row_text(fx->screen, row, 0, SCREEN_COLUMNS, out, size);
 }
@@ -724,9 +724,9 @@ test_widget_live_list(void)
     row_of(&fx, SCREEN_ROWS - 10, row, sizeof row);
     CHECK(row[0] == '.' && row[79] == '.');
     cell = screen_cell(fx.screen, 3, SCREEN_ROWS - 9);
-    CHECK(cell != NULL && cell->bg == LAYER_SELECT_BG);
+    CHECK(cell != NULL && cell->role == LAYER_SELECT);
     cell = screen_cell(fx.screen, 3, SCREEN_ROWS - 8);
-    CHECK(cell != NULL && cell->bg == LAYER_MENU_BG);
+    CHECK(cell != NULL && cell->role == LAYER_MENU);
 
     /* Typing narrows the list; fewer lines than the room are drawn next to
      * the line. */
@@ -769,11 +769,11 @@ test_widget_live_list(void)
     row_of(&fx, SCREEN_ROWS - 2, row, sizeof row);
     CHECK(strncmp(row, " buf10", 6) == 0);
     cell = screen_cell(fx.screen, 3, SCREEN_ROWS - 2);
-    CHECK(cell != NULL && cell->bg == LAYER_SELECT_BG);
-    CHECK(cell->fg == LAYER_SELECT_FG);
+    CHECK(cell != NULL && cell->role == LAYER_SELECT);
+    CHECK(cell->role == LAYER_SELECT);
     cell = screen_cell(fx.screen, 3, SCREEN_ROWS - 3);
-    CHECK(cell != NULL && cell->bg == LAYER_MENU_BG);
-    CHECK(cell->fg == LAYER_MENU_FG);
+    CHECK(cell != NULL && cell->role == LAYER_MENU);
+    CHECK(cell->role == LAYER_MENU);
 
     /* A click on the line puts the cursor there; a click on the list does
      * not. */
@@ -878,9 +878,9 @@ test_picklist(void)
     row_of(&fx, 10, row, sizeof row);
     CHECK(strncmp(row + 20, " main.c   /p/src/main.c", 23) == 0);
     cell = screen_cell(fx.screen, 25, 10);
-    CHECK(cell != NULL && cell->bg == LAYER_SELECT_BG);
+    CHECK(cell != NULL && cell->role == LAYER_SELECT);
     cell = screen_cell(fx.screen, 25, 11);
-    CHECK(cell != NULL && cell->bg == LAYER_MENU_BG);
+    CHECK(cell != NULL && cell->role == LAYER_MENU);
 
     /* A person who keeps Alt down moves with Alt-Down and Alt-Up. */
     key_to(layer, "Alt-Down", "");
@@ -1031,7 +1031,7 @@ test_picklist(void)
     row_of(&fx, layer->y + 2, row, sizeof row);
     CHECK(strncmp(row + layer->x, " item 16", 8) == 0);
     cell = screen_cell(fx.screen, layer->x + 3, layer->y + 16);
-    CHECK(cell != NULL && cell->bg == LAYER_SELECT_BG);
+    CHECK(cell != NULL && cell->role == LAYER_SELECT);
     key_to(layer, "PgUp", "");
     CHECK(picklist_selected(list) == 15);
     key_to(layer, "Home", "");

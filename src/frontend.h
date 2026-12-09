@@ -125,11 +125,11 @@ fe_set_font(struct frontend *fe, const char *family, double size);
 
 
 /*
- * Use the colors of a palette (PALETTE_COUNT entries, which the numbers fg
- * and bg of the cells index) and draw the whole screen again.
+ * Use a color table and the roles of the cells (screen_colors in screen.h)
+ * and draw the whole screen again.  The front end keeps the pointers.
  */
 void
-fe_set_palette(struct frontend *fe, const struct rgb *palette);
+fe_set_colors(struct frontend *fe, const struct screen_colors *colors);
 
 
 /* The most descriptors which fe_set_wait_fds takes. */

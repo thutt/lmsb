@@ -21,10 +21,67 @@ how BRIEF 3.1 handled colors; docs/CONFIG-FORMAT.txt section 6 is the format
 of the scheme files and of the configuration keys.
 
 
+0. The final model (item C175, 2026-12-08)
+-----------------------------------------
+
+Every screen cell holds ONE 8 bit role index and the style bits, and no
+color (struct cell in src/screen.h).  A role holds an 8 bit index into the
+color table of the scheme for its foreground and one for its background; the
+color table has 256 entries, all different, each any RGB color.  Drawing
+resolves cell -> role -> table entry -> RGB, in the front end (src/xfront.c,
+src/ctldraw.c) from the arrays of the scheme (struct screen_colors).
+
+The roles 0 to 28 are those of the editor (src/colors.h, enum color_role).  The
+roles 29 to 255 are a pool, given out on demand by colors_pair_role (foreground
+entry, background entry, style): the terminal emulation needs a pair for each
+color combination of the program in a buffer, a hot key letter needs the
+foreground of the role hotkey on the background of its row (colors_mix_role),
+the cursor of a field needs the role turned round (colors_reverse_role), and a
+window color needs the role of the text on another background
+(colors_role_on_entry).  A pair which a role of the editor has is that role.
+When the pool is full the role which was used least recently is taken over, so
+at most 227 pairs besides the roles of the editor can be on the screen at
+once; the front end draws everything again when this happens (colors_epoch).
+
+The terminal emulation (src/term.c) keeps its own cells with table entries.
+The ANSI colors 0 to 15 and the 256 color codes name the terminal palette: the
+numbers 0 to 15 are 16 entries of the color table which the scheme sets (the
+scheme file lines palette.0 to palette.15; the order is the old one, 0 black,
+1 blue, 2 green, 3 cyan, 4 red, so that old macros mean the same), and the
+numbers 16 to 255 are the entries of the table nearest to the usual xterm cube
+and greys; a 24 bit color is the nearest entry.  The DOS colors as such are
+gone.  window_color (0 to 7), color_palette, color_set_role and
+color_syntax_roles keep their names and take the numbers of the terminal
+palette; everything of the color selector (the Color dialog, color_role_set,
+color_table, color_table_set, color_role_entry) takes entries of the table.
+
+The color selector.  The dialog Color (Ctrl-F10) has the five colors of BRIEF
+as fields and the grid of the 256 entries of the table; each of the five can
+be set from the grid, or from any role with the button From role.  The dialog
+of the roles (colorcmd::roles, Shift-Ctrl-F10) shows the 29 roles, each row
+the name in the colors of the role with a patch of its foreground and one of
+its background (the control rolelist of src/dialog.c), so there are 29 places
+where a color of a role is chosen; a role is set by choosing a table entry for
+its foreground and one for its background.  A table entry is set to any color
+with the field Box color and the button Set box (#rrggbb, #rgb or X11::name).
+The grid and the patches are painted by the front end from the table, so the
+cells under them hold a role which only looks about the same.
+
+A front end which draws cells only (and has fewer colors) maps the color of
+each role to the nearest color it has; this tree has only the X front end,
+and terminal::min_contrast works on the table entries.  Old scheme files stay
+readable: palette.N for N from 16 is read and ignored.
+
+The sections 1 to 7 below describe the design of items C24 to C106 and still
+speak of palette numbers; where they differ from this section, this section
+holds.
+
+
 1. The model, and where it differs from BRIEF
 ---------------------------------------------
 
-Kept from BRIEF: the 16 DOS colors in the palette numbers 0 to 15; the
+Kept from BRIEF: the 16 DOS colors in the palette numbers 0 to 15 (as text
+colors of the core, not as colors of the selector, see C175); the
 command Color with five questions (the background, the foreground, the
 title, the message and the error color) and its two checks ("Invalid color:
 must be 0-15" and "Invalid color: same as background" for the foreground, the
@@ -71,22 +128,47 @@ as a field is chosen.  At the right is the grid of all 256 colors
 of its palette number (the number of a cell is 16 times its row plus its
 column), with no list and no scrolling, so no color is left out; under it are
 the marks of the cursor and the field which Enter sets
-("Enter sets: Foreground color").  The first 16 cells are the DOS colors, then
-come the colors of the roles of the scheme (numbers 16 to 73) and the 6 by 6
-by 6 cube and the greys, as the scheme has them.  The 16 names of the DOS
-colors, which the old list showed, are no longer in the dialog.
+("Enter sets: Foreground color").
 
-No color twice (C170). The numbers 16 to 73 are the slots of the roles, which
-hold the colors of the roles, and in the built-in scheme these are copies of
-the 16 DOS colors (the block background of number 29 is the number 3,
-#00aaaa). The grid shows a number only when no entry of more weight has its
-color (colors_selector_shows: the DOS colors, then the cube and the greys,
-then the roles; the lower number wins among equals); the other cells are drawn
-as a light hatch on the background of the dialog. A cell cannot be made
-distinct by changing the slot, because a role needs its exact color, and no
-more slots exist (a cell holds 8 bits). tests/test_colors.c
-(test_selector_distinct) checks every pair of shown entries in the built-in
-scheme and in the shipped ones.
+The 256 cells are the 256 entries of the color table of the scheme (C175,
+below), not palette numbers.  The 16 names of the DOS colors, which the old
+list showed, are no longer in the dialog, and the DOS colors have no place of
+their own in the grid.
+
+The color table (C175).  struct color_scheme has a table of 256 colors, all
+different, ordered so that a person finds a color: the first row of the grid
+has 16 greys from black to white, and each of the 15 rows after it has one hue
+(24 degrees apart, from red) in 16 lightnesses from dark to light
+(colors_default).  A role holds the number of a table entry for its foreground
+and one for its background (role_fg and role_bg).  The palette which the cells
+name keeps the slots of the roles (numbers 16 to 73); colors_resolve copies the
+colors of the entries which the roles use into them, so drawing goes from the
+cell to the palette slot of the role, whose color is the color of the table
+entry of the role.  Any color can be selected: colors_set_role (used by the
+configuration keys colors::role::NAME, the scheme files and color_set_role)
+takes any RGB; if the table has no entry of that color, the entry which no other
+role uses and which is nearest to it is set to the color, so the role has
+exactly the color asked for and the table keeps 256 different colors.  The
+button "Set box" of the dialog and the primitive color_table_set set one entry
+to any color typed as #rrggbb, #rgb or X11::name; the roles which use it follow;
+a color which another entry has is refused.  Scheme files may name table
+entries with the lines "table.N = COLOR"; the lines "palette.N = COLOR" still
+set the palette numbers which the terminal emulation and the window colors use
+(0 to 15 and 74 to 255; the slots of the roles are filled from the table and
+ignore them), so old scheme files stay readable.  The built-in numbers 0 to 15
+are no longer offered as colors of the selector; they still name the text
+colors which the core, the terminal emulation and the window colors use.
+
+The grid and the color fields are drawn exactly by the front end from the
+table (screen.grid_table, SCREEN_CTL_GRID and the patch flag SCREEN_CTL_TABLE
+in ctldraw.c), because the cells hold 8 bit palette numbers and cannot name
+256 colors besides the roles.  The cells under them hold the nearest palette
+number (dialog.c, table_cell), so a front end which draws cells only shows an
+approximation.  A terminal with fewer colors maps a color to the nearest it
+has (terminal::min_contrast; src/term.c).  tests/test_colors.c
+(test_table_distinct and test_table_any_color) check that the table has 256
+different colors in the built-in scheme and in the shipped ones, that every
+role holds its colors, and that a typed color reaches the role unchanged.
 
 The grid with the keyboard (C54).  The fields take typed numbers as before.
 Alt-G (the hot key of the text above the grid) goes to the grid, and so does

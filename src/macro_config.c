@@ -58,6 +58,7 @@ session_env_init(struct session_env *env)
     memset(env, 0, sizeof *env);
     config_init(&env->config);
     colors_default(&env->scheme);
+    colors_activate(&env->scheme);
     state_init(&env->state);
     statedir_init(&env->dir);
     autosave_init(&env->autosave, NULL, NULL);
@@ -67,6 +68,9 @@ session_env_init(struct session_env *env)
 void
 session_env_free(struct session_env *env)
 {
+    if (colors_active() == &env->scheme) {
+        colors_activate(NULL);
+    }
     config_free(&env->config);
     state_free(&env->state);
 }
@@ -1262,7 +1266,7 @@ prim_color_palette(struct macro_call *call)
     struct rgb color;
     char text[8];
 
-    if (env == NULL || number < 0 || number >= PALETTE_COUNT) {
+    if (env == NULL || number < 0 || number >= TABLE_COUNT) {
         return macro_return_int(call, 0);
     }
     color = colors_rgb(&env->scheme, conv_uint(number));

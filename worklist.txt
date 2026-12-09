@@ -2540,7 +2540,7 @@ C174 done    [R1 p2] A language configuration editor on a key (owner,
              window script scripts/xlangcfg.  GNU style is not offered: the
              indent of the engine has no half step.
 
-C175 open    [R1 p1] The color selector shows 256 different colors and
+C175 done    [R1 p1] The color selector shows 256 different colors and
              selects any color; the roles leave the color table (owner, 2026-12-08: "If you are displaying 256
              boxes, have different colors in each.  And allow lmsb to select
              any color.").  Replaces the hatching of C170.
@@ -2598,6 +2598,19 @@ C175 open    [R1 p1] The color selector shows 256 different colors and
              boxes differ in every shipped scheme, a typed #rrggbb reaches the
              role unchanged and is saved and read back, a screen test of the
              dialog.  The tests of C170 are replaced by these.
+
+             Done (branch c175b, 2026-12-08): every screen cell holds one
+             8 bit role index and the style bits; the roles 29 to 255 are a
+             pool on demand (colors_pair_role; at most 227 pairs besides the
+             roles of the editor on the screen at once); the terminal
+             emulation keeps table entries and takes a pool role for each pair
+             when it draws; the terminal palette numbers 0 to 15 are 16 entries
+             of the table set by the scheme, the others the nearest entries to
+             the xterm colors; the dialog of the roles (Shift-Ctrl-F10,
+             colorcmd::roles) shows the 29 roles with a foreground and a
+             background place each; the five colors of the command Color can
+             be taken from any role (button From role).  See
+             docs/COLOR-DESIGN.txt section 0 and docs/DECISIONS.txt.
 
 C176 done    [R1 p1] Shift-Ctrl-F7 puts the list of the manuals in a read-only
              buffer (owner, 2026-12-08: "Ctrl-Shift-F7 should put the list of

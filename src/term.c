@@ -77,122 +77,74 @@ term_char_width(uint32_t code)
 
 /* ---- Colors ---- */
 
-static struct color_scheme builtin_scheme;
-static int builtin_ready;
-
-
-static const struct rgb *
-palette_of(const struct term *term)
+static const struct color_scheme *
+scheme_of(const struct term *term)
 {
-    if (term->palette != NULL) {
-        return term->palette;
-    }
-    if (builtin_ready == 0) {
-        colors_default(&builtin_scheme);
-        builtin_ready = 1;
+    if (term->scheme != NULL) {
+        return term->scheme;
     }
 
-    return builtin_scheme.palette;
+    return colors_active();
 }
 
 
-/* The levels of the color cube of the 256 color palette of xterm, and its
- * 24 greys. */
-static const uint8_t cube_levels[6] = { 0, 95, 135, 175, 215, 255 };
-
-static const uint8_t grey_levels[24] = {
-    8, 18, 28, 38, 48, 58, 68, 78, 88, 98, 108, 118, 128, 138, 148, 158,
-    168, 178, 188, 198, 208, 218, 228, 238
-};
-
-
-/* The color of number n of the usual 256 color palette of xterm. */
-static struct rgb
-xterm_color(int n)
+/* The table entry of a number of the terminal palette. */
+static uint8_t
+palette_color(const struct term *term, unsigned int number)
 {
-    struct rgb color;
-
-    if (n < 232) {
-        int index = n - 16;
-
-        color.red = cube_levels[index / 36];
-        color.green = cube_levels[(index / 6) % 6];
-        color.blue = cube_levels[index % 6];
-
-        return color;
-    }
-    color.red = grey_levels[n - 232];
-    color.green = grey_levels[n - 232];
-    color.blue = grey_levels[n - 232];
-
-    return color;
+    return conv_uchar(colors_palette_entry(scheme_of(term), number));
 }
 
 
-/* The palette number which is nearest to a color.  The numbers of the roles
- * of the scheme are not candidates. */
+/* The table entry which is nearest to a color. */
 static uint8_t
 nearest(const struct term *term, int red, int green, int blue)
 {
-    const struct rgb *palette = palette_of(term);
-    long best = -1;
-    uint8_t found = 0;
-    int i;
-
-    for (i = 0; i < PALETTE_COUNT; i++) {
-        long dr;
-        long dg;
-        long db;
-        long distance;
-
-        if (i >= COLORS_ROLE_BASE && i < COLORS_ROLE_BASE + 2 * ROLE_COUNT) {
-            continue;
-        }
-        dr = red - palette[i].red;
-        dg = green - palette[i].green;
-        db = blue - palette[i].blue;
-        distance = 2 * dr * dr + 4 * dg * dg + 3 * db * db;
-        if (best < 0 || distance < best) {
-            best = distance;
-            found = conv_uchar(i);
-        }
-    }
-
-    return found;
+    return conv_uchar(colors_nearest_entry(scheme_of(term), red, green,
+                                           blue));
 }
 
 
-/* The palette number for a color of the 16 colors of a terminal. */
+/* The table entry for a color of the 16 colors of a terminal. */
 static uint8_t
-ansi_color(int n)
+ansi_color(const struct term *term, int n)
 {
-    return conv_uchar(ansi_to_dos[n & 7] + (n >= 8 ? 8 : 0));
+    return palette_color(term, conv_uint(ansi_to_dos[n & 7] +
+                                         (n >= 8 ? 8 : 0)));
 }
 
 
 static uint8_t
 indexed_color(const struct term *term, int n)
 {
-    struct rgb color;
-
     if (n < 0) {
         n = 0;
     }
     if (n > 255) {
         n = 255;
     }
-    if (n < 16) {
-        return ansi_color(n);
-    }
-    color = xterm_color(n);
 
-    return nearest(term, color.red, color.green, color.blue);
+    return palette_color(term, conv_uint(n < 16 ?
+                                         ansi_to_dos[n & 7] + (n >= 8 ? 8 : 0) :
+                                         n));
 }
 
 
 /* ---- The grid ---- */
 
-static struct cell *
+/* Take the combining marks away from a cell. */
+static void
+clear_marks(struct term_cell *cell)
+{
+    int i;
+
+    for (i = 0; i < SCREEN_MARKS; i++) {
+        cell->mark[i] = 0;
+    }
+}
+
+
+static struct term_cell *
 at(const struct term *term, int column, int row)
 {
     return term->cells + row * term->columns + column;
@@ -200,18 +152,18 @@ at(const struct term *term, int column, int row)
 
 
 static void
-blank_cell(const struct term *term, struct cell *cell)
+blank_cell(const struct term *term, struct term_cell *cell)
 {
     cell->ch = ' ';
     cell->fg = term->default_fg;
     cell->bg = term->bg;
     cell->attr = 0;
-    screen_clear_marks(cell);
+    clear_marks(cell);
 }
 
 
 static void
-blank_cells_plain(struct cell *cells, size_t count, uint8_t fg, uint8_t bg)
+blank_cells_plain(struct term_cell *cells, size_t count, uint8_t fg, uint8_t bg)
 {
     size_t i;
 
@@ -220,7 +172,7 @@ blank_cells_plain(struct cell *cells, size_t count, uint8_t fg, uint8_t bg)
         cells[i].fg = fg;
         cells[i].bg = bg;
         cells[i].attr = 0;
-        screen_clear_marks(&cells[i]);
+        clear_marks(&cells[i]);
     }
 }
 
@@ -276,7 +228,7 @@ row_free(struct term_row *row)
 
 
 static int
-cell_is_blank(const struct term *term, const struct cell *cell)
+cell_is_blank(const struct term *term, const struct term_cell *cell)
 {
     return cell->ch == ' ' && cell->bg == term->default_bg && cell->attr == 0;
 }
@@ -284,7 +236,7 @@ cell_is_blank(const struct term *term, const struct cell *cell)
 
 /* Keep a copy of a row of the main screen. */
 static void
-scrollback_push(struct term *term, const struct cell *cells)
+scrollback_push(struct term *term, const struct term_cell *cells)
 {
     struct term_row *slot;
     int length = term->columns;
@@ -411,7 +363,7 @@ scroll_up(struct term *term, int top, int bottom, int n, int keep)
     }
     memmove(at(term, 0, top), at(term, 0, top + n),
             conv_size(height - n) * conv_size(term->columns) *
-            sizeof (struct cell));
+            sizeof (struct term_cell));
     blank_rows(term, bottom - n + 1, bottom + 1);
 }
 
@@ -429,7 +381,7 @@ scroll_down(struct term *term, int top, int bottom, int n)
     }
     memmove(at(term, 0, top + n), at(term, 0, top),
             conv_size(height - n) * conv_size(term->columns) *
-            sizeof (struct cell));
+            sizeof (struct term_cell));
     blank_rows(term, top, top + n);
 }
 
@@ -460,13 +412,13 @@ reverse_index(struct term *term)
 
 /* The pen as the colors of a cell. */
 static void
-pen_cell(const struct term *term, uint32_t code, struct cell *cell)
+pen_cell(const struct term *term, uint32_t code, struct term_cell *cell)
 {
     uint8_t fg = term->fg;
     uint8_t bg = term->bg;
 
     if ((term->flags & TERM_PEN_DIM) != 0 && fg == term->default_fg) {
-        fg = TERM_DIM_COLOR;
+        fg = palette_color(term, TERM_DIM_COLOR);
     }
     if ((term->flags & TERM_PEN_REVERSE) != 0) {
         uint8_t swap = fg;
@@ -478,7 +430,7 @@ pen_cell(const struct term *term, uint32_t code, struct cell *cell)
     cell->fg = fg;
     cell->bg = bg;
     cell->attr = 0;
-    screen_clear_marks(cell);
+    clear_marks(cell);
     if ((term->flags & TERM_PEN_BOLD) != 0) {
         cell->attr |= CELL_BOLD;
     }
@@ -503,7 +455,7 @@ static void
 print_char(struct term *term, uint32_t code)
 {
     int width = term_char_width(code);
-    struct cell *cell;
+    struct term_cell *cell;
 
     if (width == 0) {
         return;
@@ -537,7 +489,7 @@ print_char(struct term *term, uint32_t code)
         if (count > 0) {
             memmove(at(term, from + count, term->y), at(term, from, term->y),
                     conv_size(term->columns - from - count) *
-                    sizeof (struct cell));
+                    sizeof (struct term_cell));
         }
     }
     blank_range(term, term->y, term->x, term->x + width);
@@ -713,7 +665,7 @@ restore_cursor(struct term *term)
 static void
 switch_screen(struct term *term, int alternate, int clear)
 {
-    struct cell *swap;
+    struct term_cell *swap;
 
     if (term->alternate == alternate) {
         return;
@@ -947,7 +899,7 @@ insert_chars(struct term *term, int n)
     split = room - n > 0 &&
         at(term, term->columns - n, term->y)->ch == TERM_WIDE_TAIL;
     memmove(at(term, term->x + n, term->y), at(term, term->x, term->y),
-            conv_size(room - n) * sizeof (struct cell));
+            conv_size(room - n) * sizeof (struct term_cell));
     blank_range(term, term->y, term->x, term->x + n);
     if (split != 0) {
         blank_cell(term, at(term, term->columns - 1, term->y));
@@ -970,7 +922,7 @@ delete_chars(struct term *term, int n)
     blank_range(term, term->y, term->x, term->x + 1);
     blank_range(term, term->y, term->x + n - 1, term->x + n);
     memmove(at(term, term->x, term->y), at(term, term->x + n, term->y),
-            conv_size(room - n) * sizeof (struct cell));
+            conv_size(room - n) * sizeof (struct term_cell));
     {
         int column;
 
@@ -1050,21 +1002,21 @@ sgr(struct term *term)
         } else if (value == 27) {
             term->flags &= ~conv_uint(TERM_PEN_REVERSE);
         } else if (value >= 30 && value <= 37) {
-            term->fg = ansi_color(value - 30);
+            term->fg = ansi_color(term, value - 30);
         } else if (value == 38) {
             i += extended_color(term, i, &term->fg);
         } else if (value == 39) {
             term->fg = term->default_fg;
         } else if (value >= 40 && value <= 47) {
-            term->bg = ansi_color(value - 40);
+            term->bg = ansi_color(term, value - 40);
         } else if (value == 48) {
             i += extended_color(term, i, &term->bg);
         } else if (value == 49) {
             term->bg = term->default_bg;
         } else if (value >= 90 && value <= 97) {
-            term->fg = ansi_color(value - 90 + 8);
+            term->fg = ansi_color(term, value - 90 + 8);
         } else if (value >= 100 && value <= 107) {
-            term->bg = ansi_color(value - 100 + 8);
+            term->bg = ansi_color(term, value - 100 + 8);
         }
     }
 }
@@ -1724,8 +1676,8 @@ term_new(int columns, int rows)
     }
     term->columns = columns;
     term->rows = rows;
-    term->default_fg = DEFAULT_FG;
-    term->default_bg = DEFAULT_BG;
+    term->default_fg = palette_color(term, TERM_DEFAULT_FG);
+    term->default_bg = palette_color(term, TERM_DEFAULT_BG);
     term->limit = TERM_SCROLLBACK_DEFAULT;
     soft_reset(term);
     blank_cells_plain(term->cells, count, term->default_fg,
@@ -1785,17 +1737,17 @@ term_set_colors(struct term *term, uint8_t fg, uint8_t bg)
 
 
 void
-term_set_palette(struct term *term, const struct rgb *palette)
+term_set_palette(struct term *term, const struct color_scheme *scheme)
 {
-    term->palette = palette;
+    term->scheme = scheme;
 }
 
 
 /* Copy the rows of a screen into a new one of another size.  "skip" rows at
  * the top are not copied. */
 static void
-copy_screen(const struct term *term, const struct cell *from,
-            struct cell *to, int columns, int rows, int skip)
+copy_screen(const struct term *term, const struct term_cell *from,
+            struct term_cell *to, int columns, int rows, int skip)
 {
     int row;
     int width = term->columns < columns ? term->columns : columns;
@@ -1804,7 +1756,7 @@ copy_screen(const struct term *term, const struct cell *from,
                       term->default_fg,
                       term->default_bg);
     for (row = 0; row < rows && row + skip < term->rows; row++) {
-        struct cell *line = to + row * columns;
+        struct term_cell *line = to + row * columns;
 
         memcpy(line, from + (row + skip) * term->columns,
                conv_size(width) * sizeof *line);
@@ -1820,8 +1772,8 @@ copy_screen(const struct term *term, const struct cell *from,
 int
 term_resize(struct term *term, int columns, int rows)
 {
-    struct cell *cells;
-    struct cell *other;
+    struct term_cell *cells;
+    struct term_cell *other;
     unsigned char *tabs;
     size_t count;
     int skip = 0;
@@ -1878,7 +1830,7 @@ term_resize(struct term *term, int columns, int rows)
 }
 
 
-const struct cell *
+const struct term_cell *
 term_cell(const struct term *term, int column, int row)
 {
     if (column < 0 || column >= term->columns || row < 0 ||
@@ -1929,7 +1881,8 @@ put_utf8(uint32_t code, char *out)
 
 
 size_t
-term_cells_text(const struct cell *cells, int count, char *out, size_t size)
+term_cells_text(const struct term_cell *cells, int count, char *out,
+                size_t size)
 {
     size_t length = 0;
     size_t kept = 0;

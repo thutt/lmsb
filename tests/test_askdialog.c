@@ -56,7 +56,7 @@ draw_text(void)
     int row;
     int column;
 
-    screen_fill(screen, 0, 0, COLUMNS, ROWS, ' ', 0, 0);
+    screen_fill(screen, 0, 0, COLUMNS, ROWS, ' ', ROLE_TEXT);
     layer_stack_compose(&stack, screen);
     for (row = 0; row < ROWS; row++) {
         for (column = 0; column < COLUMNS; column++) {

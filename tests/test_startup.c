@@ -213,7 +213,7 @@ probing_next(void *context, struct layer_event *event)
 
     if (current->next == 0 && shot != NULL) {
         screen_fill(shot, 0, 0, SCREEN_COLUMNS, SCREEN_ROWS, ' ',
-                    COLOR_FG(ROLE_TEXT), COLOR_BG(ROLE_TEXT));
+                    ROLE_TEXT);
         layer_stack_compose(&stack, shot);
     }
 

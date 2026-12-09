@@ -904,9 +904,8 @@ isearch_draw(struct layer *layer)
              d->is.fold != 0 ? " (any case)" : "", d->is.pattern,
              d->is.failing != 0 ? "   (failing)" : "",
              d->is.wrapped != 0 && d->is.failing == 0 ? "   (wrapped)" : "");
-    screen_fill(layer->surface, 0, 0, d->columns, 1, ' ', LAYER_PROMPT_FG,
-                LAYER_PROMPT_BG);
-    screen_text(layer->surface, 1, 0, text, LAYER_PROMPT_FG, LAYER_PROMPT_BG);
+    screen_fill(layer->surface, 0, 0, d->columns, 1, ' ', LAYER_PROMPT);
+    screen_text(layer->surface, 1, 0, text, LAYER_PROMPT);
 }
 
 

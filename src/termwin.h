@@ -108,7 +108,7 @@ struct terms {
     struct scrap *scrap;
     terms_message_fn message;
     void *message_context;
-    const struct rgb *palette;  /* The palette of the scheme, or NULL. */
+    const struct color_scheme *scheme;  /* The scheme, or NULL. */
     long min_contrast;          /* terminal::min_contrast: 0 is off. */
 };
 
@@ -260,22 +260,23 @@ terms_draw(void *context, const struct window *window, struct screen *screen,
 
 /*
  * The color a cell is drawn with.  The foreground "fg" of a cell on the
- * background "bg" (palette numbers) is kept if its ratio of contrast with the
- * background (rolepick_ratio) is at least "min_contrast"; if not, the bright
- * form of the same color (the DOS colors 0 to 7 have one) is taken if that
- * is readable, else the text color of the scheme, else white or black,
- * whichever contrasts more.  The background is never changed.  With no
- * palette or a minimum of zero the foreground is returned as it is.
+ * background "bg" (entries of the color table) is kept if its ratio of
+ * contrast with the background (rolepick_ratio) is at least "min_contrast"; if not, the bright
+ * form of the same color (the terminal palette numbers 0 to 7 have one, the
+ * numbers 8 to 15) is taken if that is readable, else the text color of the
+ * scheme, else the terminal colors 15 and 0, whichever contrasts more.  The
+ * background is never changed.  With no scheme or a minimum of zero the
+ * foreground is returned as it is.
  */
 uint8_t
-terms_readable_fg(const struct rgb *palette, long min_contrast, uint8_t fg,
-                  uint8_t bg);
+terms_readable_fg(const struct color_scheme *scheme, long min_contrast,
+                  uint8_t fg, uint8_t bg);
 
 
-/* Give the terminals the palette of the scheme and the least ratio of
- * contrast (the configuration key terminal::min_contrast) for the drawing. */
+/* Give the terminals the scheme and the least ratio of contrast (the
+ * configuration key terminal::min_contrast) for the drawing. */
 void
-terms_set_contrast(struct terms *terms, const struct rgb *palette,
+terms_set_contrast(struct terms *terms, const struct color_scheme *scheme,
                    long min_contrast);
 
 #endif

@@ -92,7 +92,7 @@ static const struct layer_ops quiet_ops = {
 static void
 fill_screen(struct screen *screen, uint32_t ch)
 {
-    screen_fill(screen, 0, 0, screen->columns, screen->rows, ch, 7, 0);
+    screen_fill(screen, 0, 0, screen->columns, screen->rows, ch, ROLE_TEXT);
 }
 
 
@@ -116,8 +116,8 @@ test_layer_cells(void)
     CHECK(layer->surface->columns == 5 && layer->surface->rows == 4);
     CHECK(layer->finished == 0 && layer->stack == NULL);
     cell = screen_cell(layer->surface, 4, 3);
-    CHECK(cell != NULL && cell->ch == ' ' && cell->fg == LAYER_TEXT_FG &&
-          cell->bg == LAYER_TEXT_BG);
+    CHECK(cell != NULL && cell->ch == ' ' && cell->role == LAYER_TEXT &&
+          cell->role == LAYER_TEXT);
     CHECK(screen_cell(layer->surface, 5, 0) == NULL);
     CHECK(layer_contains(layer, 3, 2));
     CHECK(layer_contains(layer, 7, 5));
@@ -266,8 +266,8 @@ test_compose(void)
     layer_stack_compose(&stack, screen);
     CHECK(at(screen, 2, 1) == '.');
 
-    screen_fill(first->surface, 0, 0, 3, 2, 'A', 1, 2);
-    screen_fill(second->surface, 0, 0, 3, 2, 'B', 3, 4);
+    screen_fill(first->surface, 0, 0, 3, 2, 'A', ROLE_CURSOR);
+    screen_fill(second->surface, 0, 0, 3, 2, 'B', ROLE_TITLE);
     CHECK(layer_stack_push(&stack, first) == 0);
     CHECK(first->stack == &stack);
     layer_stack_compose(&stack, screen);
@@ -275,7 +275,7 @@ test_compose(void)
     CHECK(at(screen, 1, 1) == '.' && at(screen, 5, 1) == '.');
     CHECK(at(screen, 2, 0) == '.' && at(screen, 2, 3) == '.');
     cell = screen_cell(screen, 3, 1);
-    CHECK(cell->fg == 1 && cell->bg == 2);
+    CHECK(cell->role == ROLE_CURSOR);
 
     /* The second layer is on top where they overlap. */
     fill_screen(screen, '.');
@@ -286,11 +286,11 @@ test_compose(void)
     CHECK(at(screen, 5, 3) == 'B' && at(screen, 3, 3) == 'B');
     CHECK(at(screen, 2, 2) == 'A');
     cell = screen_cell(screen, 3, 2);
-    CHECK(cell->fg == 3 && cell->bg == 4);
+    CHECK(cell->role == ROLE_TITLE);
     CHECK(layer_stack_top(&stack) == second);
 
     /* Cells which are outside the screen are cut. */
-    screen_fill(edge->surface, 0, 0, 4, 3, 'E', 7, 0);
+    screen_fill(edge->surface, 0, 0, 4, 3, 'E', ROLE_TEXT);
     CHECK(layer_stack_push(&stack, edge) == 0);
     fill_screen(screen, '.');
     layer_stack_compose(&stack, screen);
@@ -299,7 +299,7 @@ test_compose(void)
 
     /* A see-through cell shows the screen. */
     layer_make_transparent(first);
-    screen_put(first->surface, 1, 1, 'T', 7, 0);
+    screen_put(first->surface, 1, 1, 'T', ROLE_TEXT);
     fill_screen(screen, '.');
     layer_stack_compose(&stack, screen);
     CHECK(at(screen, 3, 2) == 'B');

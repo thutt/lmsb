@@ -18,6 +18,7 @@
  * Unit test of the screen of cells.
   */
 
+#include "colors.h"
 #include "check.h"
 #include "screen.h"
 
@@ -28,7 +29,7 @@ test_wide(struct screen *screen)
     /* U+4E16, then a with two acute accents and one more, then b. */
     CHECK(screen_text(screen, 0, 2,
                       "\xe4\xb8\x96" "a\xcc\x81\xcc\x82\xcc\x83" "b",
-                      7, 0) == 4);
+                      ROLE_TEXT) == 4);
     CHECK(screen_cell(screen, 0, 2)->ch == 0x4e16);
     CHECK(screen_cell(screen, 1, 2)->ch == (0x4e16 | SCREEN_TAIL));
     CHECK(screen_cell(screen, 2, 2)->ch == 'a');
@@ -43,22 +44,22 @@ test_wide(struct screen *screen)
     CHECK(screen_cell(screen, 1, 2)->mark[0] == 0x301);
 
     /* Writing a cell takes its marks away. */
-    screen_put(screen, 2, 2, 'q', 7, 0);
+    screen_put(screen, 2, 2, 'q', ROLE_TEXT);
     CHECK(screen_cell(screen, 2, 2)->mark[0] == 0);
 
     /* A half whose other half was covered is blanked. */
-    screen_put(screen, 1, 2, 'x', 7, 0);
+    screen_put(screen, 1, 2, 'x', ROLE_TEXT);
     screen_repair_wide(screen);
     CHECK(screen_cell(screen, 0, 2)->ch == ' ');
     CHECK(screen_cell(screen, 0, 2)->mark[0] == 0);
     CHECK(screen_cell(screen, 1, 2)->ch == 'x');
-    CHECK(screen_text(screen, 0, 2, "\xe4\xb8\x96", 7, 0) == 2);
-    screen_put(screen, 0, 2, 'y', 7, 0);
+    CHECK(screen_text(screen, 0, 2, "\xe4\xb8\x96", ROLE_TEXT) == 2);
+    screen_put(screen, 0, 2, 'y', ROLE_TEXT);
     screen_repair_wide(screen);
     CHECK(screen_cell(screen, 1, 2)->ch == ' ');
 
     /* A wide character which does not fit in the last cell is left out. */
-    CHECK(screen_text(screen, 8, 2, "z\xe4\xb8\x96", 7, 0) == 1);
+    CHECK(screen_text(screen, 8, 2, "z\xe4\xb8\x96", ROLE_TEXT) == 1);
     CHECK(screen_cell(screen, 9, 2)->ch == ' ');
 }
 
@@ -126,12 +127,11 @@ main(void)
     CHECK(screen_cell(screen, 0, 0)->ch == ' ');
 
     /* Plain and UTF-8 text. */
-    CHECK(screen_text(screen, 0, 0, "ab", 3, 4) == 2);
+    CHECK(screen_text(screen, 0, 0, "ab", ROLE_TITLE) == 2);
     CHECK(screen_cell(screen, 1, 0)->ch == 'b');
-    CHECK(screen_cell(screen, 1, 0)->fg == 3);
-    CHECK(screen_cell(screen, 1, 0)->bg == 4);
+    CHECK(screen_cell(screen, 1, 0)->role == ROLE_TITLE);
     CHECK(screen_text(screen, 0, 1, "\xc3\xa9\xe2\x95\x94\xf0\x9f\x98\x80",
-                      7, 0) == 4);
+                      ROLE_TEXT) == 4);
     CHECK(screen_cell(screen, 0, 1)->ch == 0xe9);
     CHECK(screen_cell(screen, 1, 1)->ch == 0x2554);
     CHECK(screen_cell(screen, 2, 1)->ch == 0x1f600);
@@ -139,12 +139,12 @@ main(void)
     test_wide(screen);
 
     /* A byte which is not UTF-8 becomes the replacement character. */
-    CHECK(screen_text(screen, 0, 2, "\xff" "x", 7, 0) == 2);
+    CHECK(screen_text(screen, 0, 2, "\xff" "x", ROLE_TEXT) == 2);
     CHECK(screen_cell(screen, 0, 2)->ch == 0xfffd);
     CHECK(screen_cell(screen, 1, 2)->ch == 'x');
 
     /* Text which does not fit is cut off. */
-    CHECK(screen_text(screen, 8, 3, "wxyz", 7, 0) == 2);
+    CHECK(screen_text(screen, 8, 3, "wxyz", ROLE_TEXT) == 2);
 
     /* A larger screen keeps what was there, and the new cells are blank. */
     CHECK(screen_resize(screen, 20, 8) == 0);
@@ -159,7 +159,7 @@ main(void)
     CHECK(screen_resize(screen, 0, 5) != 0);
     CHECK(screen->columns == 2);
 
-    screen_fill(screen, 0, 0, 2, 1, 'z', 1, 2);
+    screen_fill(screen, 0, 0, 2, 1, 'z', ROLE_CURSOR);
     CHECK(screen_cell(screen, 0, 0)->ch == 'z');
 
     screen_free(screen);

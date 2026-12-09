@@ -45,8 +45,11 @@
 #define COLUMNS 80
 #define ROWS 25
 
-#define TEXT_BG COLOR_BG(ROLE_TEXT)
-#define TEXT_FG COLOR_FG(ROLE_TEXT)
+#define TEXT_BG (colors_active()->role_bg[ROLE_TEXT])
+#define TEXT_FG (colors_active()->role_fg[ROLE_TEXT])
+
+/* The table entry of a number of the terminal palette. */
+#define PAL(number) (colors_palette_entry(colors_active(), (number)))
 
 static char root[PATH_MAX];
 static char file_path[PATH_MAX * 2];
@@ -144,7 +147,7 @@ load(const char *text)
 static void
 draw(void)
 {
-    screen_fill(screen, 0, 0, COLUMNS, ROWS, 'Z', 1, 1);
+    screen_fill(screen, 0, 0, COLUMNS, ROWS, 0x5a, ROLE_STATUS);
     windraw_draw(&editor.windows, screen);
     colordraw_marks(&editor, screen);
 }
@@ -164,7 +167,8 @@ cell_at(int column, int row)
 /* Whether a cell of the text of a window (column and row from the top left
  * of its text rectangle) has the colors. */
 static int
-text_cell_is(int index, int column, int row, int fg, int bg)
+text_cell_is(int index, int column, int row, unsigned int fg,
+             unsigned int bg)
 {
     struct window *window = windows_at(&editor.windows, conv_size(index));
     int x;
@@ -176,7 +180,24 @@ text_cell_is(int index, int column, int row, int fg, int bg)
     windows_text_rect(&editor.windows, window, &x, &y, &width, &height);
     cell = cell_at(x + column, y + row);
 
-    return cell->fg == fg && cell->bg == bg;
+    return colors_active()->role_fg[cell->role] == fg &&
+        colors_active()->role_bg[cell->role] == bg;
+}
+
+
+/* Whether a cell of the text rectangle of a window has the role. */
+static int
+text_cell_role(int index, int column, int row, uint8_t role)
+{
+    struct window *window = windows_at(&editor.windows, conv_size(index));
+    int x;
+    int y;
+    int width;
+    int height;
+
+    windows_text_rect(&editor.windows, window, &x, &y, &width, &height);
+
+    return cell_at(x + column, y + row)->role == role;
 }
 
 
@@ -240,8 +261,8 @@ test_draw(void)
     /* The first window has the color 3 as the background of its text cells,
      * where there is text and where there is none; the second has the
      * background of the scheme. */
-    CHECK(text_cell_is(0, 1, 0, TEXT_FG, 3));
-    CHECK(text_cell_is(0, 10, 5, TEXT_FG, 3));
+    CHECK(text_cell_is(0, 1, 0, TEXT_FG, PAL(3)));
+    CHECK(text_cell_is(0, 10, 5, TEXT_FG, PAL(3)));
     CHECK(text_cell_is(1, 1, 0, TEXT_FG, TEXT_BG));
     CHECK(text_cell_is(1, 10, 5, TEXT_FG, TEXT_BG));
     CHECK(cell_at(1, 1)->ch == 'e');
@@ -249,14 +270,13 @@ test_draw(void)
     /* The title row and the border column are not changed. */
     second = windows_at(&editor.windows, 0);
     windows_text_rect(&editor.windows, second, &x, &y, &width, &height);
-    CHECK(cell_at(x, second->y)->bg == COLOR_BG(ROLE_TITLE));
+    CHECK(cell_at(x, second->y)->role == ROLE_TITLE);
     CHECK(second->border != 0);
-    CHECK(cell_at(x + width, y)->bg == COLOR_BG(ROLE_BORDER) ||
-          cell_at(x + width, y)->bg == COLOR_BG(ROLE_BORDER_INACTIVE));
+    CHECK(cell_at(x + width, y)->role == ROLE_BORDER ||
+          cell_at(x + width, y)->role == ROLE_BORDER_INACTIVE);
 
     /* The cell of the cursor keeps the cursor colors. */
-    CHECK(text_cell_is(0, 0, 0, COLOR_FG(ROLE_CURSOR),
-                       COLOR_BG(ROLE_CURSOR)));
+    CHECK(cell_at(x, y)->role == ROLE_CURSOR);
 
     /* The color of a window which is made by a split is the color of the one
      * it came from. */
@@ -267,22 +287,22 @@ test_draw(void)
     CHECK(windows_at(&editor.windows, 1)->color == 6);
     CHECK(windows_at(&editor.windows, 2)->color == WINDOW_NO_COLOR);
     draw();
-    CHECK(text_cell_is(1, 3, 1, TEXT_FG, 6));
+    CHECK(text_cell_is(1, 3, 1, TEXT_FG, PAL(6)));
 
     /* The colors 0 and 7 are drawn too. */
     CHECK(run("window_color 0") == 0);
     draw();
-    CHECK(text_cell_is(1, 2, 1, TEXT_FG, 0));
+    CHECK(text_cell_is(1, 2, 1, TEXT_FG, PAL(0)));
     CHECK(run("window_color 7") == 0);
     draw();
-    CHECK(text_cell_is(1, 2, 1, TEXT_FG, 7));
+    CHECK(text_cell_is(1, 2, 1, TEXT_FG, PAL(7)));
     CHECK(run("window_color 6") == 0);
 
     /* The color of a scheme which changes follows: the number 6 is a palette
      * number, so a window with no color has the background of the scheme. */
     CHECK(run("window_color -1") == 0);
     draw();
-    CHECK(text_cell_is(0, 3, 1, TEXT_FG, 6));
+    CHECK(text_cell_is(0, 3, 1, TEXT_FG, PAL(6)));
     CHECK(text_cell_is(1, 3, 1, TEXT_FG, TEXT_BG));
     teardown();
 }
@@ -291,19 +311,25 @@ test_draw(void)
 static void
 test_background_test(void)
 {
-    CHECK(colordraw_is_text_background(COLOR_BG(ROLE_TEXT)) != 0);
-    CHECK(colordraw_is_text_background(COLOR_BG(ROLE_COMMENT)) != 0);
-    CHECK(colordraw_is_text_background(COLOR_BG(ROLE_NUMBER)) != 0);
-    CHECK(colordraw_is_text_background(COLOR_BG(ROLE_CURSOR)) == 0);
-    CHECK(colordraw_is_text_background(COLOR_BG(ROLE_BLOCK)) == 0);
-    CHECK(colordraw_is_text_background(COLOR_BG(ROLE_MATCH)) == 0);
-    CHECK(colordraw_is_text_background(COLOR_BG(ROLE_TITLE)) == 0);
-    CHECK(colordraw_is_text_background(COLOR_FG(ROLE_TEXT)) == 0);
-    CHECK(colordraw_is_text_background(COLOR_FG(ROLE_COMMENT)) == 0);
-    CHECK(colordraw_is_text_background(COLOR_BG(ROLE_SCROLLTHUMB) + 2) == 0);
-    CHECK(colordraw_is_text_background(COLOR_BG(ROLE_SCROLLTHUMB) + 1) == 0);
-    CHECK(colordraw_is_text_background(0) == 0);
-    CHECK(colordraw_is_text_background(255) == 0);
+    uint8_t other;
+
+    CHECK(colordraw_is_text_role(ROLE_TEXT) != 0);
+    CHECK(colordraw_is_text_role(ROLE_COMMENT) != 0);
+    CHECK(colordraw_is_text_role(ROLE_NUMBER) != 0);
+    CHECK(colordraw_is_text_role(ROLE_SCROLLTHUMB) != 0);
+    CHECK(colordraw_is_text_role(ROLE_CURSOR) == 0);
+    CHECK(colordraw_is_text_role(ROLE_BLOCK) == 0);
+    CHECK(colordraw_is_text_role(ROLE_MATCH) == 0);
+    CHECK(colordraw_is_text_role(ROLE_TITLE) == 0);
+    CHECK(colordraw_is_text_role(ROLE_BUTTON) == 0);
+
+    /* A role of the pool with the background of the text is a text role. */
+    other = colors_pair_role(PAL(5), TEXT_BG, 0);
+    CHECK(other >= ROLE_COUNT);
+    CHECK(colordraw_is_text_role(other) != 0);
+    other = colors_pair_role(PAL(5), PAL(6), 0);
+    CHECK(other >= ROLE_COUNT);
+    CHECK(colordraw_is_text_role(other) == 0);
 }
 
 
@@ -312,8 +338,7 @@ test_background_test(void)
 static int
 is_block(int column, int row)
 {
-    return text_cell_is(0, column, row, COLOR_FG(ROLE_BLOCK),
-                        COLOR_BG(ROLE_BLOCK));
+    return text_cell_role(0, column, row, ROLE_BLOCK);
 }
 
 
@@ -340,8 +365,7 @@ test_block(void)
     CHECK(is_block(30, 0));
     CHECK(is_block(0, 1));
     CHECK(is_block(1, 1));
-    CHECK(text_cell_is(0, 2, 1, COLOR_FG(ROLE_CURSOR),
-                       COLOR_BG(ROLE_CURSOR)));
+    CHECK(text_cell_role(0, 2, 1, ROLE_CURSOR));
     CHECK(is_text(3, 1));
     CHECK(is_text(0, 2));
     teardown();
@@ -358,8 +382,7 @@ test_block(void)
     CHECK(is_block(5, 0));
     CHECK(is_block(0, 1));
     CHECK(is_block(2, 1));
-    CHECK(text_cell_is(0, 3, 1, COLOR_FG(ROLE_CURSOR),
-                       COLOR_BG(ROLE_CURSOR)));
+    CHECK(text_cell_role(0, 3, 1, ROLE_CURSOR));
     CHECK(is_text(4, 1));
     CHECK(is_text(0, 2));
     teardown();
@@ -375,7 +398,7 @@ test_block(void)
     CHECK(is_block(0, 0));
     CHECK(is_block(5, 0));
     CHECK(is_block(40, 0));
-    CHECK(text_cell_is(1, 0, 0, COLOR_FG(ROLE_BLOCK), COLOR_BG(ROLE_BLOCK)));
+    CHECK(text_cell_role(1, 0, 0, ROLE_BLOCK));
     CHECK(text_cell_is(1, 2, 2, TEXT_FG, TEXT_BG));
     teardown();
 
@@ -402,8 +425,7 @@ test_block(void)
     view_goto(&editor.view, 0, 1);
     draw();
     CHECK(is_text(0, 0));
-    CHECK(text_cell_is(0, 1, 0, COLOR_FG(ROLE_CURSOR),
-                       COLOR_BG(ROLE_CURSOR)));
+    CHECK(text_cell_role(0, 1, 0, ROLE_CURSOR));
     CHECK(is_block(2, 0));
     CHECK(is_block(3, 0));
     CHECK(is_text(4, 0));
@@ -431,8 +453,7 @@ test_block(void)
     CHECK(is_text(0, 0));
     CHECK(is_block(1, 0));
     CHECK(is_block(2, 0));
-    CHECK(text_cell_is(0, 3, 0, COLOR_FG(ROLE_CURSOR),
-                       COLOR_BG(ROLE_CURSOR)));
+    CHECK(text_cell_role(0, 3, 0, ROLE_CURSOR));
     CHECK(is_text(4, 0));
     teardown();
 }
@@ -448,11 +469,9 @@ test_match(void)
 
     /* The match has the colors of the role match while the cursor is at its
      * start; the cursor cell keeps its colors. */
-    CHECK(text_cell_is(0, 6, 0, COLOR_FG(ROLE_CURSOR),
-                       COLOR_BG(ROLE_CURSOR)));
-    CHECK(text_cell_is(0, 7, 0, COLOR_FG(ROLE_MATCH), COLOR_BG(ROLE_MATCH)));
-    CHECK(text_cell_is(0, 10, 0, COLOR_FG(ROLE_MATCH),
-                       COLOR_BG(ROLE_MATCH)));
+    CHECK(text_cell_role(0, 6, 0, ROLE_CURSOR));
+    CHECK(text_cell_role(0, 7, 0, ROLE_MATCH));
+    CHECK(text_cell_role(0, 10, 0, ROLE_MATCH));
     CHECK(is_text(11, 0));
     CHECK(is_text(5, 0));
 
@@ -467,7 +486,7 @@ test_match(void)
     CHECK(run("drop_anchor 3") == 0);
     CHECK(run("probe::find \"world\"") == 0 && result_int > 0);
     draw();
-    CHECK(text_cell_is(0, 8, 0, COLOR_FG(ROLE_MATCH), COLOR_BG(ROLE_MATCH)));
+    CHECK(text_cell_role(0, 8, 0, ROLE_MATCH));
     CHECK(is_block(2, 0));
     CHECK(is_block(2, 1) == 0);
     teardown();

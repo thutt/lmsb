@@ -16,18 +16,30 @@
  */
 
 /*
- * Colors: a scheme maps the palette numbers of the cells of the screen
- * (struct cell in screen.h: fg and bg, 8 bits each, so 256 numbers) to RGB
- * values, and names the roles of the editor.  Nothing here knows of X.
+ * Colors (item C175).  Every cell of the screen (struct cell in screen.h)
+ * holds one 8 bit role index and the style bits; it has no color of its own.
+ * A role holds the index of its foreground and the index of its background
+ * in the color table of the scheme: 256 entries, all different, each of
+ * which can be any RGB color.  Drawing resolves cell -> role -> table entry
+ * -> RGB.  Nothing here knows of X.
  *
- * The palette.  Numbers 0 to 15 are the sixteen colors of the DOS text
- * modes.  Numbers 16 to 16 + 2 * ROLE_COUNT - 1 belong to the roles: the role
- * R has its foreground in number COLOR_FG(R) and its background in number
- * COLOR_BG(R), so that the core draws a cell with the numbers of its role and
- * a scheme changes what the role looks like without the core knowing.  The
- * numbers after those are the 6 by 6 by 6 color cube and the 24 greys of the
- * usual 256 color palette.  The cell needs no more than 256 colors, so it was
- * not widened.
+ * The roles.  The numbers 0 to ROLE_COUNT - 1 are the roles of the editor
+ * (text, status, dialog and so on); each is set by choosing a table entry for
+ * its foreground and one for its background.  The numbers from ROLE_COUNT up
+ * to 255 are a pool of roles on demand: a pair of a foreground entry and a
+ * background entry (and a style) which the core needs and which no role of the
+ * editor has, as the terminal emulation needs for the colors of the program
+ * in a buffer, or the reverse of a role.  colors_pair_role gives the role of a
+ * pair, the first time it is asked for; when the pool is full the pool role
+ * which was used least recently is taken over, so at most 256 - ROLE_COUNT
+ * different pairs can be on the screen at once (docs/COLOR-DESIGN.txt).
+ *
+ * The terminal palette.  The color codes of a program in a buffer, and the
+ * numbers 0 to 255 which window_color and some primitives take, name the
+ * terminal palette: the numbers 0 to 15 are 16 entries of the color table
+ * which the scheme sets (palette.N in a scheme file); the numbers 16 to 255
+ * are the color cube and the greys of the usual 256 color palette, each
+ * matched to the nearest entry of the table.  There are no DOS colors.
  *
  * A scheme is a plain text file NAME.scheme in the directory "schemes" of one
  * of the macro directories (the first found wins); docs/CONFIG-FORMAT.txt
@@ -50,7 +62,8 @@
 #define PATH_MAX 4096
 #endif
 
-#define COLORS_ROLE_BASE 16
+#define COLORS_ROLE_MAX ROLE_LIMIT
+#define COLORS_TABLE_SIZE 256
 #define COLORS_NAME_MAX 48
 #define COLORS_REPORT_TEXT 120
 
@@ -87,15 +100,17 @@ enum color_role {
     ROLE_COUNT
 };
 
-/* The palette numbers of a role.  The argument must be a constant of the enum
- * where the result is used for a cell (a number of 8 bits). */
-#define COLOR_FG(role) (COLORS_ROLE_BASE + 2 * (role))
-#define COLOR_BG(role) (COLORS_ROLE_BASE + 2 * (role) + 1)
-
 struct color_scheme {
     char name[COLORS_NAME_MAX];
-    struct rgb palette[PALETTE_COUNT];
-    uint8_t style[ROLE_COUNT];  /* The CELL_ bits of each role (screen.h). */
+    struct rgb table[COLORS_TABLE_SIZE];    /* The color table. */
+    /* The table entry of each terminal palette number: the numbers 0 to 15
+     * are set by the scheme, the others are worked out from the table. */
+    uint8_t palette_entry[COLORS_TABLE_SIZE];
+    uint8_t role_fg[COLORS_ROLE_MAX];   /* The table entry of the foreground. */
+    uint8_t role_bg[COLORS_ROLE_MAX];   /* The table entry of the background. */
+    uint8_t style[COLORS_ROLE_MAX];     /* The CELL_ bits of each role. */
+    uint32_t pool_used[COLORS_ROLE_MAX];    /* When a pool role was used. */
+    uint32_t pool_clock;
 };
 
 /* What a read of a scheme found wrong: how many lines, and the first. */
@@ -201,9 +216,9 @@ colors_get_role(const struct color_scheme *scheme, enum color_role role,
 
 /*
  * The style of a role: some of CELL_BOLD, CELL_ITALIC and CELL_UNDERLINE
- * (screen.h), or zero for plain text.  A cell is drawn with the palette
- * numbers COLOR_FG and COLOR_BG of its role and with the attribute bits which
- * this function gives.  The attribute of a role which does not exist is zero.
+ * (screen.h), or zero for plain text.  A cell is drawn with the colors of its
+ * role and with the attribute bits which this function gives.  The attribute
+ * of a role which does not exist is zero.
  */
 uint8_t
 colors_role_attr(const struct color_scheme *scheme, enum color_role role);
@@ -215,11 +230,10 @@ colors_set_style(struct color_scheme *scheme, enum color_role role,
 
 
 /*
- * Add the styles of the roles to a screen: a cell whose foreground is the
- * palette number of a role (COLOR_FG) gets the style bits of the role.  The
- * core draws with role numbers, so this one pass makes the styles of a scheme
- * show everywhere, text, menus and dialogs alike.  main.c calls it before the
- * front end draws.
+ * Add the styles of the roles to a screen: a cell gets the style bits of its
+ * role.  The core draws with roles, so this one pass makes the styles of a
+ * scheme show everywhere, text, menus and dialogs alike.  main.c calls it
+ * before the front end draws.
  */
 void
 colors_style_screen(const struct color_scheme *scheme, struct screen *screen);
@@ -255,22 +269,140 @@ enum colors_override
 colors_parse_override(const char *text, struct rgb *fg, struct rgb *bg);
 
 
-/* The color of a palette number. */
+/* The color of a number of the terminal palette (0 to 255, taken modulo 256):
+ * the color of its table entry. */
 struct rgb
 colors_rgb(const struct color_scheme *scheme, unsigned int number);
 
 
+/* The table entry of a number of the terminal palette. */
+unsigned int
+colors_palette_entry(const struct color_scheme *scheme, unsigned int number);
+
+
 /*
- * Whether the selector of colors (the grid of the dialog Color) shows the
- * palette number.  It shows a number unless an entry of more weight has the
- * same color, so that no color is shown twice.  The weight is: the sixteen
- * colors of the text modes first, then the cube and the greys, then the
- * numbers of the roles (COLORS_ROLE_BASE and up), which copy the colors of
- * the others in the built-in scheme; between two entries of one kind the
- * lower number wins.  "palette" has PALETTE_COUNT entries.
+ * Make a number of the terminal palette (0 to 15) name the table entry
+ * which has the color: the entry which has it already, else the entry of the
+ * number is set to it, so the roles which use that entry change too (a scheme
+ * file does this with palette.N).  Numbers from 16 are worked out from the
+ * table and cannot be set; the function then does nothing.
+ */
+void
+colors_set_palette(struct color_scheme *scheme, unsigned int number,
+                   const struct rgb *color);
+
+
+/* The entry of the table which is nearest to a color. */
+unsigned int
+colors_nearest_entry(const struct color_scheme *scheme, int red, int green,
+                     int blue);
+
+
+/*
+ * The color table.  The color selector offers 256 colors, all different,
+ * ordered by hue and lightness; a role holds the number of one table entry
+ * for its foreground and one for its background, and every entry can be set
+ * to any color.
+ */
+
+/* The color of a table entry (the entry is taken modulo 256). */
+struct rgb
+colors_table_rgb(const struct color_scheme *scheme, unsigned int entry);
+
+
+/* The table entry which a role uses for its foreground (background is zero)
+ * or its background (nonzero).  The role may be a pool role (0 to 255). */
+unsigned int
+colors_role_entry(const struct color_scheme *scheme, unsigned int role,
+                  int background);
+
+
+/* The colors of any role, 0 to 255 (a pool role included). */
+void
+colors_role_colors(const struct color_scheme *scheme, unsigned int role,
+                   struct rgb *fg, struct rgb *bg);
+
+
+/* Make a role use these entries of the table.  Entries above 255 are taken
+ * modulo 256. */
+void
+colors_set_role_entries(struct color_scheme *scheme, enum color_role role,
+                        unsigned int foreground, unsigned int background);
+
+
+/*
+ * Set an entry of the table to a color.  Returns nonzero, and changes
+ * nothing, when another entry already has the color, so that the table keeps
+ * 256 different colors.  The roles which use the entry get the new color.
  */
 int
-colors_selector_shows(const struct rgb *palette, unsigned int number);
+colors_table_set(struct color_scheme *scheme, unsigned int entry,
+                 const struct rgb *color);
+
+
+/* The number of the entry of the table which has the color, or -1. */
+int
+colors_table_find(const struct color_scheme *scheme, const struct rgb *color);
+
+
+/* Work out the entries of the terminal palette numbers 16 to 255 from the
+ * table (the nearest entry to each color of the usual 256 color palette). */
+void
+colors_resolve(struct color_scheme *scheme);
+
+
+/*
+ * The scheme which the core draws with: the roles of the pool are kept in it.
+ * main.c and the session give the scheme which the front end shows.  When
+ * none was given a built-in default scheme is used.  The scheme must stay
+ * valid while it is active; colors_activate (NULL) goes back to the built-in
+ * one.
+ */
+void
+colors_activate(struct color_scheme *scheme);
+
+
+struct color_scheme *
+colors_active(void);
+
+
+/*
+ * The role of a pair of table entries and a style (some CELL_ bits): a role
+ * of the editor which has exactly them, else a role of the pool, which is
+ * given the pair on its first use and kept while it is used.  The role which
+ * has been used least recently is taken over when the pool is full.
+ */
+uint8_t
+colors_pair_role(unsigned int foreground, unsigned int background,
+                 uint8_t style);
+
+
+/* The role with the foreground (and the style) of the first role and the
+ * background of the second.  A role with the same role twice is itself. */
+uint8_t
+colors_mix_role(uint8_t foreground_role, uint8_t background_role);
+
+
+/* The role with the foreground and the background of a role turned round. */
+uint8_t
+colors_reverse_role(uint8_t role);
+
+
+/* The role with the foreground of a role and the table entry as background. */
+uint8_t
+colors_role_on_entry(uint8_t role, unsigned int background);
+
+
+/* The role with the table entry as foreground and the background of a role. */
+uint8_t
+colors_entry_on_role(unsigned int foreground, uint8_t role);
+
+
+/* A number which changes whenever a role of the pool is given to another
+ * pair, so that a front end knows that what it drew may be wrong. */
+unsigned long
+colors_epoch(void);
+
 
 
 /*

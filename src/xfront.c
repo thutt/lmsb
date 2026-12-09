@@ -69,8 +69,10 @@ struct frontend {
     int fallback_count;
     FcChar32 missing[MISSING_MAX];
     int missing_count;
-    struct rgb palette[PALETTE_COUNT];
-    XftColor colours[PALETTE_COUNT];
+    struct rgb palette[TABLE_COUNT];    /* The color table. */
+    XftColor colours[TABLE_COUNT];
+    struct screen_colors colors;    /* The roles (colors.h). */
+    unsigned long epoch;        /* colors_epoch() when the cells were drawn. */
     int colours_ready;
     char family[128];
     double size;
@@ -315,7 +317,8 @@ make_picture(struct frontend *fe)
     }
     fe->picture = picture;
     XftDrawChange(fe->draw, picture);
-    XftDrawRect(fe->draw, &fe->colours[DEFAULT_BG], 0, 0, width, height);
+    XftDrawRect(fe->draw, &fe->colours[fe->colors.role_bg[ROLE_TEXT]], 0, 0,
+                width, height);
 
     return 0;
 }
@@ -522,7 +525,7 @@ draw_glyph(struct frontend *fe, const struct cell *cell, int x, int y,
            int start, int width)
 {
     FcChar32 code = cell->ch & ~SCREEN_TAIL;
-    XftColor *colour = &fe->colours[cell->fg];
+    XftColor *colour = &fe->colours[fe->colors.role_fg[cell->role]];
     int bold = (cell->attr & CELL_BOLD) != 0;
     int origin = start;
     XGlyphInfo info;
@@ -575,7 +578,7 @@ draw_cell(void *context, int column, int row, const struct cell *cell)
     int start = x;
     int width = fe->cell_width;
 
-    XftDrawRect(fe->draw, &fe->colours[cell->bg], x, y,
+    XftDrawRect(fe->draw, &fe->colours[fe->colors.role_bg[cell->role]], x, y,
                 conv_uint(fe->cell_width), conv_uint(fe->cell_height));
     if ((cell->attr & CELL_UNDERLINE) != 0) {
         int line = fe->baseline + 1;
@@ -583,7 +586,8 @@ draw_cell(void *context, int column, int row, const struct cell *cell)
         if (line > fe->cell_height - 1) {
             line = fe->cell_height - 1;
         }
-        XftDrawRect(fe->draw, &fe->colours[cell->fg], x, y + line,
+        XftDrawRect(fe->draw, &fe->colours[fe->colors.role_fg[cell->role]], x,
+                    y + line,
                     conv_uint(fe->cell_width), 1);
     }
     if ((cell->ch == ' ' && cell->mark[0] == 0) || cell->ch == 0) {
@@ -599,8 +603,8 @@ draw_cell(void *context, int column, int row, const struct cell *cell)
         target.fe = fe;
         target.x = x;
         target.y = y;
-        target.fg = cell->fg;
-        target.bg = cell->bg;
+        target.fg = fe->colors.role_fg[cell->role];
+        target.bg = fe->colors.role_bg[cell->role];
         if (box_draw(fill_rectangle, &target, code, fe->cell_width,
                      fe->cell_height) != 0) {
             return;
@@ -771,7 +775,7 @@ controls_paint(struct frontend *fe, const unsigned char *dirty)
         if (dirty[i] == 0) {
             continue;
         }
-        ctldraw_control(paint_rect, fe, fe->palette, screen, control,
+        ctldraw_control(paint_rect, fe, &fe->colors, screen, control,
                         fe->cell_width, fe->cell_height);
         ctldraw_bounds(control, fe->cell_width, fe->cell_height, &x, &y,
                        &width, &height);
@@ -799,6 +803,12 @@ fe_refresh(struct frontend *fe)
     unsigned char *dirty = calloc(conv_size(fe->screen->control_count) + 1, 1);
 
     fe->stats.refreshes++;
+    if (fe->epoch != colors_epoch()) {
+        /* A role of the pool has another pair now: nothing which was drawn
+         * can be trusted. */
+        fe->epoch = colors_epoch();
+        invalidate(fe);
+    }
     if (dirty != NULL) {
         controls_prepare(fe, dirty);
     }
@@ -1378,22 +1388,24 @@ free_colours(struct frontend *fe)
     if (fe->colours_ready == 0) {
         return;
     }
-    for (i = 0; i < PALETTE_COUNT; i++) {
+    for (i = 0; i < TABLE_COUNT; i++) {
         XftColorFree(fe->display, fe->visual, fe->colormap, &fe->colours[i]);
     }
     fe->colours_ready = 0;
 }
 
 
-/* Use a palette: the colors which the cells name by number. */
+/* Use a color table, and the roles which name its entries. */
 static void
-allocate_colours(struct frontend *fe, const struct rgb *palette)
+allocate_colours(struct frontend *fe, const struct screen_colors *colors)
 {
+    const struct rgb *palette = colors->table;
     XRenderColor rc;
     int i;
 
     free_colours(fe);
-    for (i = 0; i < PALETTE_COUNT; i++) {
+    fe->colors = *colors;
+    for (i = 0; i < TABLE_COUNT; i++) {
         fe->palette[i] = palette[i];
         rc.red = palette[i].red * 257;
         rc.green = palette[i].green * 257;
@@ -1407,9 +1419,9 @@ allocate_colours(struct frontend *fe, const struct rgb *palette)
 
 
 void
-fe_set_palette(struct frontend *fe, const struct rgb *palette)
+fe_set_colors(struct frontend *fe, const struct screen_colors *colors)
 {
-    allocate_colours(fe, palette);
+    allocate_colours(fe, colors);
     invalidate(fe);
     fe_refresh(fe);
 }
@@ -1507,10 +1519,14 @@ fe_open(int columns, int rows, const char *const *families, double size)
     open_input(fe);
 
     {
-        struct color_scheme scheme;
+        const struct color_scheme *scheme = colors_active();
+        struct screen_colors colors;
 
-        colors_default(&scheme);
-        allocate_colours(fe, scheme.palette);
+        colors.table = scheme->table;
+        colors.role_fg = scheme->role_fg;
+        colors.role_bg = scheme->role_bg;
+        allocate_colours(fe, &colors);
+        fe->epoch = colors_epoch();
     }
     fe->draw = XftDrawCreate(fe->display, fe->window, fe->visual,
                              fe->colormap);

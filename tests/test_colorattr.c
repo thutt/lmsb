@@ -70,38 +70,51 @@ test_cells(void)
     CHECK(screen_cell(screen, 0, 0)->attr == 0);
 
     /* The old functions make plain cells, also over a styled one. */
-    screen_put_styled(screen, 1, 0, 'a', 3, 4, CELL_BOLD | CELL_UNDERLINE);
+    screen_put_styled(screen, 1, 0, 'a', ROLE_TITLE,
+                      CELL_BOLD | CELL_UNDERLINE);
     cell = screen_cell(screen, 1, 0);
-    CHECK(cell->ch == 'a' && cell->fg == 3 && cell->bg == 4 &&
+    CHECK(cell->ch == 'a' && cell->role == ROLE_TITLE &&
           cell->attr == (CELL_BOLD | CELL_UNDERLINE));
-    screen_put(screen, 1, 0, 'b', 5, 6);
-    CHECK(cell->ch == 'b' && cell->fg == 5 && cell->bg == 6 &&
+    screen_put(screen, 1, 0, 'b', ROLE_BORDER_INACTIVE);
+    CHECK(cell->ch == 'b' && cell->role == ROLE_BORDER_INACTIVE &&
           cell->attr == 0);
 
     /* Styled text and fill. */
-    CHECK(screen_text_styled(screen, 2, 1, "xyz", 1, 2, CELL_BOLD) == 3);
+    CHECK(screen_text_styled(screen, 2, 1, "xyz", ROLE_CURSOR, CELL_BOLD) == 3);
     CHECK(screen_cell(screen, 2, 1)->attr == CELL_BOLD);
     CHECK(screen_cell(screen, 4, 1)->ch == 'z' &&
           screen_cell(screen, 4, 1)->attr == CELL_BOLD);
     CHECK(screen_cell(screen, 5, 1)->attr == 0);
-    CHECK(screen_text(screen, 2, 1, "q", 1, 2) == 1);
+    CHECK(screen_text(screen, 2, 1, "q", ROLE_CURSOR) == 1);
     CHECK(screen_cell(screen, 2, 1)->attr == 0);
     CHECK(screen_cell(screen, 3, 1)->attr == CELL_BOLD);
-    screen_fill_styled(screen, 0, 2, 4, 1, '-', 7, 0, CELL_ITALIC);
+    screen_fill_styled(screen, 0, 2, 4, 1, '-', ROLE_TEXT, CELL_ITALIC);
     CHECK(screen_cell(screen, 3, 2)->attr == CELL_ITALIC);
     CHECK(screen_cell(screen, 4, 2)->attr == 0);
-    screen_fill(screen, 0, 2, 4, 1, '=', 7, 0);
+    screen_fill(screen, 0, 2, 4, 1, '=', ROLE_TEXT);
     CHECK(screen_cell(screen, 3, 2)->attr == 0);
 
     /* Text which does not fit is cut off, as before. */
-    CHECK(screen_text_styled(screen, 8, 0, "abcdef", 1, 2, CELL_BOLD) == 2);
+    CHECK(screen_text_styled(screen, 8, 0, "abcdef", ROLE_CURSOR,
+                             CELL_BOLD) == 2);
 
     /* A resize keeps the attributes, and new cells are plain. */
-    screen_put_styled(screen, 9, 2, 'k', 1, 2, CELL_UNDERLINE);
+    screen_put_styled(screen, 9, 2, 'k', ROLE_CURSOR, CELL_UNDERLINE);
     CHECK(screen_resize(screen, 12, 4) == 0);
     CHECK(screen_cell(screen, 9, 2)->attr == CELL_UNDERLINE);
     CHECK(screen_cell(screen, 11, 3)->attr == 0);
     screen_free(screen);
+}
+
+
+/* Whether the color is that of a number of the terminal palette. */
+static int
+is_palette(const struct color_scheme *scheme, unsigned int number,
+           const struct rgb *color)
+{
+    struct rgb have = colors_rgb(scheme, number);
+
+    return memcmp(&have, color, sizeof have) == 0;
 }
 
 
@@ -220,15 +233,12 @@ test_style_screen(void)
     colors_default(&scheme);
     colors_set_style(&scheme, ROLE_KEYWORD, CELL_BOLD);
     colors_set_style(&scheme, ROLE_MENU, CELL_UNDERLINE);
-    screen_put(screen, 0, 0, 'a', COLOR_FG(ROLE_KEYWORD),
-               COLOR_BG(ROLE_KEYWORD));
-    screen_put(screen, 1, 0, 'b', COLOR_BG(ROLE_KEYWORD),
-               COLOR_FG(ROLE_KEYWORD));
-    screen_put(screen, 2, 0, 'c', COLOR_FG(ROLE_MENU), COLOR_BG(ROLE_MENU));
-    screen_put(screen, 3, 0, 'd', COLOR_FG(ROLE_TEXT), COLOR_BG(ROLE_TEXT));
-    screen_put(screen, 4, 0, 'e', 3, 4);
-    screen_put_styled(screen, 5, 0, 'f', COLOR_FG(ROLE_KEYWORD), 0,
-                      CELL_UNDERLINE);
+    screen_put(screen, 0, 0, 'a', ROLE_KEYWORD);
+    screen_put(screen, 1, 0, 'b', ROLE_TEXT);
+    screen_put(screen, 2, 0, 'c', ROLE_MENU);
+    screen_put(screen, 3, 0, 'd', ROLE_TEXT);
+    screen_put(screen, 4, 0, 'e', colors_pair_role(3, 4, 0));
+    screen_put_styled(screen, 5, 0, 'f', ROLE_KEYWORD, CELL_UNDERLINE);
     colors_style_screen(&scheme, screen);
     CHECK(screen_cell(screen, 0, 0)->attr == CELL_BOLD);
     CHECK(screen_cell(screen, 1, 0)->attr == 0);
@@ -238,8 +248,8 @@ test_style_screen(void)
     CHECK(screen_cell(screen, 5, 0)->attr == (CELL_BOLD | CELL_UNDERLINE));
 
     /* The last role is reached and nothing beyond it. */
-    screen_put(screen, 0, 1, 'g', COLOR_FG(ROLE_COUNT - 1), 0);
-    screen_put(screen, 1, 1, 'h', COLOR_FG(ROLE_COUNT), 0);
+    screen_put(screen, 0, 1, 'g', ROLE_COUNT - 1);
+    screen_put(screen, 1, 1, 'h', ROLE_COUNT);
     colors_set_style(&scheme, ROLE_COUNT - 1, CELL_ITALIC);
     colors_style_screen(&scheme, screen);
     CHECK(screen_cell(screen, 0, 1)->attr == CELL_ITALIC);
@@ -528,16 +538,24 @@ test_brief_and_contrast(void)
                       sizeof message) == COLORS_OK);
 
     /* The sixteen DOS colors are the palette of the scheme "brief". */
-    CHECK(memcmp(brief.palette, builtin.palette, 16 * sizeof brief.palette[0])
-          == 0);
+    {
+        unsigned int number;
+
+        for (number = 0; number < 16; number++) {
+            CHECK(is_palette(&brief, number, &(struct rgb){
+                        colors_rgb(&builtin, number).red,
+                        colors_rgb(&builtin, number).green,
+                        colors_rgb(&builtin, number).blue}));
+        }
+    }
 
     /* Text 07, title 0F, block and match 70. */
     colors_get_role(&brief, ROLE_TEXT, &fg, &bg);
-    CHECK(memcmp(&fg, &brief.palette[7], sizeof fg) == 0 &&
-          memcmp(&bg, &brief.palette[0], sizeof bg) == 0);
+    CHECK(is_palette(&brief, 7, &fg) &&
+          is_palette(&brief, 0, &bg));
     colors_get_role(&brief, ROLE_TITLE, &fg, &bg);
-    CHECK(memcmp(&fg, &brief.palette[15], sizeof fg) == 0 &&
-          memcmp(&bg, &brief.palette[0], sizeof bg) == 0);
+    CHECK(is_palette(&brief, 15, &fg) &&
+          is_palette(&brief, 0, &bg));
     colors_get_role(&brief, ROLE_TEXT, &text_fg, &text_bg);
     colors_get_role(&brief, ROLE_BLOCK, &fg, &bg);
     CHECK(memcmp(&fg, &text_bg, sizeof fg) == 0 &&
@@ -576,8 +594,8 @@ test_brief_and_contrast(void)
      * the scheme brief, and the keyword is bold in every scheme which
      * colors a language (the key bindings list shows its keys as keywords). */
     colors_get_role(&builtin, ROLE_MATCH, &fg, &bg);
-    CHECK(memcmp(&fg, &builtin.palette[0], sizeof fg) == 0 &&
-          memcmp(&bg, &builtin.palette[7], sizeof bg) == 0);
+    CHECK(is_palette(&builtin, 0, &fg) &&
+          is_palette(&builtin, 7, &bg));
     CHECK(colors_role_attr(&builtin, ROLE_KEYWORD) == CELL_BOLD);
     {
         static const char *const names[] = {
@@ -622,22 +640,16 @@ test_brief_and_contrast(void)
 static void
 test_layer_roles(void)
 {
-    CHECK(LAYER_TEXT_FG == COLOR_FG(ROLE_DIALOG));
-    CHECK(LAYER_TEXT_BG == COLOR_BG(ROLE_DIALOG));
-    CHECK(LAYER_MENU_FG == COLOR_FG(ROLE_MENU));
-    CHECK(LAYER_MENU_BG == COLOR_BG(ROLE_MENU));
-    CHECK(LAYER_SELECT_FG == COLOR_FG(ROLE_SELECTED));
-    CHECK(LAYER_SELECT_BG == COLOR_BG(ROLE_SELECTED));
-    CHECK(LAYER_DISABLED_FG == COLOR_FG(ROLE_DISABLED));
-    CHECK(LAYER_HOT_FG == COLOR_FG(ROLE_HOTKEY));
-    CHECK(LAYER_FIELD_FG == COLOR_FG(ROLE_TEXT));
-    CHECK(LAYER_FIELD_BG == COLOR_BG(ROLE_TEXT));
-    CHECK(LAYER_FOCUS_FG == COLOR_FG(ROLE_SELECTED));
-    CHECK(LAYER_FOCUS_BG == COLOR_BG(ROLE_SELECTED));
-    CHECK(LAYER_ERROR_FG == COLOR_FG(ROLE_ERROR));
-    CHECK(LAYER_PROMPT_FG == COLOR_FG(ROLE_MESSAGE));
-    CHECK(LAYER_PROMPT_BG == COLOR_BG(ROLE_MESSAGE));
-    CHECK(LAYER_MENU_BG < PALETTE_COUNT && LAYER_PROMPT_BG < PALETTE_COUNT);
+    CHECK(LAYER_TEXT == ROLE_DIALOG);
+    CHECK(LAYER_MENU == ROLE_MENU);
+    CHECK(LAYER_SELECT == ROLE_SELECTED);
+    CHECK(LAYER_DISABLED == ROLE_DISABLED);
+    CHECK(LAYER_HOT == ROLE_HOTKEY);
+    CHECK(LAYER_FIELD == ROLE_TEXT);
+    CHECK(LAYER_FOCUS == ROLE_SELECTED);
+    CHECK(LAYER_ERROR == ROLE_ERROR);
+    CHECK(LAYER_PROMPT == ROLE_MESSAGE);
+    CHECK(LAYER_PROMPT < ROLE_COUNT && ROLE_COUNT <= ROLE_LIMIT);
 }
 
 

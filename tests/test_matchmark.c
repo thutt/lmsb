@@ -38,10 +38,6 @@
 #include <stdio.h>
 #include <string.h>
 
-#define MATCH_FG COLOR_FG(ROLE_MATCH)
-#define MATCH_BG COLOR_BG(ROLE_MATCH)
-#define TEXT_FG COLOR_FG(ROLE_TEXT)
-#define TEXT_BG COLOR_BG(ROLE_TEXT)
 
 static struct re_pos
 at(size_t line, size_t offset)
@@ -61,7 +57,7 @@ is_match(const struct screen *screen, int column, int row)
 {
     const struct cell *cell = screen_cell(screen, column, row);
 
-    return cell->fg == MATCH_FG && cell->bg == MATCH_BG;
+    return cell->role == ROLE_MATCH;
 }
 
 
@@ -85,8 +81,7 @@ count_match(const struct screen *screen, int row, int from, int to)
 static void
 fill_screen(struct screen *screen)
 {
-    screen_fill(screen, 0, 0, screen->columns, screen->rows, 'x', TEXT_FG,
-                TEXT_BG);
+    screen_fill(screen, 0, 0, screen->columns, screen->rows, 'x', ROLE_TEXT);
 }
 
 

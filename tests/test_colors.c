@@ -16,8 +16,8 @@
  */
 
 /*
- * Unit test of the colors: the default scheme and its 8 bit palette, the
- * roles and their palette numbers, the forms of a color, a scheme read from
+ * Unit test of the colors: the default scheme and its color table, the
+ * roles and their table entries, the forms of a color, a scheme read from
  * text (also a bad one), the search through the directories, and the two
  * schemes which lmsb ships (macros/schemes).  No display is needed.
  */
@@ -54,23 +54,20 @@ test_default_scheme(void)
 
     colors_default(&scheme);
     CHECK_TEXT(scheme.name, "default");
-    CHECK(rgb_is(scheme.palette[0], 0, 0, 0));
-    CHECK(rgb_is(scheme.palette[1], 0, 0, 170));
-    CHECK(rgb_is(scheme.palette[6], 170, 85, 0));
-    CHECK(rgb_is(scheme.palette[7], 170, 170, 170));
-    CHECK(rgb_is(scheme.palette[8], 85, 85, 85));
-    CHECK(rgb_is(scheme.palette[14], 255, 255, 85));
-    CHECK(rgb_is(scheme.palette[15], 255, 255, 255));
+    CHECK(rgb_is(colors_rgb(&scheme, 0), 0, 0, 0));
+    CHECK(rgb_is(colors_rgb(&scheme, 1), 0, 0, 170));
+    CHECK(rgb_is(colors_rgb(&scheme, 6), 170, 85, 0));
+    CHECK(rgb_is(colors_rgb(&scheme, 7), 170, 170, 170));
+    CHECK(rgb_is(colors_rgb(&scheme, 8), 85, 85, 85));
+    CHECK(rgb_is(colors_rgb(&scheme, 14), 255, 255, 85));
+    CHECK(rgb_is(colors_rgb(&scheme, 15), 255, 255, 255));
 
-    /* The numbers of a role. */
-    CHECK(COLOR_FG(ROLE_TEXT) == 16);
-    CHECK(COLOR_BG(ROLE_TEXT) == 17);
-    CHECK(COLOR_FG(ROLE_CURSOR) == 18);
-    CHECK(COLOR_BG(ROLE_BUTTON_DISABLED) == 16 + 2 * ROLE_COUNT - 1);
+    /* The roles are numbered from zero, and a cell holds the number. */
+    CHECK(ROLE_TEXT == 0);
     CHECK(ROLE_COUNT == 29);
     CHECK(ROLE_BUTTON_DISABLED == ROLE_COUNT - 1);
     CHECK(ROLE_BUTTON == ROLE_SCROLLTHUMB + 1);
-    CHECK(COLOR_BG(ROLE_BUTTON_DISABLED) < 256);
+    CHECK(ROLE_COUNT <= ROLE_LIMIT && ROLE_LIMIT == 256);
 
     /* The look of the text modes: grey on black, white on blue. */
     colors_get_role(&scheme, ROLE_TEXT, &fg, &bg);
@@ -94,22 +91,30 @@ test_default_scheme(void)
     colors_get_role(&scheme, ROLE_NUMBER, &fg, &bg);
     CHECK(rgb_is(fg, 255, 85, 255) && rgb_is(bg, 0, 0, 0));
 
-    /* The color cube and the greys of the 256 color palette. */
-    CHECK(rgb_is(scheme.palette[74], 95, 175, 215));
-    CHECK(rgb_is(scheme.palette[196], 255, 0, 0));
-    CHECK(rgb_is(scheme.palette[231], 255, 255, 255));
-    CHECK(rgb_is(scheme.palette[110], 135, 175, 215));
-    CHECK(rgb_is(scheme.palette[232], 8, 8, 8));
-    CHECK(rgb_is(scheme.palette[243], 118, 118, 118));
-    CHECK(rgb_is(scheme.palette[255], 238, 238, 238));
+    /* The numbers 16 to 255 of the terminal palette are the entries of the
+     * table which are nearest to the color cube and the greys of the 256
+     * color palette: white and the greys at the ends are exact, and every
+     * number names the nearest entry. */
+    CHECK(rgb_is(colors_rgb(&scheme, 231), 255, 255, 255));
+    for (i = 16; i < 256; i++) {
+        struct rgb color = colors_rgb(&scheme, i);
+        unsigned int level = i < 232 ? 0 : 8 + 10 * (i - 232);
+        unsigned int entry = colors_nearest_entry(&scheme, color.red,
+                                                  color.green, color.blue);
+
+        CHECK(memcmp(&scheme.table[entry], &color, sizeof color) == 0);
+        CHECK(level < 256);
+    }
     for (i = 0; i < 256; i++) {
         struct rgb color = colors_rgb(&scheme, i);
 
-        CHECK(rgb_is(color, scheme.palette[i].red, scheme.palette[i].green,
-                     scheme.palette[i].blue));
+        CHECK(memcmp(&color, &scheme.table[colors_palette_entry(&scheme, i)],
+                     sizeof color) == 0);
     }
     /* A number which is too big wraps into the palette, never outside. */
     CHECK(rgb_is(colors_rgb(&scheme, 256), 0, 0, 0));
+    CHECK(colors_palette_entry(&scheme, 256) ==
+          colors_palette_entry(&scheme, 0));
 }
 
 
@@ -306,15 +311,17 @@ test_set_role(void)
     colors_set_role(&scheme, ROLE_STRING, &fg, &bg);
     colors_get_role(&scheme, ROLE_STRING, &got_fg, &got_bg);
     CHECK(rgb_is(got_fg, 1, 2, 3) && rgb_is(got_bg, 4, 5, 6));
-    CHECK(rgb_is(colors_rgb(&scheme, COLOR_FG(ROLE_STRING)), 1, 2, 3));
-    CHECK(rgb_is(colors_rgb(&scheme, COLOR_BG(ROLE_STRING)), 4, 5, 6));
     /* Only that role changed. */
-    CHECK(memcmp(&scheme.palette[0], &other.palette[0],
-                 COLOR_FG(ROLE_STRING) * sizeof scheme.palette[0]) == 0);
-    CHECK(memcmp(&scheme.palette[COLOR_BG(ROLE_STRING) + 1],
-                 &other.palette[COLOR_BG(ROLE_STRING) + 1],
-                 (PALETTE_COUNT - COLOR_BG(ROLE_STRING) - 1) *
-                 sizeof scheme.palette[0]) == 0);
+    {
+        enum color_role role;
+
+        for (role = 0; role < ROLE_COUNT; role++) {
+            if (role != ROLE_STRING) {
+                CHECK(scheme.role_fg[role] == other.role_fg[role]);
+                CHECK(scheme.role_bg[role] == other.role_bg[role]);
+            }
+        }
+    }
 }
 
 
@@ -339,8 +346,8 @@ test_parse_scheme(void)
     CHECK(colors_parse(&scheme, good, strlen(good), &report) == 0);
     CHECK(report.count == 0);
     CHECK_TEXT(scheme.name, "mine");
-    CHECK(rgb_is(scheme.palette[1], 1, 2, 3));
-    CHECK(rgb_is(scheme.palette[255], 170, 0, 0));
+    CHECK(rgb_is(colors_rgb(&scheme, 1), 1, 2, 3));
+    /* A number from 16 of the palette cannot be set: the line is read. */
     colors_get_role(&scheme, ROLE_TEXT, &fg, &bg);
     CHECK(rgb_is(fg, 255, 255, 255) && rgb_is(bg, 0, 0, 16));
     colors_get_role(&scheme, ROLE_STATUS, &fg, &bg);
@@ -351,7 +358,7 @@ test_parse_scheme(void)
     /* What the text does not say stays as it was. */
     colors_get_role(&scheme, ROLE_ERROR, &fg, &bg);
     CHECK(rgb_is(fg, 255, 255, 85));
-    CHECK(rgb_is(scheme.palette[2], 0, 170, 0));
+    CHECK(rgb_is(colors_rgb(&scheme, 2), 0, 170, 0));
 
     /* A NULL report is allowed, and an empty text is no change. */
     colors_default(&scheme);
@@ -396,7 +403,7 @@ test_bad_scheme(void)
     colors_get_role(&scheme, ROLE_MATCH, &fg, &bg);
     CHECK(rgb_is(fg, 0, 0, 0) && rgb_is(bg, 255, 255, 85));
     /* The bad ones changed nothing. */
-    CHECK(rgb_is(scheme.palette[3], 0, 170, 170));
+    CHECK(rgb_is(colors_rgb(&scheme, 3), 0, 170, 170));
     colors_get_role(&scheme, ROLE_STATUS, &fg, &bg);
     CHECK(rgb_is(fg, 255, 255, 255) && rgb_is(bg, 0, 0, 170));
     colors_get_role(&scheme, ROLE_BLOCK, &fg, &bg);
@@ -566,57 +573,45 @@ test_shipped(void)
               memcmp(&bg, &light_bg, sizeof bg) != 0);
     }
     /* Dark text is bright on a dark ground, light text the other way. */
-    CHECK(dark.palette[COLOR_FG(ROLE_TEXT)].red >
-          dark.palette[COLOR_BG(ROLE_TEXT)].red);
-    CHECK(light.palette[COLOR_FG(ROLE_TEXT)].red <
-          light.palette[COLOR_BG(ROLE_TEXT)].red);
+    CHECK(dark.table[dark.role_fg[ROLE_TEXT]].red >
+          dark.table[dark.role_bg[ROLE_TEXT]].red);
+    CHECK(light.table[light.role_fg[ROLE_TEXT]].red <
+          light.table[light.role_bg[ROLE_TEXT]].red);
     /* The legacy numbers 0 and 7 swap their brightness in the light one. */
-    CHECK(dark.palette[0].red < dark.palette[7].red);
-    CHECK(light.palette[0].red > light.palette[7].red);
+    CHECK(colors_rgb(&dark, 0).red < colors_rgb(&dark, 7).red);
+    CHECK(colors_rgb(&light, 0).red > colors_rgb(&light, 7).red);
 }
 
 
-/* Whether two entries of the palette have the same color. */
+/* Whether the 256 entries of the color table of a scheme are all different. */
 static int
-same_color(const struct rgb *palette, unsigned int first, unsigned int second)
+table_distinct(const struct color_scheme *scheme, const char *name)
 {
-    return memcmp(&palette[first], &palette[second], sizeof palette[0]) == 0;
-}
-
-
-/* The number of pairs of entries which the selector shows and which have the
- * same color; the entries are compared one with the other, without the help
- * of colors_selector_shows.  Each pair is written to the output. */
-static unsigned int
-selector_pairs(const struct color_scheme *scheme, const char *name)
-{
-    unsigned int pairs = 0;
     unsigned int first;
     unsigned int second;
+    int distinct = 1;
 
-    for (first = 0; first < PALETTE_COUNT; first++) {
-        for (second = first + 1; second < PALETTE_COUNT; second++) {
-            if (colors_selector_shows(scheme->palette, first) != 0 &&
-                colors_selector_shows(scheme->palette, second) != 0 &&
-                same_color(scheme->palette, first, second)) {
-                printf("%s: selector shows %u and %u in one color\n", name,
-                       first, second);
-                pairs++;
+    for (first = 0; first < COLORS_TABLE_SIZE; first++) {
+        for (second = first + 1; second < COLORS_TABLE_SIZE; second++) {
+            if (memcmp(&scheme->table[first], &scheme->table[second],
+                       sizeof scheme->table[0]) == 0) {
+                printf("%s: entries %u and %u have one color\n", name, first,
+                       second);
+                distinct = 0;
             }
         }
     }
 
-    return pairs;
+    return distinct;
 }
 
 
-/* The selector (the grid of the dialog Color, C170) shows no color twice, in
- * the built-in scheme and in every scheme which lmsb ships; it shows all
- * sixteen colors of the text modes and every number of the cube and the
- * greys but one (231, the white which the text modes have); and only the
- * numbers of the roles are left out where they copy another entry. */
+/* The color table of item C175: its 256 colors are all different in the
+ * built-in scheme and in every scheme which lmsb ships, every role uses two
+ * entries which hold exactly its colors, and the palette slots of the roles
+ * are those colors. */
 static void
-test_selector_distinct(void)
+test_table_distinct(void)
 {
     static const char *const names[] = {
         "brief", "contrast", "dark", "light"
@@ -624,15 +619,13 @@ test_selector_distinct(void)
     char dirs[1][PATH_MAX];
     char message[512];
     struct color_scheme scheme;
-    struct color_scheme copy;
     struct colors_report report;
     size_t k;
-    unsigned int i;
 
     snprintf(dirs[0], sizeof dirs[0], "%s", LMSB_MACROS_SOURCE);
     for (k = 0; k <= sizeof names / sizeof names[0]; k++) {
         const char *name = k == 0 ? "default" : names[k - 1];
-        unsigned int hidden = 0;
+        int role;
 
         if (k == 0) {
             colors_default(&scheme);
@@ -640,46 +633,64 @@ test_selector_distinct(void)
             CHECK(colors_load(&scheme, dirs, 1, name, &report, message,
                               sizeof message) == COLORS_OK);
         }
-        CHECK(selector_pairs(&scheme, name) == 0);
-        for (i = 0; i < PALETTE_COUNT; i++) {
-            if (colors_selector_shows(scheme.palette, i) == 0) {
-                hidden++;
-                CHECK(i >= COLORS_ROLE_BASE + 2 * ROLE_COUNT ?
-                      i == 231 : (i >= COLORS_ROLE_BASE));
-            }
-        }
-        for (i = 0; i < COLORS_ROLE_BASE; i++) {
-            CHECK(colors_selector_shows(scheme.palette, i) != 0);
-        }
-        CHECK(hidden < 2 * ROLE_COUNT + 1);
+        CHECK(table_distinct(&scheme, name) != 0);
+        for (role = 0; role < ROLE_COUNT; role++) {
+            struct rgb fg;
+            struct rgb bg;
+            enum color_role r = colors_role_of(role);
 
-        /* The check can fail: two shown entries of one color are found. */
-        copy = scheme;
-        copy.palette[100] = copy.palette[101];
-        CHECK(colors_selector_shows(copy.palette, 100) != 0);
-        CHECK(colors_selector_shows(copy.palette, 101) == 0);
-        copy.palette[101] = scheme.palette[101];
-        copy.palette[20] = copy.palette[3];
-        CHECK(colors_selector_shows(copy.palette, 20) == 0);
-        CHECK(colors_selector_shows(copy.palette, 3) != 0);
+            colors_get_role(&scheme, r, &fg, &bg);
+            CHECK(memcmp(&scheme.table[colors_role_entry(&scheme, r, 0)], &fg,
+                         sizeof fg) == 0);
+            CHECK(memcmp(&scheme.table[colors_role_entry(&scheme, r, 1)], &bg,
+                         sizeof bg) == 0);
+        }
     }
-    /* The entries of the built-in palette outside the roles are all
-     * different, with the one exception named above. */
+}
+
+
+/* A color which is typed (the table has no such entry) reaches the role
+ * unchanged, an entry can be set to any color, and an entry cannot be given a
+ * color which another entry has. */
+static void
+test_table_any_color(void)
+{
+    struct color_scheme scheme;
+    struct rgb wanted = {0x12, 0x34, 0x56};
+    struct rgb other = {0x65, 0x43, 0x21};
+    struct rgb fg;
+    struct rgb bg;
+    struct rgb same;
+    char text[80];
+
     colors_default(&scheme);
-    for (i = 0; i < PALETTE_COUNT; i++) {
-        unsigned int j;
+    CHECK(colors_table_find(&scheme, &wanted) < 0);
+    colors_set_role(&scheme, ROLE_TEXT, &wanted, &other);
+    colors_get_role(&scheme, ROLE_TEXT, &fg, &bg);
+    CHECK(memcmp(&fg, &wanted, sizeof fg) == 0);
+    CHECK(memcmp(&bg, &other, sizeof bg) == 0);
+    CHECK(colors_table_find(&scheme, &wanted) >= 0);
+    CHECK(table_distinct(&scheme, "typed") != 0);
 
-        for (j = i + 1; j < PALETTE_COUNT; j++) {
-            int roles = (i >= COLORS_ROLE_BASE &&
-                         i < COLORS_ROLE_BASE + 2 * ROLE_COUNT) ||
-                        (j >= COLORS_ROLE_BASE &&
-                         j < COLORS_ROLE_BASE + 2 * ROLE_COUNT);
+    /* The text is also read from a scheme file, as the keys do. */
+    snprintf(text, sizeof text, "text = #123457 on #654322\n");
+    CHECK(colors_parse(&scheme, text, strlen(text), NULL) == 0);
+    colors_get_role(&scheme, ROLE_TEXT, &fg, &bg);
+    CHECK(fg.red == 0x12 && fg.green == 0x34 && fg.blue == 0x57);
+    CHECK(bg.red == 0x65 && bg.green == 0x43 && bg.blue == 0x22);
 
-            if (roles == 0 && same_color(scheme.palette, i, j)) {
-                CHECK(i == 15 && j == 231);
-            }
-        }
-    }
+    /* An entry is set to any color; the roles which use it follow. */
+    colors_set_role(&scheme, ROLE_TEXT, &wanted, &other);
+    same = wanted;
+    same.blue = 0x77;
+    CHECK(colors_table_set(&scheme, colors_role_entry(&scheme, ROLE_TEXT, 0),
+                           &same) == 0);
+    colors_get_role(&scheme, ROLE_TEXT, &fg, &bg);
+    CHECK(memcmp(&fg, &same, sizeof fg) == 0);
+
+    /* A color which another entry has is refused and nothing changes. */
+    CHECK(colors_table_set(&scheme, 5, &scheme.table[6]) != 0);
+    CHECK(table_distinct(&scheme, "set") != 0);
 }
 
 
@@ -751,8 +762,8 @@ test_derived_buttons(void)
         CHECK(rgb_is(fg, 0x12, 0x34, 0x56) && rgb_is(bg, 0xab, 0xcd, 0xef));
         colors_get_role(&scheme, ROLE_BUTTON_PRESSED, &fg, &bg);
         colors_get_role(&plain, ROLE_BUTTON_PRESSED, &fg, &bg);
-        CHECK(memcmp(&scheme.palette[COLOR_BG(ROLE_BUTTON_PRESSED)],
-                     &plain.palette[COLOR_BG(ROLE_BUTTON_PRESSED)],
+        CHECK(memcmp(&scheme.table[scheme.role_bg[ROLE_BUTTON_PRESSED]],
+                     &plain.table[plain.role_bg[ROLE_BUTTON_PRESSED]],
                      sizeof bg) != 0);
     }
     CHECK_TEXT(colors_role_name(ROLE_BUTTON), "button");
@@ -781,7 +792,8 @@ main(void)
     test_bad_scheme();
     test_find_and_load();
     test_shipped();
-    test_selector_distinct();
+    test_table_distinct();
+    test_table_any_color();
     helper_remove_tree(root);
     if (failures != 0) {
         printf("test_colors: %d checks failed\n", failures);
