@@ -3206,6 +3206,12 @@ outside the buffer stops at its edge.
   inq_modified ()
       1 if the buffer has changes which are not written, else 0.
 
+  set_modified (int flag)
+      Sets the modified flag of the current buffer (flag not 0: modified, 0:
+      not modified) and returns the old flag.  The text, the undo history and
+      the file of the buffer stay as they are.  A macro which fills a buffer
+      with text from outside (the answer of a job) clears the flag afterwards.
+
   set_read_only (int flag)
       Sets the read only flag of the current buffer (flag not 0: read only)
       and returns the old flag.  In a read only buffer every command which
@@ -11020,6 +11026,7 @@ names, with the place where each is described.
   set_font                           9.20
   set_indent                         9.12
   set_language                       9.12
+  set_modified                       9.6
   set_msg_level                      9.3
   set_read_only                      9.6
   set_scrap_info                     9.8

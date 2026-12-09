@@ -1010,6 +1010,18 @@ prim_inq_modified(struct macro_call *call)
 }
 
 
+/* The primitive set_modified (flag) sets the modified flag of the current
+ * buffer (nonzero: modified, zero: unmodified) and returns the old flag. */
+static int
+prim_set_modified(struct macro_call *call)
+{
+    struct buffer *buffer = editor_of(call)->view->buffer;
+    int old = buffer_set_modified(buffer, macro_arg_int(call, 0) != 0);
+
+    return macro_return_int(call, old);
+}
+
+
 /* The primitive set_read_only (flag) sets the read only flag of the current
  * buffer (nonzero: no command can change its text) and returns the old
  * flag. */
@@ -1060,6 +1072,7 @@ static const struct macro_primitive primitives[] = {
     { "restore_position", "i", prim_restore_position },
     { "read", "i", prim_read },
     { "inq_modified", "", prim_inq_modified },
+    { "set_modified", "i", prim_set_modified },
     { "set_read_only", "i", prim_set_read_only },
     { "inq_read_only", "", prim_inq_read_only },
     { "next_word", "", prim_next_word },

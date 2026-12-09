@@ -405,6 +405,21 @@ buffer_mark_saved(struct buffer *buffer)
 }
 
 
+int
+buffer_set_modified(struct buffer *buffer, int flag)
+{
+    int old = buffer_modified(buffer);
+
+    if (flag == 0) {
+        buffer->saved_at = buffer->changes;
+    } else if (old == 0) {
+        buffer->saved_at = buffer->changes - 1;
+    }
+
+    return old;
+}
+
+
 /* How many changes have been refused for a read only buffer, in all. */
 static unsigned long refusals = 0;
 

@@ -212,7 +212,7 @@ inq_modified ()
 Arguments: none.
 Result: 1 if the buffer has changes which are not written, else 0.
 Messages: none.
-Related: {c:inq_position}, {x:prog-primitives-text-inq-position}.
+Related: {c:set_modified}, {x:prog-primitives-text-set-modified}.
 
 .h3 inq_position [prog-primitives-text-inq-position]
 Gives the place of the cursor, both from 1.
@@ -449,6 +449,25 @@ Result: 1; with no key, an error.
 Messages: none.
 Errors: Returns 1; with no key, an error.
 Related: {c:insert}, {x:prog-primitives-text-insert}.
+
+.h3 set_modified [prog-primitives-text-set-modified]
+Sets the modified flag of the current buffer by hand (flag not 0: modified;
+0: not modified) and returns the old flag.  The text, the undo history and the
+file of the buffer are not changed.  A macro which fills a buffer with text
+that comes from outside, for example the answer of a job, calls
+{c:set_modified (0)} afterwards, so that the buffer does not look as if the
+person had changed it.
+.code
+set_modified (int flag)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:flag} | an int
+.end
+Result: The old flag, 0 or 1.
+Messages: none.
+Related: {c:inq_modified}, {x:prog-primitives-text-inq-modified}.
 
 .h3 set_read_only [prog-primitives-text-set-read-only]
 Sets the read only flag of the current buffer (flag not 0: read only).

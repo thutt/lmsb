@@ -296,6 +296,14 @@ void
 buffer_mark_saved(struct buffer *buffer);
 
 
+/* Set the modified flag by hand: a nonzero flag makes the buffer modified, a
+ * zero flag makes it unmodified (as buffer_mark_saved does).  Returns the old
+ * flag, 0 or 1.  The text, the count of changes and the undo history are not
+ * touched. */
+int
+buffer_set_modified(struct buffer *buffer, int flag);
+
+
 /* The whole text as one block (free with free()), for tests and tools. */
 char *
 buffer_to_bytes(const struct buffer *buffer, size_t *length);
