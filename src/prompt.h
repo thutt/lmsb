@@ -18,9 +18,11 @@
 /*
  * The prompt of lmsb: the command line row where a person types a line of text
  * (a file name, a search pattern, a command), the one key answers of a
- * question such as "Write changes? (y/n/Esc)", the history of what was typed
- * (one list for each kind of prompt), the completion of file names and of
- * command names, and the message line.  It is the module of the items M05
+ * question such as "Write changes? (y/n/Esc)", the walk through the history of
+ * what was typed (one list for each kind of prompt), the use of the choices of
+ * the completion, and the message line.  The history and the choices are made
+ * by macros (the modules prompt and complete), which the prompt asks through
+ * its services (struct prompt_services).  It is the module of the items M05
  * and C08.  The interface of the first, simple version (prompt_start,
  * prompt_key, prompt_keys and prompt_choice) is kept; the functions which
  * macro_edit.h names (macro_edit_ask and macro_edit_prompt) are filled by
@@ -40,7 +42,7 @@
  * with it; one choice is completed, several are completed as far as they are
  * the same, and a second Tab in a row, or a Tab which can add nothing, asks
  * for a menu of the choices (see want_menu).  The names of files and of
- * directories are completed with complete_path (complete.h).  A line which
+ * directories are completed with the macro complete::path.  A line which
  * ends with Enter is added to its history.  A prompt for buffers shows the
  * matches live (prompt_session_buffers).
  *
@@ -61,9 +63,7 @@
 
 #define PROMPT_MAX 256
 #define PROMPT_MESSAGE 512
-#define HISTORY_KINDS 32
 #define HISTORY_NAME 32
-#define HISTORY_LIMIT 50
 
 enum prompt_state {
     PROMPT_EDITING,
@@ -118,60 +118,6 @@ prompt_keys(struct prompt_line *line, const char *keys);
  */
 int
 prompt_choice(const char *choices, const char *name, const char *text);
-
-
-/* The history. */
-
-struct history_list {
-    char name[HISTORY_NAME];
-    char **entries;
-    size_t count;
-};
-
-struct history {
-    struct history_list lists[HISTORY_KINDS];
-    size_t count;
-    size_t limit;
-};
-
-
-/* Make an empty history which keeps "limit" lines of each kind. */
-void
-history_init(struct history *history, size_t limit);
-
-
-void
-history_free(struct history *history);
-
-
-/*
- * Add a line to the history of the kind (a name; a name which is longer than
- * HISTORY_NAME - 1 bytes is cut).  An empty line is not added; a line which
- * is in the list already moves to the end; the oldest line goes when there
- * are more than the limit.  Returns nonzero if memory is short or there are
- * too many kinds.
- */
-int
-history_add(struct history *history, const char *kind, const char *text);
-
-
-/* The number of lines of the kind (zero if it has none). */
-size_t
-history_count(const struct history *history, const char *kind);
-
-
-/* A line of the kind: index 0 is the oldest.  NULL if there is none. */
-const char *
-history_entry(const struct history *history, const char *kind, size_t index);
-
-
-/* The kinds which have lines, for saving the history. */
-size_t
-history_kind_count(const struct history *history);
-
-
-const char *
-history_kind_name(const struct history *history, size_t index);
 
 
 /* A session. */
@@ -322,7 +268,7 @@ prompt_session_select_all(struct prompt_session *session);
  * Down choose among all of them (the history is not walked), and Enter puts
  * the chosen buffer's name in the line.  An empty line which no key has
  * moved stays empty at Enter, so that the caller can switch to the previous
- * buffer.  Tab completes as complete_buffer_text says, and a Tab which can
+ * buffer.  Tab completes as complete::buffer_text says, and a Tab which can
  * add nothing asks for a menu of the names.  Returns nonzero if memory is
  * short.
  */

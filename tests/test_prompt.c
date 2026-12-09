@@ -1428,7 +1428,6 @@ test_completion_remote(void)
 
     dircache_forget_all();
     asked_count = 0;
-    complete_set_remote(dircache_complete, NULL);
     dircache_set_want(note_want, NULL);
     prompt_session_start(&session, "/ssh:h:/d/al", services_of(NULL), "file",
                          PROMPT_COMPLETE_FILES, NULL, 0);
@@ -1442,7 +1441,6 @@ test_completion_remote(void)
     prompt_session_key(&session, "Complete-Again", "");
     CHECK_TEXT(session.line.text, "/ssh:h:/d/alpha.txt");
     prompt_session_free(&session);
-    complete_set_remote(NULL, NULL);
     dircache_set_want(NULL, NULL);
     dircache_forget_all();
 }
