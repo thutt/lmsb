@@ -22,7 +22,9 @@
 
 #include "session_prims.h"
 
+#include "bufferlist.h"
 #include "files.h"
+#include "idle.h"
 #include "macro_dialog.h"
 #include "macro_lang.h"
 #include "macro_marks.h"
@@ -624,35 +626,88 @@ rules_for(struct macro_editor *editor, const char *language)
 }
 
 
+/* The addresses of the buffers which exist, to forget the lists of the
+ * buffers which were closed. */
+static void
+prune_cache(struct macro_editor *editor)
+{
+    const struct buffer *alive[BUFFERLIST_MAX];
+    size_t count = 0;
+    size_t i;
+
+    if (editor->buffers == NULL) {
+        return;
+    }
+    for (i = 0; i < bufferlist_count(editor->buffers) &&
+             count < BUFFERLIST_MAX; i++) {
+        alive[count] = bufferlist_at(editor->buffers, i)->buffer;
+        count++;
+    }
+    if (count < BUFFERLIST_MAX) {
+        alive[count] = editor->view->buffer;
+        count++;
+    }
+    srout_cache_prune(&cache, alive, count);
+}
+
+
+/* The analysis of the buffer, if it is the one of the language (the masks
+ * and the words need it), else NULL. */
+static struct lang_an *
+scan_analysis(struct macro_editor *editor, const char *language)
+{
+    struct lang_an *an = macro_lang_analysis(editor);
+
+    if (an != NULL && (an->lang == NULL ||
+                       strcmp(an->lang->name, language) != 0)) {
+        an = NULL;
+    }
+
+    return an;
+}
+
+
+/* The key of the cache: the language, and a mark for the scan by words. */
+static void
+cache_key(char *key, size_t size, const char *language,
+          const struct srout_rules *use)
+{
+    snprintf(key, size, "%s%s", use == NULL ? "words:" : "", language);
+}
+
+
 /* routine_scan (language, found, problem): the routines of the buffer by the
  * rules of the language (lang/NAME.routines), as the list kind, name, line,
  * kind, name, line and so on (lines from one).  "problem" is the description
- * of the first bad rule, or "".  Returns the number of routines, or -1 when
- * the language has no rules file. */
+ * of the first bad rule, or "".  A language which has no rules file is read by
+ * its routine words (the kind is "routine").  Returns the number of routines,
+ * or -1 when the language has no rules file and no analysis. */
 static int
 prim_routine_scan(struct macro_call *call)
 {
     struct macro_editor *editor = editor_for(call);
     const char *language = macro_arg_string(call, 0);
+    const struct srout_rules *use = &rules;
     const struct srout_list *list;
     struct lang_an *an;
     struct macro_value out;
+    char key[SROUT_KEY_MAX];
     size_t i;
     int rc = 0;
 
     memset(&out, 0, sizeof out);
     if (rules_for(editor, language) == 0) {
+        use = NULL;
+    }
+    an = scan_analysis(editor, language);
+    if (use == NULL && an == NULL) {
         macro_out_string(call, 2, "");
 
         return macro_return_int(call, -1);
     }
-    an = macro_lang_analysis(editor);
-    if (an != NULL && (an->lang == NULL ||
-                       strcmp(an->lang->name, language) != 0)) {
-        an = NULL;
-    }
-    list = srout_cache_get(&cache, &rules, language, editor->view->buffer,
-                           an);
+    prune_cache(editor);
+    cache_key(key, sizeof key, language, use);
+    list = srout_cache_get(&cache, use, key, editor->view->buffer, an);
     if (list == NULL || macro_value_set_list(&out) != 0) {
         return macro_fail(call, "out of memory");
     }
@@ -692,6 +747,138 @@ prim_routine_scan(struct macro_call *call)
 }
 
 
+/*
+ * routine_scan_step (language, milliseconds): read the buffer for its routines
+ * by the rules of the language for at most the given time, and go on later
+ * where this stopped (a scan which is not done is kept for the buffer, as
+ * the finished lists are).  Returns 1 when there is more to read (call it
+ * again), 0 when the list of the buffer is whole (routine_scan gives it at
+ * once), and -1 when the language has neither rules nor routine words.  A
+ * few lines are read every time, so that a call of 0 milliseconds goes on.
+ */
+static int
+prim_routine_scan_step(struct macro_call *call)
+{
+    struct macro_editor *editor = editor_for(call);
+    const char *language = macro_arg_string(call, 0);
+    int64_t milliseconds = macro_arg_int(call, 1);
+    const struct srout_rules *use = &rules;
+    char key[SROUT_KEY_MAX];
+    long long deadline;
+    struct lang_an *an;
+    int rc;
+
+    if (rules_for(editor, language) == 0) {
+        use = NULL;
+    }
+    an = scan_analysis(editor, language);
+    if (use == NULL && an == NULL) {
+        return macro_return_int(call, -1);
+    }
+    prune_cache(editor);
+    cache_key(key, sizeof key, language, use);
+    deadline = idle_now_ms() + (milliseconds > 0 ? milliseconds : 0);
+    rc = srout_cache_step(&cache, use, key, editor->view->buffer, an,
+                          deadline);
+    if (rc < 0) {
+        return macro_fail(call, "out of memory");
+    }
+
+    return macro_return_int(call, rc);
+}
+
+
+/*
+ * routine_rows (language, first, count, name, text): the lines of the list of
+ * the routines of the buffer, from the finished scan, for the entries from
+ * number "first" (from 1) to at most "count" of them.  A line is made like
+ * "kind  name  (line N)", or, with a buffer name, like "kind  name  (NAME:N)";
+ * the lines are in "text" with a line end between them and none after the
+ * last.  A list made by a macro of the lines of a big buffer takes a time
+ * which grows with the square of its length, because a macro hands a list on
+ * by copying it; this makes the text in C.  Returns how many lines are in
+ * "text" (0 past the end), or -1 when the scan of the buffer is not whole.
+ */
+static int
+prim_routine_rows(struct macro_call *call)
+{
+    struct macro_editor *editor = editor_for(call);
+    const char *language = macro_arg_string(call, 0);
+    int64_t first = macro_arg_int(call, 1);
+    int64_t count = macro_arg_int(call, 2);
+    const char *name = macro_arg_string(call, 3);
+    const struct srout_list *list;
+    const struct srout_rules *use = &rules;
+    char key[SROUT_KEY_MAX];
+    struct lang_an *an;
+    char *text;
+    size_t used = 0;
+    size_t capacity;
+    int64_t done = 0;
+    int rc;
+
+    if (rules_for(editor, language) == 0) {
+        use = NULL;
+    }
+    an = scan_analysis(editor, language);
+    cache_key(key, sizeof key, language, use);
+    if (first < 1 || count < 0 || (use == NULL && an == NULL)) {
+        macro_out_string(call, 4, "");
+
+        return macro_return_int(call, -1);
+    }
+    rc = srout_cache_step(&cache, use, key, editor->view->buffer, an, 1);
+    if (rc != 0) {
+        macro_out_string(call, 4, "");
+
+        return macro_return_int(call, -1);
+    }
+    list = srout_cache_get(&cache, use, key, editor->view->buffer, an);
+    if (list == NULL) {
+        return macro_fail(call, "out of memory");
+    }
+    capacity = conv_size(count) * (SROUT_KIND_MAX + SROUT_NAME_MAX +
+                                   PATH_MAX + 48) + 1;
+    text = malloc(capacity);
+    if (text == NULL) {
+        return macro_fail(call, "out of memory");
+    }
+    text[0] = '\0';
+    while (done < count && conv_size(first - 1 + done) < list->count) {
+        const struct srout_item *item = &list->items[first - 1 + done];
+        int written;
+
+        if (done > 0) {
+            text[used] = '\n';
+            used++;
+        }
+        if (name[0] == '\0') {
+            written = snprintf(text + used, capacity - used,
+                               "%-10s %s  (line %zu)", item->kind,
+                               item->name, item->line + 1);
+        } else {
+            written = snprintf(text + used, capacity - used,
+                               "%-10s %s  (%s:%zu)", item->kind, item->name,
+                               name, item->line + 1);
+        }
+        if (written < 0 || conv_size(written) >= capacity - used) {
+            free(text);
+
+            return macro_fail(call, "a routine line is too long");
+        }
+        used += conv_size(written);
+        done++;
+    }
+    rc = macro_out_string(call, 4, text);
+    free(text);
+    if (rc != 0) {
+        return 1;
+    }
+
+    return macro_return_int(call, done);
+}
+
+
 /* routine_scans (): how many scans of buffers the symbol list made since the
  * start; two calls on an unchanged buffer make one. */
 static int
@@ -707,7 +894,9 @@ static const struct macro_primitive primitives[] = {
     { "scrap_ring_use", "i", prim_scrap_ring_use },
     { "scrap_ring_clear", "", prim_scrap_ring_clear },
     { "routine_scan", "sLS", prim_routine_scan },
-    { "routine_scans", "", prim_routine_scans }
+    { "routine_scans", "", prim_routine_scans },
+    { "routine_scan_step", "si", prim_routine_scan_step },
+    { "routine_rows", "siisS", prim_routine_rows }
 };
 
 

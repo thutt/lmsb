@@ -1676,6 +1676,25 @@ test_robust(void)
     }
     CHECK(lang_routines(&an, &routines, &count) == 0);
     free(routines);
+
+    /* The search in ranges of lines gives what the whole search gives. */
+    {
+        struct lang_routine_job job;
+        struct lang_routine *whole = NULL;
+        size_t whole_count = 0;
+        size_t step = 0;
+
+        memset(&job, 0, sizeof job);
+        CHECK(lang_routines(&an, &whole, &whole_count) == 0);
+        while (lang_routines_done(&an, &job) == 0 && step < 100) {
+            CHECK(lang_routines_range(&an, &job, 1) == 0);
+            step++;
+        }
+        CHECK(step >= 1);
+        CHECK(job.found == whole_count);
+        free(job.list);
+        free(whole);
+    }
     CHECK(lang_an_roles(&an, 99, &roles) == 0 && roles == NULL);
     lang_an_free(&an);
     buffer_free(buffer);

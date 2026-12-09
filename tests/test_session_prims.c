@@ -128,6 +128,21 @@ static const char probe_source[] =
     "    {\n"
     "        return inq_language();\n"
     "    }\n"
+    "    int read_only(void)\n"
+    "    {\n"
+    "        return inq_buffer_read_only(inq_buffer());\n"
+    "    }\n"
+    "    string bname(void)\n"
+    "    {\n"
+    "        string name;\n"
+    "        string file;\n"
+    "        int modified;\n"
+    "        int scratch;\n"
+    "        int views;\n"
+    "        inq_buffer_info(inq_buffer(), name, file, modified, scratch,\n"
+    "                        views);\n"
+    "        return name;\n"
+    "    }\n"
     "    string scheme(void)\n"
     "    {\n"
     "        s1 = \"\";\n"
@@ -228,6 +243,20 @@ run(const char *command)
     editor_command(&editor, "nothing");
 
     return value;
+}
+
+
+/* Run the slices of the idle tasks until none is left. */
+static void
+pump(void)
+{
+    int ran = 0;
+
+    while (editor.idle.count != 0 && ran < 100000) {
+        editor_idle_run(&editor, IDLE_BUDGET_MS);
+        ran++;
+    }
+    CHECK(editor.idle.count == 0);
 }
 
 
@@ -621,22 +650,34 @@ test_routines(void)
     CHECK(run("probe::line") == 3);
     CHECK(strstr(editor.message, "no previous routine") != NULL);
 
-    /* Ctrl-G: the list narrows by what is typed; Enter goes there. */
-    script_reset(&script);
-    type_keys("method");
-    enter();
+    /* Ctrl-G: the routines are lines of the read only buffer "Routines",
+     * which fills in the idle time; Enter goes to the routine. */
+    run("goto_line 1");
     press("Ctrl-g", "\007", MOD_CTRL);
+    CHECK(run("probe::bname") == -999);
+    CHECK_TEXT(result_text, "Routines");
+    CHECK(run("probe::read_only") == 1);
+    pump();
+    CHECK(run("probe::text") == -999);
+    CHECK(strstr(result_text, "first  (line 3)") != NULL);
+    CHECK(strstr(result_text, "Thing  (line 6)") != NULL);
+    CHECK(strstr(result_text, "method  (line 7)") != NULL);
+    CHECK(strstr(result_text, "last  (line 10)") != NULL);
+    CHECK(strstr(editor.message, "Routines: 4.") != NULL);
+    run("goto_line 3");
+    press("Enter", "\r", 0);
+    CHECK(run("probe::bname") == -999);
+    CHECK_TEXT(result_text, "code.py");
     CHECK(run("probe::line") == 7);
-    script_reset(&script);
-    type_keys("last");
-    enter();
+
+    /* A second Ctrl-G makes the list again, and Esc says it is complete. */
     press("Ctrl-g", "\007", MOD_CTRL);
-    CHECK(run("probe::line") == 10);
-    script_reset(&script);
-    script_key(&script, "Esc", "\033", 0);
-    press("Ctrl-g", "\007", MOD_CTRL);
-    CHECK(run("probe::line") == 10);
-    CHECK(strstr(editor.message, "Cancelled") != NULL);
+    pump();
+    press("Esc", "\033", 0);
+    CHECK(strstr(editor.message, "list is complete") != NULL);
+    run("goto_line 1");
+    press("Enter", "\r", 0);
+    CHECK(run("probe::line") == 3);
 
     /* The scan is cached until the buffer changes. */
     {

@@ -5152,18 +5152,25 @@ word_before_in(const struct language *lang, const char *text, size_t at,
 
 
 int
-lang_routines(struct lang_an *an, struct lang_routine **routines,
-              size_t *count)
+lang_routines_range(struct lang_an *an, struct lang_routine_job *job,
+                    size_t max_lines)
 {
     const struct language *lang = an->lang;
-    struct lang_routine *list = NULL;
-    size_t capacity = 0;
-    size_t found = 0;
+    struct lang_routine *list = job->list;
+    size_t capacity = job->capacity;
+    size_t found = job->found;
     size_t lines = line_count(an);
-    size_t depth = 0;
+    size_t depth = job->depth;
+    size_t stop = lines;
     size_t l;
 
-    for (l = 0; l < lines; l++) {
+    if (job->line >= lines) {
+        return 0;
+    }
+    if (max_lines < lines - job->line) {
+        stop = job->line + max_lines;
+    }
+    for (l = job->line; l < stop; l++) {
         const unsigned char *roles;
         size_t length = an_structure(an, l, &roles);
         const char *text = text_of(an, l, &length);
@@ -5251,6 +5258,7 @@ lang_routines(struct lang_an *an, struct lang_routine **routines,
                                     text + name_start, finish - name_start,
                                     l) != 0) {
                         free(list);
+                        memset(job, 0, sizeof *job);
 
                         return 1;
                     }
@@ -5310,6 +5318,7 @@ lang_routines(struct lang_an *an, struct lang_routine **routines,
                         if (add_routine(&list, &found, &capacity,
                                         text + start, end - start, l) != 0) {
                             free(list);
+                            memset(job, 0, sizeof *job);
 
                             return 1;
                         }
@@ -5322,8 +5331,36 @@ lang_routines(struct lang_an *an, struct lang_routine **routines,
             i = end;
         }
     }
-    *routines = list;
-    *count = found;
+    job->list = list;
+    job->capacity = capacity;
+    job->found = found;
+    job->depth = depth;
+    job->line = stop;
+
+    return 0;
+}
+
+
+int
+lang_routines_done(const struct lang_an *an,
+                   const struct lang_routine_job *job)
+{
+    return job->line >= line_count(an);
+}
+
+
+int
+lang_routines(struct lang_an *an, struct lang_routine **routines,
+              size_t *count)
+{
+    struct lang_routine_job job;
+
+    memset(&job, 0, sizeof job);
+    if (lang_routines_range(an, &job, SIZE_MAX) != 0) {
+        return 1;
+    }
+    *routines = job.list;
+    *count = job.found;
 
     return 0;
 }

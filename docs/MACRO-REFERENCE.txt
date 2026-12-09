@@ -2823,6 +2823,42 @@ format".
       1 if a macro (by its full name), a primitive (by its plain name) or an
       autoload stub of the name exists, else 0.
 
+  idle_task (string command, ...)
+      Asks the editor to run the macro command (4.8) again and again while
+      it is idle, so that long work does not block the window.  The optional
+      second argument is the number of a buffer.  Each run is a slice with a
+      budget of 20 milliseconds: the macro reads inq_idle_budget (), does a
+      part of its work, keeps its state in the static variables of its
+      module and returns 1 for more, or 0 when it is done.  A key or a mouse
+      event is always handled before a slice, and while a task has work the
+      loop of the editor does not wait for events, so that nothing is busy
+      when no task has work.  The task ends when the command returns 0 or
+      anything which is not a number, when idle_cancel ends it, when its
+      buffer is closed, and when the command fails (the error is the
+      message).  With a buffer number that buffer is the current buffer
+      during every slice, and the buffer which was current is current again
+      afterwards, with the order of use of the buffers as it was.  At most 8
+      tasks exist and the slices go round them.  No task gets a slice while a
+      macro waits for events in process ().  Returns the number of the
+      task (from 1, not used again), or 0 when there are 8 tasks or the
+      command is empty or longer than 255 bytes.  The guide to the macro
+      language has a worked example (chapter 16).
+
+  idle_cancel (int task)
+      Ends a task: the command does not run again.  A task may end itself,
+      with the number which inq_idle_task () gives.  Returns 1, or 0 if there
+      is no such task.
+
+  inq_idle_budget ()
+      The milliseconds which are left of the slice of the task which runs
+      now, 0 when the time is up and when no task runs.
+
+  inq_idle_task ()
+      The number of the idle task which runs now, or 0.
+
+  inq_idle_count ()
+      How many idle tasks there are, from 0 to 8.
+
   command_problem (string line)
       Looks at a command string (4.8) before it runs: "" if the number and
       the types of its arguments fit what the macro or primitive takes, else
@@ -3190,6 +3226,10 @@ outside the buffer stops at its edge.
   inq_buffer_read_only (int id)
       The read only flag of the buffer with that number, or -1 if there is
       no such buffer.
+
+  inq_buffer_size (int id)
+      The size in bytes of the text of the buffer with that number, or -1 if
+      there is no such buffer.
 
   self_insert ()
       Types the text of the key which is being handled: a character, a tab
@@ -5854,8 +5894,34 @@ and columns here count from 1; a width of indent is in columns.
       rules in order and the first which matches gives one entry (the name is
       the first group of its expression).  "problem" is the description of the
       first bad rule of the file, or "".  The scan is kept until the buffer
-      changes.  Returns how many routines, or -1 when the language has no
-      rules file (routine_list is then the way).
+      changes, for each buffer.  A language which has no rules file is read
+      by its routine words (the kind is "routine").  Returns how many
+      routines, or -1 when the language has neither a rules file nor routine
+      words.
+
+  routine_rows (string language, int first, int count, string name,
+                out string text)
+      The lines of the list of the routines of the buffer, made in C from the
+      finished scan (routine_scan_step returned 0): the entries from number
+      first (from 1), at most count of them, each as "kind  name  (line N)",
+      or, when the name of a buffer is given, as "kind  name  (NAME:N)".  The
+      lines are in text with a line end between them and none after the last.
+      Returns how many lines are in text (0 past the end), or -1 when the scan
+      of the buffer is not whole or the language has neither rules nor
+      routine words.  A macro which makes such lines from the list of
+      routine_scan takes a time which grows with the square of the length of
+      the list, because a macro hands a list on by copying it.
+
+  routine_scan_step (string language, int milliseconds)
+      Reads the buffer for its routines by the rules of the language for at
+      most the given time, and goes on later where it stopped, so that a big
+      buffer is read in slices (the scan which is not done is kept for the
+      buffer, as the finished ones are, and starts again if the buffer
+      changed).  A few lines are read every time, so that a time of 0 goes
+      on.  A language with no rules file is read by its routine words.
+      Returns 1 when there is more to read, 0 when the list is whole
+      (routine_scan gives it at once) and -1 when the language has neither
+      rules nor routine words.
 
   routine_scans ()
       The number of scans which routine_scan made since the start; a second
@@ -6626,10 +6692,15 @@ buffer; "void" macros return nothing.)
       The routines as kind, name, line, ... by the rules of the language (the
       file lang/NAME.routines), or by its words when it has none.
   routines::list_key ()
+  routines::all_key ()
   routines::next_key ()
   routines::prev_key ()
-      Ctrl-G: the list of the routines in a filtered list, and go to the one
-      chosen; Ctrl-PgDn and Ctrl-PgUp: go to the next and the previous routine.
+      Ctrl-G: the routines of the buffer, one line each, in the read only
+      buffer "Routines"; Shift-Ctrl-G: the routines of all buffers in "All
+      routines".  The lines are written by an idle task (idle_task) in
+      slices of 20 milliseconds, so that the window never waits; Enter or a
+      click goes to the routine, Esc stops the work.  Ctrl-PgDn and Ctrl-PgUp:
+      go to the next and the previous routine.
   history::limit ()
   history::recent ()
   history::recent_key ()
@@ -10499,6 +10570,8 @@ names, with the place where each is described.
   ide_clients                        9.16
   ide_start                          9.16
   ide_stop                           9.16
+  idle_cancel                        9.4
+  idle_task                          9.4
   if                                 7.1
   indent::block_is_marked            9.14
   indent::comment_key                9.14
@@ -10524,9 +10597,13 @@ names, with the place where each is described.
   inq_buffer_count                   9.9
   inq_buffer_info                    9.9
   inq_buffer_read_only               9.6
+  inq_buffer_size                    9.6
   inq_command                        9.15
   inq_font                           9.20
+  inq_idle_budget                    9.4
+  inq_idle_count                     9.4
   inq_idle_default                   9.15
+  inq_idle_task                      9.4
   inq_idle_time                      9.15
   inq_kbd_char                       9.15
   inq_keyboard                       9.15
@@ -10684,8 +10761,11 @@ names, with the place where each is described.
   right                              9.6
   rindex                             9.1
   routine_list                       9.12
+  routine_rows                       9.12
   routine_scan                       9.12
+  routine_scan_step                  9.12
   routine_scans                      9.12
+  routines::all_key                  9.14
   routines::at_line                  9.14
   routines::count                    9.14
   routines::entries                  9.14

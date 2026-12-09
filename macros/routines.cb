@@ -22,10 +22,13 @@
  * other language by the words of its .lang file (routine_list).  The scan of a
  * buffer is kept until the buffer changes.
  *
- * Ctrl-G shows the list in a filtered list (the kind, the name and the line;
- * letters narrow it) and goes to the routine chosen; Ctrl-PgDn and Ctrl-PgUp
- * go to the next and the previous routine.  The first three functions work on
- * the list of the names and lines (name, line, name, line, ...) as before.
+ * Ctrl-G writes the list of the buffer (the kind, the name and the line) in
+ * the read only buffer "Routines", and Shift-Ctrl-G the lists of all the
+ * buffers in "All routines": Enter or a click on a line goes to that routine.
+ * The lists are made in time slices of the idle time (idle_task), so that
+ * the window never waits for a big buffer.  Ctrl-PgDn and Ctrl-PgUp go to the
+ * next and the previous routine.  The first three functions work on the list
+ * of the names and lines (name, line, name, line, ...) as before.
  */
 
 module routines {
@@ -132,40 +135,485 @@ module routines {
     }
 
 
-    /* Ctrl-G: the list of the routines; the person types letters to narrow
-     * it and chooses one, and the cursor goes to its line.  Returns the line
-     * or 0. */
+    /*
+     * The lists.  Ctrl-G puts the routines of the current buffer, and
+     * Shift-Ctrl-G the routines of all the buffers, in a read only buffer
+     * ("Routines", "All routines"), a line for each routine.  The lines come
+     * in while the editor is idle: the work is an idle task (idle_task), a
+     * slice of 20 milliseconds each time, so that the window never waits
+     * and the keys work.  One list is made at a time; making another one,
+     * Esc in the list and closing the list buffer stop the work.
+     *
+     * The lines are made in C (routine_rows): a macro which hands a list of
+     * thousands of entries on, or appends to it, copies it every time, so
+     * that the time grows with the square of the length of the list.
+     */
+    static int list_map;
+    static int job_task;        /* The idle task, or 0 when none runs. */
+    static int job_list;        /* The buffer of the list being made. */
+    static int job_all;         /* 1 for all buffers, 0 for one. */
+    static int job_source;      /* The buffer of the list of one buffer. */
+    static list job_todo;       /* The buffers to read. */
+    static int job_at;          /* The place in job_todo of the one in work. */
+    static int job_phase;       /* 0 next buffer, 1 reading it, 2 writing. */
+    static string job_language; /* The language of the buffer in work. */
+    static int job_emit_at;     /* The next routine to write, from 1. */
+    static string job_name;     /* The name of the buffer in work. */
+    static int job_rows;        /* The routines written so far. */
+    static int job_lines;       /* The lines written so far. */
+    static int job_skipped;     /* The buffers which are too big. */
+
+    /* A list with nothing in it. */
+    static list empty_list(void)
+    {
+        list nothing;
+
+        return nothing;
+    }
+
+
+    /* Whether the text ends in a closing parenthesis. */
+    static int ends_in_paren(string text)
+    {
+        return substr(text, strlen(text), 1) == ")";
+    }
+
+
+    /* The most routines of one list. */
+    static int max_rows(void)
+    {
+        return 100000;
+    }
+
+
+    /*
+     * Make the keys of the lists once: Enter and a click of the left mouse
+     * button go to the routine of the line (a quick second or third click is
+     * counted as a double or triple click by the mouse code, so those keys
+     * do the same), Esc stops the work.  Every key is a command, so that no
+     * key changes the text.
+     */
+    static void ensure_map(void)
+    {
+        if (list_map != 0) {
+            return;
+        }
+        list_map = new_keyboard();
+        keyboard_push(list_map);
+        assign_to_key("<Enter>", "routines::choose_key");
+        assign_to_key("<Keypad-Enter>", "routines::choose_key");
+        assign_to_key("<Mouse-1>", "routines::click_key");
+        assign_to_key("<Double-1>", "routines::click_key");
+        assign_to_key("<Triple-1>", "routines::click_key");
+        assign_to_key("<Esc>", "routines::stop_key");
+        keyboard_pop(0);
+    }
+
+
+    /* Stop the work on the list, if there is any. */
+    static void stop_work(void)
+    {
+        if (job_task != 0) {
+            idle_cancel(job_task);
+            job_task = 0;
+        }
+    }
+
+
+    /* The edit buffers in the order of use, but not the two lists. */
+    static list gather(void)
+    {
+        list items;
+        int count;
+        int at;
+        int id;
+        int old1;
+        int old2;
+
+        old1 = find_buffer("Routines");
+        old2 = find_buffer("All routines");
+        count = inq_buffer_count();
+        at = 1;
+        while (at <= count) {
+            id = inq_buffer_at(at);
+            if (id != old1 && id != old2) {
+                list_append(items, id);
+            }
+            at = at + 1;
+        }
+
+        return items;
+    }
+
+
+    /* Write lines at the end of the list buffer, which is current: the text
+     * is "count" lines, separated by line ends.  The text has no line end
+     * after its last line, so that the lines are the rows of the list and
+     * there is no empty line at the end. */
+    static void put_lines(string text, int count)
+    {
+        end_of_buffer();
+        if (job_lines > 0) {
+            insert("\n");
+        }
+        insert("%s", text);
+        job_lines = job_lines + count;
+    }
+
+
+    /* The status line while the work goes on. */
+    static void progress(void)
+    {
+        if (job_all) {
+            message("All routines: buffer %d of %d, %d routines (Esc stops).",
+                    job_at, list_count(job_todo), job_rows);
+        } else {
+            message("Routines: %d so far (Esc stops).", job_rows);
+        }
+    }
+
+
+    /* The last of the work: say so, and let the task end. */
+    static void finish(void)
+    {
+        job_task = 0;
+        if (job_all) {
+            message("All routines: %d routines in %d buffers.", job_rows,
+                    list_count(job_todo));
+        } else {
+            if (job_rows == 0 && job_skipped == 0) {
+                put_lines("There are no routines in this buffer.", 1);
+            }
+            message("Routines: %d. Enter or a click goes to one.", job_rows);
+        }
+    }
+
+
+    /*
+     * Write the next routines of the buffer in work: up to forty lines, made
+     * in C from the finished scan of the buffer.  The buffer in work is the
+     * current buffer while they are made.
+     */
+    static void emit_some(void)
+    {
+        string text;
+        string name;
+        string probe;
+        int want;
+        int got;
+        int more;
+        int id;
+
+        id = list_get(job_todo, job_at);
+        want = max_rows() - job_rows;
+        if (want > 40) {
+            want = 40;
+        }
+        name = "";
+        if (job_all) {
+            name = job_name;
+        }
+        set_buffer(id);
+        got = routine_rows(job_language, job_emit_at, want, name, text);
+        more = 0;
+        if (got > 0 && job_rows + got >= max_rows()) {
+            more = routine_rows(job_language, job_emit_at + got, 1, name,
+                                probe);
+        }
+        set_buffer(job_list);
+        if (got < 0) {
+            /* The buffer changed: read it again. */
+            job_phase = 1;
+
+            return;
+        }
+        if (got == 0) {
+            job_phase = 0;
+
+            return;
+        }
+        put_lines(text, got);
+        job_rows = job_rows + got;
+        job_emit_at = job_emit_at + got;
+        if (job_rows >= max_rows()) {
+            if (more > 0 || job_at < list_count(job_todo)) {
+                put_lines("-- The list stops at 100000 entries. --", 1);
+            }
+            job_at = list_count(job_todo);
+            job_phase = 0;
+        }
+    }
+
+
+    /* Take the next buffer of the list of buffers: skip the one which is
+     * gone and the one which is too big to read. */
+    static void next_buffer_in_work(void)
+    {
+        int id;
+        int size;
+        int limit;
+        string file;
+        int modified;
+        int scratch;
+        int views;
+
+        job_at = job_at + 1;
+        id = list_get(job_todo, job_at);
+        size = inq_buffer_size(id);
+        if (size < 0) {
+            return;
+        }
+        limit = highlight_inq_limit();
+        inq_buffer_info(id, job_name, file, modified, scratch, views);
+        if (limit > 0 && size > limit) {
+            put_lines("-- Too big to read: " + job_name + " --", 1);
+            job_skipped = job_skipped + 1;
+
+            return;
+        }
+        job_emit_at = 1;
+        job_phase = 1;
+    }
+
+
+    /* Read the buffer in work for as long as the slice lasts. */
+    static void scan_step(void)
+    {
+        int id;
+        int r;
+
+        id = list_get(job_todo, job_at);
+        set_buffer(id);
+        job_language = inq_language();
+        r = routine_scan_step(job_language, inq_idle_budget());
+        set_buffer(job_list);
+        if (r == 1) {
+            progress();
+
+            return;
+        }
+        job_phase = 2;
+        progress();
+    }
+
+
+    /* The work of one slice.  Returns 1 when there is more. */
+    static int work(void)
+    {
+        while (inq_idle_budget() > 0) {
+            if (job_phase == 2) {
+                emit_some();
+            } else if (job_phase == 1) {
+                scan_step();
+            } else if (job_at >= list_count(job_todo)) {
+                finish();
+
+                return 0;
+            } else {
+                next_buffer_in_work();
+            }
+        }
+
+        return 1;
+    }
+
+
+    /* The idle task: one slice of the work on the list.  The list buffer is
+     * the current buffer, and read only except here. */
+    int slice(void)
+    {
+        int line;
+        int column;
+        int more;
+
+        if (inq_buffer() != job_list) {
+            job_task = 0;
+
+            return 0;
+        }
+        inq_position(line, column);
+        set_read_only(0);
+        more = work();
+        set_read_only(1);
+        move_abs(line, column);
+
+        return more;
+    }
+
+
+    /*
+     * Make the list buffer with the title, show it in the current window
+     * and start the work: "all" is 1 for every buffer, 0 for the buffer
+     * "source".  Returns 1 if the work was started.
+     */
+    static int start_list(string title, int all, int source)
+    {
+        int old;
+        int id;
+
+        stop_work();
+        old = find_buffer(title);
+        if (old != 0) {
+            set_buffer(old);
+            set_read_only(0);
+            delete_curr_buffer();
+        }
+        job_all = all;
+        job_source = source;
+        job_todo = empty_list();
+        if (all) {
+            job_todo = gather();
+        } else {
+            list_append(job_todo, source);
+        }
+        job_at = 0;
+        job_phase = 0;
+        job_emit_at = 1;
+        job_rows = 0;
+        job_lines = 0;
+        job_skipped = 0;
+        id = create_buffer(title, "", 1);
+        if (id == 0) {
+            error("There is no room for the list of the routines.");
+
+            return 0;
+        }
+        job_list = id;
+        set_buffer(id);
+        ensure_map();
+        set_buffer_keyboard(list_map);
+        set_read_only(1);
+        job_task = idle_task("routines::slice", id);
+        if (job_task == 0) {
+            error("There are too many idle tasks.");
+
+            return 0;
+        }
+        message("%s: reading the buffers (Esc stops).", title);
+
+        return 1;
+    }
+
+
+    /* Ctrl-G: the routines of the current buffer in the buffer "Routines". */
     int list_key(void)
     {
-        list found;
-        list items;
-        int n;
-        int k;
-        int choice;
+        int source;
+
+        source = inq_buffer();
+        if (source == find_buffer("Routines")) {
+            source = job_source;
+            if (inq_buffer_size(source) < 0) {
+                message("The buffer of this list is gone.");
+
+                return 0;
+            }
+            set_buffer(source);
+        }
+
+        return start_list("Routines", 0, source);
+    }
+
+
+    /* Shift-Ctrl-G: the routines of all the buffers in "All routines". */
+    int all_key(void)
+    {
+        return start_list("All routines", 1, inq_buffer());
+    }
+
+
+    /* Esc in a list: stop the work, and keep what was written. */
+    int stop_key(void)
+    {
+        if (job_task == 0) {
+            message("The list is complete.");
+
+            return 0;
+        }
+        stop_work();
+        message("Stopped: %d routines are in the list.", job_rows);
+
+        return 1;
+    }
+
+
+    /*
+     * Go to the routine of the line of the cursor in the list: the buffer is
+     * the one of the list, or the one which the line names, and the cursor
+     * goes to the line of the routine.  Returns the line, or 0.
+     */
+    static int choose_line(void)
+    {
+        string text;
         int line;
+        int column;
+        int open;
+        int colon;
+        int target;
+        int number;
+        string name;
 
-        found = entries();
-        n = list_count(found) / 3;
-        if (n == 0) {
-            message("There are no routines in this buffer.");
-
+        if (inq_buffer() != job_list) {
             return 0;
         }
-        k = 1;
-        while (k <= n) {
-            list_append(items, describe(found, k));
-            k = k + 1;
-        }
-        choice = dialog::pick_filter("Routines", items);
-        if (choice == 0) {
-            message("Cancelled.");
-
-            return 0;
-        }
-        line = list_get(found, choice * 3);
+        inq_position(line, column);
         move_abs(line, 1);
+        text = trim(read(500));
+        move_abs(line, column);
+        if (job_all) {
+            open = rindex(text, "  (");
+            colon = rindex(text, ":");
+            if (open == 0 || colon < open || !ends_in_paren(text)) {
+                message("There is no routine on this line.");
 
-        return line;
+                return 0;
+            }
+            name = substr(text, open + 3, colon - open - 3);
+            number = atoi(substr(text, colon + 1, strlen(text) - colon - 1),
+                          10);
+            target = find_buffer(name);
+        } else {
+            open = rindex(text, "(line ");
+            if (open == 0 || !ends_in_paren(text)) {
+                message("There is no routine on this line.");
+
+                return 0;
+            }
+            number = atoi(substr(text, open + 6, strlen(text) - open - 6),
+                          10);
+            target = job_source;
+        }
+        if (target == 0 || inq_buffer_size(target) < 0 || number < 1) {
+            message("The buffer of this routine is gone.");
+
+            return 0;
+        }
+        set_buffer(target);
+        move_abs(number, 1);
+
+        return number;
+    }
+
+
+    /* Enter in a list: go to the routine of the line. */
+    int choose_key(void)
+    {
+        return choose_line();
+    }
+
+
+    /* A click in a list: go to the routine of the line which was clicked. */
+    int click_key(void)
+    {
+        int line;
+        int column;
+
+        if (inq_mouse_text(line, column) != 1) {
+            return 0;
+        }
+        mouse_goto();
+
+        return choose_line();
     }
 
 

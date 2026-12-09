@@ -188,6 +188,22 @@ no such buffer.
 Messages: none.
 Related: {c:inq_read_only}, {x:prog-primitives-text-inq-read-only}.
 
+.h3 inq_buffer_size [prog-primitives-text-inq-buffer-size]
+Returns the size in bytes of the text of the buffer with that number, or -1
+if there is no such buffer.
+.code
+inq_buffer_size (int id)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int
+.end
+Result: The size of the text in bytes, or -1 if there is no such buffer.
+Messages: none.
+Related: {c:inq_buffer_read_only},
+{x:prog-primitives-text-inq-buffer-read-only}.
+
 .h3 inq_modified [prog-primitives-text-inq-modified]
 Returns 1 if the buffer has changes which are not written, else 0.
 .code

@@ -34,6 +34,8 @@
 
 #include <time.h>
 
+struct idle;
+
 #define MACRO_EDIT_SAVED 64
 #define MACRO_EDIT_TYPED 16
 #define MACRO_EDIT_COMMAND 400
@@ -98,6 +100,7 @@ struct macro_editor {
     struct highlight *highlight;    /* Syntax highlighting, or NULL. */
     const struct macro_ui *ui;  /* The font hooks of macro_ui.c, or NULL. */
     struct terms *terms;        /* The terminals (termwin.h), or NULL. */
+    struct idle *idle;          /* The idle tasks (idle.h), or NULL. */
     struct mouse *mouse;        /* The mouse (mouse.h), or NULL. */
     struct matchmark match;     /* The match of the last search. */
     void *hook_context;

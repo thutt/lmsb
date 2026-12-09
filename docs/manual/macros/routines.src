@@ -20,9 +20,10 @@
 .ix Routine list
 .ix Symbol list
 .ix Function list
-The module {c:routines} lists the routines of the buffer (functions,
-procedures, methods and, for some languages, types), goes to one of them, and
-goes to the next and the previous routine.  The routines are found by the
+The module {c:routines} lists the routines of the buffer, or of all buffers
+(functions, procedures, methods and, for some languages, types), in a read
+only buffer, goes to one of them, and goes to the next and the previous
+routine.  The routines are found by the
 rules of the language of the buffer.  A language that has a file of rules
 ({c:lang/NAME.routines}) is read by its rules, which give each entry a kind,
 for example {c:function} or {c:type}; any other language is read by the words
@@ -32,21 +33,40 @@ a buffer is kept until the buffer changes.
 .h2 Commands [mac-routines-commands]
 .table 24 14 22
 Command | Key | What it does
-{c:routines::list_key} | {k:Ctrl-G} | Show the list of routines and
- | | go to the one chosen.
+{c:routines::list_key} | {k:Ctrl-G} | List the routines of the buffer.
+{c:routines::all_key} | {k:Shift-Ctrl-G} | List the routines of all buffers.
 {c:routines::next_key} | {k:Ctrl-PgDn} | Go to the next routine.
 {c:routines::prev_key} | {k:Ctrl-PgUp} | Go to the previous routine.
 .end
 
 .h3 routines::list_key [mac-routines-list]
-The command opens the dialog "Routines" with a field "Filter:" and one
-line for each routine in the order of the buffer.  Each line shows the
-kind, the name and the line, as in "function   add  (line 6)".  Typing letters
-narrows the list to the entries that contain them; Up and Down move in the
-list and {k:Enter} chooses.  The cursor goes to the first column of the line
-of the routine.  Esc closes the dialog with the message "Cancelled.".  When
-the buffer has no routine, the message is "There are no routines in this
-buffer." and no dialog opens.
+The command writes the routines of the buffer in the read only buffer
+"Routines", one line for each routine in the order of the buffer.  Each line
+shows the kind, the name and the line, as in "function   add  (line 6)".  The
+list shows at once and fills while the editor is idle: the work is an idle
+task, described in {x:prog-primitives-macros-idle-task}, which works in
+slices of 20 milliseconds, so that the window never waits for a big buffer.
+The message line shows the state.  {k:Enter} or a click of the left mouse
+button (also a quick double or triple click) on a line goes to the first
+column of the line of that routine,
+in the buffer which the list was made from.  {k:Esc} in the list stops the
+work and keeps what was written; closing the buffer "Routines" stops it too.
+{k:Ctrl-G} in the list makes it again for the same buffer.  A buffer without
+routines gives the line "There are no routines in this buffer."
+
+.h3 routines::all_key [mac-routines-all]
+The command writes the routines of all the open buffers, not the files of the
+disk, in the read only buffer "All routines".  The buffers come in the order
+of use, the one of the cursor first, and the lines of a buffer stay together.
+Each line shows the kind, the name, the buffer and the line, as in
+{c:function   add  (buffer.c:6)}.  The message line shows the progress, as in
+"All routines: buffer 3 of 12, 810 routines (Esc stops)."  The work is an
+idle task like that of {c:routines::list_key}, and one big buffer is read in
+slices as well, so the keys work all the time.  The list of a buffer which
+did not change since it was read last time costs nothing.  A buffer which is
+larger than {c:highlight::limit} bytes is not read: a line says so.  The list
+stops at 100000 lines, and a line says so.  {k:Enter} or a click on a line
+goes to that routine in that buffer; {k:Esc} stops the work.
 
 .h3 routines::next_key and routines::prev_key [mac-routines-move]
 {c:routines::next_key} goes to the first routine that starts below the line
@@ -62,7 +82,9 @@ list of the names and lines, {c:routines::count} the number of routines,
 {c:routines::find} the line of the routine of a name (0 if there is none),
 {c:routines::at_line} the name of the routine that holds a line, and
 {c:routines::entries} the list kind, name, line.  They use the primitives
-{c:routine_list} and {c:routine_scan}.
+{c:routine_list} and {c:routine_scan}.  The two lists use
+{c:routine_scan_step}, which reads a buffer in slices and goes on later where
+it stopped.
 
 .h2 Settings [mac-routines-settings]
 The module reads no setting of the configuration file.  The language of the
@@ -71,18 +93,20 @@ buffer gives the rules.
 .h2 Messages [mac-routines-messages]
 .table 28 32
 Message | When it appears
-"There are no routines in this | {c:routines::list_key} and the
- buffer." | buffer has none.
+"There are no routines in this | {c:routines::list_key} writes it
+ buffer." | as the line of the list when the
+ | buffer has none.
 "There is no next routine." | No routine starts below the cursor.
 "There is no previous routine." | No routine starts above the cursor.
-"Cancelled." | Esc closed the list.
+"Stopped: N routines are in the | Esc stopped the work on a list.
+ list." |
 .end
 
 .h2 Example [mac-routines-example]
-Go to a function of a C file by a part of its name.
+Go to a function of a C file from the list.
 .code
-   Ctrl-G       the list of the routines opens
-   ru           the list shows only the entries which contain "ru"
+   Ctrl-G       the list of the routines opens in the buffer "Routines"
+   Down Down    the cursor goes to the third line
    Enter        the cursor goes to the line of the function
    Ctrl-PgDn    the cursor goes to the next routine
 .end

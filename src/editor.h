@@ -59,6 +59,7 @@
 #include "files.h"
 #include "filewatch.h"
 #include "highlight.h"
+#include "idle.h"
 #include "ide.h"
 #include "macro.h"
 #include "macro_edit.h"
@@ -91,6 +92,7 @@ struct editor {
     struct terms terms;         /* The terminals (termwin.h). */
     struct mouse mouse;         /* The state of the mouse (mouse.h). */
     struct filewatch watch;     /* Files changed on disk (filewatch.h). */
+    struct idle idle;           /* Tasks done in the idle time (idle.h). */
     struct macro_engine *engine;
     char message[EDITOR_MESSAGE];
     int message_is_error;
@@ -199,9 +201,25 @@ editor_poll(struct editor *editor);
 
 
 /* The time which the main loop may wait for an event: the shortest of the
- * waits of the build, the control server and the network, or -1 for ever. */
+ * waits of the build, the control server and the network, or -1 for ever.  It
+ * is 0 while an idle task has work. */
 int
 editor_wait_ms(const struct editor *editor);
+
+
+/*
+ * Run one slice of one idle task (idle.h): the next task in turn, with the
+ * budget in milliseconds (the budget IDLE_BUDGET_MS in the loop of the
+ * editor).  The buffer of the task is the current buffer during the slice
+ * and the buffer which was current is current again afterwards.  A task ends
+ * when its command returns 0 (or anything but a number), when it fails (the
+ * message is shown) and when its buffer is gone.  Does nothing when a slice
+ * runs already or a macro waits for events in process ().  The main loop
+ * calls it only when no event waits.  Returns 1 if a slice ran or a task
+ * ended, else 0.
+ */
+int
+editor_idle_run(struct editor *editor, int budget_ms);
 
 
 /* The bits of statusrow_draw for the current buffer and the typing mode. */

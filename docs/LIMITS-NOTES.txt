@@ -39,5 +39,98 @@ written in Strata.
                         past the end of a line (VIEW_VIRTUAL_LIMIT in
                         src/cursor.h).
 
+The lists of routines: how long the editor is blocked (item C181)
+-----------------------------------------------------------------
+
+The owner asked: "Ctrl-Shift-G should produce a list of all functions in all
+opened files?  Is this feasible?  What if there are a lot of really big files
+with a lot of functions?  How long would the editor block while gathering the
+names?"  Answer: it is feasible, and since C181 the editor never waits for
+more than one slice of about 20 milliseconds, however big the buffers are,
+because the lists of Ctrl-G and Shift-Ctrl-G are made by idle tasks.  The
+measurements were made with tests/test_routines_all.c (run it with
+LMSB_ROUTINE_TIMES=true in the environment), on a farm VM (Ubuntu 26.04, 4
+vCPU, gcc 15.2.0, the release type with -O2 and the debug type with -O0),
+with files made of the same few lines of a function again and again, in C,
+Python, Pascal (the language "lazarus") and cb (the macro language, which is
+read by its routine words and has no file of rules), and the limit
+highlight::limit set to 0.  Times are of the clock of the machine.
+
+What was measured: "Before" is the time from Ctrl-G until the editor took the
+next key, with the editor of the commit before C181: the scan of the routines
+and the making of the dialog.  "After" gives, for Ctrl-G: the time until the
+editor took the next key (key), the longest slice (slice), and the time until
+the list was complete (whole), all in the same units as the column heads.
+
+What the cause was.  The scan in C was never the problem: one megabyte of C
+takes 1.1 seconds in the release type (see "whole" below).  The time was lost
+in the macro language: a list is handed on by copying it, so a macro which
+appends to a list, or reads it item by item in a loop, takes a time which
+grows with the square of its length.  Ctrl-G made the lines of its dialog
+that way (routines::describe in a loop) and so did the macro which turns
+the routine words of a language into entries.  The lines are now made in C
+(routine_rows) and the work is cut in slices (idle_task), see the primitives.
+
+  Before this change: the time the window was blocked by Ctrl-G
+
+  Language    Size    Routines   Release build   Debug build
+  C           100KiB      1125           2.0 s         2.0 s
+  C           1MiB       11154         149.1 s       164.6 s
+  C           4MiB       43584         not run       not run
+  Python      100KiB      1533           2.9 s         3.4 s
+  Python      1MiB       15027         261.8 s       not run
+  Python      4MiB       58718         not run       not run
+  Pascal      100KiB      1804           3.2 s         3.7 s
+  Pascal      1MiB       17847         342.8 s       not run
+  Pascal      4MiB       70276         not run       not run
+  cb (words)  100KiB      1261           3.1 s         3.5 s
+  cb (words)  1MiB       12598         not run       not run
+  cb (words)  4MiB       49607         not run       not run
+
+  After this change: Ctrl-G (the key, the longest slice, the whole list)
+
+  Language    Size    Release: key  slice  whole    Debug: key  slice  whole
+  C           100KiB    2.6  21.5  159 ms     5.0  20.4  308 ms
+  C           1MiB      0.1  20.2   1.2 s     0.1  20.4   1.9 s
+  C           4MiB      0.7  23.0   2.9 s     0.5  20.3   5.3 s
+  Python      100KiB    1.3  20.1   42 ms     1.4  20.1   86 ms
+  Python      1MiB      0.1  20.1  401 ms     0.1  20.2  853 ms
+  Python      4MiB      0.6  20.1   1.6 s     0.7  21.5   3.4 s
+  Pascal      100KiB    1.9  20.0   61 ms     1.9  20.0  124 ms
+  Pascal      1MiB      0.1  20.1  635 ms     0.1  20.2   1.2 s
+  Pascal      4MiB      1.4  20.1   3.5 s     0.7  24.4   4.7 s
+  cb (words)  100KiB    2.4  16.4   19 ms     2.0  19.8   38 ms
+  cb (words)  1MiB      0.1  21.2  167 ms     0.1  20.1  370 ms
+  cb (words)  4MiB      0.6  25.6  614 ms     0.6  28.3   1.5 s
+
+Notes on the table.  "not run": the same program with the editor before the
+change takes a time which grows with the square of the size, so that 4 MiB
+would have taken between 40 minutes and 90 minutes for each cell (16 times
+the time of 1 MiB), and the cells of the debug type and of cb were left out
+for time; the scan alone of 1 MiB of cb took 188 seconds in the debug type.
+The key of a language read by words is the same as for the others.  The
+files of 4 MiB are a little over the default of highlight::limit (4194304
+bytes): the list then skips such a buffer with a line which says so, and the
+limit was set to 0 for the table.
+
+The list of all the buffers (Shift-Ctrl-G).  The 12 files of the table
+together, read for the first time: 3.2 seconds in 163 slices in the release
+type (the longest 20.2 milliseconds) and 6.7 seconds in 336 slices in the
+debug type (the longest 29.7 milliseconds); the list stops at 100000 lines,
+which the 12 files reach, with a line which says so.  30 buffers of 3000
+routines (90000 lines, test_all_lists in tests/test_routines_all.c): 182
+slices in the release type and 325 in the debug type, the longest slice 20.2
+milliseconds in both; the list is complete and equal, buffer by buffer, to
+the lists of Ctrl-G of the single buffers.  The test accepts a slice up to
+150 milliseconds, as a margin for a loaded machine.  A slice is a little
+longer than 20 milliseconds by what the macro and the C code between two
+looks at the clock take (the clock is read every 16 lines of the scan, and
+in the macro for each forty lines written to the list).
+
+Not done: Ctrl-PgDn and Ctrl-PgUp (routines::next_key and prev_key) still
+read the list in the macro, item by item, and are slow for a buffer with
+tens of thousands of routines; srout_next and srout_prev in C could be made
+primitives.
+
 When the documentation is written, say clearly which figures are tested
 sizes and which are fixed limits of the program.

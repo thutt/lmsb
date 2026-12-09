@@ -882,6 +882,34 @@ struct lang_routine {
 };
 
 
+/*
+ * The state of a search for the routines which can stop and go on: the array
+ * found so far (from malloc), the braces which are open and the next line.
+ * Start with a zeroed one; free "list" when done.  If the text changes, the
+ * caller frees the list and zeroes the job to start again.
+ */
+struct lang_routine_job {
+    struct lang_routine *list;
+    size_t found;
+    size_t capacity;
+    size_t depth;
+    size_t line;                /* The next line to read, from zero. */
+};
+
+
+/* Read at most "max_lines" more lines for the routines.  Returns zero, or
+ * nonzero if memory is short (the job is then empty). */
+int
+lang_routines_range(struct lang_an *an, struct lang_routine_job *job,
+                    size_t max_lines);
+
+
+/* Whether the job has read every line of the buffer. */
+int
+lang_routines_done(const struct lang_an *an,
+                   const struct lang_routine_job *job);
+
+
 /* Find the routines of the buffer.  The array is from malloc (the caller
  * frees it).  Returns zero, or nonzero if memory is short. */
 int
