@@ -54,110 +54,112 @@
 34 prog-primitives-directories Primitives for directories
 35 prog-primitives-files Primitives for files and the system
 36 prog-primitives-general Primitives for maps, patterns and bulk text
-37 prog-primitives-help Primitives for help
-38 prog-primitives-jobs Primitives for jobs
-39 prog-primitives-keys Primitives for keys and key maps
-40 prog-primitives-languages Primitives for languages and indent
-41 prog-primitives-macros Primitives for macros, arguments and events
-42 prog-primitives-marks Primitives for marks, the scrap and undo
-43 prog-primitives-mouse Primitives for the mouse
-44 prog-primitives-network Primitives for network and mail
-45 prog-primitives-search Primitives for search and translate
-46 prog-primitives-settings Primitives for settings and colors
-47 prog-primitives-strings Primitives for strings, lists and formats
-48 prog-primitives-terminals Primitives for terminals, the shell and claude
-49 prog-primitives-text Primitives for editing text
-50 prog-primitives-windows Primitives for buffers, windows and bookmarks
-51 prog-primitives-wp Primitives for word processing
-52 prog-architecture The architecture of lmsb
-53 mac-autosave The autosave module
-54 mac-bookmarks The bookmarks module
-55 mac-brace The brace module
-56 mac-buffers The buffers module
-57 mac-claude The claude module
-58 mac-colorcmd The colorcmd module
-59 mac-colors The colors module
-60 mac-column The column module
-61 mac-compile The compile module
-62 mac-copyright The copyright module
-63 mac-cwd The cwd module
-64 mac-dialog The dialog module
-65 mac-dired The dired module
-66 mac-errors The errors module
-67 mac-errors_keys The errors_keys module
-68 mac-execute The execute module
-69 mac-font The font module
-70 mac-g1_keys The g1_keys module
-71 mac-g4_keys The g4_keys module
-72 mac-help The help module
-73 mac-highlight The highlight module
-74 mac-history The history module
-75 mac-ide The ide module
-76 mac-indent The indent module
-77 mac-key The key module
-78 mac-keys The keys module
-79 mac-langcfg The langcfg module
-80 mac-lang_keys The lang_keys module
-81 mac-lmsb The lmsb module
-82 mac-mail The mail module
-83 mac-mouse The mouse module
-84 mac-popup The popup module
-85 mac-prompt The prompt module
-86 mac-reformat The reformat module
-87 mac-remote The remote module
-88 mac-repeat The repeat module
-89 mac-routines The routines module
-90 mac-s1_keys The s1_keys module
-91 mac-scrapper The scrapper module
-92 mac-scroll The scroll module
-93 mac-search The search module
-94 mac-session The session module
-95 mac-session_files The session_files module
-96 mac-startup The startup module
-97 mac-state The state module
-98 mac-template The template module
-99 mac-term The term module
-100 mac-url The url module
-101 mac-windows The windows module
-102 mac-words The words module
-103 mac-wp The wp module
-104 lang-ada The language Ada
-105 lang-algol68 The language Algol 68
-106 lang-basic The language BASIC
-107 lang-batch The language Batch and 4NT
-108 lang-c The language C and C++
-109 lang-cb The language lmsb macro language
-110 lang-cobol The language COBOL
-111 lang-csharp The language C#
-112 lang-d The language D
-113 lang-dart The language Dart
-114 lang-eiffel The language Eiffel
-115 lang-forth The language Forth
-116 lang-fortran The language FORTRAN
-117 lang-go The language Go
-118 lang-html The language HTML
-119 lang-java The language Java
-120 lang-javascript The language JavaScript
-121 lang-json The language JSON
-122 lang-keys The language Key bindings
-123 lang-lazarus The language Lazarus Pascal
-124 lang-lisp The language Lisp
-125 lang-modula2 The language Modula-2
-126 lang-oberon The language Oberon-2
-127 lang-pascal The language Pascal
-128 lang-perl The language Perl
-129 lang-php The language PHP
-130 lang-pl1 The language PL/I
-131 lang-powershell The language PowerShell
-132 lang-prolog The language Prolog
-133 lang-python The language Python
-134 lang-r The language R
-135 lang-rust The language Rust
-136 lang-shell The language Shell
-137 lang-swift The language Swift
-138 lang-systemc The language SystemC
-139 lang-text The language Plain text
-140 lang-verilog The language Verilog and SystemVerilog
-141 lang-vhdl The language VHDL
-142 lang-xml The language XML
-143 lang-zig The language Zig
+37 prog-primitives-handlers Primitives for file handlers
+38 prog-primitives-help Primitives for help
+39 prog-primitives-jobs Primitives for jobs
+40 prog-primitives-keys Primitives for keys and key maps
+41 prog-primitives-languages Primitives for languages and indent
+42 prog-primitives-macros Primitives for macros, arguments and events
+43 prog-primitives-marks Primitives for marks, the scrap and undo
+44 prog-primitives-questions Primitives for questions and ssh
+45 prog-primitives-mouse Primitives for the mouse
+46 prog-primitives-network Primitives for network and mail
+47 prog-primitives-search Primitives for search and translate
+48 prog-primitives-settings Primitives for settings and colors
+49 prog-primitives-strings Primitives for strings, lists and formats
+50 prog-primitives-terminals Primitives for terminals, the shell and claude
+51 prog-primitives-text Primitives for editing text
+52 prog-primitives-windows Primitives for buffers, windows and bookmarks
+53 prog-primitives-wp Primitives for word processing
+54 prog-architecture The architecture of lmsb
+55 mac-autosave The autosave module
+56 mac-bookmarks The bookmarks module
+57 mac-brace The brace module
+58 mac-buffers The buffers module
+59 mac-claude The claude module
+60 mac-colorcmd The colorcmd module
+61 mac-colors The colors module
+62 mac-column The column module
+63 mac-compile The compile module
+64 mac-copyright The copyright module
+65 mac-cwd The cwd module
+66 mac-dialog The dialog module
+67 mac-dired The dired module
+68 mac-errors The errors module
+69 mac-errors_keys The errors_keys module
+70 mac-execute The execute module
+71 mac-font The font module
+72 mac-g1_keys The g1_keys module
+73 mac-g4_keys The g4_keys module
+74 mac-help The help module
+75 mac-highlight The highlight module
+76 mac-history The history module
+77 mac-ide The ide module
+78 mac-indent The indent module
+79 mac-key The key module
+80 mac-keys The keys module
+81 mac-langcfg The langcfg module
+82 mac-lang_keys The lang_keys module
+83 mac-lmsb The lmsb module
+84 mac-mail The mail module
+85 mac-mouse The mouse module
+86 mac-popup The popup module
+87 mac-prompt The prompt module
+88 mac-reformat The reformat module
+89 mac-remote The remote module
+90 mac-repeat The repeat module
+91 mac-routines The routines module
+92 mac-s1_keys The s1_keys module
+93 mac-scrapper The scrapper module
+94 mac-scroll The scroll module
+95 mac-search The search module
+96 mac-session The session module
+97 mac-session_files The session_files module
+98 mac-startup The startup module
+99 mac-state The state module
+100 mac-template The template module
+101 mac-term The term module
+102 mac-url The url module
+103 mac-windows The windows module
+104 mac-words The words module
+105 mac-wp The wp module
+106 lang-ada The language Ada
+107 lang-algol68 The language Algol 68
+108 lang-basic The language BASIC
+109 lang-batch The language Batch and 4NT
+110 lang-c The language C and C++
+111 lang-cb The language lmsb macro language
+112 lang-cobol The language COBOL
+113 lang-csharp The language C#
+114 lang-d The language D
+115 lang-dart The language Dart
+116 lang-eiffel The language Eiffel
+117 lang-forth The language Forth
+118 lang-fortran The language FORTRAN
+119 lang-go The language Go
+120 lang-html The language HTML
+121 lang-java The language Java
+122 lang-javascript The language JavaScript
+123 lang-json The language JSON
+124 lang-keys The language Key bindings
+125 lang-lazarus The language Lazarus Pascal
+126 lang-lisp The language Lisp
+127 lang-modula2 The language Modula-2
+128 lang-oberon The language Oberon-2
+129 lang-pascal The language Pascal
+130 lang-perl The language Perl
+131 lang-php The language PHP
+132 lang-pl1 The language PL/I
+133 lang-powershell The language PowerShell
+134 lang-prolog The language Prolog
+135 lang-python The language Python
+136 lang-r The language R
+137 lang-rust The language Rust
+138 lang-shell The language Shell
+139 lang-swift The language Swift
+140 lang-systemc The language SystemC
+141 lang-text The language Plain text
+142 lang-verilog The language Verilog and SystemVerilog
+143 lang-vhdl The language VHDL
+144 lang-xml The language XML
+145 lang-zig The language Zig

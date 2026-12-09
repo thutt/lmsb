@@ -171,7 +171,7 @@ PROGRAM_OBJECTS = main args charwidth screen boxdraw ctldraw keynames buffer \
 	files prompt editor macro_lex macro_parse macro_vm macro_value \
 	macro_lib macro_edit macro_files \
 	macro_system \
-	macro_core macro_jobs macro_maps macro_strings macro_bulk \
+	macro_core macro_jobs macro_askpass macro_filehandler macro_maps macro_strings macro_bulk \
 	macro_dir \
 	config \
 	state \
@@ -443,7 +443,7 @@ CORE_OBJECTS = args charwidth screen keynames boxdraw ctldraw buffer cursor \
 	macro_lex \
 	macro_parse macro_vm macro_value macro_lib macro_edit macro_files files \
 	macro_system \
-	macro_core macro_jobs macro_maps macro_strings macro_bulk \
+	macro_core macro_jobs macro_askpass macro_filehandler macro_maps macro_strings macro_bulk \
 	macro_dir \
 	prompt editor \
 	config \
@@ -535,7 +535,7 @@ $(O)/lmsb-askpass: $(OBJ)/askpass_main.o $(OBJ)/askpass.o
 	$(CC) $(LDFLAGS_ALL) -o $@ $^
 
 $(O)/tests/test_askpass $(O)/tests/test_askdialog $(O)/tests/test_sshd \
-	$(O)/tests/test_remdir: \
+	$(O)/tests/test_remdir $(O)/tests/test_macro_core: \
 	| $(O)/lmsb-askpass
 
 # The program lmsbcb is the macro compiler of lmsb; the command of the build for

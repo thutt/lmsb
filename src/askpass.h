@@ -51,6 +51,10 @@
 #define ASKPASS_TEXT 4096
 #define ASKPASS_CANCELLED 16
 
+/* The questions of macros (ask_user) have ids from here up; the ones of the
+ * programs which ssh runs are numbered from one. */
+#define ASKPASS_MACRO_ID 16777216
+
 /* How a question is shown and answered. */
 enum askpass_kind {
     ASKPASS_SECRET,     /* A password or a passphrase: not echoed. */

@@ -40,6 +40,79 @@ askdialog_init(struct askdialog *ad, struct askpass *askpass,
 }
 
 
+/* Give an answer to the question: to the service of ssh, or for a question of
+ * a macro to the function of the macros. */
+static void
+give(struct askdialog *ad, int id, const char *answer)
+{
+    if (id >= ASKPASS_MACRO_ID) {
+        if (ad->answer != NULL) {
+            ad->answer(ad->answer_context, id, answer);
+        }
+
+        return;
+    }
+    askpass_answer(ad->askpass, id, answer);
+}
+
+
+void
+askdialog_set_answer(struct askdialog *ad, askdialog_answer_fn answer,
+                     void *context)
+{
+    ad->answer = answer;
+    ad->answer_context = context;
+}
+
+
+int
+askdialog_add(struct askdialog *ad, int id, enum askpass_kind kind,
+              const char *prompt)
+{
+    struct askpass_question *q;
+
+    if (ad->count >= ASKDIALOG_QUEUE) {
+        return 1;
+    }
+    q = &ad->queue[ad->count];
+    memset(q, 0, sizeof *q);
+    q->id = id;
+    q->kind = kind;
+    snprintf(q->prompt, sizeof q->prompt, "%s", prompt);
+    ad->count++;
+
+    return 0;
+}
+
+
+void
+askdialog_withdraw(struct askdialog *ad, int id)
+{
+    size_t i;
+
+    if (ad->active != 0 && ad->current.id == id) {
+        if (ad->layer != NULL && ad->layer->stack != NULL) {
+            layer_stack_remove(ad->stack, ad->layer);
+        }
+        dialog_free(ad->dialog);
+        ad->dialog = NULL;
+        ad->layer = NULL;
+        ad->active = 0;
+
+        return;
+    }
+    for (i = 0; i < ad->count; i++) {
+        if (ad->queue[i].id == id) {
+            memmove(&ad->queue[i], &ad->queue[i + 1],
+                    (ad->count - i - 1) * sizeof ad->queue[0]);
+            ad->count--;
+
+            return;
+        }
+    }
+}
+
+
 void
 askdialog_ask(void *context, const struct askpass_question *question)
 {
@@ -115,7 +188,7 @@ describe(const struct askpass_question *question, char *text, size_t size)
         }
     }
     if (row == 0) {
-        add_line(text, size, 0, "ssh asks.", 9);
+        add_line(text, size, 0, "A question.", 11);
         row = 1;
     }
     rows = row;
@@ -142,8 +215,10 @@ open_question(struct askdialog *ad, int columns, int rows)
     snprintf(head, sizeof head, "dialog %d %d \"%s\"\n", WIDTH,
              lines + (question->kind == ASKPASS_SECRET ? 5 : 3),
              question->kind == ASKPASS_SECRET ? "Password" :
-             question->kind == ASKPASS_YESNO ? "Question of ssh" :
-             "Message of ssh");
+             question->kind == ASKPASS_YESNO ?
+             (question->id >= ASKPASS_MACRO_ID ? "Question" :
+              "Question of ssh") :
+             question->id >= ASKPASS_MACRO_ID ? "Message" : "Message of ssh");
     if (question->kind == ASKPASS_SECRET) {
         snprintf(text, sizeof text, "%s%sedit answer 1 %d %d password \"\"\n"
                  "button ok %d %d \"OK\" default\n"
@@ -160,7 +235,7 @@ open_question(struct askdialog *ad, int columns, int rows)
     ad->dialog = NULL;
     ad->layer = NULL;
     if (dialog_parse(text, &ad->dialog, error, sizeof error) != 0) {
-        askpass_answer(ad->askpass, question->id, NULL);
+        give(ad, question->id, NULL);
         ad->active = 0;
 
         return;
@@ -170,7 +245,7 @@ open_question(struct askdialog *ad, int columns, int rows)
         dialog_free(ad->dialog);
         ad->dialog = NULL;
         ad->layer = NULL;
-        askpass_answer(ad->askpass, question->id, NULL);
+        give(ad, question->id, NULL);
         ad->active = 0;
     }
 }
@@ -191,20 +266,20 @@ finish_question(struct askdialog *ad)
     if (ad->current.kind == ASKPASS_SECRET) {
         if (ok != 0 && dialog_get_text(ad->dialog, "answer", answer,
                                        sizeof answer) == 0) {
-            askpass_answer(ad->askpass, ad->current.id, answer);
+            give(ad, ad->current.id, answer);
         } else {
-            askpass_answer(ad->askpass, ad->current.id, NULL);
+            give(ad, ad->current.id, NULL);
         }
     } else if (ad->current.kind == ASKPASS_YESNO) {
         if (ok != 0 && strcmp(button, "yes") == 0) {
-            askpass_answer(ad->askpass, ad->current.id, "yes");
+            give(ad, ad->current.id, "yes");
         } else if (strcmp(button, "no") == 0) {
-            askpass_answer(ad->askpass, ad->current.id, "no");
+            give(ad, ad->current.id, "no");
         } else {
-            askpass_answer(ad->askpass, ad->current.id, NULL);
+            give(ad, ad->current.id, NULL);
         }
     } else {
-        askpass_answer(ad->askpass, ad->current.id, "");
+        give(ad, ad->current.id, "");
     }
     memset(answer, 0, sizeof answer);
     dialog_free(ad->dialog);
@@ -247,13 +322,13 @@ askdialog_free(struct askdialog *ad)
             layer_stack_remove(ad->stack, ad->layer);
         }
         dialog_free(ad->dialog);
-        askpass_answer(ad->askpass, ad->current.id, NULL);
+        give(ad, ad->current.id, NULL);
         ad->dialog = NULL;
         ad->layer = NULL;
         ad->active = 0;
     }
     for (i = 0; i < ad->count; i++) {
-        askpass_answer(ad->askpass, ad->queue[i].id, NULL);
+        give(ad, ad->queue[i].id, NULL);
     }
     ad->count = 0;
 }

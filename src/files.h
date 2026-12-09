@@ -167,6 +167,15 @@ struct file_backend {
 typedef const struct file_backend *(*file_backend_select)(void *context,
                                                           const char *path);
 
+/*
+ * A second hook, for the file handlers which macros register (macro_core.h).
+ * It is asked first; when it returns NULL the hook of file_set_backend_hook
+ * is asked.  Each back end gets the context of the hook which chose it.  NULL
+ * removes the hook.
+ */
+void
+file_set_macro_backend_hook(file_backend_select select, void *context);
+
 struct file {
     struct buffer *buffer;
     char *path;

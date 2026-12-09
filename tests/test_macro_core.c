@@ -33,7 +33,12 @@
 #include "cursor.h"
 #include "macro.h"
 #include "macro_core.h"
+#include "files.h"
 #include "macro_edit.h"
+#include "macro_files.h"
+#include "macro_system.h"
+#include "remote.h"
+#include "unused.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -213,10 +218,66 @@ count(int64_t n)
 struct env {
     struct buffer *buffer;
     struct view view;
+    struct file file;
+    struct net_buffers hooks;
     struct macro_editor editor;
     struct macro_engine *engine;
     struct macro_core core;
 };
+
+
+/* The table of buffers of the tests: one buffer with the number 1. */
+static int
+hook_owner(void *context, const struct file *file)
+{
+    struct env *env = context;
+
+    return file == &env->file ? 1 : 0;
+}
+
+
+static int
+hook_lookup(void *context, int id, struct buffer **buffer, struct file **file)
+{
+    struct env *env = context;
+
+    if (id != 1) {
+        return 1;
+    }
+    *buffer = env->buffer;
+    *file = &env->file;
+
+    return 0;
+}
+
+
+static int
+hook_create(void *context, const char *name)
+{
+    LMSB_UNUSED(context);
+    LMSB_UNUSED(name);
+
+    return 0;
+}
+
+
+static void
+hook_show(void *context, int id)
+{
+    LMSB_UNUSED(context);
+    LMSB_UNUSED(id);
+}
+
+
+static void
+hook_loaded(void *context, int id)
+{
+    struct env *env = context;
+
+    LMSB_UNUSED(id);
+    view_validate(&env->view);
+    view_goto(&env->view, 0, 0);
+}
 
 
 static int
@@ -227,7 +288,16 @@ env_start(struct env *env, const char *text)
     CHECK(env->buffer != NULL);
     CHECK(buffer_load_bytes(env->buffer, text, strlen(text)) == 0);
     view_init(&env->view, env->buffer, 80, 24);
+    file_init(&env->file, env->buffer);
     macro_editor_init(&env->editor, &env->view);
+    env->editor.file = &env->file;
+    env->hooks.owner = hook_owner;
+    env->hooks.lookup = hook_lookup;
+    env->hooks.create = hook_create;
+    env->hooks.show = hook_show;
+    env->hooks.loaded = hook_loaded;
+    env->hooks.restore = NULL;
+    env->hooks.context = env;
     env->engine = macro_engine_new();
     CHECK(env->engine != NULL);
     CHECK(macro_lib_register(env->engine) == 0);
@@ -235,7 +305,10 @@ env_start(struct env *env, const char *text)
     CHECK(macro_core_init(&env->core, env->engine) == 0);
     CHECK(macro_core_register(env->engine) == 0);
     CHECK(macro_general_register(env->engine) == 0);
+    CHECK(macro_files_register(env->engine) == 0);
+    CHECK(macro_system_register(env->engine) == 0);
     env->editor.core = &env->core;
+    macro_filehandler_attach(&env->core, &env->hooks);
 
     return 0;
 }
@@ -246,6 +319,8 @@ env_stop(struct env *env)
 {
     macro_core_free(&env->core);
     macro_engine_free(env->engine);
+    macro_system_release(&env->editor);
+    file_release(&env->file);
     buffer_free(env->buffer);
 }
 
@@ -253,15 +328,18 @@ env_stop(struct env *env)
 /* Call NAME::start, deliver the events until NAME::done gives 1 (at most
  * "seconds"), then call NAME::check, which gives "" when all is well. */
 static void
-run_steps(struct env *env, const char *name, int seconds)
+run_steps(struct env *env, const char *name, const char *phase, int seconds)
 {
     char command[128];
+    char stem[96];
     struct macro_value result;
     struct macro_error error;
     long long end = now_ns() + conv_ll(seconds) * 1000000000LL;
     int finished = 0;
 
-    snprintf(command, sizeof command, "%s::start", name);
+    snprintf(stem, sizeof stem, "%s::%s%s", name, phase,
+             phase[0] != '\0' ? "_" : "");
+    snprintf(command, sizeof command, "%sstart", stem);
     memset(&result, 0, sizeof result);
     if (macro_execute(env->engine, command, &result, &error) != 0 ||
         result.type != MACRO_STRING || result.s[0] != '\0') {
@@ -279,7 +357,7 @@ run_steps(struct env *env, const char *name, int seconds)
     while (finished == 0 && now_ns() < end) {
         macro_core_poll(&env->core);
         macro_core_deliver(&env->core, 20);
-        snprintf(command, sizeof command, "%s::done", name);
+        snprintf(command, sizeof command, "%sdone", stem);
         if (macro_execute(env->engine, command, &result, &error) != 0) {
             char message[400];
 
@@ -309,7 +387,7 @@ run_steps(struct env *env, const char *name, int seconds)
                                                          &is_error));
         }
     }
-    snprintf(command, sizeof command, "%s::check", name);
+    snprintf(command, sizeof command, "%scheck", stem);
     run_module_command(env->engine, command);
 }
 
@@ -321,8 +399,133 @@ test_jobs(void)
 
     env_start(&env, "");
     if (load_module(env.engine, "core_jobs") == 0) {
-        run_steps(&env, "core_jobs", 20);
+        run_steps(&env, "core_jobs", "", 20);
     }
+    env_stop(&env);
+}
+
+
+/* The handler "echo:": reading, a new file, saving, the listings, and the
+ * look at the file on the other end (the check of the file layer). */
+static void
+test_files(void)
+{
+    struct env env;
+    char message[400];
+    long long end;
+    enum files_status status = FILES_OK;
+    struct macro_value result;
+    struct macro_error error;
+
+    env_start(&env, "");
+    if (load_module(env.engine, "core_files") != 0) {
+        env_stop(&env);
+
+        return;
+    }
+    run_steps(&env, "core_files", "open", 20);
+    CHECK(env.file.path != NULL && strcmp(env.file.path, "echo:src.txt") == 0);
+    CHECK(env.file.backend != NULL);
+    CHECK(env.file.identity.exists != 0);
+    CHECK(buffer_modified(env.buffer) == 0);
+    run_steps(&env, "core_files", "new", 20);
+    CHECK(env.file.identity.exists == 0);
+    run_steps(&env, "core_files", "save", 20);
+    CHECK(env.file.identity.exists != 0);
+    memset(&result, 0, sizeof result);
+    run_steps(&env, "core_files", "save2", 20);
+    CHECK(buffer_modified(env.buffer) == 0);
+    run_steps(&env, "core_files", "dir", 20);
+    run_steps(&env, "core_files", "dir2", 20);
+
+    /* The other end changes: the check of the file layer finds it, after
+     * the identity has come in (the first call only asks). */
+    CHECK(macro_execute(env.engine, "core_files::change_start", &result,
+                        &error) == 0);
+    macro_value_clear(&result);
+    end = now_ns() + 20 * 1000000000LL;
+    while (status != FILES_CHANGED && now_ns() < end) {
+        struct timespec pause = { 0, 10000000 };
+
+        status = file_check_disk(&env.file, message, sizeof message);
+        macro_core_poll(&env.core);
+        macro_core_deliver(&env.core, 20);
+        nanosleep(&pause, NULL);
+    }
+    CHECK(status == FILES_CHANGED);
+    macro_core_free(&env.core);
+    macro_engine_free(env.engine);
+    macro_system_release(&env.editor);
+    file_release(&env.file);
+    buffer_free(env.buffer);
+}
+
+
+/* The scripted dialogs of the questions: "cancel" in the prompt is a cancel,
+ * "wait" stays open, a secret gets "hunter2", a yesno "yes". */
+static int
+fake_ask(void *context, int id, enum ask_kind kind, const char *prompt)
+{
+    struct env *env = context;
+
+    if (strstr(prompt, "wait") != NULL) {
+        return 0;
+    }
+    if (strstr(prompt, "cancel") != NULL) {
+        macro_core_answer(&env->core, id, NULL);
+    } else if (kind == ASK_KIND_SECRET) {
+        macro_core_answer(&env->core, id, "hunter2");
+    } else if (kind == ASK_KIND_YESNO) {
+        macro_core_answer(&env->core, id, "yes");
+    } else {
+        macro_core_answer(&env->core, id, "");
+    }
+
+    return 0;
+}
+
+
+static void
+fake_cancel(void *context, int id)
+{
+    LMSB_UNUSED(context);
+    LMSB_UNUSED(id);
+}
+
+
+/* No message of the engine may hold the secret. */
+static void
+check_no_secret(struct env *env)
+{
+    size_t i;
+
+    for (i = 0; i < macro_message_count(env->engine); i++) {
+        int is_error = 0;
+
+        CHECK(strstr(macro_message_text(env->engine, i, &is_error),
+                     "hunter2") == NULL);
+    }
+}
+
+
+static void
+test_secrets(void)
+{
+    struct env env;
+    struct core_asker asker;
+    const char *helper = getenv("LMSB_ASKPASS_HELPER");
+
+    env_start(&env, "");
+    asker.ask = fake_ask;
+    asker.cancel = fake_cancel;
+    asker.context = &env;
+    macro_core_set_asker(&env.core, &asker);
+    macro_core_set_helper(&env.core, helper != NULL ? helper : "");
+    CHECK(helper != NULL);
+    if (load_module(env.engine, "core_secrets") == 0) {
+        run_steps(&env, "core_secrets", "", 20);
+    }
+    check_no_secret(&env);
     env_stop(&env);
 }
 
@@ -413,6 +616,8 @@ main(void)
     test_engine();
     test_strings();
     test_jobs();
+    test_files();
+    test_secrets();
     if (chdir("/") == 0) {
         char command[300];
 

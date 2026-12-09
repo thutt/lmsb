@@ -21,6 +21,8 @@
  * the order in which they were added.
  */
 
+#define _POSIX_C_SOURCE 200809L
+
 #include "macro_core.h"
 #include "conv.h"
 
