@@ -32,76 +32,16 @@
 #include "check.h"
 #include "conv.h"
 #include "editor.h"
-#include "macro.h"
-#include "macro_core.h"
+#include "mail_fixture.h"
 #include "test_tmp.h"
 
 #include <signal.h>
 #include <sys/wait.h>
-#include <time.h>
 
 static struct editor editor;
 static char log_path[PATH_MAX * 2];
 static char last_text[1024];
 static int last_is_error;
-
-
-/* The last message which a macro or a handler wrote since the clear. */
-static void
-take_message(void)
-{
-    size_t count = macro_message_count(editor.engine);
-
-    last_text[0] = '\0';
-    last_is_error = 0;
-    if (count > 0) {
-        const char *text = macro_message_text(editor.engine, count - 1,
-                                              &last_is_error);
-
-        snprintf(last_text, sizeof last_text, "%s", text);
-    }
-}
-
-
-/* Whether a job of the macros waits, runs, or has an event queued. */
-static int
-jobs_busy(void)
-{
-    size_t i;
-
-    if (editor.core.queue_count != 0) {
-        return 1;
-    }
-    for (i = 0; i < sizeof editor.core.job / sizeof editor.core.job[0]; i++) {
-        if (editor.core.job[i].id != 0 &&
-            (editor.core.job[i].state == MJOB_WAITING ||
-             editor.core.job[i].state == MJOB_RUNNING_NOW)) {
-            return 1;
-        }
-    }
-
-    return 0;
-}
-
-
-/* Run the main loop until the jobs of the macros have ended (at most 20 s). */
-static void
-run_loop(void)
-{
-    int turn;
-
-    for (turn = 0; turn < 4000; turn++) {
-        struct timespec pause = { 0, 5000000 };
-
-        macro_core_poll(&editor.core);
-        editor_events_run(&editor, 20);
-        if (jobs_busy() == 0) {
-            return;
-        }
-        nanosleep(&pause, NULL);
-    }
-    CHECK(0);
-}
 
 
 static void
@@ -129,6 +69,18 @@ account(const char *name, const char *protocol, int port, const char *password)
              "user = tester\npassword = %s\ntls = none\n", protocol, port,
              password);
     write_file(path, text, 0600);
+}
+
+
+/* Whether the name of the buffer is the text, or the text and the number
+ * which the list of buffers adds to a name that is used already ("<2>"). */
+static int
+name_starts(const struct bufent *entry, const char *wanted)
+{
+    size_t length = strlen(wanted);
+
+    return strncmp(entry->name, wanted, length) == 0 &&
+        (entry->name[length] == '\0' || entry->name[length] == '<');
 }
 
 
@@ -162,8 +114,8 @@ run(const char *command)
 
     macro_message_clear(editor.engine);
     editor_command(&editor, command);
-    run_loop();
-    take_message();
+    mail_run_loop(&editor);
+    mail_take_message(&editor, last_text, sizeof last_text, &last_is_error);
 
     return bufferlist_count(&editor.buffers) - before;
 }
@@ -183,25 +135,6 @@ log_has(const char *wanted)
     text[got] = '\0';
 
     return strstr(text, wanted) != NULL;
-}
-
-
-/* Load the module mail from the source tree into the editor. */
-static void
-load_module(void)
-{
-    char dirs[EDITOR_DIRS][PATH_MAX];
-    struct macro_error error;
-
-    snprintf(dirs[0], PATH_MAX, "%s", LMSB_MACROS_SOURCE);
-    editor_set_dirs(&editor, dirs, 1);
-    if (macro_load_file(editor.engine, "mail.cb", &error) != 0) {
-        char detail[300];
-
-        macro_error_format(&error, detail, sizeof detail);
-        printf("FAILED: mail.cb: %s\n", detail);
-        failures++;
-    }
 }
 
 
@@ -229,7 +162,7 @@ test_imap(void)
 
     CHECK(run("mail::fetch_message \"imap\" \"INBOX\" 2") == 1);
     made = editor.buffers.active;
-    CHECK(strcmp(made->name, "mail imap INBOX message 2") == 0);
+    CHECK(name_starts(made, "mail imap INBOX message 2"));
     CHECK(text_has(made, "Subject: Second one") != 0);
     CHECK(text_has(made, "Line A\r\n.dot line\r\nLine C") != 0);
     CHECK(log_has("imap FETCH 2") != 0);
@@ -265,6 +198,123 @@ test_pop(void)
     CHECK(log_has("pop3 RETR 2") != 0);
     CHECK(run("mail::fetch_message \"pop\" \"\" 7") == 0);
     CHECK(last_is_error != 0);
+}
+
+
+/* Whether the line of the buffer (from 1) holds the text. */
+static int
+line_has(const struct bufent *entry, size_t line, const char *wanted)
+{
+    size_t length = 0;
+    const char *text = buffer_line_text(entry->buffer, line - 1, &length);
+    char copy[256];
+
+    if (text == NULL || length >= sizeof copy) {
+        return 0;
+    }
+    memcpy(copy, text, length);
+    copy[length] = '\0';
+
+    return strstr(copy, wanted) != NULL;
+}
+
+
+/* Whether the text of the buffer is the text. */
+static int
+text_is(const struct bufent *entry, const char *wanted)
+{
+    size_t length = 0;
+    char *bytes = buffer_to_bytes(entry->buffer, &length);
+    int same = bytes != NULL && length == strlen(wanted) &&
+        memcmp(bytes, wanted, length) == 0;
+
+    free(bytes);
+
+    return same;
+}
+
+
+/* Press a key and run the main loop until the jobs have ended. */
+static void
+press(const char *name)
+{
+    macro_message_clear(editor.engine);
+    editor_key(&editor, name, "", 0);
+    mail_run_loop(&editor);
+    mail_take_message(&editor, last_text, sizeof last_text, &last_is_error);
+}
+
+
+static void
+test_browse(void)
+{
+    struct bufent *list;
+    struct bufent *made;
+    char command[64];
+
+    /* The list of an IMAP mailbox: one line for each message. */
+    CHECK(run("mail_browse::browse_mailbox \"imap\" \"INBOX\"") == 1);
+    list = editor.buffers.active;
+    CHECK(name_starts(list, "mail imap INBOX"));
+    CHECK(list->scratch != 0);
+    CHECK(buffer_read_only(list->buffer) != 0);
+    CHECK(buffer_modified(list->buffer) == 0);
+    CHECK(buffer_line_count(list->buffer) == 3);
+    CHECK(line_has(list, 1, "     1   Mon, 1 Jan 2026  Alice"
+                   "                  First one"));
+    CHECK(line_has(list, 2, "Carol"));
+    CHECK(line_has(list, 3, "Third one"));
+    CHECK(strstr(last_text, "3 messages") != NULL);
+    CHECK(text_has(list, "\\Seen") == 0 && text_has(list, "FETCH") == 0);
+
+    /* Enter opens the message of the line, headers first, no carriage
+     * returns. */
+    CHECK(run("goto_line 2") == 0);
+    press("Enter");
+    made = editor.buffers.active;
+    CHECK(made != list);
+    CHECK(name_starts(made, "mail imap INBOX message 2"));
+    CHECK(buffer_read_only(made->buffer) != 0);
+    CHECK(buffer_modified(made->buffer) == 0);
+    CHECK(text_is(made, "From: carol@example.org\nDate: Tue, 2 Jan 2026\n"
+                  "Subject: Second one\n\nLine A\n.dot line\nLine C\n"));
+    CHECK(strstr(last_text, "Read ") != NULL && last_is_error == 0);
+
+    /* Back in the list, the keypad Enter works too; a line which is not a
+     * message gives a message and no buffer. */
+    snprintf(command, sizeof command, "set_buffer %d", list->id);
+    CHECK(run(command) == 0);
+    CHECK(run("goto_line 3") == 0);
+    press("Keypad-Enter");
+    CHECK(name_starts(editor.buffers.active, "mail imap INBOX message 3"));
+    CHECK(text_has(editor.buffers.active, "Subject: Third one\n\nThird body"));
+    CHECK(run("mail_browse::open_key") == 0);
+    CHECK(strstr(last_text, "not a list") != NULL);
+
+    /* A direct request. */
+    CHECK(run("mail_browse::read_message \"imap\" \"INBOX\" 1") == 1);
+    CHECK(text_is(editor.buffers.active,
+                  "From: alice@example.org\nDate: Mon, 1 Jan 2026\n"
+                  "Subject: First one\n\nHello Bob,\nthe first body.\n"));
+    CHECK(run("mail_browse::read_message \"imap\" \"INBOX\" 0") == 0);
+    CHECK(strstr(last_text, "from 1 to") != NULL);
+    CHECK(run("mail_browse::read_message \"imap\" \"INBOX\" 9") == 0);
+    CHECK(last_is_error != 0);
+
+    /* POP3: the number and the size, and a message. */
+    CHECK(run("mail_browse::browse_mailbox \"pop\" \"\"") == 1);
+    list = editor.buffers.active;
+    CHECK(buffer_line_count(list->buffer) == 3);
+    CHECK(line_has(list, 2, "     2 "));
+    CHECK(line_has(list, 2, " bytes"));
+    CHECK(run("goto_line 2") == 0);
+    press("Enter");
+    CHECK(text_has(editor.buffers.active, "Subject: Second one\n\nLine A"));
+
+    /* A failure: the message of curl and no buffer. */
+    CHECK(run("mail_browse::browse_mailbox \"wrong\" \"INBOX\"") == 0);
+    CHECK(last_is_error != 0);
+    CHECK(strstr(last_text, "mail wrong INBOX") != NULL);
 }
 
 
@@ -348,13 +398,14 @@ main(void)
     }
     if (imap_port > 0 && pop_port > 0) {
         CHECK(editor_init(&editor, 80, 10) == 0);
-        load_module();
+        mail_load_module(&editor);
         account("imap", "imap", imap_port, "s3cret pw");
         account("pop", "pop3", pop_port, "s3cret pw");
         account("wrong", "imap", imap_port, "not the password");
         account("wrongpop", "pop3", pop_port, "not the password");
         test_imap();
         test_pop();
+        test_browse();
         test_failures();
         editor_free(&editor);
     }

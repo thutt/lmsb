@@ -363,8 +363,23 @@ mail::fetch_message (account, mailbox, number) do the work.  There is no C
 code of the mail: the module reads the account file (read_file_lines,
 file_stat), starts curl with job_start, collects the answer in its handlers
 and makes the buffer.  The one C addition is the primitive set_modified, which
-clears the modified flag of the new buffer.  Only reading: sending is not part
-of this work.
+clears the modified flag of the new buffer.  Sending is not part of this work.
+
+Reading in a better form (worklist C110 to C114, macros only).  The module
+macros/mail_browse.cb shows a mailbox as a list (read only, a line for each
+message: number, mark of a new message, date, sender, subject; Enter or a
+click opens the message, as the list of the buffers of Alt-b does) and a
+message with the headers From, To, Cc, Date and Subject first.  The lines of
+the list are made in the idle time (idle_task), 200 lines or less in a slice,
+because a handler of an event has 50 ms and a mailbox has thousands of
+messages; the lines are parsed from the answer of the server with the pattern
+engine (a line of another form is shown as it is).  The module
+macros/mail_mbox.cb reads a mbox file of the system (mboxrd quoting, the
+variable MAIL or /var/mail/USER) and uses the same list and message.  Tests:
+tests/test_mailserver.c (the list, Enter, a message, POP3, a failure, against
+the test server), test_mail.c (a list of 2000 messages in a debug build) and
+tests/test_mailmbox.c.  Not done: MIME (multipart, base64, quoted-printable,
+encoded words), a click in a window test, flags (marking a message read).
 
 The account is in the file mail-NAME in the configuration directory (the
 directory of the file which LMSB_CONFIG or ~/.lmsb/config names).  The file

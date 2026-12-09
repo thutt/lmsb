@@ -309,6 +309,7 @@ TESTS = test_screen test_keynames test_boxdraw test_buffer test_cursor \
 	test_remdir \
 	test_url \
 	test_mail \
+	test_mailmbox \
 	test_pattern \
 	test_search \
 	test_macro_search \

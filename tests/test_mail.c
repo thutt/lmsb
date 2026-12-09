@@ -57,6 +57,15 @@ static const char fake_curl[] =
     "    *login-fail*)\n"
     "        echo 'curl: (67) Access denied: LOGIN failed' >&2\n"
     "        exit 67 ;;\n"
+    "    *big.example*)\n"
+    "        i=1\n"
+    "        while [ \"${i}\" -le 2000 ]; do\n"
+    "            printf '* %d FETCH (FLAGS (\\\\Seen) ENVELOPE "
+    "(\"Mon, 1 Jan 2026\" \"Subject %d\" "
+    "((\"Name\" NIL \"user\" \"example.org\")) NIL))\\r\\n' "
+    "\"${i}\" \"${i}\"\n"
+    "            i=$((i + 1))\n"
+    "        done ;;\n"
     "    *MAILINDEX=3*)\n"
     "        printf 'From: a@b\\r\\nSubject: three\\r\\n\\r\\n"
     "body 3\\r\\n' ;;\n"
@@ -156,6 +165,24 @@ buffer_is(const char *text, size_t length)
     free(bytes);
 
     return same;
+}
+
+
+/* Whether the line of the shown buffer (from 1) holds the text. */
+static int
+line_has(size_t line, const char *wanted)
+{
+    size_t length = 0;
+    const char *text = buffer_line_text(editor.buffer, line - 1, &length);
+    char copy[512];
+
+    if (text == NULL || length >= sizeof copy) {
+        return 0;
+    }
+    memcpy(copy, text, length);
+    copy[length] = '\0';
+
+    return strstr(copy, wanted) != NULL;
 }
 
 
@@ -556,6 +583,20 @@ test_jobs(void)
 }
 
 
+
+/* A list of 2000 messages is made in the time which a handler has. */
+static void
+test_large_list(void)
+{
+    account_file("big", "host = big.example.com\nuser = me\npassword = x\n",
+                 0600);
+    CHECK(run("mail_browse::browse_mailbox \"big\" \"INBOX\"") == 1);
+    CHECK(last_is_error == 0);
+    CHECK(buffer_line_count(editor.buffer) == 2000);
+    CHECK(line_has(2000, " 2000   Mon, 1 Jan 2026  Name"));
+    CHECK(line_has(2000, "Subject 2000"));
+}
+
 int
 main(void)
 {
@@ -592,6 +633,7 @@ main(void)
     test_account_file();
     test_config_text();
     test_jobs();
+    test_large_list();
     test_directory();
     editor_free(&editor);
     tmp_remove_tree(root);

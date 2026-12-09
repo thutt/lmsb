@@ -1,0 +1,216 @@
+/*
+ * Copyright (c) 2026 Logic Magicians Software
+ *
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * Local Unix mail: read a mbox file (the format of mboxo and mboxrd: a message
+ * begins with a line which begins with "From " and follows an empty line or
+ * the start of the file) with the list and the readable message of the module
+ * mail_browse.  The file is only read, never written; a lock is not taken.
+ * The default file is the variable MAIL, else /var/mail/USER.  No key is
+ * assigned: run "mail_mbox::open_file" by name.
+ */
+
+module mail_mbox {
+    /* The file of the person's mail: the variable MAIL, else /var/mail/USER,
+     * else "". */
+    string default_file(void)
+    {
+        string name = inq_environment("MAIL");
+        string user;
+
+        if (name != "") {
+            return name;
+        }
+        user = inq_environment("USER");
+        if (user == "") {
+            user = inq_environment("LOGNAME");
+        }
+        if (user == "") {
+            return "";
+        }
+
+        return "/var/mail/" + user;
+    }
+
+
+    /* The numbers of the lines which begin a message, as a list. */
+    static list starts_of(list lines)
+    {
+        list starts = [];
+        int count = list_count(lines);
+        int n = 1;
+
+        while (n <= count) {
+            if (substr(list_get(lines, n), 1, 5) == "From " &&
+                (n == 1 || list_get(lines, n - 1) == "")) {
+                starts += n;
+            }
+            n++;
+        }
+
+        return starts;
+    }
+
+
+    /* The sender of a message for the list: the name before the address of
+     * the header From, else the whole value. */
+    static string sender_of(string from)
+    {
+        list captures;
+
+        if (string_match(from, "^\"?([^\"<]*[^\"< ])\"? *<", 1, 1,
+                         captures) != 0) {
+            return list_get(captures, 2);
+        }
+
+        return from;
+    }
+
+
+    /* The list line of the message which begins at line FIRST + 1 of the
+     * list (line FIRST holds the line "From "). */
+    static string line_of(list lines, int first, int number)
+    {
+        string date = mail_browse::header_value(lines, first + 1, "Date");
+        string from = mail_browse::header_value(lines, first + 1, "From");
+        string subject = mail_browse::header_value(lines, first + 1,
+                                                   "Subject");
+        int unread = mail_browse::header_value(lines, first + 1,
+                                               "Status") == "";
+
+        return mail_browse::summary_line(number, unread, date,
+                                         sender_of(from), subject);
+    }
+
+
+    /* The lines and the starts of the messages of the file which is shown. */
+    list shown_lines;
+    list shown_starts;
+
+
+    /* The line of the list for message n of the file which is shown. */
+    string summary_at(int n)
+    {
+        return line_of(shown_lines, list_get(shown_starts, n), n);
+    }
+
+
+    /* List the messages of the file in a buffer of its own. */
+    void open_path(string path)
+    {
+        list lines;
+
+        if (read_file_lines(path, lines) < 0) {
+            error("Cannot read %s: %s", path, inq_core_error());
+
+            return;
+        }
+        shown_starts = starts_of(lines);
+        if (list_count(shown_starts) == 0) {
+            error("%s has no message.", path);
+
+            return;
+        }
+        shown_lines = lines;
+        mail_browse::show_summaries("mail " + path, "mbox", "mbox", path,
+                                    shown_starts);
+    }
+
+
+    /* Ask for a file (an empty answer is the default file) and list it. */
+    void open_file(void)
+    {
+        string path;
+
+        if (!read_string("Mailbox file: ", path)) {
+            error("Cancelled.");
+
+            return;
+        }
+        if (path == "") {
+            path = default_file();
+        }
+        if (path == "") {
+            error("No file is named and MAIL and USER are not set.");
+
+            return;
+        }
+        open_path(path);
+    }
+
+
+    /* The text of message NUMBER of the file: its lines up to the next one
+     * which begins a message, without the line "From " and with the quoting
+     * ">From " of the body taken off by one ">".  "" if there is none. */
+    static string text_of(list lines, int number)
+    {
+        list starts = starts_of(lines);
+        list body = [];
+        list captures;
+        string line;
+        int first;
+        int last;
+        int n;
+
+        if (number < 1 || number > list_count(starts)) {
+            return "";
+        }
+        first = list_get(starts, number) + 1;
+        last = list_count(lines);
+        if (number < list_count(starts)) {
+            last = list_get(starts, number + 1) - 1;
+        }
+        if (last > first && list_get(lines, last) == "") {
+            last--;
+        }
+        n = first;
+        while (n <= last) {
+            line = list_get(lines, n);
+            if (string_match(line, "^>+From ", 1, 1, captures) != 0) {
+                line = substr(line, 2, strlen(line) - 1);
+            }
+            body += line;
+            n++;
+        }
+
+        return list_join(body, "\n");
+    }
+
+
+    /* Show message NUMBER of the file in a buffer of its own, headers
+     * first. */
+    void read_message(string path, int number)
+    {
+        list lines;
+        string text;
+        string label;
+
+        if (read_file_lines(path, lines) < 0) {
+            error("Cannot read %s: %s", path, inq_core_error());
+
+            return;
+        }
+        text = text_of(lines, number);
+        if (text == "") {
+            error("%s has no message %d.", path, number);
+
+            return;
+        }
+        sprintf(label, "mail %s message %d", path, number);
+        mail_browse::show_message(label, text);
+    }
+}

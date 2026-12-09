@@ -6811,6 +6811,17 @@ buffer; "void" macros return nothing.)
       The same without the questions, for a macro.  The module is written in
       the macro language on job_start (see docs/MACRO-REDESIGN.txt); the
       buffer is made when the job has ended.
+  mail_browse::browse ()
+  mail_browse::read ()
+  mail_browse::browse_mailbox (string account, string mailbox)
+  mail_browse::read_message (string account, string mailbox, int number)
+      The list of the messages of a mailbox (one line each, read only; Enter
+      or a click opens the message of the line) and a message with its
+      headers first, in buffers of their own.
+  mail_mbox::open_file ()
+  mail_mbox::open_path (string path)
+  mail_mbox::read_message (string path, int number)
+      The same for a mbox file of the system.
 
   search::forward ()
   search::backward ()

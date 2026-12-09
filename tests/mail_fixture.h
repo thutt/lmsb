@@ -56,13 +56,14 @@ mail_take_message(struct editor *editor, char *text, size_t size,
 }
 
 
-/* Whether a job of the macros waits, runs, or has an event queued. */
+/* Whether a job of the macros waits, runs, or has an event queued, or an
+ * idle task has work. */
 static inline int
 mail_jobs_busy(const struct editor *editor)
 {
     size_t i;
 
-    if (editor->core.queue_count != 0) {
+    if (editor->core.queue_count != 0 || editor->idle.count != 0) {
         return 1;
     }
     for (i = 0; i < sizeof editor->core.job / sizeof editor->core.job[0];
@@ -78,7 +79,8 @@ mail_jobs_busy(const struct editor *editor)
 }
 
 
-/* Run the main loop until the jobs of the macros have ended, at most 20 s. */
+/* Run the main loop until the jobs and the idle tasks of the macros have
+ * ended, at most 20 s. */
 static inline void
 mail_run_loop(struct editor *editor)
 {
@@ -89,6 +91,7 @@ mail_run_loop(struct editor *editor)
 
         macro_core_poll(&editor->core);
         editor_events_run(editor, 20);
+        editor_idle_run(editor, 20);
         if (mail_jobs_busy(editor) == 0) {
             return;
         }

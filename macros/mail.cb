@@ -472,8 +472,11 @@ module mail {
     }
 
 
-    /* The start of a mail job, which the list and the fetch share. */
-    static void start(string account, string mailbox, int number)
+    /* The start of a mail job, which the list and the fetch share.  The kind
+     * is 0 for the answer of the server as it is, and 1 for the readable
+     * form of the module mail_browse (a list of messages, or a message with
+     * its headers first). */
+    void request(string account, string mailbox, int number, int kind)
     {
         string directory = config_directory();
         string config;
@@ -519,6 +522,10 @@ module mail {
         }
         label = string_replace(label, "[\x01-\x1f\x7f]", " ", 1, 1);
         map_set(label_map, key(id), label);
+        map_set(label_map, key(id) + "a", account);
+        map_set(label_map, key(id) + "m", mailbox);
+        map_set(label_map, key(id) + "n", number);
+        map_set(label_map, key(id) + "k", kind);
         if (number > 0) {
             message("Fetching the message in the background.");
         } else {
@@ -546,12 +553,20 @@ module mail {
     static void on_end(int id, int status, int signaled, int truncated)
     {
         string label = entry(label_map, id);
+        string account = map_get(label_map, key(id) + "a");
+        string mailbox = map_get(label_map, key(id) + "m");
+        int number = map_get(label_map, key(id) + "n");
+        int kind = map_get(label_map, key(id) + "k");
         string text = entry(out_map, id);
         string problem = trim(entry(err_map, id));
         list lines;
         int buffer;
 
         map_remove(label_map, key(id));
+        map_remove(label_map, key(id) + "a");
+        map_remove(label_map, key(id) + "m");
+        map_remove(label_map, key(id) + "n");
+        map_remove(label_map, key(id) + "k");
         map_remove(out_map, key(id));
         map_remove(err_map, key(id));
         if (status != 0 || signaled != 0) {
@@ -564,6 +579,11 @@ module mail {
         }
         if (truncated != 0) {
             error("%s: the answer is larger than 16 MiB.", label);
+
+            return;
+        }
+        if (kind == 1) {
+            mail_browse::display(account, mailbox, number, label, text);
 
             return;
         }
@@ -593,7 +613,7 @@ module mail {
      * the mailboxes of an IMAP account) into a new buffer. */
     void list_mailbox(string account, string mailbox)
     {
-        start(account, mailbox, 0);
+        request(account, mailbox, 0, 0);
     }
 
 
@@ -605,7 +625,7 @@ module mail {
 
             return;
         }
-        start(account, mailbox, number);
+        request(account, mailbox, number, 0);
     }
 
 
