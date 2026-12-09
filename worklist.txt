@@ -3116,6 +3116,18 @@ C204 open    [R1 p3] Core hooks for the small leftovers of C190 (coordinator,
              hooks small and general with tests and manuals, then move the three
              features into macros (C190).  M.
 
+C205 open    [R1 p2] Esc and Ctrl-Break must stop a build that waits (coordinator,
+             2026-12-09, from the report of the build job): with the build as a
+             macro module, compile::build_now runs the build through
+             run_command and parses the output afterwards, so Esc and Ctrl-Break
+             no longer stop it, and test_interrupt and the buildkeys module were
+             dropped.  The build in the background (Alt-F10) is not affected.
+             Restore the interruption: a macro that waits for a job needs the
+             events of the job to be delivered while it waits (a wait_job
+             (id, timeout) primitive that runs the event loop, or run_command
+             with an interruptible wait), and the keys Esc and Ctrl-Break must
+             end the job and the wait.  A test for the interruption.  S.
+
 Modules to reimplement (details in the module notes)
 ------------------------------------------------------
 "Probe" is how far the original has been observed.  Status is the state of
