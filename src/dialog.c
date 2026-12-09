@@ -22,6 +22,7 @@
 #include "buffer.h"
 #include "colors.h"
 #include "keynames.h"
+#include "lang.h"
 #include "menu.h"
 #include "mouse.h"
 #include "prompt.h"
@@ -60,7 +61,8 @@ enum control_type {
     CONTROL_LIST,
     CONTROL_SWATCH,
     CONTROL_GRID,
-    CONTROL_COLOR
+    CONTROL_COLOR,
+    CONTROL_SAMPLE
 };
 
 /* The color grid: the 256 palette numbers as 16 columns and 16 rows of cells
@@ -82,6 +84,11 @@ enum control_type {
 #define SWATCH_FIELD (-2)
 #define DOS_COLOR_MAX 15
 #define FIELD_COLOR_MAX 255
+
+/* The names which a sample reads, in the order of its description: the
+ * brace style, the indent step, the tab interval, the use of tabs and the
+ * colors of the six classes (docs/DIALOG-DESIGN.txt). */
+#define SAMPLE_REFS (4 + LANG_CLASS_COUNT)
 
 enum edit_kind {
     EDIT_STRING,
@@ -120,6 +127,7 @@ struct control {
     char field_bg[DIALOG_NAME];
     int pressable;                  /* A click on a swatch ends the dialog. */
     int cursor;                     /* A grid or color field: 0 to 255. */
+    char refs[SAMPLE_REFS][DIALOG_NAME];    /* The fields of a sample. */
 };
 
 struct dialog {
@@ -429,6 +437,7 @@ control_width(const struct control *control)
     case CONTROL_EDIT:
     case CONTROL_LIST:
     case CONTROL_SWATCH:
+    case CONTROL_SAMPLE:
     case CONTROL_COLOR:
         return control->width;
     case CONTROL_GRID:
@@ -448,7 +457,8 @@ control_height(const struct control *control)
         return GRID_HEIGHT;
     }
 
-    return control->type == CONTROL_LIST ? control->height : 1;
+    return control->type == CONTROL_LIST || control->type == CONTROL_SAMPLE ?
+        control->height : 1;
 }
 
 
@@ -813,6 +823,55 @@ parse_swatch_color(const struct dialog *dialog, const struct token *token,
 }
 
 
+/* Parse "sample NAME X Y WIDTH HEIGHT STYLE INDENT TAB TABS COMMENT STRING
+ * CHARACTER KEYWORD NUMBER PREPROCESSOR": a few lines of code (the items,
+ * which have the form of the lines of a template) drawn as the fields which
+ * are named say.  Every name is a control which is defined above. */
+static int
+parse_sample(struct dialog *dialog, struct control *control,
+             struct scan *scan, char *message)
+{
+    struct token token;
+    size_t i;
+
+    if (need_word(scan, &token, "the name", message) != 0) {
+        return 1;
+    }
+    if (valid_name(token.text) == 0) {
+        return fail(message, "the name must be letters, digits and "
+                    "underscores, 31 at most");
+    }
+    if (check_unique(dialog, token.text, message) != 0) {
+        return 1;
+    }
+    snprintf(control->name, sizeof control->name, "%s", token.text);
+    if (need_number(scan, &control->x, "the column", message) != 0 ||
+        need_number(scan, &control->y, "the row", message) != 0 ||
+        need_number(scan, &control->width, "the width", message) != 0 ||
+        need_number(scan, &control->height, "the height", message) != 0) {
+        return 1;
+    }
+    if (control->width < 1 || control->height < 1) {
+        return fail(message, "a sample is at least 1 by 1");
+    }
+    for (i = 0; i < SAMPLE_REFS; i++) {
+        if (need_word(scan, &token, "the name of a field", message) != 0) {
+            return 1;
+        }
+        if (find_control(dialog, token.text) == NULL) {
+            snprintf(message, MESSAGE_SIZE,
+                     "%s is not a control defined above", token.text);
+
+            return 1;
+        }
+        snprintf(control->refs[i], sizeof control->refs[i], "%.31s",
+                 token.text);
+    }
+
+    return 0;
+}
+
+
 /* Parse "swatch NAME X Y WIDTH "text" FOREGROUND BACKGROUND [press]". */
 static int
 parse_swatch(struct dialog *dialog, struct control *control,
@@ -991,6 +1050,11 @@ parse_control(struct dialog *dialog, const char *keyword, struct scan *scan,
     } else if (strcmp(keyword, "swatch") == 0) {
         control->type = CONTROL_SWATCH;
         if (parse_swatch(dialog, control, scan, message) != 0) {
+            return 1;
+        }
+    } else if (strcmp(keyword, "sample") == 0) {
+        control->type = CONTROL_SAMPLE;
+        if (parse_sample(dialog, control, scan, message) != 0) {
             return 1;
         }
     } else if (strcmp(keyword, "color") == 0) {
@@ -1215,6 +1279,7 @@ dialog_parse(const char *text, struct dialog **result, char *error,
                    strcmp(keyword.text, "radio") == 0 ||
                    strcmp(keyword.text, "button") == 0 ||
                    strcmp(keyword.text, "swatch") == 0 ||
+                   strcmp(keyword.text, "sample") == 0 ||
                    strcmp(keyword.text, "grid") == 0 ||
                    strcmp(keyword.text, "color") == 0 ||
                    strcmp(keyword.text, "list") == 0) {
@@ -1539,6 +1604,145 @@ draw_swatch(const struct dialog *dialog, const struct control *control,
 }
 
 
+/* A whole number in a field of a sample, or "fallback" when the field holds
+ * none from "low" to "high". */
+static int
+sample_number(const struct dialog *dialog, const char *name, int low,
+              int high, int fallback)
+{
+    char text[DIALOG_LABEL];
+    char *end = NULL;
+    long number;
+
+    if (dialog_get_text(dialog, name, text, sizeof text) != 0) {
+        return fallback;
+    }
+    number = strtol(text, &end, 10);
+    if (end == text || *end != '\0' || number < low || number > high) {
+        return fallback;
+    }
+
+    return conv_int(number);
+}
+
+
+/* The brace style which the field of a sample holds. */
+static int
+sample_style(const struct dialog *dialog, const char *name)
+{
+    char text[DIALOG_LABEL];
+    int style;
+
+    if (dialog_get_text(dialog, name, text, sizeof text) == 0) {
+        for (style = 0; style < LANG_BRACE_STYLE_COUNT; style++) {
+            if (strcmp(text, lang_brace_style_names[style]) == 0) {
+                return style;
+            }
+        }
+    }
+
+    return LANG_BRACE_DEFAULT;
+}
+
+
+/* The class which a mark of the text of a sample stands for: comment, string,
+ * character, keyword, number or preprocessor; a text is LANG_CLASS_COUNT. */
+static size_t
+sample_class(char mark)
+{
+    switch (mark) {
+    case 'c':
+        return LANG_CLASS_COMMENT;
+    case 's':
+        return LANG_CLASS_STRING;
+    case 'h':
+        return LANG_CLASS_CHARACTER;
+    case 'k':
+        return LANG_CLASS_KEYWORD;
+    case 'n':
+        return LANG_CLASS_NUMBER;
+    case 'p':
+        return LANG_CLASS_PREPROCESSOR;
+    default:
+        return LANG_CLASS_COUNT;
+    }
+}
+
+
+/*
+ * Draw a sample (item C174).  The lines are those of a template: ">" for the
+ * steps of the indent, then the text, in which a backquote and a letter
+ * (c, s, h, k, n, p or t) start a class of the colors.  The brace style
+ * moves the braces, the indent step and the tab interval make the white
+ * space, and with tabs a tab is shown as ">" at its first cell.  The colors
+ * are those of the fields, so the sample changes as they are typed in.
+ */
+static void
+draw_sample(const struct dialog *dialog, const struct control *control,
+            int x, int y)
+{
+    struct lang_brace_lines lines;
+    uint8_t text_fg = COLOR_FG(ROLE_TEXT);
+    uint8_t bg = COLOR_BG(ROLE_TEXT);
+    uint8_t mark_fg = COLOR_FG(ROLE_DISABLED);
+    int color[LANG_CLASS_COUNT];
+    int style = sample_style(dialog, control->refs[0]);
+    int indent = sample_number(dialog, control->refs[1], 1, 32, 4);
+    int tab = sample_number(dialog, control->refs[2], 1, 32, 8);
+    int use_tabs = sample_number(dialog, control->refs[3], 0, 1, 0);
+    size_t row;
+    size_t k;
+
+    for (k = 0; k < LANG_CLASS_COUNT; k++) {
+        color[k] = sample_number(dialog, control->refs[4 + k], 0, 255, -1);
+    }
+    screen_fill(dialog->layer->surface, x, y, control->width, control->height,
+                ' ', text_fg, bg);
+    lang_brace_apply(style, control->items, control->item_count, &lines);
+    for (row = 0; row < lines.count && conv_uint_to_int(row) < control->height;
+         row++) {
+        const char *text = lines.line[row];
+        uint8_t fg = text_fg;
+        int steps = 0;
+        int column;
+        int at = y + conv_uint_to_int(row);
+
+        while (*text == '>') {
+            steps++;
+            text++;
+        }
+        column = steps * indent;
+        if (use_tabs != 0) {
+            int tabs = column / tab;
+            int cell = 0;
+
+            while (cell < tabs) {
+                if (cell * tab < control->width) {
+                    screen_put_char(dialog->layer->surface, x + cell * tab,
+                                    at, '>', mark_fg, bg, 0);
+                }
+                cell++;
+            }
+        }
+        for (; *text != '\0'; text++) {
+            if (*text == '`' && text[1] != '\0') {
+                size_t class = sample_class(text[1]);
+
+                fg = class != LANG_CLASS_COUNT && color[class] >= 0 ?
+                    conv_uchar(color[class]) : text_fg;
+                text++;
+                continue;
+            }
+            if (column < control->width) {
+                screen_put_char(dialog->layer->surface, x + column, at,
+                                conv_uchar(*text), fg, bg, 0);
+            }
+            column++;
+        }
+    }
+}
+
+
 /* The field which Enter in a grid sets: the int or color field which has the
  * focus, else the one which had it last, or the first one. */
 static int
@@ -1801,6 +2005,9 @@ draw_dialog(const struct dialog *dialog)
         case CONTROL_SWATCH:
             draw_swatch(dialog, control, x, y);
             break;
+        case CONTROL_SAMPLE:
+            draw_sample(dialog, control, x, y);
+            break;
         case CONTROL_GRID:
             draw_grid(dialog, control, x, y, focused);
             break;
@@ -1825,7 +2032,8 @@ draw_dialog(const struct dialog *dialog)
 static int
 focusable(const struct control *control)
 {
-    return control->type != CONTROL_TEXT && control->type != CONTROL_SWATCH;
+    return control->type != CONTROL_TEXT && control->type != CONTROL_SWATCH &&
+        control->type != CONTROL_SAMPLE;
 }
 
 
@@ -2323,6 +2531,7 @@ use_hot_key(struct dialog *dialog, uint32_t code)
         case CONTROL_COLOR:
             dialog->focus = i;
             break;
+        case CONTROL_SAMPLE:
         case CONTROL_SWATCH:
             break;
         case CONTROL_GRID:
@@ -2730,6 +2939,7 @@ dialog_key(struct layer *layer, const struct layer_event *event)
                 grid_key(control, name);
             }
             break;
+        case CONTROL_SAMPLE:
         case CONTROL_SWATCH:
             break;
         case CONTROL_COLOR:
@@ -2766,6 +2976,7 @@ hit_test(const struct dialog *dialog, int x, int y)
         const struct control *control = &dialog->controls[i];
 
         if (control->type != CONTROL_TEXT &&
+            control->type != CONTROL_SAMPLE &&
             (control->type != CONTROL_SWATCH || control->pressable != 0) &&
             x >= control->x &&
             x < control->x + control_width(control) && y >= control->y &&
@@ -2899,6 +3110,8 @@ dialog_mouse(struct layer *layer, const struct layer_event *event)
         }
         switch (control->type) {
         case CONTROL_TEXT:
+            break;
+        case CONTROL_SAMPLE:
             break;
         case CONTROL_SWATCH:
             finish(dialog, 1, control->name);
@@ -3090,6 +3303,7 @@ dialog_get_text(const struct dialog *dialog, const char *name, char *text,
         break;
     case CONTROL_TEXT:
     case CONTROL_BUTTON:
+    case CONTROL_SAMPLE:
     case CONTROL_SWATCH:
     case CONTROL_GRID:
         return 1;
@@ -3135,6 +3349,7 @@ dialog_get_int(const struct dialog *dialog, const char *name, int64_t *value)
         break;
     case CONTROL_TEXT:
     case CONTROL_BUTTON:
+    case CONTROL_SAMPLE:
     case CONTROL_SWATCH:
         return 1;
     default:
@@ -3207,6 +3422,7 @@ set_text(struct dialog *dialog, const char *name, const char *text)
         return 1;
     case CONTROL_TEXT:
     case CONTROL_BUTTON:
+    case CONTROL_SAMPLE:
     case CONTROL_SWATCH:
     case CONTROL_GRID:
         break;
@@ -3306,6 +3522,7 @@ set_int(struct dialog *dialog, const char *name, int64_t value)
         return 0;
     case CONTROL_TEXT:
     case CONTROL_BUTTON:
+    case CONTROL_SAMPLE:
     case CONTROL_SWATCH:
         break;
     default:
@@ -3326,6 +3543,7 @@ set_items(struct dialog *dialog, const char *name, char *const *items,
     int i;
 
     if (control == NULL || (control->type != CONTROL_LIST &&
+                            control->type != CONTROL_SAMPLE &&
                             (control->type != CONTROL_EDIT ||
                              control->kind != EDIT_CHOICE))) {
         return 1;
