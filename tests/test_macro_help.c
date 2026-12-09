@@ -91,15 +91,15 @@ static const char *const test_module =
     "    }\n"
     "    string name_of(string name)\n"
     "    {\n"
-    "        return help_name(help_find(name));\n"
+    "        return helpdata::name(helpdata::find(name));\n"
     "    }\n"
     "    string title_of(string name)\n"
     "    {\n"
-    "        return help_title(help_find(name));\n"
+    "        return helpdata::title(helpdata::find(name));\n"
     "    }\n"
     "    string group_of(string name)\n"
     "    {\n"
-    "        return help_group(help_find(name));\n"
+    "        return helpdata::group(helpdata::find(name));\n"
     "    }\n"
     "    int item_count(void)\n"
     "    {\n"
@@ -179,6 +179,11 @@ start(const char *directory)
     CHECK(editor.builtin_keys == 0);
     script_count = 0;
     script_next = 0;
+    if (macro_load_file(editor.engine, "helpdata.cb", &error) != 0) {
+        macro_error_format(&error, detail, sizeof detail);
+        printf("FAILED: helpdata.cb: %s\n", detail);
+        failures++;
+    }
     if (macro_load_file(editor.engine, "help.cb", &error) != 0) {
         macro_error_format(&error, detail, sizeof detail);
         printf("FAILED: help.cb: %s\n", detail);
@@ -335,50 +340,52 @@ static void
 test_primitives(void)
 {
     start(help_dir);
-    CHECK(run("help_count") == 0);
+    CHECK(run("helpdata::count") == 0);
     macro_message_clear(editor.engine);
-    CHECK(run("help_load") > 500);
+    CHECK(run("helpdata::load") > 500);
     CHECK(macro_message_count(editor.engine) == 0);
-    CHECK(run("help_count") > 500);
-    CHECK(run("help_find \"STRLEN\"") > 0);
-    CHECK(run("help_find \"no such topic\"") == 0);
+    CHECK(run("helpdata::count") > 500);
+    CHECK(run("helpdata::find \"STRLEN\"") > 0);
+    CHECK(run("helpdata::find \"no such topic\"") == 0);
     CHECK_TEXT(run_string("th::name_of \"strlen\""), "strlen");
     CHECK_TEXT(run_string("th::title_of \"strlen\""),
                "The number of bytes of s");
     CHECK_TEXT(run_string("th::group_of \"strlen\""),
                "Primitives: Strings");
-    CHECK(run("help_for_command \"mark 3\"") > 0);
-    CHECK(run("help_for_command \"mark 3\"") ==
-          run("help_find \"mark\""));
-    CHECK(run("help_for_command \"nonesuch\"") == 0);
+    CHECK(run("helpdata::for_command \"mark 3\"") > 0);
+    CHECK(run("helpdata::for_command \"mark 3\"") ==
+          run("helpdata::find \"mark\""));
+    CHECK(run("helpdata::for_command \"nonesuch\"") == 0);
     CHECK(run("th::key_count \"write_buffer\"") == 1);
     CHECK_TEXT(run_string("th::first_key \"write_buffer\""), "<Alt-w>");
     CHECK(run("th::key_count \"nonesuch\"") == 0);
 
-    /* A topic number which is no topic is an error of the macro. */
+    /* A topic number which is no topic is an error of the macro (the list
+     * index of the table, since the move of the help to macros). */
     {
         struct macro_value result;
         struct macro_error error;
 
-        CHECK(macro_execute(editor.engine, "help_name 0", &result,
+        CHECK(macro_execute(editor.engine, "helpdata::name 0", &result,
                             &error) != 0);
-        CHECK(strstr(error.message, "there is no help topic 0") != NULL);
+        CHECK(strstr(error.message, "list index 0 is not from 1 to") !=
+              NULL);
         char command[100];
 
-        snprintf(command, sizeof command, "help_name %d",
-                 conv_int(run("help_count")) + 1);
+        snprintf(command, sizeof command, "helpdata::name %d",
+                 conv_int(run("helpdata::count")) + 1);
         CHECK(macro_execute(editor.engine, command, &result, &error) != 0);
-        CHECK(strstr(error.message, "there is no help topic") != NULL);
-        snprintf(command, sizeof command, "help_name %d",
-                 conv_int(run("help_count")));
+        CHECK(strstr(error.message, "is not from 1 to") != NULL);
+        snprintf(command, sizeof command, "helpdata::name %d",
+                 conv_int(run("helpdata::count")));
         CHECK(macro_execute(editor.engine, command, &result, &error) == 0);
         macro_value_clear(&result);
-        CHECK(macro_execute(editor.engine, "help_name 100000", &result,
+        CHECK(macro_execute(editor.engine, "helpdata::name 100000", &result,
                             &error) != 0);
-        CHECK(strstr(error.message, "there is no help topic 100000") !=
+        CHECK(strstr(error.message, "list index 100000 is not from 1 to") !=
               NULL);
     }
-    CHECK(run("help_load") == run("help_count"));
+    CHECK(run("helpdata::load") == run("helpdata::count"));
     finish();
 }
 
@@ -394,7 +401,7 @@ test_every_key_and_primitive(void)
     const char *args;
 
     start(help_dir);
-    CHECK(run("help_load") > 500);
+    CHECK(run("helpdata::load") > 500);
     CHECK(run("keys::style common") == 0);
     count = keytable_count(&editor.keys.table, KT_GLOBAL);
     CHECK(count > 120);
@@ -404,7 +411,7 @@ test_every_key_and_primitive(void)
         char command[500];
 
         CHECK(strpbrk(binding->command, "\"\\") == NULL);
-        snprintf(command, sizeof command, "help_for_command \"%s\"",
+        snprintf(command, sizeof command, "helpdata::for_command \"%s\"",
                  binding->command);
         if (run(command) <= 0) {
             printf("  the key %s runs %s, which has no help topic\n",
@@ -417,12 +424,13 @@ test_every_key_and_primitive(void)
          i++) {
         char command[500];
 
-        snprintf(command, sizeof command, "help_find \"%s\"", name);
+        snprintf(command, sizeof command, "helpdata::find \"%s\"", name);
         if (run(command) <= 0) {
             printf("  the primitive %s has no help topic\n", name);
             CHECK(0);
         }
-        snprintf(command, sizeof command, "help_for_command \"%s\"", name);
+        snprintf(command, sizeof command, "helpdata::for_command \"%s\"",
+                 name);
         CHECK(run(command) > 0);
     }
     CHECK(i > 300);
@@ -675,7 +683,7 @@ test_manual_missing(void)
 
     /* Without any manual the message says so. */
     tmp_write("stub/help", "stub.hlp", "%topic Other\n%title Stub\nx\n", 0);
-    CHECK(run("help_load") == 1);
+    CHECK(run("helpdata::load") == 1);
     press("<Shift-Ctrl-F6>");
     CHECK(message_is("The manuals were not found in the help files."));
     CHECK(run("find_buffer \"Help\"") == 0);
@@ -841,7 +849,7 @@ test_index(void)
     start(help_dir);
     count = conv_int(run("th::item_count"));
     CHECK(count > 500);
-    CHECK(count == run("help_count"));
+    CHECK(count == run("helpdata::count"));
     CHECK(strlen(run_string("th::item 1")) > 33);
     {
         /* The item of the topic strlen is the line of its name and title.
@@ -849,7 +857,7 @@ test_index(void)
          * item is asked for by the number of the topic and not by a walk
          * over every item. */
         char command[100];
-        int number = conv_int(run("help_find \"strlen\""));
+        int number = conv_int(run("helpdata::find \"strlen\""));
 
         CHECK(number >= 1 && number <= count);
         snprintf(command, sizeof command, "th::item %d", number);
@@ -907,7 +915,7 @@ test_file_problems(void)
     snprintf(path, sizeof path, "%s/bad", root);
     start(path);
     macro_message_clear(editor.engine);
-    CHECK(run("help_load") == 2);
+    CHECK(run("helpdata::load") == 2);
     CHECK(macro_message_count(editor.engine) == 2);
     {
         int is_error = 0;
@@ -919,17 +927,17 @@ test_file_problems(void)
                    "The help file help/missing.hlp was not found.");
         CHECK(is_error != 0);
     }
-    CHECK(run("help_find \"only one\"") > 0);
-    CHECK(run("help_find \"two\"") > 0);
-    CHECK(run("help_find \"three\"") == 0);
-    CHECK(run("help_find \"strlen\"") == 0);
+    CHECK(run("helpdata::find \"only one\"") > 0);
+    CHECK(run("helpdata::find \"two\"") > 0);
+    CHECK(run("helpdata::find \"three\"") == 0);
+    CHECK(run("helpdata::find \"strlen\"") == 0);
     finish();
 
     /* A source tree with no file list has no topics and says so. */
     snprintf(path, sizeof path, "%s/empty", root);
     CHECK(mkdir(path, 0700) == 0);
     start(path);
-    CHECK(run("help_load") > 0);
+    CHECK(run("helpdata::load") > 0);
     finish();
 }
 

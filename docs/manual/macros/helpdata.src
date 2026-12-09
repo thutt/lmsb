@@ -1,0 +1,118 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+
+# The manual of the module helpdata.
+.doc The helpdata module
+.h1 The helpdata module [mac-helpdata]
+.ix helpdata module
+.ix Help topic
+.ix Help files
+.ix Link in a help page
+The module {c:helpdata} holds the data of the help of lmsb and has no display
+and no key: the topics, their names, titles, groups, aliases, commands and
+text, the lookup, the filter of the index, the page of a topic, the links of a
+line and the history of the topics seen.  The module {x:mac-help} shows what
+it holds.  A macro of the person may use it to make a page of its own.
+
+The topics are read from the help files named in the file {c:help/files.txt}
+of the macro path, with the primitive {c:read_data_lines}.  A topic has a
+number, from 1, in the order of the names (letters of different case count as
+the same); a number is good until {c:helpdata::load} or {c:helpdata::finish}
+runs again.  A number that is no topic is an error of the macro.  A column
+counts from 1.  A link is a topic name between double square brackets, of 1 to
+80 characters that are not brackets.
+
+.h2 Commands [mac-helpdata-commands]
+.table 30 30
+Function | What it does
+{c:helpdata::load()} | Read the help files again; returns the
+ | number of topics.
+{c:helpdata::count()} | The number of topics.
+{c:helpdata::name(t)} | The name of topic t.
+{c:helpdata::title(t)} | Its title, or "".
+{c:helpdata::group(t)} | Its group, or "".
+{c:helpdata::text(t)} | Its text, one line feed after each line.
+{c:helpdata::see(t)} | The names of its "see" lines, as a list.
+{c:helpdata::find(name)} | The topic of a name or an alias, or 0.
+{c:helpdata::for_command(c)} | The topic of a command, or 0.
+{c:helpdata::commands(t)} | The commands the topic names, as a list.
+{c:helpdata::filter(text)} | The topics which a text selects, best
+ | first, as a list.
+{c:helpdata::page(t)} | The lines of the page of topic t, as a list.
+{c:helpdata::link(line, col)} | The column where the link which holds
+ | col starts, or 0.
+{c:helpdata::link_next(line, col)} | The same for the first link which
+ | starts after col.
+{c:helpdata::link_prev(line, col)} | The same for the last link which
+ | starts before col.
+{c:helpdata::link_name()} | The name of the link last found.
+{c:helpdata::visit(t)} | Record that topic t is shown.
+{c:helpdata::back()} | Go back in the history; the topic, or 0.
+{c:helpdata::forward()} | Go forward in the history; the topic,
+ | or 0.
+{c:helpdata::history()} | The topics seen, oldest first, as a list.
+{c:helpdata::history_place()} | The place of the current topic in the
+ | history, from 1, or 0.
+{c:helpdata::fold(name)} | The form of a name which is compared.
+{c:helpdata::clear()} | Forget everything.
+{c:helpdata::load_text(label, lines)} | Add the lines of a help file; "" or
+ | the problem as "LABEL:LINE: text".
+{c:helpdata::finish()} | Order the topics and make the search.
+.end
+
+.h3 helpdata::load [mac-helpdata-load]
+The function reads the files named in {c:help/files.txt} (a name which starts
+with a question mark may be missing) and makes the topics and the history
+anew.  A file that is wrong gives the error message "FILE:LINE: text" and the
+topics before the wrong line stay.  A file that is not found gives the message
+"The help file help/NAME was not found.".
+
+.h3 helpdata::filter [mac-helpdata-filter]
+The text is folded to lower case with single blanks and cut into words.  A
+topic is selected if every word occurs in its name, its title or one of its
+aliases.  The order is the rank: 0 the name is the text, 1 the name starts
+with it, 2 the name holds it, 3 the others; an empty text selects all, in rank
+2; inside a rank the order is that of the names.
+
+.h3 helpdata::find [mac-helpdata-find]
+Case does not matter and blanks count once: "help KEYS" finds "Help keys".
+A name that is not a topic name is tried as an alias.
+
+.h2 Settings [mac-helpdata-settings]
+The module reads no setting.
+
+.h2 Messages [mac-helpdata-messages]
+.table 34 27
+Message | When it appears
+"FILE:LINE: text" | A help file has a problem.
+"The help file help/NAME was not | A file of the list is missing.
+ found." |
+"The help file list {c:help/files.txt} | The list of files is missing.
+ was not found." |
+.end
+
+.h2 Example [mac-helpdata-example]
+Find the topic of a name, and the links of its first line.
+.code
+   helpdata::load();
+   t = helpdata::find("help KEYS");
+   page = helpdata::page(t);
+   start = helpdata::link_next(list_get(page, 4), 0);
+.end
+
+.h2 Related [mac-helpdata-related]
+{x:mac-help} shows the topics.  {x:prog-primitives-keys} describes the
+primitive that reads the files.
