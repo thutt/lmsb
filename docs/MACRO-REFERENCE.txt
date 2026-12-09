@@ -7081,6 +7081,14 @@ which is pushed back is handled after the command which pushed it.
       Puts the key (an integer) in front of the queue of keys.  Returns 1, or 0
       for a bad integer.
 
+  push_keys (string keys)
+      Puts keys into the input of the editor, to be handled as if they were
+      typed.  The keys are names separated by blanks, each with or without
+      the angle brackets ("a <Ctrl-A> <Esc>"), and are handled in the order
+      given, after the key which is being handled (at once when the macro
+      runs for an event).  Returns how many keys were pushed; 0, with none
+      pushed, when a name is not a key or there are more than 256.
+
   inq_kbd_char ()
       The next pushed back key as an integer, 0 if none; it stays in the queue.
 
@@ -7477,6 +7485,12 @@ which is pushed back is handled after the command which pushed it.
               trail += " " + number(inq_kbd_char() == key_to_int("<z>"));
               keyboard_flush();
               trail += " " + number(inq_kbd_char());
+              // push_keys pushes a list of keys; a name which is no key pushes
+              // none of them.
+              trail += " " + number(push_keys("a <Ctrl-A>"));
+              keyboard_flush();
+              trail += " " + number(push_keys("a NoSuchKey"));
+              trail += " " + number(inq_kbd_char());
               return trail;
           }
 
@@ -7502,7 +7516,7 @@ which is pushed back is handled after the command which pushed it.
   [keys_queue.expect]
       editor
       run keys_queue::pushing
-      result "1 1 0"
+      result "1 1 0 2 0 0"
       run keys_queue::reading
       result 0
       run keys_queue::state
@@ -10289,9 +10303,11 @@ docs/MACRO-REDESIGN.txt, sections 7 and 9.
 
   event_register (string event, string command)
       Gives a command to an event of the editor (the names are in the table
-      above). Registered again, the same command stays once.  At most 16
-      commands for an event.  Returns: 1, or 0 if there are too many
-      commands for the event.
+      above; the event key_filter runs its commands at once, before the
+      editor handles a key, with the name and the text of the key; a
+      command which gives 1 consumes the key). Registered again, the same
+      command stays once.  At most 16 commands for an event.  Returns: 1,
+      or 0 if there are too many commands for the event.
 
   event_unregister (string event, string command)
       Takes a command away from an event.  Returns: 1, or 0 if it was not
@@ -11339,6 +11355,7 @@ names, with the place where each is described.
   prompt_names                       9.10
   prompt_read                        9.10
   push_back                          9.15
+  push_keys                          9.15
   put_parm                           9.4
   raise_anchor                       9.8
   raise_error                        9.3

@@ -612,10 +612,18 @@ Names and the arguments which the command gets (after its fixed words):
   file_closed    BUFFER PATH
   buffer_created BUFFER
   buffer_deleted BUFFER
-  buffer_changed BUFFER KIND LINE COLUMN LENGTH      KIND "insert" or
-                 "delete"; the position where it happened (from one) and the
-                 number of bytes.  Coalesced: one event for a run of
-                 changes by one command.
+  buffer_changed BUFFER KIND LINE COLUMN LENGTH ENDLINE ENDCOLUMN
+                 KIND "insert" or "delete"; the position where it happened
+                 (from one), the number of bytes and the end of the range
+                 (from one; for an insert the end of the new text in the
+                 text after the change, for a delete the end of the
+                 removed text in the text before it).  Coalesced only when
+                 the next change continues the one before (typed text, or
+                 Del and Backspace on one line); else one event for each
+                 change, in order.
+  key_filter     NAME TEXT   a key, before the editor handles it.  Not
+                 queued: the command runs at once and gives 1 to consume
+                 the key (see push_keys in section 9.15 of the reference).
   language_set   BUFFER NAME
   idle           (none) when the editor has had nothing to do for 1 s
   key            NAME    the name of every key, before it is handled
@@ -1395,10 +1403,18 @@ Names and the arguments which the command gets (after its fixed words):
   file_closed    BUFFER PATH
   buffer_created BUFFER
   buffer_deleted BUFFER
-  buffer_changed BUFFER KIND LINE COLUMN LENGTH      KIND "insert" or
-                 "delete"; the position where it happened (from one) and the
-                 number of bytes.  Coalesced: one event for a run of
-                 changes by one command.
+  buffer_changed BUFFER KIND LINE COLUMN LENGTH ENDLINE ENDCOLUMN
+                 KIND "insert" or "delete"; the position where it happened
+                 (from one), the number of bytes and the end of the range
+                 (from one; for an insert the end of the new text in the
+                 text after the change, for a delete the end of the
+                 removed text in the text before it).  Coalesced only when
+                 the next change continues the one before (typed text, or
+                 Del and Backspace on one line); else one event for each
+                 change, in order.
+  key_filter     NAME TEXT   a key, before the editor handles it.  Not
+                 queued: the command runs at once and gives 1 to consume
+                 the key (see push_keys in section 9.15 of the reference).
   language_set   BUFFER NAME
   idle           (none) when the editor has had nothing to do for 1 s
   key            NAME    the name of every key, before it is handled

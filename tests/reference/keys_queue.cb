@@ -32,6 +32,12 @@ module keys_queue {
         trail += " " + number(inq_kbd_char() == key_to_int("<z>"));
         keyboard_flush();
         trail += " " + number(inq_kbd_char());
+        // push_keys pushes a list of keys; a name which is no key pushes
+        // none of them.
+        trail += " " + number(push_keys("a <Ctrl-A>"));
+        keyboard_flush();
+        trail += " " + number(push_keys("a NoSuchKey"));
+        trail += " " + number(inq_kbd_char());
         return trail;
     }
 

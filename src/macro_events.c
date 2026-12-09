@@ -27,6 +27,7 @@
 
 #include "macro_core.h"
 #include "conv.h"
+#include "macro_vm.h"
 
 #include <stdarg.h>
 #include <stdlib.h>
@@ -35,7 +36,7 @@
 static const char *const names[EV_COUNT] = {
     "startup", "shutdown", "file_opened", "file_saved", "file_closed",
     "buffer_created", "buffer_deleted", "buffer_changed", "language_set",
-    "idle", "key", "mouse", "resize"
+    "idle", "key", "mouse", "resize", "key_filter"
 };
 
 
@@ -104,25 +105,51 @@ macro_core_fire(struct macro_core *core, enum core_event_id event,
 
 void
 macro_core_note_change(struct macro_core *core, int buffer, int kind,
-                       size_t line, size_t column, size_t length)
+                       size_t line, size_t column, size_t length,
+                       size_t end_line, size_t end_column)
 {
     struct core_change *c = &core->change;
 
     if (core->ev_count[EV_BUFFER_CHANGED] == 0) {
         return;
     }
-    if (c->pending != 0 && (c->buffer != buffer || c->kind != kind)) {
+    if (c->pending != 0 && c->buffer == buffer && c->kind == kind) {
+        if (kind == 0 && c->end_line == line && c->end_column == column) {
+            /* Typed text: the new text starts where the last one ended. */
+            c->length += length;
+            c->end_line = end_line;
+            c->end_column = end_column;
+
+            return;
+        }
+        if (kind == 1 && c->line == end_line && c->end_line == end_line &&
+            line == c->line && column == c->column) {
+            /* The text after the removed text goes, on the same line. */
+            c->length += length;
+            c->end_column += end_column - column;
+
+            return;
+        }
+        if (kind == 1 && c->line == line && c->end_line == line &&
+            end_line == line && end_column == c->column) {
+            /* The text before the removed text goes, on the same line. */
+            c->length += length;
+            c->column = column;
+
+            return;
+        }
+    }
+    if (c->pending != 0) {
         macro_core_flush_changes(core);
     }
-    if (c->pending == 0) {
-        c->pending = 1;
-        c->buffer = buffer;
-        c->kind = kind;
-        c->line = line;
-        c->column = column;
-        c->length = 0;
-    }
-    c->length += length;
+    c->pending = 1;
+    c->buffer = buffer;
+    c->kind = kind;
+    c->line = line;
+    c->column = column;
+    c->length = length;
+    c->end_line = end_line;
+    c->end_column = end_column;
 }
 
 
@@ -135,11 +162,61 @@ macro_core_flush_changes(struct macro_core *core)
         return;
     }
     core->change.pending = 0;
-    macro_core_fire(core, EV_BUFFER_CHANGED, "isiii", conv_long(change.buffer),
+    macro_core_fire(core, EV_BUFFER_CHANGED, "isiiiii",
+                    conv_long(change.buffer),
                     change.kind == 0 ? "insert" : "delete",
                     conv_long(conv_i64(change.line)),
                     conv_long(conv_i64(change.column)),
-                    conv_long(conv_i64(change.length)));
+                    conv_long(conv_i64(change.length)),
+                    conv_long(conv_i64(change.end_line)),
+                    conv_long(conv_i64(change.end_column)));
+}
+
+
+int
+macro_core_key_filter(struct macro_core *core, const char *name,
+                      const char *text)
+{
+    struct macro_value args[2];
+    size_t i;
+    int consumed = 0;
+
+    if (core->ev_count[EV_KEY_FILTER] == 0 || core->filtering != 0) {
+        return 0;
+    }
+    memset(args, 0, sizeof args);
+    if (macro_value_set_string(&args[0], name) != 0 ||
+        macro_value_set_string(&args[1], text) != 0) {
+        macro_value_clear(&args[0]);
+        macro_value_clear(&args[1]);
+
+        return 0;
+    }
+    core->filtering = 1;
+    for (i = 0; i < core->ev_count[EV_KEY_FILTER] && consumed == 0; i++) {
+        struct macro_value result;
+        struct macro_error error;
+
+        memset(&result, 0, sizeof result);
+        macro_set_run_budget(core->engine, CORE_SLICE_MS);
+        if (macro_execute_args(core->engine, core->ev[EV_KEY_FILTER][i].module,
+                               core->ev[EV_KEY_FILTER][i].command, args, 2,
+                               &result, &error) != 0) {
+            char message[sizeof error + 64];
+
+            macro_error_format(&error, message, sizeof message);
+            macro_engine_message(core->engine, 1, message);
+        } else if (result.type == MACRO_INT && result.i == 1) {
+            consumed = 1;
+        }
+        macro_set_run_budget(core->engine, 0);
+        macro_value_clear(&result);
+    }
+    core->filtering = 0;
+    macro_value_clear(&args[0]);
+    macro_value_clear(&args[1]);
+
+    return consumed;
 }
 
 

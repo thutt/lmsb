@@ -851,6 +851,10 @@ module macros/autosave.cb does the work on the events of the core.)
                          message).  The original has no count.
   push_back              done.  push_back (key): puts the key (an int) at the
                          front of the queue.  Returns 1, or 0 for a bad int.
+  push_keys              done (new).  push_keys (keys): puts keys into the
+                         input of the editor, to be handled as typed.  keys
+                         are names separated by blanks ("a <Ctrl-A>");
+                         returns how many, 0 for a bad name (none pushed).
   read_char              done.  read_char (): the next key as an int, from the
                          queue or from the window; 0 if it cannot be read.
   save_keystroke_macro   done.  save_keystroke_macro (file): 1, or 0 with an

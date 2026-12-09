@@ -34,25 +34,38 @@ Event | Arguments
 {c:file_closed} | the buffer number and the name of the file
 {c:buffer_created} | the buffer number
 {c:buffer_deleted} | the buffer number
-{c:buffer_changed} | the buffer, "insert" or "delete", line, column, bytes
+{c:buffer_changed} | the buffer, "insert" or "delete", and the range, see below
 {c:language_set} | the buffer number and the name of the language
 {c:idle} | none; the editor was quiet for a second
 {c:key} | the name of the key, before it is handled
 {c:mouse} | "press", "release" or "move", the row, the column and the button
 {c:resize} | the rows and the columns of the screen
+{c:key_filter} | the name of the key and its text; the command runs at once
 .end
 
-The changes of one command to a buffer are one event of the kind
-{c:buffer_changed}.
+The arguments of {c:buffer_changed} are the buffer, the kind, the line and the
+column where the change starts, the number of bytes, and the end line and the
+end column.  Lines and columns count from one, the columns in bytes.  The range
+runs from the line and column to the end line and end column: for "insert" the
+end of the new text in the text as it is after the change, for "delete" the end
+of the removed text in the text as it was before.
+Changes of a buffer which follow each other, are of the same kind and continue
+each other (typed text, or characters deleted with Del or Backspace on one
+line) are one event; any other change is an event of its own, in the order in
+which the changes were made.  A macro which keeps places in the text (a
+bookmark) can therefore follow every edit.
 
-{c:timer_start} runs a command after some time, once or again and again.  A
-timer whose event has not been delivered yet does not queue another, so a busy
-editor builds no backlog.
-
-{c:layer_push} puts a modal rectangle on the stack of layers of the editor.
-It gets every key until it is closed.  The macro draws it with {c:layer_text}
-and {c:layer_fill}.  The roles of the colors are the numbers 0 text, 1
-selected, 2 error, 3 message, 4 hot key, 5 disabled, 6 menu and 7 field.
+The event {c:key_filter} is different from the others: its commands run at
+once, before the editor handles a key, and not later from the main loop.  The
+command gets the name of the key and its text; when it gives 1 the key is
+consumed and the editor does nothing more with it.  Any other result lets the
+editor handle the key.  The event {c:key} is fired before the filter, for
+every key.  A command which fails is reported and does not consume the key.
+The keys which a command pushes with {c:push_keys} pass the filter when they
+are handled, so a filter which pushes the key which it consumed must not
+consume it again.  Keys which a layer gets (a dialog, {c:layer_push}) do not
+pass the filter.  The commands run in the order of registration, and the first
+one which consumes the key ends the run.
 
 .h2 The primitives [prog-primitives-events-list]
 .h3 event_register [prog-primitives-events-event-register]
