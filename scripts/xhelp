@@ -41,6 +41,7 @@ set -o errexit;
 
 limit=300;
 readonly limit;
+place="";
 work="";
 xvfb_pid="";
 lmsb_pid="";
@@ -166,6 +167,55 @@ function picture
     if [[ -n "${XHELP_SHOT-}" ]]; then
         shot "${XHELP_SHOT%.png}-${1}.png";
     fi;
+}
+
+
+# The row and the column (both from zero) of the first place of the text
+# on the screen.
+function place_of
+{
+    python3 -I - "${work}/screen.txt" "${1}" <<'PY'
+import sys
+
+rows = open(sys.argv[1], encoding="utf-8").read().split("\n")
+for number, row in enumerate(rows):
+    at = row.find(sys.argv[2])
+    if at >= 0:
+        print(number, at)
+        break
+PY
+}
+
+
+# Move the pointer to a cell given as row and column, and click.  The size
+# of a cell is measured from the window and from the screen text.
+function click_cell
+{
+    local window;
+    local geometry;
+    local width;
+    local height;
+    local rows;
+    local columns;
+    local cell_width=10;
+    local cell_height=19;
+    local code='import sys; print(len(sys.stdin.readline().rstrip("\n")))';
+
+    window="$(xdotool search --class Lmsb | head -n 1)";
+    geometry="$(xdotool getwindowgeometry --shell "${window}")";
+    width="$(sed -n 's/^WIDTH=//p' <<< "${geometry}")";
+    height="$(sed -n 's/^HEIGHT=//p' <<< "${geometry}")";
+    rows="$(wc -l < "${work}/screen.txt")";
+    columns="$(python3 -I -c "${code}" < "${work}/screen.txt")";
+    if [[ -n "${width}" && -n "${height}" ]] &&
+       (( columns > 0 && rows > 0 && width >= columns && height >= rows )); then
+        cell_width=$((width / columns));
+        cell_height=$((height / rows));
+    fi;
+    xdotool mousemove $((${2} * cell_width + 5)) \
+        $((${1} * cell_height + 9));
+    sleep 0.2;
+    xdotool click 1;
 }
 
 
@@ -314,16 +364,40 @@ function main
     picture "manual-forth";
     xdotool key q;
     wait_for "the Forth file again" screen_lacks "Manual: The language Forth";
+    # 7. The list of the manuals (item C176) is a read only buffer named
+    # Manuals with a line for each manual; Enter and a click on a line show
+    # the manual (a line with no manual is tested by test_macro_help).
     xdotool key ctrl+alt+l;
-    wait_for "the list of the manuals" screen_has "Filter:";
+    wait_for "the list of the manuals" screen_has "%Manuals";
+    screen_lacks "Filter:" || fail "the list of the manuals has a filter";
     screen_has "Program manual" || fail "the list has no program manual";
-    type_text "forth";
-    wait_for "the filter" screen_lacks "Program manual";
-    screen_has "Language manual" || fail "the filter lost the Forth manual";
-    xdotool key Return;
-    wait_for "the manual chosen" screen_has "Manual: The language Forth";
-    echo "xhelp: the list of the manuals has a filter and shows the manual";
     picture "manual-list";
+    xdotool key Return;
+    wait_for "the first manual" \
+        screen_has "Manual: Building and terminal windows";
+    echo "xhelp: the list of the manuals is a buffer; Enter shows a manual";
+    xdotool key q;
+    wait_for "the help gone" \
+        screen_lacks "Manual: Building and terminal windows";
+    xdotool key ctrl+alt+l;
+    wait_for "the list again" screen_has "%Manuals";
+    place="$(place_of "Editing text")";
+    [[ -n "${place}" ]] || fail "no line Editing text in the list";
+    click_cell "${place% *}" $((${place#* } + 1));
+    wait_for "the manual clicked" screen_has "Manual: Editing text";
+    echo "xhelp: a click on a line of the list shows the manual";
+    xdotool key q;
+    wait_for "the help gone" screen_lacks "Manual: Editing text";
+    xdotool key ctrl+alt+l;
+    wait_for "the list again" screen_has "%Manuals";
+    xdotool key ctrl+End;
+    wait_for "the last lines" screen_has "Macro module manual";
+    xdotool key Return;
+    wait_for "the last manual" screen_has "Manual: Windows";
+    xdotool key q;
+    wait_for "the help gone" screen_lacks "Manual: Windows";
+    xdotool key ctrl+alt+l;
+    wait_for "the list again" screen_has "%Manuals";
     xdotool key q;
     if [[ -s "${work}/lmsb2.err" ]] &&
         grep -qv "^lmsb: font " "${work}/lmsb2.err"; then

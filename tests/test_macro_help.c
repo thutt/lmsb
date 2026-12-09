@@ -583,6 +583,75 @@ test_manual(void)
 }
 
 
+/* The list of the manuals (item C176) is the read only buffer "Manuals",
+ * made again at every call, with a line for each manual; Enter shows the
+ * manual of the line in the Help buffer, and a line with no manual says so. */
+static void
+test_manual_list(void)
+{
+    start(help_dir);
+    editor.macros.repeat = 0;
+
+    press("<Shift-Ctrl-F7>");
+    CHECK(bufferlist_count(&editor.buffers) == 2);
+    CHECK(run("find_buffer \"Manuals\"") == run("inq_buffer"));
+    CHECK(buffer_read_only(editor.buffer) != 0);
+    CHECK(run("th::where") == 1001);
+    CHECK(strstr(text_start(), "The language Forth") != NULL);
+    CHECK(strstr(text_start(), "Language manual") != NULL);
+    CHECK(strstr(text_start(), "Program manual") != NULL);
+    CHECK(strstr(text_start(), "Filter") == NULL);
+    CHECK(strncmp(text_start(), "Building and terminal windows", 29) == 0);
+    CHECK(message_is("The manuals: Enter or a click shows one."));
+
+    /* Enter shows the manual of the first line; q leaves the help. */
+    press("<Enter>");
+    CHECK(page_starts("Manual: Building and terminal windows"));
+    CHECK(run("find_buffer \"Help\"") == run("inq_buffer"));
+    press("<q>");
+    CHECK(run("find_buffer \"Help\"") == 0);
+    press("<Shift-Ctrl-F7>");
+    CHECK(run("find_buffer \"Manuals\"") == run("inq_buffer"));
+
+    /* The list is made again at every call, and the cursor starts on the
+     * first line. */
+    press("<Down>");
+    CHECK(run("th::where") == 2001);
+    press("<Shift-Ctrl-F7>");
+    CHECK(run("th::where") == 1001);
+    CHECK(bufferlist_count(&editor.buffers) == 2);
+
+    /* Enter on the second line shows the second manual (sorted by title). */
+    press("<Down>");
+    press("<Enter>");
+    CHECK(page_starts("Manual: Editing text"));
+    press("<q>");
+    press("<Shift-Ctrl-F7>");
+
+    /* A line with no manual (one added after the last) says so; the buffer
+     * is made read only again at once. */
+    press("<Ctrl-End>");
+    CHECK(run("set_read_only 0") == 1);
+    run("insert \"\\n\\n\"");
+    run("set_read_only 1");
+    press("<Enter>");
+    CHECK(message_is("There is no manual on this line."));
+    CHECK(run("find_buffer \"Manuals\"") == run("inq_buffer"));
+
+    /* The list is read only: a letter changes nothing. */
+    press("<Shift-Ctrl-F7>");
+    press("<x>");
+    CHECK(strstr(text_start(), "xThe manuals") == NULL);
+
+    /* The key of the manual of the language is not changed. */
+    CHECK(run("set_language \"forth\"") == 1);
+    press("<Shift-Ctrl-F6>");
+    CHECK(page_starts("Manual: The language Forth"));
+    press("<q>");
+    finish();
+}
+
+
 /* A language which has no manual shows the list of the manuals. */
 static void
 test_manual_missing(void)
@@ -882,6 +951,7 @@ main(void)
     test_context();
     test_key_lookup();
     test_manual();
+    test_manual_list();
     test_manual_missing();
     test_links_and_history();
     test_walk();

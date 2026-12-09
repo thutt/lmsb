@@ -37,7 +37,8 @@ Command | Key | What it does
 {c:help::command_lookup} | {k:Shift-Ctrl-F5} | Show the keys of a command.
 {c:help::manual_language} | {k:Shift-Ctrl-F6} | Show the manual of the language
  | | of the buffer.
-{c:help::manual_index} | {k:Shift-Ctrl-F7} | List all manuals, with a filter.
+{c:help::manual_index} | {k:Shift-Ctrl-F7} | List all manuals in a read
+ | | only buffer.
 .end
 The keys {k:Shift-F1} and {k:Shift-Ctrl-F1} list the key bindings; they belong
 to {x:mac-keys}.
@@ -87,10 +88,15 @@ and to the index of the manuals.  The manuals are made when lmsb is built and
 are installed with the macros, in the file {c:help/manual.hlp}.
 
 .h3 help::manual_index [mac-help-manual-index]
-The command opens a list of all manuals with the title "Manuals" and a line
-"Filter:".  Each item is the kind of the manual (Program manual, Macro module
-manual or Language manual) and its title.  The letters typed narrow the list;
-{k:Enter} shows the manual and {k:Esc} closes the list.  The topic Manual
+The command makes the read only buffer "Manuals" again, shows it in the
+current window and puts the cursor on the first line, as {k:Alt-b} does for
+the buffers.  There is one line for each manual: its title and its kind
+(Program manual, Macro module manual or Language manual).  {k:Enter}, or a
+click of the left mouse button on a line, shows the manual in the Help buffer,
+where the links, {k:Backspace} and the history work as for every topic.  A line
+with no manual shows a notice in the status row.  There is no filter: search
+the buffer with the search keys of the editor.  Every key which changes the
+text gives the notice "Buffer is read only".  The topic Manual
 index lists the entries of the index of the manuals, each one a topic named
 Index: and the entry, with a link to the manual and the section.
 

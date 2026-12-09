@@ -185,9 +185,12 @@ forms come from the same sources.
   - The topic Manuals links to every manual; the topic Manual index links to
     one topic "Index: TERM" for every entry (.ix line) of the sources, and
     that topic links to the manual and names the section.
-  - help::manual_index (Shift-Ctrl-F7) lists the manuals with a filter
-    (dialog::pick_filter) as the topic index does: the kind of the manual and
-    its title, so that "language" or a name narrows the list.
+  - help::manual_index (Shift-Ctrl-F7) makes the read only buffer
+    "Manuals" again at every call, as buffers::list_key does for Alt-B: one
+    line for each manual (its title and its kind), the cursor on the first
+    line.  Enter and a click on a line show the manual in the Help buffer; a
+    line with no manual gives a message.  There is no filter field (item
+    C176).
 
 The program is deterministic: two runs make the same bytes.  The makefile runs
 it when the program, the generator of the Strata documents (it uses its

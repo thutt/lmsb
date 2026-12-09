@@ -25,6 +25,8 @@
 
 module help {
     static int keys_map;
+    static int manuals_map;
+    static list manual_topics;
 
 
     /* Load the topics once. */
@@ -329,42 +331,132 @@ module help {
     }
 
 
+    /* The keys of the buffer of the list of the manuals. */
+    static void ensure_manuals_map(void)
+    {
+        if (manuals_map != 0) {
+            return;
+        }
+        manuals_map = new_keyboard();
+        keyboard_push(manuals_map);
+        assign_to_key("<Enter>", "help::manuals_choose");
+        assign_to_key("<Keypad-Enter>", "help::manuals_choose");
+        assign_to_key("<Mouse-1>", "help::manuals_click");
+        keyboard_pop(0);
+    }
+
+
     /*
-     * Shift-Ctrl-F7: every manual in a list with a filter, as the index of
-     * the topics has one; the manual chosen is shown.  The manuals are the
-     * topics whose names start with "Manual: ".
+     * Shift-Ctrl-F7: every manual in a line of the read only buffer
+     * "Manuals", which is made again at every call and shown in the current
+     * window, like the buffer list of Alt-B.  A line has the title of the
+     * manual and its kind; Enter or a click of the left mouse button on a
+     * line shows the manual in the Help buffer.  The manuals are the topics
+     * whose names start with "Manual: ".  The cursor starts on the first
+     * line.
      */
     void manual_index(void)
     {
-        list items;
-        list numbers;
+        list found;
         string line;
         string name;
         int count;
-        int chosen;
+        int old;
+        int id;
         int i;
 
         ensure();
         count = help_count();
         i = 1;
         while (i <= count) {
-            name = help_name(i);
-            if (starts_with(name, "Manual: ")) {
-                sprintf(line, "%-22s %s", help_title(i),
-                        substr(name, 9, strlen(name) - 8));
-                list_append(items, line);
-                list_append(numbers, i);
+            if (starts_with(help_name(i), "Manual: ")) {
+                list_append(found, i);
             }
             i++;
         }
-        if (list_count(items) == 0) {
+        if (list_count(found) == 0) {
             error("The manuals were not found in the help files.");
             return;
         }
-        chosen = dialog::pick_filter("Manuals", items);
-        if (chosen != 0) {
-            show(list_get(numbers, chosen));
+        manual_topics = found;
+        old = find_buffer("Manuals");
+        if (old != 0) {
+            set_buffer(old);
+            set_read_only(0);
+            delete_curr_buffer();
         }
+        id = create_buffer("Manuals", "", 1);
+        if (id == 0) {
+            error("There is no room for the list of the manuals.");
+            return;
+        }
+        set_buffer(id);
+        ensure_manuals_map();
+        set_buffer_keyboard(manuals_map);
+        i = 1;
+        while (i <= list_count(manual_topics)) {
+            name = help_name(list_get(manual_topics, i));
+            sprintf(line, "%-46s %s", substr(name, 9, strlen(name) - 8),
+                    help_title(list_get(manual_topics, i)));
+            insert("%s\n", line);
+            i++;
+        }
+        goto_line(1);
+        set_read_only(1);
+        message("The manuals: Enter or a click shows one.");
+    }
+
+
+    /* The topic of the line of the cursor in the list of the manuals, or 0. */
+    static int manuals_line_topic(void)
+    {
+        int line;
+        int column;
+
+        if (find_buffer("Manuals") != inq_buffer()) {
+            return 0;
+        }
+        inq_position(line, column);
+        if (line < 1 || line > list_count(manual_topics)) {
+            return 0;
+        }
+
+        return list_get(manual_topics, line);
+    }
+
+
+    /* Show the manual of the line of the cursor; a line with none says so. */
+    static void manuals_show_line(void)
+    {
+        int topic;
+
+        topic = manuals_line_topic();
+        if (topic == 0) {
+            message("There is no manual on this line.");
+            return;
+        }
+        show(topic);
+    }
+
+
+    /* Enter in the list of the manuals: show the manual of the line. */
+    void manuals_choose(void)
+    {
+        manuals_show_line();
+    }
+
+
+    /* A click in the list of the manuals: show the manual which was clicked. */
+    void manuals_click(void)
+    {
+        int line;
+        int column;
+
+        if (inq_mouse_text(line, column) != 1) {
+            return;
+        }
+        mouse_goto();
+        manuals_show_line();
     }
 
 
