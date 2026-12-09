@@ -2591,6 +2591,24 @@ C175 open    [R1 p1] The color selector shows 256 different colors and
              role unchanged and is saved and read back, a screen test of the
              dialog.  The tests of C170 are replaced by these.
 
+C176 open    [R1 p1] Shift-Ctrl-F7 puts the list of the manuals in a read-only
+             buffer (owner, 2026-12-08: "Ctrl-Shift-F7 should put the list of
+             manuals into a read only buffer, like the buffer list.").  Today
+             help::manual_index (C173) shows a dialog list with a filter.
+             Decisions (coordinator): do it as C172 did for Alt-b: a scratch
+             read-only buffer named "Manuals", made again at every press and
+             shown in the current window, one line for each manual (the
+             title, and the kind: program, macros, languages); the cursor
+             starts on the first line; Enter or a left click on a line opens
+             the topic of that manual in the help buffer (links, Backspace
+             and history as for every topic); a line with no manual gives a
+             message.  No filter field: the person searches the buffer with
+             the editor's own search.  The dialog code stays only if
+             something else uses it.  Shift-Ctrl-F6 (the manual of the
+             language of the buffer) is unchanged.  Tests: the macro tests, a
+             mouse click test in the buffer's key map, and a section of
+             scripts/xhelp for the key, Enter and a click.
+
 Modules to reimplement (details in the module notes)
 ------------------------------------------------------
 "Probe" is how far the original has been observed.  Status is the state of
