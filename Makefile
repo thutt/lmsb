@@ -241,6 +241,7 @@ PROGRAM_OBJECTS = main args charwidth screen boxdraw ctldraw keynames buffer \
 	mouse \
 	mouse_text \
 	macro_mouse \
+	idle \
 	session_ring \
 	session_lock \
 	session_routines \
@@ -331,7 +332,8 @@ TESTS = test_screen test_keynames test_boxdraw test_buffer test_cursor \
 	test_macro_help \
 	test_guide \
 	test_manual \
-	test_layout
+	test_layout \
+	test_idle
 
 # The macro files and their data (the languages, the color schemes, the key
 # tables, the help topics and the tables of the build tools) go to the
@@ -509,6 +511,7 @@ CORE_OBJECTS = args charwidth screen keynames boxdraw ctldraw buffer cursor \
 	mouse \
 	mouse_text \
 	macro_mouse \
+	idle \
 	session_ring \
 	session_lock \
 	session_routines \

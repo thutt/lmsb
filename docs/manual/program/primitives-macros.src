@@ -152,6 +152,51 @@ Result: 1, or 0 if the macro has no such argument.
 Messages: none.
 Related: {c:put_parm}, {x:prog-primitives-macros-put-parm}.
 
+.h3 idle_cancel [prog-primitives-macros-idle-cancel]
+Ends an idle task: the editor does not run its command again.  A task may end
+itself by this call with the number which {c:inq_idle_task} gives.
+.code
+idle_cancel (int task)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:task} | an int, the number which {c:idle_task} returned
+.end
+Result: 1 if the task was ended, 0 if there is no such task (it is done
+already).
+Messages: none.
+Related: {c:idle_task}, {x:prog-primitives-macros-idle-task}.
+
+.h3 idle_task [prog-primitives-macros-idle-task]
+Asks the editor to run a macro command again and again while it is idle, so
+that long work does not block the window.  Each run is a slice with a budget
+of 20 milliseconds (the macro reads it with {c:inq_idle_budget}, does a
+part of its work, keeps its state in the variables of its module and
+returns 1 for more, 0 when it is done).  A key or a mouse event is always
+handled before a slice.  The task ends when the command returns 0 or
+anything which is not a number, when {c:idle_cancel} ends it, when the
+buffer of the task is closed, and when the command fails (the error is the
+message).  With a buffer number that buffer is the current buffer during
+every slice, and the buffer which was current is current again afterwards,
+with the order of use of the buffers as it was.  At most 8 tasks exist; the
+slices go round them.  No task gets a slice while a macro waits for events in
+{c:process}.  The guide of the macro language has a worked example.
+.code
+idle_task (string command [, int buffer])
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:command} | a string, a macro command as {c:execute_macro} takes it
+{c:buffer} | an int, the number of a buffer; left out for none
+.end
+Result: The number of the task (from 1, not used again), or 0 when 8 tasks
+exist or the command is empty or longer than 255 bytes.
+Messages: none.
+Errors: A buffer argument which is not a number is an error.
+Related: {c:idle_cancel}, {x:prog-primitives-macros-idle-cancel}.
+
 .h3 inq_called [prog-primitives-macros-inq-called]
 Returns the full name of the macro which called the running one, or the name
 it chose with {c:set_calling_name}.  "" when a key, an event or the editor
@@ -164,6 +209,40 @@ Result: The full name of the macro which called the running one, or the name
 it chose with {c:set_calling_name}.
 Messages: none.
 Related: {c:set_calling_name}, {x:prog-primitives-macros-set-calling-name}.
+
+.h3 inq_idle_budget [prog-primitives-macros-inq-idle-budget]
+Returns the milliseconds which are left of the slice of the idle task which
+runs now.  A macro which works in slices does a unit of its work, asks
+again, and stops and returns 1 when the number is 0.
+.code
+inq_idle_budget ()
+.end
+Arguments: none.
+Result: The milliseconds left (0 when the time is up and when no idle task
+runs).
+Messages: none.
+Related: {c:idle_task}, {x:prog-primitives-macros-idle-task}.
+
+.h3 inq_idle_count [prog-primitives-macros-inq-idle-count]
+Returns how many idle tasks there are.
+.code
+inq_idle_count ()
+.end
+Arguments: none.
+Result: The number of tasks, from 0 to 8.
+Messages: none.
+Related: {c:idle_task}, {x:prog-primitives-macros-idle-task}.
+
+.h3 inq_idle_task [prog-primitives-macros-inq-idle-task]
+Returns the number of the idle task which runs now, for a macro which ends
+itself with {c:idle_cancel}.
+.code
+inq_idle_task ()
+.end
+Arguments: none.
+Result: The number of the task, or 0 when no task runs.
+Messages: none.
+Related: {c:idle_cancel}, {x:prog-primitives-macros-idle-cancel}.
 
 .h3 inq_macro [prog-primitives-macros-inq-macro]
 Returns 1 if a macro (by its full name), a primitive (by its plain name) or an

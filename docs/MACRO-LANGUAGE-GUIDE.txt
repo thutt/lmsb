@@ -47,7 +47,8 @@ Contents
   13  A command which searches
   14  Errors
   15  Testing a macro
-  16  Where to go next
+  16  Long work in the idle time
+  17  Where to go next
 
 1  Before you start
 ===================
@@ -1043,7 +1044,124 @@ macro and a test tells you what you broke.  Run the tests of lmsb with
 
 and read the lines which name a file and say what they wanted.
 
-16  Where to go next
+16  Long work in the idle time
+==============================
+
+A macro which has a lot to do (a search in a big buffer, the reformat of a
+large text, the scan of many files) must not make the window wait: the keys
+and the mouse would not answer, and the screen would not be drawn, until the
+macro ends.  The editor has a way to do such work in small pieces, in the time
+in which the person does nothing: the idle task.
+
+  idle_task (string command [, int buffer])  asks the editor to run the macro
+      command again and again, from the idle step of its loop;
+  inq_idle_budget ()  the milliseconds left in the piece which runs now;
+  idle_cancel (int task)  ends a task;
+  inq_idle_task ()  the number of the task which runs now;
+  inq_idle_count ()  how many tasks there are.
+
+The pattern is always the same, and has three rules:
+
+  1. The state of the work is kept in the static variables of the module (the
+     next line, the count so far, the list found), because the macro ends
+     after each piece and runs again from its start.
+  2. A piece reads inq_idle_budget () now and then (at least once for every
+     unit of work: a line, a file, a routine) and stops when it is 0.  A
+     piece is 20 milliseconds long.  If the macro does not stop in time,
+     nothing breaks, but the window waits for the rest of the piece.
+  3. The macro returns 1 when there is more to do, and 0 when it is done (or
+     anything which is not a number: a macro with no result is done).  Then
+     the task ends.  An error in the macro ends it too, and the message is
+     shown.
+
+What the editor promises: a key or a mouse event is always handled before a
+piece, so the window never waits for more than one piece; when no task has
+work, the loop does not run at all; at most 8 tasks exist and the pieces go
+round them; a task ends by itself when the buffer it was given is closed.
+With a buffer number the editor makes that buffer the current buffer for each
+piece, and puts the buffer which was current back afterwards, so the person
+does not see the buffers change.  A piece which moves the cursor of that
+buffer (move_abs and so on) must put it back: save_position () at the start
+and restore_position (1) at the end do it, so that the person is not
+disturbed.  A task of the buffer of the person should never change its text
+unless that is its purpose.
+
+The example counts the lines of the buffer which have an x, in pieces.  The
+person goes on working while it runs; at the end it shows the number.  Run
+guide_idle::start in a big buffer.
+
+  [guide_idle.cb]
+      module guide_idle {
+          static int next_line;
+          static int found;
+          static int task;
+
+          // Start the count in the current buffer.  Returns the task, or 0.
+          int start(void)
+          {
+              next_line = 1;
+              found = 0;
+              task = idle_task("guide_idle::slice", inq_buffer());
+              return task;
+          }
+
+          // One piece of the work: read lines until the time is up.
+          int slice(void)
+          {
+              int line;
+              int column;
+              string text;
+
+              save_position();
+              while (inq_idle_budget() > 0) {
+                  move_abs(next_line, 1);
+                  inq_position(line, column);
+                  if (line != next_line) {
+                      // There is no such line: all are read.
+                      restore_position(1);
+                      message("%d lines have an x.", found);
+                      return 0;
+                  }
+                  text = read(1000);
+                  if (index(text, " x") > 0) {
+                      found++;
+                  }
+                  next_line++;
+              }
+              restore_position(1);
+              return 1;
+          }
+
+          int result(void)
+          {
+              return found;
+          }
+      }
+
+  [guide_idle.expect]
+      buffer a x\nb\nc x\n
+      run guide_idle::start
+      run guide_idle::result
+      result 0
+
+The expect part cannot wait for the idle time (a test never waits), so it
+only starts the task and sees that nothing has been counted yet.
+tests/test_idle.c has the same macro and runs the pieces one by one, with
+the same buffer of 20000 lines, and the count is right.
+
+A few more rules for a macro writer:
+
+  * Work which cannot be cut (one call of a primitive which takes long) cannot
+    be put in pieces: cut the work before the call, as routine_scan_step does
+    with the scan of the routines of a buffer by line ranges.
+  * Start a second task of the same kind only after idle_cancel of the first
+    one, or the two work on the same variables.
+  * Show the progress with message () in each piece; it costs little.
+  * The macros of the lists of routines (macros/routines.cb) are a larger
+    example of the pattern: the lists Ctrl-G and Shift-Ctrl-G are made by
+    idle tasks, and Esc in the list calls idle_cancel.
+
+17  Where to go next
 ===================
 
   MACRO-REFERENCE.txt     Every primitive, every rule, the errors and limits,

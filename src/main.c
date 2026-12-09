@@ -799,6 +799,9 @@ loop_step(struct state *state)
     if (fe_wait_event(state->fe, &event, wait) != 0) {
         autosave_activity(&session->autosave);
         handle_event(state, &event);
+    } else {
+        /* No key and no mouse event waits: one slice of an idle task. */
+        editor_idle_run(editor, IDLE_BUDGET_MS);
     }
     mouse_sync_clipboard(editor);
     scrollctl_tick(&state->scroll, &editor->windows, now_ms());

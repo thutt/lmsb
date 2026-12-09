@@ -280,6 +280,10 @@ editor_wait_ms(const struct editor *editor)
     if (wait < 0 || other < wait) {
         wait = other;
     }
+    if (idle_has_work(&editor->idle) != 0 &&
+        editor->macros.process_depth == 0) {
+        wait = 0;
+    }
 
     return wait;
 }
@@ -316,6 +320,8 @@ editor_init(struct editor *editor, size_t width, size_t height)
     file_init(&editor->file, editor->buffer);
     macro_editor_init(&editor->macros, &editor->view);
     editor->macros.mouse = &editor->mouse;
+    idle_init(&editor->idle);
+    editor->macros.idle = &editor->idle;
     editor->macros.file = &editor->file;
     build_init(&editor->build, message_sink, editor);
     editor->macros.build = &editor->build;
@@ -379,6 +385,7 @@ editor_init(struct editor *editor, size_t width, size_t height)
         macro_search_register(editor->engine) != 0 ||
         macro_wrap_register(editor->engine) != 0 ||
         session_prims_register(editor->engine) != 0 ||
+        idle_register(editor->engine) != 0 ||
         macro_help_register(editor->engine) != 0 ||
         macro_ui_register(editor->engine) != 0 ||
         macro_term_register(editor->engine) != 0 ||
@@ -699,6 +706,133 @@ execute(struct editor *editor, const char *command)
     rc = macro_execute(editor->engine, command, &result, &error);
 
     return finish_command(editor, rc, &error, &result);
+}
+
+
+/* Run the command of a task.  Returns 1 if it returned a number which is not
+ * zero (more work), else 0 (done, or failed). */
+static int
+run_task_command(struct editor *editor, const char *command)
+{
+    struct macro_value result;
+    struct macro_error error;
+    int more;
+    int rc;
+
+    macro_marks_command(&editor->marks);
+    memset(&result, 0, sizeof result);
+    rc = macro_execute(editor->engine, command, &result, &error);
+    more = rc == 0 && result.type == MACRO_INT && result.i != 0;
+    finish_command(editor, rc, &error, &result);
+
+    return more;
+}
+
+
+/* The order of use of the buffers, which a slice of a task must not change
+ * even when its macro shows other buffers (a macro cannot read a buffer
+ * which is not the current one). */
+struct use_order {
+    int ids[BUFFERLIST_MAX];
+    unsigned long used[BUFFERLIST_MAX];
+    size_t count;
+};
+
+
+static void
+use_order_save(struct editor *editor, struct use_order *order)
+{
+    size_t i;
+
+    order->count = bufferlist_count(&editor->buffers);
+    if (order->count > BUFFERLIST_MAX) {
+        order->count = BUFFERLIST_MAX;
+    }
+    for (i = 0; i < order->count; i++) {
+        const struct bufent *entry = bufferlist_at(&editor->buffers, i);
+
+        order->ids[i] = entry->id;
+        order->used[i] = entry->used;
+    }
+}
+
+
+static void
+use_order_restore(struct editor *editor, const struct use_order *order)
+{
+    size_t i;
+
+    for (i = 0; i < order->count; i++) {
+        struct bufent *entry = bufferlist_find_id(&editor->buffers,
+                                                  order->ids[i]);
+
+        if (entry != NULL) {
+            entry->used = order->used[i];
+        }
+    }
+}
+
+
+int
+editor_idle_run(struct editor *editor, int budget_ms)
+{
+    struct idle *idle = &editor->idle;
+    struct idle_task *task;
+    struct bufent *entry = NULL;
+    struct bufent *back;
+    struct use_order order;
+    char command[IDLE_COMMAND];
+    int saved_id;
+    int id;
+    int more;
+
+    if (idle->current != 0 || editor->macros.process_depth != 0) {
+        return 0;
+    }
+    task = idle_next(idle);
+    if (task == NULL) {
+        return 0;
+    }
+    id = task->id;
+    if (task->buffer != 0) {
+        entry = bufferlist_find_id(&editor->buffers, task->buffer);
+        if (entry == NULL) {
+            idle_cancel(idle, id);
+
+            return 1;
+        }
+    }
+    snprintf(command, sizeof command, "%s", task->command);
+    saved_id = editor->buffers.active->id;
+    use_order_save(editor, &order);
+    if (entry != NULL && entry != editor->buffers.active) {
+        windows_attach(&editor->windows, editor->windows.current, entry);
+        if (editor->buffers.active != entry) {
+            /* The current window cannot show it (it is not a leaf). */
+            use_order_restore(editor, &order);
+            idle_cancel(idle, id);
+
+            return 1;
+        }
+    }
+    idle->current = id;
+    idle->deadline_ms = idle_now_ms() + budget_ms;
+    more = run_task_command(editor, command);
+    idle->current = 0;
+    task = idle_find(idle, id);
+    if (task != NULL) {
+        task->runs++;
+        if (more == 0) {
+            idle_cancel(idle, id);
+        }
+    }
+    back = bufferlist_find_id(&editor->buffers, saved_id);
+    if (back != NULL && editor->buffers.active != back) {
+        windows_attach(&editor->windows, editor->windows.current, back);
+    }
+    use_order_restore(editor, &order);
+
+    return 1;
 }
 
 
