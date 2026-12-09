@@ -2797,6 +2797,28 @@ C181 open    [R1 p5] Shift-Ctrl-G lists the routines of all open buffers
              routines each and checks that no slice is longer than the limit
              (with a margin for a loaded machine), that the list is complete
              and the same as the lists of the single buffers.
+             Amended by the owner (2026-12-08: "Or, maybe Ctrl-G and
+             Ctrl-Shift-G should write into a read-only buffer.  The
+             Ctrl-Shift-G could do the fill of the lines without blocking?  Is
+             that capability present?"): (7) Ctrl-G also writes into a
+             read-only buffer ("Routines", the routines of the current buffer,
+             one line each with the name, the kind and the line; Enter or a
+             click goes there), as the buffer list and the list of manuals
+             do, and not into a dialog.  (8) The capability to fill a buffer
+             without blocking is NOT present for work done in the editor:
+             what exists is the idle step of the main loop (autosave, the
+             build), the jobs of the network, which put text into a buffer when
+             it arrives (the hooks of src/netbuf.c), and process(), which runs
+             a nested loop until exit.  No macro can ask to be run in the
+             idle time.  So a new facility is part of this item: a primitive
+             idle_task(command) which makes the editor call that macro
+             command from its idle step, again and again, each time with a
+             budget of 20 milliseconds (the macro reads inq_idle_budget() and
+             stops in time), until the command returns 0 or idle_cancel(id)
+             is called; any key or mouse event goes first, so that the window
+             never waits for a task; at most 8 tasks; a task ends by itself
+             when the buffer it works on is closed; an error in a task ends
+             that task and shows the message.  Both lists use it.
 
 Modules to reimplement (details in the module notes)
 ------------------------------------------------------
