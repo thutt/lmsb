@@ -432,6 +432,17 @@ dircache_take_ready(void)
 
 
 void
+dircache_miss(const char *directory)
+{
+    if (want_function != NULL) {
+        want_function(want_context, directory);
+        missed = 1;
+        missed_at = generation;
+    }
+}
+
+
+void
 dircache_set_want(dircache_want_fn function, void *context)
 {
     want_function = function;

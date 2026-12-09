@@ -127,6 +127,14 @@ void
 dircache_set_want(dircache_want_fn function, void *context);
 
 
+/* Tell the want function that a call needed the directory and did not find
+ * it, and remember that a person waits for it: dircache_take_ready then says
+ * so when a directory has been given.  Without a want function nothing
+ * happens. */
+void
+dircache_miss(const char *directory);
+
+
 /* A person who waits at a prompt for the completion of a name which asked for
  * a directory (dircache_complete found it missing) is told when a directory
  * has been given since: this returns nonzero once for each such change and

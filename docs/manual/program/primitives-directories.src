@@ -283,6 +283,23 @@ Result: 1 if they are, else 0.
 Messages: none.
 Related: {c:dircache_put}, {x:prog-primitives-directories-dircache-put}.
 
+.h3 dircache_miss [prog-primitives-directories-dircache-miss]
+Tells the editor that the completion of a name needed a directory and did not
+find it in the cache.  The command of {c:dircache_want} is queued with the name
+of the directory, and the prompt which waits for the completion is told when a
+directory has been given, so that it completes again.
+.code
+dircache_miss (string directory)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:directory} | a string
+.end
+Result: 1.
+Messages: none.
+Related: {c:dircache_want}, {x:prog-primitives-directories-dircache-want}.
+
 .h3 dircache_put [prog-primitives-directories-dircache-put]
 Keeps the entries of a directory which a macro has read, for the code of the
 editor which cannot wait for the other end: {c:dir_list}, {c:dir_layout} and
@@ -404,6 +421,24 @@ Messages: none.
 Errors: With parents not 0 the directories on the way are made too, and one
 which exists is no error.
 Related: {c:rename_file}, {x:prog-primitives-directories-rename-file}.
+
+.h3 path_expand [prog-primitives-directories-path-expand]
+Expands a leading tilde and the variables of the text (a dollar sign and a
+name, also with the name in braces), as a prompt does before it uses a name.
+A variable which is not set, and a tilde when {c:HOME} is not set, stay as
+they are.
+.code
+path_expand (string text, out string expanded)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:text} | a string
+{c:expanded} | a variable of type string, set by the primitive
+.end
+Result: 1, or 0 when the result is too long ({c:expanded} is then not changed).
+Messages: none.
+Related: {c:set_cwd}, {x:prog-primitives-directories-set-cwd}.
 
 .h3 rename_file [prog-primitives-directories-rename-file]
 Renames or moves a file or directory.  Between two file systems the tree is

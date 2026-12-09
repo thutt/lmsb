@@ -27,6 +27,7 @@
 #include "macro_core.h"
 #include "conv.h"
 #include "macro_vm.h"
+#include "mouse.h"
 
 #include <inttypes.h>
 #include <stdlib.h>
@@ -67,6 +68,7 @@ ml_clear(struct core_layer *ml)
     free(ml->command[0]);
     free(ml->command[1]);
     free(ml->command[2]);
+    free(ml->mouse);
     memset(ml, 0, sizeof *ml);
 }
 
@@ -172,6 +174,41 @@ op_key(struct layer *layer, const struct layer_event *event)
 }
 
 
+/* A press or a wheel step on the layer: the mouse command gets ACTION BUTTON
+ * ROW COLUMN CLICKS ID with the place relative to the layer (from 0).  A
+ * wheel step is dropped when the wheel is turned off. */
+static void
+op_mouse(struct layer *layer, const struct layer_event *event)
+{
+    struct core_layer *ml = layer->data;
+    struct macro_value args[6];
+    int failed;
+    int64_t keep;
+
+    if (ml->mouse == NULL || event->action != LAYER_PRESS) {
+        return;
+    }
+    if ((event->button == 4 || event->button == 5) &&
+        mouse_wheel_enabled() == 0) {
+        return;
+    }
+    memset(args, 0, sizeof args);
+    macro_value_set_int(&args[0], event->action);
+    macro_value_set_int(&args[1], event->button);
+    macro_value_set_int(&args[2], event->row - layer->y);
+    macro_value_set_int(&args[3], event->column - layer->x);
+    macro_value_set_int(&args[4], event->clicks);
+    macro_value_set_int(&args[5], ml->id);
+    keep = run(ml, ml->mouse, args, 6, &failed);
+    if (failed != 0 || keep == 0) {
+        close_layer(ml);
+
+        return;
+    }
+    draw(ml);
+}
+
+
 static void
 op_close(struct layer *layer)
 {
@@ -181,7 +218,7 @@ op_close(struct layer *layer)
 
 static const struct layer_ops ops = {
     op_key,
-    NULL,
+    op_mouse,
     op_close,
     NULL
 };
@@ -399,8 +436,90 @@ prim_layer_fill(struct macro_call *call)
 }
 
 
+/* layer_mouse (command): the command which gets the mouse presses and wheel
+ * steps of the layer on top, as ACTION BUTTON ROW COLUMN CLICKS ID, with the
+ * place relative to the layer.  It gives 1 to keep the layer and 0 to close
+ * it.  An empty command takes it away.  Returns 1, or 0 if there is no
+ * layer. */
+static int
+prim_layer_mouse(struct macro_call *call)
+{
+    struct macro_core *core = macro_core_of(call);
+    struct core_layer *ml;
+
+    if (core == NULL) {
+        return 1;
+    }
+    ml = top_layer(core);
+    if (ml == NULL) {
+        return macro_return_int(call, 0);
+    }
+    free(ml->mouse);
+    ml->mouse = NULL;
+    if (macro_arg_string(call, 0)[0] != '\0') {
+        ml->mouse = copy_text(macro_arg_string(call, 0));
+    }
+
+    return macro_return_int(call, 1);
+}
+
+
+void
+macro_core_set_host(struct macro_core *core, const struct layer_host *host)
+{
+    core->host = host;
+}
+
+
+/* layer_wait (): give the keys to the layer on top until it is closed, as a
+ * modal dialog does, and return when it is closed.  Returns 1, or 0 with the
+ * reason in inq_core_error when there is no layer or no front end. */
+static int
+prim_layer_wait(struct macro_call *call)
+{
+    struct macro_core *core = macro_core_of(call);
+    struct core_layer *ml;
+    struct layer *layer;
+    struct layer_event event;
+
+    if (core == NULL) {
+        return 1;
+    }
+    ml = top_layer(core);
+    if (ml == NULL || ml->layer == NULL) {
+        macro_core_set_error(core, "There is no layer to wait for.");
+
+        return macro_return_int(call, 0);
+    }
+    if (core->host == NULL) {
+        macro_core_set_error(core, "There is no front end to wait with.");
+
+        return macro_return_int(call, 0);
+    }
+    layer = ml->layer;
+    while (layer->stack != NULL && layer->finished == 0) {
+        memset(&event, 0, sizeof event);
+        if (core->host->next_event(core->host->context, &event) == 0) {
+            layer->finished = 1;
+            break;
+        }
+        layer_stack_event(core->host->stack, &event);
+    }
+    close_layer(ml);
+    if (layer->stack != NULL) {
+        layer_stack_remove(core->host->stack, layer);
+    }
+    layer_free(layer);
+    ml_clear(ml);
+
+    return macro_return_int(call, 1);
+}
+
+
 static const struct macro_primitive primitives[] = {
     { "layer_push", "sssiiii", prim_layer_push },
+    { "layer_mouse", "s", prim_layer_mouse },
+    { "layer_wait", "", prim_layer_wait },
     { "layer_pop", "", prim_layer_pop },
     { "layer_text", "iisi", prim_layer_text },
     { "layer_fill", "iiiii", prim_layer_fill }

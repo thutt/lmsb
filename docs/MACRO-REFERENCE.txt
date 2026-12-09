@@ -9090,6 +9090,12 @@ is "YYYY-MM-DD HH:MM" in the local time of the file.
       build are relative to it.  Returns 1, or 0 with the reason kept (the
       directory was removed, say).
 
+  path_expand (string text, out string expanded)
+      Expands a leading tilde and $NAME or ${NAME} of the text, as a prompt
+      does before it uses a name.  A variable which is not set, and a tilde
+      when HOME is not set, stay as they are.  Returns 1, or 0 when the
+      result is too long (expanded is then not changed).
+
   set_cwd (string path)
       Makes the path the current directory.  A leading tilde and $NAME or
       ${NAME} in the path are expanded.  Returns 1, or 0 with the reason kept
@@ -9175,6 +9181,12 @@ is "YYYY-MM-DD HH:MM" in the local time of the file.
       directory and of its parent.  "!" and a sentence says that the
       directory cannot be read.  Eight directories are kept.  Returns 1, or
       0 with the reason kept.
+
+  dircache_miss (string directory)
+      Tells the editor that the completion of a name needed the directory and
+      did not find it in the cache: the command of dircache_want is queued
+      with the name, and the prompt which waits for the completion is told
+      when a directory has been given.  Returns 1.
 
   dircache_want (string command)
       The macro command which is queued, with the whole name of a directory,
@@ -10289,6 +10301,15 @@ docs/MACRO-REDESIGN.txt, sections 7 and 9.
       Fills an area of the layer with blanks in the role of the colors.
       Returns: 1, or 0 if there is no layer.
 
+  layer_mouse (string command)
+      Gives the layer which is on top a command for the mouse: it gets each
+      press of a button and each step of the wheel as the arguments ACTION
+      BUTTON ROW COLUMN CLICKS ID, with the place relative to the layer (from
+      0), and gives 1 to keep the layer or 0 to close it.  The button is 1
+      left, 2 middle, 3 right, 4 wheel up and 5 wheel down; a wheel step is
+      dropped when the wheel is turned off.  An empty command takes it away.
+      Returns: 1, or 0 if there is no layer.
+
   layer_pop ()
       Closes the layer of a macro which is on top.  Returns: 1, or 0 if
       there is none.
@@ -10309,6 +10330,13 @@ docs/MACRO-REDESIGN.txt, sections 7 and 9.
       Writes text into the layer of a macro which is on top, at the row and
       column of the layer (from 0), in the role of the colors (0 to 7).
       Returns: 1, or 0 if there is no layer.
+
+  layer_wait ()
+      Gives the keys to the layer which is on top until it is closed, as a
+      dialog does, and returns when it is closed and gone.  The macro which
+      called it waits; the events of the core run as in any modal wait.
+      Returns: 1, or 0 with the reason in inq_core_error when there is no
+      layer or the editor has no front end.
 
   timer_cancel (int id)
       Stops a timer.  An event of it which waits still runs.  Returns: 1, or
@@ -10879,6 +10907,7 @@ names, with the place where each is described.
   dir_pick                           9.22
   dircache_forget                    9.22
   dircache_has                       9.22
+  dircache_miss                      9.22
   dircache_put                       9.22
   dircache_want                      9.22
   dired::here                        9.22
@@ -10980,9 +11009,11 @@ names, with the place where each is described.
   helpdata::visit                  9.24
   inq_prior_command                  9.24
   layer_fill                         9.30
+  layer_mouse                        9.30
   layer_pop                          9.30
   layer_push                         9.30
   layer_text                         9.30
+  layer_wait                         9.30
   list_slice                         9.27
   list_sort                          9.27
   list_unique                        9.27
@@ -11305,6 +11336,7 @@ names, with the place where each is described.
   page_down                          9.6
   page_up                            9.6
   paste                              9.8
+  path_expand                        9.22
   pause_on_error                     9.3
   playback                           9.15
   popup::load                        9.14

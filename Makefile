@@ -268,6 +268,7 @@ TESTS = test_screen test_keynames test_boxdraw test_buffer test_cursor \
 	test_dialog \
 	test_macro_dialog \
 	test_complete \
+	test_macro_path \
 	test_dircache \
 	test_path \
 	test_marks \

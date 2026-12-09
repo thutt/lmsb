@@ -2281,8 +2281,23 @@ prim_dircache_want(struct macro_call *call)
 }
 
 
+/*
+ * dircache_miss (directory): a completion found the directory missing in the
+ * cache.  The command of dircache_want is queued with the name, and the
+ * prompt which waits is told when a directory has been given.  Returns 1.
+ */
+static int
+prim_dircache_miss(struct macro_call *call)
+{
+    dircache_miss(macro_arg_string(call, 0));
+
+    return macro_return_int(call, 1);
+}
+
+
 static const struct macro_primitive primitives[] = {
     { "dircache_put", "ss", prim_dircache_put },
+    { "dircache_miss", "s", prim_dircache_miss },
     { "dircache_forget", "s", prim_dircache_forget },
     { "dircache_has", "s", prim_dircache_has },
     { "dircache_want", "s", prim_dircache_want },

@@ -23,6 +23,7 @@
 #include "config.h"
 #include "dialog.h"
 #include "macro_config.h"
+#include "macro_core.h"
 #include "macro_edit.h"
 #include "macro_ui.h"
 #include "menu.h"
@@ -87,6 +88,13 @@ macro_dialog_install(struct macro_editor *editor, struct macro_dialog *state)
     editor->hook_context = state;
     editor->ask = macro_dialog_ask;
     editor->prompt = macro_dialog_prompt;
+
+    /* The layers which macros make (layer_push) go on the stack of the same
+     * front end, and a macro which waits for one (layer_wait) uses its host. */
+    if (editor->core != NULL && state->host != NULL) {
+        macro_core_set_layers(editor->core, state->host->stack);
+        macro_core_set_host(editor->core, state->host);
+    }
 }
 
 

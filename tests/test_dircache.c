@@ -208,6 +208,32 @@ test_complete(void)
 }
 
 
+static void
+test_miss(void)
+{
+    char message[256];
+
+    /* A call which needs a directory that is not there asks for it, and the
+     * person who waits is told once, after a directory has been given. */
+    dircache_set_want(want, NULL);
+    wanted_count = 0;
+    dircache_take_ready();
+    CHECK(dircache_take_ready() == 0);
+    dircache_miss("/ssh:h:/missing/");
+    CHECK(wanted_count == 1);
+    CHECK(strcmp(wanted, "/ssh:h:/missing/") == 0);
+    CHECK(dircache_take_ready() == 0);
+    CHECK(dircache_put("/ssh:h:/missing/", listing, message,
+                       sizeof message) == 0);
+    CHECK(dircache_take_ready() == 1);
+    CHECK(dircache_take_ready() == 0);
+    dircache_set_want(NULL, NULL);
+    dircache_miss("/ssh:h:/nobody/");
+    CHECK(wanted_count == 1);
+    CHECK(dircache_take_ready() == 0);
+}
+
+
 int
 main(void)
 {
@@ -215,6 +241,7 @@ main(void)
     test_errors_and_forget();
     test_oldest_is_dropped();
     test_complete();
+    test_miss();
     if (failures != 0) {
         printf("test_dircache: %d checks failed\n", failures);
 

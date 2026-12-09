@@ -105,6 +105,25 @@ Result: 1, or 0 if there is no layer.
 Messages: The role is from 0 to 7.
 Related: {c:layer_text}, {x:prog-primitives-events-layer-text}.
 
+.h3 layer_mouse [prog-primitives-events-layer-mouse]
+Gives the layer which is on top a command for the mouse.  The command gets each
+press of a button and each step of the wheel as the arguments ACTION BUTTON ROW
+COLUMN CLICKS ID, with the place relative to the layer (from 0), and gives 1 to
+keep the layer or 0 to close it.  The button is 1 left, 2 middle, 3 right, 4
+wheel up and 5 wheel down; a wheel step is dropped when the wheel is turned off.
+An empty command takes the mouse command away.
+.code
+layer_mouse (string command)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:command} | a command (a macro name with arguments)
+.end
+Result: 1, or 0 if there is no layer.
+Messages: none.
+Related: {c:layer_push}, {x:prog-primitives-events-layer-push}.
+
 .h3 layer_pop [prog-primitives-events-layer-pop]
 Closes the layer of a macro which is on top.
 .code
@@ -159,6 +178,21 @@ Argument | Type
 Result: 1, or 0 if there is no layer.
 Messages: The role is from 0 to 7.
 Related: {c:layer_fill}, {x:prog-primitives-events-layer-fill}.
+
+.h3 layer_wait [prog-primitives-events-layer-wait]
+Gives the keys to the layer which is on top until it is closed, as a dialog
+does, and returns when it is closed and gone.  The macro which called it waits;
+the events of the core run as in any modal wait.  A macro which writes a modal
+widget calls it after {c:layer_push}, to get the answer of the person as the
+result of an ordinary call.
+.code
+layer_wait ()
+.end
+Arguments: none.
+Result: 1, or 0 with the reason in {c:inq_core_error} when there is no layer or
+the editor has no front end.
+Messages: none.
+Related: {c:layer_push}, {x:prog-primitives-events-layer-push}.
 
 .h3 timer_cancel [prog-primitives-events-timer-cancel]
 Stops a timer.  An event of it which waits still runs.
