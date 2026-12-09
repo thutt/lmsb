@@ -228,6 +228,7 @@ macro_core_free(struct macro_core *core)
     macro_events_free(core);
     macro_askpass_free(core);
     macro_filehandler_free(core);
+    macro_sockets_free(core);
     macro_jobs_free(core);
     macro_general_free(core);
     for (i = 0; i < core->queue_count; i++) {
@@ -371,6 +372,8 @@ macro_core_poll(struct macro_core *core)
     macro_timers_poll(core);
     macro_layers_poll(core);
 
+    macro_sockets_poll(core);
+
     return macro_jobs_poll(core);
 }
 
@@ -428,12 +431,16 @@ macro_core_wait_ms(const struct macro_core *core)
 {
     int wait = macro_jobs_wait_ms(core);
     int timers = macro_timers_wait_ms(core);
+    int sockets = macro_sockets_wait_ms(core);
 
     if (core->queue_count > 0) {
         return 0;
     }
     if (timers >= 0 && (wait < 0 || timers < wait)) {
         wait = timers;
+    }
+    if (sockets >= 0 && (wait < 0 || sockets < wait)) {
+        wait = sockets;
     }
 
     return wait;
@@ -508,6 +515,7 @@ macro_core_register(struct macro_engine *engine)
     }
 
     return macro_jobs_register(engine) != 0 ||
+        macro_sockets_register(engine) != 0 ||
         macro_filehandler_register(engine) != 0 ||
         macro_askpass_register(engine) != 0 ||
         macro_events_register(engine) != 0 ||

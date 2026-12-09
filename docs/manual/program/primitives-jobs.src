@@ -21,7 +21,9 @@
 .ix primitives, jobs
 The primitives of the core let a macro do what a feature needs and the editor
 does not do itself: run a process and give its output to macros while the
-editor goes on (a job), keep tables (maps), match patterns in strings, sort
+editor goes on (a job), listen on a Unix domain socket and serve the
+programs which connect to it (a socket), keep tables (maps), match patterns
+in strings, sort
 lists, carry bytes as hexadecimal text and move many lines of text between a
 buffer or a file and a list in one call.  The design and its limits are in
 {c:docs/MACRO-REDESIGN.txt}.
@@ -223,3 +225,167 @@ Argument | Type
 Result: 1 if they were queued, else 0.
 Messages: {c:job_write_hex}: not hexadecimal text.
 Related: {c:job_write}, {x:prog-primitives-jobs-job-write}.
+
+.h3 socket_close [prog-primitives-jobs-socket-close]
+Closes a socket.  A listener is closed at once, and its file and private
+directory are removed.  A connection with flush 1 is closed when the text which
+waits is written, with flush 0 at once.  No end event follows a close which the
+macro asks for.
+.code
+socket_close (int id, int flush)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int
+{c:flush} | an int
+.end
+Result: 1, or 0 if there is no such socket.
+Messages: none.
+Related: {c:socket_state}, {x:prog-primitives-jobs-socket-state}.
+
+.h3 socket_connect [prog-primitives-jobs-socket-connect]
+Connects to a Unix domain socket as a client.  The text which the peer sends
+and the end of the connection are given to commands as events, in the way of
+{c:socket_listen}.
+.code
+socket_connect (string path, list handlers, int flags, int limit, value tag)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:path} | a string, an absolute path
+{c:handlers} | a list of up to four commands: a connection was accepted, text
+ came, a connection ended, a line was too long ("" for none)
+{c:flags} | an int, 1 gives the input by lines
+{c:limit} | an int, the longest line, 0 for 4194304
+{c:tag} | an int or a string, given as the last argument of each event command;
+ "" for none
+.end
+Result: The number of the socket, or 0 with the reason in {c:inq_core_error}.
+Messages: none.
+Related: {c:socket_listen}, {x:prog-primitives-jobs-socket-listen}.
+
+.h3 socket_list [prog-primitives-jobs-socket-list]
+Returns the numbers of the sockets which exist: listeners and connections.
+.code
+socket_list ()
+.end
+Arguments: none.
+Result: A list of ints.
+Messages: none.
+Related: {c:socket_state}, {x:prog-primitives-jobs-socket-state}.
+
+.h3 socket_listen [prog-primitives-jobs-socket-listen]
+Listens on a Unix domain socket.  The socket file is made with mode 0600.  With
+the path "" the editor makes a private directory (mode 0700, in
+{c:XDG_RUNTIME_DIR}, else {c:TMPDIR}, else {c:/tmp}) and the socket in it;
+{c:socket_path} says where.  A socket file which nothing listens on is
+replaced, one which is in use is an error.  A path which is longer than an
+address allows is used from its directory.  The events are queued like those of
+{c:job_start} and run as the module of the macro which listens: the accept
+command gets the number of the new connection and of the listener, the input
+command the connection and the text (by lines, without the line end, with the
+flag 1; a zero byte shows as a question mark), the end command the connection
+and the reason (an empty string when the peer closed), the last the connection
+when a line was longer than limit (the rest of the input is dropped; close the
+connection or answer first).  The tag is added at the end of each command.  A
+connection beyond the number allowed is closed at once.  Input is read only
+while the queue of events has room, so nothing is lost.  At the end of the
+editor every socket is closed, the files are removed and the private
+directories too.
+.code
+socket_listen (string path, list handlers, int flags, int connections, int
+limit, value tag)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:path} | a string, an absolute path or ""
+{c:handlers} | a list of up to four commands: a connection was accepted, text
+ came, a connection ended, a line was too long ("" for none)
+{c:flags} | an int, 1 gives the input by lines
+{c:connections} | an int from 1 to 15, the most connections which this listener
+ serves
+{c:limit} | an int, the longest line, 0 for 4194304
+{c:tag} | an int or a string, given as the last argument of each event command;
+ "" for none
+.end
+Result: The number of the socket, or 0 with the reason in {c:inq_core_error}
+(too many sockets, 16 in all; the path is in use).
+Messages: none.
+Related: {c:socket_connect}, {x:prog-primitives-jobs-socket-connect}.
+
+.h3 socket_listener [prog-primitives-jobs-socket-listener]
+Returns the listener which accepted a connection.
+.code
+socket_listener (int id)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int
+.end
+Result: An int, 0 for a socket which no listener accepted or is not there.
+Messages: none.
+Related: {c:socket_list}, {x:prog-primitives-jobs-socket-list}.
+
+.h3 socket_path [prog-primitives-jobs-socket-path]
+Returns the file of a listening socket.
+.code
+socket_path (int id)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int
+.end
+Result: A string, empty for a socket which is not a listener.
+Messages: none.
+Related: {c:socket_listen}, {x:prog-primitives-jobs-socket-listen}.
+
+.h3 socket_pending [prog-primitives-jobs-socket-pending]
+Returns how many bytes of output wait for a socket.
+.code
+socket_pending (int id)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int
+.end
+Result: An int.
+Messages: none.
+Related: {c:socket_write}, {x:prog-primitives-jobs-socket-write}.
+
+.h3 socket_state [prog-primitives-jobs-socket-state]
+Returns the state of a socket.
+.code
+socket_state (int id)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int
+.end
+Result: 0 if there is no such socket, 1 for a listener, 2 for a connection, 3
+for a connection which closes when its output is written.
+Messages: none.
+Related: {c:socket_close}, {x:prog-primitives-jobs-socket-close}.
+
+.h3 socket_write [prog-primitives-jobs-socket-write]
+Queues text for a connection and writes what the socket takes.  At most
+16777216 bytes wait for one connection.
+.code
+socket_write (int id, string text)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int
+{c:text} | a string
+.end
+Result: 1 if the text was queued, else 0 (no such connection, the connection is
+closing, or the queue is full: {c:inq_core_error} says so).
+Messages: none.
+Related: {c:socket_pending}, {x:prog-primitives-jobs-socket-pending}.

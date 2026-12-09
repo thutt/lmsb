@@ -10065,6 +10065,47 @@ argument gives 0, and inq_core_error gives the reason.
       job.  The bytes may hold zero.  Returns: 1 if they were queued, else
       0.
 
+  socket_close (int id, int flush)
+      Closes a socket; a connection with flush 1 first writes what waits.  A
+      listener leaves no file and no private directory.  Returns: 1, or 0 if
+      there is no such socket.
+
+  socket_connect (string path, list handlers, int flags, int limit,
+                   value tag)
+      Connects to a Unix domain socket.  handlers are the commands of the
+      events (accept, input, end, line too long), flags 1 gives the input by
+      lines, limit is the longest line (0 for 4194304) and tag is added to
+      each event.  Returns: The number of the socket, or 0 with the reason
+      in inq_core_error.
+
+  socket_list ()
+      The sockets which exist.  Returns: A list of ints.
+
+  socket_listen (string path, list handlers, int flags, int connections,
+                  int limit, value tag)
+      Listens on a Unix domain socket (the path "" makes a private
+      directory).  The events go to the commands of handlers as those of
+      jobs do.  A connection beyond the number allowed (1 to 15) is closed
+      at once.  Returns: The number of the socket, or 0 with the reason in
+      inq_core_error.
+
+  socket_listener (int id)
+      The listener which accepted a connection.  Returns: An int, 0 if none.
+
+  socket_path (int id)
+      The file of a listening socket.  Returns: A string, empty for any
+      other socket.
+
+  socket_pending (int id)
+      The bytes of output which wait.  Returns: An int.
+
+  socket_state (int id)
+      The state of a socket.  Returns: 0 none, 1 listener, 2 connection, 3
+      connection which closes when its output is written.
+
+  socket_write (int id, string text)
+      Queues text for a connection (at most 16777216 bytes wait).  Returns:
+      1, or 0 with the reason in inq_core_error.
 
 9.27  Maps, patterns, sorting, bytes and bulk text
 
@@ -11639,6 +11680,15 @@ names, with the place where each is described.
   set_window                         9.9
   slide_in                           9.12
   slide_out                          9.12
+  socket_close                       9.26
+  socket_connect                     9.26
+  socket_list                        9.26
+  socket_listen                      9.26
+  socket_listener                    9.26
+  socket_path                        9.26
+  socket_pending                     9.26
+  socket_state                       9.26
+  socket_write                       9.26
   split_window                       9.9
   sprintf                            9.1
   startup::change                    9.14
