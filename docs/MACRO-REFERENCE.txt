@@ -8314,8 +8314,8 @@ the module search (9.14).
 The design is in docs/WP-DESIGN.txt.  The settings of word processing belong
 to the buffer: the right margin (a column from 2 to 1000, counted from 1, 70
 at first; text may fill the columns 1 to the margin), word wrap (off at first)
-and justification (off at first).  The primitives act on the current buffer,
-the one the cursor is in.
+and justification (off at first).  The functions of the module wp (macros/wp.cb)
+act on the current buffer, the one the cursor is in.
 
 A paragraph is a run of lines which are not empty (an empty line has nothing
 but blanks).  It starts with a first line, and goes on with the lines which
@@ -8338,27 +8338,27 @@ at blanks.
 A command which changes the text is one step of undo, and ends the step
 before it, so that it does not join the typing before it.
 
-  wrap_set_margin (int column)
+  wp::set_margin (int column)
       Sets the margin of the buffer.  Returns the margin it had.  A column
       which is below 2 or above 1000 is an error.
 
-  wrap_inq_margin ()
+  wp::inq_margin ()
       The margin of the buffer.
 
-  wrap_set_wrap (int on)
+  wp::set_wrap (int on)
       Turns word wrap on (any value but 0) or off for the buffer.  Returns
       the old state, 0 or 1.
 
-  wrap_inq_wrap ()
+  wp::inq_wrap ()
       1 if word wrap is on in the buffer, else 0.
 
-  wrap_set_justify (int on)
+  wp::set_justify (int on)
       Turns justification on or off for the buffer; returns the old state.
 
-  wrap_inq_justify ()
+  wp::inq_justify ()
       1 if justification is on in the buffer, else 0.
 
-  wrap_paragraph ()
+  wp::paragraph ()
       Reformats the marked lines (every paragraph in them, the mark goes
       away; a mark of characters which ends at the start of a line does not
       take that line, a column mark takes the lines of its two ends), or, with
@@ -8367,7 +8367,7 @@ before it, so that it does not join the typing before it.
       last line.  Returns 1, or 0 if there was nothing to reformat (the
       cursor line is empty, or the mark is empty).
 
-  wrap_center_line ()
+  wp::center_line ()
       Centers the text of the cursor line between the first column and the
       margin: the blanks at its ends go and spaces (no tabs) are put in front;
       a line wider than the margin has no indent.  The cursor keeps its place
@@ -8376,7 +8376,7 @@ before it, so that it does not join the typing before it.
       The anchor of a mark of characters or a column mark in the line moves
       in the same way.  Returns 1, or 0 when the cursor is beyond the last line.
 
-  wrap_typed ()
+  wp::typed ()
       For the key of a typed character: call it after self_insert.  When word
       wrap is on, the character is not a blank, the cursor is at the end of
       its line and the text of the line is wider than the margin, the line is
@@ -8389,9 +8389,17 @@ before it, so that it does not join the typing before it.
       lmsb::_invalid_key calls it, so word wrap works for every key which
       types.
 
-  wrap_text (string text, int margin, int justify)
+  wp::format_text (string text, int margin, int justify)
       The text with every paragraph reformatted for the margin (tab stops
-      every 8 columns), with justification if justify is not 0.  Nothing in
+      every 8 columns), with justification if justify is not 0.  The line
+      ends of the text are line feeds.  Nothing in the editor changes.  A
+      margin which is not a column from 2 to 1000 is an error.
+
+  wp::center_text (string text, int left, int margin)
+      The text of a line centered between the column left, which stays empty
+      (0 for none), and the margin: the blanks at its ends go and spaces (no
+      tabs) are put in front.  A line which is as wide as the space, or wider,
+      has no indent, and a line of nothing but blanks is empty.  Nothing in
       the editor changes.  A margin which is not a column from 2 to 1000 is
       an error.
 
@@ -8405,34 +8413,35 @@ before it, so that it does not join the typing before it.
               return text;
           }
 
-          // wrap_text (text, margin, justify) gives the text with every
+          // wp::format_text (text, margin, justify) gives the text with every
           // paragraph put into lines of at most margin columns; the buffer and
           // the settings are not touched.  Here it is put into the buffer to
           // be seen.
           string formatted(void)
           {
-              insert("%s", wrap_text("one two three four\n", 9, 0));
-              return number(wrap_inq_margin());
+              insert("%s", wp::format_text("one two three four\n", 9, 0));
+              return number(wp::inq_margin());
           }
 
           // With justify not 0 every line of a paragraph but the last is
           // filled with spaces between the words to end at the margin.
           void justified(void)
           {
-              insert("%s", wrap_text("aa bb cc ddd\n", 11, 1));
+              insert("%s", wp::format_text("aa bb cc ddd\n", 11, 1));
           }
 
           // Empty lines stay, a paragraph ends at one; a word wider than the
           // margin has a line of its own.
           void paragraphs(void)
           {
-              insert("%s", wrap_text("a\nb\n\nlonger-than-that x\n", 6, 0));
+              insert("%s",
+                     wp::format_text("a\nb\n\nlonger-than-that x\n", 6, 0));
           }
 
           // The margin is a column from 2 to 1000.
           int bad_margin(void)
           {
-              return wrap_text("a b", 1, 0) == "";
+              return wp::format_text("a b", 1, 0) == "";
           }
       }
   [wp_text.expect]
@@ -8448,8 +8457,8 @@ before it, so that it does not join the typing before it.
       run wp_text::paragraphs
       buffer-is a b\n\nlonger-than-that\nx\n\n
       run wp_text::bad_margin
-      error wp_text.cb:37:16: wrap_text: the margin is a column from 2 to
-        1000 (in wp_text::bad_margin)
+      error wp.cb:207:13: wp::format_text: the margin is a column from 2 to
+        1000 (in wp::check_margin)
 
   [wp_settings.cb]
       module wp_settings {
@@ -8469,30 +8478,30 @@ before it, so that it does not join the typing before it.
           {
               string trail;
 
-              trail = number(wrap_set_margin(30));
-              trail += " " + number(wrap_inq_margin());
-              trail += " " + number(wrap_set_wrap(1));
-              trail += number(wrap_inq_wrap());
-              trail += " " + number(wrap_set_justify(5));
-              trail += number(wrap_inq_justify());
-              trail += " " + number(wrap_set_wrap(0));
-              trail += number(wrap_inq_wrap());
+              trail = number(wp::set_margin(30));
+              trail += " " + number(wp::inq_margin());
+              trail += " " + number(wp::set_wrap(1));
+              trail += number(wp::inq_wrap());
+              trail += " " + number(wp::set_justify(5));
+              trail += number(wp::inq_justify());
+              trail += " " + number(wp::set_wrap(0));
+              trail += number(wp::inq_wrap());
               return trail;
           }
 
           // A margin which is not a column is an error and changes nothing.
           int bad_margin(void)
           {
-              return wrap_set_margin(1001);
+              return wp::set_margin(1001);
           }
 
-          // wrap_typed is called by the key of a typed character, after the
+          // wp::typed is called by the key of a typed character, after the
           // character was inserted.  With nothing typed, as here, it does
           // nothing and gives 0, the number of breaks made.
           int typed(void)
           {
-              wrap_set_wrap(1);
-              return wrap_typed();
+              wp::set_wrap(1);
+              return wp::typed();
           }
       }
   [wp_settings.expect]
@@ -8500,8 +8509,8 @@ before it, so that it does not join the typing before it.
       run wp_settings::settings
       result "70 30 01 01 10"
       run wp_settings::bad_margin
-      error wp_settings.cb:32:16: wrap_set_margin: the margin is a column from
-        2 to 1000 (in wp_settings::bad_margin)
+      error wp.cb:207:13: wp::set_margin: the margin is a column from 2 to 1000
+        (in wp::check_margin)
       run wp_settings::typed
       result 0
 
@@ -8523,7 +8532,7 @@ before it, so that it does not join the typing before it.
               return number(line) + "," + number(column);
           }
 
-          // wrap_paragraph reformats the paragraph of the cursor line (it ends
+          // wp::paragraph reformats the paragraph of the cursor line (it ends
           // at an empty line or at a line of another indent) with the margin
           // of the buffer, and puts the cursor at the start of the line after
           // it.  It gives 1, or 0 when the line is empty.  The whole change is
@@ -8532,10 +8541,10 @@ before it, so that it does not join the typing before it.
           {
               string trail;
 
-              wrap_set_margin(20);
+              wp::set_margin(20);
               move_abs(2, 1);
-              trail = number(wrap_paragraph()) + " " + at();
-              trail += " " + number(wrap_paragraph());
+              trail = number(wp::paragraph()) + " " + at();
+              trail += " " + number(wp::paragraph());
               undo(1);
               return trail;
           }
@@ -8547,23 +8556,23 @@ before it, so that it does not join the typing before it.
               string trail;
               int first_line, first_column, last_line, last_column;
 
-              wrap_set_margin(20);
+              wp::set_margin(20);
               drop_anchor(3);
               move_abs(2, 1);
-              trail = number(wrap_paragraph()) + " " + at();
+              trail = number(wp::paragraph()) + " " + at();
               trail += " " + number(inq_marked(first_line, first_column,
                                                last_line, last_column));
               return trail;
           }
 
-          // wrap_center_line puts the text of the cursor line in the middle
+          // wp::center_line puts the text of the cursor line in the middle
           // between the first column and the margin.  The cursor
           // keeps its place: here it is two columns after the end of the text.
           string center(void)
           {
-              wrap_set_margin(11);
+              wp::set_margin(11);
               move_abs(1, 5);
-              return number(wrap_center_line()) + " " + at();
+              return number(wp::center_line()) + " " + at();
           }
       }
   [wp_edit.expect]
@@ -11402,21 +11411,22 @@ names, with the place where each is described.
   words::delete_next                 9.20
   words::delete_previous             9.20
   wp::center_key                     9.14
+  wp::center_line                    9.18
+  wp::center_text                    9.18
+  wp::format_text                    9.18
+  wp::inq_justify                    9.18
+  wp::inq_margin                     9.18
+  wp::inq_wrap                       9.18
   wp::justify_toggle                 9.14
   wp::margin_key                     9.14
+  wp::paragraph                      9.18
   wp::paragraph_key                  9.14
+  wp::set_justify                    9.18
+  wp::set_margin                     9.18
   wp::set_margin_from                9.14
+  wp::set_wrap                       9.18
+  wp::typed                          9.18
   wp::wrap_toggle                    9.14
-  wrap_center_line                   9.18
-  wrap_inq_justify                   9.18
-  wrap_inq_margin                    9.18
-  wrap_inq_wrap                      9.18
-  wrap_paragraph                     9.18
-  wrap_set_justify                   9.18
-  wrap_set_margin                    9.18
-  wrap_set_wrap                      9.18
-  wrap_text                          9.18
-  wrap_typed                         9.18
   write_block                        9.8
   write_buffer                       9.7
   write_file_lines                   9.27

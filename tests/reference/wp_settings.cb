@@ -30,29 +30,29 @@ module wp_settings {
     {
         string trail;
 
-        trail = number(wrap_set_margin(30));
-        trail += " " + number(wrap_inq_margin());
-        trail += " " + number(wrap_set_wrap(1));
-        trail += number(wrap_inq_wrap());
-        trail += " " + number(wrap_set_justify(5));
-        trail += number(wrap_inq_justify());
-        trail += " " + number(wrap_set_wrap(0));
-        trail += number(wrap_inq_wrap());
+        trail = number(wp::set_margin(30));
+        trail += " " + number(wp::inq_margin());
+        trail += " " + number(wp::set_wrap(1));
+        trail += number(wp::inq_wrap());
+        trail += " " + number(wp::set_justify(5));
+        trail += number(wp::inq_justify());
+        trail += " " + number(wp::set_wrap(0));
+        trail += number(wp::inq_wrap());
         return trail;
     }
 
     // A margin which is not a column is an error and changes nothing.
     int bad_margin(void)
     {
-        return wrap_set_margin(1001);
+        return wp::set_margin(1001);
     }
 
-    // wrap_typed is called by the key of a typed character, after the
+    // wp::typed is called by the key of a typed character, after the
     // character was inserted.  With nothing typed, as here, it does
     // nothing and gives 0, the number of breaks made.
     int typed(void)
     {
-        wrap_set_wrap(1);
-        return wrap_typed();
+        wp::set_wrap(1);
+        return wp::typed();
     }
 }

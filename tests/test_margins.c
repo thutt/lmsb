@@ -16,8 +16,8 @@
 
 /*
  * Unit test of the margins of the configuration: margins::right is the right
- * margin of a buffer for word processing (module wp, src/macro_wrap.c) and
- * margins::left the columns which wrap_center_line leaves empty.  A missing
+ * margin of a buffer for word processing (module wp, macros/wp.cb) and
+ * margins::left the columns which wp::center_line leaves empty.  A missing
  * or bad value leaves the default.  The key backup::dir is checked here
  * too.  No display is needed.
  */
@@ -126,7 +126,7 @@ indent_after_center(const char *text)
 
     CHECK(buffer_load_bytes(editor.view.buffer, text, strlen(text)) == 0);
     view_goto(&editor.view, 0, 0);
-    CHECK(run("wrap_center_line") == 1);
+    CHECK(run("wp::center_line") == 1);
     line_of(0, line, sizeof line);
     while (line[n] == ' ') {
         n++;
@@ -140,7 +140,7 @@ static void
 test_default(void)
 {
     setup("");
-    CHECK(run("wrap_inq_margin") == 70);
+    CHECK(run("wp::inq_margin") == 70);
     CHECK(indent_after_center("abc\n") == (70 - 3) / 2);
     teardown();
 }
@@ -150,16 +150,16 @@ static void
 test_right(void)
 {
     setup("margins::right = 40\n");
-    CHECK(run("wrap_inq_margin") == 40);
+    CHECK(run("wp::inq_margin") == 40);
     CHECK(indent_after_center("abc\n") == (40 - 3) / 2);
 
     /* The margin of the buffer is its own after it was set; a buffer which
      * is made later has the configured one. */
-    CHECK(run("wrap_set_margin 50") == 40);
-    CHECK(run("wrap_inq_margin") == 50);
+    CHECK(run("wp::set_margin 50") == 40);
+    CHECK(run("wp::inq_margin") == 50);
     CHECK(run("create_buffer \"other\" \"\" 1") > 1);
     CHECK(run("set_buffer 2") == 1);
-    CHECK(run("wrap_inq_margin") == 40);
+    CHECK(run("wp::inq_margin") == 40);
     teardown();
 
     /* The margin is used by the reformatting. */
@@ -167,7 +167,7 @@ test_right(void)
     CHECK(buffer_load_bytes(editor.view.buffer, "aaa bbb ccc ddd\n", 16) ==
           0);
     view_goto(&editor.view, 0, 0);
-    CHECK(run("wrap_paragraph") == 1);
+    CHECK(run("wp::paragraph") == 1);
     {
         char line[64];
 
@@ -184,19 +184,19 @@ static void
 test_bad_right(void)
 {
     setup("margins::right = 1\n");
-    CHECK(run("wrap_inq_margin") == 70);
+    CHECK(run("wp::inq_margin") == 70);
     teardown();
     setup("margins::right = 1001\n");
-    CHECK(run("wrap_inq_margin") == 70);
+    CHECK(run("wp::inq_margin") == 70);
     teardown();
     setup("margins::right = wide\n");
-    CHECK(run("wrap_inq_margin") == 70);
+    CHECK(run("wp::inq_margin") == 70);
     teardown();
     setup("margins::right = 2\n");
-    CHECK(run("wrap_inq_margin") == 2);
+    CHECK(run("wp::inq_margin") == 2);
     teardown();
     setup("margins::right = 1000\n");
-    CHECK(run("wrap_inq_margin") == 1000);
+    CHECK(run("wp::inq_margin") == 1000);
     teardown();
 }
 
@@ -237,7 +237,7 @@ test_runtime(void)
      * processing. */
     setup("");
     CHECK(run("config_set margins::right \"30\"") == 1);
-    CHECK(run("wrap_inq_margin") == 30);
+    CHECK(run("wp::inq_margin") == 30);
     teardown();
 }
 

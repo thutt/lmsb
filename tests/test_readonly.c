@@ -264,7 +264,7 @@ prepare(const char *setup)
     view_goto(&editor.view, 0, 0);
     run("raise_anchor", NULL);
     run("set_language \"c\"", NULL);
-    run("wrap_set_wrap 0", NULL);
+    run("wp::set_wrap 0", NULL);
     editor.macros.typed[0] = '\0';
     snprintf(copy, sizeof copy, "%s", setup);
     command = copy;
@@ -323,10 +323,10 @@ static const struct change_case cases[] = {
     { "lang_enter", "move_abs 1 6", "lang_enter" },
     { "lang_electric", "move_abs 6 6", "lang_electric \"}\"" },
     { "expand_template", "move_abs 5 2", "expand_template" },
-    { "wrap_paragraph", "move_abs 7 1", "wrap_paragraph" },
-    { "wrap_center_line", "", "wrap_center_line" },
-    { "wrap_typed", "wrap_set_wrap 1;move_abs 7 1;end_of_line;typed=x",
-      "wrap_typed" },
+    { "wp::paragraph", "move_abs 7 1", "wp::paragraph" },
+    { "wp::center_line", "", "wp::center_line" },
+    { "wp::typed", "wp::set_wrap 1;move_abs 7 1;end_of_line;typed=x",
+      "wp::typed" },
     { "delete_next_word", "", "delete_next_word" },
     { "delete_previous_word", "move_abs 1 8", "delete_previous_word" },
     { "key x", "", "<x>" },
@@ -834,8 +834,8 @@ static const char *const model_commands[] = {
     "translate \"a\" \"b\" 0 1 1 0 0", "translate_again", "indent_line 2",
     "set_indent 2 3", "slide_in 1 3", "slide_out 1 3",
     "comment_block 1 3", "uncomment_block 1 3", "lang_enter",
-    "lang_electric \"}\"", "expand_template", "wrap_paragraph",
-    "wrap_center_line", "wrap_typed", "delete_next_word",
+    "lang_electric \"}\"", "expand_template", "wp::paragraph",
+    "wp::center_line", "wp::typed", "delete_next_word",
     "delete_previous_word", "up", "down", "left", "right", "next_word",
     "prev_word", "beginning_of_line", "end_of_line", "page_down",
     "page_up", "top_of_buffer", "end_of_buffer", "goto_line 3",
@@ -872,7 +872,7 @@ test_model(void)
         seed = seed * 1103515245ul + 12345ul;
         command = model_commands[(seed >> 16) % count];
         if (strcmp(command, "self_insert") == 0 ||
-            strcmp(command, "wrap_typed") == 0) {
+            strcmp(command, "wp::typed") == 0) {
             strcpy(editor.macros.typed, (seed & 0x100) != 0 ? "a" : "\n");
         }
         if (command[0] == '<') {

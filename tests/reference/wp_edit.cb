@@ -30,7 +30,7 @@ module wp_edit {
         return number(line) + "," + number(column);
     }
 
-    // wrap_paragraph reformats the paragraph of the cursor line (it ends
+    // wp::paragraph reformats the paragraph of the cursor line (it ends
     // at an empty line or at a line of another indent) with the margin
     // of the buffer, and puts the cursor at the start of the line after
     // it.  It gives 1, or 0 when the line is empty.  The whole change is
@@ -39,10 +39,10 @@ module wp_edit {
     {
         string trail;
 
-        wrap_set_margin(20);
+        wp::set_margin(20);
         move_abs(2, 1);
-        trail = number(wrap_paragraph()) + " " + at();
-        trail += " " + number(wrap_paragraph());
+        trail = number(wp::paragraph()) + " " + at();
+        trail += " " + number(wp::paragraph());
         undo(1);
         return trail;
     }
@@ -54,22 +54,22 @@ module wp_edit {
         string trail;
         int first_line, first_column, last_line, last_column;
 
-        wrap_set_margin(20);
+        wp::set_margin(20);
         drop_anchor(3);
         move_abs(2, 1);
-        trail = number(wrap_paragraph()) + " " + at();
+        trail = number(wp::paragraph()) + " " + at();
         trail += " " + number(inq_marked(first_line, first_column,
                                          last_line, last_column));
         return trail;
     }
 
-    // wrap_center_line puts the text of the cursor line in the middle
+    // wp::center_line puts the text of the cursor line in the middle
     // between the first column and the margin.  The cursor
     // keeps its place: here it is two columns after the end of the text.
     string center(void)
     {
-        wrap_set_margin(11);
+        wp::set_margin(11);
         move_abs(1, 5);
-        return number(wrap_center_line()) + " " + at();
+        return number(wp::center_line()) + " " + at();
     }
 }

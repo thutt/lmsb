@@ -40,7 +40,6 @@
 #include "macro_system.h"
 #include "macro_help.h"
 #include "macro_text.h"
-#include "macro_wrap.h"
 #include "macro_mouse.h"
 #include "session_prims.h"
 #include "statusrow.h"
@@ -429,7 +428,6 @@ editor_init(struct editor *editor, size_t width, size_t height)
         macro_highlight_register(editor->engine) != 0 ||
         macro_search_register(editor->engine) != 0 ||
         macro_text_register(editor->engine) != 0 ||
-        macro_wrap_register(editor->engine) != 0 ||
         session_prims_register(editor->engine) != 0 ||
         idle_register(editor->engine) != 0 ||
         macro_help_register(editor->engine) != 0 ||
@@ -475,7 +473,6 @@ editor_free(struct editor *editor)
     macro_lang_release(&editor->macros);
     session_prims_free(&editor->macros);
     macro_search_release(&editor->macros);
-    macro_wrap_release(&editor->macros);
     macro_system_release(&editor->macros);
     file_release(&editor->file);
     macro_marks_free(&editor->marks);

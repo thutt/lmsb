@@ -53,7 +53,6 @@ struct ide;
 struct net;
 struct macro_search;
 struct macro_core;
-struct macro_wrap;
 struct highlight;
 struct macro_ui;
 struct terms;
@@ -98,7 +97,6 @@ struct macro_editor {
     struct net *net;        /* Remote files, URLs, mail, or NULL. */
     struct macro_core *core;    /* The core of the macros, or NULL. */
     struct macro_search *search;    /* The state of macro_search.c. */
-    struct macro_wrap *wrap;    /* The settings of macro_wrap.c. */
     struct highlight *highlight;    /* Syntax highlighting, or NULL. */
     const struct macro_ui *ui;  /* The font hooks of macro_ui.c, or NULL. */
     struct terms *terms;        /* The terminals (termwin.h), or NULL. */

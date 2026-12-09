@@ -26,14 +26,17 @@ as a fifth, and the reformatting of a block of lines.
 Files
 -----
 
-  src/wrap.[ch]         The formatting, in C, on a struct buffer.  Nothing in
-                        it knows of the screen, the cursor or the macros.
-  src/macro_wrap.[ch]   The primitives wrap_* and the settings of the buffers.
-  macros/wp.cb          The module wp: the commands of the keys.
+  macros/wp.cb          The module wp: the settings of the buffers, the
+                        formatting, the centering, the break of a line while
+                        typing, and the commands of the keys.  It works on the
+                        lines of the buffer (buffer_get_lines and
+                        buffer_set_lines) and uses string_columns for widths.
+  src/macro_text.[ch]   The primitives string_columns and raise_error, which
+                        a macro cannot make (item C195).
   macros/copyright.cb   The module copyright (M18, below).
   macros/keytables/default.keys   The keys (a block at the end).
-  tests/test_wrap.c, tests/test_macro_wrap.c, tests/reference/wp_*.
-  macros/lmsb.cb        lmsb::_invalid_key calls wrap_typed after self_insert.
+  tests/test_macro_wp.c, tests/reference/wp_*.
+  macros/lmsb.cb        lmsb::_invalid_key calls wp::typed after self_insert.
 
 The settings
 ------------
@@ -41,11 +44,11 @@ The settings
 Each buffer has a right margin, word wrap (on or off) and justification (on or
 off).  The margin is a column counted from one: a margin of 70 lets text fill
 the columns 1 to 70.  The defaults are 70, off and off.  A margin is from 2 to
-1000.  The settings are found by the address of the buffer, in a table which
-hangs on struct macro_editor (the pointer "wrap"); the primitives use the
-current buffer of the editor.  A buffer which is freed leaves its entry, so a
-buffer made later at the same address starts with those settings (the table
-is small, and the settings are not saved in the state file).
+1000.  The settings are kept in a map of the module wp, found by the number of
+the buffer; the functions use the current buffer.  A buffer which is deleted
+leaves its entry, so a buffer made later with the same number starts with
+those settings (the map is small, and the settings are not saved in the state
+file).
 
 Characters and columns
 ----------------------
@@ -53,8 +56,8 @@ Characters and columns
 Text is UTF-8.  The width of a character is the column rule of buffer.h: one
 column, two for a character of East Asian width and none for a combining mark,
 except the tab, which goes to the next tab stop of the buffer.  The width of a
-word is found with buffer_text_columns and the width of an indent with the tab
-stops (buffer_column_of_offset).  A line is broken only at blanks, so a run of
+word and the width of an indent are found with string_columns, which follows
+the tab stops of the buffer.  A line is broken only at blanks, so a run of
 wide characters without a blank stays whole.  A byte which is not valid UTF-8
 counts one column and is kept.
 
@@ -98,12 +101,14 @@ at the margin: each gap gets the same number, and the gaps on the right get
 one more when the number does not divide.  A line which is wider than the
 margin is not padded.
 
-The new lines get the end of the first line of the paragraph (LF, CR LF or
-CR; the default end of the buffer for a last line without an end); the last
-line keeps its own end.  A paragraph whose new lines are the same as the old
-ones is not touched, so formatting a formatted text makes no change at all,
-no step of undo and no mark of the buffer as modified.  The text is replaced
-with one buffer_replace for each paragraph.
+The new lines get the end of the first line which is replaced (LF, CR LF or
+CR; the line before it, or the default end of the buffer, for a line without
+an end); a last line without an end stays without one (buffer_set_lines).  A
+paragraph whose new lines are the same as the old ones is not touched, so
+formatting a formatted text makes no change at all, no step of undo and no
+mark of the buffer as modified.  The lines at both ends of the range which do
+not change stay untouched, and the rest is replaced with one buffer_set_lines
+for the whole range.
 
 Formatting is stable (formatting again changes nothing) when the result is
 read with the same rule, except when a paragraph of one line is followed by a
@@ -113,7 +118,7 @@ paragraph with a hanging indent the second time.
 The commands
 ------------
 
-wrap_paragraph.  With a mark, the lines of the mark: the first and the last
+wp::paragraph.  With a mark, the lines of the mark: the first and the last
 line which the block covers (an inclusive or non-inclusive mark whose last end
 is the start of a line does not take that line; a line mark and a column mark
 take the lines of both ends; a column mark is treated as lines, the columns
@@ -124,7 +129,7 @@ the text which was reformatted (so that repeating the key goes through a
 text), or to the end of the last line if there is none.  An empty cursor line
 or an empty mark does nothing and gives 0.
 
-wrap_center_line.  The text of the cursor line, without the blanks at its
+wp::center_line.  The text of the cursor line, without the blanks at its
 ends, is put at the column (margin - width) / 2 (counted from zero) with
 spaces, so the space on the right is the larger when the difference is odd.
 A line which is wider than the margin gets no indent.  An empty line becomes
@@ -137,11 +142,11 @@ and take the new blanks into the block (C169).  With a left margin L (the
 configuration key margins::left, used when it is less than the right margin
 minus one) the text is put at the column L + (margin - L - width) / 2, and a
 line which is as wide as the space between the margins or wider has no
-indent (wrap_center_between); the left margin is used for nothing else.  The
+indent (wp::center_text); the left margin is used for nothing else.  The
 margins of a new buffer come from the keys margins::right (2 to 1000) and
 margins::left when the buffer first uses word processing.
 
-wrap_typed.  The key which types (lmsb::_invalid_key) calls it after
+wp::typed.  The key which types (lmsb::_invalid_key) calls it after
 self_insert.  It acts only when word wrap is on, the typed character is not a
 blank, the cursor is at the end of its line (typing in the middle of a line is
 left alone), and the text of the line, without the blanks at its end, is wider
@@ -213,14 +218,13 @@ not depend on the date.
 Tests
 -----
 
-  tests/test_wrap.c         The formatting on tables of text, bounds of
+  tests/test_macro_wp.c     The formatting on tables of text, bounds of
                             paragraphs, blocks, centering, the break of a
                             line, text which the program makes up (checks of
                             the width, the words and the stability) and a
-                            paragraph of a hundred thousand words.
-  tests/test_macro_wrap.c   The settings, per buffer; the primitives through
-                            the engine; undo as one step; the marks; typing
-                            through the start-up file; the module wp and its
-                            keys; the module copyright for each type of file
-                            and when the notice is there.
+                            paragraph of three hundred thousand words; the
+                            settings, per buffer; undo as one step; the marks;
+                            typing through the start-up file; the module wp
+                            and its keys; the module copyright for each type
+                            of file and when the notice is there.
   tests/reference/wp_*      The examples quoted in part 9.18 of the reference.
