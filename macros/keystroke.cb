@@ -1,0 +1,251 @@
+/*
+ * Copyright (c) 2026 Logic Magicians Software
+ *
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * The module keystroke: keystroke macros, the keys which a person pressed,
+ * recorded, played back and kept in a file (item C190).
+ *
+ *   remember           Start recording (the old recording is thrown away),
+ *                      or stop.  Returns 1 while recording.
+ *   playback (times)   Play the recording back times times.  Returns 0 if
+ *                      every key worked, 1 if a key failed (the playback
+ *                      stops there), 2 if nothing is recorded, 3 if
+ *                      recording, or playing back too deeply, and 4 for a
+ *                      count below one.
+ *   state              0 idle, 1 recording, 2 playing back.
+ *   count              The number of recorded keys.
+ *   save (file)        Write the recording to a file, one key on each line.
+ *   load (file)        Read it back.  Both return 1, or 0 with a message.
+ *
+ * While the recording runs, the module is a key filter (the event
+ * key_filter): it sees each key before the editor does and keeps its name and
+ * text, and lets it through.  The playback gives the keys to the editor with
+ * key_send, which tells if the key failed.  The keys which a macro reads
+ * itself with read_char do not pass the key filter and are not recorded.
+ */
+
+module keystroke {
+    list names;         // The names of the recorded keys.
+    list texts;         // The text which each key made.
+    int mode;           // 0 idle, 1 recording, 2 playing back.
+    int depth;          // How many playbacks run, one inside the other.
+
+    // The most keys in a recording.
+    static int max_keys(void)
+    {
+        return 100000;
+    }
+
+
+    // The deepest nesting of playbacks.
+    static int max_depth(void)
+    {
+        return 4;
+    }
+
+
+    // The event key_filter while recording: keep the key and let it pass.
+    static int filter(string name, string text)
+    {
+        if (mode != 1) {
+            event_unregister("key_filter", "keystroke::filter");
+            return 0;
+        }
+        if (list_count(names) >= max_keys()) {
+            mode = 0;
+            event_unregister("key_filter", "keystroke::filter");
+            return 0;
+        }
+        list_append(names, name);
+        list_append(texts, text);
+        return 0;
+    }
+
+
+    int state(void)
+    {
+        return mode;
+    }
+
+
+    int count(void)
+    {
+        return list_count(names);
+    }
+
+
+    // The name of the recorded key n (from one), or "" for none.
+    string name_at(int n)
+    {
+        if (n < 1 || n > list_count(names)) {
+            return "";
+        }
+        return list_get(names, n);
+    }
+
+
+    // Start recording, or stop.  The key which stops the recording is the
+    // last one the filter kept; it is taken away.
+    int remember(void)
+    {
+        int last;
+
+        if (mode == 2) {
+            error("Cannot record while playing back.");
+            return 0;
+        }
+        if (mode == 1) {
+            last = list_count(names);
+            if (last > 0) {
+                list_remove(names, last);
+                list_remove(texts, last);
+            }
+            mode = 0;
+            event_unregister("key_filter", "keystroke::filter");
+            message("Keystrokes remembered.");
+            return 0;
+        }
+        names = [];
+        texts = [];
+        mode = 1;
+        event_register("key_filter", "keystroke::filter");
+        message("Remembering keystrokes.");
+        return 1;
+    }
+
+
+    int playback(int times)
+    {
+        list play_names, play_texts;
+        int round, at, total, failed;
+
+        if (times < 1) {
+            error("The count of a playback is at least one.");
+            return 4;
+        }
+        total = list_count(names);
+        if (total == 0) {
+            error("No keystroke macro was recorded.");
+            return 2;
+        }
+        if (mode == 1 || depth >= max_depth()) {
+            error("Cannot play back now.");
+            return 3;
+        }
+
+        // A key may record or change the macro: play what was there.
+        play_names = names;
+        play_texts = texts;
+        mode = 2;
+        depth++;
+        failed = 0;
+        round = 0;
+        while (round < times && !failed) {
+            at = 1;
+            while (at <= total && !failed) {
+                if (!key_send(list_get(play_names, at),
+                              list_get(play_texts, at))) {
+                    failed = 1;
+                }
+                at++;
+            }
+            round++;
+        }
+        depth--;
+        if (depth == 0) {
+            mode = 0;
+        }
+        if (failed) {
+            error("Playback stopped: a key failed.");
+            return 1;
+        }
+        return 0;
+    }
+
+
+    int save(string path)
+    {
+        list lines;
+        string name, text;
+        int at;
+
+        lines = ["# A keystroke macro of lmsb: one key on each line."];
+        at = 1;
+        while (at <= list_count(names)) {
+            name = list_get(names, at);
+            text = list_get(texts, at);
+            if (text != "" && text != name) {
+                list_append(lines, "<" + name + "> " + text);
+            } else {
+                list_append(lines, "<" + name + ">");
+            }
+            at++;
+        }
+        if (!write_file_lines(path, lines)) {
+            error(inq_core_error());
+            return 0;
+        }
+        return 1;
+    }
+
+
+    int load(string path)
+    {
+        list lines, new_names, new_texts;
+        string line, key, text, canonical, report;
+        int at, blank, code;
+
+        if (read_file_lines(path, lines) < 0) {
+            error("Cannot read " + path + ".");
+            return 0;
+        }
+        new_names = [];
+        new_texts = [];
+        at = 1;
+        while (at <= list_count(lines)) {
+            line = list_get(lines, at);
+            if (line != "" && substr(line, 1, 1) != "#") {
+                key = line;
+                text = "";
+                blank = index(substr(line, 2, strlen(line)), " ") + 1;
+                if (blank > 1 && substr(line, blank - 1, 1) == ">") {
+                    key = substr(line, 1, blank - 1);
+                    text = substr(line, blank + 1, strlen(line));
+                }
+                code = key_to_int(key);
+                if (code == 0) {
+                    sprintf(report, "%s:%d: not a key: %s", path, at, key);
+                    error(report);
+                    return 0;
+                }
+                if (list_count(new_names) >= max_keys()) {
+                    error(path + ": too many keys.");
+                    return 0;
+                }
+                canonical = int_to_key(code);
+                list_append(new_names, substr(canonical, 2,
+                                              strlen(canonical) - 2));
+                list_append(new_texts, text);
+            }
+            at++;
+        }
+        names = new_names;
+        texts = new_texts;
+        mode = 0;
+        return 1;
+    }
+}

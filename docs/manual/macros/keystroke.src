@@ -1,0 +1,78 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module keystroke.
+.doc The keystroke module
+.h1 The keystroke module [mac-keystroke]
+.ix keystroke module
+.ix Keystroke macros
+The module {c:keystroke} records the keys which a person presses and plays
+them back.  It is written in the macro language: while it records, it is a
+key filter (the event {c:key_filter}) which keeps each key and lets it
+through, and the playback gives the keys to the editor one by one with
+{c:key_send}.
+
+.h2 Commands [mac-keystroke-commands]
+.table 26 10 24
+Command | Key | What it does
+{c:keystroke::remember} | {k:F7} | Start the recording, or stop it.
+{c:keystroke::playback} | {k:F8} | Play the recording back; the key plays it
+ | | once.
+{c:keystroke::save} | none | Write the recording to a file.
+{c:keystroke::load} | none | Read a recording from a file.
+{c:keystroke::state} | none | 0 idle, 1 recording, 2 playing back.
+{c:keystroke::count} | none | The number of recorded keys.
+.end
+
+.h3 keystroke::remember [mac-keystroke-remember]
+The first call starts the recording with the message "Remembering
+keystrokes." and throws the old recording away.  The next call stops it with
+the message "Keystrokes remembered."; the key which stopped it is not
+recorded.  It gives 1 while recording.  While a playback runs it gives 0 and
+the message "Cannot record while playing back.".
+
+.h3 keystroke::playback [mac-keystroke-playback]
+{c:keystroke::playback 3} plays the recording three times.  The result is 0
+when every key worked, and otherwise one of these, each with a message:
+.table 8 52
+Result | Meaning
+1 | A key failed (it had no command, or its command ended with an error); the
+ | playback stopped there: "Playback stopped: a key failed."
+2 | Nothing is recorded: "No keystroke macro was recorded."
+3 | A recording is going on, or the playbacks are nested more than four deep:
+ | "Cannot play back now."
+4 | The count is below one: "The count of a playback is at least one."
+.end
+Nothing is recorded during a playback.
+
+.h3 keystroke::save and keystroke::load [mac-keystroke-files]
+The commands take the name of a file.  The file is plain text with one key on
+each line in angle brackets, as in {c:<Alt-x>}; a key which makes text other
+than its name has the text after the key ({c:<space> x}).  A line with a
+{c:#} and an empty line are ignored.  Both give 1, or 0 with a message; a
+file with a bad key changes nothing.
+
+.h3 What is not recorded [mac-keystroke-notes]
+The keys which the repeat count uses up (the digits, {k:Esc} and {k:Ctrl-R})
+are not recorded, since the count takes them before the recording sees them.
+The keys which another macro reads with {c:read_char} are recorded: that
+primitive gives the key to the key filter too, and ignores the answer.
+
+.h2 Settings [mac-keystroke-settings]
+The module reads no setting.
+
+.h2 Related [mac-keystroke-related]
+{x:mac-repeat} gives a count to the next command, and so to a playback.
+{x:prog-editing-keystrokes} describes the keystroke macros for a person.

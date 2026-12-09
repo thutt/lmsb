@@ -168,16 +168,17 @@ describes the module.
 A keystroke macro is a recording of keys.
 .table 20 12 28
 Command | Key | What it does
-{c:remember} | {k:F7} | Start the recording, or stop it.  The key that stops
- it is not recorded.  An old recording is thrown away.
-{c:playback 1} | {k:F8} | Play the recording once.
+{c:keystroke::remember} | {k:F7} | Start the recording, or stop it.  The key
+ that stops it is not recorded.  An old recording is thrown away.
+{c:keystroke::playback 1} | {k:F8} | Play the recording once.
 .end
 The messages are "Remembering keystrokes." and "Keystrokes remembered."  A
 playback stops with a message when a key of it fails: "Playback stopped: a key
 failed."  Nothing is recorded during a playback, and a recording may contain
-the playback key to a depth of four.  The commands {c:save_keystroke_macro} and
-{c:load_keystroke_macro} write the recording to a file and read it back; they
-have no key and are run by name (see {n:prog-keys-run}).  The file is plain
+the playback key to a depth of four.  The commands {c:keystroke::save} and
+{c:keystroke::load} write the recording to a file and read it back; they
+have no key and are run by name (see {n:prog-keys-run}).  {x:mac-keystroke}
+describes the module.  The file is plain
 text with one key on each line, as in {c:<Alt-x>}.
 
 .h2 Word processing [prog-editing-wp]

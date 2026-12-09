@@ -20,6 +20,7 @@
 
 #include "config.h"
 #include "keynames.h"
+#include "macro_core.h"
 #include "macro_edit.h"
 #include "macro_parse.h"
 #include "macro_vm.h"
@@ -825,6 +826,45 @@ prim_push_keys(struct macro_call *call)
 }
 
 
+/* key_send (name, text): give a key to the editor as if it was pressed, now.
+ * The name is the plain name of the key ("a", "Ctrl-s", "F7") and the text
+ * is what the key makes; with no text, a key of one character makes that
+ * character.  Returns 1 if the key worked, and 0 if it had no command, its
+ * command failed, the name is not a key, or there is no editor. */
+static int
+prim_key_send(struct macro_call *call)
+{
+    struct macro_keys *keys = keys_of(call);
+    const char *name = macro_arg_string(call, 0);
+    const char *text = macro_arg_string(call, 1);
+    char bracketed[KT_SEQ + 2];
+    struct ks_key key;
+    const char *base;
+    int mods;
+
+    if (keys->deliver == NULL || strlen(name) + 3 > sizeof bracketed ||
+        strlen(name) >= sizeof key.name || strlen(text) >= sizeof key.text) {
+        return macro_return_int(call, 0);
+    }
+    snprintf(bracketed, sizeof bracketed, "<%s>", name);
+    if (keystroke_key_from_name(bracketed, &key) != 0) {
+        mods = kt_name_mods(name, &base);
+        if (mods < 0) {
+            return macro_return_int(call, 0);
+        }
+        memset(&key, 0, sizeof key);
+        snprintf(key.name, sizeof key.name, "%s", name);
+        key.mods = mods;
+    }
+    if (text[0] != '\0') {
+        snprintf(key.text, sizeof key.text, "%s", text);
+    }
+
+    return macro_return_int(call, keys->deliver(keys->deliver_context,
+                                                &key) == 0);
+}
+
+
 static int64_t
 key_code(const struct ks_key *key)
 {
@@ -852,6 +892,10 @@ prim_read_char(struct macro_call *call)
     if (keys->ks.state == KS_RECORDING) {
         keystroke_record(&keys->ks, &key);
     }
+
+    /* The key passes the key filter too, so that a macro which records keys
+     * sees the keys which other macros read.  The answer is not used. */
+    macro_core_key_filter(macro_core_of(call), key.name, key.text);
 
     return macro_return_int(call, key_code(&key));
 }
@@ -1326,6 +1370,7 @@ static const struct macro_primitive primitives[] = {
     { "keyboard_typeables", "", prim_keyboard_typeables },
     { "keyboard_flush", "", prim_keyboard_flush },
     { "key_times", "i", prim_key_times },
+    { "key_send", "ss", prim_key_send },
     { "push_back", "i", prim_push_back },
     { "push_keys", "s", prim_push_keys },
     { "read_char", "", prim_read_char },

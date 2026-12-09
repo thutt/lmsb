@@ -7094,6 +7094,14 @@ which is pushed back is handled after the command which pushed it.
       Puts the key (an integer) in front of the queue of keys.  Returns 1, or 0
       for a bad integer.
 
+  key_send (string name, string text)
+      Gives a key to the editor, as if it was pressed, and waits until the
+      editor has handled it; the key passes the event key_filter.  The name is
+      that of the key without angle brackets ("a", "Ctrl-s", "F7"), and the
+      text is what the key makes (with no text, a key of one character makes
+      that character).  Returns 1 if the key worked, 0 if it had no command,
+      its command ended with an error, or the name is not a key.
+
   key_times (int count)
       Makes the editor run the command of the key which it is handling count
       times, as one step of undo, and not once; for a command of the event
@@ -7535,6 +7543,18 @@ which is pushed back is handled after the command which pushed it.
               trail += " " + number(inq_idle_time() >= 0);
               return trail;
           }
+
+          // key_send gives a key to the editor and tells if it worked.  A
+          // name which is no key fails; here no key has a command, so the
+          // key a fails too.
+          string sending(void)
+          {
+              string trail;
+
+              trail = number(key_send("NoSuchKey", ""));
+              trail += number(key_send("a", "a"));
+              return trail;
+          }
       }
   [keys_queue.expect]
       editor
@@ -7544,6 +7564,8 @@ which is pushed back is handled after the command which pushed it.
       result 0
       run keys_queue::state
       result "[] 2 1 05 1"
+      run keys_queue::sending
+      result "00"
 
 
 9.16  External control, remote files, URLs and mail
@@ -11260,6 +11282,7 @@ names, with the place where each is described.
   key::describe                      9.14
   key::show                          9.14
   key_repeat                         9.6
+  key_send                           9.15
   key_times                          9.15
   key_to_int                         9.15
   keyboard_assignments               9.15

@@ -62,4 +62,16 @@ module keys_queue {
         trail += " " + number(inq_idle_time() >= 0);
         return trail;
     }
+
+    // key_send gives a key to the editor and tells if it worked.  A
+    // name which is no key fails; here no key has a command, so the
+    // key a fails too.
+    string sending(void)
+    {
+        string trail;
+
+        trail = number(key_send("NoSuchKey", ""));
+        trail += number(key_send("a", "a"));
+        return trail;
+    }
 }

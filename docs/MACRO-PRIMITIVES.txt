@@ -829,6 +829,10 @@ module macros/autosave.cb does the work on the events of the core.)
                          returns the one of before.
   int_to_key             done.  int_to_key (n): the name of the key, "" if n is
                          no key.
+  key_send               done (new).  key_send (name, text): gives a key to
+                         the editor as if it was pressed and returns 1 if it
+                         worked, 0 if it failed (no command, an error, or
+                         not a key); for the module keystroke.
   key_times              done (new).  key_times (count): the editor runs the
                          command of the key it handles count times, as one
                          step of undo; for the event key_filter.  Returns 1,
