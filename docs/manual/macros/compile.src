@@ -26,6 +26,12 @@ choice, stops a build and says how the last build ended.  The output of the
 build is read as it comes in and the errors that it names make the error list,
 which {x:mac-errors} describes.  Only one build runs at a time.
 
+When the file of the buffer has a remote name ({c:/ssh:HOST:/PATH}) the build
+runs on the other system, in the directory of the file, through the shared
+connection of {c:ssh}: the command of the table is looked for there, the
+output comes back as for a local build, and the names of the errors are those
+of the other system (see {n:prog-network-commands}).
+
 Before a build the module writes the buffer to its file when it has changes,
 because the tool reads the file from the disk; when the file cannot be
 written, no build starts.  lmsb keeps working while a build runs.  The build

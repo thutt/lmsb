@@ -536,7 +536,15 @@ failed:
     if (connector != 0) {
         host->state = HOST_DOWN;
     }
-    if (op->submitting != 0) {
+    if (op->kind == NET_REMOTE_EXEC) {
+        op->state = OP_DEAD;
+        op->failed = 1;
+        op->finished = 1;
+        snprintf(op->reason, sizeof op->reason, "%.200s", text);
+        if (op->detached != 0) {
+            op_release(op);
+        }
+    } else if (op->submitting != 0) {
         op->state = OP_DEAD;
         snprintf(op->error, sizeof op->error, "%.1000s", text);
     } else {
@@ -845,6 +853,23 @@ net_wait(struct net *net)
 }
 
 
+void
+net_finish(struct net *net)
+{
+    while (net_active(net) != 0) {
+        if (net->pump != NULL) {
+            if (net->pump(net->pump_context) == 0) {
+                return;
+            }
+        } else {
+            net_wait(net);
+
+            return;
+        }
+    }
+}
+
+
 int
 net_take_watch_ready(struct net *net)
 {
@@ -1136,6 +1161,23 @@ finish_watch(struct net_op *op, int failed)
 }
 
 
+/* A read which failed leaves a buffer which was made for it, and has no name
+ * yet, with the name and no text: the session and the list of buffers still
+ * know the file, and a save asks (the file is taken as new, so that a file
+ * which is there has changed) before it replaces what is on the other end. */
+static void
+keep_name(struct net_op *op)
+{
+    struct buffer *buffer;
+    struct file *file;
+
+    if (op->kind == NET_REMOTE_OPEN && op_buffer(op, &buffer, &file) == 0 &&
+        file->path == NULL && install_text(op, "", 0) == 0) {
+        adopt_file(file, op->net, op->label, 0, 0, 0);
+    }
+}
+
+
 static void
 finish_open(struct net_op *op, int failed, char *text, size_t size)
 {
@@ -1151,6 +1193,7 @@ finish_open(struct net_op *op, int failed, char *text, size_t size)
         failure_reason(op, reason, sizeof reason);
         snprintf(text, size, "%s: %s", op->label,
                  reason[0] != '\0' ? reason : "the read failed");
+        keep_name(op);
         tell(net, 1, text);
 
         return;
@@ -1256,7 +1299,16 @@ fail_waiting(struct net *net, const char *host, const char *reason)
     while (op != NULL) {
         struct net_op *next = op->next;
 
-        if (op->state == OP_WAITING && strcmp(op->host, host) == 0) {
+        if (op->state == OP_WAITING && strcmp(op->host, host) == 0 &&
+            op->kind == NET_REMOTE_EXEC) {
+            op->state = OP_DEAD;
+            op->failed = 1;
+            op->finished = 1;
+            snprintf(op->reason, sizeof op->reason, "%.200s", reason);
+            if (op->detached != 0) {
+                op_release(op);
+            }
+        } else if (op->state == OP_WAITING && strcmp(op->host, host) == 0) {
             char text[NET_MESSAGE];
 
             snprintf(text, sizeof text, "%s: %s", op->label, reason);
@@ -1271,6 +1323,43 @@ fail_waiting(struct net *net, const char *host, const char *reason)
             op_release(op);
         }
         op = next;
+    }
+}
+
+
+/* The end of a job of remote_exec: the caller waits for the result, so the job
+ * is kept until the caller has read it (unless nobody waits any more). */
+static void
+exec_finish(struct net_op *op, const struct job_result *result, int link_down,
+            int cancelled)
+{
+    struct net *net = op->net;
+    struct net_host *host = host_find(net, op->host, 0);
+
+    if (cancelled != 0 || link_down != 0) {
+        op->failed = 1;
+        if (cancelled != 0) {
+            snprintf(op->reason, sizeof op->reason, "cancelled: the question "
+                     "of ssh was not answered.");
+        } else {
+            failure_reason(op, op->reason, sizeof op->reason);
+            if (op->reason[0] == '\0') {
+                snprintf(op->reason, sizeof op->reason,
+                         "the connection failed");
+            }
+        }
+        if (host != NULL && op->connector != 0) {
+            fail_waiting(net, op->host, op->reason);
+        }
+    } else if (op->memory_failed != 0) {
+        op->failed = 1;
+        snprintf(op->reason, sizeof op->reason, "out of memory");
+    }
+    op->status = result->status;
+    op->state = OP_DEAD;
+    op->finished = 1;
+    if (op->detached != 0) {
+        op_release(op);
     }
 }
 
@@ -1301,6 +1390,11 @@ op_done(void *context, int id, const struct job_result *result)
     }
     cancelled = failed != 0 && net->askpass != NULL &&
         askpass_was_cancelled(net->askpass, op->tag) != 0;
+    if (op->kind == NET_REMOTE_EXEC) {
+        exec_finish(op, result, failed != 0 && link_down != 0, cancelled);
+
+        return;
+    }
     if (cancelled != 0 || (failed != 0 && link_down != 0)) {
         if (cancelled != 0) {
             snprintf(reason, sizeof reason, "cancelled: the question of ssh "
@@ -1316,6 +1410,7 @@ op_done(void *context, int id, const struct job_result *result)
         } else {
             watch_invalidate(net, op->target);
             snprintf(text, sizeof text, "%s: %s", op->label, reason);
+            keep_name(op);
             tell(net, 1, text);
         }
         if (host != NULL && op->connector != 0) {
@@ -1359,6 +1454,7 @@ op_done(void *context, int id, const struct job_result *result)
             tell(net, 0, text);
         }
         break;
+    case NET_REMOTE_EXEC:
     case NET_FREE:
     default:
         break;
@@ -1602,6 +1698,197 @@ ssh_line(const struct net *net, const char *host, const char *script,
     free(quoted_config);
 
     return line;
+}
+
+
+static int
+need_ssh(char *message, size_t size);
+
+
+void
+net_set_pump(struct net *net, net_pump_fn pump, void *context)
+{
+    net->pump = pump;
+    net->pump_context = context;
+}
+
+
+int
+remote_exec(struct net *net, const char *host, const char *script,
+            char **output, size_t *length, int *status, char *message,
+            size_t size)
+{
+    char *line;
+    struct net_op *op;
+    char note[NET_MESSAGE];
+    struct net_host *known;
+    int result = 0;
+    int quiet;
+
+    *output = NULL;
+    *length = 0;
+    *status = 0;
+    message[0] = '\0';
+    if (need_ssh(message, size) != 0) {
+        return 1;
+    }
+
+    /* With the connection up the answer comes in a moment and no question
+     * can arise: the loop of the editor is not run (a key typed meanwhile
+     * waits for the end of the call).  Without it the loop runs, because a
+     * question of ssh is answered in a dialog. */
+    known = host_find(net, host, 0);
+    quiet = known != NULL && known->state == HOST_UP;
+    line = ssh_line(net, host, script, NULL, 0);
+    if (line == NULL) {
+        snprintf(message, size, "%s: out of memory.", host);
+
+        return 1;
+    }
+    op = net_op_new(net, NET_REMOTE_EXEC, host);
+    if (op == NULL) {
+        free(line);
+        snprintf(message, size, "%s: out of memory.", host);
+
+        return 1;
+    }
+    snprintf(op->host, sizeof op->host, "%s", host);
+    if (op_submit(op, line, note, sizeof note) != 0) {
+        free(line);
+        snprintf(message, size, "%s", note);
+
+        return 1;
+    }
+    free(line);
+    while (op->finished == 0) {
+        if (net->pump != NULL && quiet == 0) {
+            if (net->pump(net->pump_context) == 0) {
+                op->detached = 1;
+                snprintf(message, size, "%s: interrupted.", host);
+
+                return 1;
+            }
+        } else {
+            if (net->askpass != NULL) {
+                askpass_poll(net->askpass);
+            }
+            jobs_poll(&net->jobs, POLL_MS);
+            net_pump(net);
+        }
+    }
+    if (op->failed != 0) {
+        snprintf(message, size, "%s: %s", host, op->reason);
+        result = 1;
+    } else {
+        *output = op->data;
+        *length = op->length;
+        *status = op->status;
+        op->data = NULL;
+        op->length = 0;
+        if (*output == NULL) {
+            *output = malloc(1);
+            if (*output == NULL) {
+                snprintf(message, size, "%s: out of memory.", host);
+                result = 1;
+            } else {
+                (*output)[0] = '\0';
+            }
+        }
+        if (result == 0 && op->status != 0) {
+            last_line(op->error, op->error_length, message, size);
+        }
+    }
+    op_release(op);
+
+    return result;
+}
+
+
+int
+remote_command_line(struct net *net, const char *host, const char *directory,
+                    const char *command, char **line, char *message,
+                    size_t size)
+{
+    char quoted[PATH_MAX * 4 + 8];
+    char *output = NULL;
+    size_t length = 0;
+    int status = 0;
+    char *script;
+    size_t room;
+
+    *line = NULL;
+    if (remote_exec(net, host, ":", &output, &length, &status, message,
+                    size) != 0) {
+        return 1;
+    }
+    free(output);
+    if (net_quote(directory, quoted, sizeof quoted) != 0) {
+        snprintf(message, size, "The directory name is too long.");
+
+        return 1;
+    }
+    room = strlen(quoted) + strlen(command) + 16;
+    script = malloc(room);
+    if (script == NULL) {
+        snprintf(message, size, "Out of memory.");
+
+        return 1;
+    }
+    snprintf(script, room, "cd %s && %s", quoted, command);
+    *line = ssh_line(net, host, script, NULL, 1);
+    free(script);
+    if (*line == NULL) {
+        snprintf(message, size, "Out of memory.");
+
+        return 1;
+    }
+
+    return 0;
+}
+
+
+int
+remote_terminal_line(struct net *net, const char *directory,
+                     const char *command, char **line, char *message,
+                     size_t size)
+{
+    static const char plain[] = "exec ssh -T ";
+    char host[HOST_MAX];
+    char path[PATH_MAX];
+    char *made = NULL;
+    char *terminal;
+    size_t length;
+
+    *line = NULL;
+    if (remote_parse(directory, host, sizeof host, path, sizeof path,
+                     message, size) != 0) {
+        return 1;
+    }
+    if (remote_command_line(net, host, path,
+                            command[0] != '\0' ? command :
+                            "exec \"${SHELL:-/bin/sh}\"", &made, message,
+                            size) != 0) {
+        return 1;
+    }
+    if (strncmp(made, plain, strlen(plain)) != 0) {
+        free(made);
+        snprintf(message, size, "The line of ssh is not as expected.");
+
+        return 1;
+    }
+    length = strlen(made) + 2;
+    terminal = malloc(length);
+    if (terminal == NULL) {
+        free(made);
+        snprintf(message, size, "Out of memory.");
+
+        return 1;
+    }
+    snprintf(terminal, length, "exec ssh -tt %s", made + strlen(plain));
+    free(made);
+    *line = terminal;
+
+    return 0;
 }
 
 

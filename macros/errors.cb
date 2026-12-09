@@ -86,6 +86,12 @@ module errors {
             if (!edit_file(file)) {
                 return;
             }
+
+            /* The text of a file on another computer comes in the
+             * background; the line is moved to when it is there. */
+            if (substr(file, 1, 5) == "/ssh:") {
+                net_wait();
+            }
         }
         if (line > 0) {
             if (column > 0) {

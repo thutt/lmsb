@@ -80,6 +80,7 @@ enum net_kind {
     NET_REMOTE_OPEN,
     NET_REMOTE_SAVE,
     NET_REMOTE_WATCH,
+    NET_REMOTE_EXEC,
     NET_URL,
     NET_MAIL_LIST,
     NET_MAIL_FETCH
@@ -90,6 +91,10 @@ typedef void (*net_message_fn)(void *context, int is_error, const char *text);
 
 /* The text of the buffer was replaced by something which arrived. */
 typedef void (*net_loaded_fn)(void *context);
+
+/* One turn of the main loop of the editor (it reads events, draws and polls
+ * the jobs).  A result of zero says that the editor is about to end. */
+typedef int (*net_pump_fn)(void *context);
 
 struct net;
 
@@ -159,6 +164,11 @@ struct net_op {
     unsigned long changes;          /* The change count at the start. */
     int check;                      /* A save checks the identity. */
     int memory_failed;
+    int finished;                   /* An exec job ended (see remote_exec). */
+    int detached;                   /* Nobody waits for an exec job. */
+    int failed;                     /* An exec job could not run; see reason. */
+    int status;                     /* The exit status of an exec job. */
+    char reason[256];
 };
 
 struct net_host {
@@ -200,6 +210,8 @@ struct net {
     const struct net_buffers *buffers;  /* NULL, or &own. */
     struct net_buffers own;
     int hooked;
+    net_pump_fn pump;               /* Runs the editor while a call waits. */
+    void *pump_context;
 };
 
 
@@ -228,6 +240,57 @@ void
 net_set_askpass(struct net *net, struct askpass *askpass, const char *helper);
 
 
+/* Give the calls which wait for the other end (remote_exec and what is built
+ * on it) the loop of the editor, so that a question of ssh can be answered and
+ * the window is drawn meanwhile.  Without it they poll the jobs themselves. */
+void
+net_set_pump(struct net *net, net_pump_fn pump, void *context);
+
+
+/*
+ * Run a script with sh on the other end and wait for it, through the shared
+ * connection of the host (a question of ssh is asked as for any job).  The
+ * text which the script writes to its standard output goes to "output" (from
+ * malloc, ended by a zero byte; free it) and its status to "status".  Returns
+ * zero when the script ran, whatever its status, and nonzero with a sentence
+ * in "message" when it could not (no connection, the question was cancelled,
+ * no memory).  "host" is USER@HOST or HOST.  The error output of the script
+ * is kept apart; its last line is in "message" when "status" is not zero and
+ * the output is empty.
+ */
+int
+remote_exec(struct net *net, const char *host, const char *script,
+            char **output, size_t *length, int *status, char *message,
+            size_t size);
+
+
+/*
+ * The line for sh which runs a command on the other end, in a directory of
+ * it, with the connection which is up (this makes sure that it is; a question
+ * may be asked).  The text which the command writes, its standard error
+ * output included, comes out of the line as it would for a local command.
+ * "line" is from malloc.  Returns zero, or nonzero with a sentence.
+ */
+int
+remote_command_line(struct net *net, const char *host, const char *directory,
+                    const char *command, char **line, char *message,
+                    size_t size);
+
+
+/*
+ * The line for sh which runs a program (the shell of the other end when
+ * "command" is empty) on a terminal of the other end, in the remote
+ * directory "directory" (a name /ssh:HOST:/DIR), through the shared
+ * connection.  For the terminals of term.h: ssh is told to make a terminal on
+ * the other end.  "line" is from malloc.  Returns zero, or nonzero with a
+ * sentence.
+ */
+int
+remote_terminal_line(struct net *net, const char *directory,
+                     const char *command, char **line, char *message,
+                     size_t size);
+
+
 /* Whether a watch answer arrived since the last call (clears the mark), so
  * that the check of the files can look at it at once. */
 int
@@ -250,6 +313,12 @@ net_free(struct net *net);
  * Never blocks. */
 void
 net_poll(struct net *net);
+
+
+/* Wait until no job runs, with the loop of the editor running meanwhile when
+ * net_set_pump gave one (else as net_wait). */
+void
+net_finish(struct net *net);
 
 
 /* The time to wait for an event of the main loop: a few milliseconds while a

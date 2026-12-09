@@ -102,6 +102,20 @@ complete_expand(const char *text, char *out, size_t size);
 
 
 /*
+ * The completion of a name on another computer (/ssh:HOST:/PATH, item C167)
+ * is done by a function which the editor gives: it lists the directory of the
+ * text and answers as complete_path does.  Without one a remote name has no
+ * entries.
+ */
+typedef int (*complete_remote_fn)(void *context, const char *text,
+                                  int dirs_only, int ignore_case,
+                                  struct completion *completion);
+
+void
+complete_set_remote(complete_remote_fn function, void *context);
+
+
+/*
  * The entries which complete the path in "text" (see the top).  With
  * "dirs_only" not zero only directories are listed.  The entries are sorted.
  * Returns nonzero if memory is short.

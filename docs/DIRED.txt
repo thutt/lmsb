@@ -31,8 +31,9 @@ docs/MACRO-REFERENCE.txt (dir_list, file_stat, dir_absolute, dir_match,
 rename_file, copy_file, make_directory, delete_file, chmod_file,
 inq_dir_error, and the helpers dir_layout, dir_pick, dir_mark_match,
 set_buffer_keyboard and inq_buffer_keyboard).  Remote directories (the ssh
-names of the network layer) are NOT provided; dired works on the local file
-system only.
+names of the network layer, /ssh:HOST:/DIR) are provided since item C167:
+the list, file_stat, dir_absolute and the changes go through the shared
+connection of src/remote.c (src/remdir.c); see docs/NETWORK-DESIGN.txt.
 
 
 2  Opening it
@@ -198,7 +199,7 @@ hides is dropped.
 
 7  Not done
 
-Remote directories; the regular expression of Emacs for the marks; marking
+The regular expression of Emacs for the marks; marking
 with the mouse; a trash; the display of the target of a link which is long
 (the line is as long as the name); more than 20000 entries in one directory
 (narrowing cannot help, since the pattern is applied after the directory is

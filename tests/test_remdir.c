@@ -1,0 +1,1508 @@
+/* Copyright (c) 2026 Logic Magicians Software */
+/*
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+
+/*
+ * Test of the remote directories, the commands on the other end, the session
+ * and the recovery of remote files (item C167, second part), against a real
+ * sshd on a private port of 127.0.0.1 (see test_sshd.c for how it is made:
+ * private host key, private keys, private HOME, no agent).  The editor runs
+ * with its macros and a session of its own.
+ *
+ * Cases: the list of a remote directory is the list of the same local
+ * directory, column by column (names, modes, owners, sizes, times, the lines
+ * of the dired buffer, the facts about one name, the failures); completion of
+ * a remote name; browsing with dired (into a directory, up, a file); the shell
+ * command, a build with a command and a build by the table, the error list
+ * which opens remote files at their line; the session (a remote name is kept
+ * and opened again with the cursor, a host which cannot be reached leaves an
+ * empty buffer with the name and a message); the recovery of an autosave of a
+ * remote buffer.  The test is skipped, with a message, when sshd is not
+ * installed.
+ */
+
+#define _POSIX_C_SOURCE 200809L
+
+#include "askpass.h"
+#include "check.h"
+#include "conv.h"
+#include "autosave.h"
+#include "complete.h"
+#include "editor.h"
+#include "macro_config.h"
+#include "macro_vm.h"
+#include "session_prims.h"
+#include "test_tmp.h"
+#include "unused.h"
+
+#include <arpa/inet.h>
+#include <fcntl.h>
+#include <netinet/in.h>
+#include <pwd.h>
+#include <signal.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <time.h>
+
+#define PASSPHRASE "correct horse"
+#define MAX_ASKS 16
+
+struct seen {
+    int count;
+    enum askpass_kind kind[MAX_ASKS];
+    char prompt[MAX_ASKS][200];
+    int cancel;                     /* Answer every question with a cancel. */
+};
+
+static struct editor ed;
+static struct askpass ap;
+static struct seen seen;
+static char sshd_path[PATH_MAX];
+static char config_path[PATH_MAX * 2];
+static char data[PATH_MAX * 2];
+static pid_t sshd_pid = -1;
+static int asked_reload;
+static int reload_answer;
+
+
+static void
+nap(void)
+{
+    struct timespec ts = { 0, 2000000 };
+
+    nanosleep(&ts, NULL);
+}
+
+
+static void
+on_ask(void *context, const struct askpass_question *question)
+{
+    struct seen *s = context;
+
+    if (s->count < MAX_ASKS) {
+        s->kind[s->count] = question->kind;
+        snprintf(s->prompt[s->count], sizeof s->prompt[0], "%.190s",
+                 question->prompt);
+    }
+    s->count++;
+    if (s->cancel != 0) {
+        askpass_answer(&ap, question->id, NULL);
+    } else if (question->kind == ASKPASS_YESNO) {
+        askpass_answer(&ap, question->id, "yes");
+    } else if (question->kind == ASKPASS_SECRET) {
+        askpass_answer(&ap, question->id, PASSPHRASE);
+    } else {
+        askpass_answer(&ap, question->id, "");
+    }
+}
+
+
+/* The editor asks "changed on disk; reload (y/n)?". */
+static int
+ask_hook(void *context, const char *question, const char *choices)
+{
+    LMSB_UNUSED(context);
+    LMSB_UNUSED(choices);
+    if (strstr(question, "changed on disk") != NULL) {
+        asked_reload++;
+
+        return reload_answer;
+    }
+
+    return 'n';
+}
+
+
+static void
+write_file(const char *path, const char *bytes, size_t length)
+{
+    FILE *stream = fopen(path, "wb");
+
+    CHECK(stream != NULL);
+    if (stream != NULL) {
+        CHECK(fwrite(bytes, 1, length, stream) == length);
+        fclose(stream);
+    }
+}
+
+
+/* The bytes of a file, from malloc; the length in "length". */
+static char *
+read_file(const char *path, size_t *length)
+{
+    FILE *stream = fopen(path, "rb");
+    char *bytes = NULL;
+    size_t used = 0;
+    size_t capacity = 0;
+
+    *length = 0;
+    if (stream == NULL) {
+        return NULL;
+    }
+    for (;;) {
+        size_t n;
+
+        if (used + 65536 > capacity) {
+            char *grown;
+
+            capacity = capacity == 0 ? 131072 : capacity * 2;
+            grown = realloc(bytes, capacity);
+            if (grown == NULL) {
+                free(bytes);
+                fclose(stream);
+
+                return NULL;
+            }
+            bytes = grown;
+        }
+        n = fread(bytes + used, 1, 65536, stream);
+        used += n;
+        if (n == 0) {
+            break;
+        }
+    }
+    fclose(stream);
+    *length = used;
+
+    return bytes;
+}
+
+
+static int
+file_is(const char *path, const char *text)
+{
+    size_t length = 0;
+    char *bytes = read_file(path, &length);
+    int same = bytes != NULL && length == strlen(text) &&
+        memcmp(bytes, text, length) == 0;
+
+    free(bytes);
+
+    return same;
+}
+
+
+/* Make a path from a directory and a name without the warnings of long
+ * buffers: the names here are short, the directories are not. */
+static void
+path_in(char *out, size_t size, const char *directory, const char *name)
+{
+    size_t length = strlen(directory);
+
+    if (length + strlen(name) + 2 > size) {
+        printf("FAILED: path too long\n");
+        failures++;
+        out[0] = '\0';
+
+        return;
+    }
+    memcpy(out, directory, length);
+    out[length] = '/';
+    strcpy(out + length + 1, name);
+}
+
+
+/* Make a key with ssh-keygen (the passphrase may be empty). */
+static void
+make_key(const char *name, const char *passphrase)
+{
+    char path[PATH_MAX];
+    char command[PATH_MAX + 200];
+
+    path_in(path, sizeof path, root, name);
+    snprintf(command, sizeof command,
+             "ssh-keygen -q -t ed25519 -N '%.40s' -f '%s' >/dev/null 2>&1",
+             passphrase, path);
+    CHECK(system(command) == 0);
+}
+
+
+/* Append a file to another one (the authorized keys). */
+static void
+append_file(const char *to, const char *from)
+{
+    size_t length = 0;
+    char *bytes = read_file(from, &length);
+    FILE *stream = fopen(to, "ab");
+
+    CHECK(bytes != NULL && stream != NULL);
+    if (bytes != NULL && stream != NULL) {
+        CHECK(fwrite(bytes, 1, length, stream) == length);
+    }
+    if (stream != NULL) {
+        fclose(stream);
+    }
+    free(bytes);
+}
+
+
+/* The text of the buffer of the editor. */
+static int
+text_is(const char *text)
+{
+    size_t length = 0;
+    char *bytes = buffer_to_bytes(ed.buffer, &length);
+    int same = bytes != NULL && length == strlen(text) &&
+        memcmp(bytes, text, length) == 0;
+
+    free(bytes);
+
+    return same;
+}
+
+
+/* The port which is free now. */
+static int
+free_port(void)
+{
+    union {
+        struct sockaddr_in in;
+        struct sockaddr sa;
+    } address;
+    socklen_t size = sizeof address;
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    int port = 0;
+
+    memset(&address, 0, sizeof address);
+    address.in.sin_family = AF_INET;
+    address.in.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    if (fd >= 0 && bind(fd, &address.sa, sizeof address) == 0 &&
+        getsockname(fd, &address.sa, &size) == 0) {
+        port = ntohs(address.in.sin_port);
+    }
+    if (fd >= 0) {
+        close(fd);
+    }
+
+    return port;
+}
+
+
+static int
+can_connect(int port)
+{
+    union {
+        struct sockaddr_in in;
+        struct sockaddr sa;
+    } address;
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    int ok;
+
+    memset(&address, 0, sizeof address);
+    address.in.sin_family = AF_INET;
+    address.in.sin_port = htons(conv_ushort(port));
+    address.in.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    ok = fd >= 0 && connect(fd, &address.sa, sizeof address) == 0;
+    if (fd >= 0) {
+        close(fd);
+    }
+
+    return ok;
+}
+
+
+/* Find a program in PATH and in the places of the system programs. */
+static int
+find_program(const char *name, char *path, size_t size)
+{
+    const char *places[] = { "/usr/sbin", "/sbin", "/usr/bin", "/bin", NULL };
+    size_t i;
+
+    if (net_have_program(name) != 0) {
+        const char *list = getenv("PATH");
+        const char *at = list != NULL ? list : "";
+
+        while (*at != '\0') {
+            const char *end = strchr(at, ':');
+            size_t length = end != NULL ? conv_size(end - at) : strlen(at);
+
+            snprintf(path, size, "%.*s/%s", conv_int(conv_i64(length)), at,
+                     name);
+            if (length > 0 && access(path, X_OK) == 0) {
+                return 1;
+            }
+            if (end == NULL) {
+                break;
+            }
+            at = end + 1;
+        }
+    }
+    for (i = 0; places[i] != NULL; i++) {
+        snprintf(path, size, "%s/%s", places[i], name);
+        if (access(path, X_OK) == 0) {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+
+/* Make the files of the sshd and of the clients, and start the sshd. */
+static int
+start_sshd(void)
+{
+    char path[PATH_MAX];
+    char file[PATH_MAX];
+    char text[PATH_MAX * 8 + 4096];
+    char logfile[PATH_MAX];
+    struct passwd *pw = getpwuid(getuid());
+    int port = free_port();
+    int turns;
+    FILE *stream;
+
+    if (pw == NULL || port == 0) {
+        return 1;
+    }
+    make_key("ssh_host_key", "");
+    make_key("key_plain", "");
+    make_key("key_phrase", PASSPHRASE);
+    path_in(path, sizeof path, root, "authorized_keys");
+    unlink(path);
+    path_in(file, sizeof file, root, "key_plain.pub");
+    append_file(path, file);
+    path_in(file, sizeof file, root, "key_phrase.pub");
+    append_file(path, file);
+    path_in(path, sizeof path, root, "sshd_config");
+    snprintf(text, sizeof text,
+             "Port %d\nListenAddress 127.0.0.1\nListenAddress 127.0.0.2\n"
+             "ListenAddress 127.0.0.3\nHostKey %s/ssh_host_key\n"
+             "PidFile %s/sshd.pid\nAuthorizedKeysFile %s/authorized_keys\n"
+             "PasswordAuthentication no\nKbdInteractiveAuthentication no\n"
+             "UsePAM no\nStrictModes no\nLogLevel ERROR\n", port, root, root,
+             root);
+    write_file(path, text, strlen(text));
+    path_in(config_path, sizeof config_path, root, "ssh_config");
+    snprintf(text, sizeof text,
+             "Host kplain\n    HostName 127.0.0.1\n"
+             "    StrictHostKeyChecking no\n"
+             "    UserKnownHostsFile /dev/null\n"
+             "    IdentityFile %s/key_plain\n"
+             "Host kphrase\n    HostName 127.0.0.2\n"
+             "    StrictHostKeyChecking ask\n"
+             "    UserKnownHostsFile %s/known_phrase\n"
+             "    IdentityFile %s/key_phrase\n"
+             "Host kcancel\n    HostName 127.0.0.3\n"
+             "    StrictHostKeyChecking ask\n"
+             "    UserKnownHostsFile %s/known_cancel\n"
+             "    IdentityFile %s/key_phrase\n"
+             "Host kplain kphrase kcancel\n"
+             "    Port %d\n    User %s\n    IdentitiesOnly yes\n"
+             "    PreferredAuthentications publickey\n"
+             "    GlobalKnownHostsFile /dev/null\n    LogLevel ERROR\n",
+             root, root, root, root, root, port, pw->pw_name);
+    write_file(config_path, text, strlen(text));
+    path_in(logfile, sizeof logfile, root, "sshd.log");
+    sshd_pid = fork();
+    if (sshd_pid == 0) {
+        char program[PATH_MAX];
+        char config[PATH_MAX];
+        char dash_d[] = "-D";
+        char dash_e[] = "-e";
+        char dash_f[] = "-f";
+        char *argv[7];
+        int fd = open(logfile, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+
+        snprintf(program, sizeof program, "%s", sshd_path);
+        path_in(config, sizeof config, root, "sshd_config");
+        if (fd >= 0) {
+            dup2(fd, 1);
+            dup2(fd, 2);
+        }
+        argv[0] = program;
+        argv[1] = dash_d;
+        argv[2] = dash_e;
+        argv[3] = dash_f;
+        argv[4] = config;
+        argv[5] = NULL;
+        execv(program, argv);
+        _exit(127);
+    }
+    for (turns = 0; turns < 2500; turns++) {
+        int status;
+
+        if (waitpid(sshd_pid, &status, WNOHANG) != 0) {
+            sshd_pid = -1;
+            printf("FAILED: sshd ended at once; see its log:\n");
+            stream = fopen(logfile, "r");
+            while (stream != NULL && fgets(text, sizeof text, stream) != NULL) {
+                printf("  %s", text);
+            }
+            if (stream != NULL) {
+                fclose(stream);
+            }
+            failures++;
+
+            return 1;
+        }
+        if (can_connect(port) != 0) {
+            return 0;
+        }
+        nap();
+    }
+    printf("FAILED: sshd does not listen\n");
+    failures++;
+
+    return 1;
+}
+
+
+static void
+stop_sshd(void)
+{
+    if (sshd_pid > 0) {
+        kill(sshd_pid, SIGTERM);
+        waitpid(sshd_pid, NULL, 0);
+        sshd_pid = -1;
+    }
+}
+
+
+/* Run the editor until the jobs have ended; the questions are served. */
+static void
+wait_jobs(void)
+{
+    net_wait(&ed.net);
+}
+
+
+static void
+remote_name(char *name, size_t size, const char *host, const char *path)
+{
+    snprintf(name, size, "/ssh:%.64s:%.4000s", host, path);
+}
+
+
+/* Whether a process of ssh still holds a shared connection of the private
+ * directory. */
+static int
+masters_left(const char *directory)
+{
+    FILE *stream = popen("ps -eo args", "r");
+    char line[PATH_MAX * 2];
+    int found = 0;
+
+    while (stream != NULL && fgets(line, sizeof line, stream) != NULL) {
+        if (strstr(line, directory) != NULL && strstr(line, "ps -eo") == NULL) {
+            found = 1;
+        }
+    }
+    if (stream != NULL) {
+        pclose(stream);
+    }
+
+    return found;
+}
+
+
+/* ---- The editor with its macros and its session ---- */
+
+static const char *helper_path;
+static char project[PATH_MAX * 2];
+static char state_dir[PATH_MAX * 2];
+static char probe_dirs[1][PATH_MAX];
+static char message_text[EDITOR_MESSAGE];
+static struct session_env *env;
+
+static const char probe_source[] =
+    "module rprobe {\n"
+    "    string s1;\n"
+    "    string saved;\n"
+    "    string fail(void)\n"
+    "    {\n"
+    "        s1 = \"\";\n"
+    "        inq_dir_error(s1);\n"
+    "        return \"ERR:\" + s1;\n"
+    "    }\n"
+    "    string all(string path, int flags)\n"
+    "    {\n"
+    "        list a;\n"
+    "        list b;\n"
+    "        list c;\n"
+    "        list d;\n"
+    "        list e;\n"
+    "        int n;\n"
+    "        n = dir_list(path, a, b, c, d, e, flags);\n"
+    "        if (n < 0) {\n"
+    "            return fail();\n"
+    "        }\n"
+    "        return list_join(a, \"|\") + \"#\" + list_join(b, \"|\") + \"#\" +\n"
+    "               list_join(c, \"|\") + \"#\" + list_join(d, \"|\") + \"#\" +\n"
+    "               list_join(e, \"|\");\n"
+    "    }\n"
+    "    string names(string path, int flags)\n"
+    "    {\n"
+    "        list a;\n"
+    "        list b;\n"
+    "        list c;\n"
+    "        list d;\n"
+    "        list e;\n"
+    "        int n;\n"
+    "        n = dir_list(path, a, b, c, d, e, flags);\n"
+    "        if (n < 0) {\n"
+    "            return fail();\n"
+    "        }\n"
+    "        return list_join(a, \"|\");\n"
+    "    }\n"
+    "    string stat_of(string path)\n"
+    "    {\n"
+    "        list f;\n"
+    "        if (!file_stat(path, f)) {\n"
+    "            return fail();\n"
+    "        }\n"
+    "        return list_join(f, \"|\");\n"
+    "    }\n"
+    "    string layout(string path, int flags)\n"
+    "    {\n"
+    "        list chunks;\n"
+    "        string n;\n"
+    "        string m;\n"
+    "        int col;\n"
+    "        int count;\n"
+    "        count = dir_layout(path, 32 + flags, \"\", \"\", \"\", chunks, n,\n"
+    "                           m, col);\n"
+    "        if (count < 0) {\n"
+    "            return fail();\n"
+    "        }\n"
+    "        return list_join(chunks, \"\") + n;\n"
+    "    }\n"
+    "    string absolute(string path)\n"
+    "    {\n"
+    "        return dir_absolute(path);\n"
+    "    }\n"
+    "    int run(string cmd)\n"
+    "    {\n"
+    "        list out;\n"
+    "        int st;\n"
+    "        st = run_command(cmd, out);\n"
+    "        saved = list_join(out, \"\\n\");\n"
+    "        return st;\n"
+    "    }\n"
+    "    string output(void)\n"
+    "    {\n"
+    "        return saved;\n"
+    "    }\n"
+    "    int build(string cmd)\n"
+    "    {\n"
+    "        return compile(cmd, 0);\n"
+    "    }\n"
+    "    int background(string cmd)\n"
+    "    {\n"
+    "        return compile(cmd, 1);\n"
+    "    }\n"
+    "    int build_state(void)\n"
+    "    {\n"
+    "        int c;\n"
+    "        int e;\n"
+    "        int w;\n"
+    "        return compile_status(c, e, w);\n"
+    "    }\n"
+    "    string first(void)\n"
+    "    {\n"
+    "        string f;\n"
+    "        string t;\n"
+    "        string r;\n"
+    "        int l;\n"
+    "        int c;\n"
+    "        int k;\n"
+    "        if (!first_error()) {\n"
+    "            return \"\";\n"
+    "        }\n"
+    "        error_current(f, l, c, k, t);\n"
+    "        sprintf(r, \"%s:%d:%d\", f, l, c);\n"
+    "        return r;\n"
+    "    }\n"
+    "    string buffer(void)\n"
+    "    {\n"
+    "        string n;\n"
+    "        string f;\n"
+    "        int m;\n"
+    "        int s;\n"
+    "        int v;\n"
+    "        inq_buffer_info(inq_buffer(), n, f, m, s, v);\n"
+    "        return n;\n"
+    "    }\n"
+    "    string text(void)\n"
+    "    {\n"
+    "        string all_text;\n"
+    "        int i;\n"
+    "        int l;\n"
+    "        int c;\n"
+    "        all_text = \"\";\n"
+    "        i = 1;\n"
+    "        loop {\n"
+    "            move_abs(i, 1);\n"
+    "            inq_position(l, c);\n"
+    "            if (l != i) {\n"
+    "                break;\n"
+    "            }\n"
+    "            all_text = all_text + read(100000);\n"
+    "            i = i + 1;\n"
+    "        }\n"
+    "        return all_text;\n"
+    "    }\n"
+    "    int goto_line(int line)\n"
+    "    {\n"
+    "        return move_abs(line, 1);\n"
+    "    }\n"
+    "    int line(void)\n"
+    "    {\n"
+    "        int l;\n"
+    "        int c;\n"
+    "        inq_position(l, c);\n"
+    "        return l;\n"
+    "    }\n"
+    "    int column(void)\n"
+    "    {\n"
+    "        int l;\n"
+    "        int c;\n"
+    "        inq_position(l, c);\n"
+    "        return c;\n"
+    "    }\n"
+    "    int place(int line, int column)\n"
+    "    {\n"
+    "        return move_abs(line, column);\n"
+    "    }\n"
+    "    int mv(string a, string b)\n"
+    "    {\n"
+    "        return rename_file(a, b);\n"
+    "    }\n"
+    "    int cp(string a, string b, int flags)\n"
+    "    {\n"
+    "        return copy_file(a, b, flags);\n"
+    "    }\n"
+    "    int mk(string p)\n"
+    "    {\n"
+    "        return make_directory(p, 1);\n"
+    "    }\n"
+    "    int rm(string p, int flags)\n"
+    "    {\n"
+    "        return delete_file(p, flags);\n"
+    "    }\n"
+    "    int mode(string p, int m)\n"
+    "    {\n"
+    "        return chmod_file(p, m);\n"
+    "    }\n"
+    "    string error_text(void)\n"
+    "    {\n"
+    "        s1 = \"\";\n"
+    "        inq_dir_error(s1);\n"
+    "        return s1;\n"
+    "    }\n"
+    "    int asave(void)\n"
+    "    {\n"
+    "        autosave_set(1, 1, 1);\n"
+    "        return autosave_now();\n"
+    "    }\n"
+    "}\n";
+
+
+static void
+start_editor(void)
+{
+    struct macro_error error;
+    struct session_places places;
+    char path[PATH_MAX * 2];
+
+    CHECK(editor_init(&ed, 80, 24) == 0);
+    editor_set_hooks(&ed, NULL, ask_hook, NULL);
+    net_set_askpass(&ed.net, &ap, helper_path);
+    CHECK(ed.net.askpass != NULL);
+    snprintf(probe_dirs[0], sizeof probe_dirs[0], "%s", LMSB_MACROS_SOURCE);
+    editor_set_dirs(&ed, probe_dirs, 1);
+    env = malloc(sizeof *env);
+    CHECK(env != NULL);
+    session_env_init(env);
+    path_in(path, sizeof path, root, "config");
+    memset(&places, 0, sizeof places);
+    places.config_override = path;
+    places.home = root;
+    places.state_override = state_dir;
+    places.directory = project;
+    session_env_load_config(env, &places);
+    session_env_start(env, &places, ed.dirs, ed.dir_count);
+    path_in(env->autosave.directory, sizeof env->autosave.directory, root,
+            "recovery");
+    macro_config_attach(env);
+    CHECK(editor_startup(&ed, message_text, sizeof message_text) == 0);
+    CHECK(macro_load_string(ed.engine, "rprobe.cb", probe_source,
+                            strlen(probe_source), &error) == 0);
+    editor_command(&ed, "nothing");
+}
+
+
+static void
+stop_editor(void)
+{
+    macro_config_attach(NULL);
+    editor_free(&ed);
+    session_env_free(env);
+    free(env);
+    env = NULL;
+}
+
+
+/* Run a command; returns its int result or -999, and keeps a string result. */
+static char result_text[16384];
+
+static int64_t
+run(const char *command)
+{
+    struct macro_value result;
+    struct macro_error error;
+    int64_t value = -999;
+
+    memset(&result, 0, sizeof result);
+    result_text[0] = '\0';
+    if (macro_execute(ed.engine, command, &result, &error) != 0) {
+        printf("FAILED: %s: %s\n", command, error.message);
+        failures++;
+    } else if (result.type == MACRO_INT) {
+        value = result.i;
+    } else if (result.type == MACRO_STRING) {
+        snprintf(result_text, sizeof result_text, "%s", result.s);
+    }
+    macro_value_clear(&result);
+
+    return value;
+}
+
+
+/* Run a command with a quoted argument. */
+static void
+run_with(const char *function, const char *argument, int flags)
+{
+    char command[PATH_MAX * 4];
+
+    snprintf(command, sizeof command, "%s \"%s\" %d", function, argument,
+             flags);
+    run(command);
+}
+
+
+static void
+run_with_path(const char *function, const char *argument)
+{
+    char command[PATH_MAX * 4];
+
+    snprintf(command, sizeof command, "%s \"%s\"", function, argument);
+    run(command);
+}
+
+
+static int
+result_has(const char *text)
+{
+    return strstr(result_text, text) != NULL;
+}
+
+
+/* Open a file in a buffer (the macro command of the program). */
+static void
+open_buffer(const char *name)
+{
+    char command[PATH_MAX + 64];
+
+    snprintf(command, sizeof command, "open_buffer \"%s\"", name);
+    run(command);
+}
+
+
+/* ---- The directories ---- */
+
+static char fixture[1024];      /* A local directory with files. */
+static char remote_fixture[1100];
+static char remote_prefix[PATH_MAX];
+
+
+static void
+make_fixture(void)
+{
+    char path[PATH_MAX];
+    char other[PATH_MAX];
+
+    path_in(fixture, sizeof fixture, data, "d1");
+    CHECK(mkdir(fixture, 0755) == 0);
+    path_in(path, sizeof path, fixture, "alpha.txt");
+    write_file(path, "hello\n", 6);
+    path_in(path, sizeof path, fixture, "beta.c");
+    write_file(path, "int main;\n", 10);
+    path_in(path, sizeof path, fixture, ".hidden");
+    write_file(path, "h", 1);
+    path_in(path, sizeof path, fixture, "sub");
+    CHECK(mkdir(path, 0750) == 0);
+    path_in(other, sizeof other, path, "inner.txt");
+    write_file(other, "in\n", 3);
+    path_in(path, sizeof path, fixture, "link");
+    CHECK(symlink("alpha.txt", path) == 0);
+    path_in(path, sizeof path, fixture, "dangling");
+    CHECK(symlink("nowhere", path) == 0);
+    remote_name(remote_fixture, sizeof remote_fixture, "kplain", fixture);
+    snprintf(remote_prefix, sizeof remote_prefix, "/ssh:kplain:");
+}
+
+
+/* One result for a directory here and the same for the same directory on the
+ * other end: the lists must be the same, whatever the primitive. */
+static void
+same_here_and_there(const char *function, int flags)
+{
+    char local_text[16384];
+
+    run_with(function, fixture, flags);
+    snprintf(local_text, sizeof local_text, "%s", result_text);
+    run_with(function, remote_fixture, flags);
+    CHECK(strncmp(result_text, "ERR:", 4) != 0);
+    CHECK(strcmp(local_text, result_text) == 0);
+    if (strcmp(local_text, result_text) != 0) {
+        printf("  local:  %s\n  remote: %s\n", local_text, result_text);
+    }
+}
+
+
+static void
+test_list(void)
+{
+    char path[PATH_MAX];
+    char command[sizeof result_text];
+
+    make_fixture();
+
+    /* The names, in the order of a local directory, with and without the
+     * names which start with a dot. */
+    run_with("rprobe::names", remote_fixture, 0);
+    CHECK(strcmp(result_text, "alpha.txt|beta.c|dangling|link|sub") == 0);
+    run_with("rprobe::names", remote_fixture, 1);
+    CHECK(strcmp(result_text,
+                 ".hidden|alpha.txt|beta.c|dangling|link|sub") == 0);
+
+    /* Every column of the list is the one of the local directory: names,
+     * modes, owners, sizes and times. */
+    same_here_and_there("rprobe::all", 0);
+    same_here_and_there("rprobe::all", 1);
+    same_here_and_there("rprobe::all", 3);
+    same_here_and_there("rprobe::all", 5);
+
+    /* The lines of the dired buffer, with the entry "..", the sizes, the
+     * links with their targets and the slash after a directory. */
+    same_here_and_there("rprobe::layout", 0);
+    run_with("rprobe::layout", remote_fixture, 0);
+    CHECK(result_has("link -> alpha.txt"));
+    CHECK(result_has("dangling -> nowhere"));
+    CHECK(result_has("sub/"));
+
+    /* The facts about one name. */
+    snprintf(path, sizeof path, "%s/alpha.txt", fixture);
+    run_with_path("rprobe::stat_of", path);
+    snprintf(command, sizeof command, "%s", result_text);
+    snprintf(path, sizeof path, "%s/alpha.txt", remote_fixture);
+    run_with_path("rprobe::stat_of", path);
+    CHECK(strcmp(command, result_text) == 0);
+    CHECK(result_has("alpha.txt|6|-rw"));
+    snprintf(path, sizeof path, "%s/link", remote_fixture);
+    run_with_path("rprobe::stat_of", path);
+    CHECK(result_has("|l|alpha.txt|-"));
+    snprintf(path, sizeof path, "%s/dangling", remote_fixture);
+    run_with_path("rprobe::stat_of", path);
+    CHECK(result_has("|l|nowhere|?"));
+    snprintf(path, sizeof path, "%s/sub", remote_fixture);
+    run_with_path("rprobe::stat_of", path);
+    CHECK(result_has("|d||d"));
+
+    /* The failures say what is wrong, as for a local directory. */
+    snprintf(path, sizeof path, "%s/alpha.txt", remote_fixture);
+    run_with("rprobe::names", path, 0);
+    CHECK(strncmp(result_text, "ERR:", 4) == 0);
+    CHECK(result_has("Not a directory"));
+    snprintf(path, sizeof path, "%s/missing", remote_fixture);
+    run_with("rprobe::names", path, 0);
+    CHECK(result_has("No such file or directory"));
+    snprintf(path, sizeof path, "%s/missing", remote_fixture);
+    run_with_path("rprobe::stat_of", path);
+    CHECK(result_has("No such file or directory"));
+
+    /* A whole name keeps its host and takes out the dots. */
+    snprintf(path, sizeof path, "%s/sub/../sub/./", remote_fixture);
+    run_with_path("rprobe::absolute", path);
+    snprintf(command, sizeof command, "%s/sub", remote_fixture);
+    CHECK(strcmp(result_text, command) == 0);
+    snprintf(path, sizeof path, "%s/sub/../..", remote_fixture);
+    run_with_path("rprobe::absolute", path);
+    CHECK(strncmp(result_text, "/ssh:kplain:/", 13) == 0);
+    CHECK(seen.count == 0);
+}
+
+
+/* The names which complete a text, as one string. */
+static char completed[8192];
+
+static void
+complete_text(const char *text, int dirs_only)
+{
+    struct completion found;
+    size_t i;
+
+    completed[0] = '\0';
+    CHECK(complete_path(text, dirs_only, 0, &found) == 0);
+    for (i = 0; i < found.count; i++) {
+        size_t used = strlen(completed);
+
+        snprintf(completed + used, sizeof completed - used, "%s%s",
+                 i > 0 ? "|" : "", found.items[i]);
+    }
+    completion_free(&found);
+}
+
+
+static void
+test_complete(void)
+{
+    char text[PATH_MAX];
+    char local_result[8192];
+
+    /* The names are the ones of a local directory, with the host in front. */
+    snprintf(text, sizeof text, "%s/", fixture);
+    complete_text(text, 0);
+    snprintf(local_result, sizeof local_result, "%s", completed);
+    snprintf(text, sizeof text, "%s/", remote_fixture);
+    complete_text(text, 0);
+    CHECK(strlen(completed) > strlen(local_result));
+    {
+        char *at = completed;
+        size_t length = strlen(remote_prefix);
+
+        while ((at = strstr(at, remote_prefix)) != NULL) {
+            memmove(at, at + length, strlen(at + length) + 1);
+        }
+    }
+    CHECK(strcmp(completed, local_result) == 0);
+    CHECK(strstr(completed, "sub/") != NULL);
+    CHECK(strstr(completed, ".hidden") == NULL);
+
+    /* A start of a name, a dot, directories only. */
+    snprintf(text, sizeof text, "%s/al", remote_fixture);
+    complete_text(text, 0);
+    snprintf(local_result, sizeof local_result, "%s/alpha.txt",
+             remote_fixture);
+    CHECK(strcmp(completed, local_result) == 0);
+    snprintf(text, sizeof text, "%s/.", remote_fixture);
+    complete_text(text, 0);
+    CHECK(strstr(completed, "/.hidden") != NULL);
+    snprintf(text, sizeof text, "%s/", remote_fixture);
+    complete_text(text, 1);
+    snprintf(local_result, sizeof local_result, "%s/sub/", remote_fixture);
+    CHECK(strcmp(completed, local_result) == 0);
+
+    /* A link to a file is a file, and a directory which does not exist has
+     * no entries. */
+    snprintf(text, sizeof text, "%s/li", remote_fixture);
+    complete_text(text, 0);
+    CHECK(strstr(completed, "/link") != NULL);
+    CHECK(strchr(completed + strlen(completed) - 1, '/') == NULL);
+    snprintf(text, sizeof text, "%s/nothing/x", remote_fixture);
+    complete_text(text, 0);
+    CHECK(completed[0] == '\0');
+}
+
+
+/* Where is the cursor, and what is the buffer. */
+static void
+test_browse(void)
+{
+    char name[PATH_MAX];
+    char text[NET_MESSAGE];
+    char expect[PATH_MAX];
+
+    /* Open a file of the directory, and show its directory (Alt-d). */
+    snprintf(name, sizeof name, "%s/alpha.txt", remote_fixture);
+    CHECK(editor_open(&ed, name, text, sizeof text) == FILES_PENDING);
+    wait_jobs();
+    CHECK(text_is("hello\n"));
+    run("dired::here");
+    run("rprobe::buffer");
+    snprintf(expect, sizeof expect, "dired: %s", remote_fixture);
+    CHECK(strcmp(result_text, expect) == 0);
+    run("rprobe::text");
+    CHECK(result_has("alpha.txt"));
+    CHECK(result_has("link -> alpha.txt"));
+    CHECK(result_has("sub/"));
+    CHECK(result_has("total 6"));
+
+    /* Into the subdirectory (the line of "sub": the header, "../", then
+     * alpha.txt, beta.c, dangling, link and sub), and back up. */
+    run("rprobe::goto_line 8");
+    run("dired::key_open");
+    run("rprobe::buffer");
+    snprintf(expect, sizeof expect, "dired: %s/sub", remote_fixture);
+    CHECK(strcmp(result_text, expect) == 0);
+    run("rprobe::text");
+    CHECK(result_has("inner.txt"));
+    run("rprobe::goto_line 2");
+    run("dired::key_open");
+    run("rprobe::buffer");
+    snprintf(expect, sizeof expect, "dired: %s", remote_fixture);
+    CHECK(strcmp(result_text, expect) == 0);
+
+    /* Open a file from the list: it is a buffer of the remote file. */
+    run("rprobe::goto_line 5");
+    run("dired::key_open");
+    run("net_wait");
+    run("rprobe::buffer");
+    CHECK(strcmp(result_text, "beta.c") == 0);
+    CHECK(text_is("int main;\n"));
+    CHECK(ed.file.path != NULL && strstr(ed.file.path, "/ssh:kplain:") ==
+          ed.file.path);
+}
+
+
+/* The changes which dired makes, on the other end. */
+static void
+test_changes(void)
+{
+    char here[PATH_MAX];
+    char there[PATH_MAX];
+    char other[PATH_MAX];
+    char other_there[PATH_MAX];
+    char target[PATH_MAX];
+    char command[PATH_MAX * 2 + 100];
+    struct stat info;
+
+    /* Make a directory with its parents, copy a file into it, rename the
+     * copy, change its mode, and delete it, the tree and the directory. */
+    path_in(here, sizeof here, data, "m1");
+    path_in(there, sizeof there, data, "m1/a/b");
+    remote_name(other, sizeof other, "kplain", there);
+    snprintf(command, sizeof command, "rprobe::mk \"%s\"", other);
+    CHECK(run(command) == 1);
+    CHECK(stat(there, &info) == 0 && S_ISDIR(info.st_mode) != 0);
+    path_in(there, sizeof there, fixture, "alpha.txt");
+    remote_name(other, sizeof other, "kplain", there);
+    path_in(there, sizeof there, data, "m1/a/b/copy.txt");
+    remote_name(other_there, sizeof other_there, "kplain", there);
+    snprintf(command, sizeof command, "rprobe::cp \"%s\" \"%s\" 0", other,
+             other_there);
+    CHECK(run(command) == 1);
+    CHECK(file_is(there, "hello\n"));
+
+    /* A target which is there is not replaced, as for a local file. */
+    CHECK(run(command) == 0);
+    run("rprobe::error_text");
+    CHECK(result_has("exists"));
+    path_in(other, sizeof other, data, "m1/a/b/moved.txt");
+    remote_name(target, sizeof target, "kplain", other);
+    snprintf(command, sizeof command, "rprobe::mv \"%s\" \"%s\"",
+             other_there, target);
+    CHECK(run(command) == 1);
+    path_in(there, sizeof there, data, "m1/a/b/moved.txt");
+    CHECK(file_is(there, "hello\n"));
+    path_in(other, sizeof other, data, "m1/a/b/copy.txt");
+    CHECK(access(other, F_OK) != 0);
+    path_in(other, sizeof other, data, "m1/a/b/moved.txt");
+    remote_name(other_there, sizeof other_there, "kplain", other);
+    snprintf(command, sizeof command, "rprobe::mode \"%s\" 384", other_there);
+    CHECK(run(command) == 1);
+    CHECK(stat(there, &info) == 0 && (info.st_mode & 0777) == 0600);
+    snprintf(command, sizeof command, "rprobe::rm \"%s\" 0", other_there);
+    CHECK(run(command) == 1);
+    CHECK(access(there, F_OK) != 0);
+    path_in(other, sizeof other, data, "m1/a");
+    remote_name(other_there, sizeof other_there, "kplain", other);
+    snprintf(command, sizeof command, "rprobe::rm \"%s\" 0", other_there);
+    CHECK(run(command) == 0);
+    run("rprobe::error_text");
+    CHECK(strlen(result_text) > 0);
+    snprintf(command, sizeof command, "rprobe::rm \"%s\" 1", other_there);
+    CHECK(run(command) == 1);
+    CHECK(access(other, F_OK) != 0);
+    CHECK(stat(here, &info) == 0);
+}
+
+
+/* ---- A command on the other end ---- */
+
+/* Write a script into the data directory (both ends see it, because the
+ * sshd of the test runs on this computer) and run "function" with the line
+ * which runs it. */
+static int64_t
+run_script(const char *function, const char *name, const char *body)
+{
+    char path[PATH_MAX];
+    char command[PATH_MAX + 200];
+
+    path_in(path, sizeof path, data, name);
+    write_file(path, body, strlen(body));
+    snprintf(command, sizeof command, "%s \"sh %s\"", function, path);
+
+    return run(command);
+}
+
+
+static void
+test_commands(void)
+{
+    char name[PATH_MAX];
+    char text[NET_MESSAGE];
+    char expect[PATH_MAX + 16];
+    char path[PATH_MAX];
+    int turns;
+
+    /* With a remote buffer current the shell command runs on the other end,
+     * through ssh (the variable SSH_CONNECTION is set by sshd only), in the
+     * directory of the file; the error output comes with the output. */
+    snprintf(name, sizeof name, "%s/alpha.txt", remote_fixture);
+    CHECK(editor_open(&ed, name, text, sizeof text) == FILES_PENDING);
+    wait_jobs();
+    CHECK(run_script("rprobe::run", "c1.sh",
+                     "pwd\necho \"[$SSH_CONNECTION]\"\necho oops >&2\n"
+                     "exit 3\n") == 3);
+    run("rprobe::output");
+    CHECK(strncmp(result_text, fixture, strlen(fixture)) == 0);
+    CHECK(result_has("\n[127.0.0.1 "));
+    CHECK(result_has("oops"));
+    CHECK(run_script("rprobe::run", "c2.sh", "exit 0\n") == 0);
+
+    /* A local buffer: the same line runs here, not through ssh. */
+    path_in(path, sizeof path, data, "local.txt");
+    write_file(path, "local\n", 6);
+    open_buffer(path);
+    CHECK(run_script("rprobe::run", "c3.sh",
+                     "echo \"[$SSH_CONNECTION]\"\n") == 0);
+    run("rprobe::output");
+    CHECK(strcmp(result_text, "[]") == 0);
+
+    /* A build with a command: the errors are those of the other end, with
+     * names which open as remote buffers; a name relative to the directory
+     * of the file is made whole with the host and the directory in front. */
+    editor_open(&ed, name, text, sizeof text);
+    wait_jobs();
+    CHECK(run_script("rprobe::build", "c4.sh",
+                     "echo 'x.c:3:5: error: boom'\nexit 1\n") == 3);
+    run("rprobe::first");
+    snprintf(expect, sizeof expect, "%s/x.c:3:5", remote_fixture);
+    CHECK(strcmp(result_text, expect) == 0);
+    CHECK(run_script("rprobe::build", "c5.sh",
+                     "echo '/abs/y.c:9:1: error: bad'\nexit 1\n") == 3);
+    run("rprobe::first");
+    CHECK(strcmp(result_text, "/ssh:kplain:/abs/y.c:9:1") == 0);
+    CHECK(run_script("rprobe::build", "c6.sh", "exit 0\n") == 2);
+
+    /* A build on the other end is stopped like a local one. */
+    CHECK(run_script("rprobe::background", "c7.sh", "sleep 3\n") == 1);
+    CHECK(run("rprobe::build_state") == 1);
+    CHECK(run("stop_job 0") == 1);
+    for (turns = 0; turns < 3000 && run("rprobe::build_state") == 1;
+         turns++) {
+        editor_poll(&ed);
+        nap();
+    }
+    CHECK(run("rprobe::build_state") == 4);
+}
+
+
+/* The line of a terminal on the other end: ssh makes a terminal there, and
+ * the program runs in the directory which was named. */
+static void
+test_terminal_line(void)
+{
+    char message[NET_MESSAGE];
+    char answer[PATH_MAX];
+    char *line = NULL;
+    FILE *stream;
+
+    CHECK(remote_terminal_line(&ed.net, remote_fixture,
+                               "echo T-$SSH_CONNECTION; pwd", &line, message,
+                               sizeof message) == 0);
+    CHECK(line != NULL && strncmp(line, "exec ssh -tt ", 13) == 0);
+    stream = line != NULL ? popen(line, "r") : NULL;
+    CHECK(stream != NULL);
+    answer[0] = '\0';
+    while (stream != NULL && fgets(answer, sizeof answer, stream) != NULL &&
+           strncmp(answer, "T-", 2) != 0) {
+        answer[0] = '\0';
+    }
+    CHECK(strncmp(answer, "T-127.0.0.1 ", 12) == 0);
+    answer[0] = '\0';
+    if (stream != NULL) {
+        CHECK(fgets(answer, sizeof answer, stream) != NULL);
+        pclose(stream);
+    }
+    CHECK(strncmp(answer, fixture, strlen(fixture)) == 0);
+    free(line);
+}
+
+
+static void
+test_table_build(void)
+{
+    char dir[PATH_MAX];
+    char path[PATH_MAX];
+    char name[PATH_MAX];
+    char text[NET_MESSAGE];
+    char expect[PATH_MAX + 16];
+
+    /* The command of the table for a .c file with a Makefile above it, on
+     * the other end (the file is looked for there), and the error list: the
+     * file is opened as a remote buffer and the cursor is at its line. */
+    path_in(dir, sizeof dir, data, "d2");
+    CHECK(mkdir(dir, 0755) == 0);
+    path_in(path, sizeof path, dir, "Makefile");
+    write_file(path, "all:\n\t@echo 'y.c:2:4: error: oops'; false\n", 41);
+    path_in(path, sizeof path, dir, "y.c");
+    write_file(path, "one\ntwo\nthree\n", 14);
+    remote_name(name, sizeof name, "kplain", path);
+    CHECK(editor_open(&ed, name, text, sizeof text) == FILES_PENDING);
+    wait_jobs();
+    CHECK(run("rprobe::build \"\"") == 3);
+    run("rprobe::first");
+    snprintf(expect, sizeof expect, "%s:2:4", name);
+    CHECK(strcmp(result_text, expect) == 0);
+
+    /* Open another file, then go to the error: the buffer of y.c is shown
+     * with its text and the cursor is at line 2. */
+    path_in(path, sizeof path, data, "other.txt");
+    write_file(path, "other\n", 6);
+    open_buffer(path);
+    run("errors::go_first");
+    run("rprobe::buffer");
+    CHECK(strcmp(result_text, "y.c") == 0);
+    CHECK(run("rprobe::line") == 2);
+    CHECK(text_is("one\ntwo\nthree\n"));
+
+    /* Without a Makefile and without gcc the table has no command. */
+    path_in(path, sizeof path, data, "lonely.zz");
+    write_file(path, "z\n", 2);
+    remote_name(name, sizeof name, "kplain", path);
+    CHECK(editor_open(&ed, name, text, sizeof text) == FILES_PENDING);
+    wait_jobs();
+    CHECK(run("rprobe::build \"\"") == 0);
+}
+
+
+/* ---- The session and the recovery ---- */
+
+static void
+test_session(void)
+{
+    char name[PATH_MAX];
+    char second[PATH_MAX];
+    char path[PATH_MAX];
+
+    /* Two remote files and one on this computer; the cursor of the first
+     * and of the second are somewhere, and the session is written. */
+    path_in(path, sizeof path, data, "s1.txt");
+    write_file(path, "l1\nl2\nl3\nl4\n", 12);
+    remote_name(name, sizeof name, "kplain", path);
+    path_in(path, sizeof path, data, "s2.txt");
+    write_file(path, "m1\nm2\nm3\n", 9);
+    remote_name(second, sizeof second, "kplain", path);
+    open_buffer(second);
+    run("net_wait");
+    run("rprobe::place 2 2");
+    open_buffer(name);
+    run("net_wait");
+    run("rprobe::place 3 2");
+    CHECK(run("state_save") == 1);
+    stop_editor();
+
+    /* The next start: the first file of the session is opened through the
+     * connection, at its place, and the other one is in the buffer list. */
+    start_editor();
+    CHECK(run("state_restore") == 1);
+    run("net_wait");
+    run("rprobe::buffer");
+    CHECK(strcmp(result_text, "s1.txt") == 0);
+    CHECK(text_is("l1\nl2\nl3\nl4\n"));
+    CHECK(run("rprobe::line") == 3);
+    CHECK(run("rprobe::column") == 2);
+    CHECK(ed.file.path != NULL && strcmp(ed.file.path, name) == 0);
+    CHECK(run("inq_buffer_count") >= 2);
+    open_buffer(second);
+    run("net_wait");
+    CHECK(text_is("m1\nm2\nm3\n"));
+    CHECK(run("rprobe::line") == 2);
+    CHECK(run("rprobe::column") == 2);
+
+    /* A recent file keeps its remote name. */
+    stop_editor();
+}
+
+
+static void
+test_session_failure(void)
+{
+
+    /* A host which cannot be reached: the buffer has the name and stays
+     * empty, with a message, and the start of the editor does not wait. */
+    start_editor();
+    open_buffer("/ssh:knohost:/x/gone.txt");
+    run("net_wait");
+    CHECK(ed.file.path != NULL &&
+          strcmp(ed.file.path, "/ssh:knohost:/x/gone.txt") == 0);
+    CHECK(text_is(""));
+    CHECK(ed.message_is_error != 0);
+    CHECK(run("state_save") == 1);
+    stop_editor();
+    start_editor();
+    CHECK(run("state_restore") == 1);
+    run("net_wait");
+    CHECK(ed.file.path != NULL &&
+          strcmp(ed.file.path, "/ssh:knohost:/x/gone.txt") == 0);
+    CHECK(text_is(""));
+
+    /* The other remote files of the session were read too (their messages
+     * come after the failure of the first). */
+    CHECK(run("inq_buffer_count") >= 3);
+}
+
+
+static void
+test_recovery(void)
+{
+    char name[PATH_MAX];
+    char path[PATH_MAX];
+    char text[NET_MESSAGE];
+    char recovery[PATH_MAX];
+
+    /* A remote buffer with changes is autosaved, and the recovery file is
+     * not removed when the editor dies. */
+    path_in(path, sizeof path, data, "r1.txt");
+    write_file(path, "saved text\n", 11);
+    remote_name(name, sizeof name, "kplain", path);
+    open_buffer(name);
+    run("net_wait");
+    CHECK(buffer_insert(ed.buffer, 0, 0, "unsaved ", 8) == 0);
+    CHECK(run("rprobe::asave") >= 1);
+    CHECK(autosave_pending(&env->autosave, name, recovery,
+                           sizeof recovery) == 1);
+    stop_editor();
+
+    /* The next start: the recovery file is found for the remote name, the
+     * text is recovered into the buffer of the remote file once its text has
+     * come, and a save goes to the other end. */
+    start_editor();
+    CHECK(editor_open(&ed, name, text, sizeof text) == FILES_PENDING);
+    wait_jobs();
+    CHECK(text_is("saved text\n"));
+    CHECK(autosave_pending(&env->autosave, ed.file.path, recovery,
+                           sizeof recovery) == 1);
+    CHECK(autosave_recover(&env->autosave, &ed.file, text, sizeof text) == 0);
+    CHECK(text_is("unsaved saved text\n"));
+    CHECK(buffer_modified(ed.buffer) != 0);
+    CHECK(file_save(&ed.file, 0, text, sizeof text) == FILES_PENDING);
+    wait_jobs();
+    CHECK(file_is(path, "unsaved saved text\n"));
+    CHECK(buffer_modified(ed.buffer) == 0);
+}
+
+
+/* ---- The main program ---- */
+
+int
+main(void)
+{
+    char message[300];
+    char base[PATH_MAX];
+    char directory[PATH_MAX];
+    char tmp[PATH_MAX];
+    const char *helper = getenv("LMSB_ASKPASS_HELPER");
+    char path[PATH_MAX];
+    int turns;
+
+    signal(SIGPIPE, SIG_IGN);
+    if (find_program("sshd", sshd_path, sizeof sshd_path) == 0 ||
+        net_have_program("ssh") == 0 || net_have_program("ssh-keygen") == 0) {
+        printf("test_remdir: skipped (sshd, ssh or ssh-keygen is not "
+               "installed)\n");
+
+        return 0;
+    }
+    if (helper == NULL || access(helper, X_OK) != 0) {
+        printf("FAILED: LMSB_ASKPASS_HELPER is not set to the program\n");
+
+        return 1;
+    }
+    helper_path = helper;
+    alarm(240);
+    if (tmp_make_root("remdir") != 0) {
+        return 1;
+    }
+    path_in(path, sizeof path, root, "home");
+    CHECK(mkdir(path, 0700) == 0);
+    setenv("HOME", path, 1);
+    unsetenv("SSH_AUTH_SOCK");
+    unsetenv("SSH_ASKPASS");
+    unsetenv("SSH_ASKPASS_REQUIRE");
+    unsetenv("DISPLAY");
+    unsetenv("SSH_CONNECTION");
+    unsetenv("SSH_CLIENT");
+    unsetenv("SSH_TTY");
+    path_in(tmp, sizeof tmp, root, "tmp");
+    CHECK(mkdir(tmp, 0700) == 0);
+    setenv("TMPDIR", tmp, 1);
+    path_in(data, sizeof data, root, "data");
+    CHECK(mkdir(data, 0700) == 0);
+    path_in(project, sizeof project, root, "project");
+    CHECK(mkdir(project, 0700) == 0);
+    path_in(state_dir, sizeof state_dir, root, "state");
+    CHECK(mkdir(state_dir, 0700) == 0);
+    path_in(path, sizeof path, root, "recovery");
+    CHECK(mkdir(path, 0700) == 0);
+    if (start_sshd() != 0) {
+        stop_sshd();
+        tmp_remove_tree(root);
+
+        return 1;
+    }
+    setenv("LMSB_SSH_CONFIG", config_path, 1);
+    snprintf(base, sizeof base, "%s", strlen(root) <= 30 ? root : "/tmp");
+    CHECK(askpass_start(&ap, base, on_ask, &seen, message,
+                        sizeof message) == 0);
+    snprintf(directory, sizeof directory, "%s", askpass_directory(&ap));
+    start_editor();
+
+    test_list();
+    test_complete();
+    test_browse();
+    test_changes();
+    test_commands();
+    test_terminal_line();
+    test_table_build();
+    test_session();
+    test_session_failure();
+    test_recovery();
+
+    /* The end of the editor closes the shared connections and the private
+     * directory goes. */
+    stop_editor();
+    askpass_stop(&ap);
+    for (turns = 0; turns < 1000 && masters_left(directory) != 0; turns++) {
+        nap();
+    }
+    CHECK(masters_left(directory) == 0);
+    CHECK(access(directory, F_OK) != 0);
+    stop_sshd();
+    tmp_remove_tree(root);
+
+    if (failures != 0) {
+        printf("%d checks failed\n", failures);
+
+        return 1;
+    }
+    printf("test_remdir: all checks passed\n");
+
+    return 0;
+}

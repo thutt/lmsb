@@ -227,6 +227,18 @@ starts_with(const char *name, const char *base, int ignore_case)
 }
 
 
+static complete_remote_fn remote_function;
+static void *remote_context;
+
+
+void
+complete_set_remote(complete_remote_fn function, void *context)
+{
+    remote_function = function;
+    remote_context = context;
+}
+
+
 int
 complete_path(const char *text, int dirs_only, int ignore_case,
               struct completion *completion)
@@ -241,6 +253,10 @@ complete_path(const char *text, int dirs_only, int ignore_case,
     struct dirent *entry;
     DIR *stream;
 
+    if (strncmp(text, "/ssh:", 5) == 0 && remote_function != NULL) {
+        return remote_function(remote_context, text, dirs_only, ignore_case,
+                               completion);
+    }
     completion->items = NULL;
     completion->count = 0;
     completion->fold = ignore_case != 0;

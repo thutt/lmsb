@@ -34,6 +34,7 @@
 
 #include "errors.h"
 #include "jobs.h"
+#include "remote.h"
 
 #include <limits.h>
 #include <stddef.h>
@@ -79,6 +80,8 @@ struct build_rule {
 struct build_plan {
     char command[BUILD_LINE];
     char directory[PATH_MAX];
+    char host[HOST_MAX];        /* Not empty: it runs on this computer. */
+    char prefix[HOST_MAX + 8];  /* "/ssh:HOST:" before a remote name. */
 };
 
 /* Where the messages of the build go (is_error is not zero for an error). */
@@ -116,6 +119,7 @@ struct build {
     build_idle_fn idle;
     void *idle_context;
     int user_stopped;           /* The idle function asked to stop it. */
+    struct net *net;            /* For the commands of another computer. */
 };
 
 
@@ -177,6 +181,12 @@ build_file_directory(const char *path, char *directory, size_t size);
  * errors are read as the output comes in.  Returns nonzero, with a sentence
  * in "message", if it did not start (also when a build is running).
  */
+int
+build_start_remote(struct build *build, const char *line, const char *command,
+                   const char *directory, const char *prefix, int modes,
+                   char *message, size_t size);
+
+
 int
 build_start(struct build *build, const char *command, const char *directory,
             int modes, char *message, size_t size);

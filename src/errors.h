@@ -105,6 +105,7 @@ struct error_parser {
     char *directory[ERROR_DIRECTORIES];
     size_t directory_count;
     char *base;
+    char *prefix;           /* Put before a whole name (another computer). */
     int warnings_only;
     int held;
     enum error_kind held_kind;
@@ -205,6 +206,14 @@ error_parser_load(struct error_parser *parser, const char *name,
 int
 error_parser_start(struct error_parser *parser, const char *base,
                    int warnings_only);
+
+
+/* Make every whole name of the output the name of a file on another computer:
+ * the prefix (for example "/ssh:host:") goes in front of it.  Call it after
+ * error_parser_start; NULL or an empty text takes the prefix away.  Returns
+ * nonzero if memory is short. */
+int
+error_parser_set_prefix(struct error_parser *parser, const char *prefix);
 
 
 /* Look at one line of the output (the number of the line is kept in the

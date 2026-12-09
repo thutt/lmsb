@@ -2331,8 +2331,9 @@ C166 done    [R1 p3] docs/manual/languages/fortran.src says "tabs 4" in the
              Done 2026-12-07: the fortran manual shows the real message,
              "fortran (extension), tabs 7 10 13 16 ..., indent 3".
 
-C167 open    [R1 p1] (done in job c167-r1, 2026-12-08: decisions 1 to 4 and the
-             tests; open: 5, 7 and 8, the work of job c167-r2.)  Remote files
+C167 done    [R1 p1] (done in job c167-r1, 2026-12-08: decisions 1 to 4 and the
+             tests; done in job c167-r2, 2026-12-08: 5, 7 and 8, with
+             tests/test_remdir.c.)  Remote files
              must behave as local files (owner,
              2026-12-08: "Ssh should just work!  If passwordless is
              configured, no password is requested.  If it is not configured,
@@ -2372,7 +2373,9 @@ C167 open    [R1 p1] (done in job c167-r1, 2026-12-08: decisions 1 to 4 and the
              5. Remote directories: a list of the files, completion of a name
                 at the "Edit file" prompt and in the file dialog, and the
                 browsing of the directory tree (there was no reason for the
-                lack; it was left out of the first design).
+                lack; it was left out of the first design).  DONE (c167-r2):
+                src/remdir.[ch], remote_exec, the primitives of
+                src/macro_dir.c, complete_set_remote.
              6. The needs of the other end are explained and documented (done
                 2026-12-08, for the owner's review: network.src); the aim is
                 to need fewer of them.
@@ -2380,9 +2383,14 @@ C167 open    [R1 p1] (done in job c167-r1, 2026-12-08: decisions 1 to 4 and the
                 remote system, in the directory of the file: the shell
                 command, build and the error list (the output comes back
                 into the buffers as for a local command).  There was no
-                reason for the local run; it was not designed.
+                reason for the local run; it was not designed.  DONE
+                (c167-r2): remote_command_line, build_start_remote, the
+                prefix of the error parser, run_command, dos and the
+                terminal; the primitive net_wait.
              8. The session file and the recovery of an autosave keep a remote
-                name and open it again (asking as in 1 when needed).
+                name and open it again (asking as in 1 when needed).  DONE
+                (c167-r2): remdir_present, net_restore_view at the restore,
+                keep_name for a failed read, recovery_wait in main.c.
              Tests: a local sshd on a private port with a private key, and
              one with a password through the askpass helper; skipped with a
              message when sshd is missing.  DONE (c167-r1): tests/test_sshd.c,
