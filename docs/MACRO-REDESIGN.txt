@@ -17,7 +17,7 @@ The macro redesign: what the core gives to macro modules
 =========================================================
 
 This is the interface document of the job "macro-core" (worklist items
-C182 a, b and c, C184, C185, C186 and C187).  The feature jobs which follow
+C182 parts A, B and C, C184, C185, C186 and C187).  The feature jobs which follow
 (remote files, mail, url, and later the moves of C188 to C203) code against
 this file.  It was written first, from a survey of the engine and of the
 file, job and network layers; it is kept up to date with what was built.
@@ -171,7 +171,7 @@ counted too (struct macro_list gets the field "refs").  macro_value_copy
 of a string or a list adds one reference and shares; macro_value_clear
 takes one away and frees at zero.  A write copies first when the
 references are above one: the macros see value semantics exactly as
-before ("a = b; list_append(b, 1)" does not change a).
+before ("x = y; list_append(y, 1)" does not change x).
 
 3.2  Appends in place
 
