@@ -41,9 +41,13 @@ build runs and a build with a long output never keeps lmsb from answering
 the keys: the lines are read in the slices of the events of the core.  When
 the job ends, the message gives the status and the counts.
 
-A build which waits for its end (the modes without 1) runs the command with
-{c:run_command} and reads the output afterwards; no key stops it, and only
-the interrupt signal of the terminal stops the macro.
+A build which waits for its end (the modes without 1) starts the same job and
+waits for its end in {c:process_step}: the window is drawn, the output is
+read and looked at as it comes, and the keys go to the event {c:key_filter}
+of the module.  Esc, Ctrl-Break and Ctrl-Pause end the build (SIGTERM; a
+second one sends SIGKILL, for a tool which ignores the first) and the message
+is "Build stopped.".  Every other key is kept and given back to the editor
+when the wait is over, in the order in which it was typed.
 
 A file {c:tools/NAME.fmt} describes the messages of one tool by rules.  A
 line is {c:KEY VALUE}; the line {c:tool NAME} names the tool of the rules

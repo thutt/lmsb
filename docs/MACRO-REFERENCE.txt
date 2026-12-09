@@ -9857,6 +9857,30 @@ of the file system is not an error of the macro: it writes a message and gives
       run process_demo::none
       result 0
 
+  process_step ()
+      Does one turn of what process does and returns: it waits for one event
+      of the window and handles it (a key goes through the event key_filter
+      first), and it delivers the queued events of the core, which include
+      the output and the end of the jobs, because the loop of the editor does
+      not deliver them while a macro waits.  With no window only the jobs and
+      the events go on, with a short rest.  A macro which waits for something
+      that an event brings calls it in a loop; a key filter which takes the
+      keys keeps the editor from running commands meanwhile.  Returns 1 when
+      the editor goes on, 0 when the window was closed.
+
+  [step_demo.cb]
+      module step_demo {
+          // With no window the turn only gives the events of the core.
+          int one(void)
+          {
+              return process_step();
+          }
+      }
+  [step_demo.expect]
+      editor
+      run step_demo::one
+      result 1
+
   beep ()
       Rings the bell of the window.  Returns 1.
 
@@ -11371,6 +11395,7 @@ names, with the place where each is described.
   prev_window                        9.9
   prev_word                          9.6
   process                            9.25
+  process_step                       9.25
   prompt::command                    9.14
   prompt::file                       9.14
   prompt::history_add                9.10

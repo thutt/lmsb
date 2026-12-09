@@ -1460,6 +1460,11 @@ macro sources of the original.
                          both ends included, to the cursor.
   process                done.  C62.  Runs keys until a key runs exit, which
                          then only ends this process.
+  process_step           done.  C205.  One turn of the loop of the editor: an
+                         event of the window is handled (a key goes through
+                         the event key_filter) and the queued events of the
+                         core are delivered.  Returns 1, or 0 when the window
+                         was closed.  compile::build_now waits with it.
 
 Missing, by what they need
 --------------------------
