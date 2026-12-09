@@ -22,6 +22,8 @@
 
 #include "session_routines.h"
 
+#include "idle.h"
+
 #include "config.h"
 #include "conv.h"
 #include "unused.h"
@@ -485,21 +487,8 @@ kind_in(const char list[][SROUT_KIND_MAX], size_t count, const char *kind)
 }
 
 
-/* The braces of a scanned line: "{" opens a scope of declarations when the
- * line before it asked for one ("pending"), else a body of code; "}" closes
- * the innermost.  "bodies" counts the bodies which are open.  The stack is
- * grown as needed; returns nonzero if memory is short. */
-struct scopes {
-    unsigned char *stack;       /* One byte for each open brace: 1 is code. */
-    size_t depth;
-    size_t capacity;
-    size_t bodies;
-    int pending;
-};
-
-
 static int
-scopes_line(struct scopes *scopes, struct lang_an *an, size_t line,
+scopes_line(struct srout_scopes *scopes, struct lang_an *an, size_t line,
             const char *text, size_t length)
 {
     const unsigned char *roles = NULL;
@@ -570,79 +559,236 @@ first_rule(const struct srout_rules *rules, struct line_source *source,
 }
 
 
+void
+srout_job_init(struct srout_job *job)
+{
+    memset(job, 0, sizeof *job);
+}
+
+
+void
+srout_job_free(struct srout_job *job)
+{
+    srout_list_free(&job->list);
+    free(job->scratch);
+    free(job->scopes.stack);
+    free(job->words.list);
+    memset(job, 0, sizeof *job);
+}
+
+
+/* Add the entry of a line to the list.  Returns nonzero if memory is short. */
+static int
+job_add(struct srout_job *job, const struct srout_rules *rules,
+        size_t found, struct srout_item *item, size_t line)
+{
+    struct srout_list *list = &job->list;
+
+    if (found >= rules->count ||
+        strcmp(rules->rules[found].kind, "skip") == 0 ||
+        strcmp(rules->rules[found].kind, "scope") == 0) {
+        return 0;
+    }
+    if (rules->join_same != 0 && list->count != 0 &&
+        strcmp(list->items[list->count - 1].name, item->name) == 0 &&
+        strcmp(list->items[list->count - 1].kind,
+               rules->rules[found].kind) == 0) {
+        return 0;
+    }
+    if (list->count == job->capacity) {
+        size_t wanted = job->capacity == 0 ? 64 : job->capacity * 2;
+        struct srout_item *grown = realloc(list->items,
+                                           wanted * sizeof *grown);
+
+        if (grown == NULL) {
+            return 1;
+        }
+        list->items = grown;
+        job->capacity = wanted;
+    }
+    memcpy(item->kind, rules->rules[found].kind, SROUT_KIND_MAX);
+    item->line = line;
+    list->items[list->count] = *item;
+    list->count++;
+
+    return 0;
+}
+
+
+/* Read one line for the job.  Returns nonzero if memory is short. */
+static int
+job_line(struct srout_job *job, const struct srout_rules *rules,
+         const struct buffer *buffer, struct lang_an *an, size_t line)
+{
+    struct line_source source;
+    struct srout_item item;
+    size_t found;
+
+    source.text = buffer_line_text(buffer, line, &source.length);
+    if (mask_line(rules, an, line, &source, &job->scratch,
+                  &job->scratch_size) != 0) {
+        return 1;
+    }
+    found = first_rule(rules, &source, job->scopes.bodies, &item);
+    if (job_add(job, rules, found, &item, line) != 0) {
+        return 1;
+    }
+    if (rules->outside_count != 0) {
+        if (found < rules->count) {
+            const char *kind = rules->rules[found].kind;
+
+            if (strcmp(kind, "scope") == 0 ||
+                kind_in(rules->container, rules->container_count,
+                        kind) != 0) {
+                job->scopes.pending = 1;
+            } else {
+                job->scopes.pending = 0;
+            }
+        }
+
+        return scopes_line(&job->scopes, an, line, source.text,
+                           source.length);
+    }
+
+    return 0;
+}
+
+
+/* Forget what the job read, to start from the first line. */
+static void
+job_restart(struct srout_job *job)
+{
+    free(job->scopes.stack);
+    memset(&job->scopes, 0, sizeof job->scopes);
+    free(job->words.list);
+    memset(&job->words, 0, sizeof job->words);
+    job->list.count = 0;
+    job->line = 0;
+    job->finished = 0;
+}
+
+
+/* How many lines are read between two looks at the clock. */
+#define SROUT_CLOCK_LINES 16
+
+
+/* The step of a scan by the words of the language.  Returns as
+ * srout_job_step does. */
+static int
+job_words(struct srout_job *job, struct lang_an *an, long long deadline_ms)
+{
+    size_t i;
+
+    if (an == NULL) {
+        job->finished = 1;
+
+        return 0;
+    }
+    while (lang_routines_done(an, &job->words) == 0) {
+        if (lang_routines_range(an, &job->words, SROUT_CLOCK_LINES) != 0) {
+            job_restart(job);
+            job->started = 0;
+
+            return -1;
+        }
+        if (deadline_ms != 0 && lang_routines_done(an, &job->words) == 0 &&
+            idle_now_ms() >= deadline_ms) {
+            return 1;
+        }
+    }
+    if (job->words.found > job->capacity) {
+        struct srout_item *grown = realloc(job->list.items,
+                                           job->words.found *
+                                           sizeof *grown);
+
+        if (grown == NULL) {
+            job_restart(job);
+            job->started = 0;
+
+            return -1;
+        }
+        job->list.items = grown;
+        job->capacity = job->words.found;
+    }
+    for (i = 0; i < job->words.found; i++) {
+        struct srout_item *item = &job->list.items[i];
+
+        snprintf(item->kind, sizeof item->kind, "routine");
+        snprintf(item->name, sizeof item->name, "%s",
+                 job->words.list[i].name);
+        item->line = job->words.list[i].line;
+    }
+    job->list.count = job->words.found;
+    free(job->words.list);
+    memset(&job->words, 0, sizeof job->words);
+    job->finished = 1;
+
+    return 0;
+}
+
+
+int
+srout_job_step(struct srout_job *job, const struct srout_rules *rules,
+               const struct buffer *buffer, struct lang_an *an,
+               long long deadline_ms)
+{
+    size_t lines = buffer_line_count(buffer);
+    unsigned long changes = buffer_change_count(buffer);
+    size_t since = 0;
+
+    if (job->started == 0 || job->buffer != buffer ||
+        job->changes != changes) {
+        job_restart(job);
+        job->buffer = buffer;
+        job->changes = changes;
+        job->started = 1;
+    }
+    if (rules == NULL) {
+        return job->finished != 0 ? 0 : job_words(job, an, deadline_ms);
+    }
+    while (job->line < lines) {
+        if (job_line(job, rules, buffer, an, job->line) != 0) {
+            job_restart(job);
+            job->started = 0;
+
+            return -1;
+        }
+        job->line++;
+        since++;
+        if (deadline_ms != 0 && since >= SROUT_CLOCK_LINES) {
+            since = 0;
+            if (idle_now_ms() >= deadline_ms) {
+                return job->line < lines ? 1 : 0;
+            }
+        }
+    }
+
+    return 0;
+}
+
+
 int
 srout_scan(const struct srout_rules *rules, const struct buffer *buffer,
            struct lang_an *an, struct srout_list *list)
 {
-    size_t lines = buffer_line_count(buffer);
-    size_t capacity = 0;
-    char *scratch = NULL;
-    size_t scratch_size = 0;
-    struct scopes scopes;
-    size_t line;
-    int failed = 0;
+    struct srout_job job;
+    int rc;
 
-    memset(&scopes, 0, sizeof scopes);
-    list->items = NULL;
-    list->count = 0;
-    for (line = 0; line < lines && failed == 0; line++) {
-        struct line_source source;
-        struct srout_item item;
-        size_t found;
+    srout_job_init(&job);
+    rc = srout_job_step(&job, rules, buffer, an, 0);
+    if (rc != 0) {
+        srout_job_free(&job);
+        list->items = NULL;
+        list->count = 0;
 
-        source.text = buffer_line_text(buffer, line, &source.length);
-        failed = mask_line(rules, an, line, &source, &scratch, &scratch_size);
-        if (failed != 0) {
-            break;
-        }
-        found = first_rule(rules, &source, scopes.bodies, &item);
-        if (found < rules->count &&
-            strcmp(rules->rules[found].kind, "skip") != 0 &&
-            strcmp(rules->rules[found].kind, "scope") != 0 &&
-            (rules->join_same == 0 || list->count == 0 ||
-             strcmp(list->items[list->count - 1].name, item.name) != 0 ||
-             strcmp(list->items[list->count - 1].kind,
-                    rules->rules[found].kind) != 0)) {
-            if (list->count == capacity) {
-                size_t wanted = capacity == 0 ? 64 : capacity * 2;
-                struct srout_item *grown = realloc(list->items,
-                                                   wanted * sizeof *grown);
-
-                if (grown == NULL) {
-                    failed = 1;
-                    break;
-                }
-                list->items = grown;
-                capacity = wanted;
-            }
-            memcpy(item.kind, rules->rules[found].kind, SROUT_KIND_MAX);
-            item.line = line;
-            list->items[list->count] = item;
-            list->count++;
-        }
-        if (rules->outside_count != 0) {
-            if (found < rules->count) {
-                const char *kind = rules->rules[found].kind;
-
-                if (strcmp(kind, "scope") == 0 ||
-                    kind_in(rules->container, rules->container_count,
-                            kind) != 0) {
-                    scopes.pending = 1;
-                } else {
-                    scopes.pending = 0;
-                }
-            }
-            failed = scopes_line(&scopes, an, line, source.text,
-                                 source.length);
-        }
+        return 1;
     }
-    free(scratch);
-    free(scopes.stack);
-    if (failed != 0) {
-        srout_list_free(list);
-    }
+    *list = job.list;
+    job.list.items = NULL;
+    job.list.count = 0;
+    srout_job_free(&job);
 
-    return failed;
+    return 0;
 }
 
 
@@ -652,6 +798,15 @@ srout_list_free(struct srout_list *list)
     free(list->items);
     list->items = NULL;
     list->count = 0;
+}
+
+
+static void
+slot_clear(struct srout_slot *slot)
+{
+    srout_job_free(&slot->job);
+    srout_list_free(&slot->list);
+    memset(slot, 0, sizeof *slot);
 }
 
 
@@ -665,8 +820,85 @@ srout_cache_init(struct srout_cache *cache)
 void
 srout_cache_free(struct srout_cache *cache)
 {
-    srout_list_free(&cache->list);
+    size_t i;
+
+    for (i = 0; i < SROUT_SLOTS; i++) {
+        slot_clear(&cache->slots[i]);
+    }
     memset(cache, 0, sizeof *cache);
+}
+
+
+/* The slot of the buffer and the key, or a free one, or the one asked for
+ * longest ago. */
+static struct srout_slot *
+slot_for(struct srout_cache *cache, const char *key,
+         const struct buffer *buffer)
+{
+    struct srout_slot *free_slot = NULL;
+    struct srout_slot *oldest = &cache->slots[0];
+    size_t i;
+
+    for (i = 0; i < SROUT_SLOTS; i++) {
+        struct srout_slot *slot = &cache->slots[i];
+
+        if (slot->used != 0 && slot->buffer == buffer &&
+            strcmp(slot->key, key) == 0) {
+            return slot;
+        }
+        if (slot->used == 0 && free_slot == NULL) {
+            free_slot = slot;
+        }
+        if (slot->tick < oldest->tick) {
+            oldest = slot;
+        }
+    }
+    if (free_slot == NULL) {
+        free_slot = oldest;
+        slot_clear(free_slot);
+    }
+    free_slot->used = 1;
+    free_slot->buffer = buffer;
+    snprintf(free_slot->key, sizeof free_slot->key, "%s", key);
+
+    return free_slot;
+}
+
+
+int
+srout_cache_step(struct srout_cache *cache, const struct srout_rules *rules,
+                 const char *key, const struct buffer *buffer,
+                 struct lang_an *an, long long deadline_ms)
+{
+    struct srout_slot *slot = slot_for(cache, key, buffer);
+    unsigned long changes = buffer_change_count(buffer);
+    int rc;
+
+    cache->tick++;
+    slot->tick = cache->tick;
+    if (slot->valid != 0 && slot->changes == changes) {
+        return 0;
+    }
+    srout_list_free(&slot->list);
+    slot->valid = 0;
+    rc = srout_job_step(&slot->job, rules, buffer, an, deadline_ms);
+    if (rc != 0) {
+        if (rc < 0) {
+            slot_clear(slot);
+        }
+
+        return rc;
+    }
+    slot->list = slot->job.list;
+    slot->job.list.items = NULL;
+    slot->job.list.count = 0;
+    slot->job.capacity = 0;
+    srout_job_free(&slot->job);
+    slot->changes = changes;
+    slot->valid = 1;
+    cache->scans++;
+
+    return 0;
 }
 
 
@@ -675,24 +907,37 @@ srout_cache_get(struct srout_cache *cache, const struct srout_rules *rules,
                 const char *key, const struct buffer *buffer,
                 struct lang_an *an)
 {
-    unsigned long changes = buffer_change_count(buffer);
+    struct srout_slot *slot;
 
-    if (cache->valid != 0 && cache->buffer == buffer &&
-        cache->changes == changes && strcmp(cache->key, key) == 0) {
-        return &cache->list;
-    }
-    srout_list_free(&cache->list);
-    cache->valid = 0;
-    if (srout_scan(rules, buffer, an, &cache->list) != 0) {
+    if (srout_cache_step(cache, rules, key, buffer, an, 0) != 0) {
         return NULL;
     }
-    cache->scans++;
-    cache->buffer = buffer;
-    cache->changes = changes;
-    snprintf(cache->key, sizeof cache->key, "%s", key);
-    cache->valid = 1;
+    slot = slot_for(cache, key, buffer);
 
-    return &cache->list;
+    return &slot->list;
+}
+
+
+void
+srout_cache_prune(struct srout_cache *cache,
+                  const struct buffer *const *alive, size_t count)
+{
+    size_t i;
+
+    for (i = 0; i < SROUT_SLOTS; i++) {
+        struct srout_slot *slot = &cache->slots[i];
+        size_t k;
+        int found = 0;
+
+        for (k = 0; k < count && slot->used != 0; k++) {
+            if (alive[k] == slot->buffer) {
+                found = 1;
+            }
+        }
+        if (slot->used != 0 && found == 0) {
+            slot_clear(slot);
+        }
+    }
 }
 
 

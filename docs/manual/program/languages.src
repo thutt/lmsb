@@ -295,17 +295,20 @@ entry, at its first clause.  A language
 without such a file uses the routine words of its {c:.lang} file.
 .table 24 16 20
 Command | Key | What it does
-{c:routines::list_key} | {k:Ctrl-g} | List the routines and go to one.
+{c:routines::list_key} | {k:Ctrl-g} | List the routines of the buffer.
+{c:routines::all_key} | {k:Shift-Ctrl-g} | List the routines of all buffers.
 {c:routines::next_key} | {k:Ctrl-PgDn} | Go to the next routine below the
  cursor.
 {c:routines::prev_key} | {k:Ctrl-PgUp} | Go to the routine above the cursor.
 .end
-{k:Ctrl-g} opens the dialog "Routines", with one line for each routine: the
-kind, the name and the line, as in {c:routine    name  (line 12)}.  The
-letters typed narrow the list (case does not matter), {k:Backspace} widens it,
-{k:Up}, {k:Down}, {k:PgUp}, {k:PgDn}, {k:Home} and {k:End} move the choice,
-{k:Enter} takes it and the cursor goes to its line, and {k:Esc} gives up.  A
-buffer without routines gives "There are no routines in this buffer."  The
+{k:Ctrl-g} writes the routines in the read only buffer "Routines", with one
+line for each routine: the kind, the name and the line, as in
+{c:routine    name  (line 12)}.  The lines come in while the editor is idle, so
+that a big buffer does not stop the window.  {k:Enter} or a click on a line
+goes to its routine, and {k:Esc} stops the work.  {k:Shift-Ctrl-g} does the same
+for all open buffers in the buffer "All routines", with the name of the
+buffer in each line.  A buffer without routines gives the line "There are no
+routines in this buffer."  The
 other two keys show the routine reached, or "There is no next routine." and
 "There is no previous routine."  The command {c:routines::count} has no key.
 {x:mac-routines} describes the module.

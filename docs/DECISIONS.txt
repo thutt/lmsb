@@ -1640,3 +1640,59 @@ The indent numbers of the original, P02 (2026-12-06, alien task 92)
   does for the contrast).  (8) The button Set box of the Color dialog called
   dialog_get with two arguments and never worked; fixed.  To reverse: revert
   the commits of c175b.
+
+2026-12-08  C181, the lists of the routines and the idle tasks (job c181).
+  (1) The owner's question "How long would the editor block?" was measured
+  first (docs/LIMITS-NOTES.txt has the table).  Before this change Ctrl-G
+  blocked the window for 2 seconds on a file of 100 KiB and for about 150
+  seconds on a file of 1 MiB, in the release build as in the debug build.
+  The scan of the routines in C was not the cause (1 MiB of C: 1.1 seconds in
+  a release build).  The cause was the macro language: a list is handed on
+  by copying it, so that a macro which appends to a list or reads it item by
+  item in a loop takes a time which grows with the square of its length
+  (routines::entries for a language read by words, and the list of the
+  dialog).  The lists are now made in C (routine_rows).  To reverse: revert
+  the commits of c181.
+  (2) idle_task (owner's order: a general facility, not only for the lists).
+  The editor runs the macro command of a task from the idle step of the loop,
+  one task for each turn in turn, with a budget of 20 milliseconds, until the
+  command returns anything but a nonzero number, idle_cancel, a closed buffer
+  or an error ends it; at most 8 tasks; a key or mouse event is handled
+  before any slice (the slice runs only when fe_wait_event had no event); the
+  wait of the loop is 0 only while a task exists (editor_wait_ms), so there is
+  no busy wait.  Decisions of the writer: (a) the buffer of a task is an
+  optional second argument of idle_task and is the current buffer during the
+  slice, because routine_scan and the other primitives work on the current
+  buffer and a macro cannot read another buffer; (b) after a slice the buffer
+  which was current is current again and the order of use of the buffers is
+  restored (a slice may show other buffers); (c) no slice runs while a macro
+  waits for events in process (); (d) inq_idle_budget () is 0 outside a task;
+  (e) the budget is checked by the macro, not enforced, because a macro
+  cannot be interrupted; the scan in C stops by itself every 16 lines.
+  (3) The scan of the routines is resumable by line ranges: srout_job_step
+  (rules) and lang_routines_range (words), kept for each buffer in a cache of
+  64 slots (before one buffer only).  The cache is keyed by the address of the
+  buffer and its change counter; a closed buffer whose address was used again
+  could show the list of the old one (the measurement found it: the second
+  file opened after a close gave the first list), so srout_cache_prune drops
+  the slots of buffers which are gone.  A language without a rules file is
+  now read by its routine words through the same cache (routine_scan,
+  routine_scan_step).
+  (4) Ctrl-G writes into the read only buffer "Routines" (the kind, the name
+  and the line), Shift-Ctrl-G into "All routines" (the kind, the name, the
+  buffer and the line); Enter and a click go to the routine; Esc stops the
+  work; closing the list ends the task.  The filter dialog of Ctrl-G is
+  gone: the person searches the buffer with the search of the editor, as for
+  the buffer list.  A quick double or triple click is the same key as a
+  click, and, as for the buffer list, its second and third press happen in
+  the buffer which the first click went to.  The "All routines" list takes the
+  open buffers in the order of use, skips a buffer over highlight::limit with
+  a line which says so, and stops at 100000 lines with a line which says so;
+  so the test of 30 buffers has 3000 routines each (90000 lines) and a
+  second test of 25 buffers of 5000 routines checks the stop.  Shift-Ctrl-G
+  was free in the default key table.
+  (5) Not done: Ctrl-PgDn and Ctrl-PgUp (routines::next_key and prev_key)
+  still read the list item by item in the macro, which is slow for a buffer
+  with tens of thousands of routines; the C functions srout_next and
+  srout_prev exist and could be made primitives.  To reverse the whole
+  change: revert the commits of c181.

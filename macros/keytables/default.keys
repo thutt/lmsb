@@ -233,13 +233,15 @@
 
 # Session package: the recent files (Ctrl-E), the ring of the scrap
 # (Shift-Ins pastes from it, Ctrl-Ins chooses a scrap, Shift-Del empties it)
-# and the symbol list (Ctrl-G lists the routines, Ctrl-PgDn and Ctrl-PgUp go
-# to the next and the previous one).
+# and the symbol list (Ctrl-G lists the routines of the buffer and
+# Shift-Ctrl-G those of all buffers, in a read only buffer; Ctrl-PgDn and
+# Ctrl-PgUp go to the next and the previous one).
 <Ctrl-e> history::recent_key
 <Shift-Ins> scrapper::paste_key
 <Ctrl-Ins> scrapper::pick_key
 <Shift-Del> scrapper::clear_key
 <Ctrl-g> routines::list_key
+<Shift-Ctrl-g> routines::all_key
 <Ctrl-PgDn> routines::next_key
 <Ctrl-PgUp> routines::prev_key
 

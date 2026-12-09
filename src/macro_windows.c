@@ -647,6 +647,21 @@ prim_inq_buffer_info(struct macro_call *call)
 }
 
 
+/* The primitive inq_buffer_size (id) gives the size in bytes of the text of
+ * the buffer with that number, or -1 if there is no such buffer. */
+static int
+prim_inq_buffer_size(struct macro_call *call)
+{
+    struct bufent *entry = entry_arg(call, 0);
+
+    if (entry == NULL) {
+        return macro_return_int(call, -1);
+    }
+
+    return macro_return_int(call, conv_i64(buffer_size(entry->buffer)));
+}
+
+
 /* The primitive inq_buffer_read_only (id) gives the read only flag of the
  * buffer with that number, or -1 if there is no such buffer. */
 static int
@@ -1754,6 +1769,7 @@ static const struct macro_primitive primitives[] = {
     { "inq_views", "i", prim_inq_views },
     { "inq_buffer_info", "iSSIII", prim_inq_buffer_info },
     { "inq_buffer_read_only", "i", prim_inq_buffer_read_only },
+    { "inq_buffer_size", "i", prim_inq_buffer_size },
     { "inq_buffer_count", "", prim_inq_buffer_count },
     { "inq_buffer_at", "i", prim_inq_buffer_at },
     { "find_buffer", "s", prim_find_buffer },

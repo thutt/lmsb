@@ -2765,7 +2765,7 @@ C180 open    [R1 p1] A function reformats the text to the style (owner,
              (indent by keywords, such as Pascal and COBOL) use the indent
              only.
 
-C181 open    [R1 p5] Shift-Ctrl-G lists the routines of all open buffers
+C181 done    [R1 p5] Shift-Ctrl-G lists the routines of all open buffers
              (owner, 2026-12-08: "Ctrl-Shift-G should produce a list of all
              functions in all opened files?  Is this feasible?  What if there
              are a lot of really big files with a lot of functions?  How long
@@ -2797,6 +2797,33 @@ C181 open    [R1 p5] Shift-Ctrl-G lists the routines of all open buffers
              routines each and checks that no slice is longer than the limit
              (with a margin for a loaded machine), that the list is complete
              and the same as the lists of the single buffers.
+             Done (job c181, with the amendments of the owner: "Or, maybe
+             Ctrl-G and Ctrl-Shift-G should write into a read-only buffer.
+             The Ctrl-Shift-G could do the fill of the lines without
+             blocking?  Is that capability present?" and "leave the
+             idle_task.  That will make background processing or large jobs
+             better.").  The capability was not present, so it was built
+             first: idle_task (command [, buffer]), idle_cancel,
+             inq_idle_budget, inq_idle_task and inq_idle_count (src/idle.[ch],
+             editor_idle_run in src/editor.c, the idle step of the loop in
+             src/main.c): the editor runs the command again and again in
+             slices of 20 milliseconds, after every key or mouse event, with a
+             wait of 0 only while a task has work, at most 8 tasks; a task ends
+             when the command returns 0, on idle_cancel, when its buffer is
+             closed and on an error.  It is a general facility for any macro
+             with long work (docs/MACRO-REFERENCE.txt 9.4, chapter 16 of
+             docs/MACRO-LANGUAGE-GUIDE.txt with a worked example,
+             tests/test_idle.c).  The scan of the routines is resumable by line
+             ranges (srout_job_step, lang_routines_range), kept for each
+             buffer (64 slots), and the lines are made in C (routine_rows).
+             Ctrl-G writes the read only buffer "Routines", Shift-Ctrl-G the
+             read only buffer "All routines" (one line for each routine,
+             Enter, a click, a double and a triple click go to it, Esc stops
+             the work); the measurements are in docs/LIMITS-NOTES.txt.
+             Tests: tests/test_idle.c, tests/test_routines_all.c (30 buffers
+             of 3000 routines, the limit of 100000 lines, Esc, a closed list,
+             a big buffer, a language read by words), test_session.c,
+             test_session_prims.c and scripts/xroutines.
 
 Modules to reimplement (details in the module notes)
 ------------------------------------------------------

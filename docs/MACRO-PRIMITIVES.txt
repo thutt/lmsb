@@ -301,6 +301,8 @@ Done
                          buffer (buffer_read_only).
   inq_buffer_read_only   done.  Read only buffers.  inq_buffer_read_only (id):
                          the flag of the buffer with the number, or -1.
+  inq_buffer_size        done.  inq_buffer_size (id): the size in bytes of
+                         the text of the buffer with the number, or -1.
   inq_names              done.  Files.  inq_names (full_name, extension,
                                 buffer_name), all three required variables:
                                 the whole name (made absolute), the text after
@@ -814,6 +816,15 @@ autosave.cb wrap them.  These names are not in the primitive list.
   inq_command            done.  inq_command (): the command which runs, as it
                          was assigned (with its arguments), or "".
   inq_idle_default       done.  inq_idle_default (): 2 (seconds; guess).
+  idle_task              done.  idle_task (command [, buffer]): run the macro
+                         command again and again from the idle step of the
+                         loop, each time a slice of 20 ms, until it returns 0;
+                         at most 8 tasks (src/idle.c, editor_idle_run).
+  idle_cancel            done.  idle_cancel (id): end an idle task.
+  inq_idle_budget        done.  inq_idle_budget (): the ms left of the slice.
+  inq_idle_task          done.  inq_idle_task (): the number of the task
+                         which runs, or 0.
+  inq_idle_count         done.  inq_idle_count (): how many idle tasks.
   inq_idle_time          done.  inq_idle_time (): the seconds since the last
                          key.
   inq_kbd_char           done.  inq_kbd_char (): the next pushed back key as an
@@ -1107,6 +1118,14 @@ autosave.cb wrap them.  These names are not in the primitive list.
                          of the buffer (src/session_prims.c).
   routine_scans          done (package SESSION).  routine_scans (): how many
                          scans routine_scan made since the start.
+  routine_rows           done (package SESSION).  routine_rows (language,
+                         first, count, name, text): the lines of the list of
+                         the routines from the finished scan, made in C
+                         (src/session_prims.c).
+  routine_scan_step      done (package SESSION).  routine_scan_step (language,
+                         ms): read the buffer for its routines for at most
+                         ms, go on later where it stopped; 1 more, 0 whole,
+                         -1 no rules and no words (src/session_prims.c).
   scrap_ring_count       done (package SESSION).  scrap_ring_count (): the
                          number of scraps in the ring of the scrap.
   scrap_ring_label       done (package SESSION).  scrap_ring_label (n, text):

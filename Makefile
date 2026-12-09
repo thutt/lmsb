@@ -333,7 +333,8 @@ TESTS = test_screen test_keynames test_boxdraw test_buffer test_cursor \
 	test_guide \
 	test_manual \
 	test_layout \
-	test_idle
+	test_idle \
+	test_routines_all
 
 # The macro files and their data (the languages, the color schemes, the key
 # tables, the help topics and the tables of the build tools) go to the

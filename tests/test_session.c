@@ -33,6 +33,7 @@
 #include "session_helpers.h"
 #include "session_lock.h"
 #include "session_ring.h"
+#include "idle.h"
 #include "session_routines.h"
 #include "conv.h"
 
@@ -1431,6 +1432,88 @@ test_routine_cache(void)
 }
 
 
+/* The scan in steps: with a deadline which has passed, each call reads a few
+ * lines; the steps give the list of a whole scan, a change of the buffer
+ * starts it again, and the slots of the cache keep buffers apart. */
+static void
+test_routine_steps(void)
+{
+    struct srout_rules rules;
+    struct srout_cache cache;
+    struct srout_list whole;
+    struct buffer *buffer = buffer_new();
+    struct buffer *other = buffer_new();
+    const struct srout_list *list;
+    const struct buffer *alive[1];
+    char *text = malloc(3000 * 40);
+    size_t used = 0;
+    size_t i;
+    size_t steps = 0;
+    unsigned long scans;
+    int rc;
+
+    CHECK(text != NULL);
+    for (i = 0; i < 1000; i++) {
+        used += conv_size(sprintf(text + used, "def f%zu():\n    pass\n\n",
+                                  i));
+    }
+    CHECK(buffer_load_bytes(buffer, text, used) == 0);
+    CHECK(buffer_load_bytes(other, "def only():\n    pass\n", 21) == 0);
+    free(text);
+    load_rules(&rules, "python");
+    srout_cache_init(&cache);
+    CHECK(srout_scan(&rules, buffer, NULL, &whole) == 0);
+    CHECK(whole.count == 1000);
+    do {
+        rc = srout_cache_step(&cache, &rules, "python", buffer, NULL, 1);
+        steps++;
+        CHECK(rc >= 0 && steps < 10000);
+    } while (rc == 1);
+    CHECK(steps >= 3000 / 16);
+    CHECK(cache.scans == 1);
+    list = srout_cache_get(&cache, &rules, "python", buffer, NULL);
+    CHECK(list != NULL && list->count == whole.count);
+    for (i = 0; list != NULL && i < whole.count; i++) {
+        CHECK(list->items[i].line == whole.items[i].line);
+        CHECK(strcmp(list->items[i].name, whole.items[i].name) == 0);
+    }
+    CHECK(srout_cache_step(&cache, &rules, "python", buffer, NULL, 1) == 0);
+    CHECK(cache.scans == 1);
+    srout_list_free(&whole);
+
+    /* A change in the middle of a scan starts it again. */
+    CHECK(buffer_insert(buffer, 0, 0, "def first():\n    pass\n", 22) == 0);
+    CHECK(srout_cache_step(&cache, &rules, "python", buffer, NULL, 1) == 1);
+    CHECK(srout_cache_step(&cache, &rules, "python", buffer, NULL, 1) == 1);
+    CHECK(buffer_insert(buffer, 0, 0, "def second():\n    pass\n", 23) == 0);
+    do {
+        rc = srout_cache_step(&cache, &rules, "python", buffer, NULL, 1);
+        CHECK(rc >= 0);
+    } while (rc == 1);
+    list = srout_cache_get(&cache, &rules, "python", buffer, NULL);
+    CHECK(list != NULL && list->count == 1002);
+    CHECK(list != NULL && strcmp(list->items[0].name, "second") == 0);
+    CHECK(list != NULL && strcmp(list->items[1].name, "first") == 0);
+
+    /* Two buffers have a slot each; a buffer which is gone loses its slot. */
+    scans = cache.scans;
+    list = srout_cache_get(&cache, &rules, "python", other, NULL);
+    CHECK(list != NULL && list->count == 1 && cache.scans == scans + 1);
+    list = srout_cache_get(&cache, &rules, "python", buffer, NULL);
+    CHECK(list != NULL && list->count == 1002 && cache.scans == scans + 1);
+    alive[0] = buffer;
+    srout_cache_prune(&cache, alive, 1);
+    list = srout_cache_get(&cache, &rules, "python", buffer, NULL);
+    CHECK(list != NULL && cache.scans == scans + 1);
+    list = srout_cache_get(&cache, &rules, "python", other, NULL);
+    CHECK(list != NULL && list->count == 1 && cache.scans == scans + 2);
+    srout_cache_free(&cache);
+    srout_rules_free(&rules);
+    buffer_free(buffer);
+    buffer_free(other);
+}
+
+
 /* A large file is scanned in a time which does not grow faster than its
  * size, and twice for the same buffer reads it once. */
 static void
@@ -1628,6 +1711,7 @@ main(void)
     test_routine_masks();
     test_routine_rules_text();
     test_routine_cache();
+    test_routine_steps();
     test_routine_large();
     test_backup_policies();
     test_read_only_disk();

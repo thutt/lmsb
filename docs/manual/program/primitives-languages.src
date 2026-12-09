@@ -519,13 +519,39 @@ Result: How many routines.
 Messages: none.
 Related: {c:routine_scan}, {x:prog-primitives-languages-routine-scan}.
 
+.h3 routine_rows [prog-primitives-languages-routine-rows]
+Makes the lines of the list of the routines of the buffer from the finished
+scan (see {c:routine_scan_step}), in C.  A macro which makes these lines from
+the list of {c:routine_scan} takes a time which grows with the square of the
+length of the list, because a macro hands a list on by copying it.
+.code
+routine_rows (string language, int first, int count, string name,
+              out string text)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:language} | a string
+{c:first} | an int, the number of the first entry, from 1
+{c:count} | an int, the most entries
+{c:name} | a string, the name of a buffer, or "" for none
+{c:text} | a variable of type string, set by the primitive
+.end
+Result: How many lines are in {c:text} (0 past the end), or -1 when the scan
+of the buffer is not whole.  A line is "kind  name  (line N)", or, with the
+name of a buffer, "kind  name  (NAME:N)"; a line end stands between the lines.
+Messages: none.
+Related: {c:routine_scan_step}, {x:prog-primitives-languages-routine-scan-step}.
+
 .h3 routine_scan [prog-primitives-languages-routine-scan]
 The routines of the buffer by the rules of the language, which are the file
 {c:lang/NAME.routines} of the macro path: a list of kind, name, line, kind,
 name, line, ...  Each line of the buffer is tried against the rules in order
 and the first which matches gives one entry (the name is the first group of
 its expression).  "problem" is the description of the first bad rule of the
-file, or "".  The scan is kept until the buffer changes.
+file, or "".  A language which has no rules file is read by its routine words
+(the kind is "routine").  The scan is kept until the buffer changes, for each
+buffer.
 .code
 routine_scan (string language, out list routines, out string problem)
 .end
@@ -536,10 +562,33 @@ Argument | Type
 {c:routines} | a variable of type list, set by the primitive
 {c:problem} | a variable of type string, set by the primitive
 .end
-Result: How many routines, or -1 when the language has no rules file
-({c:routine_list} is then the way).
+Result: How many routines, or -1 when the language has neither a rules file
+nor routine words.
 Messages: none.
 Related: {c:routine_list}, {x:prog-primitives-languages-routine-list}.
+
+.h3 routine_scan_step [prog-primitives-languages-routine-scan-step]
+Reads the buffer for its routines by the rules of the language for at most
+the given time, and goes on later where it stopped, so that a big buffer is
+read in slices (the scan which is not done is kept for the buffer, as the
+finished ones are, and starts again if the buffer changed).  A few lines are
+read every time, so that a time of 0 goes on.  A language with no rules file
+is read by its routine words.  When the call returns 0 the list is whole and
+{c:routine_scan} gives it at once.
+.code
+routine_scan_step (string language, int milliseconds)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:language} | a string
+{c:milliseconds} | an int, the most time to read for
+.end
+Result: 1 when there is more to read (call it again), 0 when the list of the
+buffer is whole, and -1 when the language has neither rules nor routine
+words.
+Messages: none.
+Related: {c:routine_scan}, {x:prog-primitives-languages-routine-scan}.
 
 .h3 routine_scans [prog-primitives-languages-routine-scans]
 Returns the number of scans which {c:routine_scan} made since the start; a

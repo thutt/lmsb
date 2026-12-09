@@ -120,13 +120,56 @@ struct srout_list {
     size_t count;
 };
 
-struct srout_cache {
+/* The braces of a scanned line: "{" opens a scope of declarations when the
+ * line before it asked for one ("pending"), else a body of code; "}" closes
+ * the innermost.  "bodies" counts the bodies which are open. */
+struct srout_scopes {
+    unsigned char *stack;       /* One byte for each open brace: 1 is code. */
+    size_t depth;
+    size_t capacity;
+    size_t bodies;
+    int pending;
+};
+
+/*
+ * A scan which can be stopped and go on: the state of the scan of one buffer
+ * between two calls of srout_job_step.  It holds the next line, the braces
+ * which are open, the entries found so far and the line buffer of the masks.
+ * A job which finds that the buffer changed since its last step starts again
+ * from the first line.
+ */
+struct srout_job {
     const struct buffer *buffer;
-    unsigned long changes;
+    unsigned long changes;      /* The change counter of the buffer. */
+    size_t line;                /* The next line to read, from zero. */
+    int started;
+    struct srout_list list;     /* What was found so far. */
+    size_t capacity;            /* Entries which the list has room for. */
+    char *scratch;              /* The masked line. */
+    size_t scratch_size;
+    struct srout_scopes scopes;
+    struct lang_routine_job words;  /* The scan by the words of a language. */
+    int finished;               /* Every line is read (for the words). */
+};
+
+#define SROUT_SLOTS 64
+
+/* The scan of one buffer for one rule set, whole or half way. */
+struct srout_slot {
+    const struct buffer *buffer;
     char key[SROUT_KEY_MAX];
-    int valid;
+    int valid;                  /* The list is whole and fresh. */
+    int used;                   /* The slot holds something. */
+    unsigned long changes;      /* The counter of the whole list. */
+    unsigned long tick;         /* When the slot was last asked for. */
+    struct srout_job job;       /* A scan under way, if not valid. */
+    struct srout_list list;     /* The whole list, if valid. */
+};
+
+struct srout_cache {
+    struct srout_slot slots[SROUT_SLOTS];
+    unsigned long tick;
     unsigned long scans;        /* How many scans were made; for tests. */
-    struct srout_list list;
 };
 
 
@@ -167,6 +210,28 @@ srout_list_free(struct srout_list *list);
 
 
 void
+srout_job_init(struct srout_job *job);
+
+
+void
+srout_job_free(struct srout_job *job);
+
+
+/*
+ * Read lines of the buffer until all are read or the clock of idle_now_ms
+ * has passed "deadline_ms" (0 means no limit; the clock is read every few
+ * lines).  With no rules (NULL) the routines are found by the words of the
+ * language of the analysis "an", which must then not be NULL; the entries
+ * have the kind "routine".  Returns 0 when the whole buffer is read (the
+ * entries are in job->list), 1 when there is more, and -1 if memory is short.
+ */
+int
+srout_job_step(struct srout_job *job, const struct srout_rules *rules,
+               const struct buffer *buffer, struct lang_an *an,
+               long long deadline_ms);
+
+
+void
 srout_cache_init(struct srout_cache *cache);
 
 
@@ -181,6 +246,28 @@ const struct srout_list *
 srout_cache_get(struct srout_cache *cache, const struct srout_rules *rules,
                 const char *key, const struct buffer *buffer,
                 struct lang_an *an);
+
+
+/*
+ * Like srout_cache_get, but a scan which is not done goes on only until the
+ * clock has passed "deadline_ms" (see srout_job_step).  Returns 0 when the
+ * list of the buffer is whole (srout_cache_get has it at once), 1 when there
+ * is more to read, and -1 if memory is short.  The next call, which may
+ * come after other work, goes on where the scan stopped; if the buffer
+ * changed meanwhile, the scan starts again.
+ */
+int
+srout_cache_step(struct srout_cache *cache, const struct srout_rules *rules,
+                 const char *key, const struct buffer *buffer,
+                 struct lang_an *an, long long deadline_ms);
+
+
+/* Forget the slots of the buffers which are not in the list "alive" (the
+ * addresses of the buffers which exist), so that a new buffer which gets an
+ * address of a closed one is not taken for it. */
+void
+srout_cache_prune(struct srout_cache *cache,
+                  const struct buffer *const *alive, size_t count);
 
 
 /* The index of the first routine whose line is after "line" (from zero), or
