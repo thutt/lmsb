@@ -524,6 +524,21 @@ test_files(void)
         nanosleep(&pause, NULL);
     }
     CHECK(status == FILES_CHANGED);
+    run_steps(&env, "core_files", "named", 20);
+    CHECK(env.file.path != NULL && strcmp(env.file.path, "echo:src.txt") == 0);
+    run_steps(&env, "core_files", "readonly", 20);
+    CHECK(env.file.path != NULL && strcmp(env.file.path, "echo:ro.txt") == 0);
+    CHECK(buffer_read_only(env.buffer) != 0);
+    CHECK(env.file.identity.writable == 0);
+
+    /* A read which fails: a new buffer (a file with no name) keeps the name
+     * and has no text; the file is taken as new. */
+    free(env.file.path);
+    env.file.path = NULL;
+    run_steps(&env, "core_files", "failed", 20);
+    CHECK(env.file.path != NULL && strcmp(env.file.path, "echo:bad.txt") == 0);
+    CHECK(buffer_size(env.buffer) == 0);
+    CHECK(env.file.identity.exists == 0);
     macro_core_free(&env.core);
     macro_engine_free(env.engine);
     macro_system_release(&env.editor);

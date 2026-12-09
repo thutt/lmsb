@@ -984,6 +984,10 @@ askpass_begin(struct state *state, const char *program)
         return;
     }
     state->askpass_on = 1;
+
+    /* The macro module of the remote files shares the connections of ssh
+     * with this layer, which still serves the lists of directories. */
+    setenv("LMSB_CONNECTION_DIR", askpass_directory(&state->askpass), 1);
     net_set_askpass(&state->editor.net, &state->askpass, helper);
     if (state->editor.net.askpass == NULL) {
         askpass_stop(&state->askpass);

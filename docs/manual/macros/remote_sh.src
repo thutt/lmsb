@@ -1,0 +1,50 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+
+# The manual of the module remote_sh.
+.doc The remote_sh module
+.h1 The remote_sh module [mac-remote-sh]
+.ix remote_sh module
+.ix Remote file
+The module {c:remote_sh} holds the shell scripts which {x:mac-remote} runs on
+the other end of {c:ssh}: the expansion of a leading tilde, the functions which
+tell and restore the settings of a file (mode, owner, group, ACL and SELinux
+context), the read, the look at the identity, the save and the list of a
+directory.  It is a part of the module {c:remote}, kept in a file of its own
+because the scripts are text for the shell and not macro code.  It has no
+command for a person and no key; the macros return the text of a script.
+
+.h2 Commands [mac-remote-sh-commands]
+.table 30 30
+Command | What it returns
+{c:remote_sh::read_script} | The script which reads a file.
+{c:remote_sh::stat_script} | The script of the look at the identity.
+{c:remote_sh::save_script} | The script which writes a file.
+{c:remote_sh::list_script} | The script which lists a directory.
+.end
+
+Each macro takes the path, quoted for the shell of the other end, and the save
+script takes the check, the expected identity, the backup, the settings and
+the permission to write a read only file as text.  The scripts need a POSIX
+{c:sh} with {c:mktemp}, {c:stat}, {c:cat}, {c:cp}, {c:mv}, {c:chmod} and
+{c:readlink} (the GNU or the BSD form).
+
+.h2 Settings [mac-remote-sh-settings]
+The module reads no setting.
+
+.h2 Messages [mac-remote-sh-messages]
+The module shows no message; the messages of the remote files are those of
+{x:mac-remote}.

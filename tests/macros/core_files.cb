@@ -82,6 +82,11 @@ module core_files {
             string_match(text, "([0-9]+) ([0-9]+)", 1, 1, caps) != 0) {
             file_op_identity(token, 1, atoi(list_get(caps, 2), 10),
                              atoi(list_get(caps, 3), 10), 0, -1, 0, 0, 1);
+            if (index(map_get(paths, key(id)), "ro.txt") != 0) {
+                // A file which the login may not write: the settings are known.
+                file_op_identity(token, 1, atoi(list_get(caps, 2), 10),
+                                 atoi(list_get(caps, 3), 10), 0, 420, 0, 0, 0);
+            }
         } else {
             file_op_identity(token, 0, 0, 0, 0, -1, 0, 0, 1);
         }
@@ -101,6 +106,7 @@ module core_files {
 
         map_set(tokens, key(id), token);
         map_set(finals, key(id), final_status);
+        map_set(paths, key(id), name);
     }
 
 
@@ -122,8 +128,24 @@ module core_files {
 
     static void h_open(int token, string name)
     {
-        int id = job_start(["/bin/sh", "-c",
-                            "test -e \"$1\" || exit 3; cat \"$1\"",
+        int id;
+
+        // The read of "echo:bad.txt" fails.
+        if (real(name) == "bad.txt") {
+            id = job_start(["/bin/sh", "-c", "exit 5"], [], "",
+                           ["", "", "core_files::on_read_end"], "", 0, 0,
+                           "");
+            map_set(tokens, key(id), token);
+            map_set(paths, key(id), name);
+            return;
+        }
+        // The name "echo:alias.txt" is another name of src.txt.
+        if (real(name) == "alias.txt") {
+            file_op_name(token, "echo:src.txt");
+            name = "echo:src.txt";
+        }
+        id = job_start(["/bin/sh", "-c",
+                        "test -e \"$1\" || exit 3; cat \"$1\"",
                             "sh", real(name)], [], "",
                            ["core_files::on_read_out", "",
                             "core_files::on_read_end"], "", 0, 0, "");
@@ -146,7 +168,8 @@ module core_files {
     }
 
 
-    static void h_save(int token, string name, int force)
+    static void h_save(int token, string name, int force, int backup,
+                       int anyway)
     {
         int id = job_start(["/bin/sh", "-c", "cat > \"$1\"", "sh",
                             real(name)], [], "",
@@ -314,6 +337,76 @@ module core_files {
             list_join(l, ",") != "gamma,delta,epsilon,alpha,beta") {
             return "the file after the save: " + list_join(l, ",");
         }
+        return "";
+    }
+
+
+    // The handler gives the file another name (file_op_name).
+    string named_start(void)
+    {
+        finished = 0;
+        if (edit_file("echo:alias.txt") != 1) {
+            return "edit_file of an alias";
+        }
+        return "";
+    }
+
+
+    int named_done(void)
+    {
+        return finished >= 1;
+    }
+
+
+    string named_check(void)
+    {
+        return "";
+    }
+
+
+    // A file which the login may not write is read only in the buffer.
+    string readonly_start(void)
+    {
+        finished = 0;
+        write_file_lines("ro.txt", ["fixed"]);
+        if (edit_file("echo:ro.txt") != 1) {
+            return "edit_file of a read only file";
+        }
+        return "";
+    }
+
+
+    int readonly_done(void)
+    {
+        return finished >= 1;
+    }
+
+
+    string readonly_check(void)
+    {
+        return "";
+    }
+
+
+    // A read which fails leaves the new buffer with the name and no text.
+    string failed_start(void)
+    {
+        finished = 0;
+        if (edit_file("echo:bad.txt") != 1) {
+            return "edit_file of a name which cannot be read";
+        }
+        return "";
+    }
+
+
+    int failed_done(void)
+    {
+        return finished >= 1;
+    }
+
+
+    string failed_check(void)
+    {
         return "";
     }
 

@@ -35,8 +35,11 @@ the same name.
 The commands are, in the order of the list of {c:file_handler_register}: open,
 save, check, identity, {c:set_path} and list.  The first two arguments of a
 command are the number of the operation ({c:TOKEN}) and the name of the file
-({c:PATH}); save has a third, {c:FORCE}, which is 1 when the check of the
-change is to be skipped.  An empty string means that the operation is not
+({c:PATH}); save has three more: {c:FORCE}, which is 1 when the check of the
+change is to be skipped, {c:BACKUP}, which is 1 when the old file is to be
+kept as a backup before this save (backups are on and no save of the file was
+made yet), and {c:ANYWAY}, which is 1 when a file which is read only on the
+other end may be written.  An empty string means that the operation is not
 served.  Each operation ends with {c:file_op_done}.  A read gives the text
 with {c:file_op_text} and the identity of the file with {c:file_op_identity};
 a save reads the text to write with {c:file_op_text_get} in slices.  The
@@ -134,7 +137,8 @@ Ends an operation.  status is 0 for success, 1 for a file which does not exist
 reason), 3 for a file which changed on the other end (a save: nothing was
 written, and the next save goes through), 4 for a file which is read only on
 the other end. A read puts the text into the buffer, takes the name and the
-identity of the file and marks the buffer as not changed; a save marks the
+identity of the file, marks the buffer as not changed and as read only when the
+identity says that the login may not write the file; a save marks the
 buffer as saved if it was not changed meanwhile.
 .code
 file_op_done (int token, int status, string message)
@@ -193,6 +197,26 @@ Argument | Type
 Result: The number of lines (0 if the token is not that of a save).
 Messages: none.
 Related: {c:file_op_bytes}, {x:prog-primitives-handlers-file-op-bytes}.
+
+.h3 file_op_name [prog-primitives-handlers-file-op-name]
+Gives the name which the file has after a read.  A handler which resolves a
+name (for example one with a tilde for the home directory of the other end)
+calls it before {c:file_op_done}; the buffer then has that name, and the
+identity check and the save use it.  Without the call the file keeps the name
+which was asked for.
+.code
+file_op_name (int token, string name)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:token} | an int, the token of a read
+{c:name} | a string, the whole name, with the start of the handler
+.end
+Result: 1, or 0 if the token is not that of a read.
+Messages: none.
+Errors: An empty name is an error.
+Related: {c:file_op_done}, {x:prog-primitives-handlers-file-op-done}.
 
 .h3 file_op_text [prog-primitives-handlers-file-op-text]
 Appends text to the contents of a file which is being read.  The buffer is not

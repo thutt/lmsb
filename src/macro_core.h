@@ -165,6 +165,10 @@ struct core_fop {
     enum fop_kind kind;
     int buffer;                 /* The number of the buffer, or zero. */
     char *path;
+    char *name;                 /* The name of the file after an open. */
+    int restore;                /* Put the cursor back after the read. */
+    size_t restore_line;
+    size_t restore_column;
     char *text;                 /* Staged text (open), snapshot (save). */
     size_t length;
     size_t capacity;
@@ -581,6 +585,11 @@ macro_core_buffer_id(const struct macro_editor *editor);
 
 int
 macro_askpass_register(struct macro_engine *engine);
+
+
+/* Whether a handler of the macros serves the name of a file. */
+int
+macro_filehandler_claims(struct macro_core *core, const char *path);
 
 
 /* The front end shows the questions; NULL for none. */

@@ -113,6 +113,11 @@ struct net_buffers {
     /* Put the cursor of every view of the buffer at a line and a column (a
      * file which was read again keeps the place of the person); may be NULL. */
     void (*restore)(void *context, int id, size_t line, size_t column);
+    /* Where the cursor of the buffer is to be put after a read, or zero (the
+     * start of the text).  "reload" is not zero when the buffer holds this
+     * very file already.  May be NULL. */
+    int (*view)(void *context, int id, int reload, size_t *line,
+                size_t *column);
     void *context;
 };
 
@@ -199,6 +204,10 @@ struct net {
     int restore;                    /* The next read keeps the cursor. */
     size_t restore_line;
     size_t restore_column;
+    /* Whether a macro handler serves a name (it then does the work, and the
+     * name is not expanded here).  May be NULL. */
+    int (*claimed)(void *context, const char *name);
+    void *claimed_context;
     struct buffer *buffer;
     struct file *file;
     net_message_fn message;

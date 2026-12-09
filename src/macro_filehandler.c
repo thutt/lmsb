@@ -125,6 +125,7 @@ static void
 fop_clear(struct core_fop *op)
 {
     free(op->path);
+    free(op->name);
     free(op->text);
     free(op->lines);
     free(op->callback);
@@ -281,6 +282,13 @@ backend_open(void *context, struct file *file, const char *path,
     }
     op->buffer = id;
     op->path = copy_text(path);
+    if (core->buffers->view != NULL &&
+        core->buffers->view(core->buffers->context, id,
+                            file->path != NULL &&
+                            strcmp(file->path, path) == 0,
+                            &op->restore_line, &op->restore_column) != 0) {
+        op->restore = 1;
+    }
     if (op->path == NULL ||
         send_command(core, handler, FH_OPEN, op->token, path, 0, 0) != 0) {
         fop_clear(op);
@@ -342,7 +350,7 @@ backend_save(void *context, struct file *file, int force, char *message,
     }
     if (file->write_anyway == 0 && file->identity.exists != 0 &&
         file->identity.settings != 0 && file->identity.writable == 0) {
-        snprintf(message, size, "%s: the file is read only on the other end",
+        snprintf(message, size, "%s: the file is read only on the disk",
                  file->path);
 
         return FILES_READ_ONLY;
@@ -360,8 +368,13 @@ backend_save(void *context, struct file *file, int force, char *message,
     op->capacity = op->length;
     op->changes = buffer_change_count(file->buffer);
     if (op->path == NULL || op->text == NULL ||
-        send_command(core, handler, FH_SAVE, op->token, file->path, 1,
-                     force != 0) != 0) {
+        macro_core_queue_values(core, handler->module,
+                                handler->command[FH_SAVE], "isiii",
+                                conv_long(op->token), file->path,
+                                conv_long(force != 0),
+                                conv_long(file->backup != 0 &&
+                                          file->saved_once == 0),
+                                conv_long(file->write_anyway != 0)) != 0) {
         fop_clear(op);
         snprintf(message, size, "%s: out of memory.", file->path);
 
@@ -465,6 +478,13 @@ backend_identity(void *context, struct file *file, int id, int start,
 
     return ask_identity(core, handler, slot, file, id) != 0 ?
         REMOTE_WATCH_PENDING : REMOTE_WATCH_SKIP;
+}
+
+
+int
+macro_filehandler_claims(struct macro_core *core, const char *path)
+{
+    return handler_for(core, path) != NULL;
 }
 
 
@@ -693,6 +713,35 @@ prim_file_op_text_hex(struct macro_call *call)
 
 
 static int
+prim_file_op_name(struct macro_call *call)
+{
+    struct macro_core *core = macro_core_of(call);
+    struct core_fop *op;
+    const char *name = macro_arg_string(call, 1);
+    char *copy;
+
+    if (core == NULL) {
+        return 1;
+    }
+    op = op_arg(call, core, FOP_OPEN);
+    if (op == NULL) {
+        return macro_return_int(call, 0);
+    }
+    if (name[0] == '\0') {
+        return macro_fail(call, "file_op_name: the name is empty");
+    }
+    copy = copy_text(name);
+    if (copy == NULL) {
+        return macro_fail(call, "out of memory");
+    }
+    free(op->name);
+    op->name = copy;
+
+    return macro_return_int(call, 1);
+}
+
+
+static int
 prim_file_op_identity(struct macro_call *call)
 {
     struct macro_core *core = macro_core_of(call);
@@ -735,12 +784,28 @@ finish_open(struct macro_core *core, struct core_fop *op, int status,
     struct buffer *buffer = NULL;
     struct file *file = NULL;
     struct file_identity identity;
+    const char *name = op->name != NULL ? op->name : op->path;
     char text[PATH_MAX + 128];
 
     if (status == 2 || status < 0 || status > 4 || status > 1) {
         snprintf(text, sizeof text, "%s: %s", op->path,
                  message[0] != '\0' ? message : "the read failed");
         tell(core, 1, text);
+
+        /* A read which failed leaves a buffer which was made for it, and has
+         * no name yet, with the name and no text: the session and the list
+         * of buffers still know the file, and a save asks (the file is taken
+         * as new, so that a file which is there has changed) before it
+         * replaces what is on the other end. */
+        if (core->buffers != NULL &&
+            core->buffers->lookup(core->buffers->context, op->buffer,
+                                  &buffer, &file) == 0 &&
+            file->path == NULL) {
+            memset(&identity, 0, sizeof identity);
+            if (buffer_load_bytes(buffer, "", 0) == 0) {
+                adopt(core, file, name, &identity);
+            }
+        }
 
         return;
     }
@@ -769,20 +834,26 @@ finish_open(struct macro_core *core, struct core_fop *op, int status,
             identity.size = conv_i64(op->length);
         }
     }
-    if (adopt(core, file, op->path, &identity) != 0) {
-        snprintf(text, sizeof text, "%s: out of memory.", op->path);
+    if (adopt(core, file, name, &identity) != 0) {
+        snprintf(text, sizeof text, "%s: out of memory.", name);
         tell(core, 1, text);
 
         return;
     }
+    buffer_set_read_only(buffer, identity.settings != 0 &&
+                         identity.writable == 0);
     core->buffers->loaded(core->buffers->context, op->buffer);
+    if (op->restore != 0 && core->buffers->restore != NULL) {
+        core->buffers->restore(core->buffers->context, op->buffer,
+                               op->restore_line, op->restore_column);
+    }
     macro_core_fire(core, EV_FILE_OPENED, "is", conv_long(op->buffer),
                     op->path);
     if (status == 1) {
-        snprintf(text, sizeof text, "%s: new file.", op->path);
+        snprintf(text, sizeof text, "%s: new file.", name);
     } else {
         snprintf(text, sizeof text, "Read %zu bytes from %s.", op->length,
-                 op->path);
+                 name);
     }
     tell(core, 0, text);
 }
@@ -820,7 +891,7 @@ finish_save(struct macro_core *core, struct core_fop *op, int status,
         snprintf(text, sizeof text, status == 3 ?
                  "%s: the file was changed on the other end after it was "
                  "read; save again to write it anyway." :
-                 "%s: the file is read only on the other end.", op->path);
+                 "%s: the file is read only on the disk.", op->path);
         tell(core, 1, text);
 
         return;
@@ -1267,6 +1338,7 @@ static const struct macro_primitive primitives[] = {
     { "file_handler_unregister", "s", prim_file_handler_unregister },
     { "file_op_text", "is", prim_file_op_text },
     { "file_op_text_hex", "is", prim_file_op_text_hex },
+    { "file_op_name", "is", prim_file_op_name },
     { "file_op_identity", "iiiiiiiii", prim_file_op_identity },
     { "file_op_done", "iis", prim_file_op_done },
     { "file_op_text_get", "iii", prim_file_op_text_get },

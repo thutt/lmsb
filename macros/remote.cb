@@ -16,14 +16,1101 @@
  */
 
 /*
- * Remote files.  A name of the form /ssh:user@host:/path is a file on
- * another computer; edit_file and write_buffer take such names, and the
- * primitive remote_open reads one in the background.  The text appears in the
- * buffer when it arrives.  The design is in docs/NETWORK-DESIGN.txt.  No key
+ * Remote files.  A name of the form /ssh:USER@HOST:/PATH (or /ssh:HOST:/PATH)
+ * is a file on another computer.  The module registers itself as the file
+ * handler of the start "/ssh:" (file_handler_register), so that edit_file,
+ * write_buffer, the check of the change, the session and the recovery work on
+ * such names as on local ones.  Everything runs as jobs of the core: ssh with
+ * a small script for the shell of the other end (macros/remote_sh.cb), the
+ * questions of ssh (a password, a passphrase, an unknown host key) go to the
+ * person through the question service of the core, and one connection of
+ * each host is shared by every job (ControlMaster; the master connection
+ * is a job of the core, so it ends with the editor).  The design is in
+ * docs/NETWORK-DESIGN.txt.  The module is started by lmsb::user_keys; no key
  * is assigned: run "remote::open" by name.
  */
 
 module remote {
+    int ready;          // Whether the maps are made and the handler is set.
+    int ops;            // Map of the operations: NUMBER:FIELD to the value.
+    int hosts;          // Map: state:HOST (0 down, 1 connecting, 2 up).
+    int files;          // Map: NAME|id and NAME|set, what was read or written.
+    int quest;          // Map of the number of a question to its kind.
+    int next_op;        // The number of the last operation.
+    int asking;         // Not zero when the question service runs.
+    int asked;          // Whether the service was tried.
+    int active;         // The operations on files which have not ended.
+    list waiting;       // Operations which wait for the connection of a host.
+
+    /* The flags of job_start: the output as hexadecimal text, the input
+     * pipe kept open for job_write, and no input pipe at all. */
+    static int flags_read(void)
+    {
+        return 8 + 32;
+    }
+
+
+    static int flags_write(void)
+    {
+        return 8 + 2;
+    }
+
+
+    /* The most bytes of output of a job: a remote file is as large as a
+     * local file may be. */
+    static int output_limit(void)
+    {
+        return 1099511627776;
+    }
+
+
+    static string str(int n)
+    {
+        string t;
+
+        sprintf(t, "%d", n);
+        return t;
+    }
+
+
+    static string key(int n, string field)
+    {
+        string k;
+
+        sprintf(k, "%d:%s", n, field);
+        return k;
+    }
+
+
+    static void put(int n, string field, string value)
+    {
+        map_set(ops, key(n, field), value);
+    }
+
+
+    static string get(int n, string field)
+    {
+        if (map_has(ops, key(n, field)) == 0) {
+            return "";
+        }
+        return map_get(ops, key(n, field));
+    }
+
+
+    static int geti(int n, string field)
+    {
+        return atoi(get(n, field), 10);
+    }
+
+
+    /* The text of hexadecimal text; "" if it is not text. */
+    static string text_of(string hex)
+    {
+        if (hex_decode_ok(hex) == 0) {
+            return "";
+        }
+        return hex_to_bytes(hex);
+    }
+
+
+    /* The last line of a text which is not empty. */
+    static string last_line(string text)
+    {
+        int pos;
+
+        text = trim(text);
+        pos = rindex(text, "\n");
+        if (pos != 0) {
+            text = substr(text, pos + 1, strlen(text));
+        }
+        return trim(text);
+    }
+
+
+    /* The text of a line which the script prints with the tag, or "". */
+    static string tagged(string text, string tag)
+    {
+        list found;
+
+        if (string_match(text, "(^|\n)" + tag + "( [^\n]*)?(\n|$)", 1, 1,
+                         found) == 0) {
+            return "";
+        }
+        return trim(substr(list_get(found, 3), 2, strlen(list_get(found, 3))));
+    }
+
+
+    /* ---- Names ---- */
+
+    /* Whether the name is one of a remote file. */
+    static int is_name(string name)
+    {
+        return substr(name, 1, 5) == "/ssh:" &&
+            index(substr(name, 6, strlen(name)), ":") != 0;
+    }
+
+
+    static string host_of(string name)
+    {
+        string rest;
+
+        rest = substr(name, 6, strlen(name));
+        return substr(rest, 1, index(rest, ":") - 1);
+    }
+
+
+    static string path_of(string name)
+    {
+        string rest;
+
+        rest = substr(name, 6, strlen(name));
+        return substr(rest, index(rest, ":") + 1, strlen(rest));
+    }
+
+
+    /* Why the name cannot be used, or "" when it can.  The host is made of
+     * letters, digits and . _ - @ + and does not begin with a dash (so that
+     * it cannot be an option of ssh). */
+    static string check_name(string name)
+    {
+        list found;
+        string host;
+        string path;
+
+        if (is_name(name) == 0) {
+            return name + ": not a remote name (use /ssh:user@host:/path).";
+        }
+        host = host_of(name);
+        path = path_of(name);
+        if (strlen(host) >= 200) {
+            return name + ": the host name is too long.";
+        }
+        if (string_match(host, "^[A-Za-z0-9._+][A-Za-z0-9._@+-]*$", 1, 1,
+                         found) == 0) {
+            return name + ": the host is not good (letters, digits and " +
+                ". _ - @ + only, no dash first).";
+        }
+        if (path == "" || strlen(path) >= 4096) {
+            return name + ": there is no path, or it is too long.";
+        }
+        return "";
+    }
+
+
+    /* A text as one word for a shell. */
+    static string quote(string text)
+    {
+        return "'" + string_replace(text, "'", "'\"'\"'", 2, 1) + "'";
+    }
+
+
+    /* ---- The program ssh ---- */
+
+    /* The options of ssh for the shared connection of the host. */
+    static list control_options(void)
+    {
+        string dir;
+
+        dir = inq_environment("LMSB_CONNECTION_DIR");
+        if (dir == "") {
+            dir = askpass_directory();
+        }
+        return ["-o", "ControlPath=" + dir + "/m-%C"];
+    }
+
+
+    /* The arguments of ssh which run a script on a host.  With the question
+     * service ssh may ask and uses the shared connection of the host; without
+     * it ssh never asks (BatchMode).  The watch never asks: it uses the
+     * connection which is up, and fails when there is none. */
+    static list ssh_argv(string host, string script, int watch)
+    {
+        list a;
+        string config;
+
+        a = ["ssh", "-T", "-o", "ConnectTimeout=20"];
+        if (asking != 0) {
+            if (watch != 0) {
+                a += ["-o", "ControlMaster=no", "-o", "BatchMode=yes"];
+            } else {
+                a += ["-o", "ControlMaster=auto"];
+            }
+            a += control_options();
+        } else {
+            a += ["-o", "BatchMode=yes"];
+        }
+        config = inq_environment("LMSB_SSH_CONFIG");
+        if (config != "") {
+            a += "-F";
+            a += config;
+        }
+        a += "--";
+        a += host;
+        a += "sh -c " + quote(script);
+        return a;
+    }
+
+
+    /* The arguments of ssh which make the connection of a host and keep it:
+     * no command, and a local command which says that the login is done.
+     * The program is a job of the core, so it ends when the editor does. */
+    static list master_argv(string host)
+    {
+        list a;
+        string config;
+
+        a = ["ssh", "-N", "-o", "ConnectTimeout=20", "-o",
+             "ServerAliveInterval=60", "-o", "ControlMaster=yes", "-o",
+             "PermitLocalCommand=yes", "-o", "LocalCommand=echo LMSB-UP"];
+        a += control_options();
+        config = inq_environment("LMSB_SSH_CONFIG");
+        if (config != "") {
+            a += "-F";
+            a += config;
+        }
+        a += "--";
+        a += host;
+        return a;
+    }
+
+
+    /* ---- The state of the hosts ---- */
+
+    /* 0 when no connection is known, 1 while the master job makes it, 2 when
+     * it is up. */
+    static int host_state(string host)
+    {
+        if (map_has(hosts, "state:" + host) == 0) {
+            return 0;
+        }
+        return atoi(map_get(hosts, "state:" + host), 10);
+    }
+
+
+    static void host_set(string host, int state)
+    {
+        map_set(hosts, "state:" + host, str(state));
+    }
+
+
+    /* ---- Starting and ending operations ---- */
+
+    /* The questions of ssh are put to the person once. */
+    static void ensure_questions(void)
+    {
+        if (asked == 0) {
+            asked = 1;
+            asking = askpass_start("remote::on_question");
+        }
+    }
+
+
+    static void forget(int n)
+    {
+        list names;
+        int i;
+
+        if (get(n, "kind") != "" && get(n, "kind") != "master" &&
+            get(n, "kind") != "probe") {
+            active--;
+        }
+        names = ["kind", "token", "name", "host", "path", "job", "tag",
+                 "watch", "out", "err", "hdr", "phase", "bytes",
+                 "size", "mtime", "set", "resolved", "new", "message",
+                 "next", "over", "script"];
+        i = 1;
+        while (i <= list_count(names)) {
+            map_remove(ops, key(n, list_get(names, i)));
+            i++;
+        }
+    }
+
+
+    /* End an operation with a failure and the reason. */
+    static void fail(int n, string why)
+    {
+        string kind;
+        int token;
+
+        kind = get(n, "kind");
+        token = geti(n, "token");
+        put(n, "over", "1");
+        if (kind == "master" || kind == "probe") {
+            forget(n);
+            return;
+        }
+        if (kind == "stat") {
+            file_op_done(token, 2, "");
+        } else {
+            file_op_done(token, 2, why);
+        }
+        forget(n);
+    }
+
+
+    /* The script of an operation, with the arguments of ssh. */
+    static string script_of(int n)
+    {
+        string kind;
+        string quoted;
+
+        kind = get(n, "kind");
+        quoted = quote(get(n, "path"));
+        if (kind == "open") {
+            return remote_sh::read_script(quoted);
+        }
+        if (kind == "stat") {
+            return remote_sh::stat_script(quoted);
+        }
+        if (kind == "list") {
+            return remote_sh::list_script(quoted);
+        }
+        return get(n, "script");
+    }
+
+
+    /* Start the job of an operation now.  Returns 1 if it started. */
+    static int launch(int n)
+    {
+        list env;
+        int id;
+        int flags;
+        string kind;
+
+        kind = get(n, "kind");
+        flags = flags_read();
+        if (kind == "save") {
+            flags = flags_write();
+        }
+        env = [];
+        if (asking != 0) {
+            env = askpass_env(get(n, "tag"));
+        }
+        id = job_start(ssh_argv(get(n, "host"), script_of(n),
+                                geti(n, "watch")), env, "",
+                       ["remote::on_out", "remote::on_err", "remote::on_end"],
+                       "", flags, output_limit(), n);
+        if (id == 0) {
+            if (index(inq_core_error(), "ssh") != 0) {
+                fail(n, "The program ssh is not installed (package " +
+                     "openssh-client; see scripts/prereqs.list).");
+            } else {
+                fail(n, inq_core_error());
+            }
+            return 0;
+        }
+        put(n, "job", str(id));
+        if (kind == "save") {
+            idle_task("remote::pump " + str(n));
+        }
+        return 1;
+    }
+
+
+    /* Start the job which makes the connection of a host.  The first
+     * operation of a host which has no connection starts it; the others wait
+     * until it says that the login is done (it asks the questions of ssh). */
+    static void connect_host(string host)
+    {
+        int n;
+        int id;
+        list a;
+        string config;
+
+        next_op++;
+        n = next_op;
+        put(n, "kind", "probe");
+        put(n, "host", host);
+        put(n, "tag", str(n));
+        host_set(host, 1);
+        a = ["ssh", "-O", "check", "-o", "BatchMode=yes"];
+        a += control_options();
+        config = inq_environment("LMSB_SSH_CONFIG");
+        if (config != "") {
+            a += "-F";
+            a += config;
+        }
+        a += "--";
+        a += host;
+        id = job_start(a, [], "", ["", "", "remote::on_end"], "",
+                       flags_read(), output_limit(), n);
+        if (id == 0) {
+            forget(n);
+            start_master(host);
+            return;
+        }
+        put(n, "job", str(id));
+    }
+
+
+    /* The master job of a host: see connect_host. */
+    static void start_master(string host)
+    {
+        int n;
+        int id;
+
+        next_op++;
+        n = next_op;
+        put(n, "kind", "master");
+        put(n, "host", host);
+        put(n, "tag", str(n));
+        host_set(host, 1);
+        id = job_start(master_argv(host), askpass_env(str(n)), "",
+                       ["remote::on_out", "remote::on_err", "remote::on_end"],
+                       "", flags_read(), output_limit(), n);
+        if (id == 0) {
+            host_set(host, 0);
+            release(host, inq_core_error());
+            forget(n);
+            return;
+        }
+        put(n, "job", str(id));
+    }
+
+
+    /* Run an operation, or let it wait for the connection of its host. */
+    static void submit(int n)
+    {
+        string host;
+        int state;
+
+        host = get(n, "host");
+        if (asking == 0 || geti(n, "watch") != 0) {
+            launch(n);
+            return;
+        }
+        state = host_state(host);
+        if (state == 2) {
+            launch(n);
+            return;
+        }
+        waiting += n;
+        if (state == 0) {
+            connect_host(host);
+        }
+    }
+
+
+    /* The operations which wait for a host: run them, or end them. */
+    static void release(string host, string why)
+    {
+        list rest;
+        list now;
+        int i;
+        int n;
+
+        rest = [];
+        now = [];
+        i = 1;
+        while (i <= list_count(waiting)) {
+            n = list_get(waiting, i);
+            if (get(n, "host") == host) {
+                now += n;
+            } else {
+                rest += n;
+            }
+            i++;
+        }
+        waiting = rest;
+        i = 1;
+        while (i <= list_count(now)) {
+            n = list_get(now, i);
+            if (why == "") {
+                launch(n);
+            } else {
+                fail(n, why);
+            }
+            i++;
+        }
+    }
+
+
+    /* A new operation of a kind on a file name.  Returns its number. */
+    static int new_op(string kind, int token, string name, int watch)
+    {
+        int n;
+
+        next_op++;
+        n = next_op;
+        active++;
+        put(n, "kind", kind);
+        put(n, "token", str(token));
+        put(n, "name", name);
+        put(n, "host", host_of(name));
+        put(n, "path", path_of(name));
+        put(n, "tag", str(n));
+        put(n, "watch", str(watch));
+        return n;
+    }
+
+
+    /* The reason a job failed: the line of the script, or else the last
+     * line of the error output of ssh. */
+    static string reason_of(int n, string stdout_text)
+    {
+        string why;
+
+        if (askpass_was_cancelled(get(n, "tag")) != 0) {
+            return "cancelled: the question of ssh was not answered.";
+        }
+        why = tagged(stdout_text, "B-ERR");
+        if (why == "") {
+            why = last_line(get(n, "err"));
+        }
+        if (why == "") {
+            why = "the transfer failed";
+        }
+        return why;
+    }
+
+
+    /* ---- The events of the jobs ---- */
+
+    /* The place of the first line end in hexadecimal text which starts at
+     * a byte, or 0. */
+    static int find_lf(string hex)
+    {
+        int start;
+        int p;
+
+        start = 1;
+        while (start <= strlen(hex)) {
+            p = index(substr(hex, start, strlen(hex)), "0a");
+            if (p == 0) {
+                return 0;
+            }
+            p += start - 1;
+            if (p - (p / 2) * 2 == 1) {
+                return p;
+            }
+            start = p + 1;
+        }
+        return 0;
+    }
+
+
+    /* One line of the start of the output of a read. */
+    static void header_line(int n, string line)
+    {
+        list found;
+
+        if (substr(line, 1, 7) == "B-NAME ") {
+            put(n, "resolved", substr(line, 8, strlen(line)));
+        } else if (substr(line, 1, 6) == "B-ERR ") {
+            put(n, "message", substr(line, 7, strlen(line)));
+            put(n, "phase", "3");
+        } else if (line == "B-NEW") {
+            put(n, "new", "1");
+            put(n, "phase", "3");
+        } else if (string_match(line, "^B-META ([0-9]+) ([0-9]+)(" +
+                                " ([0-7]+) ([0-9]+) ([0-9]+) ([0-9]+) " +
+                                "([01]))?$", 1, 1, found) != 0) {
+            put(n, "size", list_get(found, 2));
+            put(n, "mtime", list_get(found, 3));
+            put(n, "set", substr(list_get(found, 4), 2, 100));
+            put(n, "phase", "2");
+        }
+    }
+
+
+    /* The output of a read: lines of the script first, then the bytes of the
+     * file, which go to the file layer as they come. */
+    static void open_out(int n, string hex)
+    {
+        string head;
+        int p;
+
+        if (geti(n, "phase") == 3) {
+            return;
+        }
+        if (geti(n, "phase") == 2) {
+            put(n, "bytes", str(geti(n, "bytes") + strlen(hex) / 2));
+            file_op_text_hex(geti(n, "token"), hex);
+            return;
+        }
+        head = get(n, "hdr") + hex;
+        put(n, "hdr", "");
+        p = find_lf(head);
+        while (p != 0 && geti(n, "phase") < 2) {
+            header_line(n, text_of(substr(head, 1, p - 1)));
+            head = substr(head, p + 2, strlen(head));
+            p = find_lf(head);
+        }
+        if (geti(n, "phase") == 2) {
+            if (head != "") {
+                put(n, "bytes", str(strlen(head) / 2));
+                file_op_text_hex(geti(n, "token"), head);
+            }
+        } else if (geti(n, "phase") == 0) {
+            if (strlen(head) > 8192) {
+                put(n, "phase", "3");
+            } else {
+                put(n, "hdr", head);
+            }
+        }
+    }
+
+
+    /* The handlers of the jobs get the number of the operation as the tag
+     * which job_start was given. */
+    static void on_out(int id, string hex, int n)
+    {
+        if (get(n, "kind") == "") {
+            return;
+        }
+        if (get(n, "kind") == "open") {
+            open_out(n, hex);
+        } else if (get(n, "kind") == "master") {
+            put(n, "out", get(n, "out") + hex);
+            if (host_state(get(n, "host")) == 1 &&
+                index(text_of(get(n, "out")), "LMSB-UP") != 0) {
+                host_set(get(n, "host"), 2);
+                release(get(n, "host"), "");
+            }
+        } else {
+            put(n, "out", get(n, "out") + hex);
+        }
+    }
+
+
+    /* The error output is text, whatever the flags of the job say. */
+    static void on_err(int id, string text, int n)
+    {
+        string old;
+
+        if (get(n, "kind") == "") {
+            return;
+        }
+        old = get(n, "err") + text;
+        if (strlen(old) > 4096) {
+            old = substr(old, strlen(old) - 4095, 4096);
+        }
+        put(n, "err", old);
+    }
+
+
+    /* Give the identity to the file layer, and keep what was told. */
+    static void identity(int token, string name, int size, int mtime,
+                         string set)
+    {
+        list fields;
+
+        map_set(files, name + "|id", str(size) + " " + str(mtime));
+        map_set(files, name + "|set", set);
+        if (set == "") {
+            file_op_identity(token, 1, size, mtime, 0, -1, 0, 0, 1);
+            return;
+        }
+        fields = [];
+        string_match(set, "^([0-7]+) ([0-9]+) ([0-9]+) ([0-9]+) ([01])$", 1,
+                     1, fields);
+        file_op_identity(token, 1, size, mtime, 0,
+                         atoi(list_get(fields, 2), 8),
+                         atoi(list_get(fields, 3), 10),
+                         atoi(list_get(fields, 4), 10),
+                         atoi(list_get(fields, 6), 10));
+    }
+
+
+    static void end_open(int n, int failed, string stdout_text)
+    {
+        int token;
+        string name;
+        string asked_name;
+
+        token = geti(n, "token");
+        asked_name = get(n, "name");
+        if (get(n, "message") != "") {
+            fail(n, get(n, "message"));
+            return;
+        }
+        if (failed != 0) {
+            fail(n, reason_of(n, stdout_text));
+            return;
+        }
+        name = asked_name;
+        if (get(n, "resolved") != "") {
+            name = "/ssh:" + get(n, "host") + ":" + get(n, "resolved");
+        }
+        if (name != asked_name) {
+            file_op_name(token, name);
+        }
+        if (get(n, "new") != "") {
+            map_set(files, name + "|id", "none");
+            map_set(files, name + "|set", "");
+            file_op_identity(token, 0, 0, 0, 0, -1, 0, 0, 1);
+            file_op_done(token, 1, "");
+            forget(n);
+            return;
+        }
+        if (geti(n, "phase") != 2 || geti(n, "bytes") != geti(n, "size")) {
+            fail(n, "the file ended early or changed while it was read.");
+            return;
+        }
+        identity(token, name, geti(n, "size"), geti(n, "mtime"),
+                 get(n, "set"));
+        file_op_done(token, 0, "");
+        forget(n);
+    }
+
+
+    static void end_stat(int n, int failed, string stdout_text)
+    {
+        int token;
+        list found;
+
+        token = geti(n, "token");
+        if (failed == 0 && index(stdout_text, "B-NEW") != 0) {
+            file_op_identity(token, 0, 0, 0, 0, -1, 0, 0, 1);
+            file_op_done(token, 0, "");
+        } else if (failed == 0 &&
+                   string_match(stdout_text, "B-META ([0-9]+) ([0-9]+)", 1, 1,
+                                found) != 0) {
+            file_op_identity(token, 1, atoi(list_get(found, 2), 10),
+                             atoi(list_get(found, 3), 10), 0, -1, 0, 0, 1);
+            file_op_done(token, 0, "");
+        } else {
+            file_op_done(token, 2, "");
+        }
+        forget(n);
+    }
+
+
+    static void end_save(int n, int failed, int status, string stdout_text)
+    {
+        int token;
+        string name;
+        string line;
+        string note;
+        list found;
+        int bytes;
+
+        token = geti(n, "token");
+        name = get(n, "name");
+        bytes = file_op_bytes(token);
+        line = tagged(stdout_text, "B-CHANGED");
+        if (status == 5 || line != "") {
+            if (string_match(line, "^([0-9]+) ([0-9]+)$", 1, 1, found) != 0) {
+                map_set(files, name + "|id", list_get(found, 2) + " " +
+                        list_get(found, 3));
+                file_op_identity(token, 1, atoi(list_get(found, 2), 10),
+                                 atoi(list_get(found, 3), 10), 0, -1, 0, 0,
+                                 1);
+            }
+            file_op_done(token, 3, "");
+        } else if (index(stdout_text, "B-RO") != 0) {
+            file_op_done(token, 4, "");
+        } else if (failed != 0) {
+            fail(n, reason_of(n, stdout_text));
+            return;
+        } else if (string_match(stdout_text, "B-META ([0-9]+) ([0-9]+)", 1, 1,
+                                found) != 0) {
+            identity(token, name, atoi(list_get(found, 2), 10),
+                     atoi(list_get(found, 3), 10),
+                     map_has(files, name + "|set") != 0 ?
+                     map_get(files, name + "|set") : "");
+            file_op_done(token, 0, "");
+            note = tagged(stdout_text, "B-NOTE");
+            if (note != "") {
+                message("Wrote %d bytes to %s; %s.", bytes, name, note);
+            }
+        } else {
+            fail(n, "the answer of the other end was not understood.");
+            return;
+        }
+        forget(n);
+    }
+
+
+    static void end_list(int n, int failed, string stdout_text)
+    {
+        int token;
+        list entries;
+        string rest;
+        string line;
+        string why;
+        int pos;
+
+        token = geti(n, "token");
+        why = tagged(stdout_text, "B-ERR");
+        if (failed != 0 || why != "") {
+            fail(n, why != "" ? why : reason_of(n, stdout_text));
+            return;
+        }
+        entries = [];
+        rest = stdout_text;
+        while (rest != "") {
+            pos = index(rest, "\n");
+            if (pos == 0) {
+                pos = strlen(rest) + 1;
+            }
+            line = substr(rest, 1, pos - 1);
+            rest = substr(rest, pos + 1, strlen(rest));
+            if (line != "" && line != "B-LIST") {
+                entries += line;
+            }
+        }
+        list_sort(entries, 0);
+        file_op_dir(token, entries);
+        file_op_done(token, 0, "");
+        forget(n);
+    }
+
+
+    /* The master job of a host ended: a login which did not happen fails
+     * the operations which wait for it, and a connection which was up is
+     * gone, so that the next operation makes it again. */
+    static void end_probe(int n, int failed)
+    {
+        string host;
+
+        host = get(n, "host");
+        forget(n);
+        if (failed == 0) {
+            host_set(host, 2);
+            release(host, "");
+        } else {
+            start_master(host);
+        }
+    }
+
+
+    static void end_master(int n, string stdout_text)
+    {
+        string host;
+
+        host = get(n, "host");
+        if (host_state(host) == 1) {
+            host_set(host, 0);
+            release(host, reason_of(n, stdout_text));
+        } else {
+            host_set(host, 0);
+        }
+        forget(n);
+    }
+
+
+    static void on_end(int id, int status, int signaled, int truncated, int n)
+    {
+        string stdout_text;
+        int failed;
+
+        if (get(n, "kind") == "") {
+            return;
+        }
+        failed = status != 0 || signaled != 0;
+        put(n, "over", "1");
+        if (get(n, "kind") != "open") {
+            stdout_text = text_of(get(n, "out"));
+        } else {
+            stdout_text = "";
+        }
+        if (get(n, "kind") == "probe") {
+            end_probe(n, failed);
+        } else if (get(n, "kind") == "master") {
+            end_master(n, stdout_text);
+        } else if (get(n, "kind") == "open") {
+            end_open(n, failed, "");
+        } else if (get(n, "kind") == "stat") {
+            end_stat(n, failed, stdout_text);
+        } else if (get(n, "kind") == "save") {
+            end_save(n, failed, status, stdout_text);
+        } else {
+            end_list(n, failed, stdout_text);
+        }
+    }
+
+
+    /* ---- The questions of ssh ---- */
+
+    static void on_question(int qid, string tag, string kind, string prompt)
+    {
+        map_set(quest, str(qid), kind);
+        if (ask_user(kind, prompt, "remote::on_answer", str(qid)) == 0) {
+            askpass_cancel(qid);
+        }
+    }
+
+
+    static void on_answer(int id, string tag, int status, string answer)
+    {
+        int qid;
+        string kind;
+
+        qid = atoi(tag, 10);
+        kind = "";
+        if (map_has(quest, tag) != 0) {
+            kind = map_get(quest, tag);
+            map_remove(quest, tag);
+        }
+        if (status == 0 || kind == "yesno" && answer != "yes") {
+            askpass_cancel(qid);
+        } else {
+            askpass_answer(qid, answer);
+        }
+    }
+
+
+    /* ---- The file handler ---- */
+
+    /* The text of a save goes to the job in slices, from idle slices, so that
+     * the window is never held and a large file never fills the pipe. */
+    int pump(int n)
+    {
+        int token;
+        int id;
+        int first;
+        int lines;
+        int count;
+        int average;
+
+        if (geti(n, "over") != 0 || get(n, "job") == "") {
+            return 0;
+        }
+        token = geti(n, "token");
+        id = geti(n, "job");
+        if (job_state(id) != 2 && job_state(id) != 1) {
+            return 0;
+        }
+        first = geti(n, "next");
+        if (first == 0) {
+            first = 1;
+        }
+        lines = file_op_line_count(token);
+        if (first > lines) {
+            job_close_input(id);
+            return 0;
+        }
+        average = file_op_bytes(token) / (lines + 1) + 1;
+        count = 500000 / average;
+        if (count < 1) {
+            count = 1;
+        }
+        if (count > 4000) {
+            count = 4000;
+        }
+        if (job_write_hex(id, file_op_text_get_hex(token, first, count))
+            == 0) {
+            return 1;
+        }
+        put(n, "next", str(first + count));
+        return 1;
+    }
+
+
+    static void h_open(int token, string name)
+    {
+        string why;
+        int n;
+
+        why = check_name(name);
+        if (why != "") {
+            file_op_done(token, 2, why);
+            return;
+        }
+        ensure_questions();
+        n = new_op("open", token, name, 0);
+        submit(n);
+    }
+
+
+    static void h_save(int token, string name, int force, int backup,
+                       int anyway)
+    {
+        string why;
+
+
+        string expect;
+        string rec;
+        string check;
+        int n;
+
+        why = check_name(name);
+        if (why != "") {
+            file_op_done(token, 2, why);
+            return;
+        }
+        ensure_questions();
+        expect = "none";
+        if (map_has(files, name + "|id") != 0) {
+            expect = map_get(files, name + "|id");
+        }
+        rec = "";
+        if (map_has(files, name + "|set") != 0) {
+            rec = string_replace(map_get(files, name + "|set"), " [01]$", "",
+                                 1, 0);
+        }
+        check = "1";
+        if (force != 0) {
+            check = "0";
+        }
+        n = new_op("save", token, name, 0);
+        put(n, "script", remote_sh::save_script(quote(path_of(name)), check,
+                                                expect, str(backup), rec,
+                                                str(anyway)));
+        submit(n);
+    }
+
+
+    /* The identity of the file, for the watch of the change. */
+    static void h_identity(int token, string name)
+    {
+        string why;
+        int n;
+
+        why = check_name(name);
+        if (why != "" || asking != 0 && host_state(host_of(name)) != 2) {
+            file_op_done(token, 2, "");
+            return;
+        }
+        n = new_op("stat", token, name, 1);
+        submit(n);
+    }
+
+
+    static void h_list(int token, string name)
+    {
+        string why;
+        int n;
+
+        why = check_name(name);
+        if (why != "") {
+            file_op_done(token, 2, why);
+            return;
+        }
+        ensure_questions();
+        n = new_op("list", token, name, 0);
+        submit(n);
+    }
+
+
+    /* The number of operations on remote files which have not ended (the
+     * master connections of the hosts, which stay, do not count). */
+    int pending(void)
+    {
+        return active;
+    }
+
+
+    /* Register the file handler of the names /ssh:HOST:/PATH.  The program
+     * calls it at the start, from lmsb::user_keys. */
+    void start(void)
+    {
+        if (ready == 0) {
+            ops = map_new();
+            hosts = map_new();
+            files = map_new();
+            quest = map_new();
+            waiting = [];
+            ready = 1;
+        }
+        file_handler_register("/ssh:", ["remote::h_open", "remote::h_save",
+                                        "remote::h_identity",
+                                        "remote::h_identity", "",
+                                        "remote::h_list"]);
+    }
+
+
     /*
      * Ask for a remote name, and read that file into the buffer.  A buffer
      * with changes is replaced only after a "y" to the question.

@@ -15,12 +15,13 @@
  */
 
 /*
- * Test of the remote files against a real sshd (item C167).  The test starts
- * an sshd of its own on a private port of 127.0.0.1, with a private host key
- * and private keys of the user, and stops it by its process id.  The editor
- * runs with the questions of ssh switched on (the real program lmsb-askpass
- * and the socket of src/askpass.c), the answers being given by a hook of the
- * test.  Nothing of the real HOME, of ~/.ssh or of an agent is used: HOME is
+ * Test of the remote files, the macro module macros/remote.cb, against a real
+ * sshd (item C167).  The test starts an sshd of its own on a private port of
+ * 127.0.0.1, with a private host key and private keys of the user, and stops
+ * it by its process id.  The module runs with the questions of ssh switched on
+ * (the real program lmsb-askpass and the question service of the core), the
+ * answers being given by the front end of the test (struct core_asker).
+ * Nothing of the real HOME, of ~/.ssh or of an agent is used: HOME is
  * private, SSH_AUTH_SOCK is removed and the configuration of ssh is a file of
  * the test (LMSB_SSH_CONFIG).
  *
@@ -36,7 +37,7 @@
 
 #define _POSIX_C_SOURCE 200809L
 
-#include "askpass.h"
+#include "macro_core.h"
 #include "check.h"
 #include "conv.h"
 #include "editor.h"
@@ -56,25 +57,21 @@
 #define PASSPHRASE "correct horse"
 #define LARGE (20 << 20)
 #define MAX_ASKS 16
+#define TEXT_MAX 8192
+#define JOBS_AT_ONCE 8
 
 struct seen {
     int count;
-    enum askpass_kind kind[MAX_ASKS];
+    enum ask_kind kind[MAX_ASKS];
     char prompt[MAX_ASKS][200];
     int cancel;                     /* Answer every question with a cancel. */
 };
 
-struct counted {
-    int total;
-    int errors;
-    char last[NET_MESSAGE];
-};
-
 static struct editor ed;
 static struct filewatch watch;
-static struct askpass ap;
+static int pending_ask;             /* The question which waits, or 0. */
+static enum ask_kind pending_kind;
 static struct seen seen;
-static struct counted counted;
 static char sshd_path[PATH_MAX];
 static char config_path[PATH_MAX * 2];
 static char data[PATH_MAX * 2];
@@ -93,25 +90,53 @@ nap(void)
 }
 
 
-static void
-on_ask(void *context, const struct askpass_question *question)
+/* The front end of the questions of the core: the question is noted and
+ * answered by answer_ask from the loop which waits for the jobs, as the dialog
+ * of the program answers from its own loop. */
+static int
+front_ask(void *context, int id, enum ask_kind kind, const char *prompt)
 {
     struct seen *s = context;
 
     if (s->count < MAX_ASKS) {
-        s->kind[s->count] = question->kind;
-        snprintf(s->prompt[s->count], sizeof s->prompt[0], "%.190s",
-                 question->prompt);
+        s->kind[s->count] = kind;
+        snprintf(s->prompt[s->count], sizeof s->prompt[0], "%.190s", prompt);
     }
     s->count++;
-    if (s->cancel != 0) {
-        askpass_answer(&ap, question->id, NULL);
-    } else if (question->kind == ASKPASS_YESNO) {
-        askpass_answer(&ap, question->id, "yes");
-    } else if (question->kind == ASKPASS_SECRET) {
-        askpass_answer(&ap, question->id, PASSPHRASE);
+    pending_ask = id;
+    pending_kind = kind;
+
+    return 0;
+}
+
+
+static void
+front_cancel(void *context, int id)
+{
+    LMSB_UNUSED(context);
+    if (pending_ask == id) {
+        pending_ask = 0;
+    }
+}
+
+
+static void
+answer_ask(void)
+{
+    int id = pending_ask;
+
+    if (id == 0) {
+        return;
+    }
+    pending_ask = 0;
+    if (seen.cancel != 0) {
+        macro_core_answer(&ed.core, id, NULL);
+    } else if (pending_kind == ASK_KIND_YESNO) {
+        macro_core_answer(&ed.core, id, "yes");
+    } else if (pending_kind == ASK_KIND_SECRET) {
+        macro_core_answer(&ed.core, id, PASSPHRASE);
     } else {
-        askpass_answer(&ap, question->id, "");
+        macro_core_answer(&ed.core, id, "");
     }
 }
 
@@ -327,7 +352,7 @@ find_program(const char *name, char *path, size_t size)
     const char *places[] = { "/usr/sbin", "/sbin", "/usr/bin", "/bin", NULL };
     size_t i;
 
-    if (net_have_program(name) != 0) {
+    {
         const char *list = getenv("PATH");
         const char *at = list != NULL ? list : "";
 
@@ -582,11 +607,89 @@ stop_sshd(void)
 }
 
 
-/* Run the editor until the jobs have ended; the questions are served. */
+/* One turn of the main loop: the jobs, the events, the idle tasks and the
+ * dialog of the questions. */
+static void
+turn(void)
+{
+    editor_poll(&ed);
+    editor_events_run(&ed, 20);
+    editor_idle_run(&ed, 20);
+    answer_ask();
+}
+
+
+/* Whether a program is in PATH. */
+static int
+have_program(const char *name)
+{
+    char path[PATH_MAX * 2];
+    const char *list = getenv("PATH");
+    const char *at = list != NULL ? list : "";
+
+    while (*at != '\0') {
+        const char *end = strchr(at, ':');
+        size_t length = end != NULL ? conv_size(end - at) : strlen(at);
+
+        snprintf(path, sizeof path, "%.*s/%s", conv_int(conv_i64(length)),
+                 at, name);
+        if (length > 0 && access(path, X_OK) == 0) {
+            return 1;
+        }
+        if (end == NULL) {
+            break;
+        }
+        at = end + 1;
+    }
+
+    return 0;
+}
+
+
+/* The number of operations of the module which have not ended (the master
+ * connections stay as long as the editor does and do not count). */
+static int
+operations_left(void)
+{
+    struct macro_error error;
+    struct macro_value result;
+    int left = 0;
+
+    memset(&result, 0, sizeof result);
+    CHECK(macro_execute(ed.engine, "remote::pending", &result, &error) == 0);
+    if (result.type == MACRO_INT) {
+        left = conv_int(result.i);
+    }
+    macro_value_clear(&result);
+
+    return left;
+}
+
+
+/* Run the editor until the operations have ended; the questions are
+ * served. */
 static void
 wait_jobs(void)
 {
-    net_wait(&ed.net);
+    time_t end = time(NULL) + 60;
+    int quiet = 0;
+
+    /* The commands of the handlers are events: an operation which was just
+     * asked for may not be there yet, so the loop ends only after several
+     * quiet turns in a row. */
+    while (quiet < 5 && time(NULL) < end) {
+        turn();
+        nap();
+        if (operations_left() != 0 || pending_ask != 0) {
+            quiet = 0;
+        } else {
+            quiet++;
+        }
+    }
+    if (operations_left() != 0) {
+        printf("message: %s\n", ed.message);
+    }
+    CHECK(operations_left() == 0);
 }
 
 
@@ -612,24 +715,12 @@ local_path(char *path, size_t size, const char *name)
 }
 
 
-/* A message sink which counts, to see how many jobs of a queue ended. */
-static void
-count_message(void *context, int is_error, const char *text)
-{
-    struct counted *c = context;
-
-    c->total++;
-    c->errors += is_error != 0 ? 1 : 0;
-    snprintf(c->last, sizeof c->last, "%s", text);
-}
-
-
 static void
 test_key_login(void)
 {
     char name[PATH_MAX * 2];
     char path[PATH_MAX * 2];
-    char text[NET_MESSAGE];
+    char text[TEXT_MAX];
     struct stat info;
     int turns;
 
@@ -662,7 +753,7 @@ test_key_login(void)
     for (turns = 0; turns < 3000 && text_is("Xalpha\nbeta\ngamma\n") != 0;
          turns++) {
         filewatch_check(&watch, &ed);
-        net_poll(&ed.net);
+        turn();
         nap();
     }
     wait_jobs();
@@ -680,14 +771,14 @@ test_key_login(void)
     reload_answer = 'n';
     for (turns = 0; turns < 3000 && asked_reload == 0; turns++) {
         filewatch_check(&watch, &ed);
-        net_poll(&ed.net);
+        turn();
         nap();
     }
     CHECK(asked_reload == 1);
     CHECK(text_is("Lone\ntwo\nthree\nfour\n"));
     for (turns = 0; turns < 200; turns++) {
         filewatch_check(&watch, &ed);
-        net_poll(&ed.net);
+        turn();
         nap();
     }
     CHECK(asked_reload == 1);
@@ -696,7 +787,7 @@ test_key_login(void)
     for (turns = 0; turns < 3000 && text_is("Lone\ntwo\nthree\nfour\n") != 0;
          turns++) {
         filewatch_check(&watch, &ed);
-        net_poll(&ed.net);
+        turn();
         nap();
     }
     wait_jobs();
@@ -709,7 +800,7 @@ test_key_login(void)
     wait_jobs();
     for (turns = 0; turns < 300; turns++) {
         filewatch_check(&watch, &ed);
-        net_poll(&ed.net);
+        turn();
         nap();
     }
     CHECK(asked_reload == 2);
@@ -744,7 +835,7 @@ test_tilde(void)
     char home[PATH_MAX];
     char name[PATH_MAX * 2];
     char expect[PATH_MAX * 2];
-    char text[NET_MESSAGE];
+    char text[TEXT_MAX];
     size_t length;
 
     CHECK(pw != NULL);
@@ -757,13 +848,6 @@ test_tilde(void)
         home[length - 1] = '\0';
         length--;
     }
-    CHECK(remote_expand(&ed.net, "/ssh:kplain:~/a.txt", name, sizeof name,
-                        text, sizeof text) == 0);
-    snprintf(expect, sizeof expect, "/ssh:kplain:%s/a.txt", home);
-    CHECK(strcmp(name, expect) == 0);
-    CHECK(remote_expand(&ed.net, "/ssh:kplain:~nosuchuser_c177/a.txt", name,
-                        sizeof name, text, sizeof text) != 0);
-    CHECK(strstr(text, "unknown user nosuchuser_c177") != NULL);
 
     /* The file is not there: a new file with the whole name. */
     CHECK(editor_open(&ed, "/ssh:kplain:~/c177-not-there.txt", text,
@@ -773,10 +857,18 @@ test_tilde(void)
              home);
     CHECK(ed.file.path != NULL && strcmp(ed.file.path, expect) == 0);
     CHECK(message_has("new file"));
+
+    /* The name of a buffer which is asked for with a tilde is the whole
+     * name: the buffer list shows it too. */
+    CHECK(bufferlist_find_path(&ed.buffers, expect) != NULL);
+
+    /* An unknown user: nothing is opened and the message says why. */
     CHECK(editor_open(&ed, "/ssh:kplain:~nosuchuser_c177/x", text,
-                      sizeof text) == FILES_ERROR);
-    CHECK(strstr(text, "unknown user") != NULL);
+                      sizeof text) == FILES_PENDING);
+    wait_jobs();
+    CHECK(message_has("unknown user nosuchuser_c177"));
     CHECK(seen.count == 0);
+    LMSB_UNUSED(name);
 }
 
 
@@ -833,7 +925,7 @@ static void
 open_change_save(const char *host, const char *path)
 {
     char name[PATH_MAX * 2];
-    char text[NET_MESSAGE];
+    char text[TEXT_MAX];
 
     remote_name(name, sizeof name, host, path);
     CHECK(editor_open(&ed, name, text, sizeof text) == FILES_PENDING);
@@ -860,7 +952,7 @@ static void
 test_new_files(void)
 {
     char path[PATH_MAX * 2];
-    char text[NET_MESSAGE];
+    char text[TEXT_MAX];
     char name[PATH_MAX * 2];
     struct stat info;
     gid_t other = 0;
@@ -923,7 +1015,7 @@ test_kept_settings(void)
     static const char *const forms[] = { "gnu", "bsd", "none" };
     char path[PATH_MAX * 2];
     char bin[PATH_MAX * 2];
-    char text[NET_MESSAGE];
+    char text[TEXT_MAX];
     char name[PATH_MAX * 2];
     gid_t other = 0;
     int have_other = other_group(&other);
@@ -1008,8 +1100,8 @@ test_read_only(void)
 {
     char path[PATH_MAX * 2];
     char name[PATH_MAX * 2];
-    char text[NET_MESSAGE];
-    char local_message[NET_MESSAGE];
+    char text[TEXT_MAX];
+    char local_message[TEXT_MAX];
     char directory[PATH_MAX * 2];
     int local_read_only;
 
@@ -1094,7 +1186,7 @@ test_large_and_long(void)
 {
     char name[PATH_MAX * 2];
     char path[PATH_MAX * 2];
-    char text[NET_MESSAGE];
+    char text[TEXT_MAX];
     char directory[PATH_MAX * 3];
     char *block = malloc(1 << 20);
     FILE *stream;
@@ -1164,50 +1256,157 @@ test_large_and_long(void)
 }
 
 
+/* The list command of the handler: the entries of a directory of the other
+ * end, with a slash after a directory, and the reason for a name which is
+ * no directory. */
+static const char list_probe[] =
+    "module rlist {\n"
+    "    int done;\n"
+    "    int status;\n"
+    "    string got;\n"
+    "    static void on_dir(int token, int code, list entries)\n"
+    "    {\n"
+    "        status = code;\n"
+    "        got = list_join(entries, \",\");\n"
+    "        done = 1;\n"
+    "    }\n"
+    "    void start(string path)\n"
+    "    {\n"
+    "        done = 0;\n"
+    "        file_dir_list(path, \"rlist::on_dir\");\n"
+    "    }\n"
+    "    string result(void)\n"
+    "    {\n"
+    "        return sprintf_text(status) + \":\" + got;\n"
+    "    }\n"
+    "    static string sprintf_text(int n)\n"
+    "    {\n"
+    "        string t;\n"
+    "\n"
+    "        sprintf(t, \"%d\", n);\n"
+    "        return t;\n"
+    "    }\n"
+    "}\n";
+
+
+/* Run "rlist::start PATH" and return the answer "STATUS:ENTRIES". */
+static const char *
+list_of(const char *path)
+{
+    static char answer[TEXT_MAX];
+    char command[PATH_MAX * 2 + 32];
+    struct macro_error error;
+    struct macro_value result;
+
+    snprintf(command, sizeof command, "rlist::start %s", path);
+    memset(&result, 0, sizeof result);
+    CHECK(macro_execute(ed.engine, command, &result, &error) == 0);
+    macro_value_clear(&result);
+    wait_jobs();
+    memset(&result, 0, sizeof result);
+    CHECK(macro_execute(ed.engine, "rlist::result", &result, &error) == 0);
+    answer[0] = '\0';
+    if (result.type == MACRO_STRING) {
+        snprintf(answer, sizeof answer, "%s", result.s);
+    }
+    macro_value_clear(&result);
+
+    return answer;
+}
+
+
+static void
+test_list(void)
+{
+    struct macro_error error;
+    char dir[PATH_MAX * 2];
+    char path[PATH_MAX * 2];
+    char name[PATH_MAX * 2];
+
+    CHECK(macro_load_string(ed.engine, "rlist.cb", list_probe,
+                            strlen(list_probe), &error) == 0);
+    local_path(dir, sizeof dir, "listing");
+    CHECK(mkdir(dir, 0700) == 0);
+    path_in(path, sizeof path, dir, "a.txt");
+    write_file(path, "a\n", 2);
+    path_in(path, sizeof path, dir, "b.txt");
+    write_file(path, "b\n", 2);
+    path_in(path, sizeof path, dir, "sub");
+    CHECK(mkdir(path, 0700) == 0);
+    path_in(path, sizeof path, dir, ".hidden");
+    write_file(path, "h\n", 2);
+    remote_name(name, sizeof name, "kplain", dir);
+    CHECK(strcmp(list_of(name), "0:.hidden,a.txt,b.txt,sub/") == 0);
+    remote_name(name, sizeof name, "kplain", path);
+    CHECK(strncmp(list_of(name), "2:", 2) == 0);
+    CHECK(strstr(list_of(name), "not a directory") != NULL);
+    CHECK(seen.count == 0);
+}
+
+
 static void
 test_queue(void)
 {
     char name[PATH_MAX * 2];
     char path[PATH_MAX * 2];
-    char text[NET_MESSAGE];
-    net_message_fn old_message = ed.net.message;
-    void *old_context = ed.net.context;
-    int i;
+    char text[TEXT_MAX];
+    char command[PATH_MAX * 2 + 32];
+    struct macro_value result;
+    struct macro_error error;
+    size_t before;
+    size_t i;
 
-    /* More jobs than run at once: all of them are done, none is refused. */
+    /* More jobs than run at once: all of them are done, none is refused.
+     * Each file is read into a buffer of its own. */
+    for (i = 0; i < 3 * JOBS_AT_ONCE; i++) {
+        snprintf(text, sizeof text, "q%zu.txt", i);
+        local_path(path, sizeof path, text);
+        write_file(path, "queue\n", 6);
+    }
+    before = bufferlist_count(&ed.buffers);
+    for (i = 0; i < 3 * JOBS_AT_ONCE; i++) {
+        snprintf(text, sizeof text, "q%zu.txt", i);
+        local_path(path, sizeof path, text);
+        remote_name(name, sizeof name, "kplain", path);
+        snprintf(command, sizeof command, "edit_file %s", name);
+        memset(&result, 0, sizeof result);
+        CHECK(macro_execute(ed.engine, command, &result, &error) == 0);
+        macro_value_clear(&result);
+    }
+    wait_jobs();
+    CHECK(bufferlist_count(&ed.buffers) == before + 3 * JOBS_AT_ONCE);
+    for (i = 0; i < 3 * JOBS_AT_ONCE; i++) {
+        struct bufent *entry = bufferlist_at(&ed.buffers, before + i);
+        size_t length = 0;
+        char *bytes = entry != NULL ?
+            buffer_to_bytes(entry->buffer, &length) : NULL;
+
+        CHECK(bytes != NULL && length == 6 &&
+              memcmp(bytes, "queue\n", 6) == 0);
+        free(bytes);
+    }
+    CHECK(message_has("Read 6 bytes"));
+
+    /* Saves of the same file, one after the other: the file layer refuses a
+     * second save while one runs ("busy"), and every save which is let
+     * through is done, in the order they were asked. */
     local_path(path, sizeof path, "q.txt");
     write_file(path, "queue\n", 6);
     remote_name(name, sizeof name, "kplain", path);
     CHECK(editor_open(&ed, name, text, sizeof text) == FILES_PENDING);
     wait_jobs();
-    memset(&counted, 0, sizeof counted);
-    ed.net.message = count_message;
-    ed.net.context = &counted;
-    for (i = 0; i < 3 * NET_OPS; i++) {
-        CHECK(remote_open(&ed.net, name, text, sizeof text) == 0);
-    }
-    CHECK(net_active(&ed.net) == 3 * NET_OPS);
-    wait_jobs();
-    CHECK(net_active(&ed.net) == 0);
-    CHECK(counted.total == 3 * NET_OPS);
-    CHECK(counted.errors == 0);
-
-    /* Two saves, one after the other, of the same file: the second waits for
-     * the first, and the file ends with the second text. */
-    memset(&counted, 0, sizeof counted);
     CHECK(buffer_insert(ed.buffer, 0, 0, "1", 1) == 0);
     CHECK(file_save(&ed.file, 0, text, sizeof text) == FILES_PENDING);
     CHECK(buffer_insert(ed.buffer, 0, 0, "2", 1) == 0);
+    CHECK(file_save(&ed.file, 0, text, sizeof text) == FILES_ERROR);
+    CHECK(strstr(text, "busy") != NULL);
+    wait_jobs();
     CHECK(file_save(&ed.file, 0, text, sizeof text) == FILES_PENDING);
     CHECK(buffer_insert(ed.buffer, 0, 0, "3", 1) == 0);
-    CHECK(file_save(&ed.file, 0, text, sizeof text) == FILES_PENDING);
-    CHECK(net_active(&ed.net) == 3);
     wait_jobs();
-    CHECK(counted.total == 3);
-    CHECK(counted.errors == 0);
+    CHECK(file_save(&ed.file, 0, text, sizeof text) == FILES_PENDING);
+    wait_jobs();
     CHECK(file_is(path, "321queue\n"));
-    ed.net.message = old_message;
-    ed.net.context = old_context;
     CHECK(seen.count == 0);
 }
 
@@ -1218,7 +1417,7 @@ test_passphrase(void)
     char name[PATH_MAX * 2];
     char path[PATH_MAX * 2];
     char other[PATH_MAX * 2];
-    char text[NET_MESSAGE];
+    char text[TEXT_MAX];
     int turns;
 
     /* The host key and the passphrase are asked, once, through the helper. */
@@ -1231,9 +1430,9 @@ test_passphrase(void)
     CHECK(text_is("secret place\n"));
     CHECK(message_has("Read 13 bytes"));
     CHECK(seen.count == 2);
-    CHECK(seen.kind[0] == ASKPASS_YESNO);
+    CHECK(seen.kind[0] == ASK_KIND_YESNO);
     CHECK(strstr(seen.prompt[0], "authenticity of host") != NULL);
-    CHECK(seen.kind[1] == ASKPASS_SECRET);
+    CHECK(seen.kind[1] == ASK_KIND_SECRET);
     CHECK(strstr(seen.prompt[1], "passphrase") != NULL);
     CHECK(strstr(ed.message, PASSPHRASE) == NULL);
 
@@ -1252,7 +1451,7 @@ test_passphrase(void)
     write_file(other, "second file, changed on the other end\n", 38);
     for (turns = 0; turns < 3000 && text_is("second\n") != 0; turns++) {
         filewatch_check(&watch, &ed);
-        net_poll(&ed.net);
+        turn();
         nap();
     }
     wait_jobs();
@@ -1267,9 +1466,10 @@ test_cancel(void)
     char name[PATH_MAX * 2];
     char second[PATH_MAX * 2];
     char path[PATH_MAX * 2];
-    char text[NET_MESSAGE];
-    net_message_fn old_message = ed.net.message;
-    void *old_context = ed.net.context;
+    char text[TEXT_MAX];
+    char command[PATH_MAX * 2 + 32];
+    struct macro_value result;
+    struct macro_error error;
     struct bufent *made;
 
     memset(&seen, 0, sizeof seen);
@@ -1280,26 +1480,24 @@ test_cancel(void)
     local_path(path, sizeof path, "c2.txt");
     write_file(path, "never seen either\n", 18);
     remote_name(second, sizeof second, "kcancel", path);
-    memset(&counted, 0, sizeof counted);
-    ed.net.message = count_message;
-    ed.net.context = &counted;
     CHECK(editor_open(&ed, name, text, sizeof text) == FILES_PENDING);
     made = ed.buffers.active;
-    CHECK(remote_open(&ed.net, second, text, sizeof text) == 0);
+    snprintf(command, sizeof command, "edit_file %s", second);
+    memset(&result, 0, sizeof result);
+    CHECK(macro_execute(ed.engine, command, &result, &error) == 0);
+    macro_value_clear(&result);
     wait_jobs();
 
     /* One question was asked, both jobs ended with the message, and the
-     * buffer is empty. */
+     * buffers are empty. */
     CHECK(seen.count == 1);
-    CHECK(counted.total == 2);
-    CHECK(counted.errors == 2);
-    CHECK(strstr(counted.last, "cancel") != NULL);
+    CHECK(message_has("cancel"));
     CHECK(text_is("never seen\n") == 0);
     CHECK(text_is("never seen either\n") == 0);
-    CHECK(made == ed.buffers.active);
-    CHECK(net_active(&ed.net) == 0);
-    ed.net.message = old_message;
-    ed.net.context = old_context;
+    CHECK(made != ed.buffers.active);
+    CHECK(buffer_size(ed.buffer) == 0);
+    CHECK(pending_ask == 0);
+    seen.cancel = 0;
 }
 
 
@@ -1328,17 +1526,16 @@ masters_left(const char *directory)
 int
 main(void)
 {
-    char message[300];
-    char base[PATH_MAX * 2];
     char directory[PATH_MAX * 2];
     char tmp[PATH_MAX * 2];
     const char *helper = getenv("LMSB_ASKPASS_HELPER");
     char path[PATH_MAX * 2];
+    static struct core_asker asker;
     int turns;
 
     signal(SIGPIPE, SIG_IGN);
     if (find_program("sshd", sshd_path, sizeof sshd_path) == 0 ||
-        net_have_program("ssh") == 0 || net_have_program("ssh-keygen") == 0) {
+        have_program("ssh") == 0 || have_program("ssh-keygen") == 0) {
         printf("test_sshd: skipped (sshd, ssh or ssh-keygen is not "
                "installed)\n");
 
@@ -1372,23 +1569,47 @@ main(void)
         return 1;
     }
     setenv("LMSB_SSH_CONFIG", config_path, 1);
-    snprintf(base, sizeof base, "%s", strlen(root) <= 30 ? root : "/tmp");
-    CHECK(askpass_start(&ap, base, on_ask, &seen, message,
-                        sizeof message) == 0);
-    snprintf(directory, sizeof directory, "%s", askpass_directory(&ap));
     CHECK(editor_init(&ed, 80, 20) == 0);
     editor_set_hooks(&ed, NULL, ask_hook, NULL);
-    net_set_askpass(&ed.net, &ap, helper);
-    CHECK(ed.net.askpass != NULL);
+    asker.ask = front_ask;
+    asker.cancel = front_cancel;
+    asker.context = &seen;
+    macro_core_set_asker(&ed.core, &asker);
+    macro_core_set_helper(&ed.core, helper);
+    {
+        char dirs[EDITOR_DIRS][PATH_MAX];
+        struct macro_error error;
+        struct macro_value result;
+
+        snprintf(dirs[0], PATH_MAX, "%s", LMSB_MACROS_SOURCE);
+        editor_set_dirs(&ed, dirs, 1);
+        CHECK(macro_load_file(ed.engine, "remote.cb", &error) == 0);
+        memset(&result, 0, sizeof result);
+        CHECK(macro_execute(ed.engine, "remote::start", &result, &error) ==
+              0);
+        macro_value_clear(&result);
+    }
     filewatch_init(&watch);
 
     test_key_login();
+    {
+        struct macro_error error;
+        struct macro_value result;
+
+        memset(&result, 0, sizeof result);
+        CHECK(macro_execute(ed.engine, "askpass_directory", &result,
+                            &error) == 0);
+        CHECK(result.type == MACRO_STRING && result.s[0] != '\0');
+        snprintf(directory, sizeof directory, "%s", result.s);
+        macro_value_clear(&result);
+    }
     test_tilde();
     test_new_files();
     test_kept_settings();
     test_hard_link();
     test_read_only();
     test_large_and_long();
+    test_list();
     test_queue();
     test_passphrase();
     test_cancel();
@@ -1396,7 +1617,6 @@ main(void)
     /* The end of the editor closes the shared connections and the private
      * directory goes. */
     editor_free(&ed);
-    askpass_stop(&ap);
     for (turns = 0; turns < 1000 && masters_left(directory) != 0; turns++) {
         nap();
     }

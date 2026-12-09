@@ -60,6 +60,55 @@ Rules for all of them
 Remote files
 ------------
 
+The macro module (redesign of the core).  The names, the read, the save, the
+watch of the change and the questions of ssh are served by the macro module
+macros/remote.cb with the scripts of macros/remote_sh.cb, on the file
+handlers, the jobs and the question service of the core
+(docs/MACRO-REDESIGN.txt, sections 4, 5 and 6).  lmsb::user_keys calls
+remote::start at the start, which registers the handler of the start "/ssh:"
+(file_handler_register); a macro handler takes precedence over the C back end
+of src/remote.c, so edit_file, write_buffer, the check of the change, the
+session and the recovery reach the module through the file layer.  What the
+text below says about the scripts, the settings of a file, the questions and
+the shared connection holds for the module; where it names a C function it
+describes the code which is still used for the directory lists, the
+completion, dired, the commands and the terminal on the other end, and which
+moves to the module in a later step.  What differs in the module:
+
+  - Every operation is a job of the core: ssh with the script as argument
+    (the quoted script is the command "sh -c SCRIPT"), the bytes of a file
+    as hexadecimal text (JOB_HEX) so that every byte is kept.  A save writes
+    its input with job_write_hex from an idle task in slices, so that the
+    window is never held and a large file never fills the pipe.
+  - The tilde is expanded by the script of the read (the line "B-NAME PATH"
+    gives the whole name); the module tells the file layer the name with
+    file_op_name, so that the buffer has the name of the file.  A name which a
+    macro handler serves is not expanded by the C layer (src/netbuf.c asks
+    macro_filehandler_claims).
+  - The first operation of a host which has no connection starts the master
+    connection as a job of its own (ssh -N, ControlMaster=yes, the question
+    service of the core for the password and the host key, and the local
+    command "echo LMSB-UP" which says that the login is done); the other
+    operations of the host wait until it says so, or fail with its reason
+    (also "cancelled: the question of ssh was not answered.").  Later jobs
+    use the master (ControlMaster=auto, the same ControlPath).  The master is
+    a job of the core, so it ends when the editor does (jobs_free), and no
+    ssh process of the session is left.  A master which ends makes the host
+    down, so that the next operation connects again.
+  - The watch asks the handler command "identity", which runs the stat
+    script with BatchMode=yes and ControlMaster=no, and only while the master
+    of the host is up.  The file layer compares the answer with the identity
+    which the module gave at the read and the save.
+  - The file layer, not the module, refuses a save of a file which the
+    settings say is read only ("the file is read only on the disk") and a
+    second operation on a buffer which is busy ("busy"): saves of one file
+    are done one after the other, and a save which is asked while one runs is
+    refused.  The queue of jobs (at most 8 run, the others wait) is the one
+    of the core.
+  - The backup before the first save of a session, the read only flag of the
+    buffer and the check of the identity use the arguments BACKUP and ANYWAY
+    of the save command and file_op_identity (section 6 of the redesign).
+
 Names.  /ssh:USER@HOST:/PATH or /ssh:HOST:/PATH.  The host is made of letters,
 digits and . _ - @ +, and does not begin with a dash (so that it cannot be an
 option of ssh).  The path is everything after the second colon, up to

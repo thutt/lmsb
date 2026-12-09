@@ -6800,6 +6800,20 @@ buffer; "void" macros return nothing.)
   remote::open ()
       Ask for a remote name and read that file into the buffer; ask first
       when the buffer has changes.
+  remote::start ()
+  remote::pending ()
+      The module serves the names /ssh:HOST:/PATH as a file handler on the
+      jobs of the core: start registers the handler (the program calls it
+      at the start), pending gives the number of operations on remote files
+      which have not ended.
+  remote_sh::read_script (string quoted)
+  remote_sh::stat_script (string quoted)
+  remote_sh::list_script (string quoted)
+  remote_sh::save_script (string quoted, string check, string expect,
+                          string backup, string rec, string anyway)
+      The text of the scripts which run on the other end (the part of the
+      module which must be shell); the arguments are put in where the
+      script wants them.
   url::read ()
       Ask for an address and read it into the buffer.
   url::fetch (string address)
@@ -9966,7 +9980,10 @@ as on local files.  The design is in docs/MACRO-REDESIGN.txt, section 6.
       Registers a handler for the names which begin with the start (the
       longest start wins).  commands is a list of up to six commands: open,
       save, check, identity, set_path and list.  A handler for a start which
-      has one replaces it.  Returns: 1, or 0 with the reason in
+      has one replaces it.  A command gets the token and the name first;
+      save adds FORCE (skip the check of the change), BACKUP (keep the old
+      file as a backup first) and ANYWAY (write a file which is read only
+      on the other end), each 1 or 0.  Returns: 1, or 0 with the reason in
       inq_core_error (32 handlers at most).
 
   file_handler_unregister (string start)
@@ -9987,9 +10004,11 @@ as on local files.  The design is in docs/MACRO-REDESIGN.txt, section 6.
       message gives the reason), 3 for a file which changed on the other end
       (a save: nothing was written, and the next save goes through), 4 for a
       file which is read only on the other end. A read puts the text into
-      the buffer, takes the name and the identity of the file and marks the
-      buffer as not changed; a save marks the buffer as saved if it was not
-      changed meanwhile.  Returns: 1, or 0 if there is no such operation.
+      the buffer, takes the name and the identity of the file, marks the
+      buffer as not changed and as read only when the identity says that the
+      login may not write the file; a save marks the buffer as saved if it
+      was not changed meanwhile.  Returns: 1, or 0 if there is no such
+      operation.
 
   file_op_identity (int token, int exists, int size, int mtime_sec,
                     int mtime_nsec, int mode, int owner, int group,
@@ -10005,6 +10024,12 @@ as on local files.  The design is in docs/MACRO-REDESIGN.txt, section 6.
   file_op_line_count (int token)
       Returns the number of lines of the text of a save.  Returns: The
       number of lines (0 if the token is not that of a save).
+
+  file_op_name (int token, string name)
+      Gives the name which the file has after a read, for a handler which
+      resolves a name (for example one with a tilde for the home directory
+      of the other end).  Call it before file_op_done.  An empty name is an
+      error.  Returns: 1, or 0 if the token is not that of a read.
 
   file_op_text (int token, string text)
       Appends text to the contents of a file which is being read.  The
@@ -10706,6 +10731,7 @@ names, with the place where each is described.
   file_op_done                       9.28
   file_op_identity                   9.28
   file_op_line_count                 9.28
+  file_op_name                       9.28
   file_op_text                       9.28
   file_op_text_get                   9.28
   file_op_text_get_hex               9.28
@@ -11140,7 +11166,13 @@ names, with the place where each is described.
   reformat::lines_changed            9.14
   reformat::lines_left               9.14
   remote::open                       9.14
+  remote::pending                    9.14
+  remote::start                      9.14
   remote_open                        9.16
+  remote_sh::list_script             9.14
+  remote_sh::read_script             9.14
+  remote_sh::save_script             9.14
+  remote_sh::stat_script             9.14
   remove_user_key                    9.15
   rename_file                        9.22
   repeat::prefix                     9.14
