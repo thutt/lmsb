@@ -1022,13 +1022,8 @@ module macros/autosave.cb does the work on the events of the core.)
                          comments are skipped by the language.  A nonzero
                          "angles" counts < and > as a pair even if the
                          language does not say so.
-  comment_block          done.  comment_block (first, last).  Comments the
-                         lines out: line comment marks in the column of the
-                         least indent, or a block comment with the marks on
-                         lines of their own in the column where it opens
-                         (LANGUAGE-DATA.txt).  Returns the number of lines
-                         changed or added, 0 if nothing was done (no comment
-                         form, blank lines only).  The cursor stays.
+  comment_block          removed (item C201).  The macro lang_comment::block
+                         (macros/lang_comment.cb) does the work.
   expand_template        done.  Expands the abbreviation before the cursor if
                          the line holds only it (after the indent) and it is
                          the name of a template of the language; the cursor
@@ -1164,11 +1159,16 @@ module macros/autosave.cb does the work on the events of the core.)
                          stay).  Returns the number of lines changed.
   slide_out              done.  slide_out (first, last).  The same to the stop
                          before; an indent of 0 stays.
-  uncomment_block        done.  uncomment_block (first, last).  Undoes
-                         comment_block: the two lines of a block comment, or
-                         the comment mark and one blank after it at the start
-                         of each line which has one.  Returns the number of
-                         lines changed or removed.
+  uncomment_block        removed (item C201).  The macro
+                         lang_comment::unblock does the work.
+  line_facts             done (item C201).  line_facts (line, indent, first,
+                         code).  The facts of a line for the macros of the
+                         language rules.  Returns 1 for a blank line, 2 for
+                         a comment line of the fixed form, else 0.
+  indent_text            done (item C201).  indent_text (width).  The white
+                         space of an indent of the width.
+  indent_step            done (item C201).  indent_step (width, steps).  The
+                         column which is steps indent steps deeper.
 
 Buffers, windows and bookmarks (package G1; src/macro_windows.c)
 ----------------------------------------------------------------

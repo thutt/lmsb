@@ -745,12 +745,137 @@ prim_language_setting(struct macro_call *call)
         if (number >= 1 && number <= lang->sample_count) {
             snprintf(text, sizeof text, "%s", lang->sample[number - 1]);
         }
+    } else if (strcmp(key, "block-comments") == 0) {
+        /* Each pair of marks is a line of "open close". */
+        size_t i;
+
+        for (i = 0; i < lang->block_comment_count; i++) {
+            size_t used = strlen(text);
+
+            snprintf(text + used, sizeof text - used, "%s%s %s",
+                     used > 0 ? "\n" : "", lang->block_comments[i].open,
+                     lang->block_comments[i].close);
+        }
+    } else if (strcmp(key, "comment-block") == 0) {
+        snprintf(text, sizeof text, "%s",
+                 lang->comment_block != 0 ? "true" : "false");
+    } else if (strcmp(key, "sequence-end") == 0) {
+        snprintf(text, sizeof text, "%lu", lang->sequence_end);
+    } else if (strcmp(key, "code-column") == 0) {
+        snprintf(text, sizeof text, "%lu", lang->code_column);
     } else if (strcmp(key, "case-sensitive") == 0) {
         snprintf(text, sizeof text, "%s",
                  lang->case_sensitive != 0 ? "true" : "false");
     }
 
     return macro_return_string(call, text);
+}
+
+
+/*
+ * line_facts (line, indent, first, code): what the rules of a language need
+ * to know of a line.  The result is 1 for a blank line, 2 for a comment line
+ * of the fixed form (a mark in the comment column) and 0 for other lines.
+ * indent is the column of the first byte which is not blank in the code area
+ * (counted from zero), first its byte position from one (the length of the
+ * line plus one for a blank line), and code the byte position from one where
+ * the code area starts (1 for a language with no number area).
+ */
+static int
+prim_line_facts(struct macro_call *call)
+{
+    struct macro_editor *editor = editor_of(call);
+    struct macro_lang *state;
+    const struct language *lang = bind(call, &state);
+    struct buffer *buffer = editor->view->buffer;
+    size_t line = from_one(macro_arg_int(call, 0));
+    size_t length = 0;
+    const char *text;
+    size_t i;
+    size_t code;
+    int result;
+
+    if (lang == NULL || line >= buffer_line_count(buffer)) {
+        return macro_return_int(call, 1);
+    }
+    text = buffer_line_text(buffer, line, &length);
+    if (text == NULL) {
+        return macro_return_int(call, 1);
+    }
+    code = lang_code_offset(lang, text, length);
+    i = code;
+    while (i < length && (text[i] == ' ' || text[i] == '\t')) {
+        i++;
+    }
+    result = i == length ? 1 : 0;
+    if (lang_column_comment(lang, text, length) != 0) {
+        result = 2;
+    }
+    if (macro_out_int(call, 1, to_int(buffer_column_of_offset(buffer, line,
+                                                              i))) != 0 ||
+        macro_out_int(call, 2, to_one(i)) != 0 ||
+        macro_out_int(call, 3, to_one(code)) != 0) {
+        return 1;
+    }
+
+    return macro_return_int(call, result);
+}
+
+
+/* indent_text (width): the white space which makes a line start at the
+ * column width, with tabs when the language uses them. */
+static int
+prim_indent_text(struct macro_call *call)
+{
+    struct macro_editor *editor = editor_of(call);
+    struct macro_lang *state;
+    const struct language *lang = bind(call, &state);
+    int64_t width = macro_arg_int(call, 0);
+    size_t size;
+    char *room;
+    size_t used;
+    int rc;
+
+    if (lang == NULL || width < 0 || width > 4096) {
+        return macro_return_string(call, "");
+    }
+    size = conv_size(width) + 16;
+    room = malloc(size + 1);
+    if (room == NULL) {
+        return macro_fail(call, "out of memory");
+    }
+    used = lang_indent_text(lang, editor->view->buffer, conv_size(width),
+                            room, size);
+    room[used] = '\0';
+    rc = macro_return_string(call, room);
+    free(room);
+
+    return rc;
+}
+
+
+/* indent_step (width, steps): the column of the indent level which is the
+ * given number of steps deeper than the column width. */
+static int
+prim_indent_step(struct macro_call *call)
+{
+    struct macro_lang *state;
+    const struct language *lang = bind(call, &state);
+    int64_t width = macro_arg_int(call, 0);
+    int64_t steps = macro_arg_int(call, 1);
+    size_t column;
+
+    if (lang == NULL || width < 0 || steps < 0 || steps > 64 ||
+        width > 4096) {
+        return macro_return_int(call, width);
+    }
+    column = conv_size(width);
+    while (steps > 0) {
+        column = lang_step_up(lang, column);
+        steps--;
+    }
+
+    return macro_return_int(call, to_int(column));
 }
 
 
@@ -1025,48 +1150,6 @@ static int
 prim_slide_out(struct macro_call *call)
 {
     return prim_slide(call, 1);
-}
-
-
-static int
-prim_comment_block(struct macro_call *call)
-{
-    struct macro_editor *editor = editor_of(call);
-    struct macro_lang *state;
-    const struct language *lang = bind(call, &state);
-    size_t first;
-    size_t last;
-    size_t changed;
-
-    if (lang == NULL || block_lines(call, &first, &last) != 0) {
-        return macro_return_int(call, 0);
-    }
-    changed = lang_comment_block(&state->an, editor->view->buffer, first,
-                                 last);
-    view_validate(editor->view);
-
-    return macro_return_int(call, to_int(changed));
-}
-
-
-static int
-prim_uncomment_block(struct macro_call *call)
-{
-    struct macro_editor *editor = editor_of(call);
-    struct macro_lang *state;
-    const struct language *lang = bind(call, &state);
-    size_t first;
-    size_t last;
-    size_t changed;
-
-    if (lang == NULL || block_lines(call, &first, &last) != 0) {
-        return macro_return_int(call, 0);
-    }
-    changed = lang_uncomment_block(&state->an, editor->view->buffer, first,
-                                   last);
-    view_validate(editor->view);
-
-    return macro_return_int(call, to_int(changed));
 }
 
 
@@ -1403,6 +1486,9 @@ static const struct macro_primitive primitives[] = {
     { "reapply_language", "", prim_reapply_language },
     { "language_notes", "S", prim_language_notes },
     { "language_note_add", "s", prim_language_note_add },
+    { "line_facts", "iIII", prim_line_facts },
+    { "indent_text", "i", prim_indent_text },
+    { "indent_step", "ii", prim_indent_step },
     { "line_indent", "i", prim_line_indent },
     { "set_indent", "ii", prim_set_indent },
     { "calc_indent", "i", prim_calc_indent },
@@ -1412,8 +1498,6 @@ static const struct macro_primitive primitives[] = {
     { "expand_template", "", prim_expand_template },
     { "slide_in", "ii", prim_slide_in },
     { "slide_out", "ii", prim_slide_out },
-    { "comment_block", "ii", prim_comment_block },
-    { "uncomment_block", "ii", prim_uncomment_block },
     { "match_bracket", "iiII", prim_match_bracket },
     { "check_brackets", "iIIS", prim_check_brackets },
     { "line_roles", "iS", prim_line_roles },

@@ -801,26 +801,11 @@ lang_slide(struct lang_an *an, struct buffer *buffer, size_t first,
            size_t last, int out);
 
 
-/* ---- Comments ---- */
+/* ---- Indent steps ---- */
 
-/*
- * Comment the lines out: with the line comment mark at the column of the
- * least indent of the lines, or, when the data say so (or there is no line
- * comment), as a block: the opening mark on a line of its own above the
- * lines and the closing mark on a line of its own below them, both in the
- * column where the block opens.  Returns the number of lines changed
- * (added included), zero if there is nothing to do.
- */
+/* The indent column which is one step deeper than the column width. */
 size_t
-lang_comment_block(struct lang_an *an, struct buffer *buffer, size_t first,
-                   size_t last);
-
-
-/* Undo it: a block form (the two lines) or a line comment mark on each
- * line.  Returns the number of lines changed or removed. */
-size_t
-lang_uncomment_block(struct lang_an *an, struct buffer *buffer, size_t first,
-                     size_t last);
+lang_step_up(const struct language *lang, size_t width);
 
 
 /* ---- Templates ---- */

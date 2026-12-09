@@ -1,0 +1,335 @@
+/* Copyright (c) 2026 Logic Magicians Software */
+/*
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * Comment blocks: comment a range of lines out and take the comment away.
+ * The rules are written over the lines of the buffer (buffer_get_lines and
+ * buffer_set_lines), the roles of the bytes of a line (line_roles) and the
+ * data of the language (language_setting: the line comment marks, the block
+ * comment marks, the flag comment-block, and sequence-end for the languages
+ * which have a number area).  The facts which depend on the tab stops and on
+ * the fixed form of a language come from line_facts, and the white space of
+ * an indent from indent_text.  Nothing here is specific to a language.
+ *
+ * A block of lines is given as the numbers of its first and last line (from
+ * one).  Both macros return the number of lines changed or removed or
+ * added, and zero when there is nothing to do.
+ */
+
+module lang_comment {
+    /* A text of count blanks. */
+    static string spaces(int count)
+    {
+        string result;
+
+        result = "";
+        while (count > 0) {
+            result = result + " ";
+            count--;
+        }
+        return result;
+    }
+
+
+    /* The marks of one pair, a line of the setting block-comments. */
+    static string mark_of(string pair, int which)
+    {
+        int at;
+
+        at = index(pair, " ");
+        if (at == 0) {
+            if (which == 1) {
+                return pair;
+            }
+            return "";
+        }
+        if (which == 1) {
+            return substr(pair, 1, at - 1);
+        }
+        return substr(pair, at + 1, strlen(pair));
+    }
+
+
+    /* Whether the line holds only the mark, with blanks around it. */
+    static int line_is_only(string text, string mark)
+    {
+        return strip(text) == mark;
+    }
+
+
+    /* Comment the lines first to last out. */
+    int block(int first, int last)
+    {
+        int lines;
+        int swap;
+        int line;
+        int margin;
+        int indent;
+        int position;
+        int code;
+        int kind;
+        int as_block;
+        int found;
+        int start;
+        int changed;
+        int count;
+        string marks;
+        string mark;
+        string pairs;
+        string open;
+        string close;
+        string head;
+        string piece;
+        list text;
+        list indents;
+        list positions;
+        list codes;
+        list out;
+
+        if (language_setting("", "name") == "") {
+            return 0;
+        }
+        lines = buffer_line_count();
+        if (last < first) {
+            swap = first;
+            first = last;
+            last = swap;
+        }
+        if (lines == 0 || first < 1 || first > lines) {
+            return 0;
+        }
+        if (last > lines) {
+            last = lines;
+        }
+        margin = 0 - 1;
+        line = first;
+        while (line <= last) {
+            kind = line_facts(line, indent, position, code);
+            list_append(indents, indent);
+            list_append(codes, code);
+            if (kind == 0) {
+                list_append(positions, position);
+                if (margin < 0 || indent < margin) {
+                    margin = indent;
+                }
+            } else {
+                list_append(positions, 0);
+            }
+            line++;
+        }
+        if (margin < 0) {
+            return 0;
+        }
+        count = last - first + 1;
+        buffer_get_lines(first, count, text);
+        marks = language_setting("", "comment");
+        pairs = language_setting("", "block-comments");
+        as_block = 0;
+        if (pairs != "" && (marks == "" ||
+                            language_setting("", "comment-block") == "true")) {
+            as_block = 1;
+        }
+        if (as_block == 1) {
+            pairs = list_get(list_split(pairs, "\n"), 1);
+            open = mark_of(pairs, 1);
+            close = mark_of(pairs, 2);
+            if (marks != "") {
+                line = 1;
+                found = 0;
+                while (line <= count && found == 0) {
+                    if (index(list_get(text, line), close) > 0) {
+                        found = 1;
+                    }
+                    line++;
+                }
+                if (found == 1) {
+                    as_block = 0;
+                }
+            }
+        }
+        if (as_block == 0 && marks == "") {
+            return 0;
+        }
+
+        if (as_block == 1) {
+            head = indent_text(margin);
+            list_append(out, head + open);
+            line = 1;
+            while (line <= count) {
+                list_append(out, list_get(text, line));
+                line++;
+            }
+            list_append(out, head + close);
+            buffer_set_lines(first, count, out);
+            return count + 2;
+        }
+
+        mark = list_get(list_split(marks, " "), 1);
+        changed = 0;
+        line = 1;
+        while (line <= count) {
+            piece = list_get(text, line);
+            position = list_get(positions, line);
+            if (position > 0) {
+                indent = list_get(indents, line);
+                if (language_setting("", "sequence-end") != "0") {
+                    /* The columns before the code area stay as they are. */
+                    start = list_get(codes, line) - 1;
+                    head = substr(piece, 1, start) + spaces(margin - start);
+                } else {
+                    head = indent_text(margin);
+                }
+                piece = head + mark + " " + spaces(indent - margin) +
+                    substr(piece, position, strlen(piece));
+                changed++;
+            }
+            list_append(out, piece);
+            line++;
+        }
+        if (changed > 0) {
+            buffer_set_lines(first, count, out);
+        }
+        return changed;
+    }
+
+
+    /* The line comment mark which the code of a line starts with, the
+     * longest, or "" when the first byte of the code is not a comment. */
+    static string mark_at(int line, string marks, string text, int position)
+    {
+        string roles;
+        string best;
+        string mark;
+        string here;
+        list words;
+        int at;
+        int length;
+        int fold;
+
+        if (position > strlen(text) || line_roles(line, roles) == 0) {
+            return "";
+        }
+        if (substr(roles, position, 1) != "c") {
+            return "";
+        }
+        fold = language_setting("", "case-sensitive") != "true";
+        best = "";
+        words = list_split(marks, " ");
+        at = 1;
+        while (at <= list_count(words)) {
+            mark = list_get(words, at);
+            length = strlen(mark);
+            here = substr(text, position, length);
+            if (fold == 1) {
+                here = lower(here);
+                mark = lower(mark);
+            }
+            if (length > strlen(best) && here == mark) {
+                best = list_get(words, at);
+            }
+            at++;
+        }
+        return best;
+    }
+
+
+    /* Take the comment away from the lines first to last. */
+    int unblock(int first, int last)
+    {
+        int lines;
+        int swap;
+        int line;
+        int position;
+        int indent;
+        int code;
+        int kind;
+        int changed;
+        int count;
+        int at;
+        int end;
+        string marks;
+        string pairs;
+        string pair;
+        string mark;
+        string piece;
+        list text;
+        list middle;
+        list out;
+        list pair_list;
+
+        if (language_setting("", "name") == "") {
+            return 0;
+        }
+        lines = buffer_line_count();
+        if (last < first) {
+            swap = first;
+            first = last;
+            last = swap;
+        }
+        if (lines == 0 || first < 1 || first > lines) {
+            return 0;
+        }
+        if (last > lines) {
+            last = lines;
+        }
+        count = last - first + 1;
+        buffer_get_lines(first, count, text);
+        pairs = language_setting("", "block-comments");
+        if (pairs != "" && last > first) {
+            pair_list = list_split(pairs, "\n");
+            at = 1;
+            while (at <= list_count(pair_list)) {
+                pair = list_get(pair_list, at);
+                if (line_is_only(list_get(text, 1), mark_of(pair, 1)) &&
+                    line_is_only(list_get(text, count), mark_of(pair, 2))) {
+                    middle = list_slice(text, 2, count - 2);
+                    buffer_set_lines(first, count, middle);
+                    return 2;
+                }
+                at++;
+            }
+        }
+        marks = language_setting("", "comment");
+        if (marks == "") {
+            return 0;
+        }
+        changed = 0;
+        line = 1;
+        while (line <= count) {
+            piece = list_get(text, line);
+            kind = line_facts(first + line - 1, indent, position, code);
+            mark = "";
+            if (kind != 1) {
+                mark = mark_at(first + line - 1, marks, piece, position);
+            }
+            if (mark != "") {
+                end = position + strlen(mark);
+                if (substr(piece, end, 1) == " ") {
+                    end++;
+                }
+                piece = substr(piece, 1, position - 1) +
+                    substr(piece, end, strlen(piece));
+                changed++;
+            }
+            list_append(out, piece);
+            line++;
+        }
+        if (changed > 0) {
+            buffer_set_lines(first, count, out);
+        }
+        return changed;
+    }
+}

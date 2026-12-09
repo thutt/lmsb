@@ -5876,15 +5876,22 @@ and columns here count from 1; a width of indent is in columns.
   slide_out (int first, int last)
       The same to the stop before; an indent of 0 stays.
 
-  comment_block (int first, int last)
-      Comments the lines out: line comment marks in the column of the least
-      indent, or a block comment with its marks on lines of their own.
-      Returns the number of lines changed or added, 0 if nothing was done.
-      The cursor stays.
+  line_facts (int line, out int indent, out int first, out int code)
+      The facts of a line which the rules of a language need and a macro
+      cannot compute: tab stops and the fixed form of a language.  Returns 1
+      for a blank line, 2 for a comment line of the fixed form (a mark in the
+      comment column) and 0 for other lines.  indent is the column (from
+      zero) of the first byte which is not blank in the code area, first its
+      byte position from one, and code the byte position from one where the
+      code area starts (1 when the language has no number area).
 
-  uncomment_block (int first, int last)
-      Undoes comment_block.  Returns the number of lines changed or
-      removed.
+  indent_text (int width)
+      The white space which makes a line start at the column width: tabs
+      when the language uses them, then blanks.
+
+  indent_step (int width, int steps)
+      The column of the indent level which is the given number of steps
+      deeper than the column width.
 
   lang_enter ()
       The Enter key with indent: a line which starts with a closing word is
@@ -5996,7 +6003,7 @@ and columns here count from 1; a width of indent is in columns.
 
           int comments(void)
           {
-              return comment_block(1, 2);
+              return lang_comment::block(1, 2);
           }
 
           string brackets(void)
@@ -6153,7 +6160,7 @@ and columns here count from 1; a width of indent is in columns.
           void uncomment(void)
           {
               set_language("c");
-              uncomment_block(1, 3);
+              lang_comment::unblock(1, 3);
           }
       }
   [lang_more.expect]
@@ -11139,7 +11146,8 @@ names, with the place where each is described.
   column::paste                      9.14
   command_names                      9.20
   command_problem                    9.4
-  comment_block                      9.12
+  indent_step                        9.12
+  indent_text                        9.12
   compile::build_ask                 9.14
   compile::build_key                 9.14
   compile::build_now                 9.14
@@ -11323,6 +11331,7 @@ names, with the place where each is described.
   language_names                     9.12
   language_setting                   9.12
   left                               9.6
+  line_facts                         9.12
   line_indent                        9.12
   line_roles                         9.12
   list                               3
@@ -11587,7 +11596,6 @@ names, with the place where each is described.
   translate                          9.17
   translate_again                    9.17
   trim                               9.1
-  uncomment_block                    9.12
   undo                               9.8
   undo_boundary                      9.8
   unregister_macro                   9.5

@@ -104,22 +104,6 @@ Result: How many.
 Messages: none.
 Related: {c:font_names}, {x:prog-primitives-languages-font-names}.
 
-.h3 comment_block [prog-primitives-languages-comment-block]
-Comments the lines out: line comment marks in the column of the least indent,
-or a block comment with its marks on lines of their own.  The cursor stays.
-.code
-comment_block (int first, int last)
-.end
-Arguments:
-.table 18 43
-Argument | Type
-{c:first} | an int
-{c:last} | an int
-.end
-Result: The number of lines changed or added, 0 if nothing was done.
-Messages: none.
-Related: {c:uncomment_block}, {x:prog-primitives-languages-uncomment-block}.
-
 .h3 delete_next_word [prog-primitives-languages-delete-next-word]
 Deletes the text from the cursor to the place where {c:next_word} would take
 it (the start of the next word; at the end of a line the line end and the
@@ -278,6 +262,39 @@ Argument | Type
 Result: The width.
 Messages: none.
 Related: {c:calc_indent}, {x:prog-primitives-languages-calc-indent}.
+
+.h3 indent_step [prog-primitives-languages-indent-step]
+Returns the column of the indent level which is the given number of steps
+deeper than the column width, by the tab stops or the indent width of the
+language.  A language which is not known gives the width.
+.code
+indent_step (int width, int steps)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:width} | an int
+{c:steps} | an int, 0 to 64
+.end
+Result: The column.
+Messages: none.
+Related: {c:indent_text}, {x:prog-primitives-languages-indent-text}.
+
+.h3 indent_text [prog-primitives-languages-indent-text]
+Returns the white space which makes a line start at the column width: tabs
+when the language of the buffer uses them, then blanks.  "" for a width below
+0 or above 4096, and for a buffer with no language.
+.code
+indent_text (int width)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:width} | an int
+.end
+Result: The white space, as a string.
+Messages: none.
+Related: {c:indent_step}, {x:prog-primitives-languages-indent-step}.
 
 .h3 inq_font [prog-primitives-languages-inq-font]
 Puts the family and the size in points of the font in use into the variables.
@@ -443,7 +460,9 @@ indent-open-brace, indent-close-brace, indent-function-braces,
 indent-begin-end, indent-block-contents, indent-block-end, indent-declarations
 (each true or false), word-chars, hook, extensions, filenames, patterns,
 interpreters, aliases, template-keys, electric, comment (the line comment
-marks), block-comment (the first pair, "/* */"), case-sensitive,
+marks), block-comment (the first pair, "/* */"), block-comments (every pair,
+a line each, "open close"), comment-block (true or false), sequence-end and
+code-column (numbers), case-sensitive,
 brace-styles (true or false), classes (the classes which the highlight of the
 language gives, as words; empty for plain text), sample-N (the line N of the
 example of the language, counted from one; empty after the last), and source
@@ -466,7 +485,9 @@ indent-open-brace, indent-close-brace, indent-function-braces,
 indent-begin-end, indent-block-contents, indent-block-end, indent-declarations
 (each true or false), word-chars, hook, extensions, filenames, patterns,
 interpreters, aliases, template-keys, electric, comment (the line comment
-marks), block-comment (the first pair, "/* */"), case-sensitive,
+marks), block-comment (the first pair, "/* */"), block-comments (every pair,
+a line each, "open close"), comment-block (true or false), sequence-end and
+code-column (numbers), case-sensitive,
 brace-styles (true or false), classes (the classes which the highlight of the
 language gives, as words; empty for plain text), sample-N (the line N of the
 example of the language, counted from one; empty after the last), and source
@@ -475,6 +496,27 @@ config-extension, filename, pattern, extension, interpreter, default or
 chosen).
 Messages: none.
 Related: {c:language_param}, {x:prog-primitives-languages-language-param}.
+
+.h3 line_facts [prog-primitives-languages-line-facts]
+Gives the facts of a line which the rules of a language need and which depend
+on the tab stops and on the fixed form of the language: the column of the first
+byte which is not blank in the code area, its byte position, and the byte
+position where the code area starts (1 for a language with no number area).
+.code
+line_facts (int line, int indent, int first, int code)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:line} | an int
+{c:indent} | a variable of type int, set by the primitive
+{c:first} | a variable of type int, set by the primitive
+{c:code} | a variable of type int, set by the primitive
+.end
+Result: 1 for a blank line (and for a line which does not exist), 2 for a
+comment line of the fixed form (a mark in the comment column), else 0.
+Messages: none.
+Related: {c:line_indent}, {x:prog-primitives-languages-line-indent}.
 
 .h3 line_indent [prog-primitives-languages-line-indent]
 Returns the width of the white space which starts the line; 0 for a line which
@@ -699,17 +741,3 @@ Result: The number of lines changed.
 Messages: none.
 Related: {c:slide_in}, {x:prog-primitives-languages-slide-in}.
 
-.h3 uncomment_block [prog-primitives-languages-uncomment-block]
-Undoes {c:comment_block}.
-.code
-uncomment_block (int first, int last)
-.end
-Arguments:
-.table 18 43
-Argument | Type
-{c:first} | an int
-{c:last} | an int
-.end
-Result: The number of lines changed or removed.
-Messages: none.
-Related: {c:comment_block}, {x:prog-primitives-languages-comment-block}.
