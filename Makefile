@@ -279,7 +279,7 @@ TESTS = test_screen test_keynames test_boxdraw test_buffer test_cursor \
 	test_lang \
 	test_langreg \
 	test_startup \
-	test_reindent \
+	test_reindent test_reformat \
 	test_phpps \
 	test_indent \
 	test_indentparams \

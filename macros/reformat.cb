@@ -1,0 +1,687 @@
+/* Copyright (c) 2026 Logic Magicians Software */
+/*
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * Reformat (item C180): give the text of a buffer the brace style and the
+ * indent of its language.  The braces are moved first, for a language which
+ * has brace styles and a style other than "default": knr puts every lone
+ * opening brace at the end of the line before it and joins "}" with a
+ * following else, catch or finally; allman and whitesmiths put an opening
+ * brace which ends a line on a line of its own and split "} else" in two.
+ * Then every line of code gets the indent of the language (indent_line),
+ * which also puts the braces in the column of the style.  Only code is
+ * changed: the roles of the characters (line_roles) say what is a comment, a
+ * string or a preprocessor line, and those lines are never touched.  Nothing
+ * is joined or split except a brace and the line which it ends or begins.  A
+ * brace which the engine cannot place (the line before it ends in a comma or
+ * an equals sign, or both lines have a comment) stays where it is and is
+ * counted.  The whole command is one step of undo, the cursor stays on its
+ * text and the marks follow the text.
+ */
+
+module reformat {
+    /* The place of the cursor, kept up to date while lines come and go. */
+    static int cur_line;
+    static int cur_col;
+
+    /* What the last run did: lines changed, lines left, buffers done. */
+    static int changed;
+    static int left_over;
+    static int buffers;
+
+
+    /* Nonzero if the one-character string is a space or a tab. */
+    static int is_blank(string c)
+    {
+        return c == " " || c == "\t";
+    }
+
+
+    /* The number of the last line of the buffer. */
+    static int last_line(void)
+    {
+        int line;
+        int column;
+
+        end_of_buffer();
+        inq_position(line, column);
+
+        return line;
+    }
+
+
+    /* The text of a line, without its line end. */
+    static string line_text(int n)
+    {
+        string text;
+        int length;
+
+        move_abs(n, 1);
+        text = read(100000);
+        length = strlen(text);
+        if (length > 0 && substr(text, length, 1) == "\n") {
+            text = substr(text, 1, length - 1);
+        }
+
+        return text;
+    }
+
+
+    /* The roles of the characters of a line. */
+    static string line_role_text(int n)
+    {
+        string roles;
+
+        line_roles(n, roles);
+
+        return roles;
+    }
+
+
+    /* The place of the first character which is not blank, or 0. */
+    static int first_nonblank(string text)
+    {
+        int length;
+        int i;
+
+        length = strlen(text);
+        i = 1;
+        while (i <= length && is_blank(substr(text, i, 1))) {
+            i++;
+        }
+        if (i > length) {
+            return 0;
+        }
+
+        return i;
+    }
+
+
+    /* The place of the last character which is not blank and not in a
+     * comment, or 0. */
+    static int last_code(string text, string roles)
+    {
+        int i;
+
+        i = strlen(text);
+        while (i >= 1) {
+            if (is_blank(substr(text, i, 1)) == 0 &&
+                substr(roles, i, 1) != "c") {
+                return i;
+            }
+            i--;
+        }
+
+        return 0;
+    }
+
+
+    /* Replace the text of a line (the new text may hold line ends). */
+    static void set_line(int n, string text)
+    {
+        move_abs(n, 1);
+        delete_to_eol();
+        insert("%s", text);
+    }
+
+
+    /* Nonzero if the word may follow a closing brace on its line. */
+    static int is_follow_word(string word)
+    {
+        return word == "else" || word == "catch" || word == "finally";
+    }
+
+
+    /* The word which starts at a place of the text ("" if none). */
+    static string word_at(string text, int at)
+    {
+        string word;
+        string c;
+        int length;
+
+        word = "";
+        length = strlen(text);
+        c = substr(text, at, 1);
+        while (at <= length && ((c >= "a" && c <= "z") ||
+                                (c >= "A" && c <= "Z"))) {
+            word = word + c;
+            at++;
+            c = substr(text, at, 1);
+        }
+
+        return word;
+    }
+
+
+    /* The place of the first character after the blanks from a place. */
+    static int skip_blanks(string text, int at)
+    {
+        int length;
+
+        length = strlen(text);
+        while (at <= length && is_blank(substr(text, at, 1))) {
+            at++;
+        }
+
+        return at;
+    }
+
+
+    /* Nonzero if the head of a line (the text before an opening brace) is
+     * one which the brace may leave: its brackets are closed and it does not
+     * end in a sign which says that the brace goes on with the expression. */
+    static int head_is_free(string head, string roles)
+    {
+        string c;
+        int depth;
+        int i;
+        int end;
+
+        depth = 0;
+        i = 1;
+        end = strlen(head);
+        while (i <= end) {
+            c = substr(head, i, 1);
+            if (substr(roles, i, 1) == ".") {
+                if (c == "(" || c == "[") {
+                    depth++;
+                } else if (c == ")" || c == "]") {
+                    depth--;
+                }
+            }
+            i++;
+        }
+        if (depth != 0) {
+            return 0;
+        }
+        i = last_code(head, roles);
+        if (i == 0) {
+            return 0;
+        }
+        c = substr(head, i, 1);
+        if (index("=,:([?&|", c) != 0) {
+            return 0;
+        }
+        if (i >= 6 && substr(head, i - 5, 6) == "return" &&
+            (i == 6 || is_blank(substr(head, i - 6, 1)))) {
+            return 0;
+        }
+
+        return 1;
+    }
+
+
+    /*
+     * Allman and whitesmiths: split the line at a closing brace which is
+     * followed by else, catch or finally, or at an opening brace which ends
+     * the line.  At most one split is made; the line which is left of it is
+     * looked at again by the caller.  Returns 1 if a line was added.
+     */
+    static int split_line(int n)
+    {
+        string text;
+        string roles;
+        string head;
+        string tail;
+        int first;
+        int e;
+        int g;
+
+        text = line_text(n);
+        roles = line_role_text(n);
+        first = first_nonblank(text);
+        if (first == 0 || index("pcsh", substr(roles, first, 1)) != 0) {
+            return 0;
+        }
+        if (substr(text, first, 1) == "}" && substr(roles, first, 1) == ".") {
+            g = skip_blanks(text, first + 1);
+            if (is_follow_word(word_at(text, g))) {
+                set_line(n, substr(text, 1, first) + "\n" +
+                         substr(text, g, 100000));
+                if (cur_line > n) {
+                    cur_line++;
+                } else if (cur_line == n && cur_col > first) {
+                    cur_line++;
+                    cur_col = cur_col - g + 1;
+                    if (cur_col < 1) {
+                        cur_col = 1;
+                    }
+                }
+
+                return 1;
+            }
+        }
+        e = last_code(text, roles);
+        if (e <= first || substr(text, e, 1) != "{" ||
+            substr(roles, e, 1) != ".") {
+            return 0;
+        }
+        head = trim(substr(text, 1, e - 1));
+        if (head_is_free(head, substr(roles, 1, strlen(head))) == 0) {
+            left_over++;
+
+            return 0;
+        }
+        tail = trim(substr(text, e + 1, 100000));
+        if (tail != "") {
+            tail = " " + tail;
+        }
+        set_line(n, head + "\n{" + tail);
+        if (cur_line > n) {
+            cur_line++;
+        } else if (cur_line == n && cur_col > strlen(head) + 1) {
+            cur_line++;
+            cur_col = 1;
+        }
+
+        return 1;
+    }
+
+
+    /*
+     * Knr: join a line which holds only an opening brace to the line before
+     * it, inside the range which starts at "first".  Returns 1 if the line
+     * was joined (and so removed).
+     */
+    static int join_open(int n, int first)
+    {
+        string text;
+        string roles;
+        string prev;
+        string prev_roles;
+        string tail;
+        string c;
+        int f;
+        int e;
+        int pe;
+
+        if (n <= first) {
+            return 0;
+        }
+        text = line_text(n);
+        roles = line_role_text(n);
+        f = first_nonblank(text);
+        e = last_code(text, roles);
+        if (f == 0 || substr(text, f, 1) != "{" ||
+            substr(roles, f, 1) != "." || e != f) {
+            return 0;
+        }
+        prev = line_text(n - 1);
+        prev_roles = line_role_text(n - 1);
+        pe = last_code(prev, prev_roles);
+        if (pe == 0) {
+            if (first_nonblank(prev) != 0) {
+                left_over++;
+            }
+
+            return 0;
+        }
+        if (substr(prev_roles, pe, 1) == "p") {
+            left_over++;
+
+            return 0;
+        }
+        c = substr(prev, pe, 1);
+        if (index(";{}", c) != 0) {
+            return 0;
+        }
+        if (index("=,([?&|", c) != 0) {
+            left_over++;
+
+            return 0;
+        }
+        tail = trim(substr(text, e + 1, 100000));
+        if (tail != "" && pe < strlen(trim(prev))) {
+            left_over++;
+
+            return 0;
+        }
+        if (tail != "") {
+            tail = " " + tail;
+        }
+        set_line(n - 1, substr(prev, 1, pe) + " {" +
+                 substr(prev, pe + 1, 100000) + tail);
+        move_abs(n, 1);
+        delete_line();
+        if (cur_line == n) {
+            cur_line = n - 1;
+            cur_col = pe + 3;
+        } else if (cur_line > n) {
+            cur_line--;
+        }
+
+        return 1;
+    }
+
+
+    /*
+     * Knr: join a line which holds only a closing brace with the next line
+     * when that starts with else, catch or finally.  Returns 1 if joined.
+     */
+    static int join_close(int n, int last)
+    {
+        string text;
+        string roles;
+        string next;
+        string next_roles;
+        int f;
+        int e;
+        int g;
+
+        if (n >= last) {
+            return 0;
+        }
+        text = line_text(n);
+        roles = line_role_text(n);
+        f = first_nonblank(text);
+        e = last_code(text, roles);
+        if (f == 0 || substr(text, f, 1) != "}" ||
+            substr(roles, f, 1) != "." || e != f ||
+            strlen(trim(text)) != f) {
+            return 0;
+        }
+        next = line_text(n + 1);
+        next_roles = line_role_text(n + 1);
+        g = first_nonblank(next);
+        if (g == 0 || substr(next_roles, g, 1) == "c" ||
+            is_follow_word(word_at(next, g)) == 0) {
+            return 0;
+        }
+        set_line(n, text + " " + substr(next, g, 100000));
+        move_abs(n + 1, 1);
+        delete_line();
+        if (cur_line == n + 1) {
+            cur_line = n;
+            cur_col = strlen(text) + 1 + cur_col - g + 1;
+            if (cur_col < 1) {
+                cur_col = 1;
+            }
+        } else if (cur_line > n + 1) {
+            cur_line--;
+        }
+
+        return 1;
+    }
+
+
+    /*
+     * Move the braces of the lines first to last to the style.  Returns the
+     * new last line of the range and counts the lines it changed.
+     */
+    static int move_braces(string style, int first, int last)
+    {
+        int n;
+
+        n = first;
+        if (style == "knr") {
+            while (n <= last) {
+                if (join_open(n, first)) {
+                    last--;
+                    changed++;
+                } else {
+                    if (join_close(n, last)) {
+                        last--;
+                        changed++;
+                    }
+                    n++;
+                }
+            }
+
+            return last;
+        }
+        while (n <= last) {
+            if (split_line(n)) {
+                last++;
+                changed++;
+            }
+            n++;
+        }
+
+        return last;
+    }
+
+
+    /* Nonzero if the line is code which may be indented: not blank, not a
+     * comment, not a preprocessor line, not inside a string or a comment
+     * which started on a line before. */
+    static int code_line(string text, string roles)
+    {
+        string role;
+        int f;
+
+        f = first_nonblank(text);
+        if (f == 0) {
+            return 0;
+        }
+        role = substr(roles, f, 1);
+        if (role == "p" || role == "c") {
+            return 0;
+        }
+        if (f > 1) {
+            role = substr(roles, 1, 1);
+            if (role == "c" || role == "s" || role == "h" || role == "p") {
+                return 0;
+            }
+
+            return 1;
+        }
+
+        return role != "s" && role != "h";
+    }
+
+
+    /* Give every line of code of the range the indent of the language. */
+    static void indent_range(int first, int last)
+    {
+        string before;
+        string after;
+        int n;
+
+        n = first;
+        while (n <= last) {
+            before = line_text(n);
+            if (code_line(before, line_role_text(n))) {
+                if (n == cur_line) {
+                    move_abs(n, cur_col);
+                }
+                indent_line(n);
+                if (n == cur_line) {
+                    inq_position(cur_line, cur_col);
+                }
+                after = line_text(n);
+                if (after != before) {
+                    changed++;
+                }
+            }
+            n++;
+        }
+    }
+
+
+    /*
+     * Reformat the lines first to last of the current buffer by the
+     * language of the buffer.  The numbers of the run are kept in "changed"
+     * and "left_over".  Returns 1, or 0 if the buffer has no language or its
+     * language has no indent.
+     */
+    static int reformat_lines(int first, int last)
+    {
+        string style;
+        int limit;
+
+        if (inq_language() == "" || inq_language() == "text" ||
+            language_setting("", "indent-mode") == "none") {
+            return 0;
+        }
+        inq_position(cur_line, cur_col);
+        limit = last_line();
+        if (last > limit) {
+            last = limit;
+        }
+        style = language_setting("", "brace-style");
+        if (language_setting("", "brace-styles") == "true" &&
+            (style == "knr" || style == "allman" || style == "whitesmiths")) {
+            last = move_braces(style, first, last);
+        }
+        indent_range(first, last);
+        move_abs(cur_line, cur_col);
+
+        return 1;
+    }
+
+
+    /* The first and last line of the marked block, or the cursor line twice
+     * when nothing is marked; the results go to the two arguments. */
+    static void marked_lines(int first, int last)
+    {
+        int line;
+        int column;
+        int end_line;
+        int end_column;
+
+        inq_position(line, column);
+        end_line = line;
+        if (inq_marked(line, column, end_line, end_column) == 0) {
+            inq_position(line, column);
+            end_line = line;
+        }
+        put_parm(0, line);
+        put_parm(1, end_line);
+    }
+
+
+    /* The words of the result of a run, for the message. */
+    static string summary(void)
+    {
+        string text;
+
+        sprintf(text, "%d lines changed, %d left as they are.", changed,
+                left_over);
+
+        return text;
+    }
+
+
+    /* Reformat the lines first to last; the message says what was done.
+     * Returns the number of lines changed. */
+    int lines(int first, int last)
+    {
+        changed = 0;
+        left_over = 0;
+        if (inq_read_only()) {
+            message("The buffer is read only.");
+
+            return 0;
+        }
+        if (reformat_lines(first, last) == 0) {
+            message("The buffer has no language to reformat by.");
+
+            return 0;
+        }
+        message("Reformatted: %s", summary());
+
+        return changed;
+    }
+
+
+    /* Reformat the whole buffer. */
+    int buffer(void)
+    {
+        return lines(1, 1000000000);
+    }
+
+
+    /* Reformat the marked block, or the cursor line without a mark. */
+    int block_key(void)
+    {
+        int first;
+        int last;
+
+        marked_lines(first, last);
+
+        return lines(first, last);
+    }
+
+
+    /* The key: the marked block, or the whole buffer without a mark. */
+    int key(void)
+    {
+        int line;
+        int column;
+        int end_line;
+        int end_column;
+
+        if (inq_marked(line, column, end_line, end_column) != 0) {
+            return block_key();
+        }
+
+        return buffer();
+    }
+
+
+    /*
+     * Reformat every open buffer of the language, for the language editor
+     * (macros/langcfg.cb).  The numbers are returned by total_changed and
+     * total_left.  Returns the number of buffers which were reformatted.
+     */
+    int open_buffers(string name)
+    {
+        int start;
+        int count;
+        int done;
+        int total;
+        int total_left_over;
+
+        start = inq_buffer();
+        count = inq_buffer_count();
+        done = 0;
+        total = 0;
+        total_left_over = 0;
+        buffers = 0;
+        while (done < count) {
+            next_buffer();
+            if (inq_language() == name && inq_read_only() == 0) {
+                changed = 0;
+                left_over = 0;
+                if (reformat_lines(1, 1000000000)) {
+                    total = total + changed;
+                    total_left_over = total_left_over + left_over;
+                    buffers++;
+                }
+            }
+            done++;
+        }
+        set_buffer(start);
+        changed = total;
+        left_over = total_left_over;
+
+        return buffers;
+    }
+
+
+    /* The lines changed by the last open_buffers. */
+    int total_changed(void)
+    {
+        return changed;
+    }
+
+
+    /* The lines left as they are by the last open_buffers. */
+    int total_left(void)
+    {
+        return left_over;
+    }
+}
