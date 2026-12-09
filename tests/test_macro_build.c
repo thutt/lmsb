@@ -620,7 +620,14 @@ test_foreground_compile(void)
 static void
 test_status_before_any_build(void)
 {
+    char path[PATH_MAX];
+
     start_editor();
+    CHECK(run("return inq_macro_dirs(l);") == 4);
+    CHECK(list_count() == 4);
+    tmp_path(path, sizeof path, "", "m");
+    CHECK_TEXT(list_line(0), path);
+    CHECK_TEXT(list_line(1), LMSB_MACROS_SOURCE);
     CHECK(run("return csa();") == 0);
     CHECK(var_int("a") == 0);
     CHECK(var_int("b") == 0);
