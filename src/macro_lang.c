@@ -32,6 +32,7 @@
 #include "conv.h"
 #include "unused.h"
 
+#include <ctype.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -426,22 +427,6 @@ to_int(size_t value)
 }
 
 
-/* The byte offset of the cursor in its line. */
-static size_t
-cursor_offset(const struct view *view)
-{
-    struct column_info info;
-    size_t length = 0;
-
-    if (buffer_line_text(view->buffer, view->line, &length) == NULL) {
-        return 0;
-    }
-    buffer_find_column(view->buffer, view->line, view->column, &info);
-
-    return info.beyond != 0 ? length : info.offset;
-}
-
-
 /* The width of the white space which starts a line. */
 static size_t
 current_indent(const struct buffer *buffer, size_t line)
@@ -664,6 +649,68 @@ join_words(const struct lang_words *words, char *out, size_t size)
 }
 
 
+/* Whether two template names are the same, ignoring the case of letters when
+ * the language does not tell them apart. */
+static int
+same_name(const struct language *lang, const char *a, const char *b)
+{
+    while (*a != '\0' && *b != '\0') {
+        int x = conv_uchar(*a);
+        int y = conv_uchar(*b);
+
+        if (lang->case_sensitive == 0) {
+            x = tolower(x);
+            y = tolower(y);
+        }
+        if (x != y) {
+            return 0;
+        }
+        a++;
+        b++;
+    }
+
+    return *a == *b;
+}
+
+
+/*
+ * The lines of the template of the given name of a language, with the brace
+ * style applied, as one string with a line feed between the lines.  The
+ * string is empty when the language has no such template.  The caller frees
+ * it; NULL means that there was no memory.
+ */
+static char *
+template_text(const struct language *lang, const char *name)
+{
+    size_t size = LANG_BRACE_LINES * (LANG_BRACE_LINE_WIDTH + 1) + 1;
+    char *text = malloc(size);
+    size_t i;
+
+    if (text == NULL) {
+        return NULL;
+    }
+    text[0] = '\0';
+    for (i = 0; i < lang->template_count; i++) {
+        if (same_name(lang, lang->templates[i].name, name) != 0) {
+            struct lang_brace_lines braced;
+            size_t k;
+
+            lang_brace_apply(lang->brace_style, lang->templates[i].lines,
+                             lang->templates[i].count, &braced);
+            for (k = 0; k < braced.count; k++) {
+                size_t used = strlen(text);
+
+                snprintf(text + used, size - used, "%s%s", k > 0 ? "\n" : "",
+                         braced.line[k]);
+            }
+            break;
+        }
+    }
+
+    return text;
+}
+
+
 /* language_setting (name, key): a value from the data of a language, as a
  * string.  An empty name is the language of the buffer. */
 static int
@@ -682,6 +729,18 @@ prim_language_setting(struct macro_call *call)
     text[0] = '\0';
     if (lang == NULL) {
         return macro_return_string(call, "");
+    }
+    if (strncmp(key, "template-lines-", 15) == 0) {
+        char *lines = template_text(lang, key + 15);
+        int rc;
+
+        if (lines == NULL) {
+            return macro_fail(call, "out of memory");
+        }
+        rc = macro_return_string(call, lines);
+        free(lines);
+
+        return rc;
     }
     if (lang_param_get(lang, key, text, sizeof text) != 0) {
         return macro_return_string(call, text);
@@ -1064,36 +1123,6 @@ prim_lang_electric(struct macro_call *call)
     if (indent_line_to(editor, lang, line, width) != 0) {
         return macro_fail(call, "lang_electric failed (memory)");
     }
-
-    return macro_return_int(call, 1);
-}
-
-
-static int
-prim_expand_template(struct macro_call *call)
-{
-    struct macro_editor *editor = editor_of(call);
-    struct view *view = editor->view;
-    struct macro_lang *state;
-    const struct language *lang = bind(call, &state);
-    size_t cursor_line;
-    size_t cursor_column;
-    int rc;
-
-    if (lang == NULL) {
-        return macro_return_int(call, 0);
-    }
-    rc = lang_expand_template(&state->an, view->buffer, view->line,
-                              cursor_offset(view), &cursor_line,
-                              &cursor_column);
-    if (rc < 0) {
-        return macro_fail(call, "expand_template failed (memory)");
-    }
-    if (rc != 0) {
-        return macro_return_int(call, 0);
-    }
-    view_validate(view);
-    view_goto(view, cursor_line, cursor_column);
 
     return macro_return_int(call, 1);
 }
@@ -1495,7 +1524,6 @@ static const struct macro_primitive primitives[] = {
     { "indent_line", "i", prim_indent_line },
     { "lang_enter", "", prim_lang_enter },
     { "lang_electric", "s", prim_lang_electric },
-    { "expand_template", "", prim_expand_template },
     { "slide_in", "ii", prim_slide_in },
     { "slide_out", "ii", prim_slide_out },
     { "match_bracket", "iiII", prim_match_bracket },

@@ -1022,13 +1022,10 @@ module macros/autosave.cb does the work on the events of the core.)
                          comments are skipped by the language.  A nonzero
                          "angles" counts < and > as a pair even if the
                          language does not say so.
+  expand_template        removed (item C201).  The macro template::expand
+                         (macros/template.cb) does the work.
   comment_block          removed (item C201).  The macro lang_comment::block
                          (macros/lang_comment.cb) does the work.
-  expand_template        done.  Expands the abbreviation before the cursor if
-                         the line holds only it (after the indent) and it is
-                         the name of a template of the language; the cursor
-                         goes to the place which the template gives.  Returns
-                         1 if it expanded, else 0.
   indent_line            done.  indent_line (line).  Sets the indent of the
                          line to calc_indent and returns the width; a line of
                          blanks becomes empty and the width is 0.  A cursor

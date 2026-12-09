@@ -808,20 +808,6 @@ size_t
 lang_step_up(const struct language *lang, size_t width);
 
 
-/* ---- Templates ---- */
-
-/*
- * Expand the abbreviation which stands before the cursor (the line holds
- * only it, after the indent), at "line" and byte "offset".  The result is
- * zero and the cursor in "cursor_line" and "cursor_column"; one if there is
- * no template for the text; negative on failure.
- */
-int
-lang_expand_template(struct lang_an *an, struct buffer *buffer, size_t line,
-                     size_t offset, size_t *cursor_line,
-                     size_t *cursor_column);
-
-
 /* ---- Brackets ---- */
 
 enum lang_match {

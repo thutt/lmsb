@@ -1590,7 +1590,7 @@ test_numbers(void)
     CHECK(number_of(&editor, "slide_out 3 3") == 0);
     CHECK(number_of(&editor, "slide_in 1 2") == 2);
     CHECK(number_of(&editor, "lang_comment::block 3 3") == 0);
-    CHECK(number_of(&editor, "expand_template") == 0);
+    CHECK(number_of(&editor, "template::expand") == 0);
     CHECK(number_of(&editor, "indent_line 2") == 6);
     editor_free(&editor);
 
@@ -1601,44 +1601,37 @@ test_numbers(void)
 }
 
 
+/* Expand at a place of a line: the result of the macro, and the cursor. */
+static int64_t
+expand_at(struct editor *editor, const char *place)
+{
+    CHECK(editor_command(editor, place) == 0);
+
+    return number_of(editor, "template::expand");
+}
+
+
 static void
 test_template_api(void)
 {
     struct editor editor;
-    struct lang_set languages;
-    char dir[600];
-    struct buffer *buffer = buffer_new();
-    struct lang_an an;
-    size_t line = 0;
-    size_t column = 0;
 
-    lang_set_init(&languages);
-    snprintf(dir, sizeof dir, "%s/lang", LMSB_MACROS_SOURCE);
-    lang_set_scan(&languages, dir);
-    CHECK(buffer != NULL);
-    lang_an_init(&an);
-    lang_an_bind(&an, lang_set_find(&languages, "c"), buffer);
-    CHECK(buffer_load_bytes(buffer, "  i", 3) == 0);
-    lang_an_bind(&an, lang_set_find(&languages, "c"), buffer);
     /* Not at the end, or in the indent, or not an abbreviation. */
-    CHECK(lang_expand_template(&an, buffer, 0, 2, &line, &column) == 1);
-    CHECK(lang_expand_template(&an, buffer, 0, 0, &line, &column) == 1);
-    CHECK(lang_expand_template(&an, buffer, 5, 0, &line, &column) == 1);
-    CHECK(lang_expand_template(&an, buffer, 0, 9, &line, &column) == 1);
-    CHECK(lang_expand_template(&an, buffer, 0, 3, &line, &column) == 0);
-    CHECK(line == 0 && column == 6);
-    CHECK(buffer_load_bytes(buffer, "i  ", 3) == 0);
-    lang_an_bind(&an, lang_set_find(&languages, "c"), buffer);
-    CHECK(lang_expand_template(&an, buffer, 0, 1, &line, &column) == 0);
-    CHECK(line == 0 && column == 4);
-    CHECK(buffer_load_bytes(buffer, "i x", 3) == 0);
-    lang_an_bind(&an, lang_set_find(&languages, "c"), buffer);
-    CHECK(lang_expand_template(&an, buffer, 0, 1, &line, &column) == 1);
-    CHECK(lang_expand_template(&an, buffer, 0, 3, &line, &column) == 1);
-    lang_an_free(&an);
-    buffer_free(buffer);
-    lang_set_free(&languages);
-    LMSB_UNUSED(editor);
+    start(&editor, "c", "  i");
+    CHECK(expand_at(&editor, "move_abs 1 3") == 0);
+    CHECK(expand_at(&editor, "move_abs 1 1") == 0);
+    CHECK(expand_at(&editor, "move_abs 1 4") == 1);
+    CHECK(editor.view.line == 0 && editor.view.column == 6);
+    editor_free(&editor);
+    start(&editor, "c", "i  ");
+    CHECK(expand_at(&editor, "move_abs 1 2") == 1);
+    CHECK(editor.view.line == 0 && editor.view.column == 4);
+    editor_free(&editor);
+    start(&editor, "c", "i x");
+    CHECK(expand_at(&editor, "move_abs 1 2") == 0);
+    CHECK(expand_at(&editor, "move_abs 1 4") == 0);
+    text_is(&editor, "i x", "template which must not expand");
+    editor_free(&editor);
 }
 
 
@@ -1648,46 +1641,31 @@ test_template_sequence_area(void)
     static const struct {
         const char *language;
         const char *text;
-        size_t offset;
+        const char *place;
         const char *first_line;
     } cases[] = {
-        { "cobol", "mov", 3, "       MOVE  TO" },
-        { "cobol", "  MOV", 5, "       MOVE  TO" },
-        { "fortran", "pro", 3, "      PROGRAM " }
+        { "cobol", "mov", "move_abs 1 4", "       MOVE  TO" },
+        { "cobol", "  MOV", "move_abs 1 6", "       MOVE  TO" },
+        { "fortran", "pro", "move_abs 1 4", "      PROGRAM " }
     };
-    struct lang_set languages;
-    char dir[600];
     size_t i;
 
-    lang_set_init(&languages);
-    snprintf(dir, sizeof dir, "%s/lang", LMSB_MACROS_SOURCE);
-    lang_set_scan(&languages, dir);
     for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
-        struct buffer *buffer = buffer_new();
-        struct lang_an an;
-        size_t line = 0;
-        size_t column = 0;
-        size_t length = 0;
-        const char *text;
+        struct editor editor;
+        char *text;
+        size_t length = strlen(cases[i].first_line);
 
-        CHECK(buffer != NULL);
-        lang_an_init(&an);
-        CHECK(buffer_load_bytes(buffer, cases[i].text,
-                                strlen(cases[i].text)) == 0);
-        lang_an_bind(&an, lang_set_find(&languages, cases[i].language),
-                     buffer);
-        CHECK(lang_expand_template(&an, buffer, 0, cases[i].offset, &line,
-                                   &column) == 0);
-        text = buffer_line_text(buffer, 0, &length);
+        start(&editor, cases[i].language, cases[i].text);
+        CHECK(expand_at(&editor, cases[i].place) == 1);
+        text = contents(&editor);
         CHECK(text != NULL);
         if (text != NULL) {
-            CHECK(length == strlen(cases[i].first_line));
             CHECK(strncmp(text, cases[i].first_line, length) == 0);
+            CHECK(text[length] == '\n' || text[length] == '\0');
         }
-        lang_an_free(&an);
-        buffer_free(buffer);
+        free(text);
+        editor_free(&editor);
     }
-    lang_set_free(&languages);
 }
 
 

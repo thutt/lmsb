@@ -145,17 +145,6 @@ Result: The name of the language which the registry finds for the buffer now,
 Messages: none.
 Related: {c:inq_language}, {x:prog-primitives-languages-inq-language}.
 
-.h3 expand_template [prog-primitives-languages-expand-template]
-Expands the abbreviation before the cursor if the line holds only it and it is
-a template of the language; the cursor goes to the place the template gives.
-.code
-expand_template ()
-.end
-Arguments: none.
-Result: 1 if it expanded.
-Messages: none.
-Related: {c:font_names}, {x:prog-primitives-languages-font-names}.
-
 .h3 font_names [prog-primitives-languages-font-names]
 Puts the names of the installed fonts of fixed pitch into names, sorted.
 .code
@@ -462,7 +451,8 @@ indent-begin-end, indent-block-contents, indent-block-end, indent-declarations
 interpreters, aliases, template-keys, electric, comment (the line comment
 marks), block-comment (the first pair, "/* */"), block-comments (every pair,
 a line each, "open close"), comment-block (true or false), sequence-end and
-code-column (numbers), case-sensitive,
+code-column (numbers), template-lines-NAME (the lines of the template NAME with
+the brace style applied, joined by line feeds), case-sensitive,
 brace-styles (true or false), classes (the classes which the highlight of the
 language gives, as words; empty for plain text), sample-N (the line N of the
 example of the language, counted from one; empty after the last), and source
@@ -487,7 +477,8 @@ indent-begin-end, indent-block-contents, indent-block-end, indent-declarations
 interpreters, aliases, template-keys, electric, comment (the line comment
 marks), block-comment (the first pair, "/* */"), block-comments (every pair,
 a line each, "open close"), comment-block (true or false), sequence-end and
-code-column (numbers), case-sensitive,
+code-column (numbers), template-lines-NAME (the lines of the template NAME with
+the brace style applied, joined by line feeds), case-sensitive,
 brace-styles (true or false), classes (the classes which the highlight of the
 language gives, as words; empty for plain text), sample-N (the line N of the
 example of the language, counted from one; empty after the last), and source

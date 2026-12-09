@@ -24,6 +24,203 @@
  */
 
 module template {
+    /* A text of count blanks. */
+    static string spaces(int count)
+    {
+        string result;
+
+        result = "";
+        while (count > 0) {
+            result = result + " ";
+            count--;
+        }
+        return result;
+    }
+
+
+    /* Whether the byte at the position (from one) of the text is blank. */
+    static int blank_at(string text, int position)
+    {
+        string c;
+
+        c = substr(text, position, 1);
+        return c == " " || c == "\t";
+    }
+
+
+    /*
+     * The byte offset (from zero) of the cursor in its line: the number of
+     * bytes in front of it, or the length of the line when the cursor is
+     * beyond its end.
+     */
+    static int offset_of(string text, int column)
+    {
+        int offset;
+        int length;
+
+        length = strlen(text);
+        offset = 0;
+        while (offset < length &&
+               string_columns(substr(text, 1, offset), 1) < column - 1) {
+            offset++;
+        }
+        return offset;
+    }
+
+
+    /*
+     * Expand the abbreviation which stands before the cursor, when the line
+     * holds only it (after the indent) and the language has a template of
+     * that name.  The line is replaced by the lines of the template, each
+     * indented by the steps which the template says; the cursor goes to the
+     * place which the template marks with \c (or to the end of the text).
+     * Returns 1 when the template was expanded, else 0 and nothing changes.
+     */
+    int expand(void)
+    {
+        int line;
+        int column;
+        int offset;
+        int length;
+        int first;
+        int code;
+        int indent;
+        int moved;
+        int base;
+        int k;
+        int steps;
+        int width;
+        int at;
+        int placed;
+        int at_line;
+        int at_column;
+        int count;
+        string piece;
+        string name;
+        string body;
+        string rest;
+        string built;
+        string head;
+        string text;
+        string following;
+        list lines;
+        list out;
+        list found;
+
+        if (language_setting("", "name") == "") {
+            return 0;
+        }
+        inq_position(line, column);
+        if (buffer_get_lines(line, 1, found) != 1) {
+            return 0;
+        }
+        piece = list_get(found, 1);
+        length = strlen(piece);
+        offset = offset_of(piece, column);
+
+        /* Only blanks may follow the cursor. */
+        k = offset + 1;
+        while (k <= length) {
+            if (!blank_at(piece, k)) {
+                return 0;
+            }
+            k++;
+        }
+        line_facts(line, indent, first, code);
+        first = first - 1;
+        moved = 0;
+        if (first >= offset) {
+            /* The abbreviation may stand in the number area. */
+            first = 0;
+            while (first < length && blank_at(piece, first + 1)) {
+                first++;
+            }
+            if (first >= offset) {
+                return 0;
+            }
+            moved = 1;
+        }
+        k = first + 1;
+        while (k <= offset) {
+            if (blank_at(piece, k)) {
+                return 0;
+            }
+            k++;
+        }
+        name = substr(piece, first + 1, offset - first);
+        text = language_setting("", "template-lines-" + name);
+        if (text == "") {
+            return 0;
+        }
+        lines = list_split(text, "\n");
+        count = list_count(lines);
+        if (moved == 1) {
+            base = atoi(language_setting("", "code-column"), 10) - 1;
+            if (base < 0) {
+                base = 0;
+            }
+            head = indent_text(base);
+        } else {
+            head = substr(piece, 1, first);
+            base = string_columns(head, 1);
+        }
+
+        placed = 0;
+        at_line = line;
+        at_column = base;
+        k = 1;
+        while (k <= count) {
+            body = list_get(lines, k);
+            steps = 0;
+            while (substr(body, 1, 1) == ">") {
+                steps++;
+                body = substr(body, 2, strlen(body));
+            }
+            width = indent_step(base, steps);
+            if (k == 1) {
+                built = head + spaces(width - base);
+            } else if (body != "" || steps > 0) {
+                built = indent_text(width);
+            } else {
+                built = "";
+            }
+
+            /* Copy the body: \c marks the cursor and \\ is one backslash. */
+            rest = body;
+            at = index(rest, "\\");
+            while (at > 0) {
+                built = built + substr(rest, 1, at - 1);
+                following = substr(rest, at + 1, 1);
+                if (following == "c") {
+                    if (placed == 0) {
+                        placed = 1;
+                        at_line = line + k - 1;
+                        at_column = string_columns(built, 1);
+                    }
+                    rest = substr(rest, at + 2, strlen(rest));
+                } else if (following == "\\") {
+                    built = built + "\\";
+                    rest = substr(rest, at + 2, strlen(rest));
+                } else {
+                    built = built + "\\";
+                    rest = substr(rest, at + 1, strlen(rest));
+                }
+                at = index(rest, "\\");
+            }
+            built = built + rest;
+            if (placed == 0 && k == count) {
+                at_line = line + k - 1;
+                at_column = string_columns(built, 1);
+            }
+            list_append(out, built);
+            k++;
+        }
+        buffer_set_lines(line, 1, out);
+        move_abs(at_line, at_column + 1);
+        return 1;
+    }
+
+
     /* Expand on this key ("tab" or "space") if the language says so. */
     int expand_on(string key)
     {
@@ -33,7 +230,7 @@ module template {
         if (index(" " + keys + " ", " " + key + " ") == 0) {
             return 0;
         }
-        return expand_template();
+        return expand();
     }
 
 

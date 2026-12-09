@@ -5903,11 +5903,6 @@ and columns here count from 1; a width of indent is in columns.
       language and the line is one whose indent depends on its text, the line
       gets its indent.  Returns 1 if the indent changed.
 
-  expand_template ()
-      Expands the abbreviation before the cursor if the line holds only it
-      and it is a template of the language; the cursor goes to the place the
-      template gives.  Returns 1 if it expanded.
-
   match_bracket (int line, int column, out int match_line,
                  out int match_column)
       Returns 1 and the place of the partner of the bracket at the place, 0
@@ -6198,7 +6193,7 @@ and columns here count from 1; a width of indent is in columns.
           {
               set_language("c");
               insert("i");
-              return expand_template();
+              return template::expand();
           }
 
           int electric(void)
@@ -11215,7 +11210,6 @@ names, with the place where each is described.
   errors::show                       9.14
   execute_macro                      9.4
   exit                               9.7
-  expand_template                    9.12
   find_buffer                        9.9
   first_time                         9.4
   font::choose                       9.20
