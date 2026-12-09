@@ -10000,6 +10000,13 @@ the reason.
       buffer) to be unmodified, as after a save or the read of a file.
       Returns: 1, or 0 for a buffer which is not there.
 
+  buffer_read_file (int id, string path)
+      Replaces the whole text of the buffer with the number id (0 is the
+      current buffer) by the bytes of a local file, as they are.  The undo
+      history is cleared and the buffer is not modified afterwards.  Returns:
+      1, or 0 for a file which cannot be read, a buffer which is not there or
+      is read only (the reason is in inq_core_error).
+
   buffer_set_lines (int first, int count, list lines)
       Replaces count lines from the line first (from 1) by the items of the
       list, each a line.  With count 0 the lines are inserted; with an empty
@@ -10017,9 +10024,27 @@ the reason.
       buffer which the person should not see in the list gives it 0 first.
       Returns: 1, or 0 if there is no such buffer.
 
+  buffer_write_file (int id, string path)
+      Writes the bytes of the buffer with the number id (0 is the current
+      buffer) to a local file, as they are, atomically; the directories above
+      the file are made when they are missing.  The name of the buffer and its
+      modified flag stay as they are.  Returns: 1, or 0 for a buffer which is
+      not there or a file which cannot be written (the reason is in
+      inq_core_error).
+
   bytes_to_hex (string s)
       Returns the bytes of a string as hexadecimal text, two lower case
       digits for each.  Returns: The text.
+
+  clock_ms ()
+      The milliseconds of a clock which never goes back, from an unspecified
+      start; only the difference of two values means something.  Returns: The
+      milliseconds.
+
+  file_mtime (string name, out int seconds, out int nanoseconds)
+      The time of the last change of a file: the seconds since the epoch and
+      the nanoseconds of that second.  Returns: 1, or 0 when there is no such
+      file.
 
   hex_decode_ok (string hex)
       Tells whether hex_to_bytes would succeed.  Returns: 1 or 0.
@@ -10838,10 +10863,13 @@ names, with the place where each is described.
   buffer_get_lines                   9.27
   buffer_line_count                  9.27
   buffer_mark_saved                  9.27
+  buffer_read_file                   9.27
   buffer_set_lines                   9.27
   buffer_set_listed                  9.27
+  buffer_write_file                  9.27
   bytes_to_hex                       9.27
   cd                                 9.25
+  clock_ms                           9.27
   chmod_file                         9.22
   compress                           9.1
   copy_file                          9.22
@@ -10876,6 +10904,7 @@ names, with the place where each is described.
   file_op_text_get                   9.28
   file_op_text_get_hex               9.28
   file_op_text_hex                   9.28
+  file_mtime                         9.27
   file_pattern                       9.25
   file_stat                          9.22
   find_file                          9.25

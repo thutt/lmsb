@@ -17,8 +17,8 @@
 /*
  * Bulk text: many lines of the buffer or of a file in one call of a
  * primitive (buffer_line_count, buffer_get_lines, buffer_set_lines,
- * buffer_append_hex, buffer_mark_saved, read_file_lines and
- * write_file_lines).  See docs/MACRO-REDESIGN.txt section 8.4.
+ * buffer_append_hex, buffer_mark_saved, buffer_write_file,
+ * buffer_read_file, read_file_lines and write_file_lines).  See docs/MACRO-REDESIGN.txt section 8.4.
  */
 
 #define _POSIX_C_SOURCE 200809L
@@ -26,6 +26,7 @@
 #include "macro_core.h"
 #include "buffer.h"
 #include "bufferlist.h"
+#include "config.h"
 #include "conv.h"
 #include "cursor.h"
 #include "macro_edit.h"
@@ -495,12 +496,103 @@ prim_buffer_mark_saved(struct macro_call *call)
 }
 
 
+/* buffer_write_file (id, path): write the bytes of the buffer with the number
+ * id (0 is the current buffer) to the local file path, as they are (the line
+ * ends and a missing last line end are kept).  The write is atomic (a
+ * temporary file which is renamed) and the directories above the path are made
+ * when they are missing.  The name of the buffer and its modified flag are not
+ * touched: it is a copy, not a save.  Returns 1, or 0 with the reason in
+ * inq_core_error. */
+static int
+prim_buffer_write_file(struct macro_call *call)
+{
+    struct macro_core *core = macro_core_of(call);
+    struct buffer *buffer;
+    char message[PATH_MAX + 200];
+    char *bytes;
+    size_t length = 0;
+    int rc;
+
+    if (core == NULL) {
+        return 1;
+    }
+    buffer = buffer_by_id(call, core, macro_arg_int(call, 0));
+    if (buffer == NULL) {
+        return macro_return_int(call, 0);
+    }
+    bytes = buffer_to_bytes(buffer, &length);
+    if (bytes == NULL) {
+        macro_core_set_error(core, "Out of memory.");
+
+        return macro_return_int(call, 0);
+    }
+    rc = config_write_atomic(macro_arg_string(call, 1), bytes, length,
+                             message, sizeof message);
+    free(bytes);
+    if (rc != 0) {
+        macro_core_set_error(core, "%s", message);
+
+        return macro_return_int(call, 0);
+    }
+
+    return macro_return_int(call, 1);
+}
+
+
+/* buffer_read_file (id, path): replace the whole text of the buffer with the
+ * number id (0 is the current buffer) by the bytes of the local file path, as
+ * they are.  The undo history is cleared and the buffer is not modified
+ * afterwards (set_modified changes that).  Returns 1, or 0 with the reason in
+ * inq_core_error: the file cannot be read, the buffer is not there or it is
+ * read only. */
+static int
+prim_buffer_read_file(struct macro_call *call)
+{
+    struct macro_core *core = macro_core_of(call);
+    const char *path = macro_arg_string(call, 1);
+    struct buffer *buffer;
+    char *bytes = NULL;
+    size_t length = 0;
+    int rc;
+
+    if (core == NULL) {
+        return 1;
+    }
+    buffer = buffer_by_id(call, core, macro_arg_int(call, 0));
+    if (buffer == NULL) {
+        return macro_return_int(call, 0);
+    }
+    if (buffer_read_only(buffer) != 0) {
+        macro_core_set_error(core, "The buffer is read only.");
+
+        return macro_return_int(call, 0);
+    }
+    rc = config_read_file(path, &bytes, &length);
+    if (rc != 0) {
+        macro_core_set_error(core, "Cannot read %s.", path);
+
+        return macro_return_int(call, 0);
+    }
+    rc = buffer_load_bytes(buffer, bytes, length);
+    free(bytes);
+    if (rc != 0) {
+        macro_core_set_error(core, "Out of memory.");
+
+        return macro_return_int(call, 0);
+    }
+
+    return macro_return_int(call, 1);
+}
+
+
 static const struct macro_primitive primitives[] = {
     { "buffer_line_count", "", prim_buffer_line_count },
     { "buffer_get_lines", "iiL", prim_buffer_get_lines },
     { "buffer_set_lines", "iil", prim_buffer_set_lines },
     { "buffer_append_hex", "is", prim_buffer_append_hex },
     { "buffer_mark_saved", "i", prim_buffer_mark_saved },
+    { "buffer_write_file", "is", prim_buffer_write_file },
+    { "buffer_read_file", "is", prim_buffer_read_file },
     { "read_file_lines", "sL", prim_read_file_lines },
     { "write_file_lines", "sl", prim_write_file_lines }
 };

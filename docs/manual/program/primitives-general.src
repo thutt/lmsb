@@ -91,6 +91,25 @@ reason).
 Messages: none.
 Related: {c:buffer_append_hex}, {x:prog-primitives-general-buffer-append-hex}.
 
+.h3 buffer_read_file [prog-primitives-general-buffer-read-file]
+Replaces the whole text of a buffer by the bytes of a local file, as they are:
+the line ends and a missing last line end are kept.  The undo history of the
+buffer is cleared and the buffer is not modified afterwards ({c:set_modified}
+changes that).  The module autosave uses it to put a recovery file back.
+.code
+buffer_read_file (int id, string path)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int, the number of the buffer; 0 is the current buffer
+{c:path} | a string, a local file
+.end
+Result: 1, or 0 for a file which cannot be read, a buffer which is not there or
+is read only ({c:inq_core_error} gives the reason).
+Messages: none.
+Related: {c:buffer_write_file}, {x:prog-primitives-general-buffer-write-file}.
+
 .h3 buffer_set_lines [prog-primitives-general-buffer-set-lines]
 Replaces count lines from the line first (from 1) by the items of the list,
 each a line.  With count 0 the lines are inserted; with an empty list the
@@ -131,6 +150,27 @@ Result: 1, or 0 if there is no such buffer.
 Messages: none.
 Related: {c:buffer_line_count}, {x:prog-primitives-general-buffer-line-count}.
 
+.h3 buffer_write_file [prog-primitives-general-buffer-write-file]
+Writes the bytes of a buffer to a local file as they are: the line ends and a
+missing last line end are kept.  The file is written atomically (a temporary
+file which is renamed), and the directories above it are made when they are
+missing.  The name of the buffer and its modified flag stay as they are: the
+file is a copy, not a save.  The module autosave uses it for its recovery
+files.
+.code
+buffer_write_file (int id, string path)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int, the number of the buffer; 0 is the current buffer
+{c:path} | a string, a local file
+.end
+Result: 1, or 0 for a buffer which is not there or a file which cannot be
+written ({c:inq_core_error} gives the reason).
+Messages: none.
+Related: {c:buffer_read_file}, {x:prog-primitives-general-buffer-read-file}.
+
 .h3 bytes_to_hex [prog-primitives-general-bytes-to-hex]
 Returns the bytes of a string as hexadecimal text, two lower case digits for
 each.
@@ -145,6 +185,37 @@ Argument | Type
 Result: The text.
 Messages: none.
 Related: {c:hex_to_bytes}, {x:prog-primitives-general-hex-to-bytes}.
+
+.h3 clock_ms [prog-primitives-general-clock-ms]
+Returns the milliseconds of a clock which never goes back, from a start which
+is not specified.  Only the difference of two values means something.  It is the
+clock for the time which has passed since an event, such as the first change of
+a buffer.
+.code
+clock_ms ()
+.end
+Arguments: none.
+Result: The milliseconds.
+Messages: none.
+Related: {c:inq_idle_time}, {x:prog-primitives-keys-inq-idle-time}.
+
+.h3 file_mtime [prog-primitives-general-file-mtime]
+Gives the time of the last change of a file in two variables: the seconds
+since the epoch and the nanoseconds of that second.  It tells which of two
+files is older.
+.code
+file_mtime (string name, out int seconds, out int nanoseconds)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:name} | a string
+{c:seconds} | a variable of type int, set by the primitive
+{c:nanoseconds} | a variable of type int, set by the primitive
+.end
+Result: 1, or 0 when there is no such file.
+Messages: none.
+Related: {c:exist}, {x:prog-primitives-files-exist}.
 
 .h3 hex_decode_ok [prog-primitives-general-hex-decode-ok]
 Tells whether {c:hex_to_bytes} would succeed.
