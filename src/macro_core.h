@@ -110,6 +110,8 @@ struct core_job {
     char **env;
     size_t envc;
     char *directory;
+    int has_tag;                /* The tag is given to every event command. */
+    struct macro_value tag;
     char *input;                /* Queued input, from input_off. */
     size_t input_length;
     size_t input_off;

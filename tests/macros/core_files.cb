@@ -97,7 +97,7 @@ module core_files {
                             "stat -c '%s %Y' \"$1\" 2>/dev/null", "sh",
                             real(name)], [], "",
                            ["core_files::job_text", "",
-                            "core_files::on_stat_end"], "", 0, 0);
+                            "core_files::on_stat_end"], "", 0, 0, "");
 
         map_set(tokens, key(id), token);
         map_set(finals, key(id), final_status);
@@ -123,10 +123,10 @@ module core_files {
     static void h_open(int token, string name)
     {
         int id = job_start(["/bin/sh", "-c",
-                            "if [ -e \"$1\" ]; then cat \"$1\"; else exit 3; fi",
+                            "test -e \"$1\" || exit 3; cat \"$1\"",
                             "sh", real(name)], [], "",
                            ["core_files::on_read_out", "",
-                            "core_files::on_read_end"], "", 0, 0);
+                            "core_files::on_read_end"], "", 0, 0, "");
 
         map_set(tokens, key(id), token);
         map_set(paths, key(id), name);
@@ -150,7 +150,7 @@ module core_files {
     {
         int id = job_start(["/bin/sh", "-c", "cat > \"$1\"", "sh",
                             real(name)], [], "",
-                           ["", "", "core_files::on_write_end"], "", 2, 0);
+                           ["", "", "core_files::on_write_end"], "", 2, 0, "");
         int lines = file_op_line_count(token);
         int first = 1;
 
@@ -337,7 +337,8 @@ module core_files {
     string dir_check(void)
     {
         if (dir_status != 0 || list_join(dir_entries, ",") != "one.txt,sub/") {
-            return "the listing from the handler: " + list_join(dir_entries, ",");
+            return "the listing from the handler: " +
+                list_join(dir_entries, ",");
         }
         return "";
     }
@@ -375,7 +376,8 @@ module core_files {
 
     string change_start(void)
     {
-        write_file_lines("src.txt", ["changed on the other end", "x", "y", "z", "and a longer tail"]);
+        write_file_lines("src.txt", ["changed on the other end", "x", "y",
+                                     "z", "and a longer tail"]);
         return "";
     }
 }

@@ -86,6 +86,41 @@ module core_strings {
         if (s != "a-b-c") {
             return "literal replace: " + s;
         }
+        s = string_replace("a.b", ".", "\\1x\\", 2, 1);
+        if (s != "a\\1x\\b") {
+            return "a backslash in a literal replacement: " + s;
+        }
+        // The classes of POSIX, and a line feed as a character.
+        at = string_match("ab\ncd", "[[:cntrl:]]", 1 + 16, 1, caps);
+        if (at != 3) {
+            return "cntrl in one line " + num(at);
+        }
+        at = string_match("ab\ncd", "b[[:cntrl:]]c", 1 + 16, 1, caps);
+        if (at != 2) {
+            return "a class between letters " + num(at);
+        }
+        at = string_match("ab\ncd", "b[^x]c", 1 + 16, 1, caps);
+        if (at != 2) {
+            return "a negated set matches the line feed " + num(at);
+        }
+        at = string_match("ab\ncd", "b.c", 1 + 16, 1, caps);
+        if (at != 2) {
+            return "the dot matches the line feed in one line " + num(at);
+        }
+        at = string_match("ab\ncd", "b.c", 1, 1, caps);
+        if (at != 0) {
+            return "the dot does not match a line end " + num(at);
+        }
+        if (string_match("x1 Ab", "[[:digit:]]", 1, 1, caps) != 2 ||
+            string_match("x1 Ab", "[[:space:]]", 1, 1, caps) != 3 ||
+            string_match("x1 Ab", "[[:upper:]]", 1, 1, caps) != 4 ||
+            string_match("x1 Ab", "[[:lower:]]", 1, 1, caps) != 1 ||
+            string_match("1,x", "[[:alpha:]]", 1, 1, caps) != 3 ||
+            string_match("!x", "[[:alnum:]]", 1, 1, caps) != 2 ||
+            string_match("ab,", "[[:punct:]]", 1, 1, caps) != 3 ||
+            string_match("\t a", "[[:print:]]", 1, 1, caps) != 2) {
+            return "the classes of POSIX";
+        }
         s = string_replace("abc", "x*", "-", 1, 1);
         if (strlen(s) < 4) {
             return "replace with an empty match: " + s;

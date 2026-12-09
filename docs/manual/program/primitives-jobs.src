@@ -33,9 +33,10 @@ a time, never inside another macro.  The command is run as the module of the
 macro which started the job, so it may name a static macro of that module in
 full ({c:module::name}).  The output command gets the number of the job and a
 piece of text, the end command the number, the status, 1 if a signal ended the
-job and 1 if output was dropped because of the limit.  At most 8 jobs run at a
-time; more wait in the order of the start.  Every job is ended with SIGKILL
-when the editor exits.
+job and 1 if output was dropped because of the limit.  A tag given to
+{c:job_start} is added as the last argument of every command of the job.  At
+most 8 jobs run at a time; more wait in the order of the start.  Every job is
+ended with SIGKILL when the editor exits.
 
 A primitive which cannot do what it was asked, for a reason which is not a
 mistake of the call (a program which is not there, a file which cannot be
@@ -118,10 +119,14 @@ written).  flags are added: 1 shell line, 2 keep the input open for
 {c:job_write}, 4 give output one line at a time without the line end, 8 give
 output as hexadecimal text, 16 input is a file name, 32 no input pipe.  limit
 is the most bytes of output which are given (0 means 16777216); the rest is
-read and dropped.
+read and dropped.  tag is an int, or a text which is not empty: it is given to
+every command of the job as its last argument, so that a module needs no table
+of its own to find what a job is for (an empty text means no tag).  The flag 8
+turns the standard output into hexadecimal text; the error output is always
+text.
 .code
 job_start (list argv, list env, string dir, list handlers, string input,
-           int flags, int limit)
+           int flags, int limit, value tag)
 .end
 Arguments:
 .table 18 43
@@ -133,6 +138,7 @@ Argument | Type
 {c:input} | a string
 {c:flags} | an int
 {c:limit} | an int
+{c:tag} | an int or a string; "" for none
 .end
 Result: The number of the job, or 0 if it could not start.
 Messages: {c:job_start} needs a program; the items of the program must be

@@ -64,6 +64,7 @@ struct re_options {
     int maximal;                /* Not zero: the closures of RE_BRIEF take
                                    as much as they can, not as little. */
     int whole_word;             /* Not zero: a match is a whole word. */
+    int dot_newline;            /* Not zero: the dot matches a line end. */
     unsigned long step_limit;   /* Zero for RE_DEFAULT_STEPS. */
 };
 
