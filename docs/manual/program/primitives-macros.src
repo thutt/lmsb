@@ -181,7 +181,9 @@ message).  With a buffer number that buffer is the current buffer during
 every slice, and the buffer which was current is current again afterwards,
 with the order of use of the buffers as it was.  At most 8 tasks exist; the
 slices go round them.  No task gets a slice while a macro waits for events in
-{c:process}.  The guide of the macro language has a worked example.
+{c:process}.  The command is run as the module of the macro which called
+{c:idle_task}, so it may name a static macro of that module in full
+({c:module::name}).  The guide of the macro language has a worked example.
 .code
 idle_task (string command [, int buffer])
 .end

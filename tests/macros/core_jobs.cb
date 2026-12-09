@@ -45,6 +45,9 @@ module core_jobs {
     int tag_text_id;
     int tag_num_id;
     int hex_err_id;
+    int daemon_id;
+    int daemon_busy;    // What job_busy gave while only the daemon ran.
+    int daemon_state;   // The state of the daemon at that time.
     string tag_seen;
     string hex_err_text;
     string bad_reason;
@@ -166,6 +169,12 @@ module core_jobs {
         expected = 0;
         lines = [];
 
+        // A daemon (flag 64) is a job which runs on: job_busy does not
+        // count it, so that "all jobs are done" can be told.
+        daemon_busy = -1;
+        daemon_state = 0;
+        daemon_id = job_start(["sleep", "30"], [], "", ["", "", ""], "", 64,
+                              0, "");
         // A program which is not there does not start.
         bad_id = job_start(["/nonexistent/program"], [], "", ["", "", ""],
                            "", 0, 0, "");
@@ -241,7 +250,12 @@ module core_jobs {
         if (state == 2 && job_pid(kill_id) != 0) {
             job_kill(kill_id, 0);
         }
-        return ended >= expected;
+        if (ended >= expected && daemon_busy < 0) {
+            daemon_busy = job_busy();
+            daemon_state = job_state(daemon_id);
+            job_kill(daemon_id, 0);
+        }
+        return ended >= expected && job_state(daemon_id) == 3;
     }
 
 
@@ -292,6 +306,11 @@ module core_jobs {
         }
         if (end_of(kill_id) != "15 1 0") {
             return "kill: " + end_of(kill_id);
+        }
+        if (daemon_id == 0 || daemon_state != 2 || daemon_busy != 0) {
+            return "the daemon: " + sprintf_count(daemon_id) + " state " +
+                sprintf_count(daemon_state) + " busy " +
+                sprintf_count(daemon_busy);
         }
         if (queue_state != 1) {
             return "the twelfth job must wait, state " +

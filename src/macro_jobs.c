@@ -561,18 +561,43 @@ macro_jobs_poll(struct macro_core *core)
 }
 
 
+/* A daemon is read, but not as often as a job which somebody waits for. */
+#define DAEMON_POLL_MS 100
+
+
 int
 macro_jobs_wait_ms(const struct macro_core *core)
 {
     size_t i;
+    int wait = -1;
 
     for (i = 0; i < sizeof core->job / sizeof core->job[0]; i++) {
         if (core->job[i].id != 0 && core->job[i].state != MJOB_ENDED) {
-            return 20;
+            if ((core->job[i].flags & JOB_DAEMON) == 0) {
+                return 20;
+            }
+            wait = DAEMON_POLL_MS;
         }
     }
 
-    return -1;
+    return wait;
+}
+
+
+int
+macro_jobs_busy(const struct macro_core *core)
+{
+    size_t i;
+    int busy = 0;
+
+    for (i = 0; i < sizeof core->job / sizeof core->job[0]; i++) {
+        if (core->job[i].id != 0 && core->job[i].state != MJOB_ENDED &&
+            (core->job[i].flags & JOB_DAEMON) == 0) {
+            busy++;
+        }
+    }
+
+    return busy;
 }
 
 
@@ -647,7 +672,7 @@ prim_job_start(struct macro_call *call)
     if (macro_arg_list(call, 0)->count == 0) {
         return macro_fail(call, "job_start needs a program");
     }
-    if (flags < 0 || flags > 63) {
+    if (flags < 0 || flags > 127) {
         return macro_fail(call, "job_start: bad flags %" PRId64, flags);
     }
     if (limit < 0) {
@@ -925,6 +950,20 @@ prim_job_list(struct macro_call *call)
 }
 
 
+/* job_busy (): how many jobs which are not daemons have not ended. */
+static int
+prim_job_busy(struct macro_call *call)
+{
+    struct macro_core *core = macro_core_of(call);
+
+    if (core == NULL) {
+        return 1;
+    }
+
+    return macro_return_int(call, macro_jobs_busy(core));
+}
+
+
 /* Wait at most "ms" for the end of a job; the pipes are read and the
  * events are not delivered. */
 static int
@@ -965,6 +1004,7 @@ static const struct macro_primitive primitives[] = {
     { "job_state", "i", prim_job_state },
     { "job_pid", "i", prim_job_pid },
     { "job_list", "", prim_job_list },
+    { "job_busy", "", prim_job_busy },
     { "job_wait", "ii", prim_job_wait }
 };
 

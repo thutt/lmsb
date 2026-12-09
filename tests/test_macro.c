@@ -1180,6 +1180,9 @@ test_strings(void)
     run_string(e, "string t() { return \"[\" + ltrim(\"  a b \") + \"]\"; }",
                out, sizeof out);
     CHECK_STR(out, "[a b ]");
+    run_string(e, "string t() { return \"[\" + strip(\" \\t a b \\n\") + "
+               "\"]\"; }", out, sizeof out);
+    CHECK_STR(out, "[a b]");
     run_string(e, "string t() { return upper(\"aBc1-\"); }", out, sizeof out);
     CHECK_STR(out, "ABC1-");
     run_string(e, "string t() { return lower(\"aBc1-\"); }", out, sizeof out);

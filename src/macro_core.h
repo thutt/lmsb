@@ -70,6 +70,7 @@
 #define JOB_HEX 8
 #define JOB_INPUT_FILE 16
 #define JOB_NO_INPUT_PIPE 32
+#define JOB_DAEMON 64
 
 /* The states of a job (job_state). */
 enum mjob_state {
@@ -311,6 +312,7 @@ struct macro_core {
     struct core_map map[MAP_MAX];
     char error[200];            /* The reason of the last failure. */
     int delivering;             /* A command of an event is running. */
+    int modal;                  /* Events may run while a primitive waits. */
     struct core_timer timer[TIMER_MAX];
     int next_timer;
     struct core_layer mlayer[MLAYER_MAX];
@@ -465,6 +467,11 @@ macro_jobs_poll(struct macro_core *core);
 
 int
 macro_jobs_wait_ms(const struct macro_core *core);
+
+
+/* The number of jobs which have not ended and are not daemons (JOB_DAEMON). */
+int
+macro_jobs_busy(const struct macro_core *core);
 
 
 /* The file handlers (macro_filehandler.c). */

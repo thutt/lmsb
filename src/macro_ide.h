@@ -16,7 +16,7 @@
 
 /*
  * The primitives of the macro language for the control server and the network:
- * ide_start, ide_stop, ide_clients, remote_open and net_wait.  They act on
+ * ide_start, ide_stop, ide_clients and net_wait.  They act on
  * the struct ide and the struct net which struct macro_editor (macro_edit.h)
  * points to.  The list, the arguments and what each returns are in
  * docs/MACRO-PRIMITIVES.txt.

@@ -56,6 +56,19 @@ static const char probe_source[] =
     "        limit = stop_at;\n"
     "        return 1;\n"
     "    }\n"
+    "    static int hidden(void)\n"
+    "    {\n"
+    "        n = n + 1;\n"
+    "        if (n >= 3) {\n"
+    "            return 0;\n"
+    "        }\n"
+    "        return 1;\n"
+    "    }\n"
+    "    int start_hidden(void)\n"
+    "    {\n"
+    "        n = 0;\n"
+    "        return idle_task(\"idlep::hidden\");\n"
+    "    }\n"
     "    int count(void)\n"
     "    {\n"
     "        return n;\n"
@@ -290,6 +303,13 @@ test_slices(void)
     CHECK(run("inq_idle_count") == 0);
     CHECK(editor_wait_ms(&editor) != 0);
     CHECK(editor_idle_run(&editor, IDLE_BUDGET_MS) == 0);
+
+    /* The command of a task may name a static macro of the module which
+     * made the task. */
+    CHECK(run("idlep::start_hidden") > 0);
+    CHECK(pump(100) == 3);
+    CHECK(run("idlep::count") == 3);
+    CHECK(run("inq_idle_count") == 0);
 
     /* The numbers are not used again. */
     run("idlep::reset 1");

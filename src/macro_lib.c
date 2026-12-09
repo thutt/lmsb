@@ -664,21 +664,23 @@ is_blank(char c)
 }
 
 
-/* The primitive trim removes blanks at the end, and ltrim at the start. */
+/* The primitive trim removes blanks at the end, ltrim at the start, and
+ * strip at both. */
 static int
-trim_string(struct macro_call *call, int left)
+trim_string(struct macro_call *call, int left, int right)
 {
     const char *s = macro_arg_string(call, 0);
     size_t length = strlen(s);
     char *copy;
     int rc;
 
-    if (left) {
+    if (left != 0) {
         while (*s != '\0' && is_blank(*s)) {
             s++;
             length--;
         }
-    } else {
+    }
+    if (right != 0) {
         while (length > 0 && is_blank(s[length - 1])) {
             length--;
         }
@@ -698,14 +700,21 @@ trim_string(struct macro_call *call, int left)
 static int
 prim_trim(struct macro_call *call)
 {
-    return trim_string(call, 0);
+    return trim_string(call, 0, 1);
 }
 
 
 static int
 prim_ltrim(struct macro_call *call)
 {
-    return trim_string(call, 1);
+    return trim_string(call, 1, 0);
+}
+
+
+static int
+prim_strip(struct macro_call *call)
+{
+    return trim_string(call, 1, 1);
 }
 
 
@@ -1502,6 +1511,7 @@ static const struct macro_primitive library[] = {
     { "rindex", "ss", prim_rindex },
     { "trim", "s", prim_trim },
     { "ltrim", "s", prim_ltrim },
+    { "strip", "s", prim_strip },
     { "compress", "s", prim_compress },
     { "upper", "s", prim_upper },
     { "lower", "s", prim_lower },

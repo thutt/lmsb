@@ -725,6 +725,9 @@ prim_file_op_name(struct macro_call *call)
     }
     op = op_arg(call, core, FOP_OPEN);
     if (op == NULL) {
+        op = op_arg(call, core, FOP_SAVE);
+    }
+    if (op == NULL) {
         return macro_return_int(call, 0);
     }
     if (name[0] == '\0') {
@@ -907,11 +910,21 @@ finish_save(struct macro_core *core, struct core_fop *op, int status,
     if (buffer_change_count(buffer) == op->changes) {
         buffer_mark_saved(buffer);
     }
+
+    /* The handler resolved the name (a tilde): the buffer has the new one. */
+    if (op->name != NULL && strcmp(op->name, op->path) != 0) {
+        struct file_identity identity = file->identity;
+        int saved_once = file->saved_once;
+
+        if (adopt(core, file, op->name, &identity) == 0) {
+            file->saved_once = saved_once;
+        }
+    }
     snprintf(text, sizeof text, "Wrote %zu bytes to %s.", op->length,
-             op->path);
+             op->name != NULL ? op->name : op->path);
     tell(core, 0, text);
     macro_core_fire(core, EV_FILE_SAVED, "is", conv_long(op->buffer),
-                    op->path);
+                    op->name != NULL ? op->name : op->path);
 }
 
 

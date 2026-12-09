@@ -2425,6 +2425,9 @@ bytes.  A character of UTF-8 which has more than one byte counts for each.
   ltrim (string s)
       s without the white space at its start.
 
+  strip (string s)
+      s without the white space at its start and at its end.
+
   compress (string s)
       s with every run of blanks (spaces and tabs) cut to its last character
       and the blanks at its end taken away; a string of blanks gives "".  The
@@ -2901,7 +2904,9 @@ format".
       during every slice, and the buffer which was current is current again
       afterwards, with the order of use of the buffers as it was.  At most 8
       tasks exist and the slices go round them.  No task gets a slice while a
-      macro waits for events in process ().  Returns the number of the
+      macro waits for events in process ().  The command is run as the
+      module of the macro which called idle_task, so it may name a static
+      macro of that module.  Returns the number of the
       task (from 1, not used again), or 0 when there are 8 tasks or the
       command is empty or longer than 255 bytes.  The guide to the macro
       language has a worked example (chapter 16).
@@ -7564,13 +7569,6 @@ the mode of the socket (0600): whoever can connect can run any command.
       The number of programs connected to the server; 0 when it does not
       run.
 
-  remote_open (string name)
-      Reads the file of a name /ssh:user@host:/path into the current buffer,
-      with ssh (edit_file makes a buffer of its own).  Returns 1 if the job
-      started, 0 with a message if not (a name of
-      another form: "not a remote name").  edit_file and write_buffer take
-      remote names too.
-
   net_wait ()
       Waits until the jobs of the network have ended: the reads and saves of
       remote files.  The editor goes on while it waits (a
@@ -7670,22 +7668,6 @@ they show the results which need none.
       editor
       run net_ide_stop::stopping "@TMP@/stop.sock"
       result "010"
-
-  [net_remote_open.cb]
-      module net_remote_open {
-          // remote_open reads a file of the form /ssh:user@host:/path with ssh,
-          // in the background.  A name which is not of that form gives 0 and an
-          // error message.
-          int bad_name(void)
-          {
-              return remote_open("no_such_form");
-          }
-      }
-  [net_remote_open.expect]
-      editor
-      run net_remote_open::bad_name
-      result 0
-      error-message no_such_form: not a remote name (use /ssh:user@host:/path).
 
 
 9.17  Search and translate
@@ -9193,6 +9175,30 @@ is "YYYY-MM-DD HH:MM" in the local time of the file.
       The names which have the mark kind (one character) in the marks, as
       dir_layout gives them.  Returns how many.
 
+  dircache_forget (string path)
+      Forgets the entries of a directory which dircache_put kept; an empty
+      path forgets all of them.  Returns 1.
+
+  dircache_has (string path)
+      Whether the entries of a directory (or the reason why it cannot be
+      read) are kept.  Returns 1 or 0.
+
+  dircache_put (string path, string text)
+      Keeps the entries of a directory which a macro has read, for dir_list,
+      dir_layout, file_stat and the completion of a name /ssh:HOST:/DIR.
+      The text has a line for each entry, the fields separated by tabs: the
+      type letter, the mode in octal, the owner, the size, the time in
+      seconds, the target of a link, the type letter of what a link leads
+      to, and the name; the entries "." and ".." give the facts of the
+      directory and of its parent.  "!" and a sentence says that the
+      directory cannot be read.  Eight directories are kept.  Returns 1, or
+      0 with the reason kept.
+
+  dircache_want (string command)
+      The macro command which is queued, with the whole name of a directory,
+      when the completion of a name finds the directory missing; it runs as
+      the module of the caller.  An empty command takes it away.  Returns 1.
+
   dir_mark_match (string pattern, string names, string marks,
                   out string new_marks)
       The marks with a star for every name which dir_match accepts with the
@@ -9924,6 +9930,11 @@ argument gives 0, and inq_core_error gives the reason.
       job.  A job which waits is removed.  Returns: 1, or 0 if there is no
       such job.
 
+  job_busy ()
+      Returns how many jobs which wait or run are not daemons (flag 64 of
+      job_start).  0 means that all the jobs somebody waits for are done,
+      even when a daemon runs.  Returns: An int, the number of jobs.
+
   job_list ()
       Returns the numbers of the jobs which wait or run.  Returns: A list of
       ints.
@@ -9943,7 +9954,10 @@ argument gives 0, and inq_core_error gives the reason.
       a file whose bytes are written).  flags are added: 1 shell line, 2
       keep the input open for job_write, 4 give output one line at a time
       without the line end, 8 give output as hexadecimal text, 16 input is a
-      file name, 32 no input pipe.  limit is the most bytes of output which
+      file name, 32 no input pipe, 64 the job is a daemon: a service which
+      runs on (a master connection), which job_busy does not count and
+      which the loop of the editor reads every 100 milliseconds when no
+      other job runs.  limit is the most bytes of output which
       are given (0 means 16777216); the rest is read and dropped.  tag is an
       int, or a text which is not empty: it is given to every command of the
       job as its last argument, so that a module needs no table of its own
@@ -10166,10 +10180,11 @@ as on local files.  The design is in docs/MACRO-REDESIGN.txt, section 6.
       number of lines (0 if the token is not that of a save).
 
   file_op_name (int token, string name)
-      Gives the name which the file has after a read, for a handler which
-      resolves a name (for example one with a tilde for the home directory
-      of the other end).  Call it before file_op_done.  An empty name is an
-      error.  Returns: 1, or 0 if the token is not that of a read.
+      Gives the name which the file has after a read or a write, for a
+      handler which resolves a name (for example one with a tilde for the
+      home directory of the other end).  Call it before file_op_done.  An
+      empty name is an error.  Returns: 1, or 0 if the token is not that of
+      a read or of a write.
 
   file_op_text (int token, string text)
       Appends text to the contents of a file which is being read.  The
@@ -10856,6 +10871,10 @@ names, with the place where each is described.
   dir_mark_match                     9.22
   dir_match                          9.22
   dir_pick                           9.22
+  dircache_forget                    9.22
+  dircache_has                       9.22
+  dircache_put                       9.22
+  dircache_want                      9.22
   dired::here                        9.22
   dired::open                        9.22
   distance_to_tab                    9.6
@@ -10899,6 +10918,7 @@ names, with the place where each is described.
   inq_mouse                          9.23
   inq_mouse_text                     9.23
   inq_system                         9.9
+  job_busy                           9.26
   job_close_input                    9.26
   job_kill                           9.26
   job_list                           9.26
@@ -11318,7 +11338,6 @@ names, with the place where each is described.
   remote::open                       9.14
   remote::pending                    9.14
   remote::start                      9.14
-  remote_open                        9.16
   remote_sh::list_script             9.14
   remote_sh::read_script             9.14
   remote_sh::save_script             9.14
@@ -11444,6 +11463,7 @@ names, with the place where each is described.
   string_columns                     9.1
   string_match                       9.27
   string_replace                     9.27
+  strip                              9.1
   strlen                             9.1
   substr                             9.1
   swap_anchor                        9.8

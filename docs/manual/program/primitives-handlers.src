@@ -199,21 +199,22 @@ Messages: none.
 Related: {c:file_op_bytes}, {x:prog-primitives-handlers-file-op-bytes}.
 
 .h3 file_op_name [prog-primitives-handlers-file-op-name]
-Gives the name which the file has after a read.  A handler which resolves a
-name (for example one with a tilde for the home directory of the other end)
-calls it before {c:file_op_done}; the buffer then has that name, and the
-identity check and the save use it.  Without the call the file keeps the name
-which was asked for.
+Gives the name which the file has after a read or a write.  A handler which
+resolves a name (for example one with a tilde for the home directory of the
+other end) calls it before {c:file_op_done}; the buffer then has that name, and
+the identity check and the save use it.  For a write the buffer takes the name
+when the write succeeded (save as to a name with a tilde).  Without the call
+the file keeps the name which was asked for.
 .code
 file_op_name (int token, string name)
 .end
 Arguments:
 .table 18 43
 Argument | Type
-{c:token} | an int, the token of a read
+{c:token} | an int, the token of a read or of a write
 {c:name} | a string, the whole name, with the start of the handler
 .end
-Result: 1, or 0 if the token is not that of a read.
+Result: 1, or 0 if the token is not that of a read or of a write.
 Messages: none.
 Errors: An empty name is an error.
 Related: {c:file_op_done}, {x:prog-primitives-handlers-file-op-done}.

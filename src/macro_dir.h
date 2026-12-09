@@ -75,6 +75,17 @@ const struct dir_ops *
 macro_dir_real_ops(void);
 
 
+/* The call of dircache_set_want: the context is the core of the macros.  It
+ * queues the command which dircache_want gave.  macro_dir_unwant forgets the
+ * command. */
+void
+macro_dir_want(void *context, const char *directory);
+
+
+void
+macro_dir_unwant(void);
+
+
 /* Register the primitives.  The user pointer of the engine must be a struct
  * macro_editor (macro_edit_register sets it).  Returns nonzero on an error
  * (a name already registered). */

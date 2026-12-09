@@ -54,6 +54,18 @@ Result: The reason, as text, or "" if there was none.
 Messages: none.
 Related: {c:job_start}, {x:prog-primitives-jobs-job-start}.
 
+.h3 job_busy [prog-primitives-jobs-job-busy]
+Returns how many jobs which wait or run are not daemons (flag 64 of
+{c:job_start}).  0 means that all the jobs somebody waits for are done, even
+when a daemon runs.
+.code
+job_busy ()
+.end
+Arguments: none.
+Result: An int, the number of jobs.
+Messages: none.
+Related: {c:job_list}, {x:prog-primitives-jobs-job-list}.
+
 .h3 job_close_input [prog-primitives-jobs-job-close-input]
 Closes the standard input of a job when the queued text is written.
 .code
@@ -117,7 +129,10 @@ the error output and the end ("" for none).  input is text written to the
 process at the start (with the flag 16 the name of a file whose bytes are
 written).  flags are added: 1 shell line, 2 keep the input open for
 {c:job_write}, 4 give output one line at a time without the line end, 8 give
-output as hexadecimal text, 16 input is a file name, 32 no input pipe.  limit
+output as hexadecimal text, 16 input is a file name, 32 no input pipe, 64 the
+job is a daemon: a service which runs on (a master connection), which
+{c:job_busy} does not count and which the loop of the editor reads less often
+(every 100 milliseconds) when no other job runs.  limit
 is the most bytes of output which are given (0 means 16777216); the rest is
 read and dropped.  tag is an int, or a text which is not empty: it is given to
 every command of the job as its last argument, so that a module needs no table

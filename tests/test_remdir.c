@@ -548,6 +548,10 @@ static const char probe_source[] =
     "module rprobe {\n"
     "    string s1;\n"
     "    string saved;\n"
+    "    int fetched(int ok, string whole, string why, string tag)\n"
+    "    {\n"
+    "        return ok;\n"
+    "    }\n"
     "    string fail(void)\n"
     "    {\n"
     "        s1 = \"\";\n"
@@ -900,6 +904,21 @@ same_here_and_there(const char *function, int flags)
 }
 
 
+/* Read a remote directory into the cache of the editor, with the macros of
+ * the module remote, and wait until it is there (the primitives which list
+ * a directory and tell the facts about a name read the cache). */
+static void
+fetch_remote(const char *path)
+{
+    char command[PATH_MAX * 2];
+
+    snprintf(command, sizeof command,
+             "remote::fetch_dir \"%s\" \"rprobe::fetched\" \"\"", path);
+    run(command);
+    wait_jobs();
+}
+
+
 static void
 test_list(void)
 {
@@ -907,6 +926,7 @@ test_list(void)
     char command[sizeof result_text];
 
     make_fixture();
+    fetch_remote(remote_fixture);
 
     /* The names, in the order of a local directory, with and without the
      * names which start with a dot. */
@@ -951,10 +971,12 @@ test_list(void)
 
     /* The failures say what is wrong, as for a local directory. */
     snprintf(path, sizeof path, "%s/alpha.txt", remote_fixture);
+    fetch_remote(path);
     run_with("rprobe::names", path, 0);
     CHECK(strncmp(result_text, "ERR:", 4) == 0);
     CHECK(result_has("Not a directory"));
     snprintf(path, sizeof path, "%s/missing", remote_fixture);
+    fetch_remote(path);
     run_with("rprobe::names", path, 0);
     CHECK(result_has("No such file or directory"));
     snprintf(path, sizeof path, "%s/missing", remote_fixture);
@@ -983,6 +1005,14 @@ complete_text(const char *text, int dirs_only)
     size_t i;
 
     completed[0] = '\0';
+
+    /* A directory which the cache does not have is asked for by the first
+     * call, and the macros read it; the answer is in the second call. */
+    if (strncmp(text, "/ssh:", 5) == 0) {
+        CHECK(complete_path(text, dirs_only, 0, &found) == 0);
+        completion_free(&found);
+        wait_jobs();
+    }
     CHECK(complete_path(text, dirs_only, 0, &found) == 0);
     for (i = 0; i < found.count; i++) {
         size_t used = strlen(completed);
@@ -1059,6 +1089,7 @@ test_browse(void)
     wait_jobs();
     CHECK(text_is("hello\n"));
     run("dired::here");
+    wait_jobs();
     run("rprobe::buffer");
     snprintf(expect, sizeof expect, "dired: %s", remote_fixture);
     CHECK(strcmp(result_text, expect) == 0);
@@ -1072,6 +1103,7 @@ test_browse(void)
      * alpha.txt, beta.c, dangling, link and sub), and back up. */
     run("rprobe::goto_line 8");
     run("dired::key_open");
+    wait_jobs();
     run("rprobe::buffer");
     snprintf(expect, sizeof expect, "dired: %s/sub", remote_fixture);
     CHECK(strcmp(result_text, expect) == 0);
@@ -1079,6 +1111,7 @@ test_browse(void)
     CHECK(result_has("inner.txt"));
     run("rprobe::goto_line 2");
     run("dired::key_open");
+    wait_jobs();
     run("rprobe::buffer");
     snprintf(expect, sizeof expect, "dired: %s", remote_fixture);
     CHECK(strcmp(result_text, expect) == 0);
@@ -1239,20 +1272,47 @@ test_commands(void)
 }
 
 
+/* The line which the macro module remote gives for a command on the other
+ * end (remote::command_line); "line" is from malloc.  Returns 0, or 1 when
+ * the module answers with a reason. */
+static int
+command_line(const char *directory, const char *command, int terminal,
+             char **line)
+{
+    struct macro_value result;
+    struct macro_error error;
+    char text[PATH_MAX * 3];
+    int failed;
+
+    snprintf(text, sizeof text, "remote::command_line \"kplain\" \"%s\" "
+             "\"%s\" %d", directory, command, terminal);
+    memset(&result, 0, sizeof result);
+    failed = macro_execute(ed.engine, text, &result, &error) != 0 ||
+        result.type != MACRO_STRING || result.s[0] == '!';
+    *line = failed == 0 ? malloc(strlen(result.s) + 1) : NULL;
+    if (*line != NULL) {
+        memcpy(*line, result.s, strlen(result.s) + 1);
+    } else if (failed == 0) {
+        failed = 1;
+    }
+    macro_value_clear(&result);
+
+    return failed;
+}
+
+
 /* The line of a terminal on the other end: ssh makes a terminal there, and
  * the program runs in the directory which was named. */
 static void
 test_terminal_line(void)
 {
-    char message[NET_MESSAGE];
     char answer[PATH_MAX];
     char *line = NULL;
     FILE *stream;
 
-    CHECK(remote_terminal_line(&ed.net, remote_fixture,
-                               "echo T-$SSH_CONNECTION; pwd", &line, message,
-                               sizeof message) == 0);
-    CHECK(line != NULL && strncmp(line, "exec ssh -tt ", 13) == 0);
+    CHECK(command_line(fixture, "echo T-$SSH_CONNECTION; pwd", 1, &line) ==
+          0);
+    CHECK(line != NULL && strncmp(line, "exec 'ssh' -tt ", 15) == 0);
     stream = line != NULL ? popen(line, "r") : NULL;
     CHECK(stream != NULL);
     answer[0] = '\0';
@@ -1436,16 +1496,21 @@ test_tilde(void)
 
     /* The directory list, and the whole name of a directory. */
     snprintf(name, sizeof name, "/ssh:kplain:%s", home);
+    fetch_remote(name);
     run_with("rprobe::names", name, 1);
     snprintf(listed, sizeof listed, "%s", result_text);
     CHECK(strncmp(listed, "ERR:", 4) != 0);
+    fetch_remote("/ssh:kplain:~");
     run_with("rprobe::names", "/ssh:kplain:~", 1);
     CHECK(strcmp(result_text, listed) == 0);
+    fetch_remote("/ssh:kplain:~/.");
     run_with("rprobe::names", "/ssh:kplain:~/.", 1);
     CHECK(strcmp(result_text, listed) == 0);
     snprintf(name, sizeof name, "/ssh:kplain:~%s", pw->pw_name);
+    fetch_remote(name);
     run_with("rprobe::names", name, 1);
     CHECK(strcmp(result_text, listed) == 0);
+    fetch_remote("/ssh:kplain:~nosuchuser_c177");
     run_with("rprobe::names", "/ssh:kplain:~nosuchuser_c177", 1);
     CHECK(strncmp(result_text, "ERR:", 4) == 0);
     CHECK(result_has("unknown user"));
@@ -1478,8 +1543,7 @@ test_tilde(void)
         char got[PATH_MAX];
 
         got[0] = '\0';
-        CHECK(remote_command_line(&ed.net, "kplain", "~", "pwd -P", &line,
-                                  message, sizeof message) == 0);
+        CHECK(command_line("~", "pwd -P", 0, &line) == 0);
         if (line != NULL) {
             stream = popen(line, "r");
             CHECK(stream != NULL);

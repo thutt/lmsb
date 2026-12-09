@@ -159,11 +159,15 @@ dired | The buffer has the same lines, keys and sorts as
 .end
 The list of a directory is made on the other end by one short script through
 the shared connection of the host, so that the question of {c:ssh} is asked
-once.  While the connection is made the editor goes on (the question is
-answered in its dialog); with the connection up the answer comes in a moment.
-A directory that cannot be read gives the message of the other end, such as
-"Not a directory" or "No such file or directory".  The list shows at most
-100000 entries.
+once.  The macro {c:remote::fetch_dir} runs it as a job and gives the entries
+to the editor ({c:dircache_put}); the editor goes on while it runs (the
+question of {c:ssh} is answered in its dialog, also at a prompt), and dired
+shows the directory when the entries are there.  At "Edit file:" the first
+{k:Tab} in a directory which has not been read asks for it, and the name is
+completed by itself when the entries come.  Eight directories are kept; {k:g}
+in dired reads the directory again.  A directory that cannot be read gives the
+message of the other end, such as "Not a directory" or "No such file or
+directory".
 
 .h2 Commands on the remote system [prog-network-commands]
 When the file of the current buffer has a remote name, the commands that start

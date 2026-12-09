@@ -47,25 +47,20 @@ write of a buffer ({k:Alt-w}) saves a buffer whose file has a remote name.
 .h2 Commands [mac-remote-commands]
 .table 24 14 22
 Command | Key | What it does
-{c:remote::open} | none | Ask for a remote name (after a question when
- | | the buffer has changes) and read the file
- | | into the buffer.
+{c:remote::open} | none | Ask for a remote name and open the file in a
+ | | buffer of its own.
 .end
 
 .h3 remote::open [mac-remote-open]
 The command asks "Remote file (/ssh:user@host:/path): ".  The line of the
 prompt starts empty.  {k:Esc} gives the message "Cancelled." and reads nothing.
 
-The command starts the read with the primitive {c:remote_open} and shows
-"Reading the remote file in the background."  When the text has arrived the
-message "Read N bytes from NAME." is shown, where NAME is the remote name.
-The text goes into the current buffer, which takes the remote name as its
-file.  When the current buffer has changes that were not written, the command
-first asks "The buffer has changes.  Replace its text? (y/n)"; {k:n} or
-{k:Esc} gives the message "Cancelled." and reads nothing.  A buffer without
-changes is replaced without a question.  The file on the disk that the buffer
-had before is not changed.  To keep the current buffer, open the remote file
-with {k:Alt-e} instead.
+A name which is not a remote name gives the message "not a remote name" (with
+the form to use) and reads nothing.  Otherwise the command opens
+the file with {c:edit_file}, as {k:Alt-e} does: a buffer of its own takes the
+remote name as its file, and when the text has arrived the message "Read N
+bytes from NAME." is shown, where NAME is the remote name.  The current buffer
+is not changed, whether it has changes or not.
 
 A name of a file that does not exist on the other system gives an empty
 buffer and the message "NAME: new file."  The first write then makes the

@@ -800,7 +800,7 @@ prompt_session_key(struct prompt_session *session, const char *name,
 
         return PROMPT_EDITING;
     }
-    if (strcmp(name, "Tab") == 0) {
+    if (strcmp(name, "Tab") == 0 || strcmp(name, "Complete-Again") == 0) {
         complete(session);
 
         return PROMPT_EDITING;

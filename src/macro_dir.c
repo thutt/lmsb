@@ -30,6 +30,8 @@
 #include "macro_dir.h"
 
 #include "bufferlist.h"
+#include "dircache.h"
+#include "macro_core.h"
 #include "remdir.h"
 #include "keytable.h"
 #include "macro_keys.h"
@@ -443,7 +445,7 @@ fill_entry(struct entry *entry, const char *path, const char *name)
 
 /* Put a remote entry into an entry of the lists. */
 static void
-take_remote(struct entry *entry, const struct remdir_entry *from)
+take_remote(struct entry *entry, const struct dircache_entry *from)
 {
     memset(entry, 0, sizeof *entry);
     snprintf(entry->name, sizeof entry->name, "%s", from->name);
@@ -471,17 +473,26 @@ remote_change(const char *kind, const char *from, const char *to)
         return 0;
     }
 
+    /* What the macros read before is not what is there now. */
+    dircache_forget_parent(from);
+    dircache_forget(from);
+    if (to != NULL && strcmp(kind, "chmod") != 0) {
+        dircache_forget_parent(to);
+        dircache_forget(to);
+    }
+
     return 1;
 }
 
 
-/* Read a directory on another computer (item C167). */
+/* Read a directory on another computer: the macros which serve it have
+ * given its entries to dircache_put before (the editor cannot wait for the
+ * other end). */
 static int
 read_remote_entries(const char *path, int flags, struct entry **result,
                     size_t *total)
 {
-    struct remdir list;
-    char message[512];
+    const struct dircache_dir *list;
     struct entry *entries;
     size_t count = 0;
     size_t i;
@@ -489,22 +500,26 @@ read_remote_entries(const char *path, int flags, struct entry **result,
 
     *result = NULL;
     *total = 0;
-    if (remdir_list(path, &list, message, sizeof message) != 0) {
-        set_trimmed(path, message);
+    list = dircache_get(path);
+    if (list == NULL) {
+        set_reason(path, "the directory has not been read yet");
 
         return 1;
     }
-    room = list.count + 2;
+    if (list->error[0] != '\0') {
+        set_trimmed(path, list->error);
+
+        return 1;
+    }
+    room = list->count + 2;
     if (room > MAX_ENTRIES) {
         set_reason(path, "too many entries");
-        remdir_free(&list);
 
         return 1;
     }
     entries = calloc(room, sizeof *entries);
     if (entries == NULL) {
         set_reason(path, "out of memory");
-        remdir_free(&list);
 
         return 1;
     }
@@ -512,7 +527,7 @@ read_remote_entries(const char *path, int flags, struct entry **result,
         size_t k;
 
         for (k = 0; k < 2; k++) {
-            struct remdir_entry dot;
+            struct dircache_entry dot;
 
             memset(&dot, 0, sizeof dot);
             snprintf(dot.name, sizeof dot.name, "%s", k == 0 ? "." : "..");
@@ -522,15 +537,18 @@ read_remote_entries(const char *path, int flags, struct entry **result,
             count++;
         }
     }
-    for (i = 0; i < list.count; i++) {
-        if (list.entry[i].name[0] == '.' &&
+    for (i = 0; i < list->count; i++) {
+        if (strcmp(list->entry[i].name, ".") == 0 ||
+            strcmp(list->entry[i].name, "..") == 0) {
+            continue;
+        }
+        if (list->entry[i].name[0] == '.' &&
             (flags & (FLAG_HIDDEN | FLAG_DOTS)) == 0) {
             continue;
         }
-        take_remote(&entries[count], &list.entry[i]);
+        take_remote(&entries[count], &list->entry[i]);
         count++;
     }
-    remdir_free(&list);
     sort_flags = flags;
     if (count > 1) {
         qsort(entries, count, sizeof *entries, compare_entries);
@@ -828,16 +846,17 @@ add_parent(struct entry **entries, size_t *count, const char *path)
     }
     memmove(bigger + 1, bigger, *count * sizeof *bigger);
     if (prefix != 0) {
-        struct remdir_entry up;
-        char joined[PATH_MAX * 2];
-        char lead = '?';
-        char reason[512];
+        struct dircache_entry up;
+        const struct dircache_dir *dir = dircache_get(path);
+        size_t k;
 
-        snprintf(joined, sizeof joined, "%s/..", path);
-        if (remdir_stat(joined, &up, &lead, reason, sizeof reason) != 0) {
-            memset(&up, 0, sizeof up);
-            up.type = 'd';
-            up.mode = S_IFDIR | 0755;
+        memset(&up, 0, sizeof up);
+        up.type = 'd';
+        up.mode = S_IFDIR | 0755;
+        for (k = 0; dir != NULL && k < dir->count; k++) {
+            if (strcmp(dir->entry[k].name, "..") == 0) {
+                up = dir->entry[k];
+            }
         }
         snprintf(up.name, sizeof up.name, "..");
         take_remote(&bigger[0], &up);
@@ -1259,12 +1278,10 @@ prim_file_stat(struct macro_call *call)
     memset(&entry, 0, sizeof entry);
     leads[0] = '?';
     if (remote_is_name(path) != 0) {
-        struct remdir_entry found;
+        struct dircache_entry found;
         char reason[512];
-        char lead = '?';
 
-        if (remdir_stat(path, &found, &lead, reason,
-                        sizeof reason) != 0) {
+        if (dircache_stat(path, &found, reason, sizeof reason) == 2) {
             set_trimmed(path, reason);
 
             return macro_return_int(call, 0);
@@ -1272,7 +1289,7 @@ prim_file_stat(struct macro_call *call)
         take_remote(&entry, &found);
         base_name(path, name, sizeof name);
         snprintf(target, sizeof target, "%s", entry.target);
-        leads[0] = entry.type == 'l' ? lead : entry.type;
+        leads[0] = entry.type == 'l' ? found.followed : entry.type;
     } else if (ops->lstat(path, &info) != 0) {
         set_error(path, errno);
 
@@ -2170,7 +2187,105 @@ prim_inq_buffer_keyboard(struct macro_call *call)
 }
 
 
+/*
+ * dircache_put (path, text): keep the listing of a directory which a macro
+ * has read (see src/dircache.h for the form of the text).  Returns 1, or 0
+ * with the reason kept.
+ */
+static int
+prim_dircache_put(struct macro_call *call)
+{
+    char message[512];
+
+    clear_error();
+    if (dircache_put(macro_arg_string(call, 0), macro_arg_string(call, 1),
+                     message, sizeof message) != 0) {
+        set_trimmed(macro_arg_string(call, 0), message);
+
+        return macro_return_int(call, 0);
+    }
+
+    return macro_return_int(call, 1);
+}
+
+
+/* dircache_forget (path): forget a directory.  An empty path forgets all. */
+static int
+prim_dircache_forget(struct macro_call *call)
+{
+    if (macro_arg_string(call, 0)[0] == '\0') {
+        dircache_forget_all();
+    } else {
+        dircache_forget(macro_arg_string(call, 0));
+    }
+
+    return macro_return_int(call, 1);
+}
+
+
+/* dircache_has (path): 1 when the listing of the directory is kept. */
+static int
+prim_dircache_has(struct macro_call *call)
+{
+    return macro_return_int(call, dircache_get(macro_arg_string(call, 0)) !=
+                            NULL);
+}
+
+
+/* The command which a call which finds a directory missing asks for. */
+static char want_module[64];
+static char want_command[128];
+
+
+void
+macro_dir_want(void *context, const char *directory)
+{
+    struct macro_core *core = context;
+
+    if (core != NULL && want_command[0] != '\0') {
+        macro_core_queue_values(core, want_module[0] != '\0' ?
+                                want_module : NULL, want_command, "s",
+                                directory);
+    }
+}
+
+
+void
+macro_dir_unwant(void)
+{
+    want_module[0] = '\0';
+    want_command[0] = '\0';
+}
+
+
+/*
+ * dircache_want (command): the macro command which is queued, with the whole
+ * name of a directory as its argument, when the completion of a name finds
+ * the directory missing in the cache.  An empty command takes it away.
+ */
+static int
+prim_dircache_want(struct macro_call *call)
+{
+    const char *module = macro_core_module(call);
+    const char *command = macro_arg_string(call, 0);
+
+    if (strlen(command) >= sizeof want_command ||
+        (module != NULL && strlen(module) >= sizeof want_module)) {
+        return macro_fail(call, "dircache_want: the command is too long");
+    }
+    snprintf(want_module, sizeof want_module, "%s", module != NULL ?
+             module : "");
+    snprintf(want_command, sizeof want_command, "%s", command);
+
+    return macro_return_int(call, 1);
+}
+
+
 static const struct macro_primitive primitives[] = {
+    { "dircache_put", "ss", prim_dircache_put },
+    { "dircache_forget", "s", prim_dircache_forget },
+    { "dircache_has", "s", prim_dircache_has },
+    { "dircache_want", "s", prim_dircache_want },
     { "dir_list", "sLLLLLi", prim_dir_list },
     { "file_stat", "sL", prim_file_stat },
     { "dir_absolute", "s", prim_dir_absolute },

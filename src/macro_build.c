@@ -84,6 +84,58 @@ file_name(const struct macro_call *call)
 }
 
 
+int
+macro_remote_line(struct macro_call *call, const char *host,
+                  const char *directory, const char *command, int terminal,
+                  char **line, char *message, size_t size)
+{
+    struct macro_arg extra[4];
+    struct macro_value result;
+    size_t i;
+    int rc;
+
+    *line = NULL;
+    memset(extra, 0, sizeof extra);
+    memset(&result, 0, sizeof result);
+    macro_value_set_string(&extra[0].value, host);
+    macro_value_set_string(&extra[1].value, directory);
+    macro_value_set_string(&extra[2].value, command);
+    macro_value_set_int(&extra[3].value, terminal);
+    for (i = 0; i < 4; i++) {
+        extra[i].present = 1;
+    }
+    rc = macro_run_command(call->engine, call->node, NULL,
+                           "remote::command_line", extra, 4, &result);
+    for (i = 0; i < 4; i++) {
+        macro_value_clear(&extra[i].value);
+    }
+    if (rc != 0 || result.type != MACRO_STRING) {
+        macro_value_clear(&result);
+        snprintf(message, size, "Commands on another computer need the macro "
+                 "module remote.");
+
+        return 1;
+    }
+    if (result.s[0] == '!') {
+        snprintf(message, size, "%s", result.s + 1);
+        macro_value_clear(&result);
+
+        return 1;
+    }
+    *line = malloc(strlen(result.s) + 1);
+    if (*line == NULL) {
+        macro_value_clear(&result);
+        snprintf(message, size, "Out of memory.");
+
+        return 1;
+    }
+    memcpy(*line, result.s, strlen(result.s) + 1);
+    macro_value_clear(&result);
+
+    return 0;
+}
+
+
 /*
  * When the file of the buffer has a remote name (/ssh:HOST:/PATH), the line
  * which runs "command" on the other computer, in the directory of the file,
@@ -96,7 +148,6 @@ remote_line(struct macro_call *call, const char *command, char **line,
             char *message, size_t size)
 {
     const char *name = file_name(call);
-    struct macro_editor *editor = editor_of(call);
     char host[HOST_MAX];
     char path[PATH_MAX];
     char *slash;
@@ -104,11 +155,6 @@ remote_line(struct macro_call *call, const char *command, char **line,
     *line = NULL;
     if (name == NULL || remote_is_name(name) == 0) {
         return 0;
-    }
-    if (editor->net == NULL) {
-        snprintf(message, size, "There is no network for %s.", name);
-
-        return 1;
     }
     if (remote_parse(name, host, sizeof host, path, sizeof path, message,
                      size) != 0) {
@@ -123,8 +169,8 @@ remote_line(struct macro_call *call, const char *command, char **line,
         *slash = '\0';
     }
 
-    return remote_command_line(editor->net, host, path, command, line,
-                               message, size);
+    return macro_remote_line(call, host, path, command, 0, line, message,
+                             size);
 }
 
 
@@ -223,9 +269,8 @@ prim_compile(struct macro_call *call)
         char *line = NULL;
         int failed;
 
-        if (remote_command_line(editor_of(call)->net, plan.host,
-                                plan.directory, plan.command, &line, message,
-                                sizeof message) != 0) {
+        if (macro_remote_line(call, plan.host, plan.directory, plan.command,
+                              0, &line, message, sizeof message) != 0) {
             complain(call, message);
 
             return macro_return_int(call, 0);

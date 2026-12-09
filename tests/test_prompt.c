@@ -28,9 +28,12 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "check.h"
+#include "complete.h"
+#include "dircache.h"
 #include "events.h"
 #include "layer.h"
 #include "prompt.h"
+#include "unused.h"
 
 #include <dirent.h>
 #include <errno.h>
@@ -1470,6 +1473,53 @@ test_widget_choice(void)
 }
 
 
+static int asked_count;
+
+static void
+note_want(void *context, const char *directory)
+{
+    LMSB_UNUSED(directory);
+    LMSB_UNUSED(context);
+    asked_count++;
+}
+
+
+/* The completion of a name of another computer: the first Tab asks for the
+ * directory and completes nothing, dircache_take_ready tells when the
+ * directory has been given, and the key which the editor then sends
+ * completes the name. */
+static void
+test_completion_remote(void)
+{
+    struct prompt_session session;
+    char message[256];
+    static const char listing[] =
+        "d\t755\tu\t4096\t1700000000.0\t\td\t.\n"
+        "f\t644\tu\t6\t1700000001.0\t\tf\talpha.txt\n"
+        "f\t644\tu\t6\t1700000001.0\t\tf\tbeta.txt\n";
+
+    dircache_forget_all();
+    asked_count = 0;
+    complete_set_remote(dircache_complete, NULL);
+    dircache_set_want(note_want, NULL);
+    prompt_session_start(&session, "/ssh:h:/d/al", NULL, "file",
+                         PROMPT_COMPLETE_FILES, NULL, 0);
+    prompt_session_keys(&session, "\t");
+    CHECK_TEXT(session.line.text, "/ssh:h:/d/al");
+    CHECK(asked_count == 1);
+    CHECK(dircache_take_ready() == 0);
+    CHECK(dircache_put("/ssh:h:/d", listing, message, sizeof message) == 0);
+    CHECK(dircache_take_ready() != 0);
+    CHECK(dircache_take_ready() == 0);
+    prompt_session_key(&session, "Complete-Again", "");
+    CHECK_TEXT(session.line.text, "/ssh:h:/d/alpha.txt");
+    prompt_session_free(&session);
+    complete_set_remote(NULL, NULL);
+    dircache_set_want(NULL, NULL);
+    dircache_forget_all();
+}
+
+
 int
 main(void)
 {
@@ -1495,6 +1545,7 @@ main(void)
     test_session_history();
     test_message_line();
     test_widget_choice();
+    test_completion_remote();
 
     /* The tests which use relative names run in the directory. */
     CHECK(getcwd(saved, sizeof saved) != NULL);

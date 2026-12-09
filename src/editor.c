@@ -17,6 +17,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "editor.h"
+#include "dircache.h"
 #include <time.h>
 
 #include "keynames.h"
@@ -371,7 +372,8 @@ editor_init(struct editor *editor, size_t width, size_t height)
     editor->macros.ide = &editor->ide;
     editor->macros.net = &editor->net;
     remdir_set_net(&editor->net);
-    complete_set_remote(remdir_complete, NULL);
+    complete_set_remote(dircache_complete, NULL);
+    dircache_set_want(macro_dir_want, &editor->core);
     netbuf_attach(editor);
     if (macro_marks_init(&editor->marks, editor->buffer, &editor->view) != 0) {
         editor_free(editor);
@@ -470,6 +472,9 @@ editor_free(struct editor *editor)
     net_free(&editor->net);
     remdir_set_net(NULL);
     complete_set_remote(NULL, NULL);
+    dircache_set_want(NULL, NULL);
+    dircache_forget_all();
+    macro_dir_unwant();
     macro_lang_release(&editor->macros);
     session_prims_free(&editor->macros);
     macro_search_release(&editor->macros);
@@ -758,7 +763,8 @@ execute(struct editor *editor, const char *command)
 /* Run the command of a task.  Returns 1 if it returned a number which is not
  * zero (more work), else 0 (done, or failed). */
 static int
-run_task_command(struct editor *editor, const char *command)
+run_task_command(struct editor *editor, const char *module,
+                 const char *command)
 {
     struct macro_value result;
     struct macro_error error;
@@ -768,7 +774,8 @@ run_task_command(struct editor *editor, const char *command)
     macro_marks_command(&editor->marks);
     memset(&result, 0, sizeof result);
     macro_set_run_budget(editor->engine, IDLE_RUN_BUDGET_MS);
-    rc = macro_execute(editor->engine, command, &result, &error);
+    rc = macro_execute_in(editor->engine, module[0] != '\0' ? module : NULL,
+                          command, &result, &error);
     more = rc == 0 && result.type == MACRO_INT && result.i != 0;
     finish_command(editor, rc, &error, &result);
 
@@ -829,6 +836,7 @@ editor_idle_run(struct editor *editor, int budget_ms)
     struct bufent *back;
     struct use_order order;
     char command[IDLE_COMMAND];
+    char module[IDLE_MODULE];
     int saved_id;
     int id;
     int more;
@@ -850,6 +858,7 @@ editor_idle_run(struct editor *editor, int budget_ms)
         }
     }
     snprintf(command, sizeof command, "%s", task->command);
+    snprintf(module, sizeof module, "%s", task->module);
     saved_id = editor->buffers.active->id;
     use_order_save(editor, &order);
     if (entry != NULL && entry != editor->buffers.active) {
@@ -864,7 +873,7 @@ editor_idle_run(struct editor *editor, int budget_ms)
     }
     idle->current = id;
     idle->deadline_ms = idle_now_ms() + budget_ms;
-    more = run_task_command(editor, command);
+    more = run_task_command(editor, module, command);
     idle->current = 0;
     task = idle_find(idle, id);
     if (task != NULL) {

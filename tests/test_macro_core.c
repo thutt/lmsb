@@ -351,6 +351,38 @@ hook_loaded(void *context, int id)
 }
 
 
+/* test_pump (modal): deliver the events for a while, as the loop of a
+ * prompt does when the editor allows it (modal not zero); returns how many
+ * events ran. */
+static int
+prim_test_pump(struct macro_call *call)
+{
+    struct macro_core *core = macro_core_of(call);
+    long long end = now_ns() + 400000000LL;
+    size_t count = 0;
+
+    if (core == NULL) {
+        return 1;
+    }
+    core->modal = macro_arg_int(call, 0) != 0;
+    while (now_ns() < end) {
+        struct timespec pause = { 0, 5000000 };
+
+        macro_core_poll(core);
+        count += macro_core_deliver(core, 20);
+        nanosleep(&pause, NULL);
+    }
+    core->modal = 0;
+
+    return macro_return_int(call, conv_int(conv_i64(count)));
+}
+
+
+static const struct macro_primitive pump_primitives[] = {
+    { "test_pump", "i", prim_test_pump }
+};
+
+
 static int
 env_start(struct env *env, const char *text)
 {
@@ -378,6 +410,7 @@ env_start(struct env *env, const char *text)
     CHECK(macro_general_register(env->engine) == 0);
     CHECK(macro_files_register(env->engine) == 0);
     CHECK(macro_system_register(env->engine) == 0);
+    CHECK(macro_register_primitives(env->engine, pump_primitives, 1) == 0);
     env->editor.core = &env->core;
     macro_filehandler_attach(&env->core, &env->hooks);
 
@@ -471,6 +504,19 @@ test_jobs(void)
     env_start(&env, "");
     if (load_module(env.engine, "core_jobs") == 0) {
         run_steps(&env, "core_jobs", "", 20);
+    }
+    env_stop(&env);
+}
+
+
+static void
+test_modal(void)
+{
+    struct env env;
+
+    env_start(&env, "");
+    if (load_module(env.engine, "core_modal") == 0) {
+        run_steps(&env, "core_modal", "", 20);
     }
     env_stop(&env);
 }
@@ -929,6 +975,7 @@ main(void)
     test_strings();
     test_line_ends();
     test_jobs();
+    test_modal();
     test_files();
     test_secrets();
     test_events();

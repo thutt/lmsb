@@ -270,33 +270,6 @@ remote_exec(struct net *net, const char *host, const char *script,
             size_t size);
 
 
-/*
- * The line for sh which runs a command on the other end, in a directory of
- * it, with the connection which is up (this makes sure that it is; a question
- * may be asked).  The text which the command writes, its standard error
- * output included, comes out of the line as it would for a local command.
- * "line" is from malloc.  Returns zero, or nonzero with a sentence.
- */
-int
-remote_command_line(struct net *net, const char *host, const char *directory,
-                    const char *command, char **line, char *message,
-                    size_t size);
-
-
-/*
- * The line for sh which runs a program (the shell of the other end when
- * "command" is empty) on a terminal of the other end, in the remote
- * directory "directory" (a name /ssh:HOST:/DIR), through the shared
- * connection.  For the terminals of term.h: ssh is told to make a terminal on
- * the other end.  "line" is from malloc.  Returns zero, or nonzero with a
- * sentence.
- */
-int
-remote_terminal_line(struct net *net, const char *directory,
-                     const char *command, char **line, char *message,
-                     size_t size);
-
-
 /* Whether a watch answer arrived since the last call (clears the mark), so
  * that the check of the files can look at it at once. */
 int

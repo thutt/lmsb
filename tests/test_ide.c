@@ -635,9 +635,6 @@ test_primitives(void)
     CHECK(strstr(editor.message, "Cancelled") != NULL);
 
     /* The network primitives fail with a message. */
-    CHECK(editor_command(&editor, "remote_open \"/home/x\"") == 0);
-    CHECK(strstr(editor.message, "not a remote name") != NULL);
-    CHECK(editor.message_is_error != 0);
     CHECK(editor_command(&editor, "url::fetch \"ftp://x/\"") == 0);
     CHECK(strstr(editor.message, "Only http and https") != NULL);
 
@@ -651,10 +648,10 @@ test_primitives(void)
 }
 
 
-/* The command remote::open asks before it replaces the text of a buffer which
- * has changes: "n" cancels, "y" goes on, and a buffer without changes is
- * replaced without a question.  The name /home/x is not a remote name, so no
- * job starts: the message tells how far the command went. */
+/* The command remote::open asks for a name and opens it in a buffer of its
+ * own, with or without changes in the current buffer (no question).  The name
+ * /home/x is not a remote name, so no job starts: the message tells so, and
+ * Esc at the prompt cancels. */
 static void
 test_remote_open_asks(void)
 {
@@ -672,8 +669,8 @@ test_remote_open_asks(void)
     prompt_text = "/home/x";
     CHECK(buffer_load_bytes(editor.buffer, "text\n", 5) == 0);
 
-    /* Without changes there is no question, only the prompt (its keys are
-     * the name, eight keys with Enter). */
+    /* Without changes only the prompt is shown (its keys are the name, eight
+     * keys with Enter). */
     script_type(&script, "/home/x");
     script_key(&script, "Enter", "\r", 0);
     editor.message[0] = '\0';
@@ -681,28 +678,18 @@ test_remote_open_asks(void)
     CHECK(script.next == 8);
     CHECK(strstr(editor.message, "not a remote name") != NULL);
 
-    /* With changes the answer n cancels. */
+    /* With changes there is no question either. */
     CHECK(buffer_insert(editor.buffer, 0, 0, "x", 1) == 0);
     CHECK(buffer_modified(editor.buffer) != 0);
     script_reset(&script);
-    script_key(&script, "n", "n", 0);
-    editor.message[0] = '\0';
-    CHECK(editor_command(&editor, "remote::open") == 0);
-    CHECK(script.next == 1);
-    CHECK(strstr(editor.message, "Cancelled") != NULL);
-    CHECK(editor.message_is_error != 0);
-
-    /* With changes the answer y goes on. */
-    script_reset(&script);
-    script_key(&script, "y", "y", 0);
     script_type(&script, "/home/x");
     script_key(&script, "Enter", "\r", 0);
     editor.message[0] = '\0';
     CHECK(editor_command(&editor, "remote::open") == 0);
-    CHECK(script.next == 9);
+    CHECK(script.next == 8);
     CHECK(strstr(editor.message, "not a remote name") != NULL);
 
-    /* Esc to the question cancels as well. */
+    /* Esc at the prompt cancels. */
     script_reset(&script);
     script_key(&script, "Esc", "\033", 0);
     editor.message[0] = '\0';

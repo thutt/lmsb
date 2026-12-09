@@ -381,7 +381,8 @@ macro_core_deliver(struct macro_core *core, int budget_ms)
     size_t done = 0;
 
     macro_core_flush_changes(core);
-    if (core->delivering != 0 || macro_running(core->engine) != 0) {
+    if (core->delivering != 0 ||
+        (macro_running(core->engine) != 0 && core->modal == 0)) {
         return 0;
     }
     core->delivering = 1;

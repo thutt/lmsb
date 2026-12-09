@@ -1,0 +1,81 @@
+/*
+ * Copyright (c) 2026 Logic Magicians Software
+ *
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * Test of the events which run while a primitive waits for the person (a
+ * prompt: core->modal).  The program tests/test_macro_core.c registers the
+ * primitive test_pump (modal), which delivers events for a short time with
+ * the flag as given.  Without the flag no event runs inside a macro; with it
+ * the end events of two jobs run, and the error of the second one does not
+ * make this macro fail.  The program runs "start", then "done", then
+ * "check", which gives an empty string when all is as expected.
+ */
+
+module core_modal {
+    int plain;      // Events which ran while the flag was not set.
+    int modal;      // Events which ran while it was set.
+    int ended;      // The end events of the jobs which did their work.
+    int after;      // Whether this macro went on after the failing event.
+
+    static void on_end(int id, int status, int signaled, int truncated)
+    {
+        ended++;
+    }
+
+
+    static void on_bad(int id, int status, int signaled, int truncated)
+    {
+        ended++;
+        no_such_macro_at_all();
+    }
+
+
+    string start(void)
+    {
+        ended = 0;
+        after = 0;
+        job_start(["true"], [], "", ["", "", "core_modal::on_end"], "", 0, 0,
+                  "");
+        job_start(["true"], [], "", ["", "", "core_modal::on_bad"], "", 0, 0,
+                  "");
+        plain = test_pump(0);
+        modal = test_pump(1);
+        after = 1;
+        return "";
+    }
+
+
+    int done(void)
+    {
+        return 1;
+    }
+
+
+    string check(void)
+    {
+        if (plain != 0) {
+            return "an event ran inside a macro without the flag";
+        }
+        if (ended != 2 || modal < 2) {
+            return "events did not run while the macro waited";
+        }
+        if (after == 0) {
+            return "the failing event stopped the macro which waited";
+        }
+        return "";
+    }
+}

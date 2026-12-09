@@ -872,6 +872,52 @@ test_tilde(void)
 }
 
 
+/* Save as to a name with a tilde: the file goes where the other end says,
+ * and the buffer has the whole name.  The home directory is left by "..":
+ * the name is ~ followed by one "/.." for each part of the home directory
+ * and then the path of the test directory, so that nothing is written in
+ * the home directory of the person who runs the test. */
+static void
+test_save_as_tilde(void)
+{
+    struct passwd *pw = getpwuid(getuid());
+    char home[PATH_MAX];
+    char name[PATH_MAX * 3];
+    char file[PATH_MAX * 2];
+    char text[TEXT_MAX];
+    const char *at;
+    int used;
+
+    CHECK(pw != NULL);
+    if (pw == NULL) {
+        return;
+    }
+    snprintf(home, sizeof home, "%s", pw->pw_dir);
+    used = snprintf(name, sizeof name, "/ssh:kplain:~");
+    for (at = home; *at != '\0'; at++) {
+        if (*at == '/' && at[1] != '\0' && at[1] != '/') {
+            used += snprintf(name + used, sizeof name - conv_size(used),
+                             "/..");
+        }
+    }
+    path_in(file, sizeof file, data, "saved-as.txt");
+    snprintf(name + used, sizeof name - conv_size(used), "%s", file);
+    CHECK(buffer_load_bytes(ed.buffer, "tilde text\n", 11) == 0);
+    CHECK(file_set_path(&ed.file, name, text, sizeof text) == FILES_OK);
+    CHECK(file_save(&ed.file, 0, text, sizeof text) == FILES_PENDING);
+    wait_jobs();
+    CHECK(file_is(file, "tilde text\n"));
+
+    /* The buffer has the name which the other end made of the tilde. */
+    CHECK(ed.file.path != NULL);
+    if (ed.file.path != NULL) {
+        CHECK(strncmp(ed.file.path, "/ssh:kplain:/", 13) == 0);
+        CHECK(strchr(ed.file.path, '~') == NULL);
+        CHECK(strstr(ed.file.path, "saved-as.txt") != NULL);
+    }
+}
+
+
 /* A group of the test user other than the main one: returns true and the
  * group in "other", or false when the user has only one group. */
 static int
@@ -1604,6 +1650,7 @@ main(void)
         macro_value_clear(&result);
     }
     test_tilde();
+    test_save_as_tilde();
     test_new_files();
     test_kept_settings();
     test_hard_link();

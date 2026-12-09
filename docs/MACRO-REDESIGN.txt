@@ -1316,8 +1316,9 @@ PATH is the whole name, with the prefix.
     "NAME" for a file and "NAME/" for a directory; file_op_done ends it.
     The caller of the listing is the editor primitive file_dir_list (6.5).
   int file_op_name (int token, string name)
-    open: the name the file will have after the read (a handler that
-    resolves the name, for example "/ssh:host:~/x" to its full path).  The
+    open and save: the name the file will have after the read or the write
+    (a handler that resolves the name, for example "/ssh:host:~/x" to its
+    full path; save as to a name with a tilde).  The
     open also makes the buffer read only when the identity says that the
     file is not writable.
 

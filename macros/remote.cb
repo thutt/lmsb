@@ -56,6 +56,14 @@ module remote {
     }
 
 
+    /* The flags of the master connection of a host: a daemon (64), so that
+     * the jobs which somebody waits for (job_busy) do not include it. */
+    static int flags_master(void)
+    {
+        return 8 + 32 + 64;
+    }
+
+
     /* The most bytes of output of a job: a remote file is as large as a
      * local file may be. */
     static int output_limit(void)
@@ -317,7 +325,7 @@ module remote {
         names = ["kind", "token", "name", "host", "path", "job", "tag",
                  "watch", "out", "err", "hdr", "phase", "bytes",
                  "size", "mtime", "set", "resolved", "new", "message",
-                 "next", "over", "script"];
+                 "next", "over", "script", "cb", "cbtag", "quiet"];
         i = 1;
         while (i <= list_count(names)) {
             map_remove(ops, key(n, list_get(names, i)));
@@ -337,6 +345,10 @@ module remote {
         put(n, "over", "1");
         if (kind == "master" || kind == "probe") {
             forget(n);
+            return;
+        }
+        if (kind == "dir") {
+            dir_over(n, 0, "", why);
             return;
         }
         if (kind == "stat") {
@@ -364,6 +376,9 @@ module remote {
         }
         if (kind == "list") {
             return remote_sh::list_script(quoted);
+        }
+        if (kind == "dir") {
+            return remote_sh::dir_script(quoted);
         }
         return get(n, "script");
     }
@@ -457,7 +472,7 @@ module remote {
         host_set(host, 1);
         id = job_start(master_argv(host), askpass_env(str(n)), "",
                        ["remote::on_out", "remote::on_err", "remote::on_end"],
-                       "", flags_read(), output_limit(), n);
+                       "", flags_master(), output_limit(), n);
         if (id == 0) {
             host_set(host, 0);
             release(host, inq_core_error());
@@ -782,6 +797,7 @@ module remote {
         string name;
         string line;
         string note;
+        string resolved;
         list found;
         int bytes;
 
@@ -789,6 +805,14 @@ module remote {
         name = get(n, "name");
         bytes = file_op_bytes(token);
         line = tagged(stdout_text, "B-CHANGED");
+
+        // The script expanded a tilde of the name: the buffer gets the whole
+        // name (file_op_name), and what is kept of the file uses it.
+        resolved = tagged(stdout_text, "B-NAME");
+        if (resolved != "" && path_of(name) != resolved &&
+            substr(path_of(name), 1, 1) == "~") {
+            name = "/ssh:" + get(n, "host") + ":" + resolved;
+        }
         if (status == 5 || line != "") {
             if (string_match(line, "^([0-9]+) ([0-9]+)$", 1, 1, found) != 0) {
                 map_set(files, name + "|id", list_get(found, 2) + " " +
@@ -805,6 +829,9 @@ module remote {
             return;
         } else if (string_match(stdout_text, "B-META ([0-9]+) ([0-9]+)", 1, 1,
                                 found) != 0) {
+            if (name != get(n, "name")) {
+                file_op_name(token, name);
+            }
             identity(token, name, atoi(list_get(found, 2), 10),
                      atoi(list_get(found, 3), 10),
                      map_has(files, name + "|set") != 0 ?
@@ -854,6 +881,60 @@ module remote {
         file_op_dir(token, entries);
         file_op_done(token, 0, "");
         forget(n);
+    }
+
+
+    /* A directory read ended: tell the macro which asked.  The command is
+     * called with 1 or 0, the whole name, the reason (when 0) and the tag. */
+    static void dir_over(int n, int ok, string whole, string why)
+    {
+        string command;
+        string tag;
+
+        command = get(n, "cb");
+        tag = get(n, "cbtag");
+        forget(n);
+        execute_macro(command, ok, whole, why, tag);
+    }
+
+
+    /* The output of the script of a directory: B-NAME, B-LIST and the
+     * entries, or B-ERR and the reason.  The entries go to the cache of the
+     * editor under the whole name, and under the name which was asked for
+     * when that is another one (a tilde). */
+    static void end_dir(int n, int failed, string stdout_text)
+    {
+        string why;
+        string whole;
+        string asked;
+        int pos;
+        string text;
+
+        asked = get(n, "name");
+        why = tagged(stdout_text, "B-ERR");
+        if (why != "" || failed != 0) {
+            if (why == "") {
+                why = reason_of(n, stdout_text);
+            }
+            dircache_put(asked, "!" + why);
+            dir_over(n, 0, asked, asked + ": " + why);
+            return;
+        }
+        whole = "/ssh:" + get(n, "host") + ":" + tagged(stdout_text, "B-NAME");
+        pos = index(stdout_text, "B-LIST\n");
+        text = "";
+        if (pos != 0) {
+            text = substr(stdout_text, pos + 7, strlen(stdout_text));
+        }
+        if (!dircache_put(whole, text)) {
+            inq_dir_error(why);
+            dir_over(n, 0, asked, why);
+            return;
+        }
+        if (whole != asked) {
+            dircache_put(asked, text);
+        }
+        dir_over(n, 1, whole, "");
     }
 
 
@@ -909,6 +990,8 @@ module remote {
             end_probe(n, failed);
         } else if (get(n, "kind") == "master") {
             end_master(n, stdout_text);
+        } else if (get(n, "kind") == "dir") {
+            end_dir(n, failed, stdout_text);
         } else if (get(n, "kind") == "open") {
             end_open(n, failed, "");
         } else if (get(n, "kind") == "stat") {
@@ -955,7 +1038,7 @@ module remote {
 
     /* The text of a save goes to the job in slices, from idle slices, so that
      * the window is never held and a large file never fills the pipe. */
-    int pump(int n)
+    static int pump(int n)
     {
         int token;
         int id;
@@ -1084,8 +1167,96 @@ module remote {
     }
 
 
-    /* The number of operations on remote files which have not ended (the
-     * master connections of the hosts, which stay, do not count). */
+    /*
+     * The line for the local shell which runs a command on the other end, in
+     * a directory (a tilde in it is expanded there), through the shared
+     * connection of the host; the program which makes a build, a shell
+     * command or a terminal starts it.  With terminal not zero ssh makes a
+     * terminal there (-tt).  The code of the editor calls it and cannot wait,
+     * so the connection must be up: when it is not, the line is "!" and the
+     * reason, and the connection is made (the questions of ssh are asked)
+     * for the next call.
+     */
+    string command_line(string host, string directory, string command,
+                        int terminal)
+    {
+        list argv;
+        string line;
+        int i;
+
+        ensure_questions();
+        if (asking != 0 && host_state(host) != 2) {
+            if (host_state(host) == 0) {
+                connect_host(host);
+            }
+            return "!The connection to " + host + " is being made; run the " +
+                "command again when it is up.";
+        }
+        argv = ssh_argv(host, remote_sh::command_script(quote(directory),
+                                                        command), 0);
+        line = "exec";
+        i = 1;
+        while (i <= list_count(argv)) {
+            if (terminal != 0 && i == 2) {
+                line += " -tt";
+            } else {
+                line += " " + quote(list_get(argv, i));
+            }
+            i++;
+        }
+        return line;
+    }
+
+
+    /*
+     * Read a directory for the editor: its entries go to the cache which
+     * dired, the completion of names and file_stat use (dircache_put), and
+     * then the macro command is called with four arguments: 1 or 0 (the read
+     * worked), the whole name of the directory (a tilde is expanded by the
+     * other end), the reason when it did not work, and the tag.  A reason
+     * is also kept in the cache, so that a read of that directory says why
+     * it failed.  The command must be public.
+     */
+    void fetch_dir(string name, string command, string tag)
+    {
+        string why;
+        int n;
+
+        why = check_name(name);
+        if (why != "") {
+            execute_macro(command, 0, name, why, tag);
+            return;
+        }
+        ensure_questions();
+        n = new_op("dir", 0, name, 0);
+        put(n, "cb", command);
+        put(n, "cbtag", tag);
+        submit(n);
+    }
+
+
+    /* The completion of a name wants a directory which the cache does not
+     * have: read it, without a message (the person asks again). */
+    void want(string directory)
+    {
+        if (map_has(ops, "want:" + directory) != 0) {
+            return;
+        }
+        map_set(ops, "want:" + directory, "1");
+        fetch_dir(directory, "remote::want_done", directory);
+    }
+
+
+    void want_done(int ok, string whole, string why, string directory)
+    {
+        map_remove(ops, "want:" + directory);
+    }
+
+
+    /* The number of operations on remote files which have not ended.  The
+     * master connections of the hosts are not counted.  job_busy does not
+     * replace it, because an operation which waits for its login is not a
+     * job yet. */
     int pending(void)
     {
         return active;
@@ -1104,6 +1275,7 @@ module remote {
             waiting = [];
             ready = 1;
         }
+        dircache_want("remote::want");
         file_handler_register("/ssh:", ["remote::h_open", "remote::h_save",
                                         "remote::h_identity",
                                         "remote::h_identity", "",
@@ -1112,25 +1284,26 @@ module remote {
 
 
     /*
-     * Ask for a remote name, and read that file into the buffer.  A buffer
-     * with changes is replaced only after a "y" to the question.
+     * Ask for a remote name, and open that file in a buffer of its own (as
+     * Alt-e does, for a name which is checked first).
      */
     void open(void)
     {
         string name;
+        string why;
 
-        if (inq_modified()) {
-            if (!prompt::yes_no("The buffer has changes.  Replace its text?")) {
-                error("Cancelled.");
-
-                return;
-            }
-        }
-        if (prompt_read("Remote file (/ssh:user@host:/path): ", "remote",
-                        "none", "", name)) {
-            remote_open(name);
-        } else {
+        if (!prompt_read("Remote file (/ssh:user@host:/path): ", "remote",
+                         "none", "", name)) {
             error("Cancelled.");
+
+            return;
         }
+        why = check_name(name);
+        if (why != "") {
+            error("%s", why);
+
+            return;
+        }
+        edit_file(name);
     }
 }
