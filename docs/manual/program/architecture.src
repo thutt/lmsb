@@ -214,6 +214,14 @@ File | What it does
 File | What it does
 {c:jobs.c} | Background processes with captured output, and the store of
  lines.
+{c:macro_core.c} | The core of the macros: the queue of events and its
+ delivery from the main loop, with a budget of time for each command.
+{c:macro_jobs.c} | The primitives of the jobs of the macros (a process with
+ input, output events and a status) on the job layer {c:jobs.c}.
+{c:macro_maps.c} | The maps of the macros (a number names a map).
+{c:macro_strings.c} | The patterns on strings, the sort of lists and the bytes
+ as hexadecimal text.
+{c:macro_bulk.c} | The lines of a buffer and of a file as a list.
 {c:errors.c} | The error list and the parser of the output of tools.
 {c:build.c} | The build: the command of a file type, the job and the error
  list.
@@ -235,9 +243,6 @@ File | What it does
 {c:askpass_main.c} | The program {c:lmsb-askpass}, which {c:ssh} runs to ask a
  question: it sends it to the editor and prints the answer.
 {c:askdialog.c} | The dialog of a question of {c:ssh}, on the stack of layers.
-{c:url.c} | The helpers of {c:mail.c} for {c:curl} (the URL reader is the
- macro module {c:url.cb}).
-{c:mail.c} | Listing a mailbox and fetching a message through {c:curl}.
 .end
 
 .h3 Macro engine [prog-architecture-files-engine]
@@ -491,8 +496,8 @@ Configuration | The file {c:config} of {c:key = value} lines.  {c:config.c}
  reads it at the start and writes it when a value changed and when lmsb ends.
  Place and form: {x:prog-config}.
 Files of the person | {c:keys.txt}, {c:user.cb} and {c:mail-NAME} in the
- directory of the configuration file.  {c:macro_keys.c}, {c:editor.c} and
- {c:mail.c} read them.
+ directory of the configuration file.  {c:macro_keys.c} and {c:editor.c}
+ read the first two, and the module {c:mail.cb} reads the third.
 State | The state directory {c:HOME/.lms-b}: records of files, sessions of
  projects, histories, the scrap, the ring and the lock notes.  {c:statedir.c},
  {c:state.c}, {c:session_ring.c} and {c:session_lock.c} write it.  See

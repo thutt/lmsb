@@ -80,9 +80,7 @@ enum net_kind {
     NET_REMOTE_OPEN,
     NET_REMOTE_SAVE,
     NET_REMOTE_WATCH,
-    NET_REMOTE_EXEC,
-    NET_MAIL_LIST,
-    NET_MAIL_FETCH
+    NET_REMOTE_EXEC
 };
 
 /* Where the messages go (is_error is not zero for an error). */
@@ -385,7 +383,7 @@ const struct file_backend *
 remote_backend(void);
 
 
-/* ---- For url.c and mail.c ---- */
+/* ---- For url.c ---- */
 
 /* Whether a program is in PATH. */
 int

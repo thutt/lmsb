@@ -229,7 +229,6 @@ PROGRAM_OBJECTS = main args charwidth screen boxdraw ctldraw keynames buffer \
 	askpass \
 	askdialog \
 	url \
-	mail \
 	pattern \
 	search \
 	macro_search \
@@ -310,6 +309,7 @@ TESTS = test_screen test_keynames test_boxdraw test_buffer test_cursor \
 	test_remdir \
 	test_url \
 	test_mail \
+	test_mailmbox \
 	test_pattern \
 	test_search \
 	test_macro_search \
@@ -502,7 +502,6 @@ CORE_OBJECTS = args charwidth screen keynames boxdraw ctldraw buffer cursor \
 	askpass \
 	askdialog \
 	url \
-	mail \
 	pattern \
 	search \
 	macro_search \

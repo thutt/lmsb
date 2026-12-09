@@ -561,6 +561,21 @@ test_editing(void)
     CHECK(buffer_insert(buffer, 0, 0, "", 0) == 0);
     CHECK(!buffer_modified(buffer));
 
+    /* The flag set by hand: the old flag comes back, the text stays. */
+    CHECK(buffer_set_modified(buffer, 1) == 0);
+    CHECK(buffer_modified(buffer));
+    CHECK(buffer_set_modified(buffer, 5) == 1);
+    CHECK(buffer_modified(buffer));
+    CHECK(buffer_set_modified(buffer, 0) == 1);
+    CHECK(!buffer_modified(buffer));
+    CHECK(buffer_set_modified(buffer, 0) == 0);
+    CHECK(buffer_insert(buffer, 0, 0, "z", 1) == 0);
+    CHECK(buffer_modified(buffer));
+    CHECK(buffer_set_modified(buffer, 0) == 1);
+    CHECK(!buffer_modified(buffer));
+    CHECK(buffer_insert(buffer, 0, 0, "w", 1) == 0);
+    CHECK(buffer_modified(buffer));
+
     buffer_free(buffer);
 }
 

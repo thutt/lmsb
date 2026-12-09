@@ -1150,14 +1150,6 @@ op_set_target(struct net_op *op, const struct file *file)
 }
 
 
-/* Whether the text of a job goes into a new buffer of its own. */
-static int
-op_is_text(const struct net_op *op)
-{
-    return op->kind == NET_MAIL_LIST || op->kind == NET_MAIL_FETCH;
-}
-
-
 /*
  * Put a text which arrived into its buffer.  Returns zero when it is there.
  * The text of a remote file goes into the buffer which was made for it; the
@@ -1173,16 +1165,6 @@ install_text(struct net_op *op, const char *bytes, size_t length)
     struct file *file;
     char text[NET_MESSAGE];
 
-    if (hooks != NULL && op_is_text(op) != 0) {
-        op->target = hooks->create(hooks->context, op->label);
-        if (op->target == 0) {
-            snprintf(text, sizeof text, "%s: out of memory or too many "
-                     "buffers.", op->label);
-            tell(net, 1, text);
-
-            return 1;
-        }
-    }
     if (op_buffer(op, &buffer, &file) != 0) {
         snprintf(text, sizeof text, "The buffer of %s was closed while it "
                  "was read; the text was not loaded.", op->label);
@@ -1198,9 +1180,6 @@ install_text(struct net_op *op, const char *bytes, size_t length)
     }
     op->file = file;
     if (hooks != NULL) {
-        if (op_is_text(op) != 0) {
-            hooks->show(hooks->context, op->target);
-        }
         hooks->loaded(hooks->context, op->target);
         if (op->restore != 0 && hooks->restore != NULL) {
             hooks->restore(hooks->context, op->target, op->restore_line,
@@ -1729,21 +1708,6 @@ op_done(void *context, int id, const struct job_result *result)
         break;
     case NET_REMOTE_WATCH:
         finish_watch(op, failed);
-        break;
-    case NET_MAIL_LIST:
-    case NET_MAIL_FETCH:
-        if (failed != 0) {
-            last_line(op->data != NULL ? op->data : "", op->length, reason,
-                      sizeof reason);
-            snprintf(text, sizeof text, "%s: %s", op->label,
-                     reason[0] != '\0' ? reason : "the transfer failed");
-            tell(net, 1, text);
-        } else if (install_text(op, op->data != NULL ? op->data : "",
-                                op->length) == 0) {
-            snprintf(text, sizeof text, "Read %zu bytes from %s.", op->length,
-                     op->label);
-            tell(net, 0, text);
-        }
         break;
     case NET_REMOTE_EXEC:
     case NET_FREE:

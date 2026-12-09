@@ -3206,6 +3206,12 @@ outside the buffer stops at its edge.
   inq_modified ()
       1 if the buffer has changes which are not written, else 0.
 
+  set_modified (int flag)
+      Sets the modified flag of the current buffer (flag not 0: modified, 0:
+      not modified) and returns the old flag.  The text, the undo history and
+      the file of the buffer stay as they are.  A macro which fills a buffer
+      with text from outside (the answer of a job) clears the flag afterwards.
+
   set_read_only (int flag)
       Sets the read only flag of the current buffer (flag not 0: read only)
       and returns the old flag.  In a read only buffer every command which
@@ -6801,7 +6807,30 @@ buffer; "void" macros return nothing.)
       Returns: 1 if the job started, else 0.
   mail::list_messages ()
   mail::fetch ()
-      List the messages of a mailbox; read one message.
+      List the messages of a mailbox; read one message.  The questions are
+      the account, the mailbox and, for a message, its number.
+  mail::list_mailbox (string account, string mailbox)
+  mail::fetch_message (string account, string mailbox, int number)
+      The same without the questions, for a macro.  The module is written in
+      the macro language on job_start (see docs/MACRO-REDESIGN.txt); the
+      buffer is made when the job has ended.
+  mail_browse::browse ()
+  mail_browse::read ()
+  mail_browse::browse_mailbox (string account, string mailbox)
+  mail_browse::read_message (string account, string mailbox, int number)
+      The list of the messages of a mailbox (one line each, read only; Enter
+      or a click opens the message of the line) and a message with its
+      headers first, in buffers of their own.
+  mail_mbox::open_file ()
+  mail_mbox::open_path (string path)
+  mail_mbox::read_message (string path, int number)
+      The same for a mbox file of the system.
+  mail_send::compose ()
+  mail_send::send ()
+  mail_send::compose_for (string account)
+  mail_send::send_buffer (string account)
+      Open a buffer to write a message, and send the message of the current
+      buffer through the SMTP server of the account (curl).
 
   search::forward ()
   search::backward ()
@@ -7403,7 +7432,7 @@ which is pushed back is handled after the command which pushed it.
 9.16  External control, remote files, URLs and mail
 
 These are the primitives of the network package (docs/IDE-PROTOCOL.txt and
-docs/NETWORK-DESIGN.txt).  The reading of remote files, addresses and mail
+docs/NETWORK-DESIGN.txt).  The reading of remote files and addresses
 runs in the background with ssh and curl, so the editor goes on while the
 text comes; the text appears in the buffer when it arrives and a message
 says so.  A primitive of this kind returns 1 when the job started, and 0 with
@@ -7439,24 +7468,11 @@ the mode of the socket (0600): whoever can connect can run any command.
 
   net_wait ()
       Waits until the jobs of the network have ended: the reads and saves of
-      remote files and mail.  The editor goes on while it waits (a
+      remote files.  The editor goes on while it waits (a
       question of ssh is answered in its dialog).  A macro which opens a
       remote file and then moves to a line calls it between the two.  Returns
       1.
 
-
-  mail_list (string account, string mailbox)
-      Lists the messages of the mailbox into a new scratch buffer named
-      "mail ACCOUNT MAILBOX" (an empty mailbox on IMAP lists the mailboxes),
-      with curl.  The account is the file
-      mail-NAME next to the configuration file, with mode 0600 and the
-      settings of the server.  Returns 1 if the job started, 0 with a message
-      if not (for example "There is no account file ...").
-
-  mail_fetch (string account, string mailbox, int number)
-      Reads one message, counted from 1, into a new scratch buffer named
-      "mail ACCOUNT MAILBOX message N".  Returns 1 if the job
-      started, 0 with a message if not (a missing account, a number below 1).
 
 The examples start no server which lasts, and read nothing from a network:
 they show the results which need none.
@@ -7566,42 +7582,6 @@ they show the results which need none.
       result 0
       error-message no_such_form: not a remote name (use /ssh:user@host:/path).
 
-  [net_mail_list.cb]
-      module net_mail_list {
-          // mail_list (account, mailbox) lists a mailbox with curl, in the
-          // background.  The account is a file mail-NAME of the configuration
-          // directory; a missing account gives 0 and an error message.
-          int missing(void)
-          {
-              return mail_list("nobody", "INBOX");
-          }
-      }
-  [net_mail_list.expect]
-      session
-      run net_mail_list::missing
-      result 0
-      error-message There is no account file @TMP@/mail-nobody.
-
-  [net_mail_fetch.cb]
-      module net_mail_fetch {
-          // mail_fetch (account, mailbox, number) reads one message, counted
-          // from 1.  A missing account gives 0, and so does a number below 1.
-          int missing(void)
-          {
-              return mail_fetch("nobody", "INBOX", 1);
-          }
-
-          int bad_number(void)
-          {
-              return mail_fetch("nobody", "INBOX", 0);
-          }
-      }
-  [net_mail_fetch.expect]
-      session
-      run net_mail_fetch::missing
-      result 0
-      error-message There is no account file @TMP@/mail-nobody.
-      run net_mail_fetch::bad_number
       result 0
 
 
@@ -11067,8 +11047,6 @@ names, with the place where each is described.
   ltrim                              9.1
   mail::fetch                        9.14
   mail::list_messages                9.14
-  mail_fetch                         9.16
-  mail_list                          9.16
   make_directory                     9.22
   map_count                          9.27
   map_free                           9.27
@@ -11223,6 +11201,7 @@ names, with the place where each is described.
   set_font                           9.20
   set_indent                         9.12
   set_language                       9.12
+  set_modified                       9.6
   set_msg_level                      9.3
   set_read_only                      9.6
   set_scrap_info                     9.8

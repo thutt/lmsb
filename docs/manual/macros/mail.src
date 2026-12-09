@@ -23,13 +23,17 @@
 The module {c:mail} lists the messages of a mailbox and reads one message
 into a buffer.  The module reads mail through IMAP or POP3 with the program
 {c:curl}, in the background: the window stays usable.  The module does not
-send mail.  The text that the server sends is put in the buffer as the
-server gave it.
+send mail (the module {c:mail_send} does).  The text that the server sends
+is put in the buffer as the server gave it.
 
-The module has two commands and no key.  The account (server, user, password
-or token) is kept in a file of the configuration directory, see
-{x:mac-mail-account}, and is never shown to a
-macro.
+The module has two commands for a person and two for a macro, and no key.
+{x:mac-mail-browse} describes a list of messages that opens a message, and
+{x:mac-mail-mbox} local mail, and {x:mac-mail-send} sending.
+The account (server, user, password or token) is kept in a file of the
+configuration directory, see {x:mac-mail-account}, and goes to {c:curl} in its
+standard input: it is not in a file of its own, in a message or on a command
+line.  The module is a macro file that uses the general primitives of jobs,
+strings and buffers; it can be read and changed like any macro.
 
 .h2 Commands [mac-mail-commands]
 .table 24 12 24
@@ -39,7 +43,20 @@ Command | Key | What it does
  | | buffer.
 {c:mail::fetch} | none | Ask for an account, a mailbox and a number
  | | and read that message into a new buffer.
+{c:mail::list_mailbox} | none | Like {c:mail::list_messages}, for an account
+ | | and a mailbox which a macro gives.
+{c:mail::fetch_message} | none | Like {c:mail::fetch}, for an account, a
+ | | mailbox and a number which a macro gives.
 .end
+
+.h3 mail::list_mailbox and mail::fetch_message [mac-mail-for-macros]
+The two commands for macros do what the two commands above do, without a
+question.  The macro {c:mail::list_mailbox} takes the account and the mailbox
+(two strings) and lists the mailbox.  The macro {c:mail::fetch_message} takes
+the account, the mailbox and the number of the message (an int) and reads the
+message.  They write the messages named in
+{x:mac-mail-messages} and start the job; the buffer is made when the job has
+ended, from the main loop, and not inside the macro that called them.
 
 .h3 mail::list_messages [mac-mail-list-messages]
 The command asks two questions: "Mail account: " (the name of an account,
@@ -143,5 +160,7 @@ first, as {x:mac-execute} describes.
 .end
 
 .h2 Related [mac-mail-related]
-{x:mac-url} reads an address of the web.  {x:mac-remote} reads a file of
+{x:mac-mail-browse} shows the same mail as a list and a readable message,
+{x:mac-mail-mbox} reads a mbox file of the system.  {x:mac-url} reads an
+address of the web.  {x:mac-remote} reads a file of
 another system.
