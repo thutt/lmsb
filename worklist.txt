@@ -3102,6 +3102,17 @@ C203 open    [R1 p3] Review after the moves [S].  Count again, make
              docs/ARCHITECTURE-MACROS.txt right, list the C which is left, and
              ask the owner what a majority means.
 
+C204 open    [R1 p3] Core hooks for the small leftovers of C190 (coordinator,
+             2026-12-09, from the report of the autosave job): the bookmarks of
+             macro_windows.c, the repeat prefix of macro_marks.c and the
+             keystroke macros of macro_keys.c each need one new core hook before
+             they can be macros: a key taken before the editor handles it (a
+             key filter command that may consume the key), key push-back (put a
+             key into the input of the editor), and a change event with the
+             mark data (the line and column ranges of an edit).  Build the three
+             hooks small and general with tests and manuals, then move the three
+             features into macros (C190).  M.
+
 Modules to reimplement (details in the module notes)
 ------------------------------------------------------
 "Probe" is how far the original has been observed.  Status is the state of
