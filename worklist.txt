@@ -2599,7 +2599,7 @@ C175 open    [R1 p1] The color selector shows 256 different colors and
              role unchanged and is saved and read back, a screen test of the
              dialog.  The tests of C170 are replaced by these.
 
-C176 open    [R1 p1] Shift-Ctrl-F7 puts the list of the manuals in a read-only
+C176 done    [R1 p1] Shift-Ctrl-F7 puts the list of the manuals in a read-only
              buffer (owner, 2026-12-08: "Ctrl-Shift-F7 should put the list of
              manuals into a read only buffer, like the buffer list.").  Today
              help::manual_index (C173) shows a dialog list with a filter.
@@ -2616,6 +2616,15 @@ C176 open    [R1 p1] Shift-Ctrl-F7 puts the list of the manuals in a read-only
              language of the buffer) is unchanged.  Tests: the macro tests, a
              mouse click test in the buffer's key map, and a section of
              scripts/xhelp for the key, Enter and a click.
+             Done: help::manual_index (macros/help.cb) makes the read only
+             scratch buffer "Manuals" again at every call, one line for each
+             manual (title and kind), the cursor on the first line; its own
+             key map has Enter and <Mouse-1>, which show the manual in the
+             Help buffer, and a line with no
+             manual gives a message.  No filter.  Tests: test_macro_help.c
+             (test_manual_list) and scripts/xhelp (key, Enter, click, no
+             manual); the click in a map of a buffer is tested by
+             tests/test_mouse.c (C172).
 
 Modules to reimplement (details in the module notes)
 ------------------------------------------------------

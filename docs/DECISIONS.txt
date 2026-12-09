@@ -1594,3 +1594,14 @@ The indent numbers of the original, P02 (2026-12-06, alien task 92)
   - test_probe_commands fails at the base too (the key Ctrl-F2 has a command
     now, the test wants none); it was not changed.
   To reverse: revert the merge of c167-r2.
+
+2026-12-08  C176, Shift-Ctrl-F7 lists the manuals in a read only buffer.
+  help::manual_index now makes the scratch buffer "Manuals" like
+  buffers::list_key makes "Buffers" (C172): read only, made again at every
+  call, shown in the current window, one line for each manual with its title
+  and its kind, the cursor on the first line.  Enter and a click on a line
+  (a key map of the buffer, set with set_buffer_keyboard) show the manual in
+  the Help buffer; a line with no manual gives a message.  There is no
+  filter: the search of the editor does it.  The dialog code stays, because
+  dialog::pick_filter is used by help::topics.  Shift-Ctrl-F6 is unchanged.
+  To reverse: restore help::manual_index of the commit before C176.
