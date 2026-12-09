@@ -6800,6 +6800,20 @@ buffer; "void" macros return nothing.)
   remote::open ()
       Ask for a remote name and read that file into the buffer; ask first
       when the buffer has changes.
+  remote::start ()
+  remote::pending ()
+      The module serves the names /ssh:HOST:/PATH as a file handler on the
+      jobs of the core: start registers the handler (the program calls it
+      at the start), pending gives the number of operations on remote files
+      which have not ended.
+  remote_sh::read_script (string quoted)
+  remote_sh::stat_script (string quoted)
+  remote_sh::list_script (string quoted)
+  remote_sh::save_script (string quoted, string check, string expect,
+                          string backup, string rec, string anyway)
+      The text of the scripts which run on the other end (the part of the
+      module which must be shell); the arguments are put in where the
+      script wants them.
   url::read ()
       Ask for an address and read it into the buffer.
   url::fetch (string address)
@@ -11152,7 +11166,13 @@ names, with the place where each is described.
   reformat::lines_changed            9.14
   reformat::lines_left               9.14
   remote::open                       9.14
+  remote::pending                    9.14
+  remote::start                      9.14
   remote_open                        9.16
+  remote_sh::list_script             9.14
+  remote_sh::read_script             9.14
+  remote_sh::save_script             9.14
+  remote_sh::stat_script             9.14
   remove_user_key                    9.15
   rename_file                        9.22
   repeat::prefix                     9.14
