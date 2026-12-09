@@ -96,6 +96,7 @@ job_release(struct core_job *job)
     free_vector(job->argv, job->argc);
     free_vector(job->env, job->envc);
     free(job->directory);
+    macro_value_clear(&job->tag);
     free(job->input);
     free(job->input_file);
     if (job->file_fd >= 0) {
@@ -178,9 +179,30 @@ static void
 job_event(struct core_job *job, size_t which, const struct macro_value *args,
           size_t count)
 {
-    if (job->handler[which] != NULL) {
-        macro_core_queue(job->core, job->module, job->handler[which], args,
-                         count);
+    struct macro_value all[CORE_EVENT_ARGS];
+    size_t i;
+
+    if (job->handler[which] == NULL || count >= CORE_EVENT_ARGS) {
+        return;
+    }
+    memset(all, 0, sizeof all);
+    for (i = 0; i < count; i++) {
+        if (macro_value_copy(&all[i], &args[i]) != 0) {
+            count = i;
+            goto done;
+        }
+    }
+    if (job->has_tag != 0) {
+        if (macro_value_copy(&all[count], &job->tag) != 0) {
+            goto done;
+        }
+        count++;
+    }
+    macro_core_queue(job->core, job->module, job->handler[which], all,
+                     count);
+done:
+    for (i = 0; i < CORE_EVENT_ARGS; i++) {
+        macro_value_clear(&all[i]);
     }
 }
 
@@ -193,7 +215,7 @@ job_text_event(struct core_job *job, size_t which, const char *data,
 
     memset(args, 0, sizeof args);
     macro_value_set_int(&args[0], job->id);
-    if ((job->flags & JOB_HEX) != 0) {
+    if ((job->flags & JOB_HEX) != 0 && which == 0) {
         char *hex = core_hex_encode(data, length);
 
         if (hex == NULL || macro_value_set_string(&args[1], hex) != 0) {
@@ -218,7 +240,8 @@ job_output(struct core_job *job, size_t which, const char *data,
     size_t start = 0;
     size_t i;
 
-    if ((job->flags & JOB_LINES) == 0 || (job->flags & JOB_HEX) != 0) {
+    if ((job->flags & JOB_LINES) == 0 ||
+        ((job->flags & JOB_HEX) != 0 && which == 0)) {
         job_text_event(job, which, data, length);
 
         return;
@@ -614,6 +637,7 @@ prim_job_start(struct macro_call *call)
     const char *module = macro_core_module(call);
     int64_t flags = macro_arg_int(call, 5);
     int64_t limit = macro_arg_int(call, 6);
+    const struct macro_value *tag = macro_arg_value(call, 7);
     const char *input = macro_arg_string(call, 4);
     size_t i;
 
@@ -672,6 +696,19 @@ prim_job_start(struct macro_call *call)
         return 1;
     }
     job->directory = copy_text(macro_arg_string(call, 2));
+    if (tag->type == MACRO_INT || (tag->type == MACRO_STRING &&
+                                   tag->s[0] != '\0')) {
+        if (macro_value_copy(&job->tag, tag) != 0) {
+            job_release(job);
+
+            return macro_fail(call, "out of memory");
+        }
+        job->has_tag = 1;
+    } else if (tag->type != MACRO_STRING) {
+        job_release(job);
+
+        return macro_fail(call, "the tag of a job is an int or a string");
+    }
     if ((flags & JOB_INPUT_FILE) != 0) {
         job->input_file = copy_text(input);
     } else if (input[0] != '\0') {
@@ -920,7 +957,7 @@ prim_job_wait(struct macro_call *call)
 
 
 static const struct macro_primitive primitives[] = {
-    { "job_start", "llslsii", prim_job_start },
+    { "job_start", "llslsiiv", prim_job_start },
     { "job_write", "is", prim_job_write },
     { "job_write_hex", "is", prim_job_write_hex },
     { "job_close_input", "i", prim_job_close_input },

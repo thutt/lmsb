@@ -684,11 +684,19 @@ prim_inq_buffer_count(struct macro_call *call)
 {
     struct macro_editor *ed = editor_of(call);
 
+    size_t i;
+    size_t listed = 0;
+
     if (have(call) == 0) {
         return macro_return_int(call, 0);
     }
+    for (i = 0; i < bufferlist_count(ed->buffers); i++) {
+        if (bufferlist_at(ed->buffers, i)->unlisted == 0) {
+            listed++;
+        }
+    }
 
-    return macro_return_int(call, from_size(bufferlist_count(ed->buffers)));
+    return macro_return_int(call, from_size(listed));
 }
 
 
@@ -707,11 +715,41 @@ prim_inq_buffer_at(struct macro_call *call)
         return macro_return_int(call, 0);
     }
     count = bufferlist_order(ed->buffers, order, BUFFERLIST_MAX);
+    {
+        size_t i;
+        size_t kept = 0;
+
+        for (i = 0; i < count; i++) {
+            if (order[i]->unlisted == 0) {
+                order[kept] = order[i];
+                kept++;
+            }
+        }
+        count = kept;
+    }
     if (index < 1 || from_size(count) < index) {
         return macro_return_int(call, 0);
     }
 
     return macro_return_int(call, order[to_size(index)]->id);
+}
+
+
+/* The primitive buffer_set_listed (id, listed) makes a buffer appear in
+ * the list of buffers (inq_buffer_count, inq_buffer_at) or not.  A new buffer
+ * is listed.  A job which fills a buffer which the person should not see in
+ * the list gives it 0.  Returns 1, or 0 if there is no such buffer. */
+static int
+prim_buffer_set_listed(struct macro_call *call)
+{
+    struct bufent *entry = entry_arg(call, 0);
+
+    if (entry == NULL) {
+        return macro_return_int(call, 0);
+    }
+    entry->unlisted = macro_arg_int(call, 1) == 0;
+
+    return macro_return_int(call, 1);
 }
 
 
@@ -1772,6 +1810,7 @@ static const struct macro_primitive primitives[] = {
     { "inq_buffer_size", "i", prim_inq_buffer_size },
     { "inq_buffer_count", "", prim_inq_buffer_count },
     { "inq_buffer_at", "i", prim_inq_buffer_at },
+    { "buffer_set_listed", "ii", prim_buffer_set_listed },
     { "find_buffer", "s", prim_find_buffer },
     { "set_buffer_name", "s", prim_set_buffer_name },
     { "open_buffer", "s", prim_open_buffer },

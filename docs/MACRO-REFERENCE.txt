@@ -9786,7 +9786,7 @@ argument gives 0, and inq_core_error gives the reason.
       0 if the job does not run.
 
   job_start (list argv, list env, string dir, list handlers, string input,
-             int flags, int limit)
+             int flags, int limit, value tag)
       Starts a process.  The program and its arguments are the items of argv
       (with the flag 1 the first item is a line for /bin/sh -c); env holds
       NAME=value strings which are added to the environment; dir is the
@@ -9797,8 +9797,13 @@ argument gives 0, and inq_core_error gives the reason.
       keep the input open for job_write, 4 give output one line at a time
       without the line end, 8 give output as hexadecimal text, 16 input is a
       file name, 32 no input pipe.  limit is the most bytes of output which
-      are given (0 means 16777216); the rest is read and dropped.  Returns:
-      The number of the job, or 0 if it could not start.
+      are given (0 means 16777216); the rest is read and dropped.  tag is an
+      int, or a text which is not empty: it is given to every command of the
+      job as its last argument, so that a module needs no table of its own
+      to find what a job is for (an empty text means no tag).  The flag 8
+      turns the standard output into hexadecimal text; the error output is
+      always text.  Returns: The number of the job, or 0 if it could not
+      start.
 
   job_state (int id)
       Tells the state of a job.  Returns: 0 if there is no such job, 1 if it
@@ -9853,6 +9858,12 @@ the reason.
       list, each a line.  With count 0 the lines are inserted; with an empty
       list the lines are deleted.  The cursor stays where it was.  Returns:
       The number of lines which were written, or 0 if the buffer refused.
+
+  buffer_set_listed (int id, int listed)
+      Makes a buffer appear in the list of buffers (inq_buffer_count and
+      inq_buffer_at) or not.  A new buffer is listed.  A job which fills a
+      buffer which the person should not see in the list gives it 0 first.
+      Returns: 1, or 0 if there is no such buffer.
 
   bytes_to_hex (string s)
       Returns the bytes of a string as hexadecimal text, two lower case
@@ -9915,17 +9926,25 @@ the reason.
                 out list captures)
       Looks for a pattern in a string, with the pattern engine of the
       editor, from the byte start (from 1).  syntax is 0 for the syntax of
-      the editor, 1 for POSIX extended style, 2 for a literal text.
-      captures is set to the whole match followed by the groups (empty text
-      for a group which did not match), or to an empty list when there is no
-      match.  A subject with newlines is several lines.  Returns: The
-      position (from 1) of the match, or 0.
+      the editor, 1 for POSIX extended style (with the classes [[:alpha:]],
+      [[:digit:]], [[:space:]], [[:upper:]], [[:lower:]], [[:alnum:]],
+      [[:punct:]], [[:print:]], [[:graph:]], [[:cntrl:]], [[:blank:]] and
+      [[:xdigit:]]), 2 for a literal text.  captures is set to the whole
+      match followed by the groups (empty text for a group which did not
+      match), or to an empty list when there is no match.  A subject with
+      newlines is several lines.  The number syntax may have 16 added: the
+      subject is then one line, and a line feed in it is a character which a
+      set, a class such as [[:cntrl:]] or the dot matches (otherwise the
+      subject is split into lines at the line feeds).  Returns: The position
+      (from 1) of the match, or 0.
 
   string_replace (string subject, string pattern, string replacement,
                   int syntax, int all)
       Replaces the first match (all 0) or every match (all 1) of a pattern.
       In the replacement, \0 to \9 stand for the whole match and the groups,
-      and \\ for a backslash.  Returns: The new string.
+      and \\ for a backslash; with the literal syntax the replacement is
+      taken as it is.  Add 16 to the syntax to take the subject as one line,
+      as string_match does.  Returns: The new string.
 
   write_file_lines (string path, list lines)
       Writes the items of a list, each followed by a line feed, to a
@@ -10657,6 +10676,7 @@ names, with the place where each is described.
   buffer_line_count                  9.27
   buffer_mark_saved                  9.27
   buffer_set_lines                   9.27
+  buffer_set_listed                  9.27
   bytes_to_hex                       9.27
   cd                                 9.25
   chmod_file                         9.22

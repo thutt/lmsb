@@ -1182,7 +1182,11 @@ module serve all the names which start with a text, such as "/ssh:" or the
 "echo:" of the example.  A command is a macro name with arguments, in the form
 of execute_macro, and it names a macro in full (module::name, also a static
 one of the same module); the facts of the event are added to its arguments.
-An error in a command is a message, and the job or the timer goes on.
+An error in a command is a message, and the job or the timer goes on.  The
+last argument of job_start is a tag (a number or a text) which is added as the
+last argument of every command of the job, so that a module can tell its jobs
+apart without a table of job numbers; "" means no tag.  The flag of
+hexadecimal output of job_start turns only the standard output into hex.
 
 A file handler has up to six commands: open, save, check, identity, set_path
 and list.  Each is given a number for the operation (a token), and ends it
@@ -1241,7 +1245,7 @@ runs it with a real buffer.
                                    "test -e \"$1\" || exit 3; cat \"$1\"", "sh",
                                    real(name)], [], "",
                                   ["guide_echo::got_text", "",
-                                   "guide_echo::got_end"], "", 0, 0);
+                                   "guide_echo::got_end"], "", 0, 0, "");
 
               if (job != 0) {
                   map_set(tokens, sprintf_key(job), token);
@@ -1255,7 +1259,7 @@ runs it with a real buffer.
           {
               int job = job_start(["/bin/sh", "-c", "cat > \"$1\"", "sh",
                                    real(name)], [], "",
-                                  ["", "", "guide_echo::saved"], "", 2, 0);
+                                  ["", "", "guide_echo::saved"], "", 2, 0, "");
               int first = 1;
 
               map_set(tokens, sprintf_key(job), token);

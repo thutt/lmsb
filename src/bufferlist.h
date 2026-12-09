@@ -81,6 +81,8 @@ struct bufent {
     int id;
     char name[BUFFERLIST_NAME];
     int scratch;                /* No question when it is left modified. */
+    int unlisted;               /* Not in inq_buffer_count and inq_buffer_at
+                                 * (buffer_set_listed). */
     int titled;                 /* The name was given, not made of the file. */
     char base[BUFFERLIST_NAME]; /* The file name which the name was made of. */
     struct buffer *buffer;
