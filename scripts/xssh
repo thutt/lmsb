@@ -34,8 +34,9 @@
 #     scripts/xssh
 #
 # It prints what it saw and exits with status 0 if all was as expected.  It
-# makes a directory of its own under TMPDIR, stops only the processes which it
-# started, by process id, and removes the directory.
+# makes a directory of its own under TMPDIR (under /tmp when TMPDIR has more
+# than 20 bytes, so that the status row has room for the messages), stops only
+# the processes which it started, by process id, and removes the directory.
 #
 set -o pipefail;
 set -o nounset;
@@ -178,7 +179,7 @@ function start_lmsb
 {
     rm -f "${work}/screen.txt" "${work}/known_hosts";
     {
-        echo "window::columns = 100";
+        echo "window::columns = 120";
         echo "window::rows = 30";
         echo "autosave = false";
     } > "${LMSB_CONFIG}";
@@ -224,6 +225,8 @@ function check_clean
 
 function main
 {
+    local base;
+
     if [[ -z "${LMSB_BUILD_DIR-}" || "${LMSB_BUILD_TYPE-}" != "debug" ]]; then
         echo "xssh: needs a debug build; run: source scripts/setup -b debug" \
             "/tmp/lmsb-build" >&2;
@@ -236,7 +239,13 @@ function main
     command -v Xvfb >/dev/null || fail "Xvfb is not installed";
     command -v xdotool >/dev/null || fail "xdotool is not installed";
 
-    work="$(mktemp -d "${TMPDIR:-/tmp}/xssh.XXXXXX")";
+    # The name of the remote file is in the status row with the message, so
+    # the directory must have a short name: a long TMPDIR is not used.
+    base="${TMPDIR:-/tmp}";
+    if (( ${#base} > 20 )); then
+        base=/tmp;
+    fi;
+    work="$(mktemp -d "${base}/xssh.XXXXXX")";
     trap cleanup EXIT;
     export HOME="${work}/home";
     export LMSB_CONFIG="${work}/config";
@@ -260,8 +269,8 @@ function main
     # First run: the host key (Yes), then the passphrase.
     start_lmsb;
     wait_for "the host key question" screen_has "authenticity of host";
-    screen_has "Yes" || fail "no button Yes";
-    screen_has "No" || fail "no button No";
+    wait_for "the button Yes" screen_has "Yes";
+    wait_for "the button No" screen_has "No";
     xdotool key Return;
     wait_for "the question of the passphrase" screen_has "passphrase";
     xdotool type --delay 40 "${passphrase}";
@@ -280,7 +289,8 @@ function main
     xdotool key alt+w;
     wait_for "the save" screen_has "Wrote 43 bytes";
     screen_lacks "passphrase" || fail "a second question was asked";
-    grep -q "^second lineadded " "${work}/remote.txt" || fail "the file was not saved";
+    grep -q "^second lineadded " "${work}/remote.txt" ||
+        fail "the file was not saved";
     stop_lmsb;
     check_clean;
     echo "xssh: the save used the shared connection; nothing is left";
