@@ -223,6 +223,8 @@ function check_clean
 
 function main
 {
+    local base;
+
     if [[ -z "${LMSB_BUILD_DIR-}" || "${LMSB_BUILD_TYPE-}" != "debug" ]]; then
         echo "xremdir: needs a debug build; run: source scripts/setup -b" \
             "debug /tmp/lmsb-build" >&2;
@@ -236,7 +238,13 @@ function main
     command -v xdotool >/dev/null || fail "xdotool is not installed";
     command -v make >/dev/null || fail "make is not installed";
 
-    work="$(mktemp -d "${TMPDIR:-/tmp}/xrd.XXXXXX")";
+    # The remote names are listed in a window of 100 columns, so the
+    # directory must have a short name: a long TMPDIR is not used.
+    base="${TMPDIR:-/tmp}";
+    if (( ${#base} > 20 )); then
+        base=/tmp;
+    fi;
+    work="$(mktemp -d "${base}/xrd.XXXXXX")";
     trap cleanup EXIT;
     export HOME="${work}/home";
     export LMSB_CONFIG="${work}/config";
