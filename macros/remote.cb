@@ -209,7 +209,13 @@ module remote {
     /* The options of ssh for the shared connection of the host. */
     static list control_options(void)
     {
-        return ["-o", "ControlPath=" + askpass_directory() + "/m-%C"];
+        string dir;
+
+        dir = inq_environment("LMSB_CONNECTION_DIR");
+        if (dir == "") {
+            dir = askpass_directory();
+        }
+        return ["-o", "ControlPath=" + dir + "/m-%C"];
     }
 
 
@@ -304,7 +310,8 @@ module remote {
         list names;
         int i;
 
-        if (get(n, "kind") != "" && get(n, "kind") != "master") {
+        if (get(n, "kind") != "" && get(n, "kind") != "master" &&
+            get(n, "kind") != "probe") {
             active--;
         }
         names = ["kind", "token", "name", "host", "path", "job", "tag",
@@ -328,7 +335,7 @@ module remote {
         kind = get(n, "kind");
         token = geti(n, "token");
         put(n, "over", "1");
-        if (kind == "master") {
+        if (kind == "master" || kind == "probe") {
             forget(n);
             return;
         }
@@ -404,6 +411,40 @@ module remote {
      * operation of a host which has no connection starts it; the others wait
      * until it says that the login is done (it asks the questions of ssh). */
     static void connect_host(string host)
+    {
+        int n;
+        int id;
+        list a;
+        string config;
+
+        next_op++;
+        n = next_op;
+        put(n, "kind", "probe");
+        put(n, "host", host);
+        put(n, "tag", str(n));
+        host_set(host, 1);
+        a = ["ssh", "-O", "check", "-o", "BatchMode=yes"];
+        a += control_options();
+        config = inq_environment("LMSB_SSH_CONFIG");
+        if (config != "") {
+            a += "-F";
+            a += config;
+        }
+        a += "--";
+        a += host;
+        id = job_start(a, [], "", ["", "", "remote::on_end"], "",
+                       flags_read(), output_limit(), n);
+        if (id == 0) {
+            forget(n);
+            start_master(host);
+            return;
+        }
+        put(n, "job", str(id));
+    }
+
+
+    /* The master job of a host: see connect_host. */
+    static void start_master(string host)
     {
         int n;
         int id;
@@ -818,6 +859,21 @@ module remote {
     /* The master job of a host ended: a login which did not happen fails
      * the operations which wait for it, and a connection which was up is
      * gone, so that the next operation makes it again. */
+    static void end_probe(int n, int failed)
+    {
+        string host;
+
+        host = get(n, "host");
+        forget(n);
+        if (failed == 0) {
+            host_set(host, 2);
+            release(host, "");
+        } else {
+            start_master(host);
+        }
+    }
+
+
     static void end_master(int n, string stdout_text)
     {
         string host;
@@ -848,7 +904,9 @@ module remote {
         } else {
             stdout_text = "";
         }
-        if (get(n, "kind") == "master") {
+        if (get(n, "kind") == "probe") {
+            end_probe(n, failed);
+        } else if (get(n, "kind") == "master") {
             end_master(n, stdout_text);
         } else if (get(n, "kind") == "open") {
             end_open(n, failed, "");
