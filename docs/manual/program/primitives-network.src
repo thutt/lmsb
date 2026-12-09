@@ -112,7 +112,7 @@ Related: {c:mail_fetch}, {x:prog-primitives-network-mail-fetch}.
 
 .h3 net_wait [prog-primitives-network-net-wait]
 Waits until the jobs of the network have ended: the reads and saves of remote
-files, URLs and mail.  The editor goes on while it waits, so that a question of
+files and mail.  The editor goes on while it waits, so that a question of
 {c:ssh} is answered in its dialog.  A macro that opens a remote file and then
 moves to a line calls it between the two, as the error list does.
 .code
@@ -138,20 +138,4 @@ Result: 1 if the job started, 0 with a message if not (a name of another form:
 "not a remote name").  {c:edit_file} and {c:write_buffer} take remote names
 too.
 Messages: "not a remote name"
-Related: {c:url_read}, {x:prog-primitives-network-url-read}.
-
-.h3 url_read [prog-primitives-network-url-read]
-Reads an http or https address into a new scratch buffer named by the address,
-with {c:curl}.
-.code
-url_read (string url)
-.end
-Arguments:
-.table 18 43
-Argument | Type
-{c:url} | a string
-.end
-Result: 1 if the job started, 0 with a message if not (another kind of
-address: "Only http and https addresses are read.").
-Messages: "Only http and https addresses are read."
-Related: {c:remote_open}, {x:prog-primitives-network-remote-open}.
+Related: {c:net_wait}, {x:prog-primitives-network-net-wait}.

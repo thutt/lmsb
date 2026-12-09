@@ -654,6 +654,16 @@ ints or strings.  64 maps at a time (MAP_MAX), 1048576 keys for each.
     Replaces count lines from first by the lines of the list (count 0
     inserts, an empty list deletes).  One undo group.  Returns the number
     of lines written; honours read only.
+  int buffer_append_hex (int id, string hex)
+    Appends the bytes of hexadecimal text to the end of the buffer with the
+    number id (0 is the current buffer), exactly as they are (a zero byte, a
+    carriage return and a missing last line end are kept); the buffer need not
+    be shown.  Returns 1, or 0 with the reason in inq_core_error ().  Added by
+    the job of the url module: a page may hold zero bytes, and a handler which
+    gets the page in pieces must not attach the buffer to a window.
+  int buffer_mark_saved (int id)
+    The text which the buffer holds now counts as unmodified.  Returns 1, or
+    0 for a buffer which is not there.
   int read_file_lines (string path, list out)
     Reads a local file into out, one item for each line; returns the number
     of lines or -1 (inq_core_error () says why).  The limit is max_list.

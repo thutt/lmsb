@@ -17,14 +17,15 @@
 /*
  * Bulk text: many lines of the buffer or of a file in one call of a
  * primitive (buffer_line_count, buffer_get_lines, buffer_set_lines,
- * read_file_lines and write_file_lines).  See docs/MACRO-REDESIGN.txt
- * section 8.4.
+ * buffer_append_hex, buffer_mark_saved, read_file_lines and
+ * write_file_lines).  See docs/MACRO-REDESIGN.txt section 8.4.
  */
 
 #define _POSIX_C_SOURCE 200809L
 
 #include "macro_core.h"
 #include "buffer.h"
+#include "bufferlist.h"
 #include "conv.h"
 #include "cursor.h"
 #include "macro_edit.h"
@@ -353,10 +354,111 @@ prim_write_file_lines(struct macro_call *call)
 }
 
 
+/* The buffer of the number id (0 is the current buffer), or NULL with the
+ * reason in inq_core_error. */
+static struct buffer *
+buffer_by_id(struct macro_call *call, struct macro_core *core, int64_t id)
+{
+    struct macro_editor *editor = macro_call_user(call);
+    struct bufent *entry = NULL;
+
+    if (id == 0) {
+        return editor->view->buffer;
+    }
+    if (editor->buffers != NULL && id > 0 && id <= INT_MAX) {
+        entry = bufferlist_find_id(editor->buffers, conv_int(id));
+    }
+    if (entry == NULL) {
+        macro_core_set_error(core, "There is no buffer %" PRId64 ".", id);
+
+        return NULL;
+    }
+
+    return entry->buffer;
+}
+
+
+/* buffer_append_hex (id, hex): append the bytes of the hexadecimal text to
+ * the end of the buffer with the number id (0 means the current buffer), as
+ * they are: a zero byte, a carriage return and a missing last line end are
+ * kept.  The buffer need not be shown.  Returns 1, or 0 with the reason in
+ * inq_core_error: the buffer is not there, it is read only, or the text is
+ * not hexadecimal. */
+static int
+prim_buffer_append_hex(struct macro_call *call)
+{
+    struct macro_core *core = macro_core_of(call);
+    struct buffer *buffer;
+    char *bytes = NULL;
+    size_t length = 0;
+    size_t line;
+    size_t offset;
+    int rc;
+
+    if (core == NULL) {
+        return 1;
+    }
+    buffer = buffer_by_id(call, core, macro_arg_int(call, 0));
+    if (buffer == NULL) {
+        return macro_return_int(call, 0);
+    }
+    rc = core_hex_decode(macro_arg_string(call, 1), &bytes, &length);
+    if (rc == 2) {
+        return macro_fail(call, "out of memory");
+    }
+    if (rc != 0) {
+        macro_core_set_error(core, "The text is not hexadecimal.");
+
+        return macro_return_int(call, 0);
+    }
+    if (buffer_read_only(buffer) != 0) {
+        free(bytes);
+        macro_core_set_error(core, "The buffer is read only.");
+
+        return macro_return_int(call, 0);
+    }
+    buffer_end_position(buffer, &line, &offset);
+    rc = length == 0 ? 0 : buffer_insert(buffer, line, offset, bytes, length);
+    free(bytes);
+    if (rc != 0) {
+        macro_core_set_error(core, "Out of memory.");
+
+        return macro_return_int(call, 0);
+    }
+
+    return macro_return_int(call, 1);
+}
+
+
+/* buffer_mark_saved (id): the text which the buffer with the number id
+ * (0 is the current buffer) holds now counts as unmodified, as after a
+ * save or the read of a file.  Returns 1, or 0 with the reason in
+ * inq_core_error. */
+static int
+prim_buffer_mark_saved(struct macro_call *call)
+{
+    struct macro_core *core = macro_core_of(call);
+    struct buffer *buffer;
+
+    if (core == NULL) {
+        return 1;
+    }
+    buffer = buffer_by_id(call, core, macro_arg_int(call, 0));
+    if (buffer == NULL) {
+        return macro_return_int(call, 0);
+    }
+    buffer_mark_saved(buffer);
+
+    return macro_return_int(call, 1);
+}
+
+
 static const struct macro_primitive primitives[] = {
     { "buffer_line_count", "", prim_buffer_line_count },
     { "buffer_get_lines", "iiL", prim_buffer_get_lines },
     { "buffer_set_lines", "iil", prim_buffer_set_lines },
+    { "buffer_append_hex", "is", prim_buffer_append_hex },
+    { "buffer_mark_saved", "i", prim_buffer_mark_saved },
     { "read_file_lines", "sL", prim_read_file_lines },
     { "write_file_lines", "sl", prim_write_file_lines }
 };

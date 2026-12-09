@@ -16,19 +16,277 @@
  */
 
 /*
- * Read an http or https address into the buffer, in the background, through
- * the curl program (primitive url_read).  The design is in
- * docs/NETWORK-DESIGN.txt.  No key is assigned: run "url::read" by name.
+ * Read an http or https address into a new buffer, in the background, with
+ * the curl program, as a job of the core (docs/MACRO-REDESIGN.txt, section
+ * 4).  The address, which may hold a password, is given to curl in its
+ * configuration on the standard input ("curl --config -"): it is never on the
+ * command line and never in a file.  The text comes as hexadecimal text, so
+ * that every byte of the page is kept, and is appended to a scratch buffer
+ * which is shown when curl ends well; on a failure the buffer is removed and
+ * the last line of the error output of curl is the message.  The design is
+ * in docs/NETWORK-DESIGN.txt.  No key is assigned: run "url::read" by name.
  */
 
 module url {
-    /* Ask for an address, and read it into the buffer. */
+    int jobs;       // The map of the state of the jobs, see key().
+    int ready;      // Whether the maps are made.
+
+    /* The longest address which is accepted, in bytes. */
+    static int max_length(void)
+    {
+        return 4096;
+    }
+
+
+    /* The flag of job_start which gives the output as hexadecimal text. */
+    static int flag_hex(void)
+    {
+        return 8;
+    }
+
+
+    /* The name of a field of the state of a job in the map. */
+    static string key(int id, string field)
+    {
+        string k;
+
+        sprintf(k, "%d:%s", id, field);
+        return k;
+    }
+
+
+    static string get(int id, string field)
+    {
+        if (map_has(jobs, key(id, field)) == 0) {
+            return "";
+        }
+        return map_get(jobs, key(id, field));
+    }
+
+
+    /* Why the address cannot be read, or "" when it can. */
+    static string check(string address)
+    {
+        list found;
+        int pos;
+
+        if (substr(address, 1, 7) != "http://" &&
+            substr(address, 1, 8) != "https://") {
+            return "Only http and https addresses are read.";
+        }
+        if (strlen(address) >= max_length()) {
+            return "The address is too long.";
+        }
+        // A line end is no character of a pattern: look for it by itself.
+        if (string_match(address, "[\x01-\x20\x7f]", 1, 1, found) != 0 ||
+            index(address, "\n") != 0) {
+            return "The address has a blank or a control character; write " +
+                "it as %20.";
+        }
+        pos = 8;
+        if (substr(address, 5, 1) == "s") {
+            pos = 9;
+        }
+        if (strlen(address) < pos) {
+            return "The address has no host.";
+        }
+        return "";
+    }
+
+
+    /* The address as a value of a curl configuration file. */
+    static string quote(string address)
+    {
+        string text;
+
+        // The replacement reads \\ as one backslash: four make two.
+        text = string_replace(address, "\\", "\\\\\\\\", 2, 1);
+        text = string_replace(text, "\"", "\\\"", 2, 1);
+        return "\"" + text + "\"";
+    }
+
+
+    /* The address without a user name and password, for the messages. */
+    static string label_of(string address)
+    {
+        return string_replace(address, "^(https?://)[^/?#]*@", "\\1", 1, 0);
+    }
+
+
+    /* The last line of a text which is not empty. */
+    static string last_line(string text)
+    {
+        int pos;
+
+        text = trim(text);
+        pos = rindex(text, "\n");
+        if (pos != 0) {
+            text = substr(text, pos + 1, strlen(text));
+        }
+        return trim(text);
+    }
+
+
+    /* Append the bytes which came, held as hexadecimal text, to the buffer.
+     * A carriage return at the end waits for the next piece, so that a line
+     * end of two bytes is never cut in two. */
+    static void put(int id, string hex)
+    {
+        string text;
+        int count;
+
+        text = get(id, "carry") + hex;
+        map_set(jobs, key(id, "carry"), "");
+        count = strlen(text);
+        if (count >= 2 && substr(text, count - 1, 2) == "0d") {
+            map_set(jobs, key(id, "carry"), "0d");
+            text = substr(text, 1, count - 2);
+        }
+        if (text != "") {
+            buffer_append_hex(atoi(get(id, "buffer"), 10), text);
+        }
+    }
+
+
+    static void on_out(int id, string hex)
+    {
+        int bytes;
+
+        bytes = atoi(get(id, "bytes"), 10) + strlen(hex) / 2;
+        map_set(jobs, key(id, "bytes"), sprintf_int(bytes));
+        put(id, hex);
+    }
+
+
+    static string sprintf_int(int n)
+    {
+        string t;
+
+        sprintf(t, "%d", n);
+        return t;
+    }
+
+
+    // The error output comes as hexadecimal text too (the flag is for both).
+    static void on_err(int id, string hex)
+    {
+        string old;
+        string text;
+
+        text = "";
+        if (hex_decode_ok(hex) != 0) {
+            text = hex_to_bytes(hex);
+        }
+        old = get(id, "error") + text;
+        if (strlen(old) > 4096) {
+            old = substr(old, strlen(old) - 4095, 4096);
+        }
+        map_set(jobs, key(id, "error"), old);
+    }
+
+
+    static void forget(int id)
+    {
+        list names;
+        int i;
+
+        names = ["buffer", "label", "bytes", "error", "carry"];
+        i = 1;
+        while (i <= list_count(names)) {
+            map_remove(jobs, key(id, list_get(names, i)));
+            i++;
+        }
+    }
+
+
+    static void on_end(int id, int status, int signaled, int truncated)
+    {
+        string label;
+        string reason;
+        int buffer;
+        int failed;
+
+        label = get(id, "label");
+        buffer = atoi(get(id, "buffer"), 10);
+        failed = status != 0 || signaled != 0;
+        if (failed == 0 && truncated == 0) {
+            if (get(id, "carry") != "") {
+                buffer_append_hex(buffer, get(id, "carry"));
+            }
+            buffer_mark_saved(buffer);
+            set_buffer(buffer);
+            message("Read %s bytes from %s.", get(id, "bytes"), label);
+        } else {
+            delete_buffer(buffer);
+            if (failed != 0) {
+                reason = last_line(get(id, "error"));
+                if (reason == "") {
+                    reason = "the transfer failed";
+                }
+                error("%s: %s", label, reason);
+            } else {
+                error("%s: the answer is too large.", label);
+            }
+        }
+        forget(id);
+    }
+
+
+    /* Read the address into a new buffer in the background.  Returns 1 if
+     * the job started, else 0 (with a message). */
+    int fetch(string address)
+    {
+        string why;
+        string config;
+        string label;
+        int buffer;
+        int id;
+
+        why = check(address);
+        if (why != "") {
+            error("%s", why);
+            return 0;
+        }
+        if (ready == 0) {
+            jobs = map_new();
+            ready = 1;
+        }
+        label = label_of(address);
+        config = "url = " + quote(address) + "\n" +
+            "silent\nshow-error\nfail\nlocation\nmax-redirs = 5\n" +
+            "proto = \"=http,https\"\nproto-redir = \"=http,https\"\n" +
+            "connect-timeout = 30\nmax-time = 300\n";
+        buffer = create_buffer(label, "", 1);
+        if (buffer == 0) {
+            return 0;
+        }
+        id = job_start(["curl", "--config", "-"], [], "",
+                       ["url::on_out", "url::on_err", "url::on_end"], config,
+                       flag_hex(), 0);
+        if (id == 0) {
+            delete_buffer(buffer);
+            if (index(inq_core_error(), "curl") != 0) {
+                error("The program curl is not installed (package curl; " +
+                      "see scripts/prereqs.list).");
+            } else {
+                error("%s", inq_core_error());
+            }
+            return 0;
+        }
+        map_set(jobs, key(id, "buffer"), sprintf_int(buffer));
+        map_set(jobs, key(id, "label"), label);
+        message("Reading the address in the background.");
+        return 1;
+    }
+
+
+    /* Ask for an address, and read it into a new buffer. */
     void read(void)
     {
         string address;
 
         if (read_string("URL: ", address)) {
-            url_read(address);
+            fetch(address);
         } else {
             error("Cancelled.");
         }

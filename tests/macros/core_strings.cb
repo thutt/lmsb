@@ -234,6 +234,46 @@ module core_strings {
             buffer_line_count() != n + 1) {
             return "buffer_set_lines insert: " + show(l);
         }
+        // Bytes appended as hexadecimal text, to the current buffer (0).
+        n = buffer_line_count();
+        if (buffer_append_hex(0, "78790a7a") != 1) {
+            return "buffer_append_hex: " + inq_core_error();
+        }
+        buffer_get_lines(n + 1, 2, l);
+        if (show(l) != "xy,z" || buffer_line_count() != n + 2) {
+            return "buffer_append_hex text: " + show(l);
+        }
+        buffer_append_hex(0, "7a0042");
+        buffer_get_lines(n + 2, 1, l);
+        if (show(l) != "zz?B") {
+            return "buffer_append_hex zero byte: " + show(l);
+        }
+        buffer_append_hex(0, "0d0a41");
+        buffer_get_lines(n + 2, 2, l);
+        if (show(l) != "zz?B,A" || buffer_line_count() != n + 3) {
+            return "buffer_append_hex line end: " + show(l);
+        }
+        if (buffer_append_hex(0, "") != 1 || buffer_line_count() != n + 3) {
+            return "buffer_append_hex empty";
+        }
+        if (buffer_append_hex(0, "4") != 0 || inq_core_error() == "") {
+            return "buffer_append_hex odd text";
+        }
+        if (buffer_append_hex(0, "zz") != 0 || buffer_line_count() != n + 3) {
+            return "buffer_append_hex not hexadecimal";
+        }
+        if (buffer_append_hex(9999, "41") != 0 || inq_core_error() == "") {
+            return "buffer_append_hex of a missing buffer";
+        }
+        if (inq_modified() == 0) {
+            return "the buffer must be modified";
+        }
+        if (buffer_mark_saved(0) != 1 || inq_modified() != 0) {
+            return "buffer_mark_saved";
+        }
+        if (buffer_mark_saved(9999) != 0) {
+            return "buffer_mark_saved of a missing buffer";
+        }
         if (write_file_lines("lines.txt", ["alpha", "beta", 3]) != 1) {
             return "write_file_lines: " + inq_core_error();
         }

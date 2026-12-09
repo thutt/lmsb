@@ -15,11 +15,9 @@
  */
 
 /*
- * URLs: read an http or https page into the buffer through the curl program.
- * The address goes to curl in a configuration file with mode 0600 (it may
- * hold a user name and a password), never on the command line, where other
- * users could read it.  The job runs in the background (remote.h); the text
- * is put into the buffer when it arrives.
+ * The helpers of the curl program which mail.c still uses.  Reading a URL is
+ * the macro module macros/url.cb (url::fetch); no C code is left for it.  The
+ * helpers go when mail is a macro module too.
  */
 
 #ifndef URL_H
@@ -35,20 +33,9 @@ int
 url_config_quote(const char *text, char *out, size_t size);
 
 
-/* Whether the text is an http or https address which curl may be given.
- * Returns nonzero with a sentence in "message" if not. */
-int
-url_check(const char *url, char *message, size_t size);
-
-
-/* Start the read of a URL into the buffer.  Returns zero when the job
- * started, nonzero with a sentence in "message" when it did not. */
-int
-url_read(struct net *net, const char *url, char *message, size_t size);
-
-
 /* Run curl with a configuration text kept in a private file.  The label
- * is used in messages (it must not hold a secret).  Returns as url_read. */
+ * is used in messages (it must not hold a secret).  Returns zero when the
+ * job started, nonzero with a sentence in "message" when it did not. */
 int
 url_run_curl(struct net *net, enum net_kind kind, const char *label,
              const char *config, char *message, size_t size);

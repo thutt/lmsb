@@ -1821,3 +1821,17 @@ C179 (2026-12-08, farm writer): the configuration screen of every language.
     files) and C183 (audit and moves) bring the existing code into line.
   - To reverse: remove this entry and the rule 11 of RULES-LMSB.txt.
 
+
+2026-12-09  The URL reader is a macro module (job macro-url).
+  - macros/url.cb (url::read, url::fetch) reads an address with a job of
+    the core which runs "curl --config -"; src/url.c keeps only the two
+    curl helpers which src/mail.c uses, and the primitive url_read is gone.
+  - The configuration of curl, which may hold a password, is the input of
+    the job; the private temporary file of mode 0600 is not needed.
+  - C was added for two small general primitives only: buffer_append_hex
+    and buffer_mark_saved (a string cannot hold a zero byte and a handler
+    must not attach a buffer to a window to fill it).
+  - The page is appended to a scratch buffer while it comes; the buffer is
+    shown when curl ended well and deleted when it failed.
+  - To reverse: revert the commits of the branch
+    development-1-macro-redesign-url.

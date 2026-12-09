@@ -24,7 +24,6 @@
 #include "mail.h"
 #include "macro_edit.h"
 #include "remote.h"
-#include "url.h"
 #include "conv.h"
 
 #include <limits.h>
@@ -171,29 +170,6 @@ prim_net_wait(struct macro_call *call)
 }
 
 
-/* The primitive url_read (url) reads an http or https address into the
- * buffer in the background.  Returns 1 if the job started, else 0. */
-static int
-prim_url_read(struct macro_call *call)
-{
-    struct net *net = net_of(call);
-    char message[NET_MESSAGE];
-
-    if (net == NULL) {
-        return macro_return_int(call, 0);
-    }
-    if (url_read(net, macro_arg_string(call, 0), message,
-                 sizeof message) != 0) {
-        complain(call, message);
-
-        return macro_return_int(call, 0);
-    }
-    macro_call_message(call, 0, "Reading the address in the background.");
-
-    return macro_return_int(call, 1);
-}
-
-
 /* The primitive mail_list (account, mailbox) lists a mailbox into the buffer
  * in the background.  Returns 1 if the job started, else 0. */
 static int
@@ -265,7 +241,6 @@ static const struct macro_primitive primitives[] = {
     { "ide_clients", "", prim_ide_clients },
     { "remote_open", "s", prim_remote_open },
     { "net_wait", "", prim_net_wait },
-    { "url_read", "s", prim_url_read },
     { "mail_list", "ss", prim_mail_list },
     { "mail_fetch", "ssi", prim_mail_fetch }
 };

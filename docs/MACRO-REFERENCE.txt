@@ -6796,6 +6796,9 @@ buffer; "void" macros return nothing.)
       when the buffer has changes.
   url::read ()
       Ask for an address and read it into the buffer.
+  url::fetch (string address)
+      Read the address into a new buffer, with a job which runs curl.
+      Returns: 1 if the job started, else 0.
   mail::list_messages ()
   mail::fetch ()
       List the messages of a mailbox; read one message.
@@ -7436,16 +7439,11 @@ the mode of the socket (0600): whoever can connect can run any command.
 
   net_wait ()
       Waits until the jobs of the network have ended: the reads and saves of
-      remote files, URLs and mail.  The editor goes on while it waits (a
+      remote files and mail.  The editor goes on while it waits (a
       question of ssh is answered in its dialog).  A macro which opens a
       remote file and then moves to a line calls it between the two.  Returns
       1.
 
-  url_read (string url)
-      Reads an http or https address into a new scratch buffer named by the
-      address, with curl.  Returns 1
-      if the job started, 0 with a message if not (another kind of address:
-      "Only http and https addresses are read.").
 
   mail_list (string account, string mailbox)
       Lists the messages of the mailbox into a new scratch buffer named
@@ -7567,28 +7565,6 @@ they show the results which need none.
       run net_remote_open::bad_name
       result 0
       error-message no_such_form: not a remote name (use /ssh:user@host:/path).
-
-  [net_url_read.cb]
-      module net_url_read {
-          // url_read reads an http or https address with curl, in the
-          // background.  Another kind of address gives 0 and an error message.
-          int bad_url(void)
-          {
-              return url_read("gopher://example.invalid/");
-          }
-
-          int not_a_url(void)
-          {
-              return url_read("just words");
-          }
-      }
-  [net_url_read.expect]
-      editor
-      run net_url_read::bad_url
-      result 0
-      error-message Only http and https addresses are read.
-      run net_url_read::not_a_url
-      result 0
 
   [net_mail_list.cb]
       module net_mail_list {
@@ -9871,6 +9847,13 @@ call.  The design is in docs/MACRO-REDESIGN.txt, sections 8.1 to 8.5.  A
 failure which is not a wrong argument gives -1 or 0, and inq_core_error gives
 the reason.
 
+  buffer_append_hex (int id, string hex)
+      Appends bytes, given as hexadecimal text, to the end of the buffer with
+      the number id (0 is the current buffer), as they are: a zero byte, a
+      carriage return and a missing last line end are kept.  The buffer need
+      not be shown.  Returns: 1 if the bytes were appended, else 0 (the
+      reason is in inq_core_error).
+
   buffer_get_lines (int first, int count, out list lines)
       Puts at most count lines of the current buffer, from the line first
       (from 1), without their line ends, into a list.  A zero byte shows as
@@ -9879,6 +9862,11 @@ the reason.
   buffer_line_count ()
       Returns the number of lines of the current buffer.  Returns: The
       number of lines.
+
+  buffer_mark_saved (int id)
+      Declares the text of the buffer with the number id (0 is the current
+      buffer) to be unmodified, as after a save or the read of a file.
+      Returns: 1, or 0 for a buffer which is not there.
 
   buffer_set_lines (int first, int count, list lines)
       Replaces count lines from the line first (from 1) by the items of the
@@ -10630,8 +10618,10 @@ names, with the place where each is described.
   autosave_now                       9.11
   autosave_set                       9.11
   beep                               9.25
+  buffer_append_hex                  9.27
   buffer_get_lines                   9.27
   buffer_line_count                  9.27
+  buffer_mark_saved                  9.27
   buffer_set_lines                   9.27
   bytes_to_hex                       9.27
   cd                                 9.25
@@ -11257,7 +11247,6 @@ names, with the place where each is described.
   up                                 9.6
   upper                              9.1
   url::read                          9.14
-  url_read                           9.16
   use_file_type_keyboard             9.15
   use_local_keyboard                 9.15
   use_tab_char                       9.6

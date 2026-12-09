@@ -15,67 +15,37 @@
  */
 
 /*
- * Unit test of reading URLs (src/url.c).  The real curl program reads from a
- * tiny HTTP server in Python on localhost (it answers pages, a redirect, an
- * error, a page behind a password, binary bytes, a big page and a redirect
- * loop), and a FAKE curl, a shell script which the test puts first on the
- * PATH, shows what curl is given: the address and the password are in a file
- * with mode 0600 which the only argument names, never on the command line.
- * Nothing uses the clock.
+ * Test of reading URLs with the macro module macros/url.cb (url::fetch).  The
+ * real curl program reads from a tiny HTTP server in Python on localhost (it
+ * answers pages, a redirect, an error, a page behind a password, binary
+ * bytes, a big page and a redirect loop), and a FAKE curl, a shell script
+ * which the test puts first on the PATH, shows what curl is given: the
+ * address and the password come on the standard input as the configuration
+ * ("curl --config -"), never on the command line and never in a file.  The
+ * module runs on the jobs of the core; the test delivers the events like the
+ * main loop does.  Nothing uses the clock but the limit of the wait.
  */
 
 #define _POSIX_C_SOURCE 200809L
 
 #include "check.h"
+#include "editor.h"
 #include "test_tmp.h"
-#include "url.h"
 #include "conv.h"
 
+#include <dirent.h>
 #include <fcntl.h>
 #include <signal.h>
 #include <sys/wait.h>
+#include <time.h>
 
-#define MAX_MESSAGES 16
+#define WAIT_SECONDS 60
 
+static struct editor editor;
 static char bin[PATH_MAX * 2];
 static char tmp[PATH_MAX * 2];
 static char fake_log[PATH_MAX * 2];
 static char original_path[32768];
-
-struct messages {
-    char text[MAX_MESSAGES][NET_MESSAGE];
-    int is_error[MAX_MESSAGES];
-    size_t count;
-    int loaded;
-};
-
-static struct messages messages;
-static struct net net;
-static struct buffer *buffer;
-static struct file file;
-
-
-static void
-on_message(void *context, int is_error, const char *text)
-{
-    struct messages *m = context;
-
-    if (m->count < MAX_MESSAGES) {
-        snprintf(m->text[m->count], sizeof m->text[0], "%s", text);
-        m->is_error[m->count] = is_error;
-        m->count++;
-    }
-}
-
-
-static void
-on_loaded(void *context)
-{
-    struct messages *m = context;
-
-    m->loaded++;
-}
-
 
 static const char server_script[] =
     "import http.server, sys, base64\n"
@@ -116,19 +86,15 @@ static const char server_script[] =
     "print(server.server_port, flush=True)\n"
     "server.serve_forever()\n";
 
-/* The fake curl: records its arguments and the configuration file it was
- * given, and answers by the address in that file. */
+/* The fake curl: records its arguments and the configuration which it reads
+ * on the standard input, and answers by the address in that configuration. */
 static const char fake_curl[] =
     "#!/bin/sh\n"
     "# The fake curl of the test.\n"
-    "echo \"$#\" > \"${FAKE_LOG}.argc\"\n"
-    "echo \"$*\" > \"${FAKE_LOG}.args\"\n"
-    "cfg=\"\"\n"
-    "if [ \"${1}\" = --config ]; then cfg=\"${2}\"; fi\n"
-    "echo \"${cfg}\" > \"${FAKE_LOG}.cfgname\"\n"
-    "stat -c '%a' \"${cfg}\" > \"${FAKE_LOG}.mode\"\n"
-    "cp \"${cfg}\" \"${FAKE_LOG}.cfg\"\n"
-    "if grep -q 'nowhere.invalid' \"${cfg}\"; then\n"
+    "echo \"${#}\" > \"${FAKE_LOG}.argc\"\n"
+    "echo \"${*}\" > \"${FAKE_LOG}.args\"\n"
+    "cat > \"${FAKE_LOG}.cfg\"\n"
+    "if grep -q 'nowhere.invalid' \"${FAKE_LOG}.cfg\"; then\n"
     "    echo 'curl: (6) Could not resolve host: nowhere.invalid' >&2\n"
     "    exit 6\n"
     "fi\n"
@@ -166,15 +132,43 @@ read_file(const char *path)
 
 
 static int
-buffer_is(const char *text, size_t length)
+text_is(const struct bufent *entry, const char *text, size_t length)
 {
     size_t got = 0;
-    char *bytes = buffer_to_bytes(buffer, &got);
-    int same = got == length && (length == 0 || memcmp(bytes, text, got) == 0);
+    char *bytes = buffer_to_bytes(entry->buffer, &got);
+    int same = bytes != NULL && got == length &&
+        (length == 0 || memcmp(bytes, text, got) == 0);
 
     free(bytes);
 
     return same;
+}
+
+
+/* Whether a program is found in the directories of the PATH. */
+static int
+have_program(const char *name)
+{
+    const char *path = getenv("PATH");
+    char list[32768];
+    char *save = NULL;
+    char *directory;
+
+    if (path == NULL) {
+        return 0;
+    }
+    snprintf(list, sizeof list, "%s", path);
+    for (directory = strtok_r(list, ":", &save); directory != NULL;
+         directory = strtok_r(NULL, ":", &save)) {
+        char full[PATH_MAX * 2];
+
+        snprintf(full, sizeof full, "%s/%s", directory, name);
+        if (access(full, X_OK) == 0) {
+            return 1;
+        }
+    }
+
+    return 0;
 }
 
 
@@ -199,77 +193,73 @@ count_matching(const char *directory, const char *prefix)
 }
 
 
+/* Deliver the events of the jobs, as the main loop does, until no job runs
+ * and no event waits. */
 static void
-fresh(void)
+wait_for_jobs(void)
 {
-    messages.count = 0;
-    messages.loaded = 0;
-    CHECK(buffer_load_bytes(buffer, "", 0) == 0);
+    time_t end = time(NULL) + WAIT_SECONDS;
+
+    while (macro_core_wait_ms(&editor.core) >= 0 && time(NULL) < end) {
+        struct timespec pause = { 0, 2000000 };
+
+        editor_poll(&editor);
+        editor_events_run(&editor, 20);
+        nanosleep(&pause, NULL);
+    }
+    editor_events_run(&editor, 20);
+    CHECK(macro_core_wait_ms(&editor.core) < 0);
 }
 
 
-/* Read a URL and wait.  Returns the result of url_read. */
+/* Run url::fetch with the address, without waiting for the jobs. */
 static int
+start(const char *url)
+{
+    char line[PATH_MAX * 3];
+    size_t used;
+    size_t i;
+
+    /* The command is a line of the macro language: quote the address. */
+    snprintf(line, sizeof line, "url::fetch \"");
+    used = strlen(line);
+    for (i = 0; url[i] != '\0' && used + 4 < sizeof line; i++) {
+        if (url[i] == '"' || url[i] == '\\') {
+            line[used] = '\\';
+            used++;
+        }
+        line[used] = url[i];
+        used++;
+    }
+    line[used] = '\0';
+    snprintf(line + used, sizeof line - used, "\"");
+    if (editor_command(&editor, line) != 0) {
+        printf("command failed: %s\n", editor.message);
+        failures++;
+    }
+
+    return 0;
+}
+
+
+/* Read a URL and wait. */
+static void
 read_and_wait(const char *url)
 {
-    char text[NET_MESSAGE];
-    int result = url_read(&net, url, text, sizeof text);
-
-    if (result != 0) {
-        on_message(&messages, 1, text);
-    }
-    net_wait(&net);
-
-    return result;
+    editor.message[0] = '\0';
+    editor.message_is_error = 0;
+    start(url);
+    wait_for_jobs();
 }
 
 
-static void
-test_quote_and_check(void)
+/* Whether the last buffer made holds exactly the bytes. */
+static struct bufent *
+newest(size_t before)
 {
-    char out[64];
-    char text[200];
+    CHECK(bufferlist_count(&editor.buffers) == before + 1);
 
-    CHECK(url_config_quote("plain", out, sizeof out) == 0);
-    CHECK_TEXT(out, "\"plain\"");
-    CHECK(url_config_quote("a\"b\\c", out, sizeof out) == 0);
-    CHECK_TEXT(out, "\"a\\\"b\\\\c\"");
-    CHECK(url_config_quote("", out, sizeof out) == 0);
-    CHECK_TEXT(out, "\"\"");
-    CHECK(url_config_quote("two\nlines", out, sizeof out) != 0);
-    CHECK(url_config_quote("tab\there", out, sizeof out) != 0);
-    CHECK(url_config_quote("del\x7f", out, sizeof out) != 0);
-    CHECK(url_config_quote("0123456789", out, 8) != 0);
-    CHECK(url_config_quote("x", out, 2) != 0);
-    CHECK(url_config_quote("01234", out, 8) == 0);
-    CHECK(url_config_quote("012345", out, 8) != 0);
-
-    CHECK(url_check("http://example.com/", text, sizeof text) == 0);
-    CHECK(url_check("https://example.com/a?b=c#d", text, sizeof text) == 0);
-    CHECK(url_check("http://u:p@example.com/", text, sizeof text) == 0);
-    CHECK(url_check("ftp://example.com/", text, sizeof text) != 0);
-    CHECK(strstr(text, "Only http and https") != NULL);
-    CHECK(url_check("file:///etc/passwd", text, sizeof text) != 0);
-    CHECK(url_check("HTTP://example.com/", text, sizeof text) != 0);
-    CHECK(url_check("example.com", text, sizeof text) != 0);
-    CHECK(url_check("", text, sizeof text) != 0);
-    CHECK(url_check("http://", text, sizeof text) != 0);
-    CHECK(strstr(text, "no host") != NULL);
-    CHECK(url_check("https://", text, sizeof text) != 0);
-    CHECK(url_check("http://a b/", text, sizeof text) != 0);
-    CHECK(strstr(text, "blank") != NULL);
-    CHECK(url_check("http://a\n/", text, sizeof text) != 0);
-    CHECK(url_check("http://a/\"x", text, sizeof text) == 0);
-    {
-        char *long_url = malloc(5000);
-
-        memset(long_url, 'a', 4999);
-        memcpy(long_url, "http://", 7);
-        long_url[4999] = '\0';
-        CHECK(url_check(long_url, text, sizeof text) != 0);
-        CHECK(strstr(text, "too long") != NULL);
-        free(long_url);
-    }
+    return editor.buffers.active;
 }
 
 
@@ -278,50 +268,78 @@ test_real_curl(int port)
 {
     char url[256];
     size_t i;
+    size_t before;
+    struct bufent *made;
+    struct bufent *first = bufferlist_add(&editor.buffers, "first", 0);
     char *expected;
 
+    CHECK(first != NULL);
+    windows_attach(&editor.windows, editor.windows.current, first);
+    CHECK(buffer_insert(first->buffer, 0, 0, "mine", 4) == 0);
+    before = bufferlist_count(&editor.buffers);
+
+    /* The page is in a buffer of its own, named by the address; the buffer
+     * which was there keeps its text and its changes. */
     snprintf(url, sizeof url, "http://127.0.0.1:%d/hello", port);
-    fresh();
-    CHECK(read_and_wait(url) == 0);
-    CHECK(messages.count == 1 && messages.is_error[0] == 0);
-    CHECK(strstr(messages.text[0], "Read 12 bytes from http://127.0.0.1:") !=
+    read_and_wait(url);
+    made = newest(before);
+    CHECK(made != first);
+    CHECK(strcmp(made->name, url) == 0);
+    CHECK(made->scratch != 0);
+    CHECK(text_is(made, "hello\nworld\n", 12));
+    CHECK(buffer_modified(made->buffer) == 0);
+    CHECK(text_is(first, "mine", 4));
+    CHECK(buffer_modified(first->buffer) != 0);
+    CHECK(editor.view.line == 0 && editor.view.column == 0);
+    CHECK(editor.message_is_error == 0);
+    CHECK(strstr(editor.message, "Read 12 bytes from http://127.0.0.1:") !=
           NULL);
-    CHECK(buffer_is("hello\nworld\n", 12));
-    CHECK(messages.loaded == 1);
-    CHECK(net_active(&net) == 0);
-    CHECK(count_matching(tmp, "lmsb-net-") == 0);
+    CHECK(windows_at(&editor.windows, 0)->entry == made);
+    CHECK(count_matching(tmp, "lmsb-") == 0);
+
+    /* The second page gets a second buffer, with a name which is not
+     * taken. */
+    before = bufferlist_count(&editor.buffers);
+    read_and_wait(url);
+    made = newest(before);
+    CHECK(strncmp(made->name, url, strlen(url)) == 0);
+    CHECK(strcmp(made->name, url) != 0);
+    CHECK(text_is(made, "hello\nworld\n", 12));
 
     snprintf(url, sizeof url, "http://127.0.0.1:%d/redirect", port);
-    fresh();
-    CHECK(read_and_wait(url) == 0);
-    CHECK(buffer_is("hello\nworld\n", 12));
+    before = bufferlist_count(&editor.buffers);
+    read_and_wait(url);
+    CHECK(text_is(newest(before), "hello\nworld\n", 12));
 
+    /* A page which fails makes no buffer and keeps the buffer which is
+     * shown. */
     snprintf(url, sizeof url, "http://127.0.0.1:%d/missing", port);
-    fresh();
-    CHECK(buffer_load_bytes(buffer, "old", 3) == 0);
-    messages.count = 0;
-    CHECK(read_and_wait(url) == 0);
-    CHECK(messages.count == 1 && messages.is_error[0] != 0);
-    CHECK(strstr(messages.text[0], "404") != NULL);
-    CHECK(buffer_is("old", 3));
+    before = bufferlist_count(&editor.buffers);
+    made = editor.buffers.active;
+    read_and_wait(url);
+    CHECK(bufferlist_count(&editor.buffers) == before);
+    CHECK(editor.buffers.active == made);
+    CHECK(editor.message_is_error != 0);
+    CHECK(strstr(editor.message, "404") != NULL);
+    CHECK(strstr(editor.message, "http://127.0.0.1:") != NULL);
 
     snprintf(url, sizeof url, "http://127.0.0.1:%d/loop", port);
-    fresh();
-    CHECK(read_and_wait(url) == 0);
-    CHECK(messages.count == 1 && messages.is_error[0] != 0);
-    CHECK(strstr(messages.text[0], "redirect") != NULL);
+    read_and_wait(url);
+    CHECK(bufferlist_count(&editor.buffers) == before);
+    CHECK(editor.message_is_error != 0);
+    CHECK(strstr(editor.message, "redirect") != NULL);
 
     snprintf(url, sizeof url, "http://127.0.0.1:%d/to-ftp", port);
-    fresh();
-    CHECK(read_and_wait(url) == 0);
-    CHECK(messages.count == 1 && messages.is_error[0] != 0);
+    read_and_wait(url);
+    CHECK(bufferlist_count(&editor.buffers) == before);
+    CHECK(editor.message_is_error != 0);
 
     snprintf(url, sizeof url, "http://127.0.0.1:%d/binary", port);
-    fresh();
-    CHECK(read_and_wait(url) == 0);
+    read_and_wait(url);
+    made = newest(before);
     {
         size_t got = 0;
-        char *bytes = buffer_to_bytes(buffer, &got);
+        char *bytes = buffer_to_bytes(made->buffer, &got);
 
         CHECK(got == 1024);
         for (i = 0; i < got && i < 1024; i++) {
@@ -331,121 +349,142 @@ test_real_curl(int port)
     }
 
     snprintf(url, sizeof url, "http://127.0.0.1:%d/big", port);
-    fresh();
-    CHECK(read_and_wait(url) == 0);
+    before = bufferlist_count(&editor.buffers);
+    read_and_wait(url);
     expected = malloc(65 * 40000);
     for (i = 0; i < 40000; i++) {
         memcpy(expected + i * 65, "0123456789abcdef0123456789abcdef"
                "0123456789abcdef0123456789abcdef\n", 65);
     }
-    CHECK(buffer_is(expected, 65 * 40000));
+    CHECK(text_is(newest(before), expected, 65 * 40000));
     free(expected);
 
     /* A password in the address is used and is not shown. */
     snprintf(url, sizeof url, "http://me:se%%20cret@127.0.0.1:%d/auth", port);
-    fresh();
-    CHECK(read_and_wait(url) == 0);
-    CHECK(messages.count == 1);
-    CHECK(strstr(messages.text[0], "secret") == NULL &&
-          strstr(messages.text[0], "se%20") == NULL &&
-          strstr(messages.text[0], "me:") == NULL);
-    CHECK(strstr(messages.text[0], "http://127.0.0.1:") != NULL);
-    CHECK(buffer_is("welcome\n", 8) || buffer_is("no", 2));
+    before = bufferlist_count(&editor.buffers);
+    read_and_wait(url);
+    CHECK(strstr(editor.message, "secret") == NULL &&
+          strstr(editor.message, "se%20") == NULL &&
+          strstr(editor.message, "me:") == NULL);
+    CHECK(strstr(editor.message, "http://127.0.0.1:") != NULL);
+    made = newest(before);
+    CHECK(strstr(made->name, "secret") == NULL &&
+          strstr(made->name, "me:") == NULL);
+    CHECK(text_is(made, "welcome\n", 8));
     snprintf(url, sizeof url, "http://127.0.0.1:%d/auth", port);
-    fresh();
-    CHECK(read_and_wait(url) == 0);
-    CHECK(messages.count == 1 && messages.is_error[0] != 0);
-    CHECK(strstr(messages.text[0], "401") != NULL);
+    before = bufferlist_count(&editor.buffers);
+    read_and_wait(url);
+    CHECK(bufferlist_count(&editor.buffers) == before);
+    CHECK(editor.message_is_error != 0);
+    CHECK(strstr(editor.message, "401") != NULL);
 
     /* Nothing listens on this port. */
-    snprintf(url, sizeof url, "http://127.0.0.1:1/");
-    fresh();
-    CHECK(read_and_wait(url) == 0);
-    CHECK(messages.count == 1 && messages.is_error[0] != 0);
+    read_and_wait("http://127.0.0.1:1/");
+    CHECK(bufferlist_count(&editor.buffers) == before);
+    CHECK(editor.message_is_error != 0);
 
-    /* Without a table of buffers the text goes into the one buffer, also
-     * when it was changed while the page came (the old rule is gone). */
+    /* The text goes into its own buffer also when the buffer which is shown
+     * was changed while the page came. */
     snprintf(url, sizeof url, "http://127.0.0.1:%d/hello", port);
-    fresh();
-    {
-        char text[NET_MESSAGE];
+    start(url);
+    CHECK(buffer_insert(first->buffer, 0, 0, "more", 4) == 0);
+    wait_for_jobs();
+    CHECK(text_is(first, "moremine", 8));
+    made = newest(before);
+    CHECK(text_is(made, "hello\nworld\n", 12));
+    CHECK(count_matching(tmp, "lmsb-") == 0);
 
-        CHECK(url_read(&net, url, text, sizeof text) == 0);
-        CHECK(buffer_insert(buffer, 0, 0, "mine", 4) == 0);
-        net_wait(&net);
+    /* Several pages at once each get their own buffer. */
+    before = bufferlist_count(&editor.buffers);
+    for (i = 0; i < 3; i++) {
+        start(url);
     }
-    CHECK(messages.count == 1 && messages.is_error[0] == 0);
-    CHECK(buffer_is("hello\nworld\n", 12));
-    CHECK(count_matching(tmp, "lmsb-net-") == 0);
+    wait_for_jobs();
+    CHECK(bufferlist_count(&editor.buffers) == before + 3);
 }
 
 
 static void
 test_refusals(void)
 {
-    char text[NET_MESSAGE];
     char dir[PATH_MAX * 2];
+    size_t before = bufferlist_count(&editor.buffers);
+    char *long_url;
     int i;
 
-    fresh();
-    CHECK(url_read(&net, "ftp://example.com/x", text, sizeof text) != 0);
-    CHECK(strstr(text, "Only http and https") != NULL);
-    CHECK(net_active(&net) == 0);
-    CHECK(url_read(&net, "http://a b/", text, sizeof text) != 0);
+    read_and_wait("ftp://example.com/x");
+    CHECK(editor.message_is_error != 0);
+    CHECK(strstr(editor.message, "Only http and https") != NULL);
+    CHECK(macro_core_wait_ms(&editor.core) < 0);
+    read_and_wait("file:///etc/passwd");
+    CHECK(strstr(editor.message, "Only http and https") != NULL);
+    read_and_wait("HTTP://example.com/");
+    CHECK(strstr(editor.message, "Only http and https") != NULL);
+    read_and_wait("example.com");
+    CHECK(strstr(editor.message, "Only http and https") != NULL);
+    read_and_wait("http://a b/");
+    CHECK(strstr(editor.message, "blank") != NULL);
+    read_and_wait("http://a\tb/");
+    CHECK(strstr(editor.message, "blank") != NULL);
+    read_and_wait("http://");
+    CHECK(strstr(editor.message, "no host") != NULL);
+    read_and_wait("https://");
+    CHECK(strstr(editor.message, "no host") != NULL);
+    long_url = malloc(5000);
+    memset(long_url, 'a', 4999);
+    memcpy(long_url, "http://", 7);
+    long_url[4999] = '\0';
+    read_and_wait(long_url);
+    CHECK(strstr(editor.message, "too long") != NULL);
+    free(long_url);
+    CHECK(bufferlist_count(&editor.buffers) == before);
 
     /* No curl program. */
     snprintf(dir, sizeof dir, "%s/emptydir", root);
     mkdir(dir, 0700);
     setenv("PATH", dir, 1);
-    CHECK(url_read(&net, "http://example.com/", text, sizeof text) != 0);
-    CHECK(strstr(text, "curl is not installed") != NULL);
-    CHECK(strstr(text, "prereqs.list") != NULL);
-    CHECK(count_matching(tmp, "lmsb-net-") == 0);
+    read_and_wait("http://example.com/");
+    CHECK(editor.message_is_error != 0);
+    CHECK(strstr(editor.message, "curl is not installed") != NULL);
+    CHECK(strstr(editor.message, "prereqs.list") != NULL);
+    CHECK(bufferlist_count(&editor.buffers) == before);
     setenv("PATH", original_path, 1);
 
     /* Many jobs at once: the jobs after the eighth wait in the queue and
      * are not refused. */
-    for (i = 0; i < NET_OPS + 3; i++) {
-        CHECK(url_read(&net, "http://127.0.0.1:1/", text, sizeof text) == 0);
+    for (i = 0; i < 11; i++) {
+        start("http://127.0.0.1:1/");
     }
-    CHECK(net_active(&net) == NET_OPS + 3);
-    net_wait(&net);
-    CHECK(net_active(&net) == 0);
-    CHECK(count_matching(tmp, "lmsb-net-") == 0);
+    CHECK(bufferlist_count(&editor.buffers) == before + 11);
+    wait_for_jobs();
+    CHECK(bufferlist_count(&editor.buffers) == before);
 }
 
 
 static void
 test_fake_curl(void)
 {
-    char text[NET_MESSAGE];
     char path[PATH_MAX * 4];
     char search[65536];
     char *content;
-    size_t length;
+    size_t before = bufferlist_count(&editor.buffers);
 
     snprintf(search, sizeof search, "%s:%s", bin, original_path);
     setenv("PATH", search, 1);
 
-    /* The address, with a password, is not on the command line. */
-    fresh();
-    CHECK(url_read(&net, "http://me:pass%word@host.example/path?q=1", text,
-                   sizeof text) == 0);
-    net_wait(&net);
-    CHECK(buffer_is("fake body\r\nline two", 19));
+    /* The address, with a password, is not on the command line and in no
+     * file: curl gets it on the standard input. */
+    read_and_wait("http://me:pass%word@host.example/path?q=1");
+    CHECK(text_is(newest(before), "fake body\r\nline two", 19));
     snprintf(path, sizeof path, "%s.argc", fake_log);
     content = read_file(path);
     CHECK(atoi(content) == 2);
     free(content);
     snprintf(path, sizeof path, "%s.args", fake_log);
     content = read_file(path);
-    CHECK(strncmp(content, "--config ", 9) == 0);
+    CHECK(strncmp(content, "--config -", 10) == 0);
     CHECK(strstr(content, "pass") == NULL && strstr(content, "host.example")
           == NULL);
-    free(content);
-    snprintf(path, sizeof path, "%s.mode", fake_log);
-    content = read_file(path);
-    CHECK(atoi(content) == 600);
     free(content);
     snprintf(path, sizeof path, "%s.cfg", fake_log);
     content = read_file(path);
@@ -456,24 +495,27 @@ test_fake_curl(void)
     CHECK(strstr(content, "max-redirs = 5") != NULL);
     CHECK(strstr(content, "fail\n") != NULL);
     free(content);
-    snprintf(path, sizeof path, "%s.cfgname", fake_log);
+    CHECK(count_matching(tmp, "lmsb-") == 0);
+    CHECK(strstr(editor.message, "pass") == NULL);
+    CHECK(strstr(editor.message, "Read 19 bytes from http://host.example/") !=
+          NULL);
+
+    /* A double quote and a backslash in the address are written escaped. */
+    before = bufferlist_count(&editor.buffers);
+    read_and_wait("http://a/\"x\\y");
+    CHECK(bufferlist_count(&editor.buffers) == before + 1);
+    snprintf(path, sizeof path, "%s.cfg", fake_log);
     content = read_file(path);
-    length = strlen(content);
-    if (length > 0) {
-        content[length - 1] = '\0';
-    }
-    CHECK(access(content, F_OK) != 0);
+    CHECK(strstr(content, "url = \"http://a/\\\"x\\\\y\"\n") != NULL);
     free(content);
-    CHECK(count_matching(tmp, "lmsb-net-") == 0);
-    CHECK(strstr(messages.text[0], "pass") == NULL);
 
     /* A failure of the program shows its message. */
-    fresh();
-    CHECK(url_read(&net, "http://nowhere.invalid/", text, sizeof text) == 0);
-    net_wait(&net);
-    CHECK(messages.count == 1 && messages.is_error[0] != 0);
-    CHECK(strstr(messages.text[0], "Could not resolve host") != NULL);
-    CHECK(strstr(messages.text[0], "http://nowhere.invalid/") != NULL);
+    before = bufferlist_count(&editor.buffers);
+    read_and_wait("http://nowhere.invalid/");
+    CHECK(bufferlist_count(&editor.buffers) == before);
+    CHECK(editor.message_is_error != 0);
+    CHECK(strstr(editor.message, "Could not resolve host") != NULL);
+    CHECK(strstr(editor.message, "http://nowhere.invalid/") != NULL);
     setenv("PATH", original_path, 1);
 }
 
@@ -505,14 +547,23 @@ main(void)
     setenv("FAKE_LOG", fake_log, 1);
     setenv("TMPDIR", tmp, 1);
 
-    buffer = buffer_new();
-    CHECK(buffer != NULL);
-    file_init(&file, buffer);
-    net_init(&net, buffer, &file, on_message, on_loaded, &messages);
+    CHECK(editor_init(&editor, 80, 10) == 0);
+    {
+        char dirs[EDITOR_DIRS][PATH_MAX];
+        struct macro_error error;
 
-    test_quote_and_check();
+        snprintf(dirs[0], PATH_MAX, "%s", LMSB_MACROS_SOURCE);
+        editor_set_dirs(&editor, dirs, 1);
+        if (macro_load_file(editor.engine, "url.cb", &error) != 0) {
+            char detail[300];
 
-    if (net_have_program("curl") == 0 || net_have_program("python3") == 0) {
+            macro_error_format(&error, detail, sizeof detail);
+            printf("FAILED: url.cb: %s\n", detail);
+            failures++;
+        }
+    }
+
+    if (have_program("curl") == 0 || have_program("python3") == 0) {
         printf("test_url: curl or python3 is missing; the tests with a real "
                "server are skipped.\n");
     } else {
@@ -546,9 +597,7 @@ main(void)
     test_refusals();
     test_fake_curl();
 
-    net_free(&net);
-    file_release(&file);
-    buffer_free(buffer);
+    editor_free(&editor);
     tmp_remove_tree(root);
 
     if (failures != 0) {

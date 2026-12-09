@@ -28,6 +28,25 @@ which is not a mistake of the call gives 0 or -1, and {c:inq_core_error} gives
 the reason.
 
 .h2 The primitives [prog-primitives-general-list]
+.h3 buffer_append_hex [prog-primitives-general-buffer-append-hex]
+Appends bytes, given as hexadecimal text, to the end of a buffer.  The bytes
+are kept as they are: a zero byte, a carriage return and a missing last line
+end too.  The buffer need not be shown, so a job which reads a page can fill
+a buffer in the background.
+.code
+buffer_append_hex (int id, string hex)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int, the number of the buffer; 0 is the current buffer
+{c:hex} | a string of hexadecimal digits, two for each byte
+.end
+Result: 1 if the bytes were appended, else 0 and {c:inq_core_error} gives the
+reason.
+Messages: none.
+Related: {c:buffer_mark_saved}, {x:prog-primitives-general-buffer-mark-saved}.
+
 .h3 buffer_get_lines [prog-primitives-general-buffer-get-lines]
 Puts at most count lines of the current buffer, from the line first (from 1),
 without their line ends, into a list.  A zero byte shows as a question mark.
@@ -54,6 +73,23 @@ Arguments: none.
 Result: The number of lines.
 Messages: none.
 Related: {c:buffer_get_lines}, {x:prog-primitives-general-buffer-get-lines}.
+
+.h3 buffer_mark_saved [prog-primitives-general-buffer-mark-saved]
+Declares the text which a buffer holds now to be unmodified, as it is after a
+save or after a file was read.  A buffer which a macro filled with
+{c:buffer_append_hex} is then not asked about when it is left.
+.code
+buffer_mark_saved (int id)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int, the number of the buffer; 0 is the current buffer
+.end
+Result: 1, or 0 for a buffer which is not there ({c:inq_core_error} gives the
+reason).
+Messages: none.
+Related: {c:buffer_append_hex}, {x:prog-primitives-general-buffer-append-hex}.
 
 .h3 buffer_set_lines [prog-primitives-general-buffer-set-lines]
 Replaces count lines from the line first (from 1) by the items of the list,
