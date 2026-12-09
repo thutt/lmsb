@@ -3150,6 +3150,37 @@ C206 open    [R1 p3] The mouse in text and the bookmarks as macros (coordinator,
              restore; the tests that edit and read a bookmark in one step change
              to wait for the event.  M.
 
+C207 open    [R1 p1] Fix the in-editor manuals (owner, 2026-12-09: "Fix
+             in-editor manuals.").  The owner named no fault, so the item is an
+             audit with repair.  The in-editor manuals are the manuals as text in
+             read-only buffers (C173: Shift-Ctrl-F6 the manual of the language of
+             the buffer, Shift-Ctrl-F7 the list of the manuals, C176) and the
+             help topics (Shift-Ctrl-F2 to F5), which now run on the macro
+             modules help, helpdata, picklist and complete since the redesign.
+             Decisions (coordinator): (1) walk through every one of the 156
+             manuals in a window: open it from the list and from the language
+             key, read it to the end, follow its links (Enter, click, Backspace,
+             history), and note every fault: a table that is cut or misaligned,
+             a line that wraps wrong or is wider than the window, a link that
+             goes nowhere or to the wrong place, a missing or double heading, a
+             {c:} or {k:} or {x:} mark left in the text, the wrong key name, a
+             manual without a topic, a cross-reference that names a removed
+             command, text that still describes removed C code or old
+             behavior, and a slow first open (the load of about 63000 help lines
+             took about 3 s in a debug build: measure it in a release build and
+             make it faster or load by part if it is over half a second).
+             (2) Write the list of faults in the report, then fix them at their
+             cause: in scripts/docgen/mktext.py for the form, in the manual
+             sources for the content, in the macros for the behavior.  (3) The
+             manual sources describe the editor as it is on the redesign branch
+             (macros instead of the removed C): the pages of the modules help,
+             complete, picklist, prompt, search, keystroke, build, remote,
+             remote_sh, mail*, wp, autosave, repeat, session_* must be checked
+             against the code.  (4) Tests: a test that opens every manual as text
+             and checks the links, the width and the marks, and a window script
+             for the key on three languages and the manual list.  The first
+             observations of the owner, when he gives them, come first.
+
 Modules to reimplement (details in the module notes)
 ------------------------------------------------------
 "Probe" is how far the original has been observed.  Status is the state of
