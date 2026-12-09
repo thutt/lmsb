@@ -68,6 +68,24 @@ pass the filter.  The commands run in the order of registration, and the first
 one which consumes the key ends the run.
 
 .h2 The primitives [prog-primitives-events-list]
+.h3 event_post [prog-primitives-events-event-post]
+Queues a command to run from the main loop after the events which wait.  The
+command is run as the module of the caller, with the items of the list as its
+arguments (at most seven).  A macro can use it to be called again when the
+events which it caused have been delivered.
+.code
+event_post (string command, list args)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:command} | a string, a command of the caller
+{c:args} | a list of ints and strings
+.end
+Result: 1, or 0 if the queue of events is full.
+Messages: none.
+Related: {c:event_register}, {x:prog-primitives-events-event-register}.
+
 .h3 event_register [prog-primitives-events-event-register]
 Gives a command to an event of the editor (the names are in the table above).
 Registered again, the same command stays once.  At most 16 commands for an

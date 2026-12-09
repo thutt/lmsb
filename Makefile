@@ -213,6 +213,7 @@ PROGRAM_OBJECTS = main args charwidth screen boxdraw ctldraw keynames buffer \
 	macro_windows \
 	ide \
 	macro_ide \
+	macro_bufnum \
 	filebuf \
 	pty \
 	term \
@@ -293,6 +294,7 @@ TESTS = test_screen test_keynames test_boxdraw test_buffer test_cursor \
 	test_probe_dialog \
 	test_probe_commands \
 	test_ide \
+	test_bufnum \
 	test_mailserver \
 	test_askpass \
 	test_askdialog \
@@ -477,6 +479,7 @@ CORE_OBJECTS = args charwidth screen keynames boxdraw ctldraw buffer cursor \
 	macro_windows \
 	ide \
 	macro_ide \
+	macro_bufnum \
 	filebuf \
 	pty \
 	term \

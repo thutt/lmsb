@@ -338,7 +338,35 @@ prim_event_unregister(struct macro_call *call)
 }
 
 
+/* event_post (command, args): queue a command to run from the main loop,
+ * after the events which wait.  The items of the list are its arguments. */
+static int
+prim_event_post(struct macro_call *call)
+{
+    struct macro_core *core = macro_core_of(call);
+    const struct macro_list *list = macro_arg_list(call, 1);
+
+    if (core == NULL) {
+        return 1;
+    }
+    if (list->count >= CORE_EVENT_ARGS) {
+        return macro_fail(call, "event_post: at most %d arguments",
+                          CORE_EVENT_ARGS - 1);
+    }
+    if (macro_core_queue(core, macro_core_module(call),
+                         macro_arg_string(call, 0), list->items,
+                         list->count) != 0) {
+        macro_core_set_error(core, "The queue of events is full.");
+
+        return macro_return_int(call, 0);
+    }
+
+    return macro_return_int(call, 1);
+}
+
+
 static const struct macro_primitive primitives[] = {
+    { "event_post", "sl", prim_event_post },
     { "event_register", "ss", prim_event_register },
     { "event_unregister", "ss", prim_event_unregister }
 };

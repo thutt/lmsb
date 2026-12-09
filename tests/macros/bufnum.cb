@@ -1,0 +1,212 @@
+/*
+ * Copyright (c) 2026 Logic Magicians Software
+ *
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * Test of the primitives which reach buffers and windows by number: reading
+ * and replacing text with zero based positions, the cursor and the mark of a
+ * buffer which is not current, the watch of a buffer, the windows and
+ * event_post.  The program tests/test_bufnum.c runs "run", delivers the
+ * events and runs "check"; both give the empty string when all is as
+ * expected.
+ */
+
+module bufnum {
+    string log;
+    string posted;
+    int id;
+
+    static string num(int n)
+    {
+        string t;
+
+        sprintf(t, "%d", n);
+        return t;
+    }
+
+
+    static void on_change(int buffer, int version, string kind, int line,
+                          int offset, int end_line, int end_offset,
+                          string hex)
+    {
+        log += kind + " " + num(buffer == id) + " " + num(version) + " " +
+            num(line) + "," + num(offset) + "-" + num(end_line) + "," +
+            num(end_offset) + " " + hex + ";";
+    }
+
+
+    static void on_post(int first, string second)
+    {
+        posted = num(first) + second;
+    }
+
+
+    string run(void)
+    {
+        int lines;
+        int bytes;
+        int line;
+        int offset;
+        int column;
+        int end_line;
+        int end_offset;
+        int kind;
+        int current;
+        string text;
+        string message;
+        int is_error;
+        list fields;
+        list ids;
+
+        id = create_buffer("bufnum-test", "", 0);
+        if (id == 0 || buffer_size(id, lines, bytes) != 1) {
+            return "create";
+        }
+        ids = buffer_list();
+        if (list_count(ids) < 2 || list_get(ids, list_count(ids)) != id) {
+            return "the list of buffers";
+        }
+        if (buffer_watch(id, "bufnum::on_change") != 1 ||
+            buffer_version(id) != 0) {
+            return "watch";
+        }
+
+        // "hello\nworld\n" is two lines, and twelve bytes.
+        if (buffer_replace_hex(id, 0, 0, 0, 0, bytes_to_hex("hello\nworld\n"),
+                               end_line, end_offset) != 0 ||
+            end_line != 2 || end_offset != 0) {
+            return "insert: " + num(end_line) + "," + num(end_offset);
+        }
+        buffer_size(id, lines, bytes);
+        if (lines != 2 || bytes != 12 || buffer_version(id) != 1) {
+            return "size " + num(lines) + " " + num(bytes);
+        }
+        if (buffer_read_hex(id, 0, 1, 1, 2, text) != 1 ||
+            hex_to_bytes(text) != "ello\nwo") {
+            return "read";
+        }
+        if (buffer_range_ok(id, 1, 0, 0, 0) != 0 ||
+            buffer_range_ok(id, 0, 0, 2, 0) != 1 ||
+            buffer_range_ok(id, 0, 0, 2, 1) != 0 ||
+            buffer_position_ok(id, 2, 0) != 1 ||
+            buffer_position_ok(id, 3, 0) != 0 ||
+            buffer_position_ok(id, 0, 5) != 1 ||
+            buffer_position_ok(id, 0, 6) != 0) {
+            return "ranges";
+        }
+        if (buffer_read_hex(id, 3, 0, 3, 0, text) != 0) {
+            return "a range which is not valid was read";
+        }
+        buffer_end(id, line, offset);
+        if (line != 2 || offset != 0) {
+            return "end";
+        }
+
+        // A zero byte and bytes which are not text.
+        if (buffer_replace_hex(id, 1, 0, 1, 5, "5a005a", end_line,
+                               end_offset) != 0 ||
+            buffer_read_hex(id, 1, 0, 1, 3, text) != 1 ||
+            text != "5a005a") {
+            return "a zero byte";
+        }
+        if (buffer_replace_hex(id, 1, 0, 1, 3, "", end_line,
+                               end_offset) != 0) {
+            return "delete";
+        }
+        if (buffer_replace_hex(id, 5, 0, 5, 0, "61", end_line,
+                               end_offset) != 2 ||
+            buffer_replace_hex(id, 0, 0, 0, 0, "zz", end_line,
+                               end_offset) != 3) {
+            return "wrong replace";
+        }
+
+        // The cursor and the mark of a buffer which is not current.
+        if (buffer_goto(id, 0, 3, line, column) != 1 ||
+            buffer_cursor(id, line, offset, column) != 1 ||
+            line != 0 || offset != 3 || column != 3) {
+            return "cursor " + num(line) + " " + num(offset);
+        }
+        if (buffer_goto(id, 9, 0, line, column) != 0) {
+            return "a cursor outside the text";
+        }
+        if (buffer_mark(id, line, column) != 0 ||
+            buffer_mark_set(id, 3, 0, 2) != 1 ||
+            buffer_mark(id, line, column) != 3 ||
+            buffer_mark_set(id, 7, 0, 0) != 0) {
+            return "mark";
+        }
+        buffer_mark_clear(id);
+        if (buffer_mark(id, line, column) != 0) {
+            return "mark clear";
+        }
+
+        // Windows: the numbers are those of the editor.
+        ids = window_list();
+        if (list_count(ids) != 1 || window_info(0, fields) != 1 ||
+            list_get(fields, 12) != 1) {
+            return "windows";
+        }
+        current = list_get(ids, 1);
+        if (window_split(0, 1) == 0 || list_count(window_list()) != 2) {
+            return "split";
+        }
+        if (window_attach(current, id) != current ||
+            window_info(current, fields) != 1 || list_get(fields, 1) != id) {
+            return "attach";
+        }
+        if (window_focus(current) != current || window_close(0) == 0 ||
+            list_count(window_list()) != 1) {
+            return "close";
+        }
+
+        // Commands and files.
+        if (command_run("message \"here\"", message, is_error) != 0 ||
+            message != "here" || is_error != 0) {
+            return "command: " + message;
+        }
+        if (command_run("no_such_command", message, is_error) == 0) {
+            return "a command which does not exist ran";
+        }
+        if (buffer_save(id, 0, message) != 3 ||
+            file_read_status("/", message) != 3) {
+            return "files: " + message;
+        }
+        event_post("bufnum::on_post", [7, "x"]);
+        return "";
+    }
+
+
+    string check(void)
+    {
+        string want;
+
+        want = "insert 1 1 0,0-2,0 68656c6c6f0a776f726c640a;" +
+            "delete 1 2 1,0-1,5 776f726c64;" +
+            "insert 1 3 1,0-1,3 5a005a;" +
+            "delete 1 4 1,0-1,3 5a005a;";
+        if (log != want) {
+            return "the changes: " + log;
+        }
+        if (posted != "7x") {
+            return "event_post: " + posted;
+        }
+        if (buffer_unwatch(id) != 1 || buffer_version(id) != -1) {
+            return "unwatch";
+        }
+        delete_buffer(id);
+        return "";
+    }
+}

@@ -17,6 +17,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "editor.h"
+#include "macro_bufnum.h"
 #include "dircache.h"
 #include <time.h>
 
@@ -318,6 +319,7 @@ editor_lifetime(void *context, int id, int created, const char *path)
     if (created != 0) {
         macro_core_fire(&editor->core, EV_BUFFER_CREATED, "i", conv_long(id));
     } else {
+        macro_bufnum_forget(&editor->macros, id);
         macro_core_fire(&editor->core, EV_BUFFER_DELETED, "i", conv_long(id));
         if (path[0] != '\0') {
             macro_core_fire(&editor->core, EV_FILE_CLOSED, "is", conv_long(id),
@@ -345,6 +347,7 @@ editor_init(struct editor *editor, size_t width, size_t height)
     editor->macros.file = &editor->file;
     ide_init(&editor->ide, editor);
     editor->macros.ide = &editor->ide;
+    editor->macros.host = editor;
     dircache_set_want(macro_dir_want, &editor->core);
     if (macro_marks_init(&editor->marks, editor->buffer, &editor->view) != 0) {
         editor_free(editor);
@@ -393,6 +396,7 @@ editor_init(struct editor *editor, size_t width, size_t height)
         macro_path_register(editor->engine) != 0 ||
         macro_build_register(editor->engine) != 0 ||
         macro_ide_register(editor->engine) != 0 ||
+        macro_bufnum_register(editor->engine) != 0 ||
         macro_dialog_register(editor->engine) != 0 ||
         macro_marks_register(editor->engine) != 0 ||
         macro_windows_register(editor->engine) != 0 ||
@@ -437,6 +441,7 @@ editor_free(struct editor *editor)
     terms_free(&editor->terms);
     windows_free(&editor->windows);
     ide_stop(&editor->ide);
+    macro_bufnum_free(&editor->macros);
     bufferlist_free(&editor->buffers);
     dircache_set_want(NULL, NULL);
     dircache_forget_all();
@@ -721,7 +726,10 @@ execute(struct editor *editor, const char *command)
     int rc;
 
     memset(&result, 0, sizeof result);
-    rc = macro_execute(editor->engine, command, &result, &error);
+
+    /* A command which a macro runs through command_run and which fails must
+     * not make that macro fail, so the nested form of the call is used. */
+    rc = macro_execute_in(editor->engine, NULL, command, &result, &error);
 
     return finish_command(editor, rc, &error, &result);
 }

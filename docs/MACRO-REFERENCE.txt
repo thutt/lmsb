@@ -4764,6 +4764,100 @@ time; it follows the text and is kept in the state file of the session.
       run win_bookmarks::clearing
       result "1000"
 
+  buffer_cursor (int id, out int line, out int offset, out int column)
+      Gives the cursor of a buffer (line and offset from 0, and the screen
+      column).  Returns: 1, or 0 for no such buffer.
+
+  buffer_end (int id, out int line, out int offset)
+      Gives the end of the text of a buffer in line and offset (from 0).
+      Returns: 1, or 0 for no such buffer.
+
+  buffer_goto (int id, int line, int offset, out int line, out int column)
+      Puts the cursor of a buffer at a position (from 0).  Returns: 1, or 0
+      for no such buffer or a position which is not valid.
+
+  buffer_list ()
+
+  buffer_mark (int id, out int line, out int column)
+      Gives the kind of the mark of a buffer (0 none, 1 to 4) and its
+      anchor.  Returns: The kind, or -1 for no such buffer.
+
+  buffer_mark_clear (int id)
+      Removes the mark of a buffer.  Returns: 1, or 0 for no such buffer.
+
+  buffer_mark_set (int id, int kind, int line, int offset)
+      Drops the anchor of a buffer at a position (from 0); the kind is 1 to
+      4.  Returns: 1, or 0 if it cannot.
+
+  buffer_open (string path, int show, out int id, out string message,
+               out int existing)
+      Reads a file into a buffer of its own.  Returns: 0 read, 1 new file, 2
+      pending, 3 error.
+
+  buffer_position_ok (int id, int line, int offset)
+
+  buffer_range_ok (int id, int line, int offset, int end_line, int end_offset)
+
+  buffer_read_hex (int id, int line, int offset, int end_line, int end_offset,
+                   out string hex)
+      Reads the text of a range (positions from 0) as hexadecimal text.
+      Returns: 1, or 0 with the reason in inq_core_error.
+
+  buffer_replace_hex (int id, int line, int offset, int end_line,
+                      int end_offset, string hex, out int end_line,
+                      out int end_offset)
+      Replaces a range (positions from 0) by hexadecimal text and gives
+      where the new text ends.  Returns: 0 done, 1 read only, 2 range not
+      valid, 3 bad text.
+
+  buffer_save (int id, int force, out string message)
+      Writes a buffer to its file.  Returns: 0 written, 2 pending, 4 the
+      file changed on the disk, 3 error.
+
+  buffer_size (int id, out int lines, out int bytes)
+      Gives the lines and bytes of a buffer.  Returns: 1, or 0 for no such
+      buffer.
+
+  buffer_unwatch (int id)
+      Ends the watch of a buffer.  Returns: 1, or 0.
+
+  buffer_version (int id)
+      The number of changes of a watched buffer since the watch began.
+      Returns: An int, -1 if not watched.
+
+  buffer_watch (int id, string command)
+      Gives every change of a buffer, one by one with its text, to a command
+      as an event.  Returns: 1, or 0 with the reason in inq_core_error.
+
+  command_run (string command, out string message, out int is_error)
+      Runs a command and gives the status (0 if it ran) and the last message
+      and whether it is an error.
+
+  file_read_status (string path, out string message)
+      Reads a file into the current buffer.  Returns: 0 read, 1 new file, 2
+      pending, 3 error.
+
+  window_attach (int window, int buffer)
+      Shows a buffer in a window.  Returns: the window, or 0.
+
+  window_close (int window)
+      Closes a window.  Returns: the window which took its space, or 0.
+
+  window_focus (int window)
+      Makes a window the current one.  Returns: the window, or 0.
+
+  window_info (int window, out list fields)
+      Gives twelve fields of a window (buffer, cursor line and column from
+      0, top, left, width, height, x, y, columns, rows, current).  Returns:
+      1, or 0.
+
+  window_list ()
+
+  window_split (int window, int how)
+      Splits a window (how 0 side by side, 1 stacked).  Returns: the new
+      window, or 0.
+
+
 9.10  Dialogs, menus and prompts
 
 A dialog is made from a description, shown with dialog_run, read and set
@@ -10559,6 +10653,11 @@ docs/MACRO-REDESIGN.txt, sections 7 and 9.
       runs again after every period.  32 timers at a time.  Returns: The
       number of the timer, or 0 with the reason in inq_core_error.
 
+  event_post (string command, list args)
+      Queues a command to run after the events which wait, with a list of
+      arguments.  Returns: 1, or 0.
+
+
 10  Errors and limits
 =====================
 
@@ -11092,17 +11191,35 @@ names, with the place where each is described.
   autosave::on                       9.14
   beep                               9.25
   buffer_append_hex                  9.27
+  buffer_cursor                      9.9
+  buffer_end                         9.9
   buffer_get_lines                   9.27
+  buffer_goto                        9.9
   buffer_line_count                  9.27
+  buffer_list                        9.9
+  buffer_mark                        9.9
+  buffer_mark_clear                  9.9
   buffer_mark_saved                  9.27
+  buffer_mark_set                    9.9
+  buffer_open                        9.9
+  buffer_position_ok                 9.9
+  buffer_range_ok                    9.9
   buffer_read_file                   9.27
+  buffer_read_hex                    9.9
+  buffer_replace_hex                 9.9
+  buffer_save                        9.9
   buffer_set_lines                   9.27
   buffer_set_listed                  9.27
+  buffer_size                        9.9
+  buffer_unwatch                     9.9
+  buffer_version                     9.9
+  buffer_watch                       9.9
   buffer_write_file                  9.27
   bytes_to_hex                       9.27
   cd                                 9.25
   clock_ms                           9.27
   chmod_file                         9.22
+  command_run                        9.9
   compress                           9.1
   copy_file                          9.22
   date                               9.25
@@ -11126,6 +11243,7 @@ names, with the place where each is described.
   dired::open                        9.22
   distance_to_tab                    9.6
   dos                                9.13
+  event_post                         9.30
   event_register                     9.30
   event_unregister                   9.30
   exist                              9.25
@@ -11145,6 +11263,7 @@ names, with the place where each is described.
   file_mtime                         9.27
   file_pattern                       9.25
   file_place_cursor                  9.25
+  file_read_status                   9.9
   file_realpath                      9.25
   file_stat                          9.22
   find_file                          9.25
@@ -11790,7 +11909,13 @@ names, with the place where each is described.
   version                            9.25
   void                               3
   while                              7.2
+  window_attach                      9.9
+  window_close                       9.9
   window_color                       9.9
+  window_focus                       9.9
+  window_info                        9.9
+  window_list                        9.9
+  window_split                       9.9
   windows::create                    9.14
   windows::create_key                9.14
   windows::delete_key                9.14
