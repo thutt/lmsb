@@ -36,6 +36,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #ifndef LMSB_MACROS_SOURCE
 #error "the makefile defines LMSB_MACROS_SOURCE"
@@ -1669,6 +1670,73 @@ test_template_sequence_area(void)
 }
 
 
+/* ---- The speed of the rules which are macros ---- */
+
+/* The time in milliseconds of a clock which never goes back. */
+static long
+milliseconds(void)
+{
+    struct timespec now;
+
+    clock_gettime(CLOCK_MONOTONIC, &now);
+
+    return now.tv_sec * 1000L + now.tv_nsec / 1000000L;
+}
+
+
+/*
+ * A comment block of 200 lines, in both forms, and 50 expansions of a
+ * template must not take a time which a person notices.  The limits are
+ * loose, so that a debug build on a busy machine passes; the times are
+ * printed so that a release build can be measured.
+ */
+static void
+test_rule_speed(void)
+{
+    struct editor editor;
+    char text[200 * 9 + 1];
+    long begin;
+    long block_ms;
+    long lines_ms;
+    long template_ms;
+    size_t i;
+
+    for (i = 0; i < 200; i++) {
+        memcpy(text + i * 9, "  x = 1;\n", 9);
+    }
+    text[200 * 9] = '\0';
+    start(&editor, "c", text);
+    begin = milliseconds();
+    CHECK(number_of(&editor, "lang_comment::block 1 200") == 202);
+    CHECK(number_of(&editor, "lang_comment::unblock 1 202") == 2);
+    block_ms = milliseconds() - begin;
+    editor_free(&editor);
+
+    start(&editor, "python", text);
+    begin = milliseconds();
+    CHECK(number_of(&editor, "lang_comment::block 1 200") == 200);
+    CHECK(number_of(&editor, "lang_comment::unblock 1 200") == 200);
+    lines_ms = milliseconds() - begin;
+    editor_free(&editor);
+
+    start(&editor, "c", "i");
+    begin = milliseconds();
+    for (i = 0; i < 50; i++) {
+        CHECK(editor_command(&editor, "move_abs 1 2") == 0);
+        CHECK(number_of(&editor, "template::expand") == 1);
+        CHECK(editor_command(&editor, "undo 1") == 0);
+    }
+    template_ms = milliseconds() - begin;
+    editor_free(&editor);
+    printf("comment block of 200 lines (block form): %ld ms\n", block_ms);
+    printf("comment block of 200 lines (line marks): %ld ms\n", lines_ms);
+    printf("50 expansions of a template: %ld ms\n", template_ms);
+    CHECK(block_ms < 2000);
+    CHECK(lines_ms < 2000);
+    CHECK(template_ms < 2000);
+}
+
+
 /* ---- The model test ---- */
 
 /* The programs of a tiny grammar are written already indented as the
@@ -2324,6 +2392,7 @@ main(void)
     test_c140_braces();
     test_template_api();
     test_template_sequence_area();
+    test_rule_speed();
     test_model(40, 30, 4, 1);
     test_big();
     if (failures != 0) {
