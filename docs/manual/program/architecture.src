@@ -171,9 +171,9 @@ File | What it does
  a language.
 {c:highlight.c} | The cache of the scanner states of a buffer, from which
  the windows get the role of every byte.
-{c:session_routines.c} | The routine list by the rules of a
- {c:NAME.routines} file, or by the routine words of a language, which can be
- read in steps and is kept for each buffer.
+{c:macro_routines.c} | The match of the rules of a language against the
+ lines of a buffer, in steps: the primitives of the symbol list, which the
+ module {c:macros/routine_scan.cb} uses.
 {c:idle.c} | The idle tasks: the table of the macro commands which the editor
  runs in slices while it is idle, and their primitives.
 .end
@@ -202,8 +202,6 @@ File | What it does
  sections that modules add.
 {c:statedir.c} | The state directory: its places, its files and the removal of
  old records.
-{c:session_ring.c} | The ring of the last scraps.
-{c:session_lock.c} | The notes that tell that a file is open in another lmsb.
 .end
 
 .h3 Jobs and services [prog-architecture-files-jobs]
@@ -298,8 +296,10 @@ File | What it does
 {c:macro_strings.c} | Patterns on strings, sorting of lists and bytes as
  hexadecimal text.
 {c:macro_bulk.c} | Many lines of a buffer or a file in one call.
-{c:session_prims.c} | The package session: the ring of the scrap, the routine
- list and what the editor keeps around its commands.
+{c:session_prims.c} | The package session: what the editor keeps around its
+ commands (the recent files, the histories and the scrap
+ in the state).  The ring of the scrap and the lock notes are the modules
+ {c:macros/session_ring.cb} and {c:macros/session_lock.cb}.
 .end
 
 .h3 The editor [prog-architecture-files-editor]
@@ -500,7 +500,8 @@ Files of the person | {c:keys.txt}, {c:user.cb} and {c:mail-NAME} in the
  read the first two, and the module {c:mail.cb} reads the third.
 State | The state directory {c:HOME/.lms-b}: records of files, sessions of
  projects, histories, the scrap, the ring and the lock notes.  {c:statedir.c},
- {c:state.c}, {c:session_ring.c} and {c:session_lock.c} write it.  See
+ {c:state.c} write it; the modules {c:macros/session_ring.cb} and
+ {c:macros/session_lock.cb} write the ring and the lock notes.  See
  {x:prog-state-files} and {c:docs/STATE-FORMAT.txt}.
 Recovery files | {c:NAME.asv}, one for each buffer with changes.
  The module {c:autosave.cb} writes them and removes them after a save and at

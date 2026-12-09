@@ -172,6 +172,21 @@ Messages: none.
 Errors: A number below 1 is an error.
 Related: {c:goto_line}, {x:prog-primitives-text-goto-line}.
 
+.h3 inq_buffer_changes [prog-primitives-text-inq-buffer-changes]
+The number of changes which the text of a buffer had since it was made.  An
+edit which restores the text counts as a change.
+.code
+inq_buffer_changes (int id)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int, the number of a buffer
+.end
+Result: The number, or -1 if there is no such buffer.
+Messages: none.
+Related: {c:inq_buffer_size}, {x:prog-primitives-text-inq-buffer-size}.
+
 .h3 inq_buffer_read_only [prog-primitives-text-inq-buffer-read-only]
 Returns the read only flag of the buffer with that number, or -1 if there is
 no such buffer.

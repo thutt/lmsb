@@ -1,0 +1,602 @@
+/* Copyright (c) 2026 Logic Magicians Software */
+/*
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+
+/*
+ * The symbol list: the routines of a buffer found by rules which are data.
+ * A rule is a kind (function, class, def, procedure and so on: one word) and
+ * a regular expression in the POSIX style of the pattern engine; the first
+ * group of the expression is the name.  Each line of the buffer is tried
+ * against the rules in the order of the file, and the first rule which
+ * matches gives one entry (kind, name, line).  A line which a rule of the
+ * kind "skip" matches has no entry (a keyword before a parenthesis).
+ *
+ * The rules of a language are in the file lang/NAME.routines in a directory
+ * of the macro path, next to NAME.lang:
+ *
+ *   # A comment.
+ *   fold true
+ *   rule KIND REGULAR-EXPRESSION
+ *
+ * A line which ends in a blank and a backslash goes on in the next line (the
+ * blanks at the start of that line are dropped), so that long expressions fit
+ * in a window.  A comment line does not continue.  "fold true" makes the
+ * rules after it ignore the case of letters, "fold false" turns it off again.
+ * "mask ROLE..." names the parts of a line which the rules do not see: the
+ * roles comment, string and character (or none); without the line all three
+ * are masked.  "join-same true" lists an entry once when the entry before it
+ * has the same kind and name.  "container KIND..." names kinds whose entry
+ * makes the next brace a scope of declarations, "outside-bodies KIND..." names
+ * kinds which are found only when no brace of code is open, and a rule of the
+ * kind scope makes no entry and opens a scope.  A line with a bad rule is
+ * reported (the first one, with its number, as a note of language_notes) and
+ * the other rules stay in use.  A language with no file is read by its
+ * routine words (the kind is "routine").
+ *
+ * This module reads and keeps the rules and the lists and cuts the work into
+ * steps, so that the lists never block the window for more than a slice.  The
+ * match of the rules against the lines (with the masks of comments and strings,
+ * which need the analysis of the language, and the count of the braces) is the
+ * primitive routine_scan_lines, which reads a few lines at a time; a macro
+ * would be too slow for it (docs/DECISIONS.txt, item "The symbol list").
+ *
+ * The list of one buffer is kept until the buffer changes (inq_buffer_changes),
+ * so that asking twice for a large file reads it once; the module keeps one
+ * list, the one of the buffer which was read last.
+ */
+
+module routine_scan {
+    int rule_sets;      // Map: language to "found|join-same|problem".
+    int scans;          // How many scans were started.
+
+    // The list which is kept: of the buffer s_id, for the key s_key.
+    int s_id;
+    string s_key;
+    list s_items;       // kind, name, line, kind, name, line, ...
+    int s_line;         // The next line to read, from one.
+    string s_state;     // The state of the scan (the open braces).
+    int s_done;         // Whether every line was read.
+    string s_name;      // The name of the rules ("" for the routine words).
+    int s_join;         // Whether an entry like the one before is left out.
+    int got;            // The number of lines of the last call of rows.
+
+    // The words of a line, split at blanks and tabs.
+    static list words_of(string text)
+    {
+        list parts;
+        list result;
+        int at;
+
+        parts = list_split(string_replace(text, "\t", " ", 2, 1), " ");
+        at = 1;
+        while (at <= list_count(parts)) {
+            if (list_get(parts, at) != "") {
+                list_append(result, list_get(parts, at));
+            }
+            at = at + 1;
+        }
+
+        return result;
+    }
+
+
+    // The text after a word at the start of the line, without the blanks.
+    static string after(string line, int length)
+    {
+        return ltrim(substr(line, length + 1, strlen(line)));
+    }
+
+
+    // The parse of a file of rules.  The state of one parse is in these
+    // variables; "problem" is the first thing which was wrong, "bad" counts
+    // the lines which were wrong.
+    string p_problem;
+    int p_problem_line;
+    int p_bad;
+    int p_fold;
+    int p_join;
+    int p_mask;
+    list p_kinds;       // kind, expression, fold flag, for each rule.
+    list p_lines;       // The line of each rule in the file.
+    list p_container;
+    list p_outside;
+
+    // Note a line which is wrong; only the first one is described.
+    static void wrong(int number, string what)
+    {
+        p_bad = p_bad + 1;
+        if (p_problem == "") {
+            sprintf(p_problem, "line %d: %s", number, what);
+            p_problem_line = number;
+        }
+    }
+
+
+    // The kinds of a line "container" (which is 1) or "outside-bodies"
+    // (which is 2).  Returns 1 when a kind is wrong.
+    static int take_kinds(int which, string rest, int number)
+    {
+        list parts;
+        int at;
+
+        parts = words_of(rest);
+        at = 1;
+        while (at <= list_count(parts)) {
+            if (strlen(list_get(parts, at)) >= 24 ||
+                list_count(p_container) >= 8 || list_count(p_outside) >= 8) {
+                wrong(number, "a kind is too long or too many");
+
+                return 1;
+            }
+            if (which == 1) {
+                list_append(p_container, list_get(parts, at));
+            } else {
+                list_append(p_outside, list_get(parts, at));
+            }
+            at = at + 1;
+        }
+
+        return 0;
+    }
+
+
+    // One line of the file of rules, without its end.
+    static void parse_line(string text, int number)
+    {
+        string line;
+        string word;
+        string kind;
+        string expression;
+        list parts;
+        int at;
+        int mask;
+        int first;
+
+        line = ltrim(text);
+        if (line == "" || substr(line, 1, 1) == "#") {
+            return;
+        }
+        if (substr(line, 1, 5) == "fold ") {
+            word = after(line, 4);
+            if (word != "true" && word != "false") {
+                wrong(number, "fold is true or false");
+            } else {
+                p_fold = word == "true";
+            }
+        } else if (substr(line, 1, 10) == "join-same ") {
+            word = after(line, 9);
+            if (word != "true" && word != "false") {
+                wrong(number, "join-same is true or false");
+            } else {
+                p_join = word == "true";
+            }
+        } else if (substr(line, 1, 5) == "mask " || line == "mask") {
+            parts = words_of(after(line, 4));
+            mask = 0;
+            first = 0;
+            at = 1;
+            while (at <= list_count(parts) && first == 0) {
+                word = list_get(parts, at);
+                if (word == "comment") {
+                    mask = mask + 1;
+                } else if (word == "string") {
+                    mask = mask + 2;
+                } else if (word == "character") {
+                    mask = mask + 4;
+                } else if (word != "none") {
+                    wrong(number,
+                          "mask is comment, string, character or none");
+                    first = 1;
+                }
+                at = at + 1;
+            }
+            if (first == 0) {
+                p_mask = mask;
+            }
+        } else if (substr(line, 1, 10) == "container ") {
+            take_kinds(1, after(line, 9), number);
+        } else if (substr(line, 1, 15) == "outside-bodies ") {
+            take_kinds(2, after(line, 14), number);
+        } else if (substr(line, 1, 4) != "rule" ||
+                   (substr(line, 5, 1) != " " && substr(line, 5, 1) != "\t")) {
+            wrong(number, "not a rule");
+        } else {
+            expression = after(line, 4);
+            at = index(string_replace(expression, "\t", " ", 2, 1), " ");
+            if (at == 0) {
+                kind = expression;
+                expression = "";
+            } else {
+                kind = substr(expression, 1, at - 1);
+                expression = ltrim(substr(expression, at, strlen(expression)));
+            }
+            if (kind == "" || strlen(kind) >= 24) {
+                wrong(number, "the kind is missing or too long");
+            } else if (expression == "") {
+                wrong(number, "the expression is missing");
+            } else {
+                list_append(p_kinds, kind);
+                list_append(p_kinds, expression);
+                list_append(p_kinds, p_fold);
+                list_append(p_lines, number);
+            }
+        }
+    }
+
+
+    // Read the text of a file of rules: the lines which go on are joined,
+    // and each rule is parsed.
+    static void parse_text(string text)
+    {
+        list lines;
+        string raw;
+        string used;
+        int at;
+        int first;
+        int more;
+        int n;
+        int count;
+
+        lines = list_split(text, "\n");
+        count = list_count(lines);
+        if (count > 0 && list_get(lines, count) == "") {
+            count = count - 1;
+        }
+        used = "";
+        first = 0;
+        at = 1;
+        while (at <= count) {
+            raw = list_get(lines, at);
+            n = strlen(raw);
+            if (n > 0 && substr(raw, n, 1) == "\r") {
+                raw = substr(raw, 1, n - 1);
+            }
+            if (used == "") {
+                first = at;
+            } else {
+                raw = ltrim(raw);
+            }
+            n = strlen(raw);
+            more = 0;
+            if (n >= 2 && substr(raw, n, 1) == "\\" &&
+                (substr(raw, n - 1, 1) == " " ||
+                 substr(raw, n - 1, 1) == "\t") &&
+                (used != "" || substr(raw, 1, 1) != "#")) {
+                more = 1;
+                raw = substr(raw, 1, n - 2);
+            }
+            if (strlen(used) + strlen(raw) + 2 >= 1024) {
+                wrong(first, "the line is too long");
+                used = "";
+            } else {
+                used = used + raw;
+                if (!more) {
+                    parse_line(used, first);
+                    used = "";
+                }
+            }
+            at = at + 1;
+        }
+        if (used != "") {
+            parse_line(used, first);
+        }
+    }
+
+
+    // Read the rules of a language, give them to the scanner, and remember
+    // what was found.  The value of the map: "found|join-same|problem".
+    static void load_rules(string language)
+    {
+        string text;
+        list errors;
+        list rules;
+        string value;
+        int at;
+        int taken;
+        string note;
+
+        p_problem = "";
+        p_problem_line = 0;
+        p_bad = 0;
+        p_fold = 0;
+        p_join = 0;
+        p_mask = 7;
+        p_kinds = [];
+        p_lines = [];
+        p_container = [];
+        p_outside = [];
+        if (language == "" || index(language, "/") != 0 ||
+            !read_data_text("lang/" + language + ".routines", text)) {
+            map_set(rule_sets, language, "0|0|");
+
+            return;
+        }
+        parse_text(text);
+        taken = routine_rules_set(language, p_kinds,
+                                  p_mask + 8 * p_join, p_container,
+                                  p_outside, errors);
+        at = 1;
+        while (at <= list_count(errors)) {
+            if (list_get(errors, at) != "") {
+                p_bad = p_bad + 1;
+                if (p_problem == "" ||
+                    list_get(p_lines, at) < p_problem_line) {
+                    sprintf(p_problem, "line %d: %s", list_get(p_lines, at),
+                            list_get(errors, at));
+                    p_problem_line = list_get(p_lines, at);
+                }
+            }
+            at = at + 1;
+        }
+        sprintf(value, "1|%d|%s", p_join, p_problem);
+        map_set(rule_sets, language, value);
+        if (p_problem != "") {
+            note = language + ".routines: " + p_problem;
+            language_note_add(note);
+        }
+    }
+
+
+    // The rules of the language are ready.  Returns 1 when the language has
+    // a file of rules, else 0.
+    static int ensure_rules(string language)
+    {
+        string value;
+
+        if (rule_sets == 0) {
+            rule_sets = map_new();
+        }
+        if (!map_has(rule_sets, language)) {
+            load_rules(language);
+        }
+        value = map_get(rule_sets, language);
+
+        return substr(value, 1, 1) == "1";
+    }
+
+
+    // The first thing which was wrong in the file of rules of the language
+    // ("" when nothing was).
+    string problem(string language)
+    {
+        string value;
+        int at;
+
+        ensure_rules(language);
+        value = map_get(rule_sets, language);
+        at = index(substr(value, 3, strlen(value)), "|");
+
+        return substr(value, 3 + at, strlen(value));
+    }
+
+
+    // Forget the rules which were read (for a new macro path), and the list.
+    void reset(void)
+    {
+        if (rule_sets != 0) {
+            map_free(rule_sets);
+        }
+        rule_sets = 0;
+        s_id = 0;
+        s_key = "";
+        s_items = [];
+    }
+
+
+    // The key of the list of the current buffer: the buffer, the language of
+    // the rules and of the buffer (the masks need its analysis), its size and
+    // its changes.  Starts a new scan when it differs from the list kept.
+    // Returns 0 when the language has neither rules nor routine words.
+    static int begin(string language)
+    {
+        string key;
+        int id;
+        int found;
+        string value;
+
+        id = inq_buffer();
+        found = ensure_rules(language);
+        sprintf(key, "%s|%d|%s|%d|%d", language, found, inq_language(),
+                inq_buffer_size(id), inq_buffer_changes(id));
+        if (id == s_id && key == s_key) {
+            return 1;
+        }
+        s_id = id;
+        s_key = key;
+        s_items = [];
+        s_line = 1;
+        s_state = "";
+        s_done = 0;
+        scans = scans + 1;
+        if (found) {
+            s_name = language;
+            value = map_get(rule_sets, language);
+            s_join = substr(value, 3, 1) == "1";
+        } else {
+            s_name = "";
+            s_join = 0;
+        }
+
+        return 1;
+    }
+
+
+    // Read the next lines of the list in work: "count" of them.  Returns the
+    // number of lines which were read, or -1 when there is no way to read
+    // the buffer.
+    static int chunk(int count)
+    {
+        list found;
+        string state;
+        int n;
+        int at;
+        int last;
+        string kind;
+        string name;
+
+        if (!s_join) {
+            n = routine_scan_lines(s_name, s_line, count, s_state, s_items,
+                                   state);
+            if (n == -2) {
+                // The scanner dropped the rules: read and give them again.
+                load_rules(s_name);
+                n = routine_scan_lines(s_name, s_line, count, s_state,
+                                       s_items, state);
+            }
+        } else {
+            n = routine_scan_lines(s_name, s_line, count, s_state, found,
+                                   state);
+            if (n == -2) {
+                load_rules(s_name);
+                n = routine_scan_lines(s_name, s_line, count, s_state, found,
+                                       state);
+            }
+            at = 1;
+            while (at + 2 <= list_count(found)) {
+                kind = list_get(found, at);
+                name = list_get(found, at + 1);
+                last = list_count(s_items);
+                if (last < 3 || list_get(s_items, last - 1) != name ||
+                    list_get(s_items, last - 2) != kind) {
+                    list_append(s_items, kind);
+                    list_append(s_items, name);
+                    list_append(s_items, list_get(found, at + 2));
+                }
+                at = at + 3;
+            }
+        }
+        if (n < 0) {
+            return -1;
+        }
+        s_line = s_line + n;
+        s_state = state;
+        if (n < count) {
+            s_done = 1;
+        }
+
+        return n;
+    }
+
+
+    // Read the current buffer for its routines by the rules of the language
+    // for as long as the slice of the idle task lasts, and go on later where
+    // this stopped.  A few lines are read every time, so that a slice with no
+    // time left goes on.  Returns 1 when there is more to read, 0 when the
+    // list of the buffer is whole (items has it), and -1 when the language
+    // has neither rules nor routine words.
+    int step(string language)
+    {
+        int n;
+
+        begin(language);
+        while (!s_done) {
+            n = chunk(16);
+            if (n < 0) {
+                return -1;
+            }
+            if (!s_done && inq_idle_budget() <= 0) {
+                return 1;
+            }
+        }
+
+        return 0;
+    }
+
+
+    // The routines of the current buffer as the list kind, name, line, ...
+    // (lines from one), read whole.  Returns how many routines, or -1 when
+    // the language has neither rules nor routine words.
+    int scan(string language)
+    {
+        int n;
+
+        begin(language);
+        while (!s_done) {
+            n = chunk(512);
+            if (n < 0) {
+                return -1;
+            }
+        }
+
+        return list_count(s_items) / 3;
+    }
+
+
+    // The list of the last scan: kind, name, line, kind, name, line, ...
+    list items(void)
+    {
+        return s_items;
+    }
+
+
+    // How many scans were started since the start; two calls of scan on an
+    // unchanged buffer make one.
+    int started(void)
+    {
+        return scans;
+    }
+
+
+    // The lines of the list for the entries from number "first" (from 1) to
+    // at most "count" of them, from the whole scan of the current buffer: a
+    // line is like "kind  name  (line N)", or, with a buffer name, like
+    // "kind  name  (NAME:N)".  The lines have a line end between them and
+    // none after the last.  The number of lines is rows_got() afterwards: 0
+    // past the end, -1 when the scan of the buffer is not whole.
+    string rows(string language, int first, int count, string name)
+    {
+        string text;
+        string line;
+        int at;
+        int total;
+
+        got = -1;
+        text = "";
+        if (first < 1 || count < 0 || begin(language) == 0 || !s_done) {
+            return "";
+        }
+        total = list_count(s_items) / 3;
+        got = 0;
+        at = first;
+        while (got < count && at <= total) {
+            if (name == "") {
+                sprintf(line, "%-10s %s  (line %d)",
+                        list_get(s_items, at * 3 - 2),
+                        list_get(s_items, at * 3 - 1),
+                        list_get(s_items, at * 3));
+            } else {
+                sprintf(line, "%-10s %s  (%s:%d)",
+                        list_get(s_items, at * 3 - 2),
+                        list_get(s_items, at * 3 - 1), name,
+                        list_get(s_items, at * 3));
+            }
+            if (got > 0) {
+                text = text + "\n";
+            }
+            text = text + line;
+            got = got + 1;
+            at = at + 1;
+        }
+
+        return text;
+    }
+
+
+    int rows_got(void)
+    {
+        return got;
+    }
+}

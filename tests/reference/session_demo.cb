@@ -15,18 +15,18 @@
 
 module session_demo {
     // A scrap is noted by the ring as soon as the ring is asked about:
-    // set_scrap_info makes the scrap, scrap_ring_count notes it.
+    // set_scrap_info makes the scrap, session_ring::count notes it.
     int keep(string text, int kind)
     {
         set_scrap_info(text, kind);
-        return scrap_ring_count();
+        return session_ring::count();
     }
 
     // The same for two lines.
     int keep_lines(void)
     {
         set_scrap_info("first\nsecond\n", 3);
-        return scrap_ring_count();
+        return session_ring::count();
     }
 
     // The ring, newest first: the first line of each scrap and its size.
@@ -34,11 +34,11 @@ module session_demo {
     {
         string labels = "";
         string label;
-        int n = scrap_ring_count();
+        int n = session_ring::count();
         int i = 1;
 
         while (i <= n) {
-            scrap_ring_label(i, label);
+            label = session_ring::label(i);
             labels = labels + label + "|";
             i++;
         }
@@ -48,7 +48,7 @@ module session_demo {
     // Make the second scrap the current one: it moves to the front.
     int older(void)
     {
-        return scrap_ring_use(2);
+        return session_ring::use(2);
     }
 
     // The scrap which paste would insert.
@@ -64,7 +64,7 @@ module session_demo {
     // Empty the ring and the scrap.
     int clear(void)
     {
-        return scrap_ring_clear();
+        return session_ring::clear();
     }
 
     // The routines of the buffer by the rules of the language: kind,
@@ -72,14 +72,18 @@ module session_demo {
     string routines(string language)
     {
         list found;
-        string problem;
-        int n = routine_scan(language, found, problem);
+        int n = routine_scan::scan(language);
 
-        return list_join(found, ";") + "|" + problem;
+        if (n >= 0) {
+            found = routine_scan::items();
+        }
+
+        return list_join(found, ";") + "|" +
+                routine_scan::problem(language);
     }
 
     int scans(void)
     {
-        return routine_scans();
+        return routine_scan::started();
     }
 }

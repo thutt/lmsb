@@ -800,9 +800,7 @@ test_file_errors(void)
         "module u {\n"
         "    int scan(void)\n"
         "    {\n"
-        "        list found;\n"
-        "        string problem;\n"
-        "        return routine_scan(\"zed\", found, problem);\n"
+        "        return routine_scan::scan(\"zed\");\n"
         "    }\n"
         "}\n";
     struct macro_error error;

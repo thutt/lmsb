@@ -97,18 +97,16 @@ module routines {
      * a file of rules, otherwise by its words, with the kind "routine". */
     list entries(void)
     {
-        list ruled;
         list words;
         list result;
         string language;
-        string problem;
         int n;
         int i;
 
         language = inq_language();
-        n = routine_scan(language, ruled, problem);
+        n = routine_scan::scan(language);
         if (n >= 0) {
-            return ruled;
+            return routine_scan::items();
         }
         n = routine_list(words);
         i = 1;
@@ -144,9 +142,8 @@ module routines {
      * and the keys work.  One list is made at a time; making another one,
      * Esc in the list and closing the list buffer stop the work.
      *
-     * The lines are made in C (routine_rows): a macro which hands a list of
-     * thousands of entries on, or appends to it, copies it every time, so
-     * that the time grows with the square of the length of the list.
+     * The lines are made by routine_scan::rows from the finished scan of the
+     * buffer, forty at a time.
      */
     static int list_map;
     static int job_task;        /* The idle task, or 0 when none runs. */
@@ -291,7 +288,7 @@ module routines {
 
     /*
      * Write the next routines of the buffer in work: up to forty lines, made
-     * in C from the finished scan of the buffer.  The buffer in work is the
+     * from the finished scan of the buffer.  The buffer in work is the
      * current buffer while they are made.
      */
     static void emit_some(void)
@@ -314,11 +311,13 @@ module routines {
             name = job_name;
         }
         set_buffer(id);
-        got = routine_rows(job_language, job_emit_at, want, name, text);
+        text = routine_scan::rows(job_language, job_emit_at, want, name);
+        got = routine_scan::rows_got();
         more = 0;
         if (got > 0 && job_rows + got >= max_rows()) {
-            more = routine_rows(job_language, job_emit_at + got, 1, name,
-                                probe);
+            probe = routine_scan::rows(job_language, job_emit_at + got, 1,
+                                       name);
+            more = routine_scan::rows_got();
         }
         set_buffer(job_list);
         if (got < 0) {
@@ -385,7 +384,7 @@ module routines {
         id = list_get(job_todo, job_at);
         set_buffer(id);
         job_language = inq_language();
-        r = routine_scan_step(job_language, inq_idle_budget());
+        r = routine_scan::step(job_language);
         set_buffer(job_list);
         if (r == 1) {
             progress();

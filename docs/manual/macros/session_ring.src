@@ -1,0 +1,76 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module session_ring.
+.doc The session_ring module
+.h1 The session_ring module [mac-session-ring]
+.ix session_ring module
+.ix Scrap ring, the file
+The module {c:session_ring} keeps the ring of the last scraps: it notes every
+new scrap, keeps the newest first, and writes the ring to the file
+{c:ring.txt} of the state directory so that it comes back at the next start
+({c:docs/STATE-FORMAT.txt}, section 12).  {x:mac-scrapper} shows the ring to
+the person.  The module is started by {c:lmsb::user_keys}, which calls
+{c:session_ring::start}; it needs no key.
+
+The ring follows the scrap.  The event {c:key} of the core is delivered after
+the program has handled a key, and every command of the module looks at the
+scrap first; both note the scrap when it differs from the newest scrap of the
+ring.  A scrap which is copied and replaced again before the event is
+delivered is not noted.
+
+.h2 Commands [mac-session-ring-commands]
+.table 26 28
+Command | What it does
+{c:session_ring::count} | The number of scraps in the ring.
+{c:session_ring::label} | The line of a list for a scrap (its number, 1 is the
+ | newest): the first line and the kind and size; empty for a number which is
+ | out of range.
+{c:session_ring::use} | Makes the scrap with the number the current scrap and
+ | moves it to the front of the ring.  1, or 0 for a bad number.
+{c:session_ring::clear} | Empties the ring and the scrap; the number of scraps
+ | which were in the ring.
+{c:session_ring::save} | Writes the ring file when the ring changed since it
+ | was written; removes it when the ring is empty.
+{c:session_ring::start} | Registers the handlers of the events and forgets
+ | what was read.
+.end
+
+An empty scrap is never put in.  A scrap longer than {c:scrap::ring_bytes} is
+not put in (it stays the scrap).  A scrap equal to an entry (the same kind,
+the same width for a column block and the same bytes) moves that entry to the
+front.  More entries than {c:scrap::ring} drop the oldest; the limits are read
+at every command, so a smaller value cuts the ring at once.  The kinds are
+chars, column and lines.
+
+The ring is written when the editor has been idle for a second, when the
+editor ends (the event {c:shutdown}) and by {c:session::save}.  It is read at
+the first use.  A file which does not begin with the line {c:[ring]}, or has
+a version above 1, is moved to {c:ring.txt.bad} (then {c:ring.txt.bad.1} and
+so on) with a message, and the ring starts empty.  A line which is not good is
+skipped, and an entry with a bad line of text is dropped whole.
+
+.h2 Messages [mac-session-ring-messages]
+.table 34 26
+Message | When it appears
+"FILE: the ring file is not good; moved to NAME." | The file was no ring file.
+"FILE: the ring file is of a newer version; moved to NAME." | The version is
+ | above 1.
+.end
+
+.h2 Related [mac-session-ring-related]
+{x:mac-scrapper} shows the ring and pastes from it.  {x:mac-session} saves the
+ring with the session.  {x:mac-session-lock} is the other module which keeps
+a file of the state directory.

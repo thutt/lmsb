@@ -396,7 +396,7 @@ A session of the project /home/me/src, with its record of main.c:
 12  The ring of the scrap, the recent files and the settings
 -------------------------------------------------------------
 
-Items M32, M31 and C15 (package SESSION; src/session_ring.[ch],
+Items M32, M31 and C15 (package SESSION; macros/session_ring.cb,
 src/session_prims.c, macros/scrapper.cb, history.cb and session.cb).
 
 ring.txt holds the last scraps, newest first:
@@ -421,10 +421,12 @@ At most scrap::ring entries are read (default 10, at most 100); an entry longer
 than scrap::ring_bytes (default 65536, at most 1048576) is not read, and a scrap
 longer than that is never put in the ring.  A scrap which equals an entry (same
 kind, same width for a column block, same bytes) moves that entry to the front
-instead of making a second one.  The ring follows the scrap: after each command
-the editor looks at the scrap and notes it if the newest entry differs.  The
-ring is written at each state_save, only when it changed (the file is removed
-when the ring is empty), last writer wins; it is read at the first command.  A
+instead of making a second one.  The ring follows the scrap: the module
+session_ring looks at the scrap after each key and at each of its commands and
+notes it if the newest entry differs.  The ring is written when the editor has
+been idle for a second, when it ends and at each session::save, only when it
+changed (the file is removed when the ring is empty), last writer wins; it is
+read at the first use.  A
 bad line is skipped; a file which is not a ring file or has a version above 1 is
 moved aside as ring.txt.bad (then .bad.1) with a message and the ring starts
 empty.  The scrap of scrap.txt (section 6) stays the fallback when the ring is

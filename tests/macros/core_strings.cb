@@ -378,6 +378,62 @@ module core_strings {
     }
 
 
+    // The primitives of the session modules: the quoting of the state files,
+    // the hash which names the notes, the number of the process, and the name
+    // of a file with its links resolved.
+    static string session_support(void)
+    {
+        string v;
+        string q;
+        string whole;
+
+        q = string_quote("a\"b\\c\nd\te");
+        if (q != "\"a\\\"b\\\\c\\nd\\te\"") {
+            return "string_quote: " + q;
+        }
+        if (!string_unquote(q, v) || v != "a\"b\\c\nd\te") {
+            return "string_unquote: " + v;
+        }
+        q = string_quote("x" + hex_to_bytes("01ff7f"));
+        if (q != "\"x\\x01\\xff\\x7f\"") {
+            return "string_quote of bytes: " + q;
+        }
+        if (!string_unquote(q, v) || bytes_to_hex(v) != "7801ff7f") {
+            return "string_unquote of bytes: " + bytes_to_hex(v);
+        }
+        if (string_unquote("no quote", v) != 0 ||
+            string_unquote("\"open", v) != 0 ||
+            string_unquote("\"a\" b", v) != 0 ||
+            string_unquote("\"bad \\q\"", v) != 0 ||
+            string_unquote("\"zero \\x00\"", v) != 0) {
+            return "string_unquote of a bad text";
+        }
+        if (string_unquote(string_quote(""), v) != 1 || v != "") {
+            return "string_unquote of an empty text";
+        }
+        if (string_hash("") != "cbf29ce484222325" ||
+            string_hash("a") != "af63dc4c8601ec8c" ||
+            strlen(string_hash("/a/b.c")) != 16) {
+            return "string_hash: " + string_hash("a");
+        }
+        if (inq_pid() <= 1 || !pid_alive(inq_pid()) || !pid_alive(1)) {
+            return "pid_alive of live processes";
+        }
+        if (pid_alive(0) || pid_alive(-5) || pid_alive(2000000000)) {
+            return "pid_alive of a process which is not there";
+        }
+        file_realpath("/usr/../usr/bin/nonesuch-file", whole);
+        if (whole != "/usr/bin/nonesuch-file") {
+            return "file_realpath of a new file: " + whole;
+        }
+        file_realpath("/", whole);
+        if (whole != "/") {
+            return "file_realpath of the root: " + whole;
+        }
+        return "";
+    }
+
+
     string run(void)
     {
         string r;
@@ -395,6 +451,10 @@ module core_strings {
             return r;
         }
         r = bytes();
+        if (r != "") {
+            return r;
+        }
+        r = session_support();
         if (r != "") {
             return r;
         }

@@ -240,9 +240,7 @@ PROGRAM_OBJECTS = main args charwidth screen boxdraw ctldraw keynames buffer \
 	mouse_text \
 	macro_mouse \
 	idle \
-	session_ring \
-	session_lock \
-	session_routines \
+	macro_routines \
 	session_prims \
 	macro_help
 TESTS = test_screen test_keynames test_boxdraw test_buffer test_cursor \
@@ -327,6 +325,7 @@ TESTS = test_screen test_keynames test_boxdraw test_buffer test_cursor \
 	test_mouse \
 	test_session \
 	test_session_prims \
+	test_routine_scan \
 	test_help \
 	test_macro_help \
 	test_guide \
@@ -510,9 +509,7 @@ CORE_OBJECTS = args charwidth screen keynames boxdraw ctldraw buffer cursor \
 	mouse_text \
 	macro_mouse \
 	idle \
-	session_ring \
-	session_lock \
-	session_routines \
+	macro_routines \
 	session_prims \
 	macro_help
 

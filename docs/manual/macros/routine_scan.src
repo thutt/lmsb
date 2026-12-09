@@ -1,0 +1,52 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module routine_scan.
+.doc The routine_scan module
+.h1 The routine_scan module [mac-routine-scan]
+.ix routine_scan module
+.ix Symbol list
+.ix Routines, the scan
+The module {c:routine_scan} finds the routines of the buffer by rules which
+are data and keeps the list of the buffer until the
+buffer changes.  {x:mac-routines} shows the list to the person.  The module
+reads the file {c:lang/NAME.routines} of the macro path, gives its rules to
+the scanner ({c:routine_rules_set}), and cuts the work into steps of a few
+lines ({c:routine_scan_lines}), so that the lists never block the window for
+more than a slice of the idle time.  The match of the regular expression
+against each line, the masks of the comments and the strings of the language
+and the count of the braces are in C, because a macro is too slow for them.
+
+The module keeps one list: the one of the buffer which was read last.  The
+key of the list is the buffer, its size, its changes, its language and the
+language of the rules, so that asking twice for a big file reads it once and
+another buffer takes the place of the list.
+
+.h2 Commands [mac-routine-scan-commands]
+.table 26 28
+Command | What it does
+{c:routine_scan::scan} | Read the buffer whole for the language; the number
+ | of routines, or -1.
+{c:routine_scan::step} | Read for the rest of the slice; 1 when there is
+ | more, 0 when whole, -1.
+{c:routine_scan::items} | The list: kind, name, line, ... of the last scan.
+{c:routine_scan::rows} | The lines of the list for a range of entries.
+{c:routine_scan::problem} | The first thing wrong in the file of rules.
+{c:routine_scan::started} | How many scans were started since the start.
+.end
+
+.h2 Related [mac-routine-scan-related]
+{x:mac-routines} lists the routines.  {x:prog-routines-data} describes the
+files of rules.

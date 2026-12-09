@@ -163,6 +163,7 @@ module session {
     void save_quiet(void)
     {
         keep_settings();
+        session_ring::save();
         state_save();
     }
 
@@ -172,6 +173,7 @@ module session {
     {
         search::save_state();
         keep_settings();
+        session_ring::save();
         if (state_save()) {
             message("Session saved.");
         }

@@ -364,6 +364,21 @@ Messages: none.
 Related: {c:language_for_extension},
 {x:prog-primitives-languages-language-for-extension}.
 
+.h3 language_note_add [prog-primitives-languages-language-note-add]
+Adds a sentence to the notes which {c:language_notes} tells; a sentence is
+added once.
+.code
+language_note_add (string text)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:text} | a string
+.end
+Result: 1.
+Messages: none.
+Related: {c:language_notes}, {x:prog-primitives-languages-language-notes}.
+
 .h3 language_notes [prog-primitives-languages-language-notes]
 What is wrong in the configuration of the languages (a lang::NAME::KEY with a
 value which is not good), in a data file of a language (a .lang file with an
@@ -523,143 +538,68 @@ Argument | Type
 .end
 Result: How many routines.
 Messages: none.
-Related: {c:routine_scan}, {x:prog-primitives-languages-routine-scan}.
+Related: {c:routine_scan_lines},
+{x:prog-primitives-languages-routine-scan-lines}.
 
-.h3 routine_rows [prog-primitives-languages-routine-rows]
-Makes the lines of the list of the routines of the buffer from the finished
-scan (see {c:routine_scan_step}), in C.  A macro which makes these lines from
-the list of {c:routine_scan} takes a time which grows with the square of the
-length of the list, because a macro hands a list on by copying it.
+.h3 routine_rules_set [prog-primitives-languages-routine-rules-set]
+Makes the rules of a language the rules for {c:routine_scan_lines}.  The
+module {c:routine_scan} reads them from the file {c:lang/NAME.routines} and
+gives them here.  {c:rules} has three items for each rule: the kind (one
+word), the regular expression (POSIX syntax; the first group is the name) and
+1 when the case of letters does not matter.  {c:options} is the sum of 1 (the
+rules do not see comments), 2 (strings) and 4 (characters).  {c:container}
+lists the kinds whose entry makes the next brace a scope of declarations,
+{c:outside} the kinds which are found only when no brace of code is open.
+{c:errors} gets one item for each rule: empty when the rule was taken, else
+why not.  There are 64 sets of rules; the one used longest ago is dropped for
+a new one.
 .code
-routine_rows (string language, int first, int count, string name,
-              out string text)
+routine_rules_set (string name, list rules, int options, list container,
+                   list outside, out list errors)
 .end
 Arguments:
 .table 18 43
 Argument | Type
-{c:language} | a string
-{c:first} | an int, the number of the first entry, from 1
-{c:count} | an int, the most entries
-{c:name} | a string, the name of a buffer, or "" for none
-{c:text} | a variable of type string, set by the primitive
+{c:name} | a string
+{c:rules} | a list
+{c:options} | an int
+{c:container} | a list
+{c:outside} | a list
+{c:errors} | a variable of type list, set by the primitive
 .end
-Result: How many lines are in {c:text} (0 past the end), or -1 when the scan
-of the buffer is not whole.  A line is "kind  name  (line N)", or, with the
-name of a buffer, "kind  name  (NAME:N)"; a line end stands between the lines.
+Result: How many rules were taken.
 Messages: none.
-Related: {c:routine_scan_step}, {x:prog-primitives-languages-routine-scan-step}.
+Related: {c:routine_scan_lines},
+{x:prog-primitives-languages-routine-scan-lines}.
 
-.h3 routine_scan [prog-primitives-languages-routine-scan]
-The routines of the buffer by the rules of the language, which are the file
-{c:lang/NAME.routines} of the macro path: a list of kind, name, line, kind,
-name, line, ...  Each line of the buffer is tried against the rules in order
-and the first which matches gives one entry (the name is the first group of
-its expression).  "problem" is the description of the first bad rule of the
-file, or "".  A language which has no rules file is read by its routine words
-(the kind is "routine").  The scan is kept until the buffer changes, for each
-buffer.
+.h3 routine_scan_lines [prog-primitives-languages-routine-scan-lines]
+Reads {c:count} lines of the current buffer from line {c:first} (from 1) for
+its routines by the rules which {c:routine_rules_set} made for the language
+{c:name}, or, with the name "", by the routine words of the language of the
+buffer.  Each line is tried against the rules in order and the first which
+matches gives one entry, put at the end of {c:entries} as kind, name and line
+(from 1).  The rules read a line without its comments and strings when the
+buffer is of that language.  The scan is made in steps: {c:state} is "" for
+the first line and else the {c:state_out} of the step before, which holds the
+braces which are open.
 .code
-routine_scan (string language, out list routines, out string problem)
+routine_scan_lines (string name, int first, int count, string state,
+                    out list entries, out string state_out)
 .end
 Arguments:
 .table 18 43
 Argument | Type
-{c:language} | a string
-{c:routines} | a variable of type list, set by the primitive
-{c:problem} | a variable of type string, set by the primitive
+{c:name} | a string
+{c:first} | an int
+{c:count} | an int
+{c:state} | a string
+{c:entries} | a variable of type list, set by the primitive
+{c:state_out} | a variable of type string, set by the primitive
 .end
-Result: How many routines, or -1 when the language has neither a rules file
-nor routine words.
+Result: How many lines were read (0 past the end), -2 when there are no rules of
+the name, -1 when the name is "" and the buffer has no language.
 Messages: none.
-Related: {c:routine_list}, {x:prog-primitives-languages-routine-list}.
-
-.h3 routine_scan_step [prog-primitives-languages-routine-scan-step]
-Reads the buffer for its routines by the rules of the language for at most
-the given time, and goes on later where it stopped, so that a big buffer is
-read in slices (the scan which is not done is kept for the buffer, as the
-finished ones are, and starts again if the buffer changed).  A few lines are
-read every time, so that a time of 0 goes on.  A language with no rules file
-is read by its routine words.  When the call returns 0 the list is whole and
-{c:routine_scan} gives it at once.
-.code
-routine_scan_step (string language, int milliseconds)
-.end
-Arguments:
-.table 18 43
-Argument | Type
-{c:language} | a string
-{c:milliseconds} | an int, the most time to read for
-.end
-Result: 1 when there is more to read (call it again), 0 when the list of the
-buffer is whole, and -1 when the language has neither rules nor routine
-words.
-Messages: none.
-Related: {c:routine_scan}, {x:prog-primitives-languages-routine-scan}.
-
-.h3 routine_scans [prog-primitives-languages-routine-scans]
-Returns the number of scans which {c:routine_scan} made since the start; a
-second call on a buffer which did not change makes none.
-.code
-routine_scans ()
-.end
-Arguments: none.
-Result: The number of scans which {c:routine_scan} made since the start; a
-second call on a buffer which did not change makes none.
-Messages: none.
-Related: {c:routine_scan}, {x:prog-primitives-languages-routine-scan}.
-
-.h3 scrap_ring_clear [prog-primitives-languages-scrap-ring-clear]
-Empties the ring and the scrap.
-.code
-scrap_ring_clear ()
-.end
-Arguments: none.
-Result: The number of scraps which the ring held.
-Messages: none.
-Related: {c:scrap_ring_count}, {x:prog-primitives-languages-scrap-ring-count}.
-
-.h3 scrap_ring_count [prog-primitives-languages-scrap-ring-count]
-The number of scraps in the ring of the scrap (the last {c:scrap::ring}
-scraps, the newest first), after the ring has noted the scrap.
-.code
-scrap_ring_count ()
-.end
-Arguments: none.
-Result: The number.
-Messages: none.
-Related: {c:scrap_ring_clear}, {x:prog-primitives-languages-scrap-ring-clear}.
-
-.h3 scrap_ring_label [prog-primitives-languages-scrap-ring-label]
-The line which a list shows for scrap number n (1 is the newest): its first
-line, cut at 48 columns with "..." if longer, then the kind (chars, column or
-lines) and the size in bytes in brackets.
-.code
-scrap_ring_label (int n, out string text)
-.end
-Arguments:
-.table 18 43
-Argument | Type
-{c:n} | an int
-{c:text} | a variable of type string, set by the primitive
-.end
-Result: 1, or 0 for a number out of range.
-Messages: none.
-Related: {c:scrap_ring_count}, {x:prog-primitives-languages-scrap-ring-count}.
-
-.h3 scrap_ring_use [prog-primitives-languages-scrap-ring-use]
-Makes scrap number n of the ring the scrap, and moves it to the front of the
-ring; paste then inserts it.
-.code
-scrap_ring_use (int n)
-.end
-Arguments:
-.table 18 43
-Argument | Type
-{c:n} | an int
-.end
-Result: 1, or 0 for a number out of range.
-Messages: none.
-Related: {c:scrap_ring_label}, {x:prog-primitives-languages-scrap-ring-label}.
+Related: {c:routine_rules_set}, {x:prog-primitives-languages-routine-rules-set}.
 
 .h3 set_font [prog-primitives-languages-set-font]
 Uses another font and draws everything again; the choice is kept in the

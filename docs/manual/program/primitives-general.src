@@ -423,6 +423,22 @@ Result: The number of lines, or -1 with the reason in {c:inq_core_error}.
 Messages: none.
 Related: {c:write_file_lines}, {x:prog-primitives-general-write-file-lines}.
 
+.h3 string_hash [prog-primitives-general-string-hash]
+The 64 bit FNV-1a hash of a text, as 16 lower case hexadecimal digits.  It is
+the hash which names the files of the state directory
+({c:docs/STATE-FORMAT.txt}).
+.code
+string_hash (string s)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:s} | a string
+.end
+Result: The 16 digits.
+Messages: none.
+Related: {c:string_quote}, {x:prog-primitives-general-string-quote}.
+
 .h3 string_match [prog-primitives-general-string-match]
 Looks for a pattern in a string, with the pattern engine of the editor, from
 the byte start (from 1).  syntax is 0 for the syntax of the editor, 1 for
@@ -453,6 +469,23 @@ Messages: Bad pattern; the pattern needs too many steps; the syntax is 0, 1 or
 2.
 Related: {c:string_replace}, {x:prog-primitives-general-string-replace}.
 
+.h3 string_quote [prog-primitives-general-string-quote]
+The text in double quotes, written as the configuration and state files write
+a value: a backslash, a quote, a line feed (\n), a carriage return (\r) and a
+tab (\t) with a backslash, and every other control byte, the byte 127 and every
+byte above 127 as \xHH.  The result is one line of ASCII.
+.code
+string_quote (string s)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:s} | a string
+.end
+Result: The quoted text.
+Messages: none.
+Related: {c:string_unquote}, {x:prog-primitives-general-string-unquote}.
+
 .h3 string_replace [prog-primitives-general-string-replace]
 Replaces the first match (all 0) or every match (all 1) of a pattern.  In the
 replacement, {c:\0} to {c:\9} stand for the whole match and the groups, and
@@ -475,6 +508,23 @@ Argument | Type
 Result: The new string.
 Messages: Bad pattern; the pattern needs too many steps.
 Related: {c:string_match}, {x:prog-primitives-general-string-match}.
+
+.h3 string_unquote [prog-primitives-general-string-unquote]
+Reads a text which {c:string_quote} made.  It must be one quoted string and
+nothing else; a bad escape, a text with no end quote, text after the end quote
+and a result which holds a zero byte are refused.
+.code
+string_unquote (string s, out string value)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:s} | a string
+{c:value} | a variable of type string, set by the primitive
+.end
+Result: 1, or 0 for a text which is not good (the value is then empty).
+Messages: none.
+Related: {c:string_quote}, {x:prog-primitives-general-string-quote}.
 
 .h3 write_file_lines [prog-primitives-general-write-file-lines]
 Writes the items of a list, each followed by a line feed, to a temporary file

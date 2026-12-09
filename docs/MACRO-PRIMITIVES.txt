@@ -127,6 +127,14 @@ Done
   compress               done.  Language library.  compress (s): each run of
                          blanks (spaces, tabs) becomes its last character;
                          the blanks at the end go (probe 54).
+  file_realpath          done.  file_realpath (path, whole): the name of the
+                         file with the links resolved; a file which is not
+                         there yet gets the resolved name of its directory.
+                         Returns 1.
+  inq_pid                done.  inq_pid (): the number of the process of the
+                         editor.
+  pid_alive              done.  pid_alive (pid): 1 if a process with the number
+                         exists (also one of another user), else 0.
   string_columns         done.  string_columns (text, column): the screen
                          columns which the text takes when it starts at the
                          column (from 1) of the current buffer, by the column
@@ -482,6 +490,15 @@ Done
                          Returns 1 if a build was running, else 0.  The build
                          ends (and its message is given) when the editor next
                          reads the output.
+  string_hash            done.  string_hash (text): the 64 bit FNV-1a hash of
+                         the text as 16 hexadecimal digits; it names the files
+                         of the state directory.
+  string_quote           done.  string_quote (text): the text in double quotes
+                         with the escapes of the state files, as one line of
+                         ASCII.
+  string_unquote         done.  string_unquote (text, value): the reverse of
+                         string_quote.  Returns 1, or 0 for a text which is
+                         not one good quoted string.
   strlen                 done.  Language library.  Bytes.
   substr                 done.  Language library.  substr (s, start, length),
                          all required.  Start counts from 1; out of range
@@ -1111,17 +1128,6 @@ module macros/autosave.cb does the work on the events of the core.)
                          ms): read the buffer for its routines for at most
                          ms, go on later where it stopped; 1 more, 0 whole,
                          -1 no rules and no words (src/session_prims.c).
-  scrap_ring_count       done (package SESSION).  scrap_ring_count (): the
-                         number of scraps in the ring of the scrap.
-  scrap_ring_label       done (package SESSION).  scrap_ring_label (n, text):
-                         the line of a list for scrap n (1 is the newest):
-                         first line, kind and size.  Returns 1, or 0 out of
-                         range.
-  scrap_ring_use         done (package SESSION).  scrap_ring_use (n): scrap n
-                         becomes the scrap and moves to the front of the ring.
-                         Returns 1, or 0 out of range.
-  scrap_ring_clear       done (package SESSION).  scrap_ring_clear (): empties
-                         the ring and the scrap; returns how many there were.
   set_indent             done.  set_indent (line, width).  Gives the line the
                          indent (tabs as far as the tab stops go if the
                          language wants them, then spaces).  Returns 1, or 0

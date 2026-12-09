@@ -22,9 +22,8 @@
  * saved with the session.  A key shows the ring as a list which narrows as
  * letters are typed, each line with the first line of the scrap and its size;
  * the one chosen is pasted (Shift-Ins) or only made the current scrap
- * (Ctrl-Ins).  The primitives are scrap_ring_count, scrap_ring_label,
- * scrap_ring_use and scrap_ring_clear (src/session_prims.c).  The keys are in
- * keytables/default.keys.
+ * (Ctrl-Ins).  The ring itself is kept by the module session_ring.  The keys
+ * are in keytables/default.keys.
  */
 
 module scrapper {
@@ -36,10 +35,11 @@ module scrapper {
         int count;
         int at;
 
-        count = scrap_ring_count();
+        count = session_ring::count();
         at = 1;
         while (at <= count) {
-            if (scrap_ring_label(at, label)) {
+            label = session_ring::label(at);
+            if (label != "") {
                 list_append(items, label);
             }
             at = at + 1;
@@ -56,7 +56,7 @@ module scrapper {
         list items;
         int choice;
 
-        if (scrap_ring_count() == 0) {
+        if (session_ring::count() == 0) {
             message("The scrap ring is empty.");
 
             return 0;
@@ -80,7 +80,7 @@ module scrapper {
         if (choice == 0) {
             return 0;
         }
-        if (!scrap_ring_use(choice)) {
+        if (!session_ring::use(choice)) {
             return 0;
         }
 
@@ -98,7 +98,7 @@ module scrapper {
         if (choice == 0) {
             return 0;
         }
-        if (!scrap_ring_use(choice)) {
+        if (!session_ring::use(choice)) {
             return 0;
         }
         message("The scrap is now the one chosen.");
@@ -111,12 +111,12 @@ module scrapper {
      * ring). */
     int paste_older(void)
     {
-        if (scrap_ring_count() < 2) {
+        if (session_ring::count() < 2) {
             message("There is no older scrap.");
 
             return 0;
         }
-        scrap_ring_use(2);
+        session_ring::use(2);
 
         return paste();
     }
@@ -127,7 +127,7 @@ module scrapper {
     {
         int count;
 
-        count = scrap_ring_clear();
+        count = session_ring::clear();
         if (count == 1) {
             message("The scrap ring is empty (1 scrap removed).");
         } else {

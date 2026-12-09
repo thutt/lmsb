@@ -154,6 +154,22 @@ Result: Their number.
 Messages: none.
 Related: {c:find_file}, {x:prog-primitives-files-find-file}.
 
+.h3 file_realpath [prog-primitives-files-file-realpath]
+The name of a file with its symbolic links resolved.  A file which does not
+exist yet gets the resolved name of its directory and its own last part.
+.code
+file_realpath (string path, out string whole)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:path} | a string
+{c:whole} | a variable of type string, set by the primitive
+.end
+Result: 1.
+Messages: none.
+Related: {c:dir_absolute}, {x:prog-primitives-directories-dir-absolute}.
+
 .h3 find_file [prog-primitives-files-find-file]
 {c:find_file} (name, size, date, time, mode) gives the next file of
 {c:file_pattern} in the variables; variables at the end may be left out.  The
@@ -204,6 +220,16 @@ Result: 1.
 Messages: none.
 Related: {c:output_file}, {x:prog-primitives-files-output-file}.
 
+.h3 inq_pid [prog-primitives-files-inq-pid]
+The number of the process of the editor.
+.code
+inq_pid ()
+.end
+Arguments: none.
+Result: The number.
+Messages: none.
+Related: {c:pid_alive}, {x:prog-primitives-files-pid-alive}.
+
 .h3 output_file [prog-primitives-files-output-file]
 Changes the name which the next write uses.  A name which is a file already is
 refused.
@@ -218,6 +244,21 @@ Argument | Type
 Result: 1 if the name was changed, else 0.
 Messages: none.
 Related: {c:find_file}, {x:prog-primitives-files-find-file}.
+
+.h3 pid_alive [prog-primitives-files-pid-alive]
+Tells whether a process with the number exists.  A process of another user,
+which cannot be signalled, exists too.
+.code
+pid_alive (int pid)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:pid} | an int
+.end
+Result: 1 if the process exists, else 0 (also for a number below 1).
+Messages: none.
+Related: {c:inq_pid}, {x:prog-primitives-files-inq-pid}.
 
 .h3 process [prog-primitives-files-process]
 Reads and runs keys and the mouse, as the editor does when no macro runs,

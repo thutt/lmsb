@@ -35,8 +35,8 @@
 #include "layer.h"
 #include "macro_config.h"
 #include "macro_dialog.h"
+#include "macro_core.h"
 #include "session_helpers.h"
-#include "session_lock.h"
 #include "session_prims.h"
 #include "statedir.h"
 
@@ -81,6 +81,16 @@ static const char probe_source[] =
     "        s1 = \"\";\n"
     "        inq_scrap_text(s1, n1);\n"
     "        return s1;\n"
+    "    }\n"
+    "    int scrap_hex(string hex, int kind)\n"
+    "    {\n"
+    "        return set_scrap_info(hex_to_bytes(hex), kind);\n"
+    "    }\n"
+    "    string scrap_as_hex(void)\n"
+    "    {\n"
+    "        s1 = \"\";\n"
+    "        inq_scrap_text(s1, n1);\n"
+    "        return bytes_to_hex(s1);\n"
     "    }\n"
     "    string ring(void)\n"
     "    {\n"
@@ -205,9 +215,25 @@ start(void)
 }
 
 
+/* Deliver the events which wait: the handlers of the macros run one at a
+ * time from the main loop of the program. */
+static void
+deliver(void)
+{
+    size_t i;
+
+    for (i = 0; i < 10; i++) {
+        editor_events_run(&editor, 50);
+    }
+}
+
+
 static void
 stop(void)
 {
+    /* The program fires the event shutdown before it ends. */
+    macro_core_fire(&editor.core, EV_SHUTDOWN, "");
+    deliver();
     macro_config_attach(NULL);
     macro_dialog_free(&dialogs);
     editor_free(&editor);
@@ -217,7 +243,8 @@ stop(void)
 }
 
 
-/* Run a command; returns its int result or -999, and keeps a string result. */
+/* Run a command; returns its int result or -999, and keeps a string result.
+ * The program fires the event key for every key it handles; so does this. */
 static char result_text[8192];
 
 static int64_t
@@ -239,6 +266,8 @@ run(const char *command)
     }
     macro_value_clear(&result);
     editor_command(&editor, "nothing");
+    macro_core_fire(&editor.core, EV_KEY, "s", "Nul");
+    deliver();
 
     return value;
 }
@@ -308,17 +337,17 @@ test_ring_keys(void)
 
     /* A scrap noted at the next command, newest first. */
     CHECK(run("probe::scrap \"alpha one\" 1") == 1);
-    CHECK(run("scrap_ring_count") == 1);
+    CHECK(run("session_ring::count") == 1);
     CHECK(run("probe::scrap \"beta\\ntwo\\n\" 3") == 1);
     CHECK(run("probe::scrap \"gamma\" 1") == 1);
-    CHECK(run("scrap_ring_count") == 3);
+    CHECK(run("session_ring::count") == 3);
     CHECK(run("probe::ring") == -999);
     CHECK_TEXT(result_text, "gamma  [chars, 5 bytes]|beta  [lines, 9 bytes]|"
                "alpha one  [chars, 9 bytes]");
 
     /* The same scrap again moves nothing and adds nothing. */
     CHECK(run("probe::scrap \"gamma\" 1") == 1);
-    CHECK(run("scrap_ring_count") == 3);
+    CHECK(run("session_ring::count") == 3);
 
     /* Shift-Ins: filter the list by typing, pick one, paste it. */
     script_reset(&script);
@@ -369,39 +398,39 @@ test_ring_keys(void)
 
     /* The limit: scrap::ring is read at every command. */
     CHECK(run("config_set \"scrap::ring\" \"2\"") == 1);
-    CHECK(run("scrap_ring_count") == 2);
+    CHECK(run("session_ring::count") == 2);
     CHECK(run("probe::scrap \"delta\" 1") == 1);
-    CHECK(run("scrap_ring_count") == 2);
+    CHECK(run("session_ring::count") == 2);
     CHECK(run("probe::ring") == -999);
     CHECK_TEXT(result_text, "delta  [chars, 5 bytes]|ab  [column, 6 bytes]");
     CHECK(run("config_set \"scrap::ring\" \"0\"") == 1);
-    CHECK(run("scrap_ring_count") == 0);
+    CHECK(run("session_ring::count") == 0);
     CHECK(run("probe::scrap \"epsilon\" 1") == 1);
-    CHECK(run("scrap_ring_count") == 0);
+    CHECK(run("session_ring::count") == 0);
     CHECK(run("probe::scrap_text") == -999);
     CHECK_TEXT(result_text, "epsilon");
     CHECK(run("config_set \"scrap::ring\" \"10\"") == 1);
     CHECK(run("scrapper::clear") == 1);
     CHECK(strstr(editor.message, "(1 scrap removed)") != NULL);
-    CHECK(run("scrap_ring_count") == 0);
+    CHECK(run("session_ring::count") == 0);
 
     /* The size limit: a longer scrap is the scrap but not in the ring. */
     CHECK(run("config_set \"scrap::ring_bytes\" \"6\"") == 1);
     CHECK(run("probe::scrap \"0123456\" 1") == 1);
-    CHECK(run("scrap_ring_count") == 0);
+    CHECK(run("session_ring::count") == 0);
     CHECK(run("probe::scrap \"012345\" 1") == 1);
-    CHECK(run("scrap_ring_count") == 1);
+    CHECK(run("session_ring::count") == 1);
     CHECK(run("config_set \"scrap::ring_bytes\" \"65536\"") == 1);
 
     /* Shift-Del asks; n keeps the ring, y empties it and the scrap. */
     script_reset(&script);
     type_keys("n");
     press("Shift-Del", "", MOD_SHIFT);
-    CHECK(run("scrap_ring_count") == 1);
+    CHECK(run("session_ring::count") == 1);
     script_reset(&script);
     type_keys("y");
     press("Shift-Del", "", MOD_SHIFT);
-    CHECK(run("scrap_ring_count") == 0);
+    CHECK(run("session_ring::count") == 0);
     CHECK(run("probe::scrap_text") == -999);
     CHECK_TEXT(result_text, "");
 
@@ -422,11 +451,12 @@ test_state_round_trip(void)
     start();
     CHECK(run("probe::scrap \"first\" 1") == 1);
     CHECK(run("probe::scrap \"second\\nline\\n\" 3") == 1);
-    CHECK(run("scrap_ring_count") == 2);
+    CHECK(run("session_ring::count") == 2);
     CHECK(run("probe::hist_add \"edit\" \"one.txt\"") == 1);
     CHECK(run("probe::hist_add \"edit\" \"two.txt\"") == 1);
     CHECK(run("probe::hist_add \"find\" \"needle\"") == 1);
     CHECK(run("probe::hist_add \"password\" \"hunter2\"") == 1);
+    CHECK(run("session_ring::save") == -999);
     CHECK(run("state_save") == 1);
     helper_path(state_dir, "ring.txt", path, sizeof path);
     CHECK(helper_exists(path) != 0);
@@ -435,7 +465,7 @@ test_state_round_trip(void)
     start();
     CHECK(run("probe::scrap_text") == -999);
     CHECK_TEXT(result_text, "second\nline\n");
-    CHECK(run("scrap_ring_count") == 2);
+    CHECK(run("session_ring::count") == 2);
     CHECK(run("probe::ring") == -999);
     CHECK_TEXT(result_text, "second  [lines, 12 bytes]|first  [chars, 5 "
                "bytes]");
@@ -448,12 +478,13 @@ test_state_round_trip(void)
      * scrap.txt then stays empty too. */
     CHECK(run("scrapper::clear") == 2);
     CHECK(strstr(editor.message, "(2 scraps removed)") != NULL);
+    CHECK(run("session_ring::save") == -999);
     CHECK(run("state_save") == 1);
     CHECK(helper_exists(path) == 0);
     stop();
 
     start();
-    CHECK(run("scrap_ring_count") == 0);
+    CHECK(run("session_ring::count") == 0);
     stop();
 
     /* Corrupt files in the state directory are moved aside; the start
@@ -470,12 +501,13 @@ test_state_round_trip(void)
         CHECK(helper_put(other, "\0\1\2binary", 9) == 0);
     }
     start();
-    CHECK(run("scrap_ring_count") == 0);
+    CHECK(run("session_ring::count") == 0);
     CHECK(strstr(env->notes, "history.txt") != NULL);
     CHECK(helper_exists(path) == 0);
     snprintf(path + strlen(path), sizeof path - strlen(path), ".bad");
     CHECK(helper_exists(path) != 0);
     CHECK(run("probe::hist_count \"edit\"") == 0);
+    CHECK(run("session_ring::save") == -999);
     CHECK(run("state_save") == 1);
     stop();
 }
@@ -552,6 +584,7 @@ test_recent_files(void)
     CHECK(run("config_set \"files::recent\" \"50\"") == 1);
     CHECK(run("probe::recent") == -999);
     CHECK(strstr(result_text, "four.txt") == NULL);
+    CHECK(run("session_ring::save") == -999);
     CHECK(run("state_save") == 1);
     stop();
 
@@ -591,6 +624,7 @@ test_recent_after_restore(void)
     CHECK(run("probe::recent") == -999);
     CHECK(opened_in_order(result_text));
     run("session::save_quiet");
+    CHECK(run("session_ring::save") == -999);
     CHECK(run("state_save") == 1);
     stop();
 
@@ -679,15 +713,15 @@ test_routines(void)
 
     /* The scan is cached until the buffer changes. */
     {
-        int64_t before = run("routine_scans");
+        int64_t before = run("routine_scan::started");
 
         CHECK(run("routines::entries") == -999);
-        CHECK(run("routine_scans") == before);
+        CHECK(run("routine_scan::started") == before);
         run("goto_line 1");
         run("insert \"def added(): pass\\n\"");
         press("Ctrl-PgDn", "", MOD_CTRL);
         CHECK(run("probe::line") == 4);
-        CHECK(run("routine_scans") == before + 1);
+        CHECK(run("routine_scan::started") == before + 1);
     }
 
     /* A definition in a string over several lines is no routine: the rules
@@ -885,13 +919,36 @@ test_read_only_write(void)
 }
 
 
+/* The path of the lock note of a whole file name in the state directory. */
+static void
+note_path(const char *name, char *note, size_t size)
+{
+    snprintf(note, size, "%s/locks/%016llx", env->dir.root,
+             statedir_hash(name));
+}
+
+
+/* Write the lock note of a process, as an editor does which holds a file. */
+static void
+hold_note(const char *name, long pid)
+{
+    char note[PATH_MAX + 80];
+    char directory[PATH_MAX + 80];
+    char text[PATH_MAX + 80];
+
+    snprintf(directory, sizeof directory, "%s/locks", env->dir.root);
+    mkdir(directory, 0700);
+    note_path(name, note, sizeof note);
+    snprintf(text, sizeof text, "%ld\n%s\n", pid, name);
+    CHECK(helper_put(note, text, strlen(text)) == 0);
+}
+
+
 static void
 test_lock_note(void)
 {
     char path[PATH_MAX * 2];
     char name[PATH_MAX];
-    char message[PATH_MAX + 200];
-    pid_t other = 0;
 
     make_file("shared.txt", "s\n");
     helper_path(project, "shared.txt", path, sizeof path);
@@ -899,15 +956,16 @@ test_lock_note(void)
 
     /* Another live process (our parent) holds the file. */
     statedir_canonical(path, name, sizeof name);
-    CHECK(slock_take(env->dir.root, name, getppid(), &other, message,
-                     sizeof message) == SLOCK_FREE);
+    hold_note(name, conv_long(getppid()));
     open_in_project("shared.txt");
+    deliver();
     CHECK(strstr(editor.message, "also open in another lmsb") != NULL);
     CHECK(run("inq_buffer_count") >= 2);
 
     /* A file nobody holds says nothing; leaving gives the note up. */
     make_file("alone.txt", "x\n");
     open_in_project("alone.txt");
+    deliver();
     CHECK(strstr(editor.message, "another lmsb") == NULL);
     {
         char note[PATH_MAX + 80];
@@ -916,12 +974,21 @@ test_lock_note(void)
 
         helper_path(project, "alone.txt", alone, sizeof alone);
         statedir_canonical(alone, alone_name, sizeof alone_name);
-        CHECK(slock_note_path(env->dir.root, alone_name, note,
-                              sizeof note) == 0);
+        note_path(alone_name, note, sizeof note);
         CHECK(helper_exists(note) != 0);
         CHECK(run("delete_curr_buffer") != -999);
+        deliver();
         CHECK(helper_exists(note) == 0);
     }
+
+    /* A note of a process which is gone is replaced without a word. */
+    make_file("stale.txt", "x\n");
+    helper_path(project, "stale.txt", path, sizeof path);
+    statedir_canonical(path, name, sizeof name);
+    hold_note(name, 2147483646L);
+    open_in_project("stale.txt");
+    deliver();
+    CHECK(strstr(editor.message, "another lmsb") == NULL);
     stop();
 }
 
@@ -942,18 +1009,299 @@ test_lock_modes(void)
     helper_path(project, "modes.txt", path, sizeof path);
     start();
     open_in_project("modes.txt");
+    deliver();
     statedir_canonical(path, name, sizeof name);
-    CHECK(slock_note_path(env->dir.root, name, note, sizeof note) == 0);
+    note_path(name, note, sizeof note);
     CHECK(helper_exists(note) != 0);
     CHECK(stat(note, &info) == 0 && (info.st_mode & 0777) == 0600);
     snprintf(directory, sizeof directory, "%s/locks", env->dir.root);
     CHECK(stat(directory, &info) == 0 && (info.st_mode & 0777) == 0700);
 
-    /* The end of the program detaches the configuration before the editor
-     * is freed, as stop does. */
+    /* The end of the program fires the event shutdown, as stop does. */
     stop();
     CHECK(helper_exists(note) == 0);
     umask(old);
+}
+
+
+/* The rules of the ring: what is put in, what is left out, the limits and the
+ * text of a label. */
+static void
+test_ring_rules(void)
+{
+    char wide[128];
+    char label[256];
+
+    start();
+    CHECK(run("config_set \"scrap::ring\" \"3\"") == 1);
+    CHECK(run("config_set \"scrap::ring_bytes\" \"100\"") == 1);
+    CHECK(run("session_ring::count") == 0);
+
+    /* An empty scrap is not put in. */
+    CHECK(run("probe::scrap \"\" 1") == 1);
+    CHECK(run("session_ring::count") == 0);
+    CHECK(run("probe::scrap \"one\" 1") == 1);
+    CHECK(run("probe::scrap \"two\" 1") == 1);
+    CHECK(run("probe::scrap \"three\\n\" 3") == 1);
+    CHECK(run("session_ring::count") == 3);
+    CHECK(run("session_ring::label 4") == -999);
+    CHECK_TEXT(result_text, "");
+
+    /* The fourth entry pushes out the oldest. */
+    CHECK(run("probe::scrap \"four\" 1") == 1);
+    CHECK(run("session_ring::count") == 3);
+    CHECK(run("probe::ring") == -999);
+    CHECK_TEXT(result_text, "four  [chars, 4 bytes]|three  [lines, 6 bytes]|"
+               "two  [chars, 3 bytes]");
+
+    /* An equal entry moves to the front. */
+    CHECK(run("probe::scrap \"two\" 1") == 1);
+    CHECK(run("session_ring::count") == 3);
+    CHECK(run("probe::ring") == -999);
+    CHECK_TEXT(result_text, "two  [chars, 3 bytes]|four  [chars, 4 bytes]|"
+               "three  [lines, 6 bytes]");
+
+    /* The same bytes of another kind are another entry. */
+    CHECK(run("probe::scrap \"two\" 3") == 1);
+    CHECK(run("session_ring::count") == 3);
+    CHECK(run("probe::ring") == -999);
+    CHECK_TEXT(result_text, "two  [lines, 3 bytes]|two  [chars, 3 bytes]|"
+               "four  [chars, 4 bytes]");
+
+    /* A scrap which is too long is the scrap but not in the ring. */
+    CHECK(run("session_ring::clear") == 3);
+    memset(wide, 'x', 101);
+    wide[101] = '\0';
+    snprintf(label, sizeof label, "probe::scrap \"%s\" 1", wide);
+    CHECK(run(label) == 1);
+    CHECK(run("session_ring::count") == 0);
+    wide[100] = '\0';
+    snprintf(label, sizeof label, "probe::scrap \"%s\" 1", wide);
+    CHECK(run(label) == 1);
+    CHECK(run("session_ring::count") == 1);
+
+    /* Lowering the limit drops the oldest; zero turns the ring off; a limit
+     * above the largest one is cut to it. */
+    CHECK(run("config_set \"scrap::ring\" \"10\"") == 1);
+    CHECK(run("session_ring::clear") == 1);
+    CHECK(run("probe::scrap \"a\" 1") == 1);
+    CHECK(run("probe::scrap \"b\" 1") == 1);
+    CHECK(run("probe::scrap \"c\" 1") == 1);
+    CHECK(run("config_set \"scrap::ring\" \"2\"") == 1);
+    CHECK(run("session_ring::count") == 2);
+    CHECK(run("probe::ring") == -999);
+    CHECK_TEXT(result_text, "c  [chars, 1 bytes]|b  [chars, 1 bytes]");
+    CHECK(run("config_set \"scrap::ring\" \"0\"") == 1);
+    CHECK(run("session_ring::count") == 0);
+
+    /* The label has the first line, the size and the kind; control bytes
+     * are shown as blanks and a long line is cut. */
+    CHECK(run("config_set \"scrap::ring\" \"10\"") == 1);
+    CHECK(run("probe::scrap \"first line\\nsecond\\n\" 3") == 1);
+    CHECK(run("session_ring::label 1") == -999);
+    CHECK_TEXT(result_text, "first line  [lines, 18 bytes]");
+    CHECK(run("probe::scrap \"a\\tb\" 1") == 1);
+    CHECK(run("session_ring::label 1") == -999);
+    CHECK_TEXT(result_text, "a b  [chars, 3 bytes]");
+    memset(wide, 'w', 80);
+    wide[80] = '\0';
+    snprintf(label, sizeof label, "probe::scrap \"%s\" 1", wide);
+    CHECK(run(label) == 1);
+    CHECK(run("session_ring::label 1") == -999);
+    CHECK(strstr(result_text, "wwww...  [chars, 80 bytes]") != NULL);
+    CHECK(strlen(result_text) == 48 + strlen("...  [chars, 80 bytes]"));
+    CHECK(run("probe::scrap \"x\\ny\\n\" 2") == 1);
+    CHECK(run("session_ring::label 1") == -999);
+    CHECK_TEXT(result_text, "x  [column, 4 bytes]");
+    CHECK(run("session_ring::use 99") == 0);
+    stop();
+}
+
+
+/* The ring file: every byte survives, the file is ASCII with short lines,
+ * a smaller limit drops the oldest, and a bad file is skipped, or moved
+ * aside, without a failure of the start. */
+static void
+test_ring_file(void)
+{
+    char path[PATH_MAX * 2];
+    char moved[PATH_MAX * 2 + 16];
+    char hex[2 * 255 + 1];
+    char command[2 * 255 + 80];
+    char *text;
+    size_t length = 0;
+    size_t i;
+
+    helper_path(state_dir, "ring.txt", path, sizeof path);
+    unlink(path);
+    for (i = 0; i < 255; i++) {
+        snprintf(hex + 2 * i, 3, "%02x", conv_uint(conv_i64(i + 1)));
+    }
+    start();
+    snprintf(command, sizeof command, "probe::scrap_hex \"%s\" 1", hex);
+    CHECK(run(command) == 1);
+    CHECK(run("probe::scrap \"line one\\r\\nline two\\n\" 3") == 1);
+    CHECK(run("probe::scrap \"ab\\ncd\\n\" 2") == 1);
+    CHECK(run("session_ring::count") == 3);
+    CHECK(run("session_ring::save") == -999);
+    text = helper_get(path, &length);
+    CHECK(text != NULL);
+    if (text != NULL) {
+        size_t line = 0;
+
+        for (i = 0; i < length; i++) {
+            CHECK(conv_uchar(text[i]) < 127);
+            if (text[i] == '\n') {
+                line = 0;
+            } else {
+                line++;
+                CHECK(line < 4100);
+            }
+        }
+        CHECK(strncmp(text, "[ring]\nversion=1\n", 17) == 0);
+    }
+    free(text);
+    stop();
+
+    /* The ring comes back whole, with the bytes of the oldest entry. */
+    start();
+    CHECK(run("session_ring::count") == 3);
+    CHECK(run("session_ring::use 3") == 1);
+    CHECK(run("probe::scrap_as_hex") == -999);
+    CHECK_TEXT(result_text, hex);
+    stop();
+
+    /* A smaller limit at the next start drops the oldest. */
+    start();
+    CHECK(run("config_set \"scrap::ring\" \"2\"") == 1);
+    CHECK(run("session_ring::count") == 2);
+    stop();
+    unlink(path);
+
+    /* Bad lines are skipped; the good entries stay.  An entry with a good
+     * line of text and then a bad one is dropped whole. */
+    {
+        const char *bad = "[ring]\nversion=1\n\n[entry]\nkind=1\nwidth=0\n"
+            "text=\"good\"\n\n[entry]\nkind=9\nwidth=0\ntext=\"kind\"\n\n"
+            "[entry]\nkind=3\nwidth=0\ntext=\"bad escape \\q\"\n"
+            "nonsense line\n\n[entry]\nkind=3\nwidth=0\ntext=\"ok\\n\"\n\n"
+            "[entry]\nkind=1\nwidth=0\ntext=\"part\"\ntext=\"bad \\q\"\n";
+
+        CHECK(helper_put(path, bad, strlen(bad)) == 0);
+        start();
+        CHECK(run("session_ring::count") == 2);
+        CHECK(run("probe::ring") == -999);
+        CHECK_TEXT(result_text, "good  [chars, 4 bytes]|ok  [lines, 3 bytes]");
+        stop();
+        unlink(path);
+    }
+
+    /* Not a ring file (it has no header at its start): moved aside, never
+     * fatal; the next one gets the next name. */
+    snprintf(moved, sizeof moved, "%s.bad", path);
+    unlink(moved);
+    snprintf(moved, sizeof moved, "%s.bad.1", path);
+    unlink(moved);
+    CHECK(helper_put(path, "garbage\nmore garbage\n", 21) == 0);
+    start();
+    CHECK(run("session_ring::count") == 0);
+    CHECK(strstr(editor.message, "not good") != NULL);
+    CHECK(strstr(editor.message, ".bad") != NULL);
+    CHECK(helper_exists(path) == 0);
+    snprintf(moved, sizeof moved, "%s.bad", path);
+    CHECK(helper_file_is(moved, "garbage\nmore garbage\n", 21) != 0);
+    stop();
+    CHECK(helper_put(path, "version=1\n[ring]\n", 16) == 0);
+    start();
+    CHECK(run("session_ring::count") == 0);
+    snprintf(moved, sizeof moved, "%s.bad.1", path);
+    CHECK(helper_exists(moved) != 0);
+    stop();
+
+    /* A newer version is moved aside and not read. */
+    CHECK(helper_put(path, "[ring]\nversion=2\n\n[entry]\nkind=1\nwidth=0\n"
+                     "text=\"x\"\n", 49) == 0);
+    start();
+    CHECK(run("session_ring::count") == 0);
+    CHECK(strstr(editor.message, "newer version") != NULL);
+    CHECK(helper_exists(path) == 0);
+    stop();
+
+    /* A directory in the place of the file is a message, not a crash. */
+    CHECK(mkdir(path, 0700) == 0);
+    start();
+    CHECK(run("session_ring::count") == 0);
+    stop();
+    rmdir(path);
+}
+
+
+/* Lock notes which are not good, which belong to another file, or which a
+ * process wrote that is gone; a state directory which cannot hold notes. */
+static void
+test_lock_cases(void)
+{
+    char path[PATH_MAX * 2];
+    char name[PATH_MAX];
+    char note[PATH_MAX + 80];
+    char directory[PATH_MAX + 80];
+    char *text;
+    size_t length = 0;
+    char own[32];
+
+    make_file("cases.txt", "x\n");
+    helper_path(project, "cases.txt", path, sizeof path);
+    start();
+    statedir_canonical(path, name, sizeof name);
+    note_path(name, note, sizeof note);
+    snprintf(directory, sizeof directory, "%s/locks", env->dir.root);
+    mkdir(directory, 0700);
+    snprintf(own, sizeof own, "%ld\n", conv_long(getpid()));
+
+    /* A note for another path with the same hash is not ours; a bad note is
+     * replaced; both without a word. */
+    CHECK(helper_put(note, "1\n/other/path\n", 14) == 0);
+    open_in_project("cases.txt");
+    deliver();
+    CHECK(strstr(editor.message, "another lmsb") == NULL);
+    text = helper_get(note, &length);
+    CHECK(text != NULL && strncmp(text, own, strlen(own)) == 0);
+    free(text);
+    CHECK(run("delete_curr_buffer") != -999);
+    deliver();
+    CHECK(helper_exists(note) == 0);
+    CHECK(helper_put(note, "nonsense", 8) == 0);
+    open_in_project("cases.txt");
+    deliver();
+    CHECK(strstr(editor.message, "another lmsb") == NULL);
+    text = helper_get(note, &length);
+    CHECK(text != NULL && strncmp(text, own, strlen(own)) == 0);
+    free(text);
+
+    /* The note of another process is not given up by this one. */
+    CHECK(run("delete_curr_buffer") != -999);
+    deliver();
+    CHECK(helper_exists(note) == 0);
+    hold_note(name, conv_long(getppid()));
+    open_in_project("cases.txt");
+    deliver();
+    CHECK(run("delete_curr_buffer") != -999);
+    deliver();
+    CHECK(helper_exists(note) != 0);
+    unlink(note);
+    stop();
+
+    /* A state directory which cannot hold the notes: no note, no message,
+     * no failure. */
+    start();
+    helper_remove_tree(directory);
+    CHECK(helper_put(directory, "x", 1) == 0);
+    open_in_project("cases.txt");
+    deliver();
+    CHECK(strstr(editor.message, "another lmsb") == NULL);
+    CHECK(run("inq_buffer_count") >= 1);
+    stop();
+    unlink(directory);
 }
 
 
@@ -1088,6 +1436,9 @@ main(void)
     test_read_only_write();
     test_lock_note();
     test_lock_modes();
+    test_lock_cases();
+    test_ring_rules();
+    test_ring_file();
     test_settings();
     test_restore_keeps_colors();
     test_backup_primitives();

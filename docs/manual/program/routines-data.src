@@ -75,10 +75,10 @@ rule class ^\s*class\s+(\w+)
 
 .h2 The problems of a file [prog-routines-data-errors]
 A line with a bad rule is not used, and the other rules stay in use.  The
-macro primitive {c:routine_scan} returns the description of the first bad
-line, "line N: PROBLEM", where N is the first line of a rule that goes over
-lines; the list of {k:Ctrl-g} does not show it.  A language that has no file
-gives the result -1 to the primitive.
+module {c:routine_scan} keeps the description of the first bad line, "line N:
+PROBLEM", where N is the first line of a rule that goes over lines, and adds
+it to the notes of {c:language_notes}; the list of {k:Ctrl-g} does not show
+it.  A language that has no file is read by its routine words.
 .table 36 24
 Problem | Case
 "not a rule" | A line that is not {c:fold} and not {c:rule}.
