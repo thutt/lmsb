@@ -1,0 +1,261 @@
+/*
+ * Copyright (c) 2026 Logic Magicians Software
+ *
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * Test of the jobs (item C182 part b): processes with input, output events,
+ * the queue of eight, kill and the limits.  The program tests/test_macro_core.c
+ * runs "start", delivers the events of the jobs until "done" gives 1, and
+ * then runs "check", which gives an empty string when all is as expected.
+ */
+
+module core_jobs {
+    int out;        // The map of the output text, by job id.
+    int err;        // The map of the error text.
+    int fin;        // The map of the end: "status signaled truncated".
+    int ended;      // How many end events came.
+    int expected;
+    list lines;     // The lines of the job which is read by lines.
+    list queue_ids;
+    int queue_state;
+    int cat_id;
+    int kill_id;
+    int env_id;
+    int hex_id;
+    int line_id;
+    int in_id;
+    int file_id;
+    int limit_id;
+    int bad_id;
+    int merge_id;
+    int err_id;
+    string bad_reason;
+
+    static string key(int id)
+    {
+        string k;
+
+        sprintf(k, "%d", id);
+        return k;
+    }
+
+
+    static void on_out(int id, string text)
+    {
+        string old = "";
+
+        if (map_has(out, key(id)) != 0) {
+            old = map_get(out, key(id));
+        }
+        map_set(out, key(id), old + text);
+    }
+
+
+    static void on_err(int id, string text)
+    {
+        string old = "";
+
+        if (map_has(err, key(id)) != 0) {
+            old = map_get(err, key(id));
+        }
+        map_set(err, key(id), old + text);
+    }
+
+
+    static void on_line(int id, string text)
+    {
+        lines += text;
+    }
+
+
+    static void on_end(int id, int status, int signaled, int truncated)
+    {
+        string k;
+
+        sprintf(k, "%d %d %d", status, signaled, truncated);
+        map_set(fin, key(id), k);
+        ended++;
+    }
+
+
+    static string text_of(int id)
+    {
+        if (map_has(out, key(id)) == 0) {
+            return "";
+        }
+        return map_get(out, key(id));
+    }
+
+
+    static string end_of(int id)
+    {
+        if (map_has(fin, key(id)) == 0) {
+            return "none";
+        }
+        return map_get(fin, key(id));
+    }
+
+
+    static int job(list argv, list env, string dir, string input, int flags,
+                   int limit)
+    {
+        expected++;
+        return job_start(argv, env, dir,
+                         ["core_jobs::on_out", "core_jobs::on_err", "core_jobs::on_end"], input, flags, limit);
+    }
+
+
+    string start(void)
+    {
+        int i;
+
+        out = map_new();
+        err = map_new();
+        fin = map_new();
+        ended = 0;
+        expected = 0;
+        lines = [];
+
+        // A program which is not there does not start.
+        bad_id = job_start(["/nonexistent/program"], [], "", ["", "", ""],
+                           "", 0, 0);
+        bad_reason = inq_core_error();
+
+        // Input text is written, then the input is closed: cat ends.
+        cat_id = job(["cat"], [], "", "hello\nworld\n", 0, 0);
+        if (cat_id == 0) {
+            return "cat did not start: " + inq_core_error();
+        }
+        // The environment and the directory.
+        env_id = job(["/bin/sh", "-c", "echo $CORE_VAR; pwd"],
+                     ["CORE_VAR=seen"], "/", "", 0, 0);
+        // Bytes with zero as hexadecimal text (flag 8).
+        hex_id = job(["/bin/sh", "-c", "printf 'A\\000B'"], [], "", "", 8, 0);
+        // Output by lines (flag 4), the last line has no line end.
+        expected++;
+        line_id = job_start(["/bin/sh", "-c", "printf 'one\\ntwo\\nthree'"],
+                            [], "", ["core_jobs::on_line", "", "core_jobs::on_end"], "", 4, 0);
+        // The input stays open (flag 2), the macro writes and closes.
+        in_id = job(["cat"], [], "", "", 2, 0);
+        job_write(in_id, "first ");
+        job_write(in_id, "second");
+        job_write_hex(in_id, "0a");
+        job_close_input(in_id);
+        // A limit of the output: 100 bytes of the many.
+        limit_id = job(["/bin/sh", "-c", "yes 0123456789 | head -c 100000"],
+                       [], "", "", 0, 100);
+        // Standard error comes to its own handler.
+        err_id = job(["/bin/sh", "-c", "echo to-out; echo to-err >&2"],
+                     [], "", "", 0, 0);
+        // The exit status.
+        merge_id = job(["/bin/sh", "-c", "exit 7"], [], "", "", 0, 0);
+        // A shell line (flag 1).
+        file_id = job(["echo shell line"], [], "", "", 1, 0);
+        // A job is killed.
+        kill_id = job(["sleep", "30"], [], "", "", 0, 0);
+
+        // Twelve jobs: eight run, four wait in the queue.
+        queue_ids = [];
+        i = 0;
+        while (i < 12) {
+            queue_ids += job(["/bin/sh", "-c", "sleep 0.3; echo q"], [], "",
+                             "", 0, 0);
+            i++;
+        }
+        queue_state = job_state(list_get(queue_ids, 12));
+        return "";
+    }
+
+
+    int done(void)
+    {
+        int state = job_state(kill_id);
+
+        if (state == 2 && job_pid(kill_id) != 0) {
+            job_kill(kill_id, 0);
+        }
+        return ended >= expected;
+    }
+
+
+    string check(void)
+    {
+        int i;
+
+        if (text_of(cat_id) != "hello\nworld\n" || end_of(cat_id) != "0 0 0") {
+            return "cat: " + text_of(cat_id) + "|" + end_of(cat_id);
+        }
+        if (text_of(env_id) != "seen\n/\n") {
+            return "env and directory: " + text_of(env_id);
+        }
+        if (text_of(hex_id) != "410042") {
+            return "hex output: " + text_of(hex_id);
+        }
+        if (list_count(lines) != 3 || list_get(lines, 1) != "one" ||
+            list_get(lines, 3) != "three") {
+            return "lines: " + sprintf_count(list_count(lines));
+        }
+        if (text_of(in_id) != "first second\n") {
+            return "job_write: " + text_of(in_id);
+        }
+        if (strlen(text_of(limit_id)) != 100 ||
+            end_of(limit_id) != "0 0 1") {
+            return "limit: " + end_of(limit_id);
+        }
+        if (text_of(err_id) != "to-out\n" ||
+            map_get(err, key(err_id)) != "to-err\n") {
+            return "error handler";
+        }
+        if (end_of(merge_id) != "7 0 0") {
+            return "exit status: " + end_of(merge_id);
+        }
+        if (text_of(file_id) != "shell line\n") {
+            return "shell: " + text_of(file_id);
+        }
+        if (bad_id != 0 || bad_reason == "") {
+            return "a missing program must give 0 and a reason: " + sprintf_count(bad_id) + "/" + bad_reason;
+        }
+        if (end_of(kill_id) != "15 1 0") {
+            return "kill: " + end_of(kill_id);
+        }
+        if (queue_state != 1) {
+            return "the twelfth job must wait, state " + sprintf_count(queue_state);
+        }
+        i = 1;
+        while (i <= 12) {
+            if (text_of(list_get(queue_ids, i)) != "q\n") {
+                return "queued job " + sprintf_count(i);
+            }
+            i++;
+        }
+        if (job_state(cat_id) != 3 || job_state(9999) != 0) {
+            return "job_state";
+        }
+        if (list_count(job_list()) != 0) {
+            return "job_list is not empty";
+        }
+        return "";
+    }
+
+
+    static string sprintf_count(int n)
+    {
+        string t;
+
+        sprintf(t, "%d", n);
+        return t;
+    }
+}

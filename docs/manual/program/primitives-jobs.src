@@ -1,0 +1,204 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The primitives of the group network, one headline for each primitive.
+
+# The primitives of the group jobs, one headline for each primitive.
+.doc Primitives for jobs
+.h1 Primitives for jobs [prog-primitives-jobs]
+.ix primitives, jobs
+The primitives of the core let a macro do what a feature needs and the editor
+does not do itself: run a process and give its output to macros while the
+editor goes on (a job), keep tables (maps), match patterns in strings, sort
+lists, carry bytes as hexadecimal text and move many lines of text between a
+buffer or a file and a list in one call.  The design and its limits are in
+{c:docs/MACRO-REDESIGN.txt}.
+
+A job is started with {c:job_start}.  Its output, its error output and its end
+are given to commands (macro names with their arguments, in the form of
+{c:execute_macro}) as events: the editor runs them from its main loop, one at
+a time, never inside another macro.  The command is run as the module of the
+macro which started the job, so it may name a static macro of that module in
+full ({c:module::name}).  The output command gets the number of the job and a
+piece of text, the end command the number, the status, 1 if a signal ended the
+job and 1 if output was dropped because of the limit.  At most 8 jobs run at a
+time; more wait in the order of the start.  Every job is ended with SIGKILL
+when the editor exits.
+
+A primitive which cannot do what it was asked, for a reason which is not a
+mistake of the call (a program which is not there, a file which cannot be
+read), returns 0 or -1 and the reason is in {c:inq_core_error}.  A wrong
+argument is an error of the macro.
+
+.h2 The primitives [prog-primitives-jobs-list]
+.h3 inq_core_error [prog-primitives-jobs-inq-core-error]
+Returns the reason of the last failure of a primitive of the core.
+.code
+inq_core_error ()
+.end
+Arguments: none.
+Result: The reason, as text, or "" if there was none.
+Messages: none.
+Related: {c:job_start}, {x:prog-primitives-jobs-job-start}.
+
+.h3 job_close_input [prog-primitives-jobs-job-close-input]
+Closes the standard input of a job when the queued text is written.
+.code
+job_close_input (int id)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int
+.end
+Result: 1, or 0 if there is no such job.
+Messages: none.
+Related: {c:job_write}, {x:prog-primitives-jobs-job-write}.
+
+.h3 job_kill [prog-primitives-jobs-job-kill]
+Sends SIGTERM (force 0) or SIGKILL (force 1) to the process group of a job.  A
+job which waits is removed.
+.code
+job_kill (int id, int force)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int
+{c:force} | an int
+.end
+Result: 1, or 0 if there is no such job.
+Messages: none.
+Related: {c:job_state}, {x:prog-primitives-jobs-job-state}.
+
+.h3 job_list [prog-primitives-jobs-job-list]
+Returns the numbers of the jobs which wait or run.
+.code
+job_list ()
+.end
+Arguments: none.
+Result: A list of ints.
+Messages: none.
+Related: {c:job_state}, {x:prog-primitives-jobs-job-state}.
+
+.h3 job_pid [prog-primitives-jobs-job-pid]
+Returns the process number of a job.
+.code
+job_pid (int id)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int
+.end
+Result: The process number, or 0 if the job does not run.
+Messages: none.
+Related: {c:job_state}, {x:prog-primitives-jobs-job-state}.
+
+.h3 job_start [prog-primitives-jobs-job-start]
+Starts a process.  The program and its arguments are the items of argv (with
+the flag 1 the first item is a line for {c:/bin/sh} {c:-c}); env holds
+{c:NAME=value} strings which are added to the environment; dir is the working
+directory or ""; handlers is a list of up to three commands, for the output,
+the error output and the end ("" for none).  input is text written to the
+process at the start (with the flag 16 the name of a file whose bytes are
+written).  flags are added: 1 shell line, 2 keep the input open for
+{c:job_write}, 4 give output one line at a time without the line end, 8 give
+output as hexadecimal text, 16 input is a file name, 32 no input pipe.  limit
+is the most bytes of output which are given (0 means 16777216); the rest is
+read and dropped.
+.code
+job_start (list argv, list env, string dir, list handlers, string input,
+           int flags, int limit)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:argv} | a list of strings
+{c:env} | a list of strings
+{c:dir} | a string
+{c:handlers} | a list of up to three strings
+{c:input} | a string
+{c:flags} | an int
+{c:limit} | an int
+.end
+Result: The number of the job, or 0 if it could not start.
+Messages: {c:job_start} needs a program; the items of the program must be
+strings; bad flags; the handlers must be strings.
+Related: {c:job_kill}, {x:prog-primitives-jobs-job-kill}.
+
+.h3 job_state [prog-primitives-jobs-job-state]
+Tells the state of a job.
+.code
+job_state (int id)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int
+.end
+Result: 0 if there is no such job, 1 if it waits, 2 if it runs, 3 if it has
+ended.
+Messages: none.
+Related: {c:job_pid}, {x:prog-primitives-jobs-job-pid}.
+
+.h3 job_wait [prog-primitives-jobs-job-wait]
+Waits at most ms milliseconds (from 0 to 5000) for the end of a job.  The
+pipes are read, but no event is delivered.  For tests and scripts, not for
+handlers.
+.code
+job_wait (int id, int ms)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int
+{c:ms} | an int
+.end
+Result: 1 if the job has ended, else 0.
+Messages: {c:job_wait}: wait from 0 to 5000 ms.
+Related: {c:job_start}, {x:prog-primitives-jobs-job-start}.
+
+.h3 job_write [prog-primitives-jobs-job-write]
+Queues text for the standard input of a job which was started with the flag 2.
+.code
+job_write (int id, string text)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int
+{c:text} | a string
+.end
+Result: 1 if the text was queued, 0 if the input is closed, the job has ended
+or the queue of 4 MiB is full.
+Messages: none.
+Related: {c:job_write_hex}, {x:prog-primitives-jobs-job-write-hex}.
+
+.h3 job_write_hex [prog-primitives-jobs-job-write-hex]
+Queues bytes, given as hexadecimal text, for the standard input of a job.  The
+bytes may hold zero.
+.code
+job_write_hex (int id, string hex)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int
+{c:hex} | a string
+.end
+Result: 1 if they were queued, else 0.
+Messages: {c:job_write_hex}: not hexadecimal text.
+Related: {c:job_write}, {x:prog-primitives-jobs-job-write}.

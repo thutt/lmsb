@@ -9801,6 +9801,169 @@ of the file system is not an error of the macro: it writes a message and gives
       run sys_small::shell
       result "3 []"
 
+9.26  Jobs: processes which run while the editor goes on
+
+A job is a process which a macro starts and whose output reaches macro
+commands as events, so that the editor goes on while it runs.  The design is
+in docs/MACRO-REDESIGN.txt, section 4.  A failure which is not a wrong
+argument gives 0, and inq_core_error gives the reason.
+
+  inq_core_error ()
+      Returns the reason of the last failure of a primitive of the core.
+      Returns: The reason, as text, or "" if there was none.
+
+  job_close_input (int id)
+      Closes the standard input of a job when the queued text is written.
+      Returns: 1, or 0 if there is no such job.
+
+  job_kill (int id, int force)
+      Sends SIGTERM (force 0) or SIGKILL (force 1) to the process group of a
+      job.  A job which waits is removed.  Returns: 1, or 0 if there is no
+      such job.
+
+  job_list ()
+      Returns the numbers of the jobs which wait or run.  Returns: A list of
+      ints.
+
+  job_pid (int id)
+      Returns the process number of a job.  Returns: The process number, or
+      0 if the job does not run.
+
+  job_start (list argv, list env, string dir, list handlers, string input,
+             int flags, int limit)
+      Starts a process.  The program and its arguments are the items of argv
+      (with the flag 1 the first item is a line for /bin/sh -c); env holds
+      NAME=value strings which are added to the environment; dir is the
+      working directory or ""; handlers is a list of up to three commands,
+      for the output, the error output and the end ("" for none).  input is
+      text written to the process at the start (with the flag 16 the name of
+      a file whose bytes are written).  flags are added: 1 shell line, 2
+      keep the input open for job_write, 4 give output one line at a time
+      without the line end, 8 give output as hexadecimal text, 16 input is a
+      file name, 32 no input pipe.  limit is the most bytes of output which
+      are given (0 means 16777216); the rest is read and dropped.  Returns:
+      The number of the job, or 0 if it could not start.
+
+  job_state (int id)
+      Tells the state of a job.  Returns: 0 if there is no such job, 1 if it
+      waits, 2 if it runs, 3 if it has ended.
+
+  job_wait (int id, int ms)
+      Waits at most ms milliseconds (from 0 to 5000) for the end of a job.
+      The pipes are read, but no event is delivered.  For tests and scripts,
+      not for handlers.  Returns: 1 if the job has ended, else 0.
+
+  job_write (int id, string text)
+      Queues text for the standard input of a job which was started with the
+      flag 2.  Returns: 1 if the text was queued, 0 if the input is closed,
+      the job has ended or the queue of 4 MiB is full.
+
+  job_write_hex (int id, string hex)
+      Queues bytes, given as hexadecimal text, for the standard input of a
+      job.  The bytes may hold zero.  Returns: 1 if they were queued, else
+      0.
+
+9.27  Maps, patterns, sorting, bytes and bulk text
+
+These primitives are small and general: tables, patterns on strings, sorting
+and slicing of lists, bytes as hexadecimal text, and many lines of text in one
+call.  The design is in docs/MACRO-REDESIGN.txt, sections 8.1 to 8.5.  A
+failure which is not a wrong argument gives -1 or 0, and inq_core_error gives
+the reason.
+
+  buffer_get_lines (int first, int count, out list lines)
+      Puts at most count lines of the current buffer, from the line first
+      (from 1), without their line ends, into a list.  A zero byte shows as
+      a question mark.  Returns: The number of lines which were read.
+
+  buffer_line_count ()
+      Returns the number of lines of the current buffer.  Returns: The
+      number of lines.
+
+  buffer_set_lines (int first, int count, list lines)
+      Replaces count lines from the line first (from 1) by the items of the
+      list, each a line.  With count 0 the lines are inserted; with an empty
+      list the lines are deleted.  The cursor stays where it was.  Returns:
+      The number of lines which were written, or 0 if the buffer refused.
+
+  bytes_to_hex (string s)
+      Returns the bytes of a string as hexadecimal text, two lower case
+      digits for each.  Returns: The text.
+
+  hex_decode_ok (string hex)
+      Tells whether hex_to_bytes would succeed.  Returns: 1 or 0.
+
+  hex_to_bytes (string hex)
+      Returns the bytes which hexadecimal text stands for, as a string.
+      Returns: The string.
+
+  list_slice (list l, int first, int count)
+      Returns a new list of at most count items from the item first (from
+      1).  Returns: The list.
+
+  list_sort (out list l, int flags)
+      Sorts a list, stable, in place.  flags are added: 1 compare as
+      numbers, 2 descending, 4 ignore case, 8 compare the text after the
+      first tab.  Returns: None; the value is void.
+
+  list_unique (out list l)
+      Removes every later duplicate of an item, keeping the order.  An int
+      and the string of its digits are different.  Returns: None; the value
+      is void.
+
+  map_count (int map)
+      Returns the number of keys.  Returns: The number of keys.
+
+  map_free (int map)
+      Frees a map and its keys.  Returns: 1.
+
+  map_get (int map, string key)
+      Returns the value of a key.  Returns: The value, or nothing (void) if
+      the key is not there.
+
+  map_has (int map, string key)
+      Tells whether a key is in the map.  Returns: 1 or 0.
+
+  map_keys (int map)
+      Returns the keys in the order in which they were added.  Returns: A
+      list of strings.
+
+  map_new ()
+      Makes an empty map.  Returns: The number of the map, or 0 if 64 maps
+      exist.
+
+  map_remove (int map, string key)
+      Removes a key.  Returns: 1 if it was there, else 0.
+
+  map_set (int map, string key, value value)
+      Sets the value of a key, an int or a string.  Returns: 1.
+
+  read_file_lines (string path, out list lines)
+      Reads a regular file (up to 256 MiB) into a list, one item for each
+      line, without the line end.  Returns: The number of lines, or -1 with
+      the reason in inq_core_error.
+
+  string_match (string subject, string pattern, int syntax, int start,
+                out list captures)
+      Looks for a pattern in a string, with the pattern engine of the
+      editor, from the byte start (from 1).  syntax is 0 for the syntax of
+      the editor, 1 for POSIX extended style, 2 for a literal text.
+      captures is set to the whole match followed by the groups (empty text
+      for a group which did not match), or to an empty list when there is no
+      match.  A subject with newlines is several lines.  Returns: The
+      position (from 1) of the match, or 0.
+
+  string_replace (string subject, string pattern, string replacement,
+                  int syntax, int all)
+      Replaces the first match (all 0) or every match (all 1) of a pattern.
+      In the replacement, \0 to \9 stand for the whole match and the groups,
+      and \\ for a backslash.  Returns: The new string.
+
+  write_file_lines (string path, list lines)
+      Writes the items of a list, each followed by a line feed, to a
+      temporary file next to the path and renames it over the path.
+      Returns: 1, or 0 with the reason in inq_core_error.
+
 10  Errors and limits
 =====================
 
@@ -10326,6 +10489,10 @@ names, with the place where each is described.
   autosave_now                       9.11
   autosave_set                       9.11
   beep                               9.25
+  buffer_get_lines                   9.27
+  buffer_line_count                  9.27
+  buffer_set_lines                   9.27
+  bytes_to_hex                       9.27
   cd                                 9.25
   chmod_file                         9.22
   compress                           9.1
@@ -10351,6 +10518,8 @@ names, with the place where each is described.
   find_file                          9.25
   getwd                              9.25
   goto_old_line                      9.6
+  hex_decode_ok                      9.27
+  hex_to_bytes                       9.27
   history::limit                     9.14
   history::recent                    9.14
   history::recent_key                9.14
@@ -10358,6 +10527,7 @@ names, with the place where each is described.
   inq_buffer_keyboard                9.22
   inq_called                         9.4
   inq_cmd_line                       9.13
+  inq_core_error                     9.26
   inq_cwd                            9.22
   inq_dir_error                      9.22
   inq_environment                    9.13
@@ -10366,6 +10536,15 @@ names, with the place where each is described.
   inq_mouse                          9.23
   inq_mouse_text                     9.23
   inq_system                         9.9
+  job_close_input                    9.26
+  job_kill                           9.26
+  job_list                           9.26
+  job_pid                            9.26
+  job_start                          9.26
+  job_state                          9.26
+  job_wait                           9.26
+  job_write                          9.26
+  job_write_hex                      9.26
   language_notes                     9.12
   language_param                     9.12
   help::back                         9.24
@@ -10402,6 +10581,9 @@ names, with the place where each is described.
   help_title                         9.24
   help_visit                         9.24
   inq_prior_command                  9.24
+  list_slice                         9.27
+  list_sort                          9.27
+  list_unique                        9.27
   lmsb::_invalid_key                    9.14
   lmsb::backup_toggle                   9.14
   lmsb::edit_key                        9.14
@@ -10685,6 +10867,14 @@ names, with the place where each is described.
   mail_fetch                         9.16
   mail_list                          9.16
   make_directory                     9.22
+  map_count                          9.27
+  map_free                           9.27
+  map_get                            9.27
+  map_has                            9.27
+  map_keys                           9.27
+  map_new                            9.27
+  map_remove                         9.27
+  map_set                            9.27
   mark                               9.8
   match_bracket                      9.12
   menu_run                           9.10
@@ -10737,6 +10927,7 @@ names, with the place where each is described.
   read                               9.6
   read_char                          9.15
   read_data_file                     9.15
+  read_file_lines                    9.27
   read_string                        9.7
   reapply_language                   9.12
   redo                               9.8
@@ -10868,6 +11059,8 @@ names, with the place where each is described.
   static                             4.2
   stop_job                           9.13
   string                             3
+  string_match                       9.27
+  string_replace                     9.27
   strlen                             9.1
   substr                             9.1
   swap_anchor                        9.8
@@ -10954,4 +11147,5 @@ names, with the place where each is described.
   wrap_typed                         9.18
   write_block                        9.8
   write_buffer                       9.7
+  write_file_lines                   9.27
   zoom_window                        9.9

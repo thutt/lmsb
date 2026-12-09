@@ -1,0 +1,358 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The primitives of the group network, one headline for each primitive.
+
+# The primitives of the group general, one headline for each primitive.
+.doc Primitives for maps, patterns and bulk text
+.h1 Primitives for maps, patterns and bulk text [prog-primitives-general]
+.ix primitives, general
+These primitives are small and general.  A map is a table from strings to ints
+or strings, named by a number.  The pattern primitives use the pattern engine
+of the editor on a string.  Bulk text moves many lines between a buffer or a
+file and a list in one call, instead of one call for each line.  Bytes are
+kept as hexadecimal text, because a string never holds a zero byte.  A failure
+which is not a mistake of the call gives 0 or -1, and {c:inq_core_error} gives
+the reason.
+
+.h2 The primitives [prog-primitives-general-list]
+.h3 buffer_get_lines [prog-primitives-general-buffer-get-lines]
+Puts at most count lines of the current buffer, from the line first (from 1),
+without their line ends, into a list.  A zero byte shows as a question mark.
+.code
+buffer_get_lines (int first, int count, out list lines)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:first} | an int
+{c:count} | an int
+{c:lines} | a variable of type list, set by the primitive
+.end
+Result: The number of lines which were read.
+Messages: first is from 1, count from 0.
+Related: {c:buffer_set_lines}, {x:prog-primitives-general-buffer-set-lines}.
+
+.h3 buffer_line_count [prog-primitives-general-buffer-line-count]
+Returns the number of lines of the current buffer.
+.code
+buffer_line_count ()
+.end
+Arguments: none.
+Result: The number of lines.
+Messages: none.
+Related: {c:buffer_get_lines}, {x:prog-primitives-general-buffer-get-lines}.
+
+.h3 buffer_set_lines [prog-primitives-general-buffer-set-lines]
+Replaces count lines from the line first (from 1) by the items of the list,
+each a line.  With count 0 the lines are inserted; with an empty list the
+lines are deleted.  The cursor stays where it was.
+.code
+buffer_set_lines (int first, int count, list lines)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:first} | an int
+{c:count} | an int
+{c:lines} | a list
+.end
+Result: The number of lines which were written, or 0 if the buffer refused.
+Messages: first is from 1, count from 0; the line is past the end of the
+buffer.
+Related: {c:buffer_get_lines}, {x:prog-primitives-general-buffer-get-lines}.
+
+.h3 bytes_to_hex [prog-primitives-general-bytes-to-hex]
+Returns the bytes of a string as hexadecimal text, two lower case digits for
+each.
+.code
+bytes_to_hex (string s)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:s} | a string
+.end
+Result: The text.
+Messages: none.
+Related: {c:hex_to_bytes}, {x:prog-primitives-general-hex-to-bytes}.
+
+.h3 hex_decode_ok [prog-primitives-general-hex-decode-ok]
+Tells whether {c:hex_to_bytes} would succeed.
+.code
+hex_decode_ok (string hex)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:hex} | a string
+.end
+Result: 1 or 0.
+Messages: none.
+Related: {c:hex_to_bytes}, {x:prog-primitives-general-hex-to-bytes}.
+
+.h3 hex_to_bytes [prog-primitives-general-hex-to-bytes]
+Returns the bytes which hexadecimal text stands for, as a string.
+.code
+hex_to_bytes (string hex)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:hex} | a string
+.end
+Result: The string.
+Messages: Not hexadecimal text; the bytes hold a zero byte (a string never
+holds one).
+Related: {c:hex_decode_ok}, {x:prog-primitives-general-hex-decode-ok}.
+
+.h3 list_slice [prog-primitives-general-list-slice]
+Returns a new list of at most count items from the item first (from 1).
+.code
+list_slice (list l, int first, int count)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:l} | a list
+{c:first} | an int
+{c:count} | an int
+.end
+Result: The list.
+Messages: first is from 1, count from 0.
+Related: {c:list_sort}, {x:prog-primitives-general-list-sort}.
+
+.h3 list_sort [prog-primitives-general-list-sort]
+Sorts a list, stable, in place.  flags are added: 1 compare as numbers, 2
+descending, 4 ignore case, 8 compare the text after the first tab.
+.code
+list_sort (out list l, int flags)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:l} | a variable of type list, set by the primitive
+{c:flags} | an int
+.end
+Result: None; the value is void.
+Messages: {c:list_sort}: bad flags.
+Related: {c:list_unique}, {x:prog-primitives-general-list-unique}.
+
+.h3 list_unique [prog-primitives-general-list-unique]
+Removes every later duplicate of an item, keeping the order.  An int and the
+string of its digits are different.
+.code
+list_unique (out list l)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:l} | a variable of type list, set by the primitive
+.end
+Result: None; the value is void.
+Messages: none.
+Related: {c:list_sort}, {x:prog-primitives-general-list-sort}.
+
+.h3 map_count [prog-primitives-general-map-count]
+Returns the number of keys.
+.code
+map_count (int map)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:map} | an int
+.end
+Result: The number of keys.
+Messages: The map does not exist.
+Related: {c:map_keys}, {x:prog-primitives-general-map-keys}.
+
+.h3 map_free [prog-primitives-general-map-free]
+Frees a map and its keys.
+.code
+map_free (int map)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:map} | an int
+.end
+Result: 1.
+Messages: The map does not exist.
+Related: {c:map_new}, {x:prog-primitives-general-map-new}.
+
+.h3 map_get [prog-primitives-general-map-get]
+Returns the value of a key.
+.code
+map_get (int map, string key)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:map} | an int
+{c:key} | a string
+.end
+Result: The value, or nothing (void) if the key is not there.
+Messages: The map does not exist.
+Related: {c:map_has}, {x:prog-primitives-general-map-has}.
+
+.h3 map_has [prog-primitives-general-map-has]
+Tells whether a key is in the map.
+.code
+map_has (int map, string key)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:map} | an int
+{c:key} | a string
+.end
+Result: 1 or 0.
+Messages: The map does not exist.
+Related: {c:map_get}, {x:prog-primitives-general-map-get}.
+
+.h3 map_keys [prog-primitives-general-map-keys]
+Returns the keys in the order in which they were added.
+.code
+map_keys (int map)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:map} | an int
+.end
+Result: A list of strings.
+Messages: The map does not exist.
+Related: {c:map_count}, {x:prog-primitives-general-map-count}.
+
+.h3 map_new [prog-primitives-general-map-new]
+Makes an empty map.
+.code
+map_new ()
+.end
+Arguments: none.
+Result: The number of the map, or 0 if 64 maps exist.
+Messages: none.
+Related: {c:map_free}, {x:prog-primitives-general-map-free}.
+
+.h3 map_remove [prog-primitives-general-map-remove]
+Removes a key.
+.code
+map_remove (int map, string key)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:map} | an int
+{c:key} | a string
+.end
+Result: 1 if it was there, else 0.
+Messages: The map does not exist.
+Related: {c:map_set}, {x:prog-primitives-general-map-set}.
+
+.h3 map_set [prog-primitives-general-map-set]
+Sets the value of a key, an int or a string.
+.code
+map_set (int map, string key, value value)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:map} | an int
+{c:key} | a string
+{c:value} | a value of any type
+.end
+Result: 1.
+Messages: The map does not exist; a map holds ints and strings; the map is
+full.
+Related: {c:map_get}, {x:prog-primitives-general-map-get}.
+
+.h3 read_file_lines [prog-primitives-general-read-file-lines]
+Reads a regular file (up to 256 MiB) into a list, one item for each line,
+without the line end.
+.code
+read_file_lines (string path, out list lines)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:path} | a string
+{c:lines} | a variable of type list, set by the primitive
+.end
+Result: The number of lines, or -1 with the reason in {c:inq_core_error}.
+Messages: none.
+Related: {c:write_file_lines}, {x:prog-primitives-general-write-file-lines}.
+
+.h3 string_match [prog-primitives-general-string-match]
+Looks for a pattern in a string, with the pattern engine of the editor, from
+the byte start (from 1).  syntax is 0 for the syntax of the editor, 1 for
+POSIX extended style, 2 for a literal text.  captures is set to the whole
+match followed by the groups (empty text for a group which did not match), or
+to an empty list when there is no match.  A subject with newlines is several
+lines.
+.code
+string_match (string subject, string pattern, int syntax, int start,
+              out list captures)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:subject} | a string
+{c:pattern} | a string
+{c:syntax} | an int
+{c:start} | an int
+{c:captures} | a variable of type list, set by the primitive
+.end
+Result: The position (from 1) of the match, or 0.
+Messages: Bad pattern; the pattern needs too many steps; the syntax is 0, 1 or
+2.
+Related: {c:string_replace}, {x:prog-primitives-general-string-replace}.
+
+.h3 string_replace [prog-primitives-general-string-replace]
+Replaces the first match (all 0) or every match (all 1) of a pattern.  In the
+replacement, {c:\0} to {c:\9} stand for the whole match and the groups, and
+{c:\\} for a backslash.
+.code
+string_replace (string subject, string pattern, string replacement,
+                int syntax, int all)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:subject} | a string
+{c:pattern} | a string
+{c:replacement} | a string
+{c:syntax} | an int
+{c:all} | an int
+.end
+Result: The new string.
+Messages: Bad pattern; the pattern needs too many steps.
+Related: {c:string_match}, {x:prog-primitives-general-string-match}.
+
+.h3 write_file_lines [prog-primitives-general-write-file-lines]
+Writes the items of a list, each followed by a line feed, to a temporary file
+next to the path and renames it over the path.
+.code
+write_file_lines (string path, list lines)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:path} | a string
+{c:lines} | a list
+.end
+Result: 1, or 0 with the reason in {c:inq_core_error}.
+Messages: none.
+Related: {c:read_file_lines}, {x:prog-primitives-general-read-file-lines}.

@@ -28,13 +28,18 @@
 
 #include "buildtype.h"
 #include "check.h"
+#include "buffer.h"
 #include "conv.h"
+#include "cursor.h"
 #include "macro.h"
+#include "macro_core.h"
+#include "macro_edit.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 
 #define MACRO_DIRECTORY LMSB_MACROS_SOURCE "/../tests/macros/"
 
@@ -97,15 +102,13 @@ load_module(struct macro_engine *engine, const char *name)
 }
 
 
-/* Run NAME::run and check that it gives the empty string. */
+/* Run the command and check that it gives the empty string. */
 static void
-run_module(struct macro_engine *engine, const char *name)
+run_module_command(struct macro_engine *engine, const char *command)
 {
-    char command[128];
     struct macro_value result;
     struct macro_error error;
 
-    snprintf(command, sizeof command, "%s::run", name);
     memset(&result, 0, sizeof result);
     if (macro_execute(engine, command, &result, &error) != 0) {
         char message[400];
@@ -119,6 +122,17 @@ run_module(struct macro_engine *engine, const char *name)
         failures++;
     }
     macro_value_clear(&result);
+}
+
+
+/* Run NAME::run and check that it gives the empty string. */
+static void
+run_module(struct macro_engine *engine, const char *name)
+{
+    char command[128];
+
+    snprintf(command, sizeof command, "%s::run", name);
+    run_module_command(engine, command);
 }
 
 
@@ -194,6 +208,138 @@ count(int64_t n)
 }
 
 
+/* An engine with the library, the editor primitives on a buffer and a view,
+ * and the core. */
+struct env {
+    struct buffer *buffer;
+    struct view view;
+    struct macro_editor editor;
+    struct macro_engine *engine;
+    struct macro_core core;
+};
+
+
+static int
+env_start(struct env *env, const char *text)
+{
+    memset(env, 0, sizeof *env);
+    env->buffer = buffer_new();
+    CHECK(env->buffer != NULL);
+    CHECK(buffer_load_bytes(env->buffer, text, strlen(text)) == 0);
+    view_init(&env->view, env->buffer, 80, 24);
+    macro_editor_init(&env->editor, &env->view);
+    env->engine = macro_engine_new();
+    CHECK(env->engine != NULL);
+    CHECK(macro_lib_register(env->engine) == 0);
+    CHECK(macro_edit_register(env->engine, &env->editor) == 0);
+    CHECK(macro_core_init(&env->core, env->engine) == 0);
+    CHECK(macro_core_register(env->engine) == 0);
+    CHECK(macro_general_register(env->engine) == 0);
+    env->editor.core = &env->core;
+
+    return 0;
+}
+
+
+static void
+env_stop(struct env *env)
+{
+    macro_core_free(&env->core);
+    macro_engine_free(env->engine);
+    buffer_free(env->buffer);
+}
+
+
+/* Call NAME::start, deliver the events until NAME::done gives 1 (at most
+ * "seconds"), then call NAME::check, which gives "" when all is well. */
+static void
+run_steps(struct env *env, const char *name, int seconds)
+{
+    char command[128];
+    struct macro_value result;
+    struct macro_error error;
+    long long end = now_ns() + conv_ll(seconds) * 1000000000LL;
+    int finished = 0;
+
+    snprintf(command, sizeof command, "%s::start", name);
+    memset(&result, 0, sizeof result);
+    if (macro_execute(env->engine, command, &result, &error) != 0 ||
+        result.type != MACRO_STRING || result.s[0] != '\0') {
+        char message[400];
+
+        macro_error_format(&error, message, sizeof message);
+        printf("FAILED: %s: %s\n", command,
+               result.type == MACRO_STRING ? result.s : message);
+        failures++;
+        macro_value_clear(&result);
+
+        return;
+    }
+    macro_value_clear(&result);
+    while (finished == 0 && now_ns() < end) {
+        macro_core_poll(&env->core);
+        macro_core_deliver(&env->core, 20);
+        snprintf(command, sizeof command, "%s::done", name);
+        if (macro_execute(env->engine, command, &result, &error) != 0) {
+            char message[400];
+
+            macro_error_format(&error, message, sizeof message);
+            printf("FAILED: %s: %s\n", command, message);
+            failures++;
+
+            return;
+        }
+        finished = result.type == MACRO_INT && result.i != 0;
+        macro_value_clear(&result);
+        if (finished == 0) {
+            struct timespec pause = { 0, 5000000 };
+
+            nanosleep(&pause, NULL);
+        }
+    }
+    if (finished == 0) {
+        size_t m;
+
+        printf("FAILED: %s did not finish in %d s\n", name, seconds);
+        failures++;
+        for (m = 0; m < macro_message_count(env->engine) && m < 5; m++) {
+            int is_error = 0;
+
+            printf("  message: %s\n", macro_message_text(env->engine, m,
+                                                         &is_error));
+        }
+    }
+    snprintf(command, sizeof command, "%s::check", name);
+    run_module_command(env->engine, command);
+}
+
+
+static void
+test_jobs(void)
+{
+    struct env env;
+
+    env_start(&env, "");
+    if (load_module(env.engine, "core_jobs") == 0) {
+        run_steps(&env, "core_jobs", 20);
+    }
+    env_stop(&env);
+}
+
+
+static void
+test_strings(void)
+{
+    struct env env;
+
+    env_start(&env, "one\ntwo\nthree\n");
+    if (load_module(env.engine, "core_strings") == 0) {
+        run_module(env.engine, "core_strings");
+    }
+    env_stop(&env);
+}
+
+
 static void
 test_engine(void)
 {
@@ -254,7 +400,28 @@ test_engine(void)
 int
 main(void)
 {
+    char template[256];
+    const char *base = getenv("TMPDIR");
+
+    snprintf(template, sizeof template, "%s/bmcoreXXXXXX",
+             base != NULL && base[0] != '\0' ? base : "/tmp");
+    if (mkdtemp(template) == NULL || chdir(template) != 0) {
+        printf("FAILED: cannot make the directory of the test\n");
+
+        return 1;
+    }
     test_engine();
+    test_strings();
+    test_jobs();
+    if (chdir("/") == 0) {
+        char command[300];
+
+        snprintf(command, sizeof command, "rm -rf %s", template);
+        if (system(command) != 0) {
+            printf("FAILED: cannot remove %s\n", template);
+            failures++;
+        }
+    }
     if (failures != 0) {
         printf("test_macro_core: %d checks failed\n", failures);
 
