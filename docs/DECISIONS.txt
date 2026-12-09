@@ -1605,3 +1605,31 @@ The indent numbers of the original, P02 (2026-12-06, alien task 92)
   filter: the search of the editor does it.  The dialog code stays, because
   dialog::pick_filter is used by help::topics.  Shift-Ctrl-F6 is unchanged.
   To reverse: restore help::manual_index of the commit before C176.
+
+2026-12-08  C178, a remote save restores the settings of the file (job c178).
+  - The read script tells the mode (four octal digits), the owner and the
+    group (numbers), the links and whether the login user may write, on the
+    line "B-META"; the editor keeps them in struct file_identity.  stat -c,
+    then stat -f, then ls -ldnL with awk (the order of the decision); the
+    stat of the BSD form is tested with a stand in program on a second private
+    sshd (host kalt, umask 077).
+  - The umask is not asked by a separate call: the save script runs in the
+    shell of the same shared connection and reads "umask" itself, which
+    gives the same answer without a job more.  A new file is 0666 less it;
+    the group of a setgid directory is given to the file.
+  - The new file is made as a copy of the old one (cp --preserve=all, else
+    cp -p), then written, then owner or group, ACL, context and the numeric
+    mode are given; what fails is a note in the message, not an error.
+  - A file with other links, or owned by another user (and the login user
+    not root), is written in place after the backup; the message says so.
+  - Read only files (owner's order, same day): a file which the login user may
+    not write opens normally with a read only buffer, as a local file does
+    (files.c: access W_OK); the save of it is refused at once with
+    FILES_READ_ONLY and the text of the local file, and "write anyway" is
+    passed to the script.  A writable file in a directory which cannot be
+    written opens writable and fails at the temporary file with the file
+    unchanged, as a local file does; there is no write in place for that case.
+  - SCRIPT_MAX grew by 8 KiB for the longer save script; the shell functions
+    are passed as an argument of the format because a string constant of
+    more than 4095 characters is not C99.
+  To reverse: revert the commit of c178.

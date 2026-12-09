@@ -34,7 +34,7 @@
 
 #define POLL_MS 20
 #define REMOTE_PATH_MAX PATH_MAX
-#define SCRIPT_MAX (PATH_MAX * 4 + 4096)
+#define SCRIPT_MAX (PATH_MAX * 4 + 12288)
 
 /* A shared connection which was not used for this long is taken to be gone,
  * so that the next job of the host goes alone (it may have to ask again). */
@@ -44,16 +44,92 @@
 #define NEW_TAG "B-NEW\n"
 #define CHANGED_TAG "B-CHANGED"
 #define ERROR_TAG "B-ERR "
+#define NOTE_TAG "B-NOTE "
+#define READ_ONLY_TAG "B-RO"
+
+/*
+ * The shell functions which tell and restore the settings of a file (item
+ * C178).  They are put before the code of a script.  lm_settings sets lm_set
+ * to "mode owner group links writable" of the file in its argument (the mode
+ * has four octal digits, with setuid, setgid and sticky; owner and group are
+ * numbers), or to nothing when no way to ask is there.  The way is stat in
+ * the GNU form, stat in the BSD form, and ls -ld as the last resort.
+ * lm_note adds a sentence to the notes which the save reports.  lm_restore
+ * gives the new file in its first argument the owner, group, mode, ACL and
+ * SELinux context of the old file (the second argument; it may be missing).
+ */
+static const char settings_functions[] =
+    "lm_notes=\n"
+    "lm_note()\n"
+    "{\n"
+    "    lm_notes=\"${lm_notes}${lm_notes:+; }${1}\"\n"
+    "}\n"
+    "lm_settings()\n"
+    "{\n"
+    "    lm_set=\n"
+    "    lm_raw=$(stat -L -c '%a %u %g %h' \"${1}\" 2>/dev/null) ||\n"
+    "    lm_raw=$(stat -L -f '%p %u %g %l' \"${1}\" 2>/dev/null) ||\n"
+    "    lm_raw=$(ls -ldnL \"${1}\" 2>/dev/null | awk '{p=$1;"
+    "o[0]=0;o[1]=0;o[2]=0;sp=0;for(i=1;i<=9;i++){c=substr(p,i+1,1);a=0;"
+    "if(c==\"r\"){a=4}else if(c==\"w\"){a=2}else if(c==\"x\"||c==\"s\"||"
+    "c==\"t\"){a=1};o[int((i-1)/3)]+=a;"
+    "if(i==3&&(c==\"s\"||c==\"S\")){sp+=4};"
+    "if(i==6&&(c==\"s\"||c==\"S\")){sp+=2};"
+    "if(i==9&&(c==\"t\"||c==\"T\")){sp+=1}};"
+    "print sp o[0] o[1] o[2] \" \" $3 \" \" $4 \" \" $2}') || lm_raw=\n"
+    "    lm_arg=${1}\n"
+    "    set -- ${lm_raw}\n"
+    "    if [ ${#} -ne 4 ]; then return 0; fi\n"
+    "    lm_mode=$(printf '%04o' $((0${1} & 07777))) || return 0\n"
+    "    if [ -w \"${lm_arg}\" ]; then lm_w=1; else lm_w=0; fi\n"
+    "    lm_set=\"${lm_mode} ${2} ${3} ${4} ${lm_w}\"\n"
+    "}\n"
+    "lm_restore()\n"
+    "{\n"
+    "    lm_t=${1}\n"
+    "    lm_old=${2:-}\n"
+    "    if [ -n \"${s_gid}\" ]; then\n"
+    "        lm_settings \"${lm_t}\"\n"
+    "        set -- ${lm_set}\n"
+    "        if [ -n \"${s_uid}\" ] && [ \"${2:-}\" != \"${s_uid}\" ]; then\n"
+    "            chown \"${s_uid}:${s_gid}\" \"${lm_t}\" 2>/dev/null ||\n"
+    "                lm_note 'the owner could not be kept'\n"
+    "        elif [ \"${3:-}\" != \"${s_gid}\" ]; then\n"
+    "            chgrp \"${s_gid}\" \"${lm_t}\" 2>/dev/null ||\n"
+    "                lm_note 'the group could not be kept'\n"
+    "        fi\n"
+    "    fi\n"
+    "    if [ -n \"${lm_old}\" ] && command -v getfacl >/dev/null 2>&1 &&\n"
+    "       command -v setfacl >/dev/null 2>&1 &&\n"
+    "       getfacl -p \"${lm_old}\" 2>/dev/null |\n"
+    "       grep '^\\(user\\|group\\):[^:][^:]*:' >/dev/null; then\n"
+    "        getfacl -p \"${lm_old}\" 2>/dev/null |\n"
+    "            setfacl --set-file=- \"${lm_t}\" 2>/dev/null ||\n"
+    "            lm_note 'the ACL could not be kept'\n"
+    "    fi\n"
+    "    if [ -n \"${lm_old}\" ] && command -v chcon >/dev/null 2>&1 &&\n"
+    "       [ -d /sys/fs/selinux ]; then\n"
+    "        chcon --reference=\"${lm_old}\" \"${lm_t}\" 2>/dev/null ||\n"
+    "            lm_note 'the SELinux context could not be kept'\n"
+    "    fi\n"
+    "    if [ -n \"${s_mode}\" ]; then\n"
+    "        chmod \"${s_mode}\" \"${lm_t}\" 2>/dev/null ||\n"
+    "            lm_note 'the mode could not be kept'\n"
+    "    fi\n"
+    "}\n";
+
 
 /* The script which reads a file: the first line says what there is. */
 static const char read_script[] =
+    "%s"
     "f=%s\n"
     "if [ -d \"$f\" ]; then echo 'B-ERR is a directory'; exit 9; fi\n"
     "if [ ! -e \"$f\" ]; then echo B-NEW; exit 0; fi\n"
     "if [ ! -f \"$f\" ]; then echo 'B-ERR not a regular file'; exit 9; fi\n"
     "m=$(stat -L -c '%%s %%Y' \"$f\" 2>/dev/null || "
     "stat -L -f '%%z %%m' \"$f\" 2>/dev/null) || exit 9\n"
-    "echo \"B-META $m\"\n"
+    "lm_settings \"$f\"\n"
+    "echo \"B-META $m $lm_set\"\n"
     "exec cat \"$f\"\n";
 
 /* The script of the watch: the identity of a file and nothing else. */
@@ -65,12 +141,57 @@ static const char stat_script[] =
     "stat -L -f '%%z %%m' \"$f\" 2>/dev/null) || exit 9\n"
     "echo \"B-META $m\"\n";
 
+/*
+ * The block of the save script which finds the settings to give to the
+ * file (item C178).  It sets s_mode, s_uid and s_gid (empty when not to be
+ * set) and "inplace" (not zero: the file is written where it is, because a
+ * new file by rename would change what the file is).  A file which the
+ * login user may not write is refused here, before the transfer, unless
+ * "anyway" is 1.  A new file has the mode of 0666 less the umask of this
+ * end, and the group of the directory when the directory has the setgid bit.
+ */
+static const char save_settings[] =
+    "d=$(dirname \"$f\")\n"
+    "inplace=0; s_mode=; s_uid=; s_gid=\n"
+    "if [ -e \"$f\" ]; then\n"
+    "    if [ \"$anyway\" != 1 ] && [ ! -w \"$f\" ]; then\n"
+    "        cat >/dev/null\n"
+    "        echo 'B-RO the file is read only on the disk'; exit 6\n"
+    "    fi\n"
+    "    lm_settings \"$f\"\n"
+    "    set -- $lm_set\n"
+    "    s_mode=${1:-}; s_uid=${2:-}; s_gid=${3:-}; s_links=${4:-1}\n"
+    "    if [ -z \"$s_mode\" ] && [ -n \"$rec\" ]; then\n"
+    "        set -- $rec; s_mode=${1:-}; s_uid=${2:-}; s_gid=${3:-}\n"
+    "    fi\n"
+    "    me=$(id -u)\n"
+    "    if [ \"$s_links\" -gt 1 ] 2>/dev/null; then\n"
+    "        inplace=1\n"
+    "        lm_note 'written in place, the file has other hard links'\n"
+    "    elif [ -n \"$s_uid\" ] && [ \"$s_uid\" != \"$me\" ] &&\n"
+    "         [ \"$me\" != 0 ]; then\n"
+    "        inplace=1\n"
+    "        lm_note 'written in place, the file belongs to another user'\n"
+    "    fi\n"
+    "else\n"
+    "    s_mode=$(printf '%04o' $((0666 & ~0$(umask)))) || s_mode=\n"
+    "    if [ -n \"$rec\" ]; then set -- $rec; s_mode=${1:-$s_mode}; fi\n"
+    "    lm_settings \"$d\"\n"
+    "    set -- $lm_set\n"
+    "    s_dir=${1:-0000}\n"
+    "    if [ $(( ${s_dir%???} & 2 )) -ne 0 ]; then s_gid=${3:-}; fi\n"
+    "fi\n";
+
+
 /* The script which writes a file from its standard input. */
 static const char save_script[] =
+    "%s"
     "f=%s\n"
     "check=%d\n"
     "expect='%s'\n"
     "backup=%d\n"
+    "rec='%s'\n"
+    "anyway=%d\n"
     "f=$(readlink -f \"$f\" 2>/dev/null || printf '%%s' \"$f\")\n"
     "cur=$(stat -L -c '%%s %%Y' \"$f\" 2>/dev/null || "
     "stat -L -f '%%z %%m' \"$f\" 2>/dev/null || echo none)\n"
@@ -80,28 +201,44 @@ static const char save_script[] =
     "if [ -d \"$f\" ]; then\n"
     "    cat >/dev/null; echo 'B-ERR is a directory'; exit 9\n"
     "fi\n"
-    "t=$(mktemp \"$(dirname \"$f\")/.lmsb-save.XXXXXX\") || {\n"
-    "    cat >/dev/null; echo 'B-ERR cannot make a temporary file'; exit 9\n"
-    "}\n"
-    "if ! cat > \"$t\"; then\n"
-    "    rm -f \"$t\"; echo 'B-ERR cannot write the file'; exit 9\n"
-    "fi\n"
-    "if [ -e \"$f\" ]; then\n"
-    "    chmod --reference=\"$f\" \"$t\" 2>/dev/null || true\n"
+    "%s"
+    "if [ \"$inplace\" = 1 ]; then\n"
+    "    if [ \"$backup\" = 1 ]; then\n"
+    "        cp -p \"$f\" \"$f.bak\" || {\n"
+    "            cat >/dev/null; echo 'B-ERR cannot make the backup'; exit 9\n"
+    "        }\n"
+    "    fi\n"
+    "    if ! cat > \"$f\"; then\n"
+    "        echo 'B-ERR cannot write the file'; exit 9\n"
+    "    fi\n"
     "else\n"
-    "    chmod \"$(printf '%%o' $((0666 & ~$(umask))))\" \"$t\" || true\n"
-    "fi\n"
-    "if [ \"$backup\" = 1 ] && [ -e \"$f\" ]; then\n"
-    "    cp -p \"$f\" \"$f.bak\" || {\n"
-    "        rm -f \"$t\"; echo 'B-ERR cannot make the backup'; exit 9\n"
+    "    t=$(mktemp \"$d/.lmsb-save.XXXXXX\") || {\n"
+    "        cat >/dev/null\n"
+    "        echo 'B-ERR cannot make a temporary file'; exit 9\n"
+    "    }\n"
+    "    if [ -e \"$f\" ]; then\n"
+    "        cp --preserve=all \"$f\" \"$t\" 2>/dev/null ||\n"
+    "            cp -p \"$f\" \"$t\" 2>/dev/null ||\n"
+    "            lm_note 'the attributes could not be copied'\n"
+    "        chmod u+w \"$t\" 2>/dev/null\n"
+    "    fi\n"
+    "    if ! cat > \"$t\"; then\n"
+    "        rm -f \"$t\"; echo 'B-ERR cannot write the file'; exit 9\n"
+    "    fi\n"
+    "    lm_restore \"$t\" \"$(if [ -e \"$f\" ]; then echo \"$f\"; fi)\"\n"
+    "    if [ \"$backup\" = 1 ] && [ -e \"$f\" ]; then\n"
+    "        cp -p \"$f\" \"$f.bak\" || {\n"
+    "            rm -f \"$t\"; echo 'B-ERR cannot make the backup'; exit 9\n"
+    "        }\n"
+    "    fi\n"
+    "    mv -f \"$t\" \"$f\" || {\n"
+    "        rm -f \"$t\"; echo 'B-ERR cannot rename the file'; exit 9\n"
     "    }\n"
     "fi\n"
-    "mv -f \"$t\" \"$f\" || {\n"
-    "    rm -f \"$t\"; echo 'B-ERR cannot rename the file'; exit 9\n"
-    "}\n"
     "m=$(stat -L -c '%%s %%Y' \"$f\" 2>/dev/null || "
     "stat -L -f '%%z %%m' \"$f\" 2>/dev/null) || m='0 0'\n"
-    "echo \"B-META $m\"\n";
+    "echo \"B-META $m\"\n"
+    "if [ -n \"$lm_notes\" ]; then echo \"B-NOTE $lm_notes\"; fi\n";
 
 
 /* ---- Small helpers ---- */
@@ -1061,7 +1198,7 @@ static size_t
 parse_meta(const char *data, size_t length, unsigned long *size, long *time)
 {
     const char *end = memchr(data, '\n', length);
-    char line[96];
+    char line[160];
     size_t n;
 
     if (end == NULL || strncmp(data, META_TAG, 7) != 0) {
@@ -1078,6 +1215,65 @@ parse_meta(const char *data, size_t length, unsigned long *size, long *time)
     }
 
     return n + 1;
+}
+
+
+/* The settings which the read script tells after the size and the time on
+ * the line "B-META" (item C178): the mode, the owner, the group, the number
+ * of links and whether the login user may write the file.  They go into the
+ * identity of the file.  Without them (the other end could not tell) the
+ * identity says so and the file is taken to be writable. */
+static void
+parse_settings(const char *data, size_t length, struct file_identity *id)
+{
+    const char *end = memchr(data, '\n', length);
+    char line[160];
+    unsigned long size;
+    long time;
+    unsigned long links;
+    unsigned mode;
+    unsigned long owner;
+    unsigned long group;
+    int writable;
+    size_t n;
+
+    id->settings = 0;
+    id->mode = 0;
+    id->owner = 0;
+    id->group = 0;
+    id->writable = 1;
+    if (end == NULL) {
+        return;
+    }
+    n = conv_size(end - data);
+    if (n >= sizeof line) {
+        return;
+    }
+    memcpy(line, data, n);
+    line[n] = '\0';
+    if (sscanf(line, "B-META %lu %ld %o %lu %lu %lu %d", &size, &time, &mode,
+               &owner, &group, &links, &writable) != 7) {
+        return;
+    }
+    id->settings = 1;
+    id->mode = mode;
+    id->owner = owner;
+    id->group = group;
+    id->writable = writable != 0;
+}
+
+
+/* A file which the login user may not write is shown read only, as a local
+ * file is (src/files.c). */
+static void
+show_writable(struct net_op *op, int writable)
+{
+    struct buffer *buffer;
+    struct file *file;
+
+    if (op_buffer(op, &buffer, &file) == 0) {
+        buffer_set_read_only(buffer, writable == 0);
+    }
 }
 
 
@@ -1202,6 +1398,7 @@ finish_open(struct net_op *op, int failed, char *text, size_t size)
         memcmp(op->data, NEW_TAG, 6) == 0) {
         if (install_text(op, "", 0) == 0 &&
             adopt_file(op->file, net, op->label, 0, 0, 0) == 0) {
+            show_writable(op, 1);
             snprintf(text, size, "%s: new file.", op->label);
             tell(net, 0, text);
         }
@@ -1224,9 +1421,40 @@ finish_open(struct net_op *op, int failed, char *text, size_t size)
 
             return;
         }
+        parse_settings(op->data, op->length, &op->file->identity);
+        show_writable(op, op->file->identity.writable);
         snprintf(text, size, "Read %lu bytes from %s.", bytes, op->label);
         tell(net, 0, text);
     }
+}
+
+
+/* The message of a save which went well: the notes of the script (what it
+ * could not keep of the settings of the file, or that it wrote the file in
+ * place) follow the count, as in "Wrote 5 bytes to NAME; the group could
+ * not be kept." */
+static void
+save_notes(const struct net_op *op, size_t skip, unsigned long bytes,
+           char *text, size_t size)
+{
+    const char *note = NULL;
+    const char *end;
+
+    if (op->data != NULL && skip != 0 && skip < op->length) {
+        note = strstr(op->data + skip, NOTE_TAG);
+    }
+    if (note == NULL) {
+        snprintf(text, size, "Wrote %lu bytes to %s.", bytes, op->label);
+
+        return;
+    }
+    note += strlen(NOTE_TAG);
+    end = strchr(note, '\n');
+    if (end == NULL) {
+        end = note + strlen(note);
+    }
+    snprintf(text, size, "Wrote %lu bytes to %s; %.*s.", bytes, op->label,
+             conv_int(end - note), note);
 }
 
 
@@ -1249,6 +1477,14 @@ finish_save(struct net_op *op, int failed, char *text, size_t size)
 
         return;
     }
+    if (failed != 0 && op->data != NULL &&
+        strstr(op->data, READ_ONLY_TAG) != NULL) {
+        snprintf(text, size, "%s: the file is read only on the disk",
+                 op->label);
+        tell(net, 1, text);
+
+        return;
+    }
     if (failed != 0) {
         char reason[512];
 
@@ -1264,16 +1500,24 @@ finish_save(struct net_op *op, int failed, char *text, size_t size)
     if (skip != 0 && op_buffer(op, &buffer, &file) == 0 &&
         file->path != NULL && file->backend == remote_backend() &&
         strcmp(file->path, op->label) == 0) {
+        struct file_identity before = file->identity;
+
         memset(&file->identity, 0, sizeof file->identity);
         file->identity.exists = 1;
         file->identity.size = conv_i64(bytes);
         file->identity.modified.tv_sec = modified;
+        file->identity.settings = before.settings;
+        file->identity.mode = before.mode;
+        file->identity.owner = before.owner;
+        file->identity.group = before.group;
+        file->identity.writable = before.settings != 0 ?
+            before.writable : 1;
         file->saved_once = 1;
         if (buffer_change_count(buffer) == op->changes) {
             buffer_mark_saved(buffer);
         }
     }
-    snprintf(text, size, "Wrote %lu bytes to %s.", bytes, op->label);
+    save_notes(op, skip, bytes, text, size);
     tell(net, 0, text);
 }
 
@@ -1947,7 +2191,7 @@ remote_open(struct net *net, const char *name, char *message, size_t size)
 
         return 1;
     }
-    snprintf(script, sizeof script, read_script, quoted);
+    snprintf(script, sizeof script, read_script, settings_functions, quoted);
     line = ssh_line(net, host, script, NULL, 0);
     if (line == NULL) {
         snprintf(message, size, "%s: out of memory.", name);
@@ -2032,6 +2276,7 @@ save_line(struct net_op *op, char *message, size_t size)
     char path[REMOTE_PATH_MAX];
     char quoted[REMOTE_PATH_MAX * 4 + 8];
     char expect[64];
+    char recorded[64];
     char script[SCRIPT_MAX];
     struct buffer *buffer;
     struct file *file;
@@ -2056,9 +2301,16 @@ save_line(struct net_op *op, char *message, size_t size)
     } else {
         snprintf(expect, sizeof expect, "none");
     }
-    snprintf(script, sizeof script, save_script, quoted,
+    recorded[0] = '\0';
+    if (file->identity.settings != 0) {
+        snprintf(recorded, sizeof recorded, "%04o %lu %lu",
+                 file->identity.mode, file->identity.owner,
+                 file->identity.group);
+    }
+    snprintf(script, sizeof script, save_script, settings_functions, quoted,
              op->force == 0 ? 1 : 0, expect,
-             file->backup != 0 && file->saved_once == 0 ? 1 : 0);
+             file->backup != 0 && file->saved_once == 0 ? 1 : 0, recorded,
+             file->write_anyway != 0 ? 1 : 0, save_settings);
 
     return ssh_line(op->net, host, script, op->data_file, 0);
 }
@@ -2083,6 +2335,13 @@ backend_save(void *context, struct file *file, int force, char *message,
         snprintf(message, size, "%s: the path is too long.", file->path);
 
         return FILES_ERROR;
+    }
+    if (file->write_anyway == 0 && file->identity.exists != 0 &&
+        file->identity.settings != 0 && file->identity.writable == 0) {
+        snprintf(message, size, "%s: the file is read only on the disk",
+                 file->path);
+
+        return FILES_READ_ONLY;
     }
     op = net_op_new(net, NET_REMOTE_SAVE, file->path);
     if (op == NULL) {

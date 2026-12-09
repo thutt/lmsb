@@ -79,6 +79,7 @@ static char sshd_path[PATH_MAX];
 static char config_path[PATH_MAX * 2];
 static char data[PATH_MAX * 2];
 static pid_t sshd_pid = -1;
+static pid_t alt_pid = -1;          /* The sshd of umask 077. */
 static int asked_reload;
 static int reload_answer;
 
@@ -356,6 +357,119 @@ find_program(const char *name, char *path, size_t size)
 }
 
 
+/* Start an sshd with the configuration and the log of the given names (files
+ * of the private directory), and return its process id. */
+static pid_t
+spawn_sshd(const char *config_name, const char *log_name)
+{
+    char logfile[PATH_MAX];
+    pid_t pid;
+
+    path_in(logfile, sizeof logfile, root, log_name);
+    pid = fork();
+    if (pid == 0) {
+        char program[PATH_MAX];
+        char config[PATH_MAX];
+        char dash_d[] = "-D";
+        char dash_e[] = "-e";
+        char dash_f[] = "-f";
+        char *argv[7];
+        int fd = open(logfile, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+
+        snprintf(program, sizeof program, "%s", sshd_path);
+        path_in(config, sizeof config, root, config_name);
+        if (fd >= 0) {
+            dup2(fd, 1);
+            dup2(fd, 2);
+        }
+        argv[0] = program;
+        argv[1] = dash_d;
+        argv[2] = dash_e;
+        argv[3] = dash_f;
+        argv[4] = config;
+        argv[5] = NULL;
+        execv(program, argv);
+        _exit(127);
+    }
+
+    return pid;
+}
+
+
+/*
+ * The second sshd (host "kalt", item C178): it runs with the umask 077, and
+ * the programs of the directory "fakebin" come first in its PATH.  There the
+ * program stat is a stand in which can answer in the BSD form only (the file
+ * "fakebin/mode" holds "bsd") or not give the settings at all ("none"), so
+ * that the three ways to ask for the mode of a file are tested.
+ */
+static int
+start_alt_sshd(int port)
+{
+    char path[PATH_MAX];
+    char text[PATH_MAX * 8];
+    char bin[PATH_MAX];
+    mode_t old;
+    int turns;
+
+    path_in(bin, sizeof bin, root, "fakebin");
+    CHECK(mkdir(bin, 0700) == 0);
+    path_in(path, sizeof path, bin, "stat");
+    snprintf(text, sizeof text,
+             "#!/bin/sh\n"
+             "real=/usr/bin/stat\n"
+             "mode=$(cat \"$(dirname \"${0}\")/mode\" 2>/dev/null)\n"
+             "case \"${mode}\" in\n"
+             "none)\n"
+             "    case \"${*}\" in\n"
+             "    *%%u*) : > \"$(dirname \"${0}\")/used-none\"; exit 1;;\n"
+             "    esac\n"
+             "    exec ${real} \"${@}\";;\n"
+             "bsd)\n"
+             "    : > \"$(dirname \"${0}\")/used-bsd\"\n"
+             "    if [ \"${1}\" = -L ]; then shift; fi\n"
+             "    if [ \"${1}\" != -f ]; then exit 1; fi\n"
+             "    case \"${2}\" in\n"
+             "    '%%z %%m') exec ${real} -L -c '%%s %%Y' \"${3}\";;\n"
+             "    '%%p %%u %%g %%l')\n"
+             "        set -- $(${real} -L -c '%%f %%u %%g %%h' \"${3}\") ||\n"
+             "            exit 1\n"
+             "        printf '%%o %%s %%s %%s\\n' \"0x${1}\" \"${2}\" \"${3}\" "
+             "\"${4}\"\n"
+             "        exit 0;;\n"
+             "    esac\n"
+             "    exit 1;;\n"
+             "esac\n"
+             "exec ${real} \"${@}\"\n");
+    write_file(path, text, strlen(text));
+    CHECK(chmod(path, 0700) == 0);
+    path_in(path, sizeof path, bin, "mode");
+    write_file(path, "gnu\n", 4);
+    path_in(path, sizeof path, root, "sshd_config_alt");
+    snprintf(text, sizeof text,
+             "Port %d\nListenAddress 127.0.0.1\nHostKey %s/ssh_host_key\n"
+             "PidFile %s/sshd_alt.pid\nAuthorizedKeysFile "
+             "%s/authorized_keys\nPasswordAuthentication no\n"
+             "KbdInteractiveAuthentication no\nUsePAM no\nStrictModes no\n"
+             "LogLevel ERROR\nSetEnv PATH=%s:/usr/bin:/bin\n", port, root,
+             root, root, bin);
+    write_file(path, text, strlen(text));
+    old = umask(077);
+    alt_pid = spawn_sshd("sshd_config_alt", "sshd_alt.log");
+    umask(old);
+    for (turns = 0; turns < 2500; turns++) {
+        if (can_connect(port) != 0) {
+            return 0;
+        }
+        nap();
+    }
+    printf("FAILED: the second sshd does not listen\n");
+    failures++;
+
+    return 1;
+}
+
+
 /* Make the files of the sshd and of the clients, and start the sshd. */
 static int
 start_sshd(void)
@@ -366,8 +480,10 @@ start_sshd(void)
     char logfile[PATH_MAX];
     struct passwd *pw = getpwuid(getuid());
     int port = free_port();
+    int alt_port = free_port();
     int turns;
     FILE *stream;
+    mode_t old_mask;
 
     if (pw == NULL || port == 0) {
         return 1;
@@ -404,38 +520,23 @@ start_sshd(void)
              "    StrictHostKeyChecking ask\n"
              "    UserKnownHostsFile %s/known_cancel\n"
              "    IdentityFile %s/key_phrase\n"
+             "Host kalt\n    HostName 127.0.0.1\n    Port %d\n"
+             "    StrictHostKeyChecking no\n"
+             "    UserKnownHostsFile /dev/null\n"
+             "    IdentityFile %s/key_plain\n    User %s\n"
+             "    IdentitiesOnly yes\n    PreferredAuthentications publickey\n"
+             "    GlobalKnownHostsFile /dev/null\n    LogLevel ERROR\n"
              "Host kplain kphrase kcancel\n"
              "    Port %d\n    User %s\n    IdentitiesOnly yes\n"
              "    PreferredAuthentications publickey\n"
              "    GlobalKnownHostsFile /dev/null\n    LogLevel ERROR\n",
-             root, root, root, root, root, port, pw->pw_name);
+             root, root, root, root, root, alt_port, root, pw->pw_name, port,
+             pw->pw_name);
     write_file(config_path, text, strlen(text));
     path_in(logfile, sizeof logfile, root, "sshd.log");
-    sshd_pid = fork();
-    if (sshd_pid == 0) {
-        char program[PATH_MAX];
-        char config[PATH_MAX];
-        char dash_d[] = "-D";
-        char dash_e[] = "-e";
-        char dash_f[] = "-f";
-        char *argv[7];
-        int fd = open(logfile, O_WRONLY | O_CREAT | O_TRUNC, 0600);
-
-        snprintf(program, sizeof program, "%s", sshd_path);
-        path_in(config, sizeof config, root, "sshd_config");
-        if (fd >= 0) {
-            dup2(fd, 1);
-            dup2(fd, 2);
-        }
-        argv[0] = program;
-        argv[1] = dash_d;
-        argv[2] = dash_e;
-        argv[3] = dash_f;
-        argv[4] = config;
-        argv[5] = NULL;
-        execv(program, argv);
-        _exit(127);
-    }
+    old_mask = umask(022);
+    sshd_pid = spawn_sshd("sshd_config", "sshd.log");
+    umask(old_mask);
     for (turns = 0; turns < 2500; turns++) {
         int status;
 
@@ -454,7 +555,7 @@ start_sshd(void)
             return 1;
         }
         if (can_connect(port) != 0) {
-            return 0;
+            return start_alt_sshd(alt_port);
         }
         nap();
     }
@@ -472,6 +573,11 @@ stop_sshd(void)
         kill(sshd_pid, SIGTERM);
         waitpid(sshd_pid, NULL, 0);
         sshd_pid = -1;
+    }
+    if (alt_pid > 0) {
+        kill(alt_pid, SIGTERM);
+        waitpid(alt_pid, NULL, 0);
+        alt_pid = -1;
     }
 }
 
@@ -625,6 +731,298 @@ test_key_login(void)
     CHECK(file_is(path, "brand new\n"));
     CHECK(stat(path, &info) == 0 && (info.st_mode & 0600) == 0600);
     CHECK(seen.count == 0);
+}
+
+
+/* A group of the test user other than the main one, or (gid_t)-1. */
+static gid_t
+other_group(void)
+{
+    gid_t groups[64];
+    int count = getgroups(64, groups);
+    int i;
+
+    for (i = 0; i < count; i++) {
+        if (groups[i] != getegid()) {
+            return groups[i];
+        }
+    }
+
+    return (gid_t) -1;
+}
+
+
+/* The permission bits of a file, with setuid, setgid and sticky. */
+static unsigned
+mode_of(const char *path)
+{
+    struct stat info;
+
+    if (stat(path, &info) != 0) {
+        return 0xffffu;
+    }
+
+    return conv_uint(info.st_mode & 07777);
+}
+
+
+/* Open the remote name, add a letter to the text and save; the jobs are
+ * waited for.  The message of the save is in ed.message. */
+static void
+open_change_save(const char *host, const char *path)
+{
+    char name[PATH_MAX * 2];
+    char text[NET_MESSAGE];
+
+    remote_name(name, sizeof name, host, path);
+    CHECK(editor_open(&ed, name, text, sizeof text) == FILES_PENDING);
+    wait_jobs();
+    CHECK(buffer_insert(ed.buffer, 0, 0, "X", 1) == 0);
+    CHECK(file_save(&ed.file, 0, text, sizeof text) == FILES_PENDING);
+    wait_jobs();
+}
+
+
+/* Make a local file of the given mode. */
+static void
+make_file(const char *path, const char *text, mode_t mode)
+{
+    unlink(path);
+    write_file(path, text, strlen(text));
+    CHECK(chmod(path, mode) == 0);
+}
+
+
+/* A new file takes its mode from the umask of the other end (022 for the
+ * host kplain, 077 for kalt) and the group of a setgid directory. */
+static void
+test_new_files(void)
+{
+    char path[PATH_MAX * 2];
+    char text[NET_MESSAGE];
+    char name[PATH_MAX * 2];
+    struct stat info;
+    gid_t other = other_group();
+
+    local_path(path, sizeof path, "umask022.txt");
+    unlink(path);
+    remote_name(name, sizeof name, "kplain", path);
+    CHECK(editor_open(&ed, name, text, sizeof text) == FILES_PENDING);
+    wait_jobs();
+    CHECK(buffer_insert(ed.buffer, 0, 0, "n\n", 2) == 0);
+    CHECK(file_save(&ed.file, 0, text, sizeof text) == FILES_PENDING);
+    wait_jobs();
+    CHECK(mode_of(path) == 0644);
+
+    local_path(path, sizeof path, "umask077.txt");
+    unlink(path);
+    remote_name(name, sizeof name, "kalt", path);
+    CHECK(editor_open(&ed, name, text, sizeof text) == FILES_PENDING);
+    wait_jobs();
+    CHECK(buffer_insert(ed.buffer, 0, 0, "n\n", 2) == 0);
+    CHECK(file_save(&ed.file, 0, text, sizeof text) == FILES_PENDING);
+    wait_jobs();
+    CHECK(mode_of(path) == 0600);
+    CHECK(file_is(path, "n\n"));
+
+    if (other == (gid_t) -1) {
+        printf("test_sshd: the group tests are skipped (the user has one "
+               "group)\n");
+
+        return;
+    }
+    local_path(path, sizeof path, "sgid");
+    rmdir(path);
+    CHECK(mkdir(path, 0775) == 0);
+    CHECK(chown(path, (uid_t) -1, other) == 0);
+    CHECK(chmod(path, 02775) == 0);
+    snprintf(text, sizeof text, "%.4000s/new.txt", path);
+    remote_name(name, sizeof name, "kplain", text);
+    CHECK(editor_open(&ed, name, path, sizeof path) == FILES_PENDING);
+    wait_jobs();
+    CHECK(buffer_insert(ed.buffer, 0, 0, "g\n", 2) == 0);
+    CHECK(file_save(&ed.file, 0, path, sizeof path) == FILES_PENDING);
+    wait_jobs();
+    CHECK(stat(text, &info) == 0 && info.st_gid == other);
+    CHECK(file_is(text, "g\n"));
+    snprintf(path, sizeof path, "%s", text);
+    unlink(path);
+}
+
+
+/* The settings of an existing file are kept by a save: the mode (setuid,
+ * setgid and sticky too), the group, and the file is read with them.  The
+ * same is done with the three ways to ask (GNU stat, BSD stat, ls). */
+static void
+test_kept_settings(void)
+{
+    static const unsigned modes[] = { 0640, 0755, 0600, 02755, 04755, 01644 };
+    static const char *const hosts[] = { "kplain", "kalt", "kalt" };
+    static const char *const forms[] = { "gnu", "bsd", "none" };
+    char path[PATH_MAX * 2];
+    char bin[PATH_MAX * 2];
+    char text[NET_MESSAGE];
+    char name[PATH_MAX * 2];
+    gid_t other = other_group();
+    size_t form;
+    size_t i;
+
+    for (form = 0; form < 3; form++) {
+        path_in(bin, sizeof bin, root, "fakebin/mode");
+        write_file(bin, forms[form], strlen(forms[form]));
+        for (i = 0; i < sizeof modes / sizeof modes[0]; i++) {
+            local_path(path, sizeof path, "kept.txt");
+            make_file(path, "keep\n", modes[i]);
+            open_change_save(hosts[form], path);
+            CHECK(file_is(path, "Xkeep\n"));
+            CHECK(mode_of(path) == modes[i]);
+            CHECK(ed.file.identity.settings != 0);
+            CHECK(ed.file.identity.mode == modes[i]);
+            CHECK(ed.file.identity.owner == getuid());
+            CHECK(ed.file.identity.group == getegid());
+            CHECK(ed.file.identity.writable != 0);
+            CHECK(buffer_read_only(ed.buffer) == 0);
+            snprintf(text, sizeof text, "%.4000s.bak", path);
+            CHECK(file_is(text, "keep\n"));
+            unlink(text);
+        }
+    }
+    path_in(bin, sizeof bin, root, "fakebin/used-bsd");
+    CHECK(access(bin, F_OK) == 0);
+    path_in(bin, sizeof bin, root, "fakebin/used-none");
+    CHECK(access(bin, F_OK) == 0);
+    if (other != (gid_t) -1) {
+        local_path(path, sizeof path, "group.txt");
+        make_file(path, "grp\n", 0660);
+        CHECK(chown(path, (uid_t) -1, other) == 0);
+        open_change_save("kplain", path);
+        CHECK(file_is(path, "Xgrp\n"));
+        CHECK(mode_of(path) == 0660);
+        CHECK(ed.file.identity.group == other);
+        {
+            struct stat info;
+
+            CHECK(stat(path, &info) == 0 && info.st_gid == other);
+        }
+    }
+    LMSB_UNUSED(name);
+}
+
+
+/* A file with other hard links is written in place, so that the links keep
+ * seeing it, and the message says so. */
+static void
+test_hard_link(void)
+{
+    char path[PATH_MAX * 2];
+    char other[PATH_MAX * 2];
+    struct stat info;
+
+    local_path(path, sizeof path, "hard.txt");
+    local_path(other, sizeof other, "hard-link.txt");
+    unlink(other);
+    make_file(path, "hard\n", 0640);
+    CHECK(link(path, other) == 0);
+    open_change_save("kplain", path);
+    CHECK(file_is(path, "Xhard\n"));
+    CHECK(file_is(other, "Xhard\n"));
+    CHECK(stat(path, &info) == 0 && info.st_nlink == 2);
+    CHECK(mode_of(path) == 0640);
+    CHECK(message_has("written in place"));
+    CHECK(message_has("Wrote 6 bytes"));
+    unlink(other);
+}
+
+
+/* A file which is readable and not writable opens, as a local file does:
+ * the buffer is read only.  A save which is let through (the flag "read
+ * only" of the buffer off) is refused with the message of a local file and
+ * the person is asked; with "write anyway" it is written and the mode is
+ * kept.  A file in a directory which cannot be written opens as a writable
+ * buffer, and the save fails without a change, as for a local file. */
+static void
+test_read_only(void)
+{
+    char path[PATH_MAX * 2];
+    char name[PATH_MAX * 2];
+    char text[NET_MESSAGE];
+    char local_message[NET_MESSAGE];
+    char directory[PATH_MAX * 2];
+    int local_read_only;
+
+    if (geteuid() == 0) {
+        printf("test_sshd: the read only tests are skipped (root)\n");
+
+        return;
+    }
+    local_path(path, sizeof path, "ro.txt");
+    make_file(path, "read only\n", 0444);
+
+    /* The local file, for the comparison. */
+    CHECK(editor_open(&ed, path, text, sizeof text) == FILES_OK);
+    local_read_only = buffer_read_only(ed.buffer);
+    CHECK(local_read_only != 0);
+    buffer_set_read_only(ed.buffer, 0);
+    CHECK(file_save(&ed.file, 0, local_message, sizeof local_message) ==
+          FILES_READ_ONLY);
+    CHECK(strstr(local_message, "the file is read only on the disk") != NULL);
+
+    /* The remote file. */
+    remote_name(name, sizeof name, "kplain", path);
+    CHECK(editor_open(&ed, name, text, sizeof text) == FILES_PENDING);
+    wait_jobs();
+    CHECK(text_is("read only\n"));
+    CHECK(message_has("Read 10 bytes"));
+    CHECK(buffer_read_only(ed.buffer) == local_read_only);
+    CHECK(ed.file.identity.writable == 0);
+    CHECK(file_save(&ed.file, 0, text, sizeof text) == FILES_ERROR);
+    CHECK(strstr(text, "Buffer is read only.") != NULL);
+    buffer_set_read_only(ed.buffer, 0);
+    CHECK(file_save(&ed.file, 0, text, sizeof text) == FILES_READ_ONLY);
+    CHECK(strstr(text, "the file is read only on the disk") != NULL);
+    CHECK(strcmp(strrchr(text, ':'), strrchr(local_message, ':')) == 0);
+    CHECK(file_is(path, "read only\n"));
+    CHECK(buffer_insert(ed.buffer, 0, 0, "W", 1) == 0);
+    CHECK(file_save_as_allowed(&ed.file, 0, 1, text, sizeof text) ==
+          FILES_PENDING);
+    wait_jobs();
+    CHECK(file_is(path, "Wread only\n"));
+    CHECK(mode_of(path) == 0444);
+
+    /* A file which became read only after it was read: the script refuses
+     * before the transfer. */
+    local_path(path, sizeof path, "ro2.txt");
+    make_file(path, "later\n", 0644);
+    remote_name(name, sizeof name, "kplain", path);
+    CHECK(editor_open(&ed, name, text, sizeof text) == FILES_PENDING);
+    wait_jobs();
+    CHECK(buffer_read_only(ed.buffer) == 0);
+    CHECK(chmod(path, 0444) == 0);
+    CHECK(buffer_insert(ed.buffer, 0, 0, "Z", 1) == 0);
+    CHECK(file_save(&ed.file, 0, text, sizeof text) == FILES_PENDING);
+    wait_jobs();
+    CHECK(message_has("the file is read only on the disk"));
+    CHECK(file_is(path, "later\n"));
+
+    /* A directory which cannot be written. */
+    local_path(directory, sizeof directory, "nodir");
+    chmod(directory, 0700);
+    unlink(path);
+    CHECK(mkdir(directory, 0700) == 0 || access(directory, F_OK) == 0);
+    snprintf(path, sizeof path, "%.4000s/file.txt", directory);
+    make_file(path, "in a closed directory\n", 0644);
+    CHECK(chmod(directory, 0555) == 0);
+    remote_name(name, sizeof name, "kplain", path);
+    CHECK(editor_open(&ed, name, text, sizeof text) == FILES_PENDING);
+    wait_jobs();
+    CHECK(text_is("in a closed directory\n"));
+    CHECK(buffer_read_only(ed.buffer) == 0);
+    CHECK(buffer_insert(ed.buffer, 0, 0, "D", 1) == 0);
+    CHECK(file_save(&ed.file, 0, text, sizeof text) == FILES_PENDING);
+    wait_jobs();
+    CHECK(message_has("cannot make a temporary file"));
+    CHECK(file_is(path, "in a closed directory\n"));
+    CHECK(chmod(directory, 0700) == 0);
 }
 
 
@@ -922,6 +1320,10 @@ main(void)
     filewatch_init(&watch);
 
     test_key_login();
+    test_new_files();
+    test_kept_settings();
+    test_hard_link();
+    test_read_only();
     test_large_and_long();
     test_queue();
     test_passphrase();
