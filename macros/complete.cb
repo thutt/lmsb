@@ -33,9 +33,11 @@
  * the letters typed matters unless ignore_case is not zero.  A name on
  * another computer (/ssh:HOST:/PATH) is completed in the same way, from the
  * directory which the macros of the remote files have read into the cache of
- * directories (dir_list reads it there); a directory which is not in the
+ * directories (dir_names reads it there); a directory which is not in the
  * cache is asked for with dircache_miss, and the prompt completes again when
- * it has been read.
+ * it has been read.  The names come from dir_names, which does not look at
+ * the files: a directory of fifty thousand names takes the time of one read of
+ * it.
  *
  * Buffers.  buffer_rank ranks the buffers for the text typed: first the
  * buffers whose name starts with the text, then those whose name contains it,
@@ -88,17 +90,6 @@ module complete {
     }
 
 
-    /* The directory and the name joined with one slash. */
-    static string joined(string directory, string name)
-    {
-        if (substr(directory, strlen(directory), 1) == "/") {
-            return directory + name;
-        }
-
-        return directory + "/" + name;
-    }
-
-
     /* The text of the name alone, "~" or "$VAR", when it names a directory:
      * the one choice is the name with a slash. */
     static list bare(string text)
@@ -121,16 +112,10 @@ module complete {
     {
         list found;
         list names;
-        list modes;
-        list owners;
-        list sizes;
-        list times;
         string shown;
         string base;
         string directory;
         string name;
-        string full;
-        string suffix;
         int prefix;
         int remote;
         int count;
@@ -162,7 +147,10 @@ module complete {
         } else if (!path_expand(shown, directory)) {
             return found;
         }
-        count = dir_list(directory, names, modes, owners, sizes, times, 1);
+
+        /* The hidden names are asked for only when a dot was typed. */
+        hidden = substr(base, 1, 1) == ".";
+        count = dir_names(directory, names, hidden);
         if (count < 0) {
             if (remote > 0 && !dircache_has(directory)) {
                 dircache_miss(directory);
@@ -173,23 +161,13 @@ module complete {
         if (remote == 0 && (base == "." || base == "..")) {
             list_append(found, shown + "../");
         }
-        hidden = substr(base, 1, 1) == ".";
         at = 1;
         while (at <= count) {
             name = list_get(names, at);
-            if ((hidden || substr(name, 1, 1) != ".") &&
+            is_dir = substr(name, strlen(name), 1) == "/";
+            if ((is_dir || !dirs_only) &&
                 (base == "" || starts_with(name, base, ignore_case))) {
-                is_dir = substr(list_get(modes, at), 1, 1) == "d";
-                if (!is_dir && substr(list_get(modes, at), 1, 1) == "l") {
-                    is_dir = is_directory(joined(directory, name));
-                }
-                if (is_dir || !dirs_only) {
-                    suffix = "";
-                    if (is_dir) {
-                        suffix = "/";
-                    }
-                    list_append(found, shown + name + suffix);
-                }
+                list_append(found, shown + name);
             }
             at = at + 1;
         }

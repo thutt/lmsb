@@ -235,6 +235,30 @@ Result: 1 if the name matches.
 Messages: none.
 Related: {c:dir_mark_match}, {x:prog-primitives-directories-dir-mark-match}.
 
+.h3 dir_names [prog-primitives-directories-dir-names]
+Lists the names of a directory, in no order, with a slash after the name of a
+directory (a link to a directory too), and nothing else about them.  It is made
+for the macros which only need the names, such as the completion of a name
+which {x:mac-complete} describes.  It does not look at the files, so a
+directory of fifty thousand names takes about the time of one read of it,
+where {c:dir_list} takes seconds.  Flag 1 lists the names which start with a
+dot (not "." and "..").  A name {c:/ssh:HOST:/PATH} reads the entries which
+the macros of the remote files gave to {c:dircache_put}.
+.code
+dir_names (string path, out list names, int flags)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:path} | a string
+{c:names} | a variable of type list, set by the primitive
+{c:flags} | an int
+.end
+Result: The number of names, or -1 with the reason kept ({c:names} is then
+empty).
+Messages: none.
+Related: {c:dir_list}, {x:prog-primitives-directories-dir-list}.
+
 .h3 dir_pick [prog-primitives-directories-dir-pick]
 The names which have the mark kind (one character) in the marks, as
 {c:dir_layout} gives them.

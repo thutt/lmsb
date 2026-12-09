@@ -9094,6 +9094,17 @@ is "YYYY-MM-DD HH:MM" in the local time of the file.
       taken out by the text alone (links are not looked at; ".." at the root
       stays there).  Returns "" and keeps the reason if the name is too long.
 
+  dir_names (string path, out list names, int flags)
+      The names of a directory, in no order, with a slash after the name of a
+      directory (a link to a directory too), and nothing else about them.  It
+      is made for the macros which only need the names, such as the completion
+      of a name: it does not look at the files, so a directory of fifty
+      thousand names takes about the time of one read of it, where dir_list
+      takes seconds.  Flag 1 lists the names which start with a dot (not "."
+      and ".."); a name /ssh:HOST:/PATH reads the entries which the macros of
+      the remote files gave to dircache_put.  Returns the number of names, or
+      -1 with the reason kept (inq_dir_error); names is then empty.
+
   dir_match (string pattern, string name)
       1 if the name matches.  A pattern with one of the characters * ? [ is a
       shell pattern for the whole name (case matters); any other pattern
@@ -10919,6 +10930,7 @@ names, with the place where each is described.
   dir_list                           9.22
   dir_mark_match                     9.22
   dir_match                          9.22
+  dir_names                          9.22
   dir_pick                           9.22
   dircache_forget                    9.22
   dircache_has                       9.22

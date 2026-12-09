@@ -483,6 +483,102 @@ test_long_list(void)
 }
 
 
+/* The time in nanoseconds. */
+static long
+nanoseconds(void)
+{
+    struct timespec now;
+
+    clock_gettime(CLOCK_MONOTONIC, &now);
+
+    return now.tv_sec * 1000000000L + now.tv_nsec;
+}
+
+
+/* The primitive dir_names: the names of a directory with a slash after a
+ * directory, in no order (the test sorts them), without "." and "..". */
+static void
+names_of(const char *directory, int flags, char *out, size_t size)
+{
+    char body[PATH_MAX * 2];
+    char source[PATH_MAX * 2 + 200];
+    struct macro_value result;
+    struct macro_error error;
+
+    snprintf(body, sizeof body, "list n; string s; int c;"
+             "c = dir_names(\"%s/%s\", n, %d); list_sort(n, 0);"
+             "sprintf(s, \"%%d:\", c); return s + list_join(n, \"|\");",
+             root, directory, flags);
+    snprintf(source, sizeof source, "module t { string t() { %s } }", body);
+    memset(&result, 0, sizeof result);
+    snprintf(out, size, "ERROR");
+    if (macro_load_string(engine, "t.cb", source, strlen(source), &error) ==
+        0 && macro_call(engine, "t::t", NULL, 0, &result, &error) == 0 &&
+        result.type == MACRO_STRING) {
+        snprintf(out, size, "%s", result.s);
+    }
+    macro_value_clear(&result);
+}
+
+
+static void
+test_dir_names(void)
+{
+    char got[1024];
+
+    names_of("src", 0, got, sizeof got);
+    CHECK_TEXT(got, "3:deep/|main.c|main.h");
+    names_of("src", 1, got, sizeof got);
+    CHECK_TEXT(got, "4:.dot|deep/|main.c|main.h");
+    names_of("empty", 1, got, sizeof got);
+    CHECK_TEXT(got, "0:");
+    names_of("none", 0, got, sizeof got);
+    CHECK_TEXT(got, "-1:");
+    names_of("beta", 0, got, sizeof got);
+    CHECK_TEXT(got, "-1:");
+    names_of("sub dir", 0, got, sizeof got);
+    CHECK_TEXT(got, "1:in side.txt");
+}
+
+
+/* A directory of fifty thousand names completes within the budget of the
+ * redesign (twenty slices of 50 ms; a build which is not optimized gets
+ * twenty times more): the list is made, sorted and returned by the macro. */
+static void
+test_huge_directory(void)
+{
+    struct completion c;
+    char name[64];
+    size_t i;
+    long start;
+    long spent;
+    long budget = lmsb_release != 0 ? 1000000000L : 20000000000L;
+
+    tmp_mkdir("huge");
+    for (i = 0; i < 50000; i++) {
+        snprintf(name, sizeof name, "name%05zu.txt", i);
+        tmp_write("huge", name, "", 0);
+    }
+    start = nanoseconds();
+    path_of("huge/", 0, 0, &c);
+    spent = nanoseconds() - start;
+    CHECK(c.count == 50000);
+    item_is(&c, 0, "huge/name00000.txt");
+    item_is(&c, 49999, "huge/name49999.txt");
+    completion_free(&c);
+    CHECK(spent < budget);
+    printf("  50000 names took %ld milliseconds\n", spent / 1000000L);
+    start = nanoseconds();
+    path_of("huge/name0001", 0, 0, &c);
+    spent = nanoseconds() - start;
+    CHECK(c.count == 10);
+    completion_free(&c);
+    CHECK(spent < budget);
+    printf("  a start of a name in it took %ld milliseconds\n",
+           spent / 1000000L);
+}
+
+
 /* Buffers for the tests of the ranking. */
 static struct complete_buffer
 buffer_of(const char *name, const char *path, unsigned long order,
@@ -740,18 +836,6 @@ test_model(void)
 }
 
 
-/* The time in nanoseconds. */
-static long
-nanoseconds(void)
-{
-    struct timespec now;
-
-    clock_gettime(CLOCK_MONOTONIC, &now);
-
-    return now.tv_sec * 1000000000L + now.tv_nsec;
-}
-
-
 static void
 test_speed(void)
 {
@@ -818,6 +902,8 @@ main(void)
     test_paths();
     test_special_places();
     test_long_list();
+    test_dir_names();
+    test_huge_directory();
     test_buffers();
     test_model();
     test_speed();
