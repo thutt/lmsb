@@ -734,9 +734,10 @@ test_key_login(void)
 }
 
 
-/* A group of the test user other than the main one, or (gid_t)-1. */
-static gid_t
-other_group(void)
+/* A group of the test user other than the main one: returns true and the
+ * group in "other", or false when the user has only one group. */
+static int
+other_group(gid_t *other)
 {
     gid_t groups[64];
     int count = getgroups(64, groups);
@@ -744,11 +745,25 @@ other_group(void)
 
     for (i = 0; i < count; i++) {
         if (groups[i] != getegid()) {
-            return groups[i];
+            *other = groups[i];
+
+            return 1;
         }
     }
 
-    return (gid_t) -1;
+    return 0;
+}
+
+
+/* The value of chown for "do not change the owner": the largest user. */
+static uid_t
+keep_owner(void)
+{
+    uid_t none = 0;
+
+    none--;
+
+    return none;
 }
 
 
@@ -802,7 +817,8 @@ test_new_files(void)
     char text[NET_MESSAGE];
     char name[PATH_MAX * 2];
     struct stat info;
-    gid_t other = other_group();
+    gid_t other = 0;
+    int have_other = other_group(&other);
 
     local_path(path, sizeof path, "umask022.txt");
     unlink(path);
@@ -825,7 +841,7 @@ test_new_files(void)
     CHECK(mode_of(path) == 0600);
     CHECK(file_is(path, "n\n"));
 
-    if (other == (gid_t) -1) {
+    if (have_other == 0) {
         printf("test_sshd: the group tests are skipped (the user has one "
                "group)\n");
 
@@ -834,7 +850,7 @@ test_new_files(void)
     local_path(path, sizeof path, "sgid");
     rmdir(path);
     CHECK(mkdir(path, 0775) == 0);
-    CHECK(chown(path, (uid_t) -1, other) == 0);
+    CHECK(chown(path, keep_owner(), other) == 0);
     CHECK(chmod(path, 02775) == 0);
     snprintf(text, sizeof text, "%.4000s/new.txt", path);
     remote_name(name, sizeof name, "kplain", text);
@@ -863,7 +879,8 @@ test_kept_settings(void)
     char bin[PATH_MAX * 2];
     char text[NET_MESSAGE];
     char name[PATH_MAX * 2];
-    gid_t other = other_group();
+    gid_t other = 0;
+    int have_other = other_group(&other);
     size_t form;
     size_t i;
 
@@ -891,10 +908,10 @@ test_kept_settings(void)
     CHECK(access(bin, F_OK) == 0);
     path_in(bin, sizeof bin, root, "fakebin/used-none");
     CHECK(access(bin, F_OK) == 0);
-    if (other != (gid_t) -1) {
+    if (have_other != 0) {
         local_path(path, sizeof path, "group.txt");
         make_file(path, "grp\n", 0660);
-        CHECK(chown(path, (uid_t) -1, other) == 0);
+        CHECK(chown(path, keep_owner(), other) == 0);
         open_change_save("kplain", path);
         CHECK(file_is(path, "Xgrp\n"));
         CHECK(mode_of(path) == 0660);
