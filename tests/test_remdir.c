@@ -543,6 +543,8 @@ static char probe_dirs[1][PATH_MAX];
 static char message_text[EDITOR_MESSAGE];
 static struct session_env *env;
 
+static char probe_text[8192];
+
 static const char probe_source[] =
     "module rprobe {\n"
     "    string s1;\n"
@@ -731,7 +733,12 @@ static const char probe_source[] =
     "        s1 = \"\";\n"
     "        inq_dir_error(s1);\n"
     "        return s1;\n"
-    "    }\n"
+    "    }\n";
+
+/* The second part of the module: C99 only requires compilers to accept a
+ * string of 4095 characters, so the text is in two pieces which
+ * load_probe joins. */
+static const char probe_source_tail[] =
     "    int setdir(string dir)\n"
     "    {\n"
     "        config_set(\"autosave::dir\", dir);\n"
@@ -781,8 +788,10 @@ start_editor(void)
     session_env_start(env, &places, ed.dirs, ed.dir_count);
     macro_config_attach(env);
     CHECK(editor_startup(&ed, message_text, sizeof message_text) == 0);
-    CHECK(macro_load_string(ed.engine, "rprobe.cb", probe_source,
-                            strlen(probe_source), &error) == 0);
+    snprintf(probe_text, sizeof probe_text, "%s%s", probe_source,
+             probe_source_tail);
+    CHECK(macro_load_string(ed.engine, "rprobe.cb", probe_text,
+                            strlen(probe_text), &error) == 0);
     editor_command(&ed, "nothing");
 }
 
