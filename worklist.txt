@@ -2725,7 +2725,7 @@ C179 open    [R1 p1] The language configuration screen for every language
              highlight data, and a window script that does it for three
              languages of different kinds (C, Prolog, COBOL).
 
-C180 open    [R1 p1] Changing the style reformats the text (owner,
+C180 open    [R1 p1] A function reformats the text to the style (owner,
              2026-12-08: "Why isn't the file re-indent and re-braced if I
              change the style?").  Today OK in the language editor (C174)
              applies the new brace style, indent and tabs only to what is
@@ -2742,14 +2742,18 @@ C180 open    [R1 p1] Changing the style reformats the text (owner,
              never joins or splits anything but a lone brace and its line; a
              line that the engine cannot place is left as it is and the
              message counts them.  (2) The result is one undo step, the cursor
-             stays on the same text, and the marks follow.  (3) OK in the
-             language editor has a check box "Reformat the open buffers of the
-             language" (a setting that is remembered, default off for a
-             change of the colors only and on for a change of the brace style
-             or the indent); with it the editor reformats each open buffer of
-             the language after the new style is applied, and says how many
-             lines changed and how many were left; a buffer which has no
-             changes of the text but the reformat is left marked as changed.
+             stays on the same text, and the marks follow.
+             (3) Amended by the owner (2026-12-08: "changing the style doesn't
+             automatically reformat the text, but there should be a function
+             call that can do that."): OK in the language editor does NOT
+             reformat any buffer and has no check box for it; the new style
+             applies to what is typed later, as C174 does.  The reformat is
+             a function that can be called: a command with a key and a name
+             (for the person) and a macro function with the same work (for
+             macros and for the command prompt of Shift-Alt-x), which takes
+             the first and the last line of the part to reformat (or the
+             whole buffer) and returns the number of lines changed and the
+             number left.  Nothing in the editor calls it by itself.
              (4) The command has a key (a free one; the writer picks it) and
              a name, and is documented with the indent module.  (5) The
              reformat is checked by a test that an ugly C file in every brace
