@@ -18,8 +18,12 @@
 /*
  * The commands of the colors: Color, which asks the five questions of BRIEF
  * (the background, the foreground, the title, the message and the error
- * color) in one dialog, the command roles, which sets the foreground and the
- * background of any of the roles, and the scheme menu.  The numbers are the
+ * color) in one dialog, the command roles, which shows the roles of the
+ * editor (each in its own colors, with a patch of its foreground and of its
+ * background) and sets the foreground and the background of any of them from
+ * the 256 colors of the color table, and the scheme menu.  Each of the five
+ * colors of the command Color can also be taken from any role (the button
+ * "From role").  The numbers are the
  * entries 0 to 255 of the color table of the scheme (item C175): 256 different
  * colors, ordered by hue and lightness, any of which can be set to any color
  * with the field "Box color" and the button "Set box".  Every answer, the
@@ -136,6 +140,7 @@ module colorcmd {
         source = source + "text 0 15 \"Box &color:\"\n";
         source = source + "edit custom 12 15 10 string \"\"\n";
         source = source + "button set 24 15 \"Set &box\"\n";
+        source = source + "button fromrole 0 16 \"From ro&le...\"\n";
         source = source + "button ok 4 17 \"OK\" default\n";
         source = source + "button cancel 14 17 \"Cancel\" cancel\n";
         source = source + "text 0 6 \"Space or Alt-&G: color grid;\"\n";
@@ -264,7 +269,7 @@ module colorcmd {
     {
         string text;
 
-        text = dialog_get(handle, "custom");
+        dialog_get(handle, "custom", text);
         if (text == "") {
             error("Type a color first: #rrggbb or X11::name.");
 
@@ -274,6 +279,64 @@ module colorcmd {
             return;
         }
         config_save();
+    }
+
+
+    /* The button "From role": the person chooses one of the five colors,
+     * then a role, then the foreground or the background of the role; the
+     * color becomes the table entry which the role uses, so each of the five
+     * colors can be an index into any role. */
+    static void from_role(int handle)
+    {
+        list fields;
+        list roles;
+        list parts;
+        string name;
+        int field;
+        int role;
+        int which;
+        int index;
+        int entry;
+
+        fields += "Background color";
+        fields += "Foreground color";
+        fields += "Title color";
+        fields += "Message color";
+        fields += "Error color";
+        field = choice_list("Take which color", fields, 1);
+        if (field == 0) {
+            return;
+        }
+        index = 0;
+        while (color_role_list(index, name)) {
+            roles += name;
+            index = index + 1;
+        }
+        role = choice_list("From the role", roles, 1);
+        if (role == 0) {
+            return;
+        }
+        parts += "Foreground";
+        parts += "Background";
+        which = choice_list("Which color of the role", parts, 1);
+        if (which == 0) {
+            return;
+        }
+        entry = color_role_entry(list_get(roles, role), which - 1);
+        if (entry < 0) {
+            return;
+        }
+        if (field == 1) {
+            dialog_set_int(handle, "bg", entry);
+        } else if (field == 2) {
+            dialog_set_int(handle, "fg", entry);
+        } else if (field == 3) {
+            dialog_set_int(handle, "title", entry);
+        } else if (field == 4) {
+            dialog_set_int(handle, "message", entry);
+        } else {
+            dialog_set_int(handle, "error", entry);
+        }
     }
 
 
@@ -317,6 +380,8 @@ module colorcmd {
             }
             if (button == "set") {
                 set_box(handle);
+            } else if (button == "fromrole") {
+                from_role(handle);
             } else {
                 background = dialog_get_int(handle, "bg");
                 foreground = dialog_get_int(handle, "fg");
@@ -344,6 +409,80 @@ module colorcmd {
         message("Colors set.");
 
         return 1;
+    }
+
+
+    /* The description of the dialog of the command roles: the list of the
+     * roles (each row is the name of the role in the colors of the role, with
+     * a patch of its foreground and one of its background), the two color
+     * fields of the foreground and the background, and the grid of the 256
+     * colors at the right. */
+    static string roles_description(void)
+    {
+        string source;
+
+        source = "dialog 66 19 \"Color roles\"\n";
+        source = source + "rolelist roles 0 0 30 15\n";
+        source = source + "text 0 15 \"&Foreground:\"\n";
+        source = source + "color fg 13 15 8 0\n";
+        source = source + "text 0 16 \"&Background:\"\n";
+        source = source + "color bg 13 16 8 0\n";
+        source = source + "button set 0 17 \"Set &role\"\n";
+        source = source + "button load 13 17 \"&Load\"\n";
+        source = source + "button done 22 17 \"Done\" default\n";
+        source = source + "grid colors 34 0\n";
+
+        return source;
+    }
+
+
+    /* Show the colors of the role which is chosen in the two fields. */
+    static void load_role(int handle)
+    {
+        string name;
+
+        dialog_get(handle, "roles", name);
+        dialog_set_int(handle, "fg", color_role_entry(name, 0));
+        dialog_set_int(handle, "bg", color_role_entry(name, 1));
+    }
+
+
+    /* The command roles: the places of the colors of all the roles of the
+     * editor.  "Load" shows the colors of the chosen role in the fields,
+     * the grid sets a field, and "Set role" gives the role the two colors
+     * and keeps them in the configuration.  Returns 1 if a role was set. */
+    int roles(void)
+    {
+        string button;
+        string name;
+        int handle;
+        int done;
+        int changed;
+
+        handle = dialog_create(roles_description());
+        load_role(handle);
+        changed = 0;
+        done = 0;
+        while (done == 0) {
+            if (dialog_run(handle, button) == 0) {
+                done = 1;
+            } else if (button == "load") {
+                load_role(handle);
+            } else if (button == "set") {
+                dialog_get(handle, "roles", name);
+                if (color_role_set(name, dialog_get_int(handle, "fg"),
+                                   dialog_get_int(handle, "bg"))) {
+                    config_save();
+                    message("Role " + name + " set.");
+                    changed = 1;
+                }
+            } else {
+                done = 1;
+            }
+        }
+        dialog_free(handle);
+
+        return changed;
     }
 
 

@@ -1550,3 +1550,38 @@ The indent numbers of the original, P02 (2026-12-06, alien task 92)
   its language shows the topic Manuals.  The entries of the index (.ix) are
   topics "Index: TERM".  To reverse: remove the rule of manual-program.hlp
   from the Makefile, the lines of files.txt, the two keys and the two macros.
+
+2026-12-08  C175b, every cell holds one role index (the owner's final model).
+  Decisions of the writer.  (1) struct cell has a role byte and the style
+  bits; fg, bg and the palette of 256 numbers are gone; drawing is cell ->
+  role -> table entry -> RGB (src/colors.h).  (2) The roles 29 to 255 are a
+  pool given out on demand by colors_pair_role to pairs of table entries (and
+  a style): the terminal emulation (src/termwin.c) takes one for each pair of
+  the program, a hot key letter takes the mix of the roles hotkey and its
+  row, the cursor of a field the turned role.  The pool is reused least
+  recently used first; at most 227 pairs besides the roles of the editor can
+  be on the screen at once.  The front end repaints everything when a pool
+  role is given to another pair (colors_epoch).  The pool lives in the scheme
+  which is active (colors_activate; the session and main.c do it), and a new
+  scheme keeps the pool of the old one, so that the screen stays right.  (3)
+  The terminal emulation keeps its own struct term_cell with table entries.
+  The terminal palette numbers 0 to 15 are 16 entries of the table which the
+  scheme sets (the order of the old DOS colors is kept: 0 black, 1 blue, 4
+  red, so that old macros and scheme files mean the same); the numbers 16 to
+  255 are the entries nearest to the xterm cube and greys.  window_color,
+  color_palette, color_set_role and color_syntax_roles keep their names and
+  take these numbers; the colors of the Color dialog and color_role_set,
+  color_table and color_table_set are entries of the table.  (4) lang::NAME::
+  color-CLASS stays an RGB text; the class is drawn with the entry nearest to
+  it.  (5) The five colors of the Color command can be taken from a role by
+  the button From role, which asks for the color, the role and its foreground
+  or background (macro colorcmd::from_role); the roles dialog colorcmd::roles
+  (Shift-Ctrl-F10) shows the 29 roles, each in its colors with a patch of its
+  foreground and its background, and sets them from the grid.  (6) Old scheme
+  files stay readable: palette.0 to palette.15 set the terminal colors, the
+  other palette lines are ignored.  (7) There is no front end for a terminal
+  with fewer colors in this tree; a front end which draws cells only should
+  map each color of the table to the nearest it has (as terminal::min_contrast
+  does for the contrast).  (8) The button Set box of the Color dialog called
+  dialog_get with two arguments and never worked; fixed.  To reverse: revert
+  the commits of c175b.

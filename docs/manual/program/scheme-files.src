@@ -50,7 +50,10 @@ that is not blank is {c:#}) or one of these.
 Line | Meaning
 {c:name = NAME} | The name of the scheme.  It has no effect.  A name that is
  not good is a bad line.
-{c:palette.N = COLOR} | The color of the palette number N, from 0 to 255.
+{c:palette.N = COLOR} | The color of the terminal palette number N, from 0
+ to 15.
+{c:table.N = COLOR} | The color of the entry N of the color table, from 0 to
+ 255.
 {c:ROLE = COLOR on COLOR} | The foreground and the background of a role.
 {c:ROLE = COLOR} | The foreground of a role; its background stays.
 .end
@@ -80,18 +83,22 @@ A hexadecimal digit may be in either case.  A line with another form of color,
 or with a name that the X Window System does not have, is a bad line.
 
 .h2 The palette and the roles [prog-scheme-files-roles]
-The cells of the screen hold a foreground and a background as palette numbers
-from 0 to 255, and a scheme gives each number its color.  The numbers are
-used like this.
+Every cell of the screen holds one role index of 8 bits and its style bits,
+and no color.  A role holds the index of its foreground and of its background
+in the color table of the scheme (256 entries, all different, each any color).
+The roles of the editor are numbered from 0; the roles from 29 to 255 are a
+pool which the core gives out on demand to the pairs of table entries which no
+role of the editor has, for example the colors of a program in a terminal
+buffer.  The pool is reused least recently used first, so at most 227 such
+pairs can be on the screen at once.  A scheme file sets these.
 .table 14 46
-Numbers | Use
-0 to 15 | The sixteen colors of the text modes.  A scheme may change them
- with {c:palette.0} to {c:palette.15}.
-16 to 73 | The roles.  The role number R has its foreground in 16 + 2 * R and
- | its
- background in 17 + 2 * R.
-74 to 231 | The cube of 6 by 6 by 6 colors of the 256 color palette.
-232 to 255 | The 24 greys.
+Line | Use
+{c:table.N} | The color of entry N of the color table, from 0 to 255.
+{c:palette.N} | The terminal palette number N, from 0 to 15: the table entry
+ with the color, or the entry of the number set to it.  The numbers 16 to
+ 255 of the terminal palette are the entries of the table which are nearest
+ to the colors of the usual 256 color palette; a line for them is read and
+ ignored.
 .end
 The roles are these, in the order of their numbers.  The column Default is the
 built-in scheme, with the colors as foreground on background.

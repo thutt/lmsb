@@ -20,15 +20,17 @@
 .ix Color dialog
 .ix Color grid
 .ix Scheme menu
-The module {c:colorcmd} has two commands: the dialog Color, which sets the
-colors of the text, the title, the messages and the errors, and the menu of
-the color schemes.  Both draw the screen again at once and keep the choice in
-the configuration.
+The module {c:colorcmd} has three commands: the dialog Color, which sets the
+colors of the text, the title, the messages and the errors, the dialog of the
+roles, which sets the foreground and the background of every role, and the
+menu of the color schemes.  All draw the screen again at once and keep the
+choice in the configuration.
 
 .h2 Commands [mac-colorcmd-commands]
 .table 24 16 20
 Command | Key | What it does
 {c:colorcmd::color} | {k:Ctrl-F10} | Open the dialog Color.
+{c:colorcmd::roles} | {k:Shift-Ctrl-F10} | Open the dialog of the roles.
 {c:colorcmd::scheme} | {k:Ctrl-F11} | Open the menu of the color schemes.
 .end
 
@@ -37,8 +39,8 @@ The command opens the dialog Color with five fields at the left, each shown
 as a patch of its color: Background color, Foreground color, Title color,
 Message color and Error color.  Under them the dialog shows a sample of four
 rows (the text, the title, a message and an error) in the colors of the
-fields, and at the right a grid of all 256 colors of the palette.  The
-buttons are OK and Cancel.  The fields start with the colors that the roles
+fields, and at the right a grid of all 256 colors of the color table.  The
+buttons are OK, Cancel, Set box and From role.  The fields start with the colors that the roles
 text, title, message and error have now.
 
 The fields are set from the grid.
@@ -57,15 +59,15 @@ the field named under the grid.  The line under the grid shows the color of
 the cursor as {c:#rrggbb} or {c:X11::name} and the text "Enter sets: " with
 the name of the field.
 
-The grid shows no color twice.  A number whose color another cell has already
-is drawn as a light hatch on the background of the dialog, with no color of
-its own; the cell which keeps the color is the one of the sixteen colors of
-the text modes first, then the one of the cube and the greys, then the one of
-a role, and between two cells of one kind the lower number.  In the built-in
-scheme the numbers 16 to 73 belong to the roles and copy colors of the text
-modes, so many of them are hatched; the cube has one more copy (number 231,
-the white of number 15).  The color of a hatched cell can still be chosen (the
-line under the grid names it), and a number typed in a field works as before.
+The grid shows the 256 entries of the color table of the scheme, all different.
+Any entry can be set to any color: type the color in the field Box color
+({c:#rrggbb}, {c:#rgb} or {c:X11::name}) and press Set box, and the entry under
+the cursor of the grid gets it (a color which another entry has is refused).
+
+The button From role (Alt-L) takes a color from a role: it asks which of the
+five colors is to be set, then a role, then its foreground or its background,
+and the field gets the entry of the table which that role uses.  So each of the
+five colors can be an index into any role.
 
 When OK is pressed the colors are checked.
 .table 32 28
@@ -77,7 +79,7 @@ A foreground, title or message color is | The error "Invalid color: same
 .end
 After an error the dialog stays open.  Only a color that differs from the one
 the role had is checked against the background.  The grid yields only the
-numbers 0 to 255, so the first error cannot be reached from the keyboard or
+entries 0 to 255, so the first error cannot be reached from the keyboard or
 the mouse.
 
 When the colors are good, the roles text, title, message and error whose
@@ -87,6 +89,27 @@ string, keyword, number, character and preprocessor are set with the new
 background too.  The configuration is written at once with the keys
 {c:colors::role::NAME}.  The message is "Colors set.".  When nothing differs
 from the colors before, the message is "Colors not changed.".
+
+.h3 colorcmd::roles [mac-colorcmd-roles]
+The command opens the dialog "Color roles".  At the left is a list of all the
+roles of the editor (text, cursor, status and so on, {c:ROLE_COUNT} of them),
+each row the name of the role drawn in the colors of the role, with a patch of
+its foreground and one of its background at the end of the row; so every place
+where a color of a role is chosen is on the screen.  Under the list are the
+fields Foreground and Background, and at the right is the grid of the 256
+colors of the table.
+.table 24 36
+Key | Result
+{k:Up}, {k:Down}, {k:PgUp}, {k:PgDn} | Choose a role in the list.
+{k:Alt-L} (Load) | Show the colors of the chosen role in the fields.
+{k:Space}, {k:Alt-G} | Go from a field to the grid; {k:Enter} sets the field.
+{k:Alt-R} (Set role) | Give the chosen role the two colors, keep them in the
+ | configuration and show "Role NAME set.".
+{k:Enter} on Done, {k:Esc} | Close the dialog.
+.end
+The roles are set by choosing a color of the table for their foreground and
+for their background; the entries of the table can be set to any color in the
+dialog Color (Set box).
 
 .h3 colorcmd::scheme [mac-colorcmd-scheme]
 The command opens the dialog "Color scheme" with a list of the schemes:
@@ -108,11 +131,14 @@ numbers; both write the configuration.
 
 .h2 Settings [mac-colorcmd-settings]
 The module reads no setting.  It writes the keys {c:colors::role::NAME} and
-{c:colors::scheme}, which {x:mac-colors} describes.  The numbers 0 to 15 of
-the palette are the sixteen colors of a text screen: 0 black, 1 blue, 2 green,
-3 cyan, 4 red, 5 magenta, 6 brown, 7 white, 8 dark gray, 9 to 14 the bright
-forms of 1 to 6 and 15 bright white; 16 to 255 are the other colors of the
-palette.  The colors of the numbers belong to the scheme in use.
+{c:colors::scheme}, which {x:mac-colors} describes.  The numbers of the dialog
+Color and of the dialog of the roles are the entries 0 to 255 of the color
+table of the scheme.  The numbers of the terminal palette (color_palette,
+color_set_role, window_color) are different: 0 to 15 are 16 entries of the
+table which the scheme sets (0 black, 1 blue, 2 green, 3 cyan, 4 red, 5
+magenta, 6 brown, 7 grey, 8 dark grey, 9 to 14 the bright forms of 1 to 6 and
+15 white) and 16 to 255 are the entries nearest to the colors of the usual 256
+color palette.
 
 .h2 Messages [mac-colorcmd-messages]
 .table 30 30

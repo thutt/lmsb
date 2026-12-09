@@ -290,19 +290,26 @@ and autosave (docs/MACRO-PRIMITIVES.txt).
 6  Color schemes (C24)
 ----------------------
 
-The cells of the screen hold a foreground and a background as palette numbers
-of 8 bits (src/screen.h).  A scheme gives each of the 256 numbers its RGB
-value.  The cell was not widened: 256 colors are enough, because the numbers
-16 to 73 are given to the roles, so that the core draws with the numbers of a
-role and the scheme says what the role looks like.
+Every cell of the screen holds one role index of 8 bits (struct cell in
+src/screen.h) and the style bits; it holds no color.  A role holds the index
+of its foreground and the index of its background in the color table of the
+scheme, which has 256 entries, all different, each any RGB color.  The
+roles of the editor are those listed below (numbers 0 to 28); the roles 29 to
+255 are a pool which the core gives out on demand to pairs of table entries
+which no role of the editor has (the colors of a program in a terminal buffer,
+a hot key letter on a menu, the turned cursor); when the pool is full the role
+used least recently is taken over, so at most 227 such pairs can be on the
+screen at once.  The scheme sets these:
 
-  0 to 15     The sixteen colors of the text modes (a scheme may change them,
-              palette.0 to palette.15).
-  16 to 73    The roles: the role R has its foreground in 16 + 2 * R and its
-              background in 17 + 2 * R (COLOR_FG and COLOR_BG in colors.h).
-  74 to 231   The 6 by 6 by 6 color cube of the 256 color palette (without
-              the first 58 colors of it, which the roles replace).
-  232 to 255  Its 24 greys.
+  table.N     The color of entry N of the color table, 0 to 255 (a color
+              which another entry has is a bad line).
+  palette.N   The terminal palette number N, 0 to 15: the table entry with
+              this color (else the entry of the number is set to it).  The
+              numbers 16 to 255 of the terminal palette are not set; they are
+              the table entries nearest to the colors of the usual 256 color
+              palette, and a line for them is read and ignored.  Old files
+              with palette.N lines stay readable.  There are no DOS colors.
+  ROLE        The two table entries of a role, found or set from the colors.
 
 The roles, in the order of their numbers:
 
@@ -354,7 +361,9 @@ program; the first file found wins).  lmsb ships dark and light
 keys; a line which is blank or begins with # is ignored; there are no quotes:
 
   name = NAME                 Informational.  The scheme is named by its file.
-  palette.N = COLOR           The color of palette number N, 0 to 255.
+  table.N = COLOR             The color of entry N of the color table, 0 to 255.
+  palette.N = COLOR           The color of terminal palette number N, 0 to 15
+                              (the numbers 16 to 255 are ignored).
   ROLE = COLOR on COLOR       The foreground and the background of a role.
   ROLE = COLOR                The foreground only; the background stays.
   ... STYLE WORDS             Any of the three forms may end with style
@@ -537,6 +546,5 @@ which is not one of the four, a color which is not #rrggbb, X11::name or
 none) is refused as the other parameters are: the default is used and
 startup::problems says so.
 
-The screen draws a class with the color of the palette of the scheme which is
-nearest to the chosen one, leaving out the numbers 16 to 73 of the roles, so
-that the color does not change when a scheme is chosen.
+The screen draws a class with the entry of the color table which has the
+chosen color, else the nearest entry, on the background of the text.

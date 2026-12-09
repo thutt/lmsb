@@ -107,7 +107,9 @@ Messages: none.
 Related: {c:color_set_role}, {x:prog-primitives-settings-color-set-role}.
 
 .h3 color_palette [prog-primitives-settings-color-palette]
-The color of palette number 0 to 255 as #rrggbb.
+The color of the number 0 to 255 of the terminal palette as #rrggbb: the
+numbers 0 to 15 are 16 entries of the color table which the scheme sets, the
+others are the entries nearest to the colors of the usual 256 color palette.
 .code
 color_palette (int number, out string color)
 .end
@@ -171,6 +173,38 @@ Argument | Type
 Result: 1, or 0 for a bad role or an entry outside 0 to 255.
 Messages: "Invalid color: must be 0-255".
 Related: {c:color_table}, {x:prog-primitives-settings-color-table}.
+
+.h3 color_role_entry [prog-primitives-settings-color-role-entry]
+The entry of the color table (0 to 255) which a role uses for its foreground
+or for its background, so that a color can be taken from a role.
+.code
+color_role_entry (string role, int background)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:role} | a string
+{c:background} | an int, 0 for the foreground, else the background
+.end
+Result: the entry, or -1 for a role which does not exist.
+Messages: "'NAME' is not a color role."
+Related: {c:color_role_list}, {x:prog-primitives-settings-color-role-list}.
+
+.h3 color_role_list [prog-primitives-settings-color-role-list]
+The name of the role with the number index, from zero, in the order of the
+roles of the color selector.
+.code
+color_role_list (int index, out string name)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:index} | an int
+{c:name} | a variable of type string, set by the primitive
+.end
+Result: 1, or 0 when there is no role with that number.
+Messages: none.
+Related: {c:color_role_entry}, {x:prog-primitives-settings-color-role-entry}.
 
 .h3 color_syntax_table [prog-primitives-settings-color-syntax-table]
 As {c:color_syntax_roles}, with entries of the color table for the background

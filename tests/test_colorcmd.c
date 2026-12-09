@@ -576,6 +576,98 @@ test_scheme_menu(void)
 
 
 
+/* ---- The roles dialog and the colors taken from a role (item C175) ---- */
+
+/* The dialog of the roles has one place for each of the 29 roles; a color of
+ * the grid is set for the foreground and the background of the chosen role,
+ * and the role has the two entries. */
+static void
+test_roles_dialog(void)
+{
+    struct rgb fg;
+    struct rgb bg;
+    char name[COLORS_NAME_MAX * 4];
+
+    setup("");
+    script_reset(&script);
+
+    /* The names of the roles are those of the enumeration. */
+    snprintf(name, sizeof name, "%s", colors_role_name(ROLE_BUTTON_DISABLED));
+    CHECK_TEXT(name, "button_disabled");
+    CHECK(run("color_role_entry \"text\" 0") == 0 &&
+          result_int == env->scheme.role_fg[ROLE_TEXT]);
+    CHECK(run("color_role_entry \"text\" 1") == 0 &&
+          result_int == env->scheme.role_bg[ROLE_TEXT]);
+    CHECK(run("color_role_entry \"nothing\" 0") == 0 && result_int == -1);
+
+    /* The first role is chosen: the foreground field gets the entry 5 and
+     * the background field the entry 9; Set role gives them to the role. */
+    key("Alt-f");
+    key("space");
+    choose(5);
+    key("Alt-b");
+    key("space");
+    choose(9);
+    key("Alt-r");
+    key("Esc");
+    CHECK(run("colorcmd::roles") == 0 && result_int == 1);
+    CHECK(role_is(ROLE_TEXT, 5, 9));
+    CHECK(strstr(editor.message, "Role text set.") != NULL);
+    table_pair(5, 9, name, sizeof name);
+    CHECK(config_get(&env->config, "colors::role::text") != NULL);
+    if (config_get(&env->config, "colors::role::text") != NULL) {
+        CHECK_TEXT(config_get(&env->config, "colors::role::text"), name);
+    }
+    CHECK(role_pal(ROLE_STATUS, 15, 1));
+    teardown();
+
+    /* Done with nothing set changes nothing. */
+    setup("");
+    script_reset(&script);
+    key("Esc");
+    CHECK(run("colorcmd::roles") == 0 && result_int == 0);
+    CHECK(role_pal(ROLE_TEXT, 7, 0));
+    colors_get_role(&env->scheme, ROLE_TEXT, &fg, &bg);
+    CHECK(config_get(&env->config, "colors::role::text") == NULL);
+    teardown();
+}
+
+
+/* The five colors of the command Color can be taken from any role: the
+ * button From role asks for the color, the role and its foreground or its
+ * background. */
+static void
+test_from_role(void)
+{
+    int comment_foreground;
+
+    setup("");
+    script_reset(&script);
+    comment_foreground = env->scheme.role_fg[ROLE_COMMENT];
+
+    /* Alt-L: the foreground color, the role comment (the 16th), its
+     * foreground; then OK, which sets the text color to that entry. */
+    key("Alt-l");
+    key("Down");
+    key("Enter");
+    {
+        int i;
+
+        for (i = 0; i < 15; i++) {
+            key("Down");
+        }
+    }
+    key("Enter");
+    key("Enter");
+    key("Tab");
+    key("Enter");
+    CHECK(run("colorcmd::color") == 0 && result_int == 1);
+    CHECK(role_has(ROLE_TEXT, table_color(comment_foreground),
+                   palette_color(0)));
+    teardown();
+}
+
+
 /* ---- The Color dialog with the mouse (worklist C38) ---- */
 
 /* The dialog is 66 by 19 inside, so its layer is 70 by 22 cells in the middle
@@ -1086,6 +1178,8 @@ main(void)
     test_color_set_role_primitive();
     test_styles();
     test_scheme_menu();
+    test_roles_dialog();
+    test_from_role();
     test_dialog_mouse();
     test_dialog_grid_keys();
     test_dialog_look();

@@ -597,7 +597,53 @@ prim_color_scheme_list(struct macro_call *call)
 }
 
 
+/* color_role_entry (role, background): the entry of the color table (0 to
+ * 255) which the role uses for its foreground (background is 0) or for its
+ * background (background is not 0), so that a color can be taken from a role.
+ * Returns the entry, or -1 with a message for a role which does not exist. */
+static int
+prim_color_role_entry(struct macro_call *call)
+{
+    struct session_env *env = need_env(call);
+    int role;
+
+    if (env == NULL) {
+        return macro_return_int(call, -1);
+    }
+    role = role_arg(call, 0);
+    if (role < 0) {
+        return macro_return_int(call, -1);
+    }
+
+    return macro_return_int(call, conv_uint_to_int(
+        colors_role_entry(&env->scheme, conv_uint(role),
+                          macro_arg_int(call, 1) != 0)));
+}
+
+
+/* color_role_list (index, name): the name of the role with that number (from
+ * zero, the order of the color selector).  Returns 1, or 0 when there is no
+ * role with that number. */
+static int
+prim_color_role_list(struct macro_call *call)
+{
+    int64_t index = macro_arg_int(call, 0);
+
+    if (index < 0 || index >= ROLE_COUNT) {
+        return macro_return_int(call, 0);
+    }
+    if (macro_out_string(call, 1, colors_role_name(
+            colors_role_of(conv_uint_to_int(conv_uint(index))))) != 0) {
+        return 1;
+    }
+
+    return macro_return_int(call, 1);
+}
+
+
 static const struct macro_primitive primitives[] = {
+    { "color_role_entry", "si", prim_color_role_entry },
+    { "color_role_list", "iS", prim_color_role_list },
     { "color_set_role", "sii", prim_color_set_role },
     { "color_syntax_roles", "ii", prim_color_syntax_roles },
     { "color_syntax_table", "ii", prim_color_syntax_table },

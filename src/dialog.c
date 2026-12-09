@@ -125,6 +125,7 @@ struct control {
     char field_bg[DIALOG_NAME];
     int pressable;                  /* A click on a swatch ends the dialog. */
     int cursor;                     /* A grid or color field: 0 to 255. */
+    int roles;                      /* A list of the roles: see rolelist. */
     char refs[SAMPLE_REFS][DIALOG_NAME];    /* The fields of a sample. */
 };
 
@@ -769,6 +770,64 @@ parse_list(struct dialog *dialog, struct control *control, struct scan *scan,
 }
 
 
+/*
+ * Parse "rolelist NAME X Y WIDTH HEIGHT": a list box with one item for each
+ * role of the color scheme (colors.h), item N being the role N.  Each row
+ * shows the name of the role in the colors of the role, so that the places
+ * where the foreground and the background of every role are chosen are all
+ * on the screen, and two small patches at its end with the foreground and
+ * the background of the role.  The value is the name of the role chosen.
+ */
+static int
+parse_rolelist(struct dialog *dialog, struct control *control,
+               struct scan *scan, char *message)
+{
+    struct token token;
+    char names[ROLE_COUNT][COLORS_NAME_MAX];
+    char *items[ROLE_COUNT];
+    size_t count;
+    int rc;
+
+    if (need_word(scan, &token, "the name", message) != 0) {
+        return 1;
+    }
+    if (valid_name(token.text) == 0) {
+        return fail(message, "the name must be letters, digits and "
+                    "underscores, 31 at most");
+    }
+    if (check_unique(dialog, token.text, message) != 0) {
+        return 1;
+    }
+    snprintf(control->name, sizeof control->name, "%s", token.text);
+    if (need_number(scan, &control->x, "the column", message) != 0 ||
+        need_number(scan, &control->y, "the row", message) != 0 ||
+        need_number(scan, &control->width, "the width", message) != 0 ||
+        need_number(scan, &control->height, "the height", message) != 0) {
+        return 1;
+    }
+    if (control->width < 12 || control->height < 3) {
+        return fail(message, "a list of roles is at least 12 wide and 3 "
+                    "high");
+    }
+    if (next_token(scan, &token) != 0) {
+        return fail(message, "nothing may follow a list of roles");
+    }
+    for (count = 0; count < ROLE_COUNT; count++) {
+        snprintf(names[count], sizeof names[count], "%s",
+                 colors_role_name(colors_role_of(conv_uint_to_int(count))));
+        items[count] = names[count];
+    }
+    rc = items_set(control, items, count);
+    if (rc != 0) {
+        return fail(message, "out of memory");
+    }
+    control->selected = 0;
+    control->roles = 1;
+
+    return 0;
+}
+
+
 /* Whether the control holds a color which a grid can set. */
 static int
 takes_color(const struct control *control)
@@ -1046,6 +1105,13 @@ parse_control(struct dialog *dialog, const char *keyword, struct scan *scan,
 
             return 1;
         }
+    } else if (strcmp(keyword, "rolelist") == 0) {
+        control->type = CONTROL_LIST;
+        if (parse_rolelist(dialog, control, scan, message) != 0) {
+            items_clear(control);
+
+            return 1;
+        }
     } else if (strcmp(keyword, "swatch") == 0) {
         control->type = CONTROL_SWATCH;
         if (parse_swatch(dialog, control, scan, message) != 0) {
@@ -1281,6 +1347,7 @@ dialog_parse(const char *text, struct dialog **result, char *error,
                    strcmp(keyword.text, "sample") == 0 ||
                    strcmp(keyword.text, "grid") == 0 ||
                    strcmp(keyword.text, "color") == 0 ||
+                   strcmp(keyword.text, "rolelist") == 0 ||
                    strcmp(keyword.text, "list") == 0) {
             rc = parse_control(dialog, keyword.text, &scan, message);
         } else {
@@ -1491,6 +1558,31 @@ add_control(const struct dialog *dialog, enum screen_control_kind kind, int x,
 }
 
 
+/* The row of a list of the roles: the name in the colors of the role (two
+ * cells in from the left, after a mark which shows the chosen row), and at
+ * the end the patches of its foreground and of its background. */
+static void
+draw_role_row(struct screen *surface, int x, int y, int width, int role,
+              uint8_t chosen)
+{
+    const struct color_scheme *scheme = colors_active();
+    uint8_t fg_patch = colors_pair_role(scheme->role_fg[role],
+                                        scheme->role_fg[role], 0);
+    uint8_t bg_patch = colors_pair_role(scheme->role_bg[role],
+                                        scheme->role_bg[role], 0);
+    const char *name = colors_role_name(colors_role_of(role));
+    int i;
+
+    screen_put(surface, x, y, chosen != LAYER_FIELD ? '>' : ' ', chosen);
+    for (i = 2; i < width - 5; i++) {
+        screen_put(surface, x + i, y, ' ', conv_uchar(role));
+    }
+    screen_text(surface, x + 2, y, name, conv_uchar(role));
+    screen_fill(surface, x + width - 5, y, 2, 1, ' ', fg_patch);
+    screen_fill(surface, x + width - 3, y, 2, 1, ' ', bg_patch);
+}
+
+
 static void
 draw_list(const struct dialog *dialog, int index)
 {
@@ -1529,6 +1621,10 @@ draw_list(const struct dialog *dialog, int index)
             memcpy(shown, control->items[item], used);
             shown[used] = '\0';
             screen_text(surface, x, y + r, shown, role);
+            if (control->roles != 0) {
+                draw_role_row(surface, x, y + r, control->width - 1, item,
+                              role);
+            }
         }
     }
     screen_put(surface, x + control->width - 1, y, '^', LAYER_TEXT);
