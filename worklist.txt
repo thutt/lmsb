@@ -2511,15 +2511,18 @@ C175 open    [R1 p1] The color selector shows 256 different colors and
              boxes, have different colors in each.  And allow lmsb to select
              any color.").  Replaces the hatching of C170.
              Decisions (coordinator): (1) the grid shows 256 boxes of 256
-             different RGB colors, no hatch and no hole: the 16 DOS colors,
-             the cube and the greys, with the entries that would repeat a
-             color (black, white, equal greys) replaced by other colors so
-             that all 256 differ; the boxes are positions of a picker, no
+             different RGB colors, no hatch and no hole: a well
+             spread set (for example the color cube, the greys and more hues
+             and shades, chosen by the writer), all 256 different, ordered so
+             that a person finds a color (by hue and lightness); the boxes are positions of a picker, no
              longer palette numbers.  (2) The dialog works in RGB: the fields
              hold a color as #rrggbb (or an X11 name); a click or Enter on a
              box puts its RGB in the field; any other color is typed as
              #rrggbb or set with three fields (red, green, blue, 0 to 255)
-             and shows in a swatch; the 16 DOS colors stay on the first row.
+             and shows in a swatch.  The DOS text-mode colors are not relevant
+             any more (owner, 2026-12-08: "Forget the DOS colors."): they get
+             no place in the grid and need not be kept as colors, and the
+             palette numbers 0 to 15 are free for the grid and the scheme.
              (3) A role takes exactly the chosen RGB: the number of its slot
              (palette 16 to 73) is given that RGB, with no snapping to the
              nearest palette color (color_set_role and the configuration keys
