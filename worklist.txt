@@ -2626,6 +2626,32 @@ C176 done    [R1 p1] Shift-Ctrl-F7 puts the list of the manuals in a read-only
              manual); the click in a map of a buffer is tested by
              tests/test_mouse.c (C172).
 
+C177 open    [R1 p1] ssh editing expands ~ (owner, 2026-12-08: "ssh-based
+             editing must expand ~ using the login name.").  A name such as
+             /ssh:HOST:~/notes.txt or /ssh:USER@HOST:~/notes.txt opens the
+             file in the home directory of the login user of that
+             connection, and /ssh:HOST:~NAME/file the home of the user NAME
+             on the other end.
+             Decisions (coordinator): the other end expands it, never this
+             computer (the home directory is a fact of the other system): the
+             read and save scripts and the directory list take the path
+             after the second colon, and a path that is "~" or begins with
+             "~/" or "~NAME/" is expanded there by the shell of the other
+             end, safely (no other expansion, no command substitution: only
+             the tilde prefix, through the login name of the connection for a
+             bare ~ and through the password database for ~NAME).  The buffer
+             keeps the expanded path as its file name (so the same file is
+             never open twice under two spellings, the identity check and the
+             save use it), and the name that the person typed is not kept.
+             The same rule applies at the "Edit file" prompt (completion of
+             ~ and ~/dir at the prompt too), in dired and the file dialog,
+             in a remote command's directory, in the session file and in the
+             recovery.  An unknown ~NAME gives an error message and opens
+             nothing.  The path limit and the other rules of C167 stay.
+             Tests: against the private sshd of tests/test_sshd.c (a home
+             directory of the test user), for ~, ~/x, ~NAME/x, an unknown
+             user, and the completion.
+
 Modules to reimplement (details in the module notes)
 ------------------------------------------------------
 "Probe" is how far the original has been observed.  Status is the state of
