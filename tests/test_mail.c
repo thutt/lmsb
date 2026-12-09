@@ -14,66 +14,44 @@
  * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+
 /*
- * Unit test of mail (src/mail.c) against a FAKE curl, a shell script which the
- * test puts first on the PATH.  The fake records its arguments and the
- * configuration file it was given and answers by the address in it.  What is
- * checked: the account file (mode 0600, keys, errors), the text of the
- * configuration for IMAP and POP3 (listing and fetching), that no secret is on
- * the command line, in a message or in the buffer, that the private file has
- * mode 0600 while curl runs and is gone after, and the errors of the program.
- * Nothing uses the clock.
+ * Unit test of the mail module (macros/mail.cb) against a FAKE curl, a shell
+ * script which the test puts first on the PATH.  The fake records its
+ * arguments and the configuration which the module wrote to its standard
+ * input, and answers by the address in it.  What is checked: the account file
+ * (mode 0600, keys, errors), the text of the configuration for IMAP and POP3
+ * (listing and fetching), that no secret is on the command line, in a
+ * message or in the buffer, that no file is made for the secret, the way the
+ * configuration directory is found, and the errors of the program.  Nothing
+ * uses the clock.
  */
 
 #define _POSIX_C_SOURCE 200809L
 
 #include "check.h"
-#include "mail.h"
+#include "editor.h"
+#include "mail_fixture.h"
 #include "test_tmp.h"
 
 #include <signal.h>
-
-#define MAX_MESSAGES 16
 
 static char bin[PATH_MAX * 2];
 static char tmp[PATH_MAX * 2];
 static char accounts[PATH_MAX * 2];
 static char fake_log[PATH_MAX * 2];
 static char original_path[32768];
-
-struct messages {
-    char text[MAX_MESSAGES][NET_MESSAGE];
-    int is_error[MAX_MESSAGES];
-    size_t count;
-};
-
-static struct messages messages;
-static struct net net;
-static struct buffer *buffer;
-static struct file file;
-
-
-static void
-on_message(void *context, int is_error, const char *text)
-{
-    struct messages *m = context;
-
-    if (m->count < MAX_MESSAGES) {
-        snprintf(m->text[m->count], sizeof m->text[0], "%s", text);
-        m->is_error[m->count] = is_error;
-        m->count++;
-    }
-}
+static char last_text[1024];
+static int last_is_error;
+static struct editor editor;
 
 
 static const char fake_curl[] =
     "#!/bin/sh\n"
     "# The fake curl of the test.\n"
     "echo \"$*\" > \"${FAKE_LOG}.args\"\n"
-    "cfg=\"${2}\"\n"
-    "stat -c '%a' \"${cfg}\" > \"${FAKE_LOG}.mode\"\n"
-    "cp \"${cfg}\" \"${FAKE_LOG}.cfg\"\n"
-    "echo \"${cfg}\" > \"${FAKE_LOG}.cfgname\"\n"
+    "cfg=\"${FAKE_LOG}.cfg\"\n"
+    "cat > \"${cfg}\"\n"
     "url=$(grep '^url' \"${cfg}\")\n"
     "case \"${url}\" in\n"
     "    *login-fail*)\n"
@@ -109,8 +87,10 @@ write_file(const char *path, const char *text)
 }
 
 
+/* The text of a file which the fake curl wrote (suffix ".args" or ".cfg"),
+ * or an empty string.  The caller frees it. */
 static char *
-read_file(const char *suffix)
+read_log(const char *suffix)
 {
     char path[PATH_MAX * 4];
     FILE *stream;
@@ -129,6 +109,30 @@ read_file(const char *suffix)
 }
 
 
+/* Forget what the fake curl wrote, so that a stale file is not read. */
+static void
+clear_log(void)
+{
+    char path[PATH_MAX * 4];
+
+    snprintf(path, sizeof path, "%s.args", fake_log);
+    unlink(path);
+    snprintf(path, sizeof path, "%s.cfg", fake_log);
+    unlink(path);
+}
+
+
+static int
+log_exists(const char *suffix)
+{
+    char path[PATH_MAX * 4];
+
+    snprintf(path, sizeof path, "%s%s", fake_log, suffix);
+
+    return access(path, F_OK) == 0;
+}
+
+
 static void
 account_file(const char *name, const char *text, mode_t mode)
 {
@@ -141,11 +145,12 @@ account_file(const char *name, const char *text, mode_t mode)
 }
 
 
+/* The text of the buffer which is shown. */
 static int
 buffer_is(const char *text, size_t length)
 {
     size_t got = 0;
-    char *bytes = buffer_to_bytes(buffer, &got);
+    char *bytes = buffer_to_bytes(editor.buffer, &got);
     int same = got == length && (length == 0 || memcmp(bytes, text, got) == 0);
 
     free(bytes);
@@ -154,6 +159,7 @@ buffer_is(const char *text, size_t length)
 }
 
 
+/* The number of names in the directory which begin with the prefix. */
 static int
 count_matching(const char *directory, const char *prefix)
 {
@@ -175,121 +181,192 @@ count_matching(const char *directory, const char *prefix)
 }
 
 
-static void
-fresh(void)
+/* Run a command of the module, wait for the job and take the last message.
+ * Returns the number of buffers which the command made. */
+static size_t
+run(const char *command)
 {
-    messages.count = 0;
-    CHECK(buffer_load_bytes(buffer, "", 0) == 0);
+    size_t before = bufferlist_count(&editor.buffers);
+
+    clear_log();
+    macro_message_clear(editor.engine);
+    editor_command(&editor, command);
+    mail_run_loop(&editor);
+    mail_take_message(&editor, last_text, sizeof last_text, &last_is_error);
+
+    return bufferlist_count(&editor.buffers) - before;
+}
+
+
+static size_t
+list_of(const char *account, const char *mailbox)
+{
+    char command[512];
+
+    snprintf(command, sizeof command, "mail::list_mailbox \"%s\" \"%s\"",
+             account, mailbox);
+
+    return run(command);
+}
+
+
+static size_t
+fetch_of(const char *account, const char *mailbox, int number)
+{
+    char command[512];
+
+    snprintf(command, sizeof command, "mail::fetch_message \"%s\" \"%s\" %d",
+             account, mailbox, number);
+
+    return run(command);
+}
+
+
+/* Write an account file with the fields which are not empty. */
+static void
+account_fields(const char *name, const char *protocol, const char *host,
+               const char *port, const char *user, const char *password,
+               const char *token)
+{
+    char text[2048];
+
+    snprintf(text, sizeof text, "%s%s%s%s%s%s%s%s%s%s%s%s%s%s",
+             protocol[0] != '\0' ? "protocol = " : "", protocol,
+             protocol[0] != '\0' ? "\n" : "",
+             host[0] != '\0' ? "host = " : "", host,
+             host[0] != '\0' ? "\n" : "",
+             port[0] != '\0' ? "port = " : "", port,
+             port[0] != '\0' ? "\n" : "",
+             user[0] != '\0' ? "user = " : "", user,
+             user[0] != '\0' ? "\n" : "",
+             password[0] != '\0' ? "password = " : "", password);
+    if (password[0] != '\0') {
+        strcat(text, "\n");
+    }
+    if (token[0] != '\0') {
+        strcat(text, "token = ");
+        strcat(text, token);
+        strcat(text, "\n");
+    }
+    account_file(name, text, 0600);
+}
+
+
+/* The configuration which curl got, and whether it holds the text. */
+static int
+config_has(const char *wanted)
+{
+    char *cfg = read_log(".cfg");
+    int found = strstr(cfg, wanted) != NULL;
+
+    free(cfg);
+
+    return found;
 }
 
 
 static void
 test_account_file(void)
 {
-    struct mail_account account;
-    char message[600];
-
+    /* A good file: comments, blanks, a carriage return, a space in the
+     * password. */
     account_file("good", "# A comment.\n\n  protocol = imap  \n"
                  "host=imap.example.com\r\nport = 143\n"
                  "user = me@example.com\npassword = p w\n", 0600);
-    CHECK(mail_load_account(accounts, "good", &account, message,
-                            sizeof message) == 0);
-    CHECK_TEXT(account.protocol, "imap");
-    CHECK_TEXT(account.host, "imap.example.com");
-    CHECK_TEXT(account.port, "143");
-    CHECK_TEXT(account.user, "me@example.com");
-    CHECK_TEXT(account.password, "p w");
-    CHECK_TEXT(account.token, "");
+    CHECK(list_of("good", "INBOX") == 1);
+    CHECK(last_is_error == 0);
+    CHECK(config_has("url = \"imap://imap.example.com:143/INBOX\"\n"));
+    CHECK(config_has("user = \"me@example.com:p w\"\n"));
 
     /* The protocol is imaps unless given; a token takes the place of the
-     * password. */
+     * password; a file which is only readable is good. */
     account_file("tok", "host = h\nuser = u\ntoken = abc.def\n", 0400);
-    CHECK(mail_load_account(accounts, "tok", &account, message,
-                            sizeof message) == 0);
-    CHECK_TEXT(account.protocol, "imaps");
-    CHECK_TEXT(account.token, "abc.def");
+    CHECK(list_of("tok", "INBOX") == 1);
+    CHECK(config_has("url = \"imaps://h/INBOX\"\n"));
+    CHECK(config_has("user = \"u\"\noauth2-bearer = \"abc.def\"\n"));
 
     /* The mode: no permission for group or others, not even to read. */
     account_file("open", "host = h\nuser = u\npassword = SECRETWORD\n", 0644);
-    CHECK(mail_load_account(accounts, "open", &account, message,
-                            sizeof message) != 0);
-    CHECK(strstr(message, "mode 0600") != NULL);
-    CHECK(strstr(message, "SECRETWORD") == NULL);
+    CHECK(list_of("open", "INBOX") == 0);
+    CHECK(last_is_error != 0);
+    CHECK(strstr(last_text, "mode 0600") != NULL);
+    CHECK(strstr(last_text, "SECRETWORD") == NULL);
+    CHECK(log_exists(".cfg") == 0);
     account_file("grp", "host = h\nuser = u\npassword = x\n", 0640);
-    CHECK(mail_load_account(accounts, "grp", &account, message,
-                            sizeof message) != 0);
+    CHECK(list_of("grp", "INBOX") == 0 && last_is_error != 0);
     account_file("grpw", "host = h\nuser = u\npassword = x\n", 0620);
-    CHECK(mail_load_account(accounts, "grpw", &account, message,
-                            sizeof message) != 0);
+    CHECK(list_of("grpw", "INBOX") == 0 && last_is_error != 0);
     account_file("oth", "host = h\nuser = u\npassword = x\n", 0604);
-    CHECK(mail_load_account(accounts, "oth", &account, message,
-                            sizeof message) != 0);
+    CHECK(list_of("oth", "INBOX") == 0 && last_is_error != 0);
     account_file("rw", "host = h\nuser = u\npassword = x\n", 0200);
-    CHECK(mail_load_account(accounts, "rw", &account, message,
-                            sizeof message) != 0);
+    CHECK(list_of("rw", "INBOX") == 0 && last_is_error != 0);
+    CHECK(log_exists(".cfg") == 0);
 
     /* Errors of the content; a secret is never in a message. */
-    CHECK(mail_load_account(accounts, "absent", &account, message,
-                            sizeof message) != 0);
-    CHECK(strstr(message, "no account file") != NULL);
+    CHECK(list_of("absent", "INBOX") == 0);
+    CHECK(strstr(last_text, "no account file") != NULL);
     account_file("nohost", "user = u\npassword = TOPSECRET\n", 0600);
-    CHECK(mail_load_account(accounts, "nohost", &account, message,
-                            sizeof message) != 0);
-    CHECK(strstr(message, "TOPSECRET") == NULL);
+    CHECK(list_of("nohost", "INBOX") == 0 && last_is_error != 0);
+    CHECK(strstr(last_text, "host, user") != NULL);
+    CHECK(strstr(last_text, "TOPSECRET") == NULL);
     account_file("nouser", "host = h\npassword = x\n", 0600);
-    CHECK(mail_load_account(accounts, "nouser", &account, message,
-                            sizeof message) != 0);
+    CHECK(list_of("nouser", "INBOX") == 0 && last_is_error != 0);
     account_file("nopass", "host = h\nuser = u\n", 0600);
-    CHECK(mail_load_account(accounts, "nopass", &account, message,
-                            sizeof message) != 0);
+    CHECK(list_of("nopass", "INBOX") == 0 && last_is_error != 0);
     account_file("badkey", "host = h\nuser = u\npassw0rd = LEAKED\n", 0600);
-    CHECK(mail_load_account(accounts, "badkey", &account, message,
-                            sizeof message) != 0);
-    CHECK(strstr(message, "line 3") != NULL);
-    CHECK(strstr(message, "LEAKED") == NULL);
+    CHECK(list_of("badkey", "INBOX") == 0 && last_is_error != 0);
+    CHECK(strstr(last_text, "line 3") != NULL);
+    CHECK(strstr(last_text, "LEAKED") == NULL);
     account_file("noequal", "host = h\nuser u\n", 0600);
-    CHECK(mail_load_account(accounts, "noequal", &account, message,
-                            sizeof message) != 0);
-    CHECK(strstr(message, "line 2") != NULL);
+    CHECK(list_of("noequal", "INBOX") == 0 && last_is_error != 0);
+    CHECK(strstr(last_text, "line 2") != NULL);
     account_file("proto", "protocol = smtp\nhost = h\nuser = u\npassword = x\n",
                  0600);
-    CHECK(mail_load_account(accounts, "proto", &account, message,
-                            sizeof message) != 0);
-    CHECK(strstr(message, "protocol is") != NULL);
+    CHECK(list_of("proto", "INBOX") == 0 && last_is_error != 0);
+    CHECK(strstr(last_text, "protocol is") != NULL);
     account_file("long", "host = h\nuser = u\npassword = "
                  "0123456789012345678901234567890123456789012345678901234567"
                  "8901234567890123456789012345678901234567890123456789012345"
                  "6789012345678901234567890123456789012345678901234567890123"
                  "4567890123456789012345678901234567890123456789012345678901"
                  "23456789012345678901234567890123456789\n", 0600);
-    CHECK(mail_load_account(accounts, "long", &account, message,
-                            sizeof message) != 0);
+    CHECK(list_of("long", "INBOX") == 0 && last_is_error != 0);
+    CHECK(strstr(last_text, "line 3") != NULL);
+    CHECK(log_exists(".cfg") == 0);
+
+    /* tls = none only for a host on this computer. */
+    account_file("nontls", "host = mail.example.com\nuser = u\npassword = x\n"
+                 "tls = none\n", 0600);
+    CHECK(list_of("nontls", "INBOX") == 0 && last_is_error != 0);
+    CHECK(strstr(last_text, "tls is required") != NULL);
+    account_file("local", "protocol = imap\nhost = 127.0.0.1\nuser = u\n"
+                 "password = x\ntls = none\n", 0600);
+    CHECK(list_of("local", "INBOX") == 1);
+    CHECK(config_has("ssl-reqd") == 0);
+    account_file("badtls", "host = localhost\nuser = u\npassword = x\n"
+                 "tls = maybe\n", 0600);
+    CHECK(list_of("badtls", "INBOX") == 0 && last_is_error != 0);
 
     /* The name of the account is a plain word. */
     account_file(".hidden", "host = h\nuser = u\npassword = x\n", 0600);
-    CHECK(mail_load_account(accounts, ".hidden", &account, message,
-                            sizeof message) != 0);
-    CHECK(strstr(message, "not good") != NULL);
-    CHECK(mail_load_account(accounts, "../good", &account, message,
-                            sizeof message) != 0);
-    CHECK(mail_load_account(accounts, "", &account, message,
-                            sizeof message) != 0);
-    CHECK(mail_load_account(accounts, ".hidden", &account, message,
-                            sizeof message) != 0);
-    CHECK(mail_load_account(accounts, "a b", &account, message,
-                            sizeof message) != 0);
-    CHECK(mail_load_account(accounts, "a/b", &account, message,
-                            sizeof message) != 0);
-    CHECK(strstr(message, "not good") != NULL);
+    CHECK(list_of(".hidden", "INBOX") == 0);
+    CHECK(strstr(last_text, "not good") != NULL);
+    CHECK(list_of("../good", "INBOX") == 0);
+    CHECK(strstr(last_text, "not good") != NULL);
+    CHECK(list_of("", "INBOX") == 0);
+    CHECK(list_of("a b", "INBOX") == 0);
+    CHECK(list_of("a/b", "INBOX") == 0);
+    CHECK(strstr(last_text, "not good") != NULL);
+    CHECK(log_exists(".cfg") == 0);
 
-    /* A directory or a link to a directory is no account. */
+    /* A directory is no account. */
     {
         char path[PATH_MAX * 4];
 
         snprintf(path, sizeof path, "%s/mail-dir", accounts);
         CHECK(mkdir(path, 0700) == 0);
-        CHECK(mail_load_account(accounts, "dir", &account, message,
-                                sizeof message) != 0);
+        CHECK(list_of("dir", "INBOX") == 0 && last_is_error != 0);
+        CHECK(log_exists(".cfg") == 0);
     }
 }
 
@@ -297,102 +374,90 @@ test_account_file(void)
 static void
 test_config_text(void)
 {
-    struct mail_account account;
-    char config[8192];
-    char tiny[16];
-
-    memset(&account, 0, sizeof account);
-    snprintf(account.protocol, sizeof account.protocol, "imaps");
-    snprintf(account.host, sizeof account.host, "mail.example.com");
-    snprintf(account.user, sizeof account.user, "me");
-    snprintf(account.password, sizeof account.password, "pa\"ss\\word");
-
     /* IMAP list of the mailboxes, of one mailbox, fetch. */
-    CHECK(mail_curl_config(&account, "", 0, config, sizeof config) == 0);
-    CHECK(strstr(config, "url = \"imaps://mail.example.com/\"\n") != NULL);
-    CHECK(strstr(config, "user = \"me:pa\\\"ss\\\\word\"\n") != NULL);
-    CHECK(strstr(config, "request") == NULL);
-    CHECK(strstr(config, "ssl-reqd") == NULL);
-    CHECK(strstr(config, "fail\n") != NULL);
-    CHECK(strstr(config, "oauth2-bearer") == NULL);
-    CHECK(mail_curl_config(&account, "INBOX", 0, config, sizeof config) == 0);
-    CHECK(strstr(config, "url = \"imaps://mail.example.com/INBOX\"\n") != NULL);
-    CHECK(strstr(config, "HEADER.FIELDS") == NULL);
-    CHECK(strstr(config, "request = \"FETCH 1:* (FLAGS ENVELOPE)\"\n") !=
-          NULL);
-    CHECK(mail_curl_config(&account, "INBOX", 12, config, sizeof config) ==
-          0);
-    CHECK(strstr(config, "url = \"imaps://mail.example.com/INBOX;MAILINDEX="
-                 "12\"\n") != NULL);
-    CHECK(strstr(config, "request") == NULL);
+    account_fields("c1", "imaps", "mail.example.com", "", "me",
+                   "pa\"ss\\word", "");
+    CHECK(list_of("c1", "") == 1);
+    CHECK(config_has("url = \"imaps://mail.example.com/\"\n"));
+    CHECK(config_has("user = \"me:pa\\\"ss\\\\word\"\n"));
+    CHECK(config_has("request") == 0);
+    CHECK(config_has("ssl-reqd") == 0);
+    CHECK(config_has("fail\n"));
+    CHECK(config_has("oauth2-bearer") == 0);
+    CHECK(list_of("c1", "INBOX") == 1);
+    CHECK(config_has("url = \"imaps://mail.example.com/INBOX\"\n"));
+    CHECK(config_has("HEADER.FIELDS") == 0);
+    CHECK(config_has("request = \"FETCH 1:* (FLAGS ENVELOPE)\"\n"));
+    CHECK(fetch_of("c1", "INBOX", 12) == 1);
+    CHECK(config_has("url = \"imaps://mail.example.com/INBOX;MAILINDEX=12\""
+                     "\n"));
+    CHECK(config_has("request") == 0);
 
     /* Mailbox names are made safe for an address. */
-    CHECK(mail_curl_config(&account, "Sent Items/a&b?c;d", 0, config,
-                           sizeof config) == 0);
-    CHECK(strstr(config, "/Sent%20Items/a%26b%3Fc%3Bd\"") != NULL);
-    CHECK(mail_curl_config(&account, "q\"uote", 0, config, sizeof config) ==
-          0);
-    CHECK(strstr(config, "q%22uote\"") != NULL);
+    CHECK(list_of("c1", "Sent Items/a&b?c;d") == 1);
+    CHECK(config_has("/Sent%20Items/a%26b%3Fc%3Bd\""));
+    CHECK(list_of("c1", "q\\\"uote") == 1);
+    CHECK(config_has("q%22uote\""));
 
     /* A port; a plain protocol must change to TLS. */
-    snprintf(account.protocol, sizeof account.protocol, "imap");
-    snprintf(account.port, sizeof account.port, "143");
-    CHECK(mail_curl_config(&account, "INBOX", 0, config, sizeof config) == 0);
-    CHECK(strstr(config, "url = \"imap://mail.example.com:143/INBOX\"") !=
-          NULL);
-    CHECK(strstr(config, "ssl-reqd\n") != NULL);
+    account_fields("c2", "imap", "mail.example.com", "143", "me", "x", "");
+    CHECK(list_of("c2", "INBOX") == 1);
+    CHECK(config_has("url = \"imap://mail.example.com:143/INBOX\""));
+    CHECK(config_has("ssl-reqd\n"));
 
     /* POP3 has no mailbox name. */
-    snprintf(account.protocol, sizeof account.protocol, "pop3s");
-    account.port[0] = '\0';
-    CHECK(mail_curl_config(&account, "ignored", 0, config, sizeof config) ==
-          0);
-    CHECK(strstr(config, "url = \"pop3s://mail.example.com/\"\n") != NULL);
-    CHECK(strstr(config, "request") == NULL);
-    CHECK(strstr(config, "ssl-reqd") == NULL);
-    CHECK(mail_curl_config(&account, "ignored", 7, config, sizeof config) ==
-          0);
-    CHECK(strstr(config, "url = \"pop3s://mail.example.com/7\"\n") != NULL);
-    snprintf(account.protocol, sizeof account.protocol, "pop3");
-    CHECK(mail_curl_config(&account, "x", 0, config, sizeof config) == 0);
-    CHECK(strstr(config, "ssl-reqd\n") != NULL);
+    account_fields("c3", "pop3s", "mail.example.com", "", "me", "x", "");
+    CHECK(list_of("c3", "ignored") == 1);
+    CHECK(config_has("url = \"pop3s://mail.example.com/\"\n"));
+    CHECK(config_has("request") == 0);
+    CHECK(config_has("ssl-reqd") == 0);
+    CHECK(fetch_of("c3", "ignored", 7) == 1);
+    CHECK(config_has("url = \"pop3s://mail.example.com/7\"\n"));
+    account_fields("c4", "pop3", "mail.example.com", "", "me", "x", "");
+    CHECK(list_of("c4", "x") == 1);
+    CHECK(config_has("ssl-reqd\n"));
 
     /* A token. */
-    snprintf(account.protocol, sizeof account.protocol, "imaps");
-    snprintf(account.token, sizeof account.token, "tok.en");
-    CHECK(mail_curl_config(&account, "INBOX", 0, config, sizeof config) == 0);
-    CHECK(strstr(config, "user = \"me\"\noauth2-bearer = \"tok.en\"\n") !=
-          NULL);
-    CHECK(strstr(config, "pa\\\"ss") == NULL);
+    account_fields("c5", "imaps", "mail.example.com", "", "me", "pw", "tok.en");
+    CHECK(list_of("c5", "INBOX") == 1);
+    CHECK(config_has("user = \"me\"\noauth2-bearer = \"tok.en\"\n"));
+    CHECK(config_has("pw") == 0);
 
-    /* Things which do not fit or are not safe. */
-    CHECK(mail_curl_config(&account, "INBOX", 0, tiny, sizeof tiny) != 0);
-    snprintf(account.host, sizeof account.host, "evil.com/x\"y");
-    CHECK(mail_curl_config(&account, "INBOX", 0, config, sizeof config) != 0);
-    snprintf(account.host, sizeof account.host, "h");
-    snprintf(account.port, sizeof account.port, "14x");
-    CHECK(mail_curl_config(&account, "INBOX", 0, config, sizeof config) != 0);
-    account.port[0] = '\0';
-    snprintf(account.user, sizeof account.user, "me\nurl = x");
-    CHECK(mail_curl_config(&account, "INBOX", 0, config, sizeof config) != 0);
+    /* Things which are not safe: nothing is started. */
+    account_fields("u1", "imaps", "evil.com/x\"y", "", "me", "x", "");
+    CHECK(list_of("u1", "INBOX") == 0 && last_is_error != 0);
+    CHECK(strstr(last_text, "not usable") != NULL);
+    account_fields("u2", "imaps", "h", "14x", "me", "x", "");
+    CHECK(list_of("u2", "INBOX") == 0 && last_is_error != 0);
+    account_fields("u3", "imaps", "h", "", "me\001x", "x", "");
+    CHECK(list_of("u3", "INBOX") == 0 && last_is_error != 0);
+    account_fields("u4", "imaps", "h", "", "me\nurl = x", "x", "");
+    CHECK(list_of("u4", "INBOX") == 0 && last_is_error != 0);
+    CHECK(log_exists(".cfg") == 0);
 }
 
 
 static void
 test_directory(void)
 {
-    char directory[PATH_MAX * 2];
+    char config[PATH_MAX * 4];
+    char *home = getenv("HOME");
+    char saved_home[PATH_MAX * 2];
 
+    snprintf(saved_home, sizeof saved_home, "%s", home != NULL ? home : "");
     setenv("LMSB_CONFIG", "/etc/lmsb/conf", 1);
-    CHECK(mail_config_directory(directory, sizeof directory) == 0);
-    CHECK_TEXT(directory, "/etc/lmsb");
+    CHECK(list_of("work", "INBOX") == 0);
+    CHECK(strstr(last_text, "/etc/lmsb/mail-work") != NULL);
     unsetenv("LMSB_CONFIG");
     setenv("HOME", "/home/u", 1);
-    CHECK(mail_config_directory(directory, sizeof directory) == 0);
-    CHECK_TEXT(directory, "/home/u/.lmsb");
-    CHECK(mail_config_directory(directory, 5) != 0);
+    CHECK(list_of("work", "INBOX") == 0);
+    CHECK(strstr(last_text, "/home/u/.lmsb/mail-work") != NULL);
     unsetenv("HOME");
-    CHECK(mail_config_directory(directory, sizeof directory) != 0);
+    CHECK(list_of("work", "INBOX") == 0);
+    CHECK(strstr(last_text, "No configuration directory") != NULL);
+    setenv("HOME", saved_home, 1);
+    snprintf(config, sizeof config, "%s/config", accounts);
+    setenv("LMSB_CONFIG", config, 1);
 }
 
 
@@ -400,12 +465,8 @@ test_directory(void)
 static void
 test_jobs(void)
 {
-    char text[NET_MESSAGE];
     char *args;
-    char *mode;
     char *cfg;
-    char *name;
-    size_t length;
 
     account_file("work", "protocol = imaps\nhost = mail.example.com\nuser = "
                  "me\npassword = HUNTER2\n", 0600);
@@ -415,94 +476,74 @@ test_jobs(void)
                  "password = HUNTER2\n", 0600);
 
     /* List of the mailboxes. */
-    fresh();
-    CHECK(mail_list(&net, accounts, "work", "", text, sizeof text) == 0);
-    CHECK(net_active(&net) == 1);
-    net_wait(&net);
+    CHECK(list_of("work", "") == 1);
     CHECK(buffer_is("* LIST () \"/\" \"INBOX\"\r\n", 23));
-    CHECK(messages.count == 1 && messages.is_error[0] == 0);
-    CHECK(strstr(messages.text[0], "mail work") != NULL);
-    CHECK(strstr(messages.text[0], "HUNTER2") == NULL);
-    args = read_file(".args");
-    CHECK(strncmp(args, "--config ", 9) == 0);
+    CHECK(last_is_error == 0);
+    CHECK(strstr(last_text, "mail work") != NULL);
+    CHECK(strstr(last_text, "HUNTER2") == NULL);
+    CHECK(strcmp(editor.buffers.active->name, "mail work ") == 0);
+    CHECK(editor.buffers.active->scratch != 0);
+    CHECK(buffer_modified(editor.buffer) == 0);
+    args = read_log(".args");
+    CHECK_TEXT(args, "--config -\n");
     CHECK(strstr(args, "HUNTER2") == NULL && strstr(args, "mail.example") ==
           NULL);
     free(args);
-    mode = read_file(".mode");
-    CHECK(atoi(mode) == 600);
-    free(mode);
-    cfg = read_file(".cfg");
+    cfg = read_log(".cfg");
     CHECK(strstr(cfg, "user = \"me:HUNTER2\"") != NULL);
     free(cfg);
-    name = read_file(".cfgname");
-    length = strlen(name);
-    if (length > 0) {
-        name[length - 1] = '\0';
-    }
-    CHECK(access(name, F_OK) != 0);
-    free(name);
-    CHECK(count_matching(tmp, "lmsb-net-") == 0);
+
+    /* No file is made for the secret: not in the temporary directory. */
+    CHECK(count_matching(tmp, "") == 2);
 
     /* List of a mailbox. */
-    fresh();
-    CHECK(mail_list(&net, accounts, "work", "INBOX", text, sizeof text) == 0);
-    net_wait(&net);
+    CHECK(list_of("work", "INBOX") == 1);
     CHECK(buffer_is("* 1 FETCH (FLAGS (\\Seen))\r\n", 27));
+    CHECK(strcmp(editor.buffers.active->name, "mail work INBOX") == 0);
 
     /* Fetch of one message. */
-    fresh();
-    CHECK(mail_fetch(&net, accounts, "work", "INBOX", 3, text, sizeof text) ==
-          0);
-    net_wait(&net);
+    CHECK(fetch_of("work", "INBOX", 3) == 1);
     CHECK(buffer_is("From: a@b\r\nSubject: three\r\n\r\nbody 3\r\n", 37));
-    CHECK(strstr(messages.text[0], "message 3") != NULL);
-    CHECK(strstr(buffer_line_text(buffer, 1, NULL), "Subject: three") !=
-          NULL);
+    CHECK(strstr(last_text, "message 3") != NULL);
+    CHECK(strcmp(editor.buffers.active->name, "mail work INBOX message 3") ==
+          0);
+    CHECK(strstr(buffer_line_text(editor.buffer, 1, NULL), "Subject: three")
+          != NULL);
 
     /* POP3: the list and a message. */
-    fresh();
-    CHECK(mail_list(&net, accounts, "pop", "", text, sizeof text) == 0);
-    net_wait(&net);
+    CHECK(list_of("pop", "") == 1);
     CHECK(buffer_is("1 1234\r\n2 99\r\n", 14));
-    fresh();
-    CHECK(mail_fetch(&net, accounts, "pop", "", 3, text, sizeof text) == 0);
-    net_wait(&net);
+    CHECK(fetch_of("pop", "", 3) == 1);
     CHECK(buffer_is("From: a@b\r\nSubject: pop\r\n\r\nbody pop\r\n", 37));
 
-    /* A failure of the server: curl's words, no secret. */
-    fresh();
-    CHECK(mail_list(&net, accounts, "failing", "INBOX", text, sizeof text) ==
-          0);
-    net_wait(&net);
-    CHECK(messages.count == 1 && messages.is_error[0] != 0);
-    CHECK(strstr(messages.text[0], "Access denied") != NULL);
-    CHECK(strstr(messages.text[0], "HUNTER2") == NULL);
-    CHECK(buffer_is("", 0));
-    CHECK(count_matching(tmp, "lmsb-net-") == 0);
+    /* A failure of the server: curl's words, no secret, no buffer. */
+    CHECK(list_of("failing", "INBOX") == 0);
+    CHECK(last_is_error != 0);
+    CHECK(strstr(last_text, "Access denied") != NULL);
+    CHECK(strstr(last_text, "HUNTER2") == NULL);
+    CHECK(strstr(last_text, "mail failing INBOX") != NULL);
 
     /* Refusals which start nothing. */
-    CHECK(mail_fetch(&net, accounts, "work", "INBOX", 0, text, sizeof text) !=
-          0);
-    CHECK(strstr(text, "from 1") != NULL);
-    CHECK(mail_fetch(&net, accounts, "work", "INBOX", -4, text, sizeof text) !=
-          0);
-    CHECK(mail_list(&net, accounts, "nobody", "INBOX", text, sizeof text) !=
-          0);
-    CHECK(mail_list(&net, accounts, "work", "x\ny", text, sizeof text) == 0 ||
-          1);
-    net_wait(&net);
-    CHECK(net_active(&net) == 0);
+    CHECK(fetch_of("work", "INBOX", 0) == 0);
+    CHECK(strstr(last_text, "from 1 to") != NULL);
+    CHECK(fetch_of("work", "INBOX", -4) == 0);
+    CHECK(strstr(last_text, "from 1 to") != NULL);
+    CHECK(fetch_of("work", "INBOX", 1000000001) == 0);
+    CHECK(list_of("nobody", "INBOX") == 0);
+    CHECK(log_exists(".cfg") == 0);
+    CHECK(mail_jobs_busy(&editor) == 0);
+
+    /* The program curl is not there. */
     {
         char dir[PATH_MAX * 4];
 
         snprintf(dir, sizeof dir, "%s/emptydir", root);
         mkdir(dir, 0700);
         setenv("PATH", dir, 1);
-        CHECK(mail_list(&net, accounts, "work", "INBOX", text, sizeof text)
-              != 0);
-        CHECK(strstr(text, "curl is not installed") != NULL);
-        CHECK(strstr(text, "HUNTER2") == NULL);
-        setenv("PATH", bin, 1);
+        CHECK(list_of("work", "INBOX") == 0);
+        CHECK(last_is_error != 0);
+        CHECK(strstr(last_text, "curl is not installed") != NULL);
+        CHECK(strstr(last_text, "HUNTER2") == NULL);
         {
             char search[65536];
 
@@ -510,7 +551,8 @@ test_jobs(void)
             setenv("PATH", search, 1);
         }
     }
-    CHECK(count_matching(tmp, "lmsb-net-") == 0);
+    CHECK(mail_jobs_busy(&editor) == 0);
+    CHECK(count_matching(tmp, "") == 2);
 }
 
 
@@ -518,6 +560,7 @@ int
 main(void)
 {
     char script[PATH_MAX * 4];
+    char config[PATH_MAX * 4];
     const char *old = getenv("PATH");
     char search[65536];
 
@@ -541,20 +584,16 @@ main(void)
     setenv("PATH", search, 1);
     setenv("FAKE_LOG", fake_log, 1);
     setenv("TMPDIR", tmp, 1);
+    snprintf(config, sizeof config, "%s/config", accounts);
+    setenv("LMSB_CONFIG", config, 1);
 
-    buffer = buffer_new();
-    CHECK(buffer != NULL);
-    file_init(&file, buffer);
-    net_init(&net, buffer, &file, on_message, NULL, &messages);
-
+    CHECK(editor_init(&editor, 80, 10) == 0);
+    mail_load_module(&editor);
     test_account_file();
     test_config_text();
-    test_directory();
     test_jobs();
-
-    net_free(&net);
-    file_release(&file);
-    buffer_free(buffer);
+    test_directory();
+    editor_free(&editor);
     tmp_remove_tree(root);
 
     if (failures != 0) {

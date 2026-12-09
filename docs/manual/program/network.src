@@ -357,8 +357,10 @@ Key | Value
  accepted only for the host {c:localhost} or {c:127.0.0.1}.
 .end
 A protocol without the s is changed to TLS.  The password and the token are
-only in that file and in a private temporary file for the time {c:curl} runs;
-they are never in a macro, in the state, in a message or on a command line.
+only in that file and in the standard input of {c:curl} (the module reads the
+file, writes the text for {c:curl} to its input and clears the variables at
+once); they are never in a file of their own, in the state, in a message, on a
+command line or in a buffer.
 For IMAP the list shows the flags and the envelope (date, subject, from) of
 every message, and a message is fetched by its number; for POP3 the list shows
 the number and the size of each message, and the mailbox name is ignored.  The

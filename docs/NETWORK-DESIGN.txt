@@ -356,9 +356,15 @@ value).
 Mail
 ----
 
-Primitives mail_list (account, mailbox) and mail_fetch (account, mailbox,
-number); macros mail::list_messages and mail::fetch.  Only reading: sending
-is not part of this work.
+The module macros/mail.cb, written in the macro language on the jobs of the
+macro core (docs/MACRO-REDESIGN.txt, section 4): the macros mail::list_messages
+and mail::fetch ask the person; mail::list_mailbox (account, mailbox) and
+mail::fetch_message (account, mailbox, number) do the work.  There is no C
+code of the mail: the module reads the account file (read_file_lines,
+file_stat), starts curl with job_start, collects the answer in its handlers
+and makes the buffer.  The one C addition is the primitive set_modified, which
+clears the modified flag of the new buffer.  Only reading: sending is not part
+of this work.
 
 The account is in the file mail-NAME in the configuration directory (the
 directory of the file which LMSB_CONFIG or ~/.lmsb/config names).  The file
@@ -370,9 +376,12 @@ or none for a server on this computer).  A value is trimmed of blanks at both
 ends.  token is an OAuth bearer token (for gmail and others which no longer
 take a password); lmsb does not fetch or refresh tokens: the user (or a
 script) puts a token in the file.  The password and the token are only in that
-file and in a private temporary file for the time curl runs, never in a macro,
-in the state file, in a message or on a command line.  A protocol without the
-s must change to TLS (curl is told ssl-reqd).
+file and in the standard input of curl (curl --config - reads its settings
+from there, so no file is made for them), never in the state file, in a
+message, on a command line or in a buffer.  The module holds them in two
+variables only while it builds the text for curl and clears them when the job
+has started.  A protocol without the s must change to TLS (curl is told
+ssl-reqd).
 
 IMAP: the list of a mailbox is the answer of the server to a FETCH of the
 flags and the envelope (date, subject, from) of all messages (an empty
@@ -388,7 +397,8 @@ the tests: two ports of 127.0.0.1, plain text, one mailbox of three messages,
 the account tester with a password which has a blank in it.  It knows what
 curl sends: for IMAP CAPABILITY, LOGIN, SELECT, LIST, FETCH and LOGOUT, for
 POP3 CAPA, USER, PASS, LIST, RETR and QUIT.  tests/test_mailserver.c runs the
-primitives mail_list and mail_fetch (with the real curl) against it and checks
+macros mail::list_mailbox and mail::fetch_message (with the real curl) against
+it, with the main loop of the editor driven by hand, and checks
 the buffers, the commands the server saw, a wrong password, a message which
 does not exist and that no secret is in a message or in the log of the
 server.  The account line "tls = none" switches the demand for TLS off; it is

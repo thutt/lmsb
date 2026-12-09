@@ -16,14 +16,15 @@
 
 
 /*
- * Test of mail (src/mail.c) with a real curl against a real server: the small
- * IMAP and POP3 server of tests/mailserver.py on 127.0.0.1 (plain text; the
- * account says "tls = none", which is only accepted for a host on this
- * computer).  mail_list and mail_fetch run through the primitives of the
- * editor, so the text arrives in a new scratch buffer named by the message,
- * and the buffer which was there is not touched.  The password goes through
- * the private file of curl and is never in a message, in a buffer or in the
- * log of the server.  Nothing uses the clock.
+ * Test of the mail module (macros/mail.cb) with a real curl against a real
+ * server: the small IMAP and POP3 server of tests/mailserver.py on 127.0.0.1
+ * (plain text; the account says "tls = none", which is only accepted for a
+ * host on this computer).  The macros mail::list_mailbox and
+ * mail::fetch_message run in an editor; the job of curl ends in the main loop,
+ * which the test runs by hand, so the text arrives in a new scratch buffer
+ * named by the message, and the buffer which was there is not touched.  The
+ * password goes to curl as its standard input and is never in a message, in a
+ * buffer or in the log of the server.  Nothing uses the clock.
  */
 
 #define _POSIX_C_SOURCE 200809L
@@ -31,13 +32,76 @@
 #include "check.h"
 #include "conv.h"
 #include "editor.h"
+#include "macro.h"
+#include "macro_core.h"
 #include "test_tmp.h"
 
 #include <signal.h>
 #include <sys/wait.h>
+#include <time.h>
 
 static struct editor editor;
 static char log_path[PATH_MAX * 2];
+static char last_text[1024];
+static int last_is_error;
+
+
+/* The last message which a macro or a handler wrote since the clear. */
+static void
+take_message(void)
+{
+    size_t count = macro_message_count(editor.engine);
+
+    last_text[0] = '\0';
+    last_is_error = 0;
+    if (count > 0) {
+        const char *text = macro_message_text(editor.engine, count - 1,
+                                              &last_is_error);
+
+        snprintf(last_text, sizeof last_text, "%s", text);
+    }
+}
+
+
+/* Whether a job of the macros waits, runs, or has an event queued. */
+static int
+jobs_busy(void)
+{
+    size_t i;
+
+    if (editor.core.queue_count != 0) {
+        return 1;
+    }
+    for (i = 0; i < sizeof editor.core.job / sizeof editor.core.job[0]; i++) {
+        if (editor.core.job[i].id != 0 &&
+            (editor.core.job[i].state == MJOB_WAITING ||
+             editor.core.job[i].state == MJOB_RUNNING_NOW)) {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+
+/* Run the main loop until the jobs of the macros have ended (at most 20 s). */
+static void
+run_loop(void)
+{
+    int turn;
+
+    for (turn = 0; turn < 4000; turn++) {
+        struct timespec pause = { 0, 5000000 };
+
+        macro_core_poll(&editor.core);
+        editor_events_run(&editor, 20);
+        if (jobs_busy() == 0) {
+            return;
+        }
+        nanosleep(&pause, NULL);
+    }
+    CHECK(0);
+}
 
 
 static void
@@ -90,17 +154,16 @@ text_has(const struct bufent *entry, const char *wanted)
 }
 
 
-/* Run a primitive and wait for the job.  Returns the number of buffers made. */
+/* Run a macro and wait for the job.  Returns the number of buffers made. */
 static size_t
 run(const char *command)
 {
     size_t before = bufferlist_count(&editor.buffers);
 
-    editor.message[0] = '\0';
-    editor.message_is_error = 0;
-    CHECK(editor_command(&editor, command) == 0 ||
-          editor.message_is_error != 0);
-    net_wait(&editor.net);
+    macro_message_clear(editor.engine);
+    editor_command(&editor, command);
+    run_loop();
+    take_message();
 
     return bufferlist_count(&editor.buffers) - before;
 }
@@ -123,6 +186,25 @@ log_has(const char *wanted)
 }
 
 
+/* Load the module mail from the source tree into the editor. */
+static void
+load_module(void)
+{
+    char dirs[EDITOR_DIRS][PATH_MAX];
+    struct macro_error error;
+
+    snprintf(dirs[0], PATH_MAX, "%s", LMSB_MACROS_SOURCE);
+    editor_set_dirs(&editor, dirs, 1);
+    if (macro_load_file(editor.engine, "mail.cb", &error) != 0) {
+        char detail[300];
+
+        macro_error_format(&error, detail, sizeof detail);
+        printf("FAILED: mail.cb: %s\n", detail);
+        failures++;
+    }
+}
+
+
 static void
 test_imap(void)
 {
@@ -130,7 +212,7 @@ test_imap(void)
     struct bufent *made;
 
     CHECK(buffer_insert(old->buffer, 0, 0, "mine", 4) == 0);
-    CHECK(run("mail_list \"imap\" \"INBOX\"") == 1);
+    CHECK(run("mail::list_mailbox \"imap\" \"INBOX\"") == 1);
     made = editor.buffers.active;
     CHECK(made != old);
     CHECK(strcmp(made->name, "mail imap INBOX") == 0);
@@ -145,7 +227,7 @@ test_imap(void)
     CHECK(log_has("imap SELECT INBOX") != 0);
     CHECK(log_has("imap FETCH 1:*") != 0);
 
-    CHECK(run("mail_fetch \"imap\" \"INBOX\" 2") == 1);
+    CHECK(run("mail::fetch_message \"imap\" \"INBOX\" 2") == 1);
     made = editor.buffers.active;
     CHECK(strcmp(made->name, "mail imap INBOX message 2") == 0);
     CHECK(text_has(made, "Subject: Second one") != 0);
@@ -153,14 +235,14 @@ test_imap(void)
     CHECK(log_has("imap FETCH 2") != 0);
 
     /* No mailbox name lists the mailboxes of the account. */
-    CHECK(run("mail_list \"imap\" \"\"") == 1);
+    CHECK(run("mail::list_mailbox \"imap\" \"\"") == 1);
     CHECK(text_has(editor.buffers.active, "INBOX") != 0);
     CHECK(text_has(editor.buffers.active, "Archive") != 0);
     CHECK(log_has("imap LIST") != 0);
 
     /* A message which does not exist: an error and no buffer. */
-    CHECK(run("mail_fetch \"imap\" \"INBOX\" 9") == 0);
-    CHECK(editor.message_is_error != 0);
+    CHECK(run("mail::fetch_message \"imap\" \"INBOX\" 9") == 0);
+    CHECK(last_is_error != 0);
 }
 
 
@@ -169,36 +251,36 @@ test_pop(void)
 {
     struct bufent *made;
 
-    CHECK(run("mail_list \"pop\" \"\"") == 1);
+    CHECK(run("mail::list_mailbox \"pop\" \"\"") == 1);
     made = editor.buffers.active;
     CHECK(strcmp(made->name, "mail pop ") == 0);
     CHECK(text_has(made, "1 ") != 0 && text_has(made, "3 ") != 0);
     CHECK(log_has("pop3 USER") != 0 && log_has("pop3 PASS") != 0);
     CHECK(log_has("pop3 LIST") != 0);
 
-    CHECK(run("mail_fetch \"pop\" \"\" 2") == 1);
+    CHECK(run("mail::fetch_message \"pop\" \"\" 2") == 1);
     made = editor.buffers.active;
     CHECK(text_has(made, "Subject: Second one") != 0);
     CHECK(text_has(made, "Line C") != 0);
     CHECK(log_has("pop3 RETR 2") != 0);
-    CHECK(run("mail_fetch \"pop\" \"\" 7") == 0);
-    CHECK(editor.message_is_error != 0);
+    CHECK(run("mail::fetch_message \"pop\" \"\" 7") == 0);
+    CHECK(last_is_error != 0);
 }
 
 
 static void
 test_failures(void)
 {
-    CHECK(run("mail_list \"wrong\" \"INBOX\"") == 0);
-    CHECK(editor.message_is_error != 0);
-    CHECK(strstr(editor.message, "s3cret") == NULL);
-    CHECK(strstr(editor.message, "wrong") == NULL ||
-          strstr(editor.message, "password") == NULL);
-    CHECK(run("mail_fetch \"wrongpop\" \"\" 1") == 0);
-    CHECK(editor.message_is_error != 0);
-    CHECK(run("mail_list \"nosuch\" \"INBOX\"") == 0);
-    CHECK(strstr(editor.message, "no account file") != NULL ||
-          strstr(editor.message, "There is no account file") != NULL);
+    CHECK(run("mail::list_mailbox \"wrong\" \"INBOX\"") == 0);
+    CHECK(last_is_error != 0);
+    CHECK(strstr(last_text, "s3cret") == NULL);
+    CHECK(strstr(last_text, "wrong") == NULL ||
+          strstr(last_text, "password") == NULL);
+    CHECK(run("mail::fetch_message \"wrongpop\" \"\" 1") == 0);
+    CHECK(last_is_error != 0);
+    CHECK(run("mail::list_mailbox \"nosuch\" \"INBOX\"") == 0);
+    CHECK(strstr(last_text, "no account file") != NULL ||
+          strstr(last_text, "There is no account file") != NULL);
     CHECK(log_has("s3cret") == 0);
 
     /* tls = none is refused for a host which is not on this computer. */
@@ -208,8 +290,8 @@ test_failures(void)
         snprintf(path, sizeof path, "%s/cfg/mail-remote", root);
         write_file(path, "host = mail.example.com\nuser = u\npassword = p\n"
                    "tls = none\n", 0600);
-        CHECK(run("mail_list \"remote\" \"INBOX\"") == 0);
-        CHECK(strstr(editor.message, "tls") != NULL);
+        CHECK(run("mail::list_mailbox \"remote\" \"INBOX\"") == 0);
+        CHECK(strstr(last_text, "tls") != NULL);
     }
 }
 
@@ -266,6 +348,7 @@ main(void)
     }
     if (imap_port > 0 && pop_port > 0) {
         CHECK(editor_init(&editor, 80, 10) == 0);
+        load_module();
         account("imap", "imap", imap_port, "s3cret pw");
         account("pop", "pop3", pop_port, "s3cret pw");
         account("wrong", "imap", imap_port, "not the password");

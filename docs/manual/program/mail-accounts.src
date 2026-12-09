@@ -33,8 +33,10 @@ not begin with a dot.
 
 The file must be a regular file of the user, with no permission for the group
 and the others: mode 0600.  The password and the token are only in this file
-and, for the time that {c:curl} runs, in a private temporary file; they are
-never in a macro, in the state, in a message or on a command line.
+and, for the time that {c:curl} starts, in the standard input of {c:curl}; they
+are never in a file of their own, in the state, in a message, on a command line
+or in a buffer.  The module mail holds them in two variables of the module for
+the moment that it builds the text for {c:curl}, and clears them at once.
 
 .h2 The form of the file [prog-mail-accounts-form]
 A line is blank, a comment (the first character that is not blank is {c:#}), or
