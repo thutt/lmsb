@@ -27,7 +27,6 @@
 #include "macro_edit.h"
 #include "macro_ui.h"
 #include "menu.h"
-#include "picklist.h"
 #include "conv.h"
 
 #include <inttypes.h>
@@ -896,94 +895,6 @@ buffers_of(struct macro_call *call, size_t *count)
 
 
 /*
- * choice_filter (title, items, first): a list of the items with a filter
- * line.  The letters typed narrow the list to the items which contain them
- * (case does not matter), Backspace widens it, Up and Down choose, Enter
- * takes the chosen item and Esc gives up.  Returns the place of the item
- * chosen in the list given, counting from 1, or 0.
- */
-static int
-prim_choice_filter(struct macro_call *call)
-{
-    struct macro_dialog *state = state_of(call);
-    const struct macro_list *list = macro_arg_list(call, 1);
-    struct picklist *pick;
-    char **strings;
-    int columns;
-    int rows;
-    int64_t result = 0;
-
-    if (state == NULL || list_strings(call, list, &strings) != 0) {
-        return 1;
-    }
-    if (state->host != NULL) {
-        screen_size(state, &columns, &rows);
-        pick = picklist_new(macro_arg_string(call, 0), strings, list->count,
-                            conv_size(macro_arg_int(call, 2)), columns, rows);
-        if (pick != NULL) {
-            if (layer_host_run(state->host, picklist_layer(pick)) == 0) {
-                result = conv_i64(picklist_result(pick));
-            }
-            picklist_free(pick);
-        }
-    }
-    free_strings(strings, list->count);
-
-    return macro_return_int(call, result);
-}
-
-
-/*
- * choice_filter_delete (title, items, first, filter, out filter_now): like
- * choice_filter, but the list starts with the filter given, and Del or
- * Ctrl-minus end it with a request to delete the chosen item.  Returns the
- * place of the item chosen with Enter, from 1; the place with a minus sign
- * for an item to delete; or 0.  "filter_now" gets the filter at the end.
- */
-static int
-prim_choice_filter_delete(struct macro_call *call)
-{
-    struct macro_dialog *state = state_of(call);
-    const struct macro_list *list = macro_arg_list(call, 1);
-    struct picklist *pick;
-    char filter[PICKLIST_FILTER];
-    char **strings;
-    int columns;
-    int rows;
-    int64_t result = 0;
-
-    if (state == NULL || list_strings(call, list, &strings) != 0) {
-        return 1;
-    }
-    snprintf(filter, sizeof filter, "%s", macro_arg_string(call, 3));
-    if (state->host != NULL) {
-        screen_size(state, &columns, &rows);
-        pick = picklist_new(macro_arg_string(call, 0), strings, list->count,
-                            0, columns, rows);
-        if (pick != NULL) {
-            picklist_allow_delete(pick);
-            picklist_restore(pick, filter,
-                             conv_size(macro_arg_int(call, 2)));
-            if (layer_host_run(state->host, picklist_layer(pick)) == 0) {
-                result = conv_i64(picklist_result(pick));
-                if (picklist_deleting(pick) != 0) {
-                    result = -result;
-                }
-            }
-            snprintf(filter, sizeof filter, "%s", picklist_filter(pick));
-            picklist_free(pick);
-        }
-    }
-    free_strings(strings, list->count);
-    if (macro_out_string(call, 4, filter) != 0) {
-        return 1;
-    }
-
-    return macro_return_int(call, result);
-}
-
-
-/*
  * prompt_read (question, history, completion, initial, answer).  The
  * completion is "none", "file", "relative" (like "file", but the line does
  * not start with the current directory: for a name which is relative to
@@ -1258,8 +1169,6 @@ static const struct macro_primitive primitives[] = {
     { "dialog_free", "i", prim_dialog_free },
     { "menu_run", "sl", prim_menu_run },
     { "choice_list", "sli", prim_choice_list },
-    { "choice_filter", "sli", prim_choice_filter },
-    { "choice_filter_delete", "slisS", prim_choice_filter_delete },
     { "prompt_read", "ssssS", prim_prompt_read },
     { "ask_key", "ss", prim_ask_key },
     { "prompt_names", "l", prim_prompt_names },

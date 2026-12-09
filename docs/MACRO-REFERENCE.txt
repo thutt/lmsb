@@ -4896,25 +4896,27 @@ primitive which waits for the person returns 0.
       as a number.  first is the item which starts selected (from 1).
       Returns the item chosen, from 1, or 0 for Cancel.
 
-  choice_filter (string title, list items, int first)
-      A list of the items with a filter line.  Letters typed narrow the list to
-      the items which contain them (case does not matter), Backspace widens it
-      again, and the first match is chosen.  Up, Down, PgUp, PgDn, Home and
-      End move the choice, Enter takes it, Esc gives up.  first is the item
-      which starts chosen (from 1).  Returns the place of the item chosen in
-      the list as it was given, from 1, or 0.  The macro dialog::pick_filter
-      (title, items) is the same with first 1.
+  picklist::pick (string title, list items, int first)
+      A list of the items with a filter line, a modal layer written in macros
+      (macros/picklist.cb) which waits with layer_wait.  Letters typed narrow
+      the list to the items which contain them (case does not matter),
+      Backspace widens it again, and the first match is chosen.  Up, Down,
+      PgUp, PgDn, Home and End move the choice, Enter takes it, a click on an
+      item takes it, the wheel moves the choice, Esc gives up.  first is the
+      item which starts chosen (from 1).  Returns the place of the item
+      chosen in the list as it was given, from 1, or 0.  The macro
+      dialog::pick_filter (title, items) is the same with first 1.
 
-  choice_filter_delete (string title, list items, int first, string filter,
-                        out string filter_now)
-      Like choice_filter, for a list whose items can be deleted: it starts
-      with the filter given, and with the match chosen which is the item
+  picklist::pick_delete (string title, list items, int first, string start,
+                         out string filter)
+      Like picklist::pick, for a list whose items can be deleted: it starts
+      with the filter start, and with the match chosen which is the item
       first or the next one after it (else the last match).  Del or
       Ctrl-minus end it with the request to delete the chosen item; nothing
-      is deleted by the primitive.  Returns the place of the item chosen with
+      is deleted by the macro.  Returns the place of the item chosen with
       Enter, from 1; the place with a minus sign for an item to delete; or 0
-      for Esc.  filter_now gets the filter as it was at the end, so that a
-      macro can show the list again as it was.
+      for Esc.  filter gets the filter as it was at the end, so that a macro
+      can show the list again as it was.
 
   ask_key (string question, string choices)
       A question of one key on the command line.  The choices are the
@@ -5028,8 +5030,8 @@ primitive which waits for the person returns 0.
               string text;
               int chosen;
 
-              chosen = choice_filter_delete("Pick", ["alpha", "beta"], 1, "al",
-                                            filter);
+              chosen = picklist::pick_delete("Pick", ["alpha", "beta"], 1,
+                                             "al", filter);
               sprintf(text, "%d %s", chosen, filter);
               return text;
           }
@@ -5038,7 +5040,7 @@ primitive which waits for the person returns 0.
           // gives 0 when no person is there to answer.
           int waiting(void)
           {
-              return choice_filter("Pick", ["alpha", "beta"], 1);
+              return picklist::pick("Pick", ["alpha", "beta"], 1);
           }
       }
   [pick_demo.expect]
@@ -11041,8 +11043,6 @@ names, with the place where each is described.
   case                               7.3
   change_window                      9.9
   check_brackets                     9.12
-  choice_filter                      9.10
-  choice_filter_delete               9.10
   choice_list                        9.10
   claude::run                       9.21
   claude::send_location             9.21
@@ -11338,6 +11338,8 @@ names, with the place where each is described.
   paste                              9.8
   path_expand                        9.22
   pause_on_error                     9.3
+  picklist::pick                     9.10
+  picklist::pick_delete              9.10
   playback                           9.15
   popup::load                        9.14
   popup::open                        9.14
