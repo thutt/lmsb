@@ -476,6 +476,32 @@ stop_sshd(void)
 static void
 wait_jobs(void)
 {
+    struct macro_error error;
+    struct macro_value result;
+    int quiet = 0;
+    time_t end = time(NULL) + 60;
+
+    net_wait(&ed.net);
+
+    /* The remote files are served by the macro module: its operations are
+     * jobs and events of the core, and the commands of its handler are
+     * events as well, so the loop ends after several quiet turns. */
+    while (quiet < 5 && time(NULL) < end) {
+        struct timespec pause = { 0, 2000000 };
+        int left = 0;
+
+        editor_poll(&ed);
+        editor_events_run(&ed, 20);
+        editor_idle_run(&ed, 20);
+        memset(&result, 0, sizeof result);
+        if (macro_execute(ed.engine, "remote::pending", &result, &error) ==
+            0 && result.type == MACRO_INT) {
+            left = conv_int(result.i);
+        }
+        macro_value_clear(&result);
+        quiet = left != 0 ? 0 : quiet + 1;
+        nanosleep(&pause, NULL);
+    }
     net_wait(&ed.net);
 }
 
@@ -1060,7 +1086,7 @@ test_browse(void)
     /* Open a file from the list: it is a buffer of the remote file. */
     run("rprobe::goto_line 5");
     run("dired::key_open");
-    run("net_wait");
+    wait_jobs();
     run("rprobe::buffer");
     CHECK(strcmp(result_text, "beta.c") == 0);
     CHECK(text_is("int main;\n"));
@@ -1511,8 +1537,9 @@ test_tilde(void)
 
     /* An unknown user opens nothing. */
     CHECK(editor_open(&ed, "/ssh:kplain:~nosuchuser_c177/x.txt", text,
-                      sizeof text) == FILES_ERROR);
-    CHECK(strstr(text, "unknown user nosuchuser_c177") != NULL);
+                      sizeof text) == FILES_PENDING);
+    wait_jobs();
+    CHECK(strstr(ed.message, "unknown user nosuchuser_c177") != NULL);
     CHECK(ed.file.path != NULL && strcmp(ed.file.path, expect) == 0);
     CHECK(seen.count == 0);
 }
@@ -1534,10 +1561,10 @@ test_session(void)
     write_file(path, "m1\nm2\nm3\n", 9);
     remote_name(second, sizeof second, "kplain", path);
     open_buffer(second);
-    run("net_wait");
+    wait_jobs();
     run("rprobe::place 2 2");
     open_buffer(name);
-    run("net_wait");
+    wait_jobs();
     run("rprobe::place 3 2");
     CHECK(run("state_save") == 1);
     stop_editor();
@@ -1546,7 +1573,7 @@ test_session(void)
      * connection, at its place, and the other one is in the buffer list. */
     start_editor();
     CHECK(run("state_restore") == 1);
-    run("net_wait");
+    wait_jobs();
     run("rprobe::buffer");
     CHECK(strcmp(result_text, "s1.txt") == 0);
     CHECK(text_is("l1\nl2\nl3\nl4\n"));
@@ -1555,7 +1582,7 @@ test_session(void)
     CHECK(ed.file.path != NULL && strcmp(ed.file.path, name) == 0);
     CHECK(run("inq_buffer_count") >= 2);
     open_buffer(second);
-    run("net_wait");
+    wait_jobs();
     CHECK(text_is("m1\nm2\nm3\n"));
     CHECK(run("rprobe::line") == 2);
     CHECK(run("rprobe::column") == 2);
@@ -1573,7 +1600,7 @@ test_session_failure(void)
      * empty, with a message, and the start of the editor does not wait. */
     start_editor();
     open_buffer("/ssh:knohost:/x/gone.txt");
-    run("net_wait");
+    wait_jobs();
     CHECK(ed.file.path != NULL &&
           strcmp(ed.file.path, "/ssh:knohost:/x/gone.txt") == 0);
     CHECK(text_is(""));
@@ -1582,7 +1609,7 @@ test_session_failure(void)
     stop_editor();
     start_editor();
     CHECK(run("state_restore") == 1);
-    run("net_wait");
+    wait_jobs();
     CHECK(ed.file.path != NULL &&
           strcmp(ed.file.path, "/ssh:knohost:/x/gone.txt") == 0);
     CHECK(text_is(""));
@@ -1607,7 +1634,7 @@ test_recovery(void)
     write_file(path, "saved text\n", 11);
     remote_name(name, sizeof name, "kplain", path);
     open_buffer(name);
-    run("net_wait");
+    wait_jobs();
     CHECK(buffer_insert(ed.buffer, 0, 0, "unsaved ", 8) == 0);
     CHECK(run("rprobe::asave") >= 1);
     CHECK(autosave_pending(&env->autosave, name, recovery,
