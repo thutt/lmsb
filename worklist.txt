@@ -2725,6 +2725,42 @@ C179 open    [R1 p1] The language configuration screen for every language
              highlight data, and a window script that does it for three
              languages of different kinds (C, Prolog, COBOL).
 
+C180 open    [R1 p1] Changing the style reformats the text (owner,
+             2026-12-08: "Why isn't the file re-indent and re-braced if I
+             change the style?").  Today OK in the language editor (C174)
+             applies the new brace style, indent and tabs only to what is
+             typed later, to the templates, and to Shift-F3 on a block; the
+             text which is there is not touched, and no command moves a brace
+             from one style to another.
+             Decisions (coordinator): (1) a new command reformats the whole
+             buffer, a marked block, or the cursor line, for the language of
+             the buffer: it moves the braces to the style (knr, allman,
+             whitesmiths) where a brace stands alone on a line or ends or
+             begins a line, and gives every line the indent of the language;
+             it changes only code (the highlight state says what is a comment,
+             a string or a preprocessor line, which are never changed) and
+             never joins or splits anything but a lone brace and its line; a
+             line that the engine cannot place is left as it is and the
+             message counts them.  (2) The result is one undo step, the cursor
+             stays on the same text, and the marks follow.  (3) OK in the
+             language editor has a check box "Reformat the open buffers of the
+             language" (a setting that is remembered, default off for a
+             change of the colors only and on for a change of the brace style
+             or the indent); with it the editor reformats each open buffer of
+             the language after the new style is applied, and says how many
+             lines changed and how many were left; a buffer which has no
+             changes of the text but the reformat is left marked as changed.
+             (4) The command has a key (a free one; the writer picks it) and
+             a name, and is documented with the indent module.  (5) The
+             reformat is checked by a test that an ugly C file in every brace
+             style and indent comes out the same file in the chosen style, that
+             a second run changes nothing, and that strings, comments and
+             preprocessor lines are not touched; the same for one other
+             brace language (Java) and for a language with no braces (the
+             indent only, Python).  Languages with their own style engine
+             (indent by keywords, such as Pascal and COBOL) use the indent
+             only.
+
 Modules to reimplement (details in the module notes)
 ------------------------------------------------------
 "Probe" is how far the original has been observed.  Status is the state of
