@@ -933,6 +933,10 @@ module remote {
             tail = "";
         }
         whole_path = path_of(whole);
+        while (strlen(whole_path) > 1 &&
+               substr(whole_path, strlen(whole_path), 1) == "/") {
+            whole_path = substr(whole_path, 1, strlen(whole_path) - 1);
+        }
         if (strlen(whole_path) < strlen(tail) ||
             substr(whole_path, strlen(whole_path) - strlen(tail) + 1,
                    strlen(tail)) != tail) {
@@ -1388,7 +1392,7 @@ module remote {
             return why;
         }
         if (kind == "chmod") {
-            if (string_match(to, "^[0-7][0-7][0-7][0-7]?$", 1, 1,
+            if (string_match(to, "^[0-7][0-7]?[0-7]?[0-7]?$", 1, 1,
                              found_unused) == 0) {
                 return to + ": not an octal mode.";
             }

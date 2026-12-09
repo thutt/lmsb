@@ -42,7 +42,9 @@
 #include "autosave.h"
 #include "complete.h"
 #include "editor.h"
+#include "events.h"
 #include "macro_config.h"
+#include "macro_dialog.h"
 #include "macro_vm.h"
 #include "session_prims.h"
 #include "test_tmp.h"
@@ -612,7 +614,13 @@ static const char probe_source[] =
     "    }\n"
     "    string absolute(string path)\n"
     "    {\n"
-    "        return dir_absolute(path);\n"
+    "        string whole;\n"
+    "\n"
+    "        whole = remote::expand(path);\n"
+    "        if (whole == \"\") {\n"
+    "            return \"\";\n"
+    "        }\n"
+    "        return dir_absolute(whole);\n"
     "    }\n"
     "    int run(string cmd)\n"
     "    {\n"
@@ -707,38 +715,58 @@ static const char probe_source[] =
     "    {\n"
     "        return move_abs(line, column);\n"
     "    }\n"
-    "    int mv(string a, string b)\n"
-    "    {\n"
-    "        return rename_file(a, b);\n"
-    "    }\n"
-    "    int cp(string a, string b, int flags)\n"
-    "    {\n"
-    "        return copy_file(a, b, flags);\n"
-    "    }\n"
-    "    int mk(string p)\n"
-    "    {\n"
-    "        return make_directory(p, 1);\n"
-    "    }\n"
-    "    int rm(string p, int flags)\n"
-    "    {\n"
-    "        return delete_file(p, flags);\n"
-    "    }\n"
-    "    int mode(string p, int m)\n"
-    "    {\n"
-    "        return chmod_file(p, m);\n"
-    "    }\n"
-    "    string error_text(void)\n"
-    "    {\n"
-    "        s1 = \"\";\n"
-    "        inq_dir_error(s1);\n"
-    "        return s1;\n"
-    "    }\n"
     "    int asave(void)\n"
     "    {\n"
     "        autosave_set(1, 1, 1);\n"
     "        return autosave_now();\n"
     "    }\n"
     "}\n";
+
+
+/* The macros which the test of the changes and of the build uses. */
+static const char change_source[] =
+    "module rchg {\n"
+    "    int changed_ok;\n"
+    "    string changed_why;\n"
+    "    void probed(int ok, string why, string tag)\n"
+    "    {\n"
+    "        changed_ok = ok;\n"
+    "        changed_why = why;\n"
+    "    }\n"
+    "    void probe(string name)\n"
+    "    {\n"
+    "        changed_ok = -1;\n"
+    "        remote::build_probe(name, \"rchg::probed\", \"\");\n"
+    "    }\n"
+    "    void changed(int ok, string why, string tag)\n"
+    "    {\n"
+    "        changed_ok = ok;\n"
+    "        changed_why = why;\n"
+    "    }\n"
+    "    void change(string kind, string a, string b)\n"
+    "    {\n"
+    "        changed_ok = -1;\n"
+    "        remote::change(kind, a, b, \"rchg::changed\", \"\");\n"
+    "    }\n"
+    "    int change_ok(void)\n"
+    "    {\n"
+    "        return changed_ok;\n"
+    "    }\n"
+    "    string error_text(void)\n"
+    "    {\n"
+    "        return changed_why;\n"
+    "    }\n"
+    "    string expanded(string path)\n"
+    "    {\n"
+    "        return remote::expand(path);\n"
+    "    }\n"
+    "}\n";
+
+
+static struct layer_stack stack;
+static struct layer_host host;
+static struct script keys;
+static struct macro_dialog dialogs;
 
 
 static void
@@ -768,9 +796,16 @@ start_editor(void)
     path_in(env->autosave.directory, sizeof env->autosave.directory, root,
             "recovery");
     macro_config_attach(env);
+    layer_stack_init(&stack);
+    script_host(&host, &stack, &keys);
+    script_reset(&keys);
+    macro_dialog_init(&dialogs, &host);
+    macro_dialog_install(&ed.macros, &dialogs);
     CHECK(editor_startup(&ed, message_text, sizeof message_text) == 0);
     CHECK(macro_load_string(ed.engine, "rprobe.cb", probe_source,
                             strlen(probe_source), &error) == 0);
+    CHECK(macro_load_string(ed.engine, "rchg.cb", change_source,
+                            strlen(change_source), &error) == 0);
     editor_command(&ed, "nothing");
 }
 
@@ -779,6 +814,7 @@ static void
 stop_editor(void)
 {
     macro_config_attach(NULL);
+    macro_dialog_free(&dialogs);
     editor_free(&ed);
     session_env_free(env);
     free(env);
@@ -1128,6 +1164,22 @@ test_browse(void)
 }
 
 
+/* Make a change on the other end with the module remote and wait for the
+ * answer; returns 1 or 0 (the reason is in rchg::error_text). */
+static int64_t
+change_there(const char *kind, const char *from, const char *to)
+{
+    char command[PATH_MAX * 3 + 100];
+
+    snprintf(command, sizeof command, "rchg::change \"%s\" \"%s\" \"%s\"",
+             kind, from, to);
+    run(command);
+    wait_jobs();
+
+    return run("rchg::change_ok");
+}
+
+
 /* The changes which dired makes, on the other end. */
 static void
 test_changes(void)
@@ -1137,7 +1189,6 @@ test_changes(void)
     char other[PATH_MAX];
     char other_there[PATH_MAX];
     char target[PATH_MAX];
-    char command[PATH_MAX * 2 + 100];
     struct stat info;
 
     /* Make a directory with its parents, copy a file into it, rename the
@@ -1145,49 +1196,139 @@ test_changes(void)
     path_in(here, sizeof here, data, "m1");
     path_in(there, sizeof there, data, "m1/a/b");
     remote_name(other, sizeof other, "kplain", there);
-    snprintf(command, sizeof command, "rprobe::mk \"%s\"", other);
-    CHECK(run(command) == 1);
+    CHECK(change_there("mkdir", other, "") == 1);
     CHECK(stat(there, &info) == 0 && S_ISDIR(info.st_mode) != 0);
     path_in(there, sizeof there, fixture, "alpha.txt");
     remote_name(other, sizeof other, "kplain", there);
     path_in(there, sizeof there, data, "m1/a/b/copy.txt");
     remote_name(other_there, sizeof other_there, "kplain", there);
-    snprintf(command, sizeof command, "rprobe::cp \"%s\" \"%s\" 0", other,
-             other_there);
-    CHECK(run(command) == 1);
+    CHECK(change_there("copy", other, other_there) == 1);
     CHECK(file_is(there, "hello\n"));
 
     /* A target which is there is not replaced, as for a local file. */
-    CHECK(run(command) == 0);
-    run("rprobe::error_text");
+    CHECK(change_there("copy", other, other_there) == 0);
+    run("rchg::error_text");
     CHECK(result_has("exists"));
     path_in(other, sizeof other, data, "m1/a/b/moved.txt");
     remote_name(target, sizeof target, "kplain", other);
-    snprintf(command, sizeof command, "rprobe::mv \"%s\" \"%s\"",
-             other_there, target);
-    CHECK(run(command) == 1);
+    CHECK(change_there("rename", other_there, target) == 1);
     path_in(there, sizeof there, data, "m1/a/b/moved.txt");
     CHECK(file_is(there, "hello\n"));
     path_in(other, sizeof other, data, "m1/a/b/copy.txt");
     CHECK(access(other, F_OK) != 0);
     path_in(other, sizeof other, data, "m1/a/b/moved.txt");
     remote_name(other_there, sizeof other_there, "kplain", other);
-    snprintf(command, sizeof command, "rprobe::mode \"%s\" 384", other_there);
-    CHECK(run(command) == 1);
+    CHECK(change_there("chmod", other_there, "600") == 1);
     CHECK(stat(there, &info) == 0 && (info.st_mode & 0777) == 0600);
-    snprintf(command, sizeof command, "rprobe::rm \"%s\" 0", other_there);
-    CHECK(run(command) == 1);
+    CHECK(change_there("delete", other_there, "") == 1);
     CHECK(access(there, F_OK) != 0);
     path_in(other, sizeof other, data, "m1/a");
     remote_name(other_there, sizeof other_there, "kplain", other);
-    snprintf(command, sizeof command, "rprobe::rm \"%s\" 0", other_there);
-    CHECK(run(command) == 0);
-    run("rprobe::error_text");
+    CHECK(change_there("delete", other_there, "") == 0);
+    run("rchg::error_text");
     CHECK(strlen(result_text) > 0);
-    snprintf(command, sizeof command, "rprobe::rm \"%s\" 1", other_there);
-    CHECK(run(command) == 1);
+    CHECK(change_there("delete-tree", other_there, "") == 1);
     CHECK(access(other, F_OK) != 0);
     CHECK(stat(here, &info) == 0);
+}
+
+
+/* The last message of the macros, as text (error or not). */
+static const char *
+last_message(void)
+{
+    size_t count = macro_message_count(ed.engine);
+    int is_error = 0;
+
+    if (count == 0) {
+        return ed.message;
+    }
+
+    return macro_message_text(ed.engine, count - 1, &is_error);
+}
+
+
+/* Send a key to the editor. */
+static void
+send_key(const char *name, const char *text)
+{
+    editor_key(&ed, name, text, 0);
+}
+
+
+/* The text of a line of the buffer. */
+static int
+line_has(const char *text)
+{
+    run("rprobe::text");
+
+    return result_has(text);
+}
+
+
+/* The keys of dired, with the answers of its prompts, on a remote
+ * directory: the changes are jobs, the report comes at their end, and the
+ * directory is read again. */
+static void
+test_dired_changes(void)
+{
+    char path[PATH_MAX];
+    char file[PATH_MAX];
+    char name[PATH_MAX];
+    char text[NET_MESSAGE];
+    struct stat info;
+
+    path_in(path, sizeof path, data, "dd");
+    CHECK(mkdir(path, 0700) == 0);
+    path_in(name, sizeof name, path, "one.txt");
+    write_file(name, "1\n", 2);
+    path_in(name, sizeof name, path, "two.txt");
+    write_file(name, "2\n", 2);
+    remote_name(name, sizeof name, "kplain", path);
+    path_in(file, sizeof file, path, "two.txt");
+    remote_name(name, sizeof name, "kplain", file);
+    CHECK(editor_open(&ed, name, text, sizeof text) == FILES_PENDING);
+    wait_jobs();
+    run("dired::here");
+    wait_jobs();
+    CHECK(line_has("one.txt"));
+
+    /* Delete: mark the first name with d, x and the answer y. */
+    run("rprobe::goto_line 3");
+    send_key("d", "d");
+    script_reset(&keys);
+    script_key(&keys, "y", "y", 0);
+    send_key("x", "x");
+    wait_jobs();
+    path_in(name, sizeof name, path, "one.txt");
+    CHECK(access(name, F_OK) != 0);
+    path_in(name, sizeof name, path, "two.txt");
+    CHECK(access(name, F_OK) == 0);
+    CHECK(!line_has("one.txt"));
+    CHECK(line_has("two.txt"));
+    CHECK(strstr(last_message(), "Deleted 1 file.") != NULL);
+
+    /* Make a directory (the prompt is answered with a name). */
+    script_reset(&keys);
+    script_type(&keys, "newdir");
+    script_key(&keys, "Enter", "\r", 0);
+    send_key("+", "+");
+    wait_jobs();
+    path_in(name, sizeof name, path, "newdir");
+    CHECK(stat(name, &info) == 0 && S_ISDIR(info.st_mode) != 0);
+    CHECK(strstr(last_message(), "Made the directory") != NULL);
+    CHECK(line_has("newdir/"));
+
+    /* The mode of the file under the cursor. */
+    run("rprobe::goto_line 4");
+    script_reset(&keys);
+    script_type(&keys, "640");
+    script_key(&keys, "Enter", "\r", 0);
+    send_key("M", "M");
+    wait_jobs();
+    path_in(name, sizeof name, path, "two.txt");
+    CHECK(stat(name, &info) == 0 && (info.st_mode & 07777) == 0640);
+    CHECK(strstr(last_message(), "Changed the mode of 1 file.") != NULL);
 }
 
 
@@ -1352,6 +1493,9 @@ test_table_build(void)
     remote_name(name, sizeof name, "kplain", path);
     CHECK(editor_open(&ed, name, text, sizeof text) == FILES_PENDING);
     wait_jobs();
+    run_with_path("rchg::probe", name);
+    wait_jobs();
+    CHECK(run("rchg::change_ok") == 1);
     CHECK(run("rprobe::build \"\"") == 3);
     run("rprobe::first");
     snprintf(expect, sizeof expect, "%s:2:4", name);
@@ -1374,6 +1518,9 @@ test_table_build(void)
     remote_name(name, sizeof name, "kplain", path);
     CHECK(editor_open(&ed, name, text, sizeof text) == FILES_PENDING);
     wait_jobs();
+    run_with_path("rchg::probe", name);
+    wait_jobs();
+    CHECK(run("rchg::change_ok") == 1);
     CHECK(run("rprobe::build \"\"") == 0);
 }
 
@@ -1427,8 +1574,6 @@ test_tilde(void)
     char name[PATH_MAX * 2];
     char expect[PATH_MAX * 2];
     char text[NET_MESSAGE];
-    char whole[PATH_MAX * 2];
-    char message[NET_MESSAGE];
     char listed[sizeof result_text];
     size_t length;
 
@@ -1470,29 +1615,30 @@ test_tilde(void)
     tilde_shell("~+");
     CHECK(strncmp(tilde_result, "ERR ", 4) == 0);
 
-    /* The whole name, made on the other end. */
-    CHECK(remote_expand(&ed.net, "/ssh:kplain:~", whole, sizeof whole,
-                        message, sizeof message) == 0);
+    /* The whole name, made from the home directories which the reads of
+     * directories showed (remote::expand): nothing is known before. */
+    run_with_path("rchg::expanded", "/ssh:kplain:~/a/b.txt");
+    CHECK(result_text[0] == '\0');
+    fetch_remote("/ssh:kplain:~");
+    fetch_remote("/ssh:kplain:~/");
+    snprintf(name, sizeof name, "/ssh:kplain:~%s", pw->pw_name);
+    fetch_remote(name);
+    run_with_path("rchg::expanded", "/ssh:kplain:~");
     snprintf(expect, sizeof expect, "/ssh:kplain:%s", home);
-    CHECK(strcmp(whole, expect) == 0);
-    CHECK(remote_expand(&ed.net, "/ssh:kplain:~/a/b.txt", whole,
-                        sizeof whole, message, sizeof message) == 0);
+    CHECK(strcmp(result_text, expect) == 0);
+    run_with_path("rchg::expanded", "/ssh:kplain:~/a/b.txt");
     snprintf(expect, sizeof expect, "/ssh:kplain:%s/a/b.txt", home);
-    CHECK(strcmp(whole, expect) == 0);
+    CHECK(strcmp(result_text, expect) == 0);
     snprintf(name, sizeof name, "/ssh:kplain:~%s/a", pw->pw_name);
-    CHECK(remote_expand(&ed.net, name, whole, sizeof whole, message,
-                        sizeof message) == 0);
+    run_with_path("rchg::expanded", name);
     snprintf(expect, sizeof expect, "/ssh:kplain:%s/a", home);
-    CHECK(strcmp(whole, expect) == 0);
-    CHECK(remote_expand(&ed.net, "/ssh:kplain:~nosuchuser_c177/a", whole,
-                        sizeof whole, message, sizeof message) != 0);
-    CHECK(strstr(message, "unknown user nosuchuser_c177") != NULL);
-    CHECK(remote_expand(&ed.net, "/ssh:kplain:/plain/path", whole,
-                        sizeof whole, message, sizeof message) == 0);
-    CHECK(strcmp(whole, "/ssh:kplain:/plain/path") == 0);
-    CHECK(remote_expand(&ed.net, "/etc/passwd", whole, sizeof whole, message,
-                        sizeof message) == 0);
-    CHECK(strcmp(whole, "/etc/passwd") == 0);
+    CHECK(strcmp(result_text, expect) == 0);
+    run_with_path("rchg::expanded", "/ssh:kplain:~nosuchuser_c177/a");
+    CHECK(result_text[0] == '\0');
+    run_with_path("rchg::expanded", "/ssh:kplain:/plain/path");
+    CHECK(strcmp(result_text, "/ssh:kplain:/plain/path") == 0);
+    run_with_path("rchg::expanded", "/etc/passwd");
+    CHECK(strcmp(result_text, "/etc/passwd") == 0);
 
     /* The directory list, and the whole name of a directory. */
     snprintf(name, sizeof name, "/ssh:kplain:%s", home);
@@ -1794,6 +1940,7 @@ main(void)
     test_browse();
     test_tilde();
     test_changes();
+    test_dired_changes();
     test_commands();
     test_terminal_line();
     test_table_build();

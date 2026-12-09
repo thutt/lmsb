@@ -9095,7 +9095,10 @@ returns 0 (-1 for dir_list, and "" for dir_absolute) and keeps the reason,
 which inq_dir_error gives.  Every file is looked at through one table of
 system calls (src/macro_dir.h), so that a test can make any call fail.  A
 symbolic link is never followed by delete_file or copy_file: it is removed as a
-link and copied as a link.  Remote directories are not provided.
+link and copied as a link.  A name /ssh:HOST:/PATH is read from the cache
+which dircache_put fills; rename_file, copy_file, make_directory, delete_file
+and chmod_file refuse it (remote::change makes the change as a job), and
+dir_absolute does not expand a tilde (remote::expand does).
 
 The mode of an entry is ten characters, as ls -l writes them: the type (d
 directory, l link, c character device, 'b' block device, p pipe, s socket, -

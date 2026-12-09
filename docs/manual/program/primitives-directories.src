@@ -30,9 +30,11 @@ system: {c:dir_list}, {c:dir_layout} and {c:file_stat} work on the entries
 which the macros of the remote files gave to {c:dircache_put} (they cannot
 wait for the other end; the module {c:remote} reads the directory with
 {c:remote::fetch_dir} first, and a directory which was not given is an error
-"the directory has not been read yet"), {c:dir_absolute} expands a tilde
-through {c:ssh}, and {c:rename_file}, {c:copy_file}, {c:make_directory},
-{c:delete_file} and {c:chmod_file} change it when the names are on one host
+"the directory has not been read yet"), {c:dir_absolute} takes the text
+of the path as it is (the macro {c:remote::expand} makes the tilde whole
+first), and {c:rename_file}, {c:copy_file}, {c:make_directory},
+{c:delete_file} and {c:chmod_file} refuse such a name: it is changed by the
+macro {c:remote::change}, which runs the change as a job on the other end
 (a copy keeps the modes; a target that exists is never replaced).  The owner
 is shown as a name, and without GNU {c:find} on the other end the list has no
 mode, owner, size or time (see {n:prog-network-directories}).  A change of a
