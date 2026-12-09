@@ -37,7 +37,9 @@
 #include "macro_edit.h"
 #include "macro_files.h"
 #include "macro_system.h"
+#include "layer.h"
 #include "remote.h"
+#include "screen.h"
 #include "unused.h"
 
 #include <stdio.h>
@@ -198,6 +200,75 @@ speed(const char *label, const char *unit, long long per_unit,
         printf("FAILED: %s is too slow\n", label);
         failures++;
     }
+}
+
+
+/* A primitive of the test which asks the engine to stop the macro. */
+static struct macro_engine *stop_engine;
+
+
+static int
+prim_test_stop(struct macro_call *call)
+{
+    LMSB_UNUSED(call);
+    macro_request_stop(stop_engine);
+
+    return 0;
+}
+
+
+static const struct macro_primitive test_primitives[] = {
+    { "test_stop", "", prim_test_stop }
+};
+
+
+/* A macro which does not end is stopped: by the time budget of a slice, by
+ * the stop request and by the limit of the run. */
+static void
+test_runaway(struct macro_engine *engine)
+{
+    struct macro_value arg;
+    struct macro_value result;
+    struct macro_error error;
+    struct macro_limits limits;
+    long long start;
+
+    stop_engine = engine;
+    CHECK(macro_register_primitives(engine, test_primitives, 1) == 0);
+    memset(&arg, 0, sizeof arg);
+    memset(&result, 0, sizeof result);
+    macro_value_set_int(&arg, 0);
+    macro_set_run_budget(engine, 40);
+    start = now_ns();
+    CHECK(macro_call(engine, "core_engine::spin", &arg, 1, &result, &error) !=
+          0);
+    CHECK(strstr(error.message, "slice budget of 40 ms exceeded") != NULL);
+    CHECK(now_ns() - start < 3000000000LL);
+    /* The budget was for that run only. */
+    macro_value_clear(&result);
+    macro_value_set_int(&arg, 5000);
+    CHECK(macro_call(engine, "core_engine::spin", &arg, 1, &result, &error) !=
+          0);
+    CHECK(strstr(error.message, "stopped") != NULL);
+    /* The limit of the run in milliseconds. */
+    macro_limits_default(&limits);
+    limits.max_steps = 4000000000UL;
+    limits.max_run_ms = 100;
+    macro_set_limits(engine, &limits);
+    macro_value_set_int(&arg, 0);
+    CHECK(macro_call(engine, "core_engine::spin", &arg, 1, &result, &error) !=
+          0);
+    CHECK(strstr(error.message, "more than 100 ms of run time") != NULL);
+    /* A stop request which comes when nothing runs does not stop the next
+     * run. */
+    macro_request_stop(engine);
+    macro_limits_default(&limits);
+    limits.max_steps = 4000000000UL;
+    limits.max_run_ms = 300000;
+    macro_set_limits(engine, &limits);
+    CHECK(macro_call(engine, "core_engine::bench_loop", &arg, 1, &result,
+                     &error) == 0);
+    macro_value_clear(&result);
 }
 
 
@@ -545,6 +616,175 @@ test_secrets(void)
 }
 
 
+/* The events which the editor fires from C, fired here by hand. */
+static void
+test_events(void)
+{
+    struct env env;
+    struct macro_value result;
+    struct macro_error error;
+    const char *want =
+        "file_opened 1 ev.txt|file_saved 1 ev.txt|startup|"
+        "buffer_created 2|buffer_changed 2 insert 3 4 7|"
+        "buffer_changed 2 delete 1 1 2|buffer_changed 3 insert 1 1 1|"
+        "language_set 2 c|file_closed 2 /p/f.c|buffer_deleted 2|"
+        "idle|key <Alt-x>|extra <Alt-x>|key <Ctrl-c>|mouse press 4 5 1|"
+        "resize 24 80|shutdown";
+
+    env_start(&env, "");
+    CHECK(load_module(env.engine, "core_events") == 0);
+    run_steps(&env, "core_events", "", 20);
+    macro_core_fire(&env.core, EV_STARTUP, "");
+    macro_core_fire(&env.core, EV_BUFFER_CREATED, "i", 2L);
+    /* Changes of one command are one event, if the buffer and the kind are
+     * the same. */
+    macro_core_note_change(&env.core, 2, 0, 3, 4, 3);
+    macro_core_note_change(&env.core, 2, 0, 3, 7, 4);
+    macro_core_note_change(&env.core, 2, 1, 1, 1, 2);
+    macro_core_note_change(&env.core, 3, 0, 1, 1, 1);
+    macro_core_fire(&env.core, EV_LANGUAGE_SET, "is", 2L, "c");
+    macro_core_fire(&env.core, EV_FILE_CLOSED, "is", 2L, "/p/f.c");
+    macro_core_fire(&env.core, EV_BUFFER_DELETED, "i", 2L);
+    macro_core_fire(&env.core, EV_IDLE, "");
+    macro_core_fire(&env.core, EV_KEY, "s", "<Alt-x>");
+    CHECK(macro_core_listens(&env.core, EV_KEY) != 0);
+    memset(&result, 0, sizeof result);
+    CHECK(macro_execute(env.engine, "core_events::more", &result, &error) ==
+          0);
+    CHECK(result.type == MACRO_STRING && result.s[0] == '\0');
+    macro_value_clear(&result);
+    macro_core_fire(&env.core, EV_KEY, "s", "<Ctrl-c>");
+    macro_core_fire(&env.core, EV_MOUSE, "siii", "press", 4L, 5L, 1L);
+    macro_core_fire(&env.core, EV_RESIZE, "ii", 24L, 80L);
+    macro_core_fire(&env.core, EV_SHUTDOWN, "");
+    macro_core_deliver(&env.core, 1000);
+    CHECK(macro_execute(env.engine, "core_events::log_text", &result,
+                        &error) == 0);
+    if (result.type != MACRO_STRING || strcmp(result.s, want) != 0) {
+        printf("FAILED: the log of the events is\n  %s\nwanted\n  %s\n",
+               result.type == MACRO_STRING ? result.s : "(none)", want);
+        failures++;
+    }
+    macro_value_clear(&result);
+    /* An event nobody listens to costs nothing and queues nothing. */
+    CHECK(macro_core_fire(&env.core, EV_RESIZE, "ii", 1L, 1L) == 1);
+    macro_events_free(&env.core);
+    CHECK(macro_core_listens(&env.core, EV_KEY) == 0);
+    CHECK(macro_core_fire(&env.core, EV_KEY, "s", "x") == 0);
+    env_stop(&env);
+}
+
+
+static void
+test_timers(void)
+{
+    struct env env;
+
+    env_start(&env, "");
+    if (load_module(env.engine, "core_timers") == 0) {
+        run_steps(&env, "core_timers", "", 20);
+    }
+    env_stop(&env);
+}
+
+
+/* The text of a row of the screen. */
+static void
+row_text(struct screen *screen, int row, char *text, size_t size)
+{
+    int column;
+    size_t used = 0;
+
+    for (column = 0; column < screen->columns && used + 1 < size; column++) {
+        uint32_t ch = screen_cell(screen, column, row)->ch;
+
+        text[used] = ch >= 0x20 && ch < 0x7f ? conv_char(ch) : ' ';
+        used++;
+    }
+    text[used] = '\0';
+}
+
+
+static int
+call_int(struct env *env, const char *command)
+{
+    struct macro_value result;
+    struct macro_error error;
+    int value = -1;
+
+    memset(&result, 0, sizeof result);
+    if (macro_execute(env->engine, command, &result, &error) == 0 &&
+        result.type == MACRO_INT) {
+        value = conv_int(result.i);
+    }
+    macro_value_clear(&result);
+
+    return value;
+}
+
+
+static void
+send_layer_key(struct layer_stack *stack, const char *name, const char *text)
+{
+    struct layer_event event;
+
+    memset(&event, 0, sizeof event);
+    event.type = LAYER_EVENT_KEY;
+    snprintf(event.name, sizeof event.name, "%s", name);
+    snprintf(event.text, sizeof event.text, "%s", text);
+    layer_stack_event(stack, &event);
+}
+
+
+static void
+test_layers(void)
+{
+    struct env env;
+    struct layer_stack stack;
+    struct screen *screen = screen_new(40, 10);
+    char row[128];
+    struct macro_value result;
+    struct macro_error error;
+
+    layer_stack_init(&stack);
+    env_start(&env, "");
+    macro_core_set_layers(&env.core, &stack);
+    CHECK(load_module(env.engine, "core_layers") == 0);
+    memset(&result, 0, sizeof result);
+    CHECK(macro_execute(env.engine, "core_layers::start", &result, &error) ==
+          0);
+    CHECK(result.type == MACRO_STRING && result.s[0] == '\0');
+    macro_value_clear(&result);
+    CHECK(stack.count == 1);
+    /* The macro drew the layer when it was pushed. */
+    layer_stack_compose(&stack, screen);
+    row_text(screen, 1, row, sizeof row);
+    CHECK(strstr(row, " Typed: ") != NULL);
+    row_text(screen, 2, row, sizeof row);
+    CHECK(strstr(row, "Layer 1") != NULL);
+    send_layer_key(&stack, "a", "a");
+    send_layer_key(&stack, "b", "b");
+    layer_stack_compose(&stack, screen);
+    row_text(screen, 1, row, sizeof row);
+    CHECK(strstr(row, " Typed: ab") != NULL);
+    CHECK(stack.count == 1);
+    CHECK(call_int(&env, "core_layers::count_closes") == 0);
+    send_layer_key(&stack, "Esc", "");
+    CHECK(stack.count == 0);
+    CHECK(call_int(&env, "core_layers::count_closes") == 1);
+    macro_core_poll(&env.core);
+    /* A layer which a macro takes off with layer_pop is closed once. */
+    CHECK(macro_execute(env.engine, "core_layers::pop_test", &result,
+                        &error) == 0);
+    CHECK(result.type == MACRO_STRING && result.s[0] == '\0');
+    macro_value_clear(&result);
+    CHECK(stack.count == 0);
+    CHECK(call_int(&env, "core_layers::count_closes") == 2);
+    env_stop(&env);
+    screen_free(screen);
+}
+
+
 static void
 test_strings(void)
 {
@@ -570,6 +810,7 @@ test_engine(void)
     limits.max_steps = 4000000000UL;
     limits.max_string = 67108864;
     limits.max_list = 1048576;
+    limits.max_run_ms = 300000;
     macro_set_limits(engine, &limits);
     CHECK(macro_lib_register(engine) == 0);
     if (load_module(engine, "core_engine") != 0) {
@@ -611,6 +852,7 @@ test_engine(void)
     speed("listing of 50000 lines", "ms in all",
           timed(engine, "core_engine::bench_listing", count(50000), -1) * 50000 /
           1000000, limit(1000));
+    test_runaway(engine);
     macro_engine_free(engine);
 }
 
@@ -633,6 +875,9 @@ main(void)
     test_jobs();
     test_files();
     test_secrets();
+    test_events();
+    test_timers();
+    test_layers();
     if (chdir("/") == 0) {
         char command[300];
 

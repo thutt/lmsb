@@ -110,6 +110,23 @@ Messages: first is from 1, count from 0; the line is past the end of the
 buffer.
 Related: {c:buffer_get_lines}, {x:prog-primitives-general-buffer-get-lines}.
 
+.h3 buffer_set_listed [prog-primitives-general-buffer-set-listed]
+Makes a buffer appear in the list of buffers ({c:inq_buffer_count} and
+{c:inq_buffer_at}) or not.  A new buffer is listed.  A job which fills a
+buffer which the person should not see in the list gives it 0 first.
+.code
+buffer_set_listed (int id, int listed)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int
+{c:listed} | an int
+.end
+Result: 1, or 0 if there is no such buffer.
+Messages: none.
+Related: {c:buffer_line_count}, {x:prog-primitives-general-buffer-line-count}.
+
 .h3 bytes_to_hex [prog-primitives-general-bytes-to-hex]
 Returns the bytes of a string as hexadecimal text, two lower case digits for
 each.
@@ -334,10 +351,15 @@ Related: {c:write_file_lines}, {x:prog-primitives-general-write-file-lines}.
 .h3 string_match [prog-primitives-general-string-match]
 Looks for a pattern in a string, with the pattern engine of the editor, from
 the byte start (from 1).  syntax is 0 for the syntax of the editor, 1 for
-POSIX extended style, 2 for a literal text.  captures is set to the whole
-match followed by the groups (empty text for a group which did not match), or
-to an empty list when there is no match.  A subject with newlines is several
-lines.
+POSIX extended style (with the classes [[:alpha:]], [[:digit:]], [[:space:]],
+[[:upper:]], [[:lower:]], [[:alnum:]], [[:punct:]], [[:print:]], [[:graph:]],
+[[:cntrl:]], [[:blank:]] and [[:xdigit:]]), 2 for a literal text.  captures is
+set to the whole match followed by the groups (empty text for a group which
+did not match), or to an empty list when there is no match.  A subject with
+newlines is several lines.  The number syntax may have 16 added: the subject
+is then one line, and a line feed in it is a character which a set, a class
+such as [[:cntrl:]] or the dot matches (otherwise the subject is split into
+lines at the line feeds).
 .code
 string_match (string subject, string pattern, int syntax, int start,
               out list captures)
@@ -359,7 +381,9 @@ Related: {c:string_replace}, {x:prog-primitives-general-string-replace}.
 .h3 string_replace [prog-primitives-general-string-replace]
 Replaces the first match (all 0) or every match (all 1) of a pattern.  In the
 replacement, {c:\0} to {c:\9} stand for the whole match and the groups, and
-{c:\\} for a backslash.
+{c:\\} for a backslash; with the literal syntax the replacement is taken as it
+is.  Add 16 to the syntax to take the subject as one line, as {c:string_match}
+does.
 .code
 string_replace (string subject, string pattern, string replacement,
                 int syntax, int all)

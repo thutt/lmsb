@@ -1,0 +1,196 @@
+/*
+ * Copyright (c) 2026 Logic Magicians Software
+ *
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * Test of the events of the core (item C185).  The module registers a command
+ * for every event which the core fires, and each command adds a line to a
+ * log.  The program tests/test_macro_core.c fires the events which the
+ * editor fires from C (the program of the editor does it in main.c and
+ * editor.c), the macro itself makes file_opened and file_saved, and the
+ * macro "check" compares the log with what must be there.
+ */
+
+module core_events {
+    list log;
+
+    static string num(int n)
+    {
+        string t;
+
+        sprintf(t, "%d", n);
+        return t;
+    }
+
+
+    static void h_startup(void)
+    {
+        log += "startup";
+    }
+
+
+    static void h_shutdown(void)
+    {
+        log += "shutdown";
+    }
+
+
+    static void h_file_opened(int buffer, string path)
+    {
+        log += "file_opened " + num(buffer) + " " + path;
+    }
+
+
+    static void h_file_saved(int buffer, string path)
+    {
+        log += "file_saved " + num(buffer) + " " + path;
+    }
+
+
+    static void h_file_closed(int buffer, string path)
+    {
+        log += "file_closed " + num(buffer) + " " + path;
+    }
+
+
+    static void h_buffer_created(int buffer)
+    {
+        log += "buffer_created " + num(buffer);
+    }
+
+
+    static void h_buffer_deleted(int buffer)
+    {
+        log += "buffer_deleted " + num(buffer);
+    }
+
+
+    static void h_buffer_changed(int buffer, string kind, int line, int column,
+                                 int length)
+    {
+        log += "buffer_changed " + num(buffer) + " " + kind + " " + num(line) +
+            " " + num(column) + " " + num(length);
+    }
+
+
+    static void h_language_set(int buffer, string name)
+    {
+        log += "language_set " + num(buffer) + " " + name;
+    }
+
+
+    static void h_idle(void)
+    {
+        log += "idle";
+    }
+
+
+    static void h_key(string name)
+    {
+        log += "key " + name;
+    }
+
+
+    static void h_key_extra(string name)
+    {
+        log += "extra " + name;
+    }
+
+
+    static void h_mouse(string kind, int row, int column, int button)
+    {
+        log += "mouse " + kind + " " + num(row) + " " + num(column) + " " +
+            num(button);
+    }
+
+
+    static void h_resize(int rows, int columns)
+    {
+        log += "resize " + num(rows) + " " + num(columns);
+    }
+
+
+    static int reg(string event, string command)
+    {
+        return event_register(event, "core_events::" + command);
+    }
+
+
+    string start(void)
+    {
+        log = [];
+        if (reg("startup", "h_startup") != 1 ||
+            reg("shutdown", "h_shutdown") != 1 ||
+            reg("file_opened", "h_file_opened") != 1 ||
+            reg("file_saved", "h_file_saved") != 1 ||
+            reg("file_closed", "h_file_closed") != 1 ||
+            reg("buffer_created", "h_buffer_created") != 1 ||
+            reg("buffer_deleted", "h_buffer_deleted") != 1 ||
+            reg("buffer_changed", "h_buffer_changed") != 1 ||
+            reg("language_set", "h_language_set") != 1 ||
+            reg("idle", "h_idle") != 1 ||
+            reg("key", "h_key") != 1 ||
+            reg("key", "h_key_extra") != 1 ||
+            reg("mouse", "h_mouse") != 1 ||
+            reg("resize", "h_resize") != 1) {
+            return "event_register";
+        }
+        // The same registration twice is one registration.
+        if (reg("key", "h_key") != 1) {
+            return "event_register twice";
+        }
+        write_file_lines("ev.txt", ["one", "two"]);
+        if (edit_file("ev.txt") != 1) {
+            return "edit_file";
+        }
+        write_buffer();
+        return "";
+    }
+
+
+    // The unknown name of an event is an error; unregistering works.
+    string more(void)
+    {
+        if (event_unregister("key", "core_events::h_key_extra") != 1 ||
+            event_unregister("key", "core_events::h_key_extra") != 0) {
+            return "event_unregister";
+        }
+        return "";
+    }
+
+
+    int done(void)
+    {
+        return list_count(log) >= 2;
+    }
+
+
+    string log_text(void)
+    {
+        return list_join(log, "|");
+    }
+
+
+    string check(void)
+    {
+        string want = "file_opened 1 ev.txt|file_saved 1 ev.txt";
+
+        if (list_join(log, "|") != want) {
+            return "log of the macro events: " + list_join(log, "|");
+        }
+        return "";
+    }
+}

@@ -561,12 +561,15 @@ enum class_id {
     CLASS_BLANK,
     CLASS_PUNCT,
     CLASS_XDIGIT,
+    CLASS_CNTRL,
+    CLASS_PRINT,
+    CLASS_GRAPH,
     CLASS_COUNT
 };
 
 static const char *const class_names[CLASS_COUNT] = {
     "digit", "word", "space", "alpha", "alnum", "upper", "lower", "blank",
-    "punct", "xdigit"
+    "punct", "xdigit", "cntrl", "print", "graph"
 };
 
 
@@ -611,6 +614,12 @@ class_add(struct comp *c, struct re_set *set, enum class_id id)
     case CLASS_XDIGIT:
         return set_add(c, set, '0', '9') | set_add(c, set, 'a', 'f') |
             set_add(c, set, 'A', 'F');
+    case CLASS_CNTRL:
+        return set_add(c, set, 0, 31) | set_add(c, set, 127, 159);
+    case CLASS_PRINT:
+        return set_add(c, set, ' ', '~') | set_add(c, set, 0xA0, 0x24F);
+    case CLASS_GRAPH:
+        return set_add(c, set, '!', '~') | set_add(c, set, 0xA1, 0x24F);
     case CLASS_COUNT:
         break;
     default:
@@ -2173,7 +2182,8 @@ run(struct matcher *m, struct re_pos start, struct re_pos *end)
             }
             break;
         case OP_ANY:
-            ok = step_char(m, pos, &code, &next) != 0 && code != NEWLINE;
+            ok = step_char(m, pos, &code, &next) != 0 &&
+                (code != NEWLINE || m->pattern->options.dot_newline != 0);
             if (ok != 0) {
                 pos = next;
                 pc++;

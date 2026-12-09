@@ -81,6 +81,8 @@ struct bufent {
     int id;
     char name[BUFFERLIST_NAME];
     int scratch;                /* No question when it is left modified. */
+    int unlisted;               /* Not in inq_buffer_count and inq_buffer_at
+                                 * (buffer_set_listed). */
     int titled;                 /* The name was given, not made of the file. */
     char base[BUFFERLIST_NAME]; /* The file name which the name was made of. */
     struct buffer *buffer;
@@ -99,6 +101,11 @@ typedef void (*bufferlist_hook)(void *context, const struct file *proxy);
 
 typedef void (*bufferlist_change)(void *context, struct bufent *entry,
                                   const struct change *change);
+
+/* A buffer was made (created is 1) or is about to go (created is 0); "path"
+ * is the name of its file, or "". */
+typedef void (*bufferlist_lifetime)(void *context, int id, int created,
+                                    const char *path);
 
 /* A bookmark of the state file whose file is not open yet. */
 struct bookmark_pending {
@@ -121,6 +128,8 @@ struct bufferlist {
     void *removed_context;
     bufferlist_change changed;
     void *changed_context;
+    bufferlist_lifetime lifetime;
+    void *lifetime_context;
 };
 
 
@@ -143,6 +152,12 @@ void
 bufferlist_set_hooks(struct bufferlist *list, bufferlist_hook removed,
                      void *removed_context, bufferlist_change changed,
                      void *changed_context);
+
+
+/* Tell about the buffers which are made and which go away (NULL for none). */
+void
+bufferlist_set_lifetime(struct bufferlist *list, bufferlist_lifetime lifetime,
+                        void *context);
 
 
 /* Make an empty buffer with a name (made unique when it is taken) and put it

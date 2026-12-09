@@ -1,0 +1,194 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The primitives of the group network, one headline for each primitive.
+
+# The primitives of the group events, one headline for each primitive.
+.doc Primitives for events, timers and layers
+.h1 Primitives for events, timers and layers [prog-primitives-events]
+.ix primitives, events
+{c:event_register} gives a command to an event of the editor.  The command is
+a macro name with arguments (the form of {c:execute_macro}); it is run as the
+module of the macro which registered it, later, from the main loop and never
+inside another macro, with the facts of the event appended to its arguments.
+The events and their arguments are:
+
+.table 20 40
+Event | Arguments
+{c:startup} | none
+{c:shutdown} | none; the editor is leaving, the handlers have 200 milliseconds
+{c:file_opened} | the buffer number and the name of the file
+{c:file_saved} | the buffer number and the name of the file
+{c:file_closed} | the buffer number and the name of the file
+{c:buffer_created} | the buffer number
+{c:buffer_deleted} | the buffer number
+{c:buffer_changed} | the buffer, "insert" or "delete", line, column, bytes
+{c:language_set} | the buffer number and the name of the language
+{c:idle} | none; the editor was quiet for a second
+{c:key} | the name of the key, before it is handled
+{c:mouse} | "press", "release" or "move", the row, the column and the button
+{c:resize} | the rows and the columns of the screen
+.end
+
+The changes of one command to a buffer are one event of the kind
+{c:buffer_changed}.
+
+{c:timer_start} runs a command after some time, once or again and again.  A
+timer whose event has not been delivered yet does not queue another, so a busy
+editor builds no backlog.
+
+{c:layer_push} puts a modal rectangle on the stack of layers of the editor.
+It gets every key until it is closed.  The macro draws it with {c:layer_text}
+and {c:layer_fill}.  The roles of the colors are the numbers 0 text, 1
+selected, 2 error, 3 message, 4 hot key, 5 disabled, 6 menu and 7 field.
+
+.h2 The primitives [prog-primitives-events-list]
+.h3 event_register [prog-primitives-events-event-register]
+Gives a command to an event of the editor (the names are in the table above).
+Registered again, the same command stays once.  At most 16 commands for an
+event.
+.code
+event_register (string event, string command)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:event} | a string
+{c:command} | a command (a macro name with arguments)
+.end
+Result: 1, or 0 if there are too many commands for the event.
+Messages: There is no event of that name; the command is empty.
+Related: {c:event_unregister}, {x:prog-primitives-events-event-unregister}.
+
+.h3 event_unregister [prog-primitives-events-event-unregister]
+Takes a command away from an event.
+.code
+event_unregister (string event, string command)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:event} | a string
+{c:command} | a command (a macro name with arguments)
+.end
+Result: 1, or 0 if it was not registered.
+Messages: There is no event of that name.
+Related: {c:event_register}, {x:prog-primitives-events-event-register}.
+
+.h3 layer_fill [prog-primitives-events-layer-fill]
+Fills an area of the layer with blanks in the role of the colors.
+.code
+layer_fill (int row, int column, int width, int height, int role)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:row} | an int
+{c:column} | an int
+{c:width} | an int
+{c:height} | an int
+{c:role} | an int
+.end
+Result: 1, or 0 if there is no layer.
+Messages: The role is from 0 to 7.
+Related: {c:layer_text}, {x:prog-primitives-events-layer-text}.
+
+.h3 layer_pop [prog-primitives-events-layer-pop]
+Closes the layer of a macro which is on top.
+.code
+layer_pop ()
+.end
+Arguments: none.
+Result: 1, or 0 if there is none.
+Messages: none.
+Related: {c:layer_push}, {x:prog-primitives-events-layer-push}.
+
+.h3 layer_push [prog-primitives-events-layer-push]
+Puts a modal layer on the stack of layers, at the cell x, y of the screen
+(from 0), with the size width and height.  The key command gets each key as
+the arguments NAME TEXT ID and gives 1 to keep the layer or 0 to close it.
+The draw command gets ROWS COLUMNS ID, when the layer is pushed and after each
+key, and draws with {c:layer_text} and {c:layer_fill}.  The close command gets
+ID once, when the layer is closed (by the key command, by {c:layer_pop} or
+after an error).  An empty command means none.
+.code
+layer_push (string key, string draw, string close, int x, int y, int width,
+            int height)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:key} | a command (a macro name with arguments)
+{c:draw} | a command (a macro name with arguments)
+{c:close} | a command (a macro name with arguments)
+{c:x} | an int
+{c:y} | an int
+{c:width} | an int
+{c:height} | an int
+.end
+Result: The number of the layer, or 0 with the reason in {c:inq_core_error}.
+Messages: The place is from 0 and the size from 1 to 1000.
+Related: {c:layer_pop}, {x:prog-primitives-events-layer-pop}.
+
+.h3 layer_text [prog-primitives-events-layer-text]
+Writes text into the layer of a macro which is on top, at the row and column
+of the layer (from 0), in the role of the colors (0 to 7).
+.code
+layer_text (int row, int column, string text, int role)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:row} | an int
+{c:column} | an int
+{c:text} | a string
+{c:role} | an int
+.end
+Result: 1, or 0 if there is no layer.
+Messages: The role is from 0 to 7.
+Related: {c:layer_fill}, {x:prog-primitives-events-layer-fill}.
+
+.h3 timer_cancel [prog-primitives-events-timer-cancel]
+Stops a timer.  An event of it which waits still runs.
+.code
+timer_cancel (int id)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int
+.end
+Result: 1, or 0 if there is no such timer.
+Messages: none.
+Related: {c:timer_start}, {x:prog-primitives-events-timer-start}.
+
+.h3 timer_start [prog-primitives-events-timer-start]
+Runs the command after ms milliseconds (from 10 to 86400000), with the number
+of the timer as its only argument.  With repeat 1 the command runs again after
+every period.  32 timers at a time.
+.code
+timer_start (int ms, string command, int repeat)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:ms} | an int
+{c:command} | a command (a macro name with arguments)
+{c:repeat} | an int
+.end
+Result: The number of the timer, or 0 with the reason in {c:inq_core_error}.
+Messages: The time is not from 10 to 86400000 milliseconds; the command is
+empty.
+Related: {c:timer_cancel}, {x:prog-primitives-events-timer-cancel}.

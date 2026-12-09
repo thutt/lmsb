@@ -48,7 +48,8 @@ Contents
   14  Errors
   15  Testing a macro
   16  Long work in the idle time
-  17  Where to go next
+  17  Work which runs beside the editor: jobs, events and file handlers
+  18  Where to go next
 
 1  Before you start
 ===================
@@ -1161,7 +1162,151 @@ A few more rules for a macro writer:
     example of the pattern: the lists Ctrl-G and Shift-Ctrl-G are made by
     idle tasks, and Esc in the list calls idle_cancel.
 
-17  Where to go next
+17  Work which runs beside the editor: jobs, events and file handlers
+===================================================================
+
+The editor does not wait for a process, a timer or a person.  A macro which
+needs one of them asks for it and goes on; the answer comes later as an
+event, which is a call of a macro command from the main loop, between two
+keys, never inside another macro.  This is what lets a feature (remote
+files, mail, a web page) be written as a module and not in the program.
+
+The pieces are small.  job_start runs a program with an environment, input
+and three commands (for its output, its error output and its end).
+job_write and job_close_input feed it, job_kill ends it.  timer_start runs a
+command after a time.  event_register gives a command to an event of the
+editor (a file was opened, a key was pressed).  ask_user shows a question in
+a dialog and gives the answer to a command, and for a password the answer is
+wiped from memory when it is not used any more.  file_handler_register lets a
+module serve all the names which start with a text, such as "/ssh:" or the
+"echo:" of the example.  A command is a macro name with arguments, in the form
+of execute_macro, and it names a macro in full (module::name, also a static
+one of the same module); the facts of the event are added to its arguments.
+An error in a command is a message, and the job or the timer goes on.  The
+last argument of job_start is a tag (a number or a text) which is added as the
+last argument of every command of the job, so that a module can tell its jobs
+apart without a table of job numbers; "" means no tag.  The flag of
+hexadecimal output of job_start turns only the standard output into hex.
+
+A file handler has up to six commands: open, save, check, identity, set_path
+and list.  Each is given a number for the operation (a token), and ends it
+with file_op_done.  A read gives its text with file_op_text, in pieces as
+the job writes them; a save takes the text with file_op_text_get, in slices of
+lines, and sends it to a job.  The buffer is not changed until the operation
+ends well, so a failure leaves the text as it was.  The example serves the
+files of the current directory with the names "guide_echo:NAME", with cat for
+the read and the write.  It does not ask for the identity of the file, so the
+editor does not look for a change on the other end; a handler which does
+answers the command identity with file_op_identity.  The test of the program
+(tests/macros/core_files.cb) has the same handler with the identity, and
+runs it with a real buffer.
+
+  [guide_echo.cb]
+      module guide_echo {
+          int tokens;     // The map of the number of a job to its operation.
+
+          static string real(string name)
+          {
+              return substr(name, 12, 4096);   // After "guide_echo:".
+          }
+
+          // The text of the file comes in pieces; the end ends the read.
+          static void got_text(int job, string text)
+          {
+              file_op_text(map_get(tokens, sprintf_key(job)), text);
+          }
+
+          static void got_end(int job, int status, int signaled,
+                              int truncated)
+          {
+              int token = map_get(tokens, sprintf_key(job));
+
+              if (status == 0) {
+                  file_op_done(token, 0, "");
+              } else if (status == 3) {
+                  file_op_done(token, 1, "");    // A file which is not there.
+              } else {
+                  file_op_done(token, 2, "the read failed");
+              }
+          }
+
+          static string sprintf_key(int job)
+          {
+              string key;
+
+              sprintf(key, "%d", job);
+              return key;
+          }
+
+          // The command open: start a job which writes the file.
+          static void do_open(int token, string name)
+          {
+              int job = job_start(["/bin/sh", "-c",
+                                   "test -e \"$1\" || exit 3; cat \"$1\"", "sh",
+                                   real(name)], [], "",
+                                  ["guide_echo::got_text", "",
+                                   "guide_echo::got_end"], "", 0, 0, "");
+
+              if (job != 0) {
+                  map_set(tokens, sprintf_key(job), token);
+              } else {
+                  file_op_done(token, 2, inq_core_error());
+              }
+          }
+
+          // The command save: write the text, in slices of lines, to a job.
+          static void do_save(int token, string name, int force)
+          {
+              int job = job_start(["/bin/sh", "-c", "cat > \"$1\"", "sh",
+                                   real(name)], [], "",
+                                  ["", "", "guide_echo::saved"], "", 2, 0, "");
+              int first = 1;
+
+              map_set(tokens, sprintf_key(job), token);
+              while (first <= file_op_line_count(token)) {
+                  job_write(job, file_op_text_get(token, first, 100));
+                  first += 100;
+              }
+              job_close_input(job);
+          }
+
+          static void saved(int job, int status, int signaled, int truncated)
+          {
+              int token = map_get(tokens, sprintf_key(job));
+
+              if (status == 0) {
+                  file_op_done(token, 0, "");
+              } else {
+                  file_op_done(token, 2, "the write failed");
+              }
+          }
+
+          // Register the handler when the module is loaded.
+          void _init(void)
+          {
+              tokens = map_new();
+              file_handler_register("guide_echo:",
+                                    ["guide_echo::do_open",
+                                     "guide_echo::do_save", "", "", "", ""]);
+          }
+
+          void _final(void)
+          {
+              file_handler_unregister("guide_echo:");
+              map_free(tokens);
+          }
+      }
+
+After this file is loaded, edit_file ("guide_echo:notes.txt") reads
+notes.txt of the current directory into the buffer in the background, and
+Alt-w writes it back, the same way as for a local file.  The speed of the
+engine is made for this kind of work: appending to a list or a string and
+passing a list to a macro cost the same whatever the size, so a macro can
+parse the listing of a directory of 50000 lines in a fraction of a second.
+The reference of every primitive of this chapter is in MACRO-REFERENCE.txt,
+parts 9.26 to 9.30, and the design with the limits is in MACRO-REDESIGN.txt.
+
+18  Where to go next
 ===================
 
   MACRO-REFERENCE.txt     Every primitive, every rule, the errors and limits,

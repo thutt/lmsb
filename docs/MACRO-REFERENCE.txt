@@ -3206,6 +3206,12 @@ outside the buffer stops at its edge.
   inq_modified ()
       1 if the buffer has changes which are not written, else 0.
 
+  set_modified (int flag)
+      Sets the modified flag of the current buffer (flag not 0: modified, 0:
+      not modified) and returns the old flag.  The text, the undo history and
+      the file of the buffer stay as they are.  A macro which fills a buffer
+      with text from outside (the answer of a job) clears the flag afterwards.
+
   set_read_only (int flag)
       Sets the read only flag of the current buffer (flag not 0: read only)
       and returns the old flag.  In a read only buffer every command which
@@ -6801,7 +6807,30 @@ buffer; "void" macros return nothing.)
       Returns: 1 if the job started, else 0.
   mail::list_messages ()
   mail::fetch ()
-      List the messages of a mailbox; read one message.
+      List the messages of a mailbox; read one message.  The questions are
+      the account, the mailbox and, for a message, its number.
+  mail::list_mailbox (string account, string mailbox)
+  mail::fetch_message (string account, string mailbox, int number)
+      The same without the questions, for a macro.  The module is written in
+      the macro language on job_start (see docs/MACRO-REDESIGN.txt); the
+      buffer is made when the job has ended.
+  mail_browse::browse ()
+  mail_browse::read ()
+  mail_browse::browse_mailbox (string account, string mailbox)
+  mail_browse::read_message (string account, string mailbox, int number)
+      The list of the messages of a mailbox (one line each, read only; Enter
+      or a click opens the message of the line) and a message with its
+      headers first, in buffers of their own.
+  mail_mbox::open_file ()
+  mail_mbox::open_path (string path)
+  mail_mbox::read_message (string path, int number)
+      The same for a mbox file of the system.
+  mail_send::compose ()
+  mail_send::send ()
+  mail_send::compose_for (string account)
+  mail_send::send_buffer (string account)
+      Open a buffer to write a message, and send the message of the current
+      buffer through the SMTP server of the account (curl).
 
   search::forward ()
   search::backward ()
@@ -7403,7 +7432,7 @@ which is pushed back is handled after the command which pushed it.
 9.16  External control, remote files, URLs and mail
 
 These are the primitives of the network package (docs/IDE-PROTOCOL.txt and
-docs/NETWORK-DESIGN.txt).  The reading of remote files, addresses and mail
+docs/NETWORK-DESIGN.txt).  The reading of remote files and addresses
 runs in the background with ssh and curl, so the editor goes on while the
 text comes; the text appears in the buffer when it arrives and a message
 says so.  A primitive of this kind returns 1 when the job started, and 0 with
@@ -7439,24 +7468,11 @@ the mode of the socket (0600): whoever can connect can run any command.
 
   net_wait ()
       Waits until the jobs of the network have ended: the reads and saves of
-      remote files and mail.  The editor goes on while it waits (a
+      remote files.  The editor goes on while it waits (a
       question of ssh is answered in its dialog).  A macro which opens a
       remote file and then moves to a line calls it between the two.  Returns
       1.
 
-
-  mail_list (string account, string mailbox)
-      Lists the messages of the mailbox into a new scratch buffer named
-      "mail ACCOUNT MAILBOX" (an empty mailbox on IMAP lists the mailboxes),
-      with curl.  The account is the file
-      mail-NAME next to the configuration file, with mode 0600 and the
-      settings of the server.  Returns 1 if the job started, 0 with a message
-      if not (for example "There is no account file ...").
-
-  mail_fetch (string account, string mailbox, int number)
-      Reads one message, counted from 1, into a new scratch buffer named
-      "mail ACCOUNT MAILBOX message N".  Returns 1 if the job
-      started, 0 with a message if not (a missing account, a number below 1).
 
 The examples start no server which lasts, and read nothing from a network:
 they show the results which need none.
@@ -7566,42 +7582,6 @@ they show the results which need none.
       result 0
       error-message no_such_form: not a remote name (use /ssh:user@host:/path).
 
-  [net_mail_list.cb]
-      module net_mail_list {
-          // mail_list (account, mailbox) lists a mailbox with curl, in the
-          // background.  The account is a file mail-NAME of the configuration
-          // directory; a missing account gives 0 and an error message.
-          int missing(void)
-          {
-              return mail_list("nobody", "INBOX");
-          }
-      }
-  [net_mail_list.expect]
-      session
-      run net_mail_list::missing
-      result 0
-      error-message There is no account file @TMP@/mail-nobody.
-
-  [net_mail_fetch.cb]
-      module net_mail_fetch {
-          // mail_fetch (account, mailbox, number) reads one message, counted
-          // from 1.  A missing account gives 0, and so does a number below 1.
-          int missing(void)
-          {
-              return mail_fetch("nobody", "INBOX", 1);
-          }
-
-          int bad_number(void)
-          {
-              return mail_fetch("nobody", "INBOX", 0);
-          }
-      }
-  [net_mail_fetch.expect]
-      session
-      run net_mail_fetch::missing
-      result 0
-      error-message There is no account file @TMP@/mail-nobody.
-      run net_mail_fetch::bad_number
       result 0
 
 
@@ -9806,7 +9786,7 @@ argument gives 0, and inq_core_error gives the reason.
       0 if the job does not run.
 
   job_start (list argv, list env, string dir, list handlers, string input,
-             int flags, int limit)
+             int flags, int limit, value tag)
       Starts a process.  The program and its arguments are the items of argv
       (with the flag 1 the first item is a line for /bin/sh -c); env holds
       NAME=value strings which are added to the environment; dir is the
@@ -9817,8 +9797,13 @@ argument gives 0, and inq_core_error gives the reason.
       keep the input open for job_write, 4 give output one line at a time
       without the line end, 8 give output as hexadecimal text, 16 input is a
       file name, 32 no input pipe.  limit is the most bytes of output which
-      are given (0 means 16777216); the rest is read and dropped.  Returns:
-      The number of the job, or 0 if it could not start.
+      are given (0 means 16777216); the rest is read and dropped.  tag is an
+      int, or a text which is not empty: it is given to every command of the
+      job as its last argument, so that a module needs no table of its own
+      to find what a job is for (an empty text means no tag).  The flag 8
+      turns the standard output into hexadecimal text; the error output is
+      always text.  Returns: The number of the job, or 0 if it could not
+      start.
 
   job_state (int id)
       Tells the state of a job.  Returns: 0 if there is no such job, 1 if it
@@ -9873,6 +9858,12 @@ the reason.
       list, each a line.  With count 0 the lines are inserted; with an empty
       list the lines are deleted.  The cursor stays where it was.  Returns:
       The number of lines which were written, or 0 if the buffer refused.
+
+  buffer_set_listed (int id, int listed)
+      Makes a buffer appear in the list of buffers (inq_buffer_count and
+      inq_buffer_at) or not.  A new buffer is listed.  A job which fills a
+      buffer which the person should not see in the list gives it 0 first.
+      Returns: 1, or 0 if there is no such buffer.
 
   bytes_to_hex (string s)
       Returns the bytes of a string as hexadecimal text, two lower case
@@ -9935,17 +9926,25 @@ the reason.
                 out list captures)
       Looks for a pattern in a string, with the pattern engine of the
       editor, from the byte start (from 1).  syntax is 0 for the syntax of
-      the editor, 1 for POSIX extended style, 2 for a literal text.
-      captures is set to the whole match followed by the groups (empty text
-      for a group which did not match), or to an empty list when there is no
-      match.  A subject with newlines is several lines.  Returns: The
-      position (from 1) of the match, or 0.
+      the editor, 1 for POSIX extended style (with the classes [[:alpha:]],
+      [[:digit:]], [[:space:]], [[:upper:]], [[:lower:]], [[:alnum:]],
+      [[:punct:]], [[:print:]], [[:graph:]], [[:cntrl:]], [[:blank:]] and
+      [[:xdigit:]]), 2 for a literal text.  captures is set to the whole
+      match followed by the groups (empty text for a group which did not
+      match), or to an empty list when there is no match.  A subject with
+      newlines is several lines.  The number syntax may have 16 added: the
+      subject is then one line, and a line feed in it is a character which a
+      set, a class such as [[:cntrl:]] or the dot matches (otherwise the
+      subject is split into lines at the line feeds).  Returns: The position
+      (from 1) of the match, or 0.
 
   string_replace (string subject, string pattern, string replacement,
                   int syntax, int all)
       Replaces the first match (all 0) or every match (all 1) of a pattern.
       In the replacement, \0 to \9 stand for the whole match and the groups,
-      and \\ for a backslash.  Returns: The new string.
+      and \\ for a backslash; with the literal syntax the replacement is
+      taken as it is.  Add 16 to the syntax to take the subject as one line,
+      as string_match does.  Returns: The new string.
 
   write_file_lines (string path, list lines)
       Writes the items of a list, each followed by a line feed, to a
@@ -10094,6 +10093,58 @@ design is in docs/MACRO-REDESIGN.txt, section 5.
       Tells whether the person cancelled a question of the job with the tag.
       Returns: 1 or 0.
 
+9.30  Events of the core, timers and layers
+
+The editor fires events (a file was opened, a key was pressed, the editor is
+idle) for macros to listen to; timers run a command after a time; a layer is a
+modal rectangle which a macro draws and which gets the keys.  The design is in
+docs/MACRO-REDESIGN.txt, sections 7 and 9.
+
+  event_register (string event, string command)
+      Gives a command to an event of the editor (the names are in the table
+      above). Registered again, the same command stays once.  At most 16
+      commands for an event.  Returns: 1, or 0 if there are too many
+      commands for the event.
+
+  event_unregister (string event, string command)
+      Takes a command away from an event.  Returns: 1, or 0 if it was not
+      registered.
+
+  layer_fill (int row, int column, int width, int height, int role)
+      Fills an area of the layer with blanks in the role of the colors.
+      Returns: 1, or 0 if there is no layer.
+
+  layer_pop ()
+      Closes the layer of a macro which is on top.  Returns: 1, or 0 if
+      there is none.
+
+  layer_push (string key, string draw, string close, int x, int y, int width,
+              int height)
+      Puts a modal layer on the stack of layers, at the cell x, y of the
+      screen (from 0), with the size width and height.  The key command gets
+      each key as the arguments NAME TEXT ID and gives 1 to keep the layer
+      or 0 to close it.  The draw command gets ROWS COLUMNS ID, when the
+      layer is pushed and after each key, and draws with layer_text and
+      layer_fill.  The close command gets ID once, when the layer is closed
+      (by the key command, by layer_pop or after an error).  An empty
+      command means none.  Returns: The number of the layer, or 0 with the
+      reason in inq_core_error.
+
+  layer_text (int row, int column, string text, int role)
+      Writes text into the layer of a macro which is on top, at the row and
+      column of the layer (from 0), in the role of the colors (0 to 7).
+      Returns: 1, or 0 if there is no layer.
+
+  timer_cancel (int id)
+      Stops a timer.  An event of it which waits still runs.  Returns: 1, or
+      0 if there is no such timer.
+
+  timer_start (int ms, string command, int repeat)
+      Runs the command after ms milliseconds (from 10 to 86400000), with the
+      number of the timer as its only argument.  With repeat 1 the command
+      runs again after every period.  32 timers at a time.  Returns: The
+      number of the timer, or 0 with the reason in inq_core_error.
+
 10  Errors and limits
 =====================
 
@@ -10222,7 +10273,9 @@ the count starts again at each run from outside (a key, an event, a load)
 and goes on through the calls inside it.  The depth of the calls and the
 depth of the statements together bound the C stack, about 1 MB in the
 release build, 5 MB in the build which checks addresses; the usual stack of
-8 MB is enough.
+8 MB is enough.  The example which follows is run with the limit of one
+million steps, so that it ends at once in every build; the limit of the
+program is 100000000 steps and 10 seconds.
 
   [err_runaway.cb]
       module err_runaway {
@@ -10245,7 +10298,7 @@ release build, 5 MB in the build which checks addresses; the usual stack of
       }
   [err_runaway.expect]
       run err_runaway::spin
-      error err_runaway.cb:8:14: more than 100000000 steps (runaway macro?) (in
+      error err_runaway.cb:8:14: more than 1000000 steps (runaway macro?) (in
         err_runaway::spin)
       run err_runaway::deep 0
       error err_runaway.cb:16:16: calls nested more than 100 deep (runaway
@@ -10633,6 +10686,7 @@ names, with the place where each is described.
   buffer_line_count                  9.27
   buffer_mark_saved                  9.27
   buffer_set_lines                   9.27
+  buffer_set_listed                  9.27
   bytes_to_hex                       9.27
   cd                                 9.25
   chmod_file                         9.22
@@ -10653,6 +10707,8 @@ names, with the place where each is described.
   dired::open                        9.22
   distance_to_tab                    9.6
   dos                                9.13
+  event_register                     9.30
+  event_unregister                   9.30
   exist                              9.25
   file_dir_list                      9.28
   file_handler_register              9.28
@@ -10735,6 +10791,10 @@ names, with the place where each is described.
   help_title                         9.24
   help_visit                         9.24
   inq_prior_command                  9.24
+  layer_fill                         9.30
+  layer_pop                          9.30
+  layer_push                         9.30
+  layer_text                         9.30
   list_slice                         9.27
   list_sort                          9.27
   list_unique                        9.27
@@ -11018,8 +11078,6 @@ names, with the place where each is described.
   ltrim                              9.1
   mail::fetch                        9.14
   mail::list_messages                9.14
-  mail_fetch                         9.16
-  mail_list                          9.16
   make_directory                     9.22
   map_count                          9.27
   map_free                           9.27
@@ -11174,6 +11232,7 @@ names, with the place where each is described.
   set_font                           9.20
   set_indent                         9.12
   set_language                       9.12
+  set_modified                       9.6
   set_msg_level                      9.3
   set_read_only                      9.6
   set_scrap_info                     9.8
@@ -11245,6 +11304,8 @@ names, with the place where each is described.
   term_text                         9.21
   term_title                        9.21
   time                               9.25
+  timer_cancel                       9.30
+  timer_start                        9.30
   top_of_buffer                      9.6
   top_of_window                      9.6
   transfer                           9.9

@@ -570,6 +570,16 @@ test_flag_and_primitives(void)
     CHECK(value_of("inq_buffer_read_only 1") == 1);
     CHECK(value_of("set_read_only 0") == 1);
     CHECK(value_of("inq_buffer_read_only 1") == 0);
+
+    /* The modified flag by hand: set_modified gives the old flag. */
+    CHECK(value_of("set_read_only 0") == 0);
+    CHECK(value_of("inq_modified") == 0);
+    CHECK(value_of("set_modified 1") == 0);
+    CHECK(value_of("inq_modified") == 1);
+    CHECK(value_of("set_modified 1") == 1);
+    CHECK(value_of("set_modified 0") == 1);
+    CHECK(value_of("inq_modified") == 0);
+    CHECK(value_of("set_modified 0") == 0);
     finish();
 }
 

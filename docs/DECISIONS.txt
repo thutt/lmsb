@@ -1835,3 +1835,64 @@ C179 (2026-12-08, farm writer): the configuration screen of every language.
     shown when curl ended well and deleted when it failed.
   - To reverse: revert the commits of the branch
     development-1-macro-redesign-url.
+
+2026-12-09  The remote files are a macro module (job macro-remote)
+  - macros/remote.cb and macros/remote_sh.cb serve the names /ssh:HOST:/PATH
+    (read, save with the settings of the file, the watch of the change, the
+    questions of ssh, the shared connection, the directory list command of
+    the handler) on the file handlers, jobs and question service of the
+    core.  The C code of the remote files stays for the directory lists of
+    dired, the completion, the commands and the terminal on the other end,
+    and for their tests; it is removed when those move to macros.
+  - The master connection of a host is a job of the core (ssh -N with
+    ControlMaster=yes) and not ControlPersist, so that it ends with the
+    editor (the jobs are killed at the exit) and no ssh process stays.
+  - C was added for general things a macro cannot do: file_op_name (the name
+    of the file after a read), the read only flag of the buffer from the
+    identity, the arguments BACKUP and ANYWAY of the save command, the
+    cursor of a reload (hook view of struct net_buffers), the name of a
+    read which failed for a new buffer, and the claim of names so that the
+    C layer does not expand a tilde of a name which a handler serves.
+  - A second save of a file which is being saved is refused by the file
+    layer ("busy"); the C code queued them.  The saves are done in order by
+    the caller.
+  - To reverse: revert the commits of the branch
+    development-1-macro-redesign-remote.
+
+2026-12-09  The core of the macro redesign (job macro-core)
+  - Strings and lists are held by reference with copy on write, and "s += t",
+    "l += x", list_append, list_set, list_insert and list_remove work in place
+    for the only owner.  Why: the audit measured 5.5 s for 10000 appends; the
+    macros of the features must build lists of 50000 lines.  The language did
+    not change: a copy never sees a later change of the other.  To reverse:
+    macro_value_copy would copy again (macro_value.c).
+  - The limit of one run is 100000000 steps and 10000 ms (was 1000000 steps),
+    and a command run for an event has a budget of 50 ms in time instead of a
+    limit of steps.  A signal handler may stop a macro with
+    macro_request_stop.  Why: a slice of a job or a timer must be able to do
+    its work, and a runaway macro must still end.
+  - Maps are numbers (handles), not a new type of the language.  Why: a type
+    would change the lexer, the parser and the engine for something which
+    ten primitives give.
+  - A command is a macro name in full; a plain name is a primitive (as for
+    execute_macro), and the name is not checked until the event is delivered.
+    Why: a module may name a static macro of its own, which cannot be known
+    when another module asks.
+  - A file handler's set_path takes the new name at once and only tells the
+    command; the check of a file answers from the last identity which came in
+    and asks for the next.  Why: the file layer asks these two without
+    waiting, and no operation of the editor may block.
+  - A save which the handler ends with the status "changed" stores the new
+    identity so that the next save goes through.  Why: "write it anyway?" is a
+    question which the macro that called write_buffer asked before; nothing
+    can ask it after a background save.
+  - The macro jobs have a table of their own (8 running, 64 in all) beside
+    the network jobs of the C remote files.  The service of the questions of
+    ssh is a second instance for the macros.  Why: the C layers stay until
+    the feature jobs remove them, and the two must not disturb each other.
+  - The events are queued and run from the main loop, never inside another
+    macro; the changes of a buffer made by one command are one event.
+  - The bundle of this job is made against the commit which was the head of
+    development-1-macro-redesign when the job began (the bundle of the base
+    had no ref development-1).
+  - To reverse any of these: remove the entry and the code named in it.

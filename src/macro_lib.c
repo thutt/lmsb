@@ -1098,10 +1098,33 @@ prim_list_join(struct macro_call *call)
 
 /* The primitive list_split gives the pieces between separators.  A separator
  * is a whole string, and an empty one splits nothing. */
+/* The first copy of the separator in the bytes from "s" up to "end", or NULL.
+ * The search never reads past "end" and never measures the rest of a long
+ * text again (strstr does, in the checking builds). */
+static const char *
+find_separator(const char *s, const char *end, const char *sep, size_t ls)
+{
+    while (ls > 0 && s < end && conv_size(end - s) >= ls) {
+        const char *at = memchr(s, sep[0], conv_size(end - s) - ls + 1);
+
+        if (at == NULL) {
+            return NULL;
+        }
+        if (memcmp(at, sep, ls) == 0) {
+            return at;
+        }
+        s = at + 1;
+    }
+
+    return NULL;
+}
+
+
 static int
 prim_list_split(struct macro_call *call)
 {
     const char *s = macro_arg_string(call, 0);
+    const char *end = s + strlen(s);
     const char *sep = macro_arg_string(call, 1);
     size_t ls = strlen(sep);
     struct macro_value result;
@@ -1113,25 +1136,16 @@ prim_list_split(struct macro_call *call)
         return macro_fail(call, "out of memory");
     }
     for (;;) {
-        const char *hit = ls == 0 ? NULL : strstr(s, sep);
-        size_t length = hit == NULL ? strlen(s) : conv_size(hit - s);
-        char *copy = malloc(length + 1);
+        const char *hit = find_separator(s, end, sep, ls);
+        size_t length = hit == NULL ? conv_size(end - s) : conv_size(hit - s);
 
-        if (copy == NULL) {
-            macro_value_clear(&result);
-            return macro_fail(call, "out of memory");
-        }
-        memcpy(copy, s, length);
-        copy[length] = '\0';
-        if (macro_value_set_string(&piece, copy) != 0 ||
+        if (macro_value_set_string_n(&piece, s, length) != 0 ||
             result.list->count >= call->engine->limits.max_list ||
             macro_list_append(result.list, &piece) != 0) {
-            free(copy);
             macro_value_clear(&piece);
             macro_value_clear(&result);
             return macro_fail(call, "out of memory or list too long");
         }
-        free(copy);
         macro_value_clear(&piece);
         if (hit == NULL) {
             break;

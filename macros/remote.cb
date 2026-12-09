@@ -33,7 +33,6 @@
 module remote {
     int ready;          // Whether the maps are made and the handler is set.
     int ops;            // Map of the operations: NUMBER:FIELD to the value.
-    int jobop;          // Map of the id of a job to the number of its op.
     int hosts;          // Map: state:HOST (0 down, 1 connecting, 2 up).
     int files;          // Map: NAME|id and NAME|set, what was read or written.
     int quest;          // Map of the number of a question to its kind.
@@ -383,7 +382,7 @@ module remote {
         id = job_start(ssh_argv(get(n, "host"), script_of(n),
                                 geti(n, "watch")), env, "",
                        ["remote::on_out", "remote::on_err", "remote::on_end"],
-                       "", flags, output_limit());
+                       "", flags, output_limit(), n);
         if (id == 0) {
             if (index(inq_core_error(), "ssh") != 0) {
                 fail(n, "The program ssh is not installed (package " +
@@ -393,7 +392,6 @@ module remote {
             }
             return 0;
         }
-        map_set(jobop, str(id), str(n));
         put(n, "job", str(id));
         if (kind == "save") {
             idle_task("remote::pump " + str(n));
@@ -418,14 +416,13 @@ module remote {
         host_set(host, 1);
         id = job_start(master_argv(host), askpass_env(str(n)), "",
                        ["remote::on_out", "remote::on_err", "remote::on_end"],
-                       "", flags_read(), output_limit());
+                       "", flags_read(), output_limit(), n);
         if (id == 0) {
             host_set(host, 0);
             release(host, inq_core_error());
             forget(n);
             return;
         }
-        map_set(jobop, str(id), str(n));
         put(n, "job", str(id));
     }
 
@@ -517,7 +514,7 @@ module remote {
         }
         why = tagged(stdout_text, "B-ERR");
         if (why == "") {
-            why = last_line(text_of(get(n, "err")));
+            why = last_line(get(n, "err"));
         }
         if (why == "") {
             why = "the transfer failed";
@@ -613,15 +610,13 @@ module remote {
     }
 
 
-    static void on_out(int id, string hex)
+    /* The handlers of the jobs get the number of the operation as the tag
+     * which job_start was given. */
+    static void on_out(int id, string hex, int n)
     {
-        int n;
-
-
-        if (map_has(jobop, str(id)) == 0) {
+        if (get(n, "kind") == "") {
             return;
         }
-        n = atoi(map_get(jobop, str(id)), 10);
         if (get(n, "kind") == "open") {
             open_out(n, hex);
         } else if (get(n, "kind") == "master") {
@@ -637,18 +632,17 @@ module remote {
     }
 
 
-    static void on_err(int id, string hex)
+    /* The error output is text, whatever the flags of the job say. */
+    static void on_err(int id, string text, int n)
     {
-        int n;
         string old;
 
-        if (map_has(jobop, str(id)) == 0) {
+        if (get(n, "kind") == "") {
             return;
         }
-        n = atoi(map_get(jobop, str(id)), 10);
-        old = get(n, "err") + hex;
-        if (strlen(old) > 8192) {
-            old = substr(old, strlen(old) - 8191, 8192);
+        old = get(n, "err") + text;
+        if (strlen(old) > 4096) {
+            old = substr(old, strlen(old) - 4095, 4096);
         }
         put(n, "err", old);
     }
@@ -839,17 +833,14 @@ module remote {
     }
 
 
-    static void on_end(int id, int status, int signaled, int truncated)
+    static void on_end(int id, int status, int signaled, int truncated, int n)
     {
-        int n;
         string stdout_text;
         int failed;
 
-        if (map_has(jobop, str(id)) == 0) {
+        if (get(n, "kind") == "") {
             return;
         }
-        n = atoi(map_get(jobop, str(id)), 10);
-        map_remove(jobop, str(id));
         failed = status != 0 || signaled != 0;
         put(n, "over", "1");
         if (get(n, "kind") != "open") {
@@ -1048,7 +1039,6 @@ module remote {
     {
         if (ready == 0) {
             ops = map_new();
-            jobop = map_new();
             hosts = map_new();
             files = map_new();
             quest = map_new();

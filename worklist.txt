@@ -1629,6 +1629,10 @@ C110 open    [R2 p1] Mail, step 1 (owner, 2026-12-06): local Unix mail.
              message composed in the editor is handed to a test sendmail
              script with the right headers, and a message put in a test spool
              is listed and read.
+             Done so far (macros only, the job macro-mail): a mbox file is
+             listed and read (macros/mail_mbox.cb, tests/test_mailmbox.c).
+             Open: a maildir, the local spool by the mail daemon, and sending
+             with sendmail (C114 sends with SMTP).
 C111 open    [R2 p2] Mail, step 2a (owner, 2026-12-06): handle the IMAP and
              POP credentials securely.  Decide where the secrets live (the
              account file with mode 0600 today; the keyring of the desktop or
@@ -1651,6 +1655,12 @@ C114 open    [R2 p5] Mail, step 4 (owner, 2026-12-06): send mail by another
              SMTP to a server with TLS and a login (curl does SMTP).  Test:
              a message sent to a small SMTP server of the tests arrives with
              the right headers and body.
+             Done (macros only, the job macro-mail): macros/mail_send.cb and
+             mail::send_message send with curl to the SMTP server of the
+             account (keys smtp_host, smtp_port, smtp_protocol, from); the
+             test server of tests/mailserver.py takes the message
+             (tests/test_mailserver.c).  The status stays open for the
+             headers Date and Message-ID and the encoding of non-ASCII text.
 C115 open    [R2 p6] The indent numbers (P02) are checked against the original
              only for the combinations of the probes 55 and 56.  Not done:
              BASIC (the numbers made no difference to the original, a probable

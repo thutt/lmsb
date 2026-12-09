@@ -532,6 +532,16 @@ start_run(struct run *run, int with_editor)
     }
     macro_set_loader(run->engine, example_loader, NULL);
     macro_message_clear(run->engine);
+    {
+        /* The example err_runaway shows the error of the limit of steps; a
+         * run of the examples must reach it in a short time in every build,
+         * so the limit is the one million steps which was the default. */
+        struct macro_limits limits;
+
+        macro_limits_default(&limits);
+        limits.max_steps = 1000000;
+        macro_set_limits(run->engine, &limits);
+    }
 }
 
 
@@ -1321,8 +1331,8 @@ main(void)
         return 1;
     }
 
-    /* The account files of mail_list and mail_fetch are looked for next to
-     * the configuration file: put it in the directory of the test. */
+    /* The configuration file is in the directory of the test, so that the
+     * examples read and write no file of the person. */
     make_path(config_file, sizeof config_file, root, "config", "");
     setenv("LMSB_CONFIG", config_file, 1);
     text = read_file(reference, &reference_length);

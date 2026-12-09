@@ -12,18 +12,22 @@
 #
 # You should have received a copy of the GNU General Public License along
 
-# A small IMAP and POP3 server for the tests of the mail code (item C32).  It
-# listens on two ports of 127.0.0.1 (plain text, no TLS), keeps one mailbox of
-# three messages and knows the commands which curl sends: for IMAP CAPABILITY,
-# LOGIN, SELECT, LIST, FETCH and LOGOUT, for POP3 CAPA, USER, PASS, LIST, RETR
+# A small IMAP, POP3 and SMTP server for the tests of the mail code (items C32
+# and C114).  It listens on three ports of 127.0.0.1 (plain text, no TLS),
+# keeps one mailbox of three messages and knows the commands which curl sends:
+# for IMAP CAPABILITY, LOGIN, SELECT, LIST, FETCH and LOGOUT, for POP3 CAPA,
+# USER, PASS, LIST, RETR and QUIT, for SMTP EHLO, AUTH PLAIN, MAIL, RCPT, DATA
 # and QUIT.  The account is tester with the password "s3cret pw".  It prints
-# the two ports (IMAP first) on the first line of its output, appends a line
-# for every command it got (without the password) to the file named by the
-# first argument, and ends when its standard input is closed.  It never
-# connects anywhere and never listens on another address.
+# the three ports (IMAP, POP3, SMTP) on the first line of its output, appends
+# a line for every command it got (without the password) to the file named by
+# the first argument, writes the text of every message which SMTP got to the
+# file named by the second argument (appended, the messages ended by a line
+# "=====") and ends when its standard input is closed.  It never connects
+# anywhere and never listens on another address.
 
-import socketserver, sys, threading
+import base64, socketserver, sys, threading
 LOG = sys.argv[1]
+SENT = sys.argv[2] if len(sys.argv) > 2 else LOG + ".sent"
 USER, PASS = "tester", "s3cret pw"
 MAIL = [
     ("alice@example.org", "First one", "Mon, 1 Jan 2026",
@@ -151,12 +155,68 @@ class Pop(socketserver.StreamRequestHandler):
                 return
             else:
                 self.out("+OK\r\n")
+class Smtp(socketserver.StreamRequestHandler):
+    def out(self, text):
+        self.wfile.write(text.encode("latin-1"))
+    def handle(self):
+        self.out("220 test SMTP ready\r\n")
+        authed = False
+        for raw in self.rfile:
+            line = raw.decode("latin-1").rstrip("\r\n")
+            cmd, _, rest = line.partition(" ")
+            cmd = cmd.upper()
+            if cmd == "AUTH":
+                note("smtp AUTH " + rest.split(" ")[0])
+            else:
+                note("smtp " + cmd + (" " + rest if cmd in
+                                      ("MAIL", "RCPT") else ""))
+            if cmd in ("EHLO", "HELO"):
+                self.out("250-test\r\n250 AUTH PLAIN\r\n")
+            elif cmd == "AUTH":
+                words = rest.split(" ")
+                if len(words) < 2:
+                    self.out("334 \r\n")
+                    words.append(self.rfile.readline().decode(
+                        "latin-1").strip())
+                parts = base64.b64decode(words[1]).decode("latin-1")
+                parts = parts.split("\0")
+                if parts[-2:] == [USER, PASS]:
+                    authed = True
+                    self.out("235 ok\r\n")
+                else:
+                    self.out("535 bad login\r\n")
+            elif not authed:
+                self.out("530 log in first\r\n")
+            elif cmd in ("MAIL", "RCPT", "RSET", "NOOP"):
+                self.out("250 ok\r\n")
+            elif cmd == "DATA":
+                self.out("354 go on\r\n")
+                lines = []
+                for raw2 in self.rfile:
+                    text = raw2.decode("latin-1")
+                    if text.rstrip("\r\n") == ".":
+                        break
+                    if text.startswith(".."):
+                        text = text[1:]
+                    lines.append(text)
+                note("smtp BODY %d" % len(lines))
+                with lock:
+                    with open(SENT, "a") as f:
+                        f.write("".join(lines) + "=====\n")
+                self.out("250 queued\r\n")
+            elif cmd == "QUIT":
+                self.out("221 bye\r\n")
+                return
+            else:
+                self.out("250 ok\r\n")
 class Server(socketserver.ThreadingTCPServer):
     daemon_threads = True
     allow_reuse_address = True
 imap = Server(("127.0.0.1", 0), Imap)
 pop = Server(("127.0.0.1", 0), Pop)
-for s in (imap, pop):
+smtp = Server(("127.0.0.1", 0), Smtp)
+for s in (imap, pop, smtp):
     threading.Thread(target=s.serve_forever, daemon=True).start()
-print(imap.server_address[1], pop.server_address[1], flush=True)
+print(imap.server_address[1], pop.server_address[1],
+      smtp.server_address[1], flush=True)
 sys.stdin.read()

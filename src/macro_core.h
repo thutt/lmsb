@@ -37,6 +37,7 @@
 #include "askpass.h"
 #include "files.h"
 #include "jobs.h"
+#include "layer.h"
 #include "macro.h"
 #include "remote.h"
 
@@ -87,6 +88,7 @@ struct re_pattern;
 
 /* One event which waits for delivery: a command and the values to give it. */
 struct core_event {
+    int timer;                  /* The timer which queued it, or zero. */
     char *command;
     char *module;
     struct macro_value args[CORE_EVENT_ARGS];
@@ -108,6 +110,8 @@ struct core_job {
     char **env;
     size_t envc;
     char *directory;
+    int has_tag;                /* The tag is given to every event command. */
+    struct macro_value tag;
     char *input;                /* Queued input, from input_off. */
     size_t input_length;
     size_t input_off;
@@ -216,6 +220,69 @@ struct core_question {
     char *tag;
 };
 
+/* The timers (timer_start): how many. */
+#define TIMER_MAX 32
+
+struct core_timer {
+    int id;                     /* Zero for a free place. */
+    long long due;              /* The monotonic time of the next run. */
+    long long period;           /* In milliseconds. */
+    int repeat;
+    int queued;                 /* An event of it waits for delivery. */
+    char *command;
+    char *module;
+};
+
+/* The layers of macros (layer_push): how many may be open. */
+#define MLAYER_MAX 8
+
+struct core_layer {
+    int id;                     /* Zero for a free place. */
+    struct macro_core *core;
+    char *module;
+    char *command[3];           /* Key, draw and close. */
+    struct layer *layer;
+    int width;
+    int height;
+    int closed;                 /* The close command was run. */
+};
+
+/* The events which the core fires (event_register). */
+enum core_event_id {
+    EV_STARTUP,
+    EV_SHUTDOWN,
+    EV_FILE_OPENED,
+    EV_FILE_SAVED,
+    EV_FILE_CLOSED,
+    EV_BUFFER_CREATED,
+    EV_BUFFER_DELETED,
+    EV_BUFFER_CHANGED,
+    EV_LANGUAGE_SET,
+    EV_IDLE,
+    EV_KEY,
+    EV_MOUSE,
+    EV_RESIZE,
+    EV_COUNT
+};
+
+#define EV_HANDLERS 16
+
+struct core_ev_handler {
+    char *command;
+    char *module;
+};
+
+/* A change of a buffer which is not queued yet: the changes of one command
+ * are one event. */
+struct core_change {
+    int pending;
+    int buffer;
+    int kind;                   /* 0 insert, 1 delete. */
+    size_t line;                /* From one. */
+    size_t column;              /* From one, in bytes. */
+    size_t length;
+};
+
 struct core_map_item {
     char *key;
     struct macro_value value;
@@ -244,6 +311,14 @@ struct macro_core {
     struct core_map map[MAP_MAX];
     char error[200];            /* The reason of the last failure. */
     int delivering;             /* A command of an event is running. */
+    struct core_timer timer[TIMER_MAX];
+    int next_timer;
+    struct core_layer mlayer[MLAYER_MAX];
+    int next_mlayer;
+    struct layer_stack *layers;
+    struct core_ev_handler ev[EV_COUNT][EV_HANDLERS];
+    size_t ev_count[EV_COUNT];
+    struct core_change change;
     struct core_asker asker;
     struct core_question question[ASK_MAX];
     int next_question;
@@ -410,6 +485,100 @@ macro_filehandler_attach(struct macro_core *core,
 /* Remove the hook and free the operations and the handlers. */
 void
 macro_filehandler_free(struct macro_core *core);
+
+
+/* Events of the core (macro_events.c). */
+
+int
+macro_events_register(struct macro_engine *engine);
+
+
+void
+macro_events_free(struct macro_core *core);
+
+
+/* Whether any command is registered for the event (a cheap test, so that the
+ * callers fire nothing when nobody listens). */
+int
+macro_core_listens(const struct macro_core *core, enum core_event_id event);
+
+
+/*
+ * Queue the event for every command registered for it.  "types" has a letter
+ * for each argument: i for an int (a long), s for a string.  Returns the
+ * number of commands which were queued.
+ */
+size_t
+macro_core_fire(struct macro_core *core, enum core_event_id event,
+                const char *types, ...);
+
+
+/* Note a change of a buffer: kind 0 insert, 1 delete; line and column count
+ * from one.  The changes of a buffer in a row are one event of the kind. */
+void
+macro_core_note_change(struct macro_core *core, int buffer, int kind,
+                       size_t line, size_t column, size_t length);
+
+
+/* Queue the event of the changes which were noted. */
+void
+macro_core_flush_changes(struct macro_core *core);
+
+
+/* Timers (macro_timers.c) and layers (macro_layers.c). */
+
+int
+macro_timers_register(struct macro_engine *engine);
+
+
+/* Queue the events of the timers which are due; called by the poll. */
+void
+macro_timers_poll(struct macro_core *core);
+
+
+/* Milliseconds until the next timer is due, or -1 for none. */
+int
+macro_timers_wait_ms(const struct macro_core *core);
+
+
+void
+macro_timers_free(struct macro_core *core);
+
+
+/* A timer event was delivered: the timer may queue the next one. */
+void
+macro_timers_delivered(struct macro_core *core, int id);
+
+
+/* Queue the command of a timer; the event remembers the timer. */
+int
+macro_core_queue_timer(struct macro_core *core, int id, const char *module,
+                       const char *command, const struct macro_value *args,
+                       size_t count);
+
+
+int
+macro_layers_register(struct macro_engine *engine);
+
+
+/* The stack of layers of the front end, where the layers of macros go. */
+void
+macro_core_set_layers(struct macro_core *core, struct layer_stack *stack);
+
+
+/* Free the layers which were finished or taken off, and the open ones. */
+void
+macro_layers_poll(struct macro_core *core);
+
+
+void
+macro_layers_free(struct macro_core *core);
+
+
+/* The number of the current buffer of an editor (1 without a table). */
+struct macro_editor;
+int
+macro_core_buffer_id(const struct macro_editor *editor);
 
 
 /* Questions and secrets (macro_askpass.c). */

@@ -1,0 +1,77 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+
+# The manual of the module mail_mbox.
+.doc The mail_mbox module
+.h1 The mail_mbox module [mac-mail-mbox]
+.ix mail_mbox module
+.ix mbox
+.ix Local mail
+The module {c:mail_mbox} reads a mbox file of the system, such as
+{c:/var/mail/NAME}, with the list and the message of {x:mac-mail-browse}.  The
+module does not write the file and does not lock it.  It has three commands
+and no key.
+
+.h2 Commands [mac-mail-mbox-commands]
+.table 30 30
+Command | What it does
+{c:mail_mbox::open_file} | Ask for a file and show the list of its
+ | messages.
+{c:mail_mbox::open_path} | The same, for a file which a macro gives.
+{c:mail_mbox::read_message} | Show message N of a file which a macro
+ | gives, headers first.
+.end
+
+.h3 mail_mbox::open_file [mac-mail-mbox-open-file]
+The command asks "Mailbox file: ".  An empty answer is the file named by the
+variable {c:MAIL}, else {c:/var/mail/USER}; {k:Esc} gives the message
+"Cancelled.".  The list is a read only scratch buffer named {c:mail FILE}, as
+described in {x:mac-mail-browse-browse}, and {k:Enter} or a click opens the
+message of a line in a buffer named {c:mail FILE message N}, headers first.
+
+A message begins with a line that begins with "From " and follows an empty
+line or the start of the file.  In the list the letter N marks a message with
+no Status header, as the programs of local mail write one for a message which
+was read.  A line of the body that begins with ">From " is shown without the
+first {c:>} (the form of mboxrd).
+
+.h2 Settings [mac-mail-mbox-settings]
+The module reads no setting.  It reads the variables {c:MAIL}, {c:USER} and
+{c:LOGNAME} for the default file.
+
+.h2 Messages [mac-mail-mbox-messages]
+.table 28 32
+Message | When it appears
+"Cancelled." | {k:Esc} in the question.
+"No file is named and MAIL and | The answer is empty and no default is
+ USER are not set." | known.
+"Cannot read FILE: ..." | The file cannot be read.
+"FILE has no message." | The file has no line "From ".
+"FILE has no message N." | The number is not that of a message.
+"NAME: N messages. ..." | The list is complete.
+.end
+
+.h2 Example [mac-mail-mbox-example]
+Read the local mail of the person.
+.code
+   Shift-Alt-x   mail_mbox::open_file   Enter
+   Enter                                the list of the file in MAIL
+   Enter                                the first message
+.end
+
+.h2 Related [mac-mail-mbox-related]
+{x:mac-mail-browse} describes the list and the message, and {x:mac-mail}
+the mail of a server.

@@ -36,6 +36,11 @@
 /* The most lines of a subject of string_match (it is split at newlines). */
 #define SUBJECT_LINES 65536
 
+/* Added to the syntax of string_match and string_replace: the subject is one
+ * line, and a line feed in it is an ordinary character. */
+#define SYNTAX_ONE_LINE 16
+#define SYNTAX_MASK 15
+
 
 /* The subject as the text of the pattern engine. */
 struct subject {
@@ -71,7 +76,7 @@ subject_has_end(void *context, size_t index)
 /* Split the text at newlines; returns nonzero if memory is short or there
  * are too many lines. */
 static int
-subject_make(struct subject *s, const char *text)
+subject_make(struct subject *s, const char *text, int one_line)
 {
     size_t i;
     size_t capacity = 16;
@@ -84,7 +89,7 @@ subject_make(struct subject *s, const char *text)
         return 1;
     }
     s->start[0] = 0;
-    for (i = 0; i < s->length; i++) {
+    for (i = 0; i < s->length && one_line == 0; i++) {
         if (text[i] == '\n') {
             if (s->lines == capacity) {
                 size_t *bigger;
@@ -132,8 +137,10 @@ macro_strings_free(struct macro_core *core)
  * the last one.  Fails the macro for a bad pattern. */
 static struct re_pattern *
 get_pattern(struct macro_call *call, struct macro_core *core,
-            const char *text, int64_t syntax)
+            const char *text, int64_t syntax_flags)
 {
+    int64_t syntax = syntax_flags & SYNTAX_MASK;
+    int one_line = (syntax_flags & SYNTAX_ONE_LINE) != 0;
     struct re_options options;
     struct re_error error;
     struct re_pattern *pattern;
@@ -145,11 +152,13 @@ get_pattern(struct macro_call *call, struct macro_core *core,
 
         return NULL;
     }
-    if (core->pattern != NULL && core->pattern_syntax == syntax &&
+    if (core->pattern != NULL &&
+        core->pattern_syntax == conv_int(syntax_flags) &&
         strcmp(core->pattern_text, text) == 0) {
         return core->pattern;
     }
     memset(&options, 0, sizeof options);
+    options.dot_newline = one_line;
     options.syntax = syntax == 0 ? RE_BRIEF : syntax == 1 ? RE_POSIX :
         RE_LITERAL;
     pattern = re_compile(text, strlen(text), &options, &error);
@@ -170,7 +179,7 @@ get_pattern(struct macro_call *call, struct macro_core *core,
     macro_strings_free(core);
     core->pattern = pattern;
     core->pattern_text = copy;
-    core->pattern_syntax = conv_int(syntax);
+    core->pattern_syntax = conv_int(syntax_flags);
 
     return pattern;
 }
@@ -281,6 +290,9 @@ prim_string_match(struct macro_call *call)
     struct macro_core *core = macro_core_of(call);
     const char *text = macro_arg_string(call, 0);
     int64_t start = macro_arg_int(call, 3);
+    int64_t syntax_flags = macro_arg_int(call, 2);
+    int one_line = (syntax_flags & SYNTAX_ONE_LINE) != 0;
+    int64_t syntax = syntax_flags & SYNTAX_MASK;
     struct re_pattern *pattern;
     struct subject s;
     struct re_match match;
@@ -291,8 +303,7 @@ prim_string_match(struct macro_call *call)
     if (core == NULL) {
         return 1;
     }
-    pattern = get_pattern(call, core, macro_arg_string(call, 1),
-                          macro_arg_int(call, 2));
+    pattern = get_pattern(call, core, macro_arg_string(call, 1), syntax_flags);
     if (pattern == NULL) {
         return 1;
     }
@@ -309,7 +320,7 @@ prim_string_match(struct macro_call *call)
 
         return macro_return_int(call, 0);
     }
-    if (subject_make(&s, text) != 0) {
+    if (subject_make(&s, text, one_line) != 0) {
         free(s.start);
 
         return macro_fail(call, "string_match: out of memory or too many "
@@ -337,8 +348,7 @@ prim_string_match(struct macro_call *call)
 
         return macro_return_int(call, 0);
     }
-    rc = make_captures(&captures, pattern, &s, &match,
-                       macro_arg_int(call, 2));
+    rc = make_captures(&captures, pattern, &s, &match, syntax);
     if (rc != 0) {
         free(s.start);
 
@@ -359,10 +369,13 @@ prim_string_match(struct macro_call *call)
 /* Append the replacement text, with \0 to \9 replaced by the captures. */
 static int
 add_replacement(struct macro_value *out, const char *replacement,
-                const struct macro_value *captures)
+                const struct macro_value *captures, int literal)
 {
     size_t i;
 
+    if (literal != 0) {
+        return macro_string_append(out, replacement, strlen(replacement));
+    }
     for (i = 0; replacement[i] != '\0'; i++) {
         if (replacement[i] == '\\' && replacement[i + 1] >= '0' &&
             replacement[i + 1] <= '9') {
@@ -395,7 +408,9 @@ prim_string_replace(struct macro_call *call)
     struct macro_core *core = macro_core_of(call);
     const char *text = macro_arg_string(call, 0);
     const char *replacement = macro_arg_string(call, 2);
-    int64_t syntax = macro_arg_int(call, 3);
+    int64_t syntax_flags = macro_arg_int(call, 3);
+    int one_line = (syntax_flags & SYNTAX_ONE_LINE) != 0;
+    int64_t syntax = syntax_flags & SYNTAX_MASK;
     int all = macro_arg_int(call, 4) != 0;
     struct re_pattern *pattern;
     struct subject s;
@@ -407,11 +422,12 @@ prim_string_replace(struct macro_call *call)
     if (core == NULL) {
         return 1;
     }
-    pattern = get_pattern(call, core, macro_arg_string(call, 1), syntax);
+    pattern = get_pattern(call, core, macro_arg_string(call, 1),
+                          syntax_flags);
     if (pattern == NULL) {
         return 1;
     }
-    if (subject_make(&s, text) != 0) {
+    if (subject_make(&s, text, one_line) != 0) {
         free(s.start);
 
         return macro_fail(call, "string_replace: out of memory or too many "
@@ -445,7 +461,7 @@ prim_string_replace(struct macro_call *call)
             break;
         }
         if (macro_string_append(&out, text + at, begin - at) != 0 ||
-            add_replacement(&out, replacement, &captures) != 0) {
+            add_replacement(&out, replacement, &captures, syntax == 2) != 0) {
             macro_value_clear(&captures);
             rc = macro_fail(call, "out of memory");
             break;

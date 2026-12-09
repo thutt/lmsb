@@ -99,8 +99,8 @@ module url {
     {
         string text;
 
-        // The replacement reads \\ as one backslash: four make two.
-        text = string_replace(address, "\\", "\\\\\\\\", 2, 1);
+        // A backslash of the replacement is literal: two make two.
+        text = string_replace(address, "\\", "\\\\", 2, 1);
         text = string_replace(text, "\"", "\\\"", 2, 1);
         return "\"" + text + "\"";
     }
@@ -167,16 +167,11 @@ module url {
     }
 
 
-    // The error output comes as hexadecimal text too (the flag is for both).
-    static void on_err(int id, string hex)
+    // The error output is always text (the flag is for the output only).
+    static void on_err(int id, string text)
     {
         string old;
-        string text;
 
-        text = "";
-        if (hex_decode_ok(hex) != 0) {
-            text = hex_to_bytes(hex);
-        }
         old = get(id, "error") + text;
         if (strlen(old) > 4096) {
             old = substr(old, strlen(old) - 4095, 4096);
@@ -262,7 +257,7 @@ module url {
         }
         id = job_start(["curl", "--config", "-"], [], "",
                        ["url::on_out", "url::on_err", "url::on_end"], config,
-                       flag_hex(), 0);
+                       flag_hex(), 0, "");
         if (id == 0) {
             delete_buffer(buffer);
             if (index(inq_core_error(), "curl") != 0) {

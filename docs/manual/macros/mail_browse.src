@@ -1,0 +1,108 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+
+# The manual of the module mail_browse.
+.doc The mail_browse module
+.h1 The mail_browse module [mac-mail-browse]
+.ix mail_browse module
+.ix Mail list
+.ix Mail message
+The module {c:mail_browse} shows the mail of {x:mac-mail} in a form that is
+easier to read: a list of the messages of a mailbox, in which {k:Enter} or a
+click opens a message, and a message with its headers first.  The mail is
+read through IMAP or POP3 with the program {c:curl}, as the module {c:mail}
+does, with the same account files; the module {c:mail} is loaded when it is
+needed.  The module {c:mail_mbox} uses the list and the message of this module
+for a mbox file.  The module has four commands and no key.
+
+.h2 Commands [mac-mail-browse-commands]
+.table 30 30
+Command | What it does
+{c:mail_browse::browse} | Ask for an account and a mailbox and show the
+ | list of the messages.
+{c:mail_browse::read} | Ask for an account, a mailbox and a number and
+ | show that message.
+{c:mail_browse::browse_mailbox} | The same as browse, for an account and a
+ | mailbox which a macro gives.
+{c:mail_browse::read_message} | The same as read, for an account, a mailbox
+ | and a number which a macro gives.
+.end
+
+.h3 mail_browse::browse [mac-mail-browse-browse]
+The command asks "Mail account: " and "Mailbox (INBOX): " ({k:Esc} gives the
+message "Cancelled." and starts nothing) and starts the job of {c:curl}.  The
+list is a read only scratch buffer named {c:mail NAME MAILBOX}, with one line
+for each message of an IMAP mailbox: its number (6 places), the letter N when
+the message has not been read, the date (16 places), the sender (22 places;
+the name, else the address) and the subject.  The lines of a POP3 mailbox have
+the number and the size only, because a POP3 server gives nothing else without
+sending the message.  A line of the answer of a server which has no known
+form is shown as it is.
+
+The lines come in while the editor is idle, so that a list of thousands of
+messages does not stop the window; the message "NAME MAILBOX: N messages.
+Enter or a click opens one." shows that the list is complete.  Making another
+list while one is made stops the first one.  An empty mailbox name lists the
+mailboxes of an IMAP account, one line each, as the server sent them.
+
+.h3 mail_browse::read [mac-mail-browse-read]
+{k:Enter} or a click of the left mouse button on a line of the list opens the
+message of the line, as the list of the buffers ({k:Alt-b}) does with a
+buffer.  The command {c:mail_browse::read} asks for the account, the mailbox
+and the number of a message ("Message number: ") and opens that message the
+same way.  A number below 1 gives the message "The message number is from 1 to
+1000000000." and starts nothing.
+
+The message is shown in a read only scratch buffer named
+{c:mail NAME MAILBOX message N}: the headers From, To, Cc, Date and Subject
+first (those which the message has; a header of several lines is joined into
+one), an empty line, and the body.  The other headers are not shown (the
+command {c:mail::fetch} shows all of them) and a body is not decoded: a
+message of the type multipart, a quoted-printable text or a header with an
+encoded word shows as it was sent.
+
+.h2 Settings [mac-mail-browse-settings]
+The module reads no setting.  The accounts are those of {x:mac-mail}.
+
+.h2 Messages [mac-mail-browse-messages]
+.table 28 32
+Message | When it appears
+"Cancelled." | {k:Esc} in a question.
+"NAME MAILBOX: N messages. ..." | The list is complete.
+"Read N bytes from LABEL." | A message has arrived.
+"This is not a list of | Enter or a click in another buffer.
+ messages." |
+"There is no message on this | Enter or a click on a line with no number.
+ line." |
+"The message number is from 1 | The number is below 1.
+ to 1000000000." |
+"There are too many idle tasks." | Eight idle tasks run already.
+.end
+The messages of the module {c:mail} appear too: an account that is missing or
+has a bad mode, and the error of {c:curl}.
+
+.h2 Example [mac-mail-browse-example]
+List the inbox of the account {c:work}, then read the second message.
+.code
+   Shift-Alt-x   mail_browse::browse   Enter
+   work   Enter     INBOX   Enter       the buffer "mail work INBOX"
+   Down   Enter                         the buffer "mail work INBOX message 2"
+.end
+
+.h2 Related [mac-mail-browse-related]
+{x:mac-mail} reads the mail as the server sent it, {x:mac-mail-mbox} reads a
+mbox file, and {x:mac-buffers} has the list of the buffers whose keys the
+list of the messages follows.

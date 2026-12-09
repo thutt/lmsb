@@ -42,6 +42,11 @@ module core_jobs {
     int bad_id;
     int merge_id;
     int err_id;
+    int tag_text_id;
+    int tag_num_id;
+    int hex_err_id;
+    string tag_seen;
+    string hex_err_text;
     string bad_reason;
 
     static string key(int id)
@@ -114,7 +119,39 @@ module core_jobs {
     {
         expected++;
         return job_start(argv, env, dir,
-                         ["core_jobs::on_out", "core_jobs::on_err", "core_jobs::on_end"], input, flags, limit);
+                         ["core_jobs::on_out", "core_jobs::on_err",
+                          "core_jobs::on_end"], input, flags, limit, "");
+    }
+
+
+    static void on_tag_out(int id, string text, string tag)
+    {
+        tag_seen += "out:" + tag + ";";
+    }
+
+
+    static void on_tag_end(int id, int status, int signaled, int truncated,
+                           string tag)
+    {
+        tag_seen += "end:" + tag + ";";
+        ended++;
+    }
+
+
+    static void on_num_end(int id, int status, int signaled, int truncated,
+                           int tag)
+    {
+        string t;
+
+        sprintf(t, "num:%d;", tag);
+        tag_seen += t;
+        ended++;
+    }
+
+
+    static void on_hex_err(int id, string text)
+    {
+        hex_err_text += text;
     }
 
 
@@ -131,7 +168,7 @@ module core_jobs {
 
         // A program which is not there does not start.
         bad_id = job_start(["/nonexistent/program"], [], "", ["", "", ""],
-                           "", 0, 0);
+                           "", 0, 0, "");
         bad_reason = inq_core_error();
 
         // Input text is written, then the input is closed: cat ends.
@@ -147,7 +184,8 @@ module core_jobs {
         // Output by lines (flag 4), the last line has no line end.
         expected++;
         line_id = job_start(["/bin/sh", "-c", "printf 'one\\ntwo\\nthree'"],
-                            [], "", ["core_jobs::on_line", "", "core_jobs::on_end"], "", 4, 0);
+                            [], "", ["core_jobs::on_line", "",
+                                     "core_jobs::on_end"], "", 4, 0, "");
         // The input stays open (flag 2), the macro writes and closes.
         in_id = job(["cat"], [], "", "", 2, 0);
         job_write(in_id, "first ");
@@ -162,6 +200,22 @@ module core_jobs {
                      [], "", "", 0, 0);
         // The exit status.
         merge_id = job(["/bin/sh", "-c", "exit 7"], [], "", "", 0, 0);
+        // The tag is given to every event command of the job.
+        tag_seen = "";
+        hex_err_text = "";
+        expected++;
+        tag_text_id = job_start(["echo", "hi"], [], "",
+                                ["core_jobs::on_tag_out", "",
+                                 "core_jobs::on_tag_end"], "", 0, 0, "T7");
+        expected++;
+        tag_num_id = job_start(["true"], [], "",
+                               ["", "", "core_jobs::on_num_end"], "", 0, 0,
+                               42);
+        // Hexadecimal output (flag 8) is for the standard output only.
+        expected++;
+        hex_err_id = job_start(["/bin/sh", "-c", "printf A >&2"], [], "",
+                               ["", "core_jobs::on_hex_err",
+                                "core_jobs::on_end"], "", 8, 0, "");
         // A shell line (flag 1).
         file_id = job(["echo shell line"], [], "", "", 1, 0);
         // A job is killed.
@@ -219,6 +273,13 @@ module core_jobs {
             map_get(err, key(err_id)) != "to-err\n") {
             return "error handler";
         }
+        if (index(tag_seen, "out:T7;") == 0 || index(tag_seen, "end:T7;") == 0 ||
+            index(tag_seen, "num:42;") == 0) {
+            return "the tag of a job: " + tag_seen;
+        }
+        if (hex_err_text != "A") {
+            return "error output is text with the flag hex: " + hex_err_text;
+        }
         if (end_of(merge_id) != "7 0 0") {
             return "exit status: " + end_of(merge_id);
         }
@@ -226,13 +287,15 @@ module core_jobs {
             return "shell: " + text_of(file_id);
         }
         if (bad_id != 0 || bad_reason == "") {
-            return "a missing program must give 0 and a reason: " + sprintf_count(bad_id) + "/" + bad_reason;
+            return "a missing program must give 0 and a reason: " +
+                sprintf_count(bad_id) + "/" + bad_reason;
         }
         if (end_of(kill_id) != "15 1 0") {
             return "kill: " + end_of(kill_id);
         }
         if (queue_state != 1) {
-            return "the twelfth job must wait, state " + sprintf_count(queue_state);
+            return "the twelfth job must wait, state " +
+                sprintf_count(queue_state);
         }
         i = 1;
         while (i <= 12) {

@@ -51,6 +51,7 @@
 
 #include <fcntl.h>
 #include <limits.h>
+#include <signal.h>
 #include <locale.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -58,6 +59,26 @@
 #include <strings.h>
 #include <time.h>
 #include <unistd.h>
+
+/* The engine which a SIGINT asks to stop the macro which runs (the person
+ * who started the editor from a terminal presses Ctrl-C). */
+static struct macro_engine *volatile stop_target;
+
+
+static void
+stop_handler(int number)
+{
+    LMSB_UNUSED(number);
+    if (stop_target != NULL) {
+        macro_request_stop(stop_target);
+    }
+}
+
+
+/* The time which the handlers of the event shutdown have, and the quiet time
+ * after which the event idle is fired, in milliseconds. */
+#define SHUTDOWN_BUDGET_MS 200
+#define IDLE_EVENT_MS 1000
 
 #define START_COLUMNS 80
 #define START_ROWS 50
@@ -81,6 +102,8 @@ struct state {
     struct askpass askpass;     /* The questions of ssh (askpass.h). */
     struct askdialog askdialog;
     int askpass_on;
+    long long quiet_since;      /* When the editor had nothing to do. */
+    int idle_told;              /* The event idle was fired for this rest. */
     struct session_env *session;
     struct scrollctl scroll;    /* The button held on a scroll bar. */
     unsigned long palette_seen;
@@ -638,6 +661,7 @@ handle_event(struct state *state, const struct event *event)
         if (event->key.pressed == 0) {
             break;
         }
+        macro_core_fire(&editor->core, EV_KEY, "s", event->key.name);
         mouse_before_key(editor, event->key.name);
         editor_key(editor, event->key.name, event->key.text,
                    event->key.mods);
@@ -672,12 +696,25 @@ handle_event(struct state *state, const struct event *event)
                             now_ms()) != 0) {
             break;
         }
+        macro_core_fire(&editor->core, EV_MOUSE, "siii",
+                        event->mouse.action == MOUSE_PRESS ? "press" :
+                        event->mouse.action == MOUSE_RELEASE ? "release" :
+                        "move", conv_long(event->mouse.row),
+                        conv_long(event->mouse.column),
+                        conv_long(event->mouse.button));
         mouse_handle(editor, &event->mouse);
         break;
     case EVENT_SELECTION_LOST:
         mouse_clipboard_taken(editor);
         break;
     case EVENT_RESIZE:
+        if (macro_core_listens(&editor->core, EV_RESIZE) != 0) {
+            const struct screen *screen = fe_screen(state->fe);
+
+            macro_core_fire(&editor->core, EV_RESIZE, "ii",
+                            conv_long(screen->rows),
+                            conv_long(screen->columns));
+        }
         break;
     case EVENT_CLOSE:
         if (editor->macros.process_depth > 0) {
@@ -799,9 +836,22 @@ loop_step(struct state *state)
     if (fe_wait_event(state->fe, &event, wait) != 0) {
         autosave_activity(&session->autosave);
         handle_event(state, &event);
+        state->quiet_since = 0;
+        state->idle_told = 0;
     } else {
         /* No key and no mouse event waits: one slice of an idle task. */
         editor_idle_run(editor, IDLE_BUDGET_MS);
+        if (state->idle_told == 0 &&
+            macro_core_listens(&editor->core, EV_IDLE) != 0) {
+            long long now = now_ms();
+
+            if (state->quiet_since == 0) {
+                state->quiet_since = now;
+            } else if (now - state->quiet_since >= IDLE_EVENT_MS) {
+                macro_core_fire(&editor->core, EV_IDLE, "");
+                state->idle_told = 1;
+            }
+        }
     }
     editor_events_run(editor, CORE_BUDGET_MS);
     mouse_sync_clipboard(editor);
@@ -923,6 +973,7 @@ askpass_begin(struct state *state, const char *program)
     asker.cancel = macro_ask_cancel;
     asker.context = state;
     macro_core_set_asker(&state->editor.core, &asker);
+    macro_core_set_layers(&state->editor.core, &state->layers);
     askdialog_set_answer(&state->askdialog, macro_answer, state);
     askpass_helper_path(program, helper, sizeof helper);
     macro_core_set_helper(&state->editor.core, helper);
@@ -1034,7 +1085,7 @@ main(int argc, char **argv)
     macro_config_attach(session);
     keys_setup(&state, session);
     bufferlist_set_hooks(&editor->buffers, buffer_removed, &state,
-                         windows_changed, &editor->windows);
+                         editor_changed, editor);
     file_set_backup(&editor->file,
                     session_backup_policy(config_bool(&session->config,
                                                       "backup", 1),
@@ -1147,6 +1198,16 @@ main(int argc, char **argv)
     editor->macros.process = process_step;
     net_set_pump(&editor->net, process_step, &state);
     editor->macros.process_context = &state;
+    {
+        struct sigaction action;
+
+        memset(&action, 0, sizeof action);
+        action.sa_handler = stop_handler;
+        sigemptyset(&action.sa_mask);
+        stop_target = editor->engine;
+        sigaction(SIGINT, &action, NULL);
+    }
+    macro_core_fire(&editor->core, EV_STARTUP, "");
     while (state.quit == 0) {
         loop_step(&state);
 
@@ -1160,6 +1221,7 @@ main(int argc, char **argv)
         }
     }
     editor->macros.process = NULL;
+    stop_target = NULL;
 
     /* A normal exit, by a key or by closing the window: keep the size and
      * the font, the session, and forget the recovery files. */
@@ -1174,6 +1236,8 @@ main(int argc, char **argv)
     if (editor->message_is_error != 0 && editor->message[0] != '\0') {
         fprintf(stderr, "lmsb: %s\n", editor->message);
     }
+    macro_core_fire(&editor->core, EV_SHUTDOWN, "");
+    macro_core_deliver(&editor->core, SHUTDOWN_BUDGET_MS);
     autosave_discard_all(&session->autosave);
     macro_config_attach(NULL);
     editor->macros.bell = NULL;

@@ -482,6 +482,20 @@ test_set_buffer_and_text(void)
     CHECK(run("inq_buffer_at 3") == 0 && result_int == 1);
     CHECK(run("inq_buffer_at 4") == 0 && result_int == 0);
     CHECK(run("inq_buffer_at 0") == 0 && result_int == 0);
+
+    /* A buffer which is not listed is not in the list of buffers. */
+    CHECK(run("inq_buffer_count") == 0);
+    {
+        int64_t before = result_int;
+
+        CHECK(run("buffer_set_listed 2 0") == 0 && result_int == 1);
+        CHECK(run("inq_buffer_count") == 0 && result_int == before - 1);
+        CHECK(run("inq_buffer_at 1") == 0 && result_int == 3);
+        CHECK(run("buffer_set_listed 99 0") == 0 && result_int == 0);
+        CHECK(run("buffer_set_listed 2 1") == 0 && result_int == 1);
+        CHECK(run("inq_buffer_count") == 0 && result_int == before);
+        CHECK(run("inq_buffer_at 1") == 0 && result_int == 2);
+    }
     CHECK(run("set_buffer 1") == 0);
     CHECK(run("inq_buffer_at 1") == 0 && result_int == 1);
     CHECK(run("inq_buffer_at 2") == 0 && result_int == 2);

@@ -1,0 +1,514 @@
+/*
+ * Copyright (c) 2026 Logic Magicians Software
+ *
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * The mail in a readable form: a list of the messages of a mailbox in a
+ * buffer of its own (one line for each message: its number, a mark for a
+ * message which was not read, the date, the sender and the subject), read
+ * only, in which Enter or a click opens the message of the line, as the
+ * buffer list of Alt-b does; and a message with its headers first (From, To,
+ * Cc, Date, Subject), a blank line and the body.  The mail of a server comes
+ * from the module mail (curl); a mbox file of the computer comes from the
+ * module mail_mbox, which uses the macros of this module to show it.  No key
+ * is assigned: run "mail_browse::browse" and "mail_browse::read" by name.
+ *
+ * Limits.  The list is made from the answer of a server to a FETCH of the
+ * flags and the envelope; a line which does not have that form (a quoted
+ * string with an escaped quote, a literal) is shown as the server sent it.  A
+ * message is shown with the headers named above only; mail::fetch gives the
+ * whole text.  The parts of a message of the type multipart and the encodings
+ * of the body and of the headers are not decoded.
+ */
+
+module mail_browse {
+    int state_map;          /* Buffer number to "SOURCE TAB ACCOUNT TAB BOX". */
+    int list_keys;          /* The key map of the lists, made once. */
+
+
+    /* Make the map of the lists on the first use. */
+    static void init(void)
+    {
+        if (state_map == 0) {
+            state_map = map_new();
+        }
+    }
+
+
+    /* The keys of the list: Enter and a click open the message of the line.
+     * Every key is a command, so that no key changes the text. */
+    static void ensure_keys(void)
+    {
+        if (list_keys != 0) {
+            return;
+        }
+        list_keys = new_keyboard();
+        keyboard_push(list_keys);
+        assign_to_key("<Enter>", "mail_browse::open_key");
+        assign_to_key("<Keypad-Enter>", "mail_browse::open_key");
+        assign_to_key("<Mouse-1>", "mail_browse::click_key");
+        assign_to_key("<Double-1>", "mail_browse::click_key");
+        assign_to_key("<Triple-1>", "mail_browse::click_key");
+        keyboard_pop(0);
+    }
+
+
+    /* The text of a quoted string of an answer, without the quotes; NIL and
+     * the empty string give "". */
+    static string unquote(string token)
+    {
+        if (token == "NIL" || strlen(token) < 2) {
+            return "";
+        }
+
+        return substr(token, 2, strlen(token) - 2);
+    }
+
+
+    /* One line of the list: the number, the mark for a message which is not
+     * read, the date, the sender and the subject. */
+    string summary_line(int number, int unread, string date, string sender,
+                        string subject)
+    {
+        string out;
+        string mark = " ";
+
+        if (unread) {
+            mark = "N";
+        }
+        sprintf(out, "%6d %s %-16.16s %-22.22s %s", number, mark, date, sender,
+                subject);
+
+        return out;
+    }
+
+
+    /* The line of the list for one line of the answer of an IMAP server or
+     * of a POP3 server (the number and the size).  A line which has neither
+     * form is returned as it is. */
+    static string summarize(string line)
+    {
+        list captures;
+        string who;
+
+        if (string_match(line, "^([0-9]+) ([0-9]+)$", 1, 1, captures) != 0) {
+            return summary_line(atoi(list_get(captures, 2), 10), 0, "",
+                                "", list_get(captures, 3) + " bytes");
+        }
+        if (string_match(line, "^\\* ([0-9]+) FETCH \\(FLAGS \\(([^)]*)\\) "
+                         + "ENVELOPE \\((NIL|\"[^\"]*\") (NIL|\"[^\"]*\") "
+                         + "\\(\\((NIL|\"[^\"]*\") (NIL|\"[^\"]*\") "
+                         + "(NIL|\"[^\"]*\") (NIL|\"[^\"]*\")\\)",
+                         1, 1, captures) == 0) {
+            return line;
+        }
+        who = unquote(list_get(captures, 6));
+        if (who == "") {
+            who = unquote(list_get(captures, 8)) + "@"
+                + unquote(list_get(captures, 9));
+        }
+
+        return summary_line(atoi(list_get(captures, 2), 10),
+                            index(list_get(captures, 3), "\\Seen") == 0,
+                            unquote(list_get(captures, 4)), who,
+                            unquote(list_get(captures, 5)));
+    }
+
+
+    /* The lines of a text, without the carriage returns and without an empty
+     * item for a line end at the end of the text. */
+    static list text_lines(string text)
+    {
+        list lines;
+
+        if (text == "") {
+            return [];
+        }
+        text = string_replace(text, "\r", "", 2, 1);
+        lines = list_split(text, "\n");
+        if (substr(text, strlen(text), 1) == "\n") {
+            lines = list_slice(lines, 1, list_count(lines) - 1);
+        }
+
+        return lines;
+    }
+
+
+    /* Make a read only scratch buffer with the lines, show it in the current
+     * window, and put the cursor on the first line.  Returns its number, or 0
+     * with a message. */
+    static int make_buffer(string label, list lines)
+    {
+        int id = create_buffer(label, "", 1);
+
+        if (id == 0) {
+            error("%s: cannot make the buffer.", label);
+
+            return 0;
+        }
+        set_buffer(id);
+        buffer_set_lines(1, 0, lines);
+        set_modified(0);
+        goto_line(1);
+        set_read_only(1);
+
+        return id;
+    }
+
+
+    /* The list which is being made, one slice of the idle time at a time (an
+     * idle task): the items (the lines of the answer of a server, or for a
+     * mbox file the numbers of the lines which begin a message), the number
+     * of the next item, the number of lines written to the buffer, the
+     * buffer and the idle task.  Making another list stops the first. */
+    int job_task;
+    int job_buffer;
+    int job_at;
+    int job_written;
+    list job_items;
+    string job_source;
+    string job_label;
+
+    /* The line of the list for item n of the list which is being made. */
+    static string render(int n)
+    {
+        if (job_source == "mbox") {
+            return mail_mbox::summary_at(n);
+        }
+
+        return summarize(list_get(job_items, n));
+    }
+
+
+    /* The idle task: put the next lines of the list in the buffer, as many as
+     * the time of the slice allows.  Returns 1 while there is more to do. */
+    int slice(void)
+    {
+        list batch = [];
+        int count = list_count(job_items);
+        int line;
+        int column;
+
+        if (inq_buffer() != job_buffer) {
+            job_task = 0;
+
+            return 0;
+        }
+        while (job_at <= count && list_count(batch) < 200 &&
+               inq_idle_budget() > 5) {
+            batch += render(job_at);
+            job_at++;
+        }
+        if (list_count(batch) > 0) {
+            inq_position(line, column);
+            set_read_only(0);
+            buffer_set_lines(job_written + 1, 0, batch);
+            job_written += list_count(batch);
+            set_modified(0);
+            set_read_only(1);
+            move_abs(line, column);
+        }
+        if (job_at <= count) {
+            return 1;
+        }
+        job_task = 0;
+        message("%s: %d messages.  Enter or a click opens one.", job_label,
+                count);
+
+        return 0;
+    }
+
+
+    /* Show a list of messages in a buffer of its own: the items are what
+     * render needs, one for each message.  The source is "imap" or "mbox"; the
+     * account and the mailbox (or the name of the file) are what the lines of
+     * the list need to open a message.  The lines come in while the editor is
+     * idle.  Returns 1 if the list is shown. */
+    int show_summaries(string label, string source, string account,
+                       string mailbox, list items)
+    {
+        int id;
+
+        init();
+        if (job_task != 0) {
+            idle_cancel(job_task);
+            job_task = 0;
+        }
+        id = make_buffer(label, []);
+        if (id == 0) {
+            return 0;
+        }
+        ensure_keys();
+        set_buffer_keyboard(list_keys);
+        map_set(state_map, number_key(id), source + "\t" + account + "\t"
+                + mailbox);
+        job_buffer = id;
+        job_at = 1;
+        job_written = 0;
+        job_items = items;
+        job_source = source;
+        job_label = label;
+        job_task = idle_task("mail_browse::slice", id);
+        if (job_task == 0) {
+            error("There are too many idle tasks.");
+
+            return 0;
+        }
+
+        return 1;
+    }
+
+
+    /* The key of a buffer in the map of the lists. */
+    static string number_key(int id)
+    {
+        string out;
+
+        sprintf(out, "%d", id);
+
+        return out;
+    }
+
+
+    /* Show the list of messages of a mailbox, from the answer of the server
+     * (see summarize). */
+    static void show_list(string account, string mailbox, string label,
+                          string text)
+    {
+        show_summaries(label, "imap", account, mailbox, text_lines(text));
+    }
+
+
+    /* The value of the header NAME of the message which begins at line FIRST
+     * of the list (the headers end at the first empty line): the text after
+     * the colon without the blanks around it, with the lines of a folded
+     * header joined by one blank.  "" if the header is not there. */
+    string header_value(list lines, int first, string name)
+    {
+        string wanted = lower(name) + ":";
+        string line;
+        string value = "";
+        int count = list_count(lines);
+        int n = first;
+        int found = 0;
+
+        while (n <= count) {
+            line = list_get(lines, n);
+            if (line == "") {
+                break;
+            }
+            if (found != 0) {
+                if (substr(line, 1, 1) != " " && substr(line, 1, 1) != "\t") {
+                    break;
+                }
+                value += " " + trim(ltrim(line));
+            } else if (lower(substr(line, 1, strlen(wanted))) == wanted) {
+                found = 1;
+                value = trim(ltrim(substr(line, strlen(wanted) + 1,
+                                          strlen(line))));
+            }
+            n++;
+        }
+
+        return value;
+    }
+
+
+    /* The lines of a message in a readable form: the headers From, To, Cc,
+     * Date and Subject (those which are there) first, an empty line, and
+     * the body.  The text is the whole message as a server or a mbox file
+     * gives it. */
+    static list readable_lines(string text)
+    {
+        list lines = text_lines(text);
+        list out = [];
+        list names = ["From", "To", "Cc", "Date", "Subject"];
+        string value;
+        int count = list_count(lines);
+        int body = 1;
+        int n = 1;
+
+        while (n <= count && list_get(lines, n) != "") {
+            n++;
+        }
+        body = n + 1;
+        n = 1;
+        while (n <= list_count(names)) {
+            value = header_value(lines, 1, list_get(names, n));
+            if (value != "") {
+                out += list_get(names, n) + ": " + value;
+            }
+            n++;
+        }
+        out += "";
+        if (body <= count) {
+            out += list_slice(lines, body, count - body + 1);
+        }
+
+        return out;
+    }
+
+
+    /* Show a message in a read only buffer of its own, headers first.
+     * Returns 1 if it is shown. */
+    int show_message(string label, string text)
+    {
+        if (make_buffer(label, readable_lines(text)) == 0) {
+            return 0;
+        }
+        message("Read %d bytes from %s.", strlen(text), label);
+
+        return 1;
+    }
+
+
+    /* The end of a request of the module mail for the readable form: the
+     * answer of the server is a list (number 0) or a message. */
+    void display(string account, string mailbox, int number, string label,
+                 string text)
+    {
+        if (number > 0) {
+            show_message(label, text);
+        } else {
+            show_list(account, mailbox, label, text);
+        }
+    }
+
+
+    /* List the messages of a mailbox of an account in a buffer of its own. */
+    void browse_mailbox(string account, string mailbox)
+    {
+        mail::request(account, mailbox, 0, 1);
+    }
+
+
+    /* Read message NUMBER of a mailbox in a buffer of its own, headers
+     * first. */
+    void read_message(string account, string mailbox, int number)
+    {
+        if (number < 1 || number > 1000000000) {
+            error("The message number is from 1 to 1000000000.");
+
+            return;
+        }
+        mail::request(account, mailbox, number, 1);
+    }
+
+
+    /* Ask for an account and a mailbox, and list the messages. */
+    void browse(void)
+    {
+        string account;
+        string mailbox;
+
+        if (read_string("Mail account: ", account) &&
+            read_string("Mailbox (INBOX): ", mailbox)) {
+            browse_mailbox(account, mailbox);
+        } else {
+            error("Cancelled.");
+        }
+    }
+
+
+    /* Ask for an account, a mailbox and a number, and read the message. */
+    void read(void)
+    {
+        string account;
+        string mailbox;
+        string number;
+
+        if (read_string("Mail account: ", account) &&
+            read_string("Mailbox (INBOX): ", mailbox) &&
+            read_string("Message number: ", number)) {
+            read_message(account, mailbox, atoi(number, 10));
+        } else {
+            error("Cancelled.");
+        }
+    }
+
+
+    /* The number of the message on the line of the cursor of a list, or 0
+     * with a message. */
+    static int line_number(void)
+    {
+        list lines;
+        int line;
+        int column;
+        int number = 0;
+
+        if (state_map == 0 ||
+            map_has(state_map, number_key(inq_buffer())) == 0) {
+            message("This is not a list of messages.");
+
+            return 0;
+        }
+        inq_position(line, column);
+        if (buffer_get_lines(line, 1, lines) == 1) {
+            number = atoi(substr(list_get(lines, 1), 1, 6), 10);
+        }
+        if (number < 1) {
+            message("There is no message on this line.");
+
+            return 0;
+        }
+
+        return number;
+    }
+
+
+    /* Open the message of the line of the cursor of a list. */
+    static int open_line(void)
+    {
+        list fields;
+        string state;
+        int number = line_number();
+
+        if (number == 0) {
+            return 0;
+        }
+        state = map_get(state_map, number_key(inq_buffer()));
+        fields = list_split(state, "\t");
+        if (list_get(fields, 1) == "mbox") {
+            mail_mbox::read_message(list_get(fields, 3), number);
+        } else {
+            read_message(list_get(fields, 2), list_get(fields, 3), number);
+        }
+
+        return 1;
+    }
+
+
+    /* Enter in a list: open the message of the line. */
+    int open_key(void)
+    {
+        return open_line();
+    }
+
+
+    /* A click in a list: open the message of the line which was clicked. */
+    int click_key(void)
+    {
+        int line;
+        int column;
+
+        if (inq_mouse_text(line, column) != 1) {
+            return 0;
+        }
+        mouse_goto();
+
+        return open_line();
+    }
+}

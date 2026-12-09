@@ -1,0 +1,193 @@
+/*
+ * Copyright (c) 2026 Logic Magicians Software
+ *
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * Writing and sending mail through SMTP with the curl program.  The command
+ * compose opens a buffer with the headers To, Cc and Subject and an empty
+ * body; the command send reads the buffer and gives the message to the module
+ * mail, which sends it with the server named in the account file (the keys
+ * smtp_host, smtp_port, smtp_protocol and from).  The recipients are the
+ * addresses of To, Cc and Bcc; the header Bcc is not sent.  The message gets
+ * the header From (the account), the headers of a text in UTF-8 and a CRLF at
+ * the end of every line (curl makes them).  No key is assigned: run
+ * "mail_send::compose" and "mail_send::send" by name.
+ *
+ * Limits.  The header Date is not made (a server of submission adds it); a
+ * subject or a name with bytes above 127 is sent as it is, not as an encoded
+ * word; there is no attachment and no signature.
+ */
+
+module mail_send {
+    int account_map;        /* Buffer number to the account of the message. */
+
+
+    /* The key of a buffer in the map. */
+    static string number_key(int id)
+    {
+        string out;
+
+        sprintf(out, "%d", id);
+
+        return out;
+    }
+
+
+    /* Open a buffer to write a message to send with the account. */
+    void compose_for(string account)
+    {
+        int id = create_buffer("mail compose", "", 1);
+
+        if (id == 0) {
+            error("There is no room for the message.");
+
+            return;
+        }
+        if (account_map == 0) {
+            account_map = map_new();
+        }
+        set_buffer(id);
+        buffer_set_lines(1, 0, ["To: ", "Cc: ", "Subject: ", "", ""]);
+        set_modified(0);
+        goto_line(1);
+        end_of_line();
+        map_set(account_map, number_key(id), account);
+        message("Write the message, then run mail_send::send.");
+    }
+
+
+    /* Ask for the account and open a buffer to write a message. */
+    void compose(void)
+    {
+        string account;
+
+        if (read_string("Mail account: ", account)) {
+            compose_for(account);
+        } else {
+            error("Cancelled.");
+        }
+    }
+
+
+    /* The addresses of the text of a header To or Cc: the parts which the
+     * commas separate, each as the text between < and > or else the part
+     * without the blanks around it. */
+    static list addresses(string value)
+    {
+        list parts = list_split(value, ",");
+        list out = [];
+        list captures;
+        string part;
+        int n = 1;
+
+        while (n <= list_count(parts)) {
+            part = trim(ltrim(list_get(parts, n)));
+            if (string_match(part, "<([^<>]*)>", 1, 1, captures) != 0) {
+                part = list_get(captures, 2);
+            }
+            if (part != "") {
+                out += part;
+            }
+            n++;
+        }
+
+        return out;
+    }
+
+
+    /* The line which ends the headers of the lines, or the count of lines. */
+    static int body_start(list lines)
+    {
+        int n = 1;
+
+        while (n <= list_count(lines) && list_get(lines, n) != "") {
+            n++;
+        }
+
+        return n;
+    }
+
+
+    /* The text of the message to send for the lines of the buffer: the header
+     * From, the headers To, Cc and Subject which were written (and no Bcc),
+     * the headers of a text in UTF-8, an empty line and the body. */
+    static string message_text(list lines, string sender)
+    {
+        string text = "";
+        string value;
+        list names = ["To", "Cc", "Subject"];
+        int n = 1;
+        int body = body_start(lines);
+
+        if (sender != "") {
+            text += "From: " + sender + "\n";
+        }
+        while (n <= list_count(names)) {
+            value = mail_browse::header_value(lines, 1, list_get(names, n));
+            if (value != "") {
+                text += list_get(names, n) + ": " + value + "\n";
+            }
+            n++;
+        }
+        text += "MIME-Version: 1.0\n";
+        text += "Content-Type: text/plain; charset=UTF-8\n";
+        text += "Content-Transfer-Encoding: 8bit\n\n";
+        if (body < list_count(lines)) {
+            text += list_join(list_slice(lines, body + 1,
+                                         list_count(lines) - body), "\n")
+                + "\n";
+        }
+
+        return text;
+    }
+
+
+    /* Send the message of the current buffer, with the account which compose
+     * gave it (account "" for that account). */
+    void send_buffer(string account)
+    {
+        list lines;
+        list recipients;
+        int id = inq_buffer();
+        int count = buffer_line_count();
+
+        if (account == "") {
+            if (account_map == 0 ||
+                map_has(account_map, number_key(id)) == 0) {
+                error("This is not a message from mail_send::compose.");
+
+                return;
+            }
+            account = map_get(account_map, number_key(id));
+        }
+        if (buffer_get_lines(1, count, lines) != count) {
+            error("Cannot read the message.");
+
+            return;
+        }
+        recipients = addresses(mail_browse::header_value(lines, 1, "To"));
+        recipients += addresses(mail_browse::header_value(lines, 1, "Cc"));
+        recipients += addresses(mail_browse::header_value(lines, 1, "Bcc"));
+        mail::send_message(account, "", recipients, message_text(lines, ""));
+    }
+
+
+    /* Send the message of the current buffer. */
+    void send(void)
+    {
+        send_buffer("");
+    }
+}

@@ -32,6 +32,13 @@ buffer is open as a local file is, and there is no limit of size, of path
 length or of jobs beyond those of a local file.  Remote names have no list or
 completion yet; {n:prog-network-limits} has what is left.
 
+The module is a macro module on the file handlers of the core:
+{c:remote::start}, which {c:lmsb::user_keys} calls at the start, registers the
+handler of the start {c:/ssh:}, and the module runs {c:ssh} as jobs of the
+core.  The scripts
+for the other end are in the module {c:remote_sh}.  {c:remote::pending} gives
+the number of operations which have not ended.
+
 The module has one command and no key.  The remote names work in two more
 places that are not part of the module: the command {c:edit_file} (key
 {k:Alt-e}, "Edit file: ") opens a remote file in a buffer of its own, and the
