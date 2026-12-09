@@ -331,6 +331,7 @@ service_buffer_text(void *context, const char *typed,
         return 1;
     }
     memset(args, 0, sizeof args);
+    memset(&result, 0, sizeof result);
     out[0] = '\0';
     if (macro_value_set_string(&args[0], typed) == 0 &&
         buffer_lists(buffers, count, &args[1], &args[2], NULL,
@@ -359,9 +360,7 @@ service_buffer_text(void *context, const char *typed,
     macro_value_clear(&args[0]);
     macro_value_clear(&args[1]);
     macro_value_clear(&args[2]);
-    if (rc == 0 || result.type != MACRO_VOID) {
-        macro_value_clear(&result);
-    }
+    macro_value_clear(&result);
 
     return rc;
 }
