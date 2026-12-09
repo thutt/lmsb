@@ -366,7 +366,7 @@ and makes the buffer.  The one C addition is the primitive set_modified, which
 clears the modified flag of the new buffer.  Sending is in the module
 macros/mail_send.cb (see Sending, below).
 
-Reading in a better form (worklist C110 to C114, macros only).  The module
+Reading in a better form (worklist C110 and C36, macros only).  The module
 macros/mail_browse.cb shows a mailbox as a list (read only, a line for each
 message: number, mark of a new message, date, sender, subject; Enter or a
 click opens the message, as the list of the buffers of Alt-b does) and a
@@ -382,7 +382,7 @@ the test server), test_mail.c (a list of 2000 messages in a debug build) and
 tests/test_mailmbox.c.  Not done: MIME (multipart, base64, quoted-printable,
 encoded words), a click in a window test, flags (marking a message read).
 
-Sending (worklist C113, macros only).  The macro mail::send_message (account,
+Sending (worklist C114, macros only).  The macro mail::send_message (account,
 sender, recipients, text) runs curl with the settings url = "smtps://HOST"
 (or smtp:// with ssl-reqd), mail-from, one mail-rcpt for each recipient, the
 credentials, upload-file and crlf.  The settings go to curl in its standard

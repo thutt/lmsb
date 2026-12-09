@@ -13,7 +13,7 @@
 # You should have received a copy of the GNU General Public License along
 
 # A small IMAP, POP3 and SMTP server for the tests of the mail code (items C32
-# and C113).  It listens on three ports of 127.0.0.1 (plain text, no TLS),
+# and C114).  It listens on three ports of 127.0.0.1 (plain text, no TLS),
 # keeps one mailbox of three messages and knows the commands which curl sends:
 # for IMAP CAPABILITY, LOGIN, SELECT, LIST, FETCH and LOGOUT, for POP3 CAPA,
 # USER, PASS, LIST, RETR and QUIT, for SMTP EHLO, AUTH PLAIN, MAIL, RCPT, DATA
