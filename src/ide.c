@@ -1976,8 +1976,8 @@ cmd_open_buffer(struct ide *ide, const struct request *request,
 
         return 1;
     }
-    status = netbuf_open(&editor->buffers, &editor->windows, path, show,
-                         &entry, &existing, text, sizeof text);
+    status = netbuf_open(&editor->buffers, &editor->windows, &editor->net,
+                         path, show, &entry, &existing, text, sizeof text);
     if (status == FILES_ERROR) {
         snprintf(error, size, "%s", text);
 

@@ -354,6 +354,27 @@ remote_parse(const char *name, char *host, size_t host_size, char *path,
              size_t path_size, char *message, size_t message_size);
 
 
+/* The text of the shell function lmsb_tilde, for the scripts which take a
+ * path (see remote_expand).  "lmsb_tilde PATH" sets lmsb_r to the expanded
+ * path, or returns 1 with the reason in lmsb_e. */
+const char *
+remote_tilde_function(void);
+
+
+/*
+ * The remote name with a leading tilde of its path expanded on the other end
+ * (the home directory of the login user of the connection for "~", of the
+ * user NAME for "~NAME"; nothing else is expanded), into "out".  A name
+ * which has no tilde is copied as it is, without any call.  The call waits
+ * for the other end like remote_exec.  Returns nonzero, with a sentence in
+ * "message", when the name cannot be expanded (an unknown user, no
+ * connection).
+ */
+int
+remote_expand(struct net *net, const char *name, char *out, size_t size,
+              char *message, size_t message_size);
+
+
 /* Read a remote file into the buffer in the background.  Returns zero when
  * the job started, nonzero with a sentence in "message" when it did not. */
 int

@@ -45,9 +45,52 @@
 #define CHANGED_TAG "B-CHANGED"
 #define ERROR_TAG "B-ERR "
 
+/*
+ * The shell function which expands a leading tilde of a path on the other
+ * end, and nothing else (no command substitution, no variable, no pattern):
+ * "~" and "~/x" are the home directory of the login user of the connection
+ * (found with id), "~NAME" and "~NAME/x" the home directory of the user NAME
+ * (found by the shell, through the password database).  The result is in
+ * lmsb_r; with a failure the function returns 1 and lmsb_e holds the reason.
+ * The text has no percent sign problem: it is given to the format of a script
+ * as an argument.
+ */
+static const char tilde_fn[] =
+    "lmsb_tilde()\n"
+    "{\n"
+    "    lmsb_r=${1}\n"
+    "    case ${1} in\n"
+    "    '~'*)\n"
+    "        lmsb_n=${1#'~'}\n"
+    "        lmsb_n=${lmsb_n%%/*}\n"
+    "        lmsb_t=${1#\"~${lmsb_n}\"}\n"
+    "        case ${lmsb_n} in\n"
+    "        *[!A-Za-z0-9._-]*|-)\n"
+    "            lmsb_e=\"${lmsb_n}: not a good user name\"\n"
+    "            return 1;;\n"
+    "        esac\n"
+    "        if [ -z \"${lmsb_n}\" ]; then\n"
+    "            lmsb_n=$(id -un 2>/dev/null) || lmsb_n=\n"
+    "        fi\n"
+    "        eval \"lmsb_h=~${lmsb_n}\"\n"
+    "        case ${lmsb_h} in\n"
+    "        ''|'~'*)\n"
+    "            lmsb_e=\"unknown user ${lmsb_n}\"\n"
+    "            return 1;;\n"
+    "        esac\n"
+    "        lmsb_h=${lmsb_h%/}\n"
+    "        lmsb_r=${lmsb_h}${lmsb_t}\n"
+    "        if [ -z \"${lmsb_r}\" ]; then lmsb_r=/; fi;;\n"
+    "    esac\n"
+    "    return 0\n"
+    "}\n";
+
 /* The script which reads a file: the first line says what there is. */
 static const char read_script[] =
+    "%s"
     "f=%s\n"
+    "lmsb_tilde \"$f\" || { echo \"B-ERR $lmsb_e\"; exit 9; }\n"
+    "f=$lmsb_r\n"
     "if [ -d \"$f\" ]; then echo 'B-ERR is a directory'; exit 9; fi\n"
     "if [ ! -e \"$f\" ]; then echo B-NEW; exit 0; fi\n"
     "if [ ! -f \"$f\" ]; then echo 'B-ERR not a regular file'; exit 9; fi\n"
@@ -58,7 +101,10 @@ static const char read_script[] =
 
 /* The script of the watch: the identity of a file and nothing else. */
 static const char stat_script[] =
+    "%s"
     "f=%s\n"
+    "lmsb_tilde \"$f\" || { echo \"B-ERR $lmsb_e\"; exit 9; }\n"
+    "f=$lmsb_r\n"
     "if [ ! -e \"$f\" ]; then echo B-NEW; exit 0; fi\n"
     "if [ ! -f \"$f\" ]; then echo 'B-ERR not a regular file'; exit 9; fi\n"
     "m=$(stat -L -c '%%s %%Y' \"$f\" 2>/dev/null || "
@@ -67,7 +113,12 @@ static const char stat_script[] =
 
 /* The script which writes a file from its standard input. */
 static const char save_script[] =
+    "%s"
     "f=%s\n"
+    "lmsb_tilde \"$f\" || {\n"
+    "    cat >/dev/null; echo \"B-ERR $lmsb_e\"; exit 9\n"
+    "}\n"
+    "f=$lmsb_r\n"
     "check=%d\n"
     "expect='%s'\n"
     "backup=%d\n"
@@ -1804,6 +1855,82 @@ remote_exec(struct net *net, const char *host, const char *script,
 }
 
 
+const char *
+remote_tilde_function(void)
+{
+    return tilde_fn;
+}
+
+
+int
+remote_expand(struct net *net, const char *name, char *out, size_t size,
+               char *message, size_t message_size)
+{
+    char host[HOST_MAX];
+    char path[REMOTE_PATH_MAX];
+    char quoted[REMOTE_PATH_MAX * 4 + 8];
+    char script[SCRIPT_MAX];
+    char *output = NULL;
+    size_t length = 0;
+    int status = 0;
+    int n;
+
+    message[0] = '\0';
+    if (remote_is_name(name) == 0 ||
+        remote_parse(name, host, sizeof host, path, sizeof path, message,
+                     message_size) != 0 || path[0] != '~') {
+        message[0] = '\0';
+        if (strlen(name) >= size) {
+            snprintf(message, message_size, "%s: the name is too long.",
+                     name);
+
+            return 1;
+        }
+        snprintf(out, size, "%s", name);
+
+        return 0;
+    }
+    if (net == NULL) {
+        snprintf(message, message_size, "There is no network for %s.", name);
+
+        return 1;
+    }
+    if (net_quote(path, quoted, sizeof quoted) != 0) {
+        snprintf(message, message_size, "%s: the path is too long.", name);
+
+        return 1;
+    }
+    snprintf(script, sizeof script, "%s"
+             "lmsb_tilde %s || { echo \"${lmsb_e}\" >&2; exit 3; }\n"
+             "printf '%%s' \"${lmsb_r}\"\n", tilde_fn, quoted);
+    if (remote_exec(net, host, script, &output, &length, &status, message,
+                    message_size) != 0) {
+        return 1;
+    }
+    if (status != 0 || length == 0 || output[0] != '/') {
+        char reason[NET_MESSAGE];
+
+        snprintf(reason, sizeof reason, "%s: %.200s", name,
+                 message[0] != '\0' ? message : "the home directory is not "
+                 "known");
+        snprintf(message, message_size, "%s", reason);
+        free(output);
+
+        return 1;
+    }
+    n = snprintf(out, size, "/ssh:%s:%s", host, output);
+    free(output);
+    if (n < 0 || conv_size(n) >= size) {
+        snprintf(message, message_size, "%s: the name is too long.", name);
+
+        return 1;
+    }
+    message[0] = '\0';
+
+    return 0;
+}
+
+
 int
 remote_command_line(struct net *net, const char *host, const char *directory,
                     const char *command, char **line, char *message,
@@ -1827,14 +1954,15 @@ remote_command_line(struct net *net, const char *host, const char *directory,
 
         return 1;
     }
-    room = strlen(quoted) + strlen(command) + 16;
+    room = strlen(tilde_fn) + strlen(quoted) + strlen(command) + 128;
     script = malloc(room);
     if (script == NULL) {
         snprintf(message, size, "Out of memory.");
 
         return 1;
     }
-    snprintf(script, room, "cd %s && %s", quoted, command);
+    snprintf(script, room, "%slmsb_tilde %s || { echo \"${lmsb_e}\" >&2; "
+             "exit 3; }\ncd \"${lmsb_r}\" && %s", tilde_fn, quoted, command);
     *line = ssh_line(net, host, script, NULL, 1);
     free(script);
     if (*line == NULL) {
@@ -1925,6 +2053,7 @@ op_take_view(struct net_op *op)
 int
 remote_open(struct net *net, const char *name, char *message, size_t size)
 {
+    char whole[REMOTE_PATH_MAX + HOST_MAX + 8];
     char host[HOST_MAX];
     char path[REMOTE_PATH_MAX];
     char quoted[REMOTE_PATH_MAX * 4 + 8];
@@ -1935,6 +2064,14 @@ remote_open(struct net *net, const char *name, char *message, size_t size)
 
     message[0] = '\0';
     net->restore = net->restore != 0 && remote_is_name(name) != 0;
+    if (remote_expand(net, name, whole, sizeof whole, message, size) != 0) {
+        net->restore = 0;
+
+        return 1;
+    }
+
+    /* From here on the expanded name is the name of the file. */
+    name = whole;
     if (remote_parse(name, host, sizeof host, path, sizeof path, message,
                      size) != 0 || need_ssh(message, size) != 0) {
         net->restore = 0;
@@ -1947,7 +2084,7 @@ remote_open(struct net *net, const char *name, char *message, size_t size)
 
         return 1;
     }
-    snprintf(script, sizeof script, read_script, quoted);
+    snprintf(script, sizeof script, read_script, tilde_fn, quoted);
     line = ssh_line(net, host, script, NULL, 0);
     if (line == NULL) {
         snprintf(message, size, "%s: out of memory.", name);
@@ -2005,13 +2142,16 @@ static enum files_status
 backend_set_path(void *context, struct file *file, const char *name,
                  char *message, size_t size)
 {
+    char whole[REMOTE_PATH_MAX + HOST_MAX + 8];
     char host[HOST_MAX];
     char path[REMOTE_PATH_MAX];
 
-    if (remote_parse(name, host, sizeof host, path, sizeof path, message,
-                     size) != 0) {
+    if (remote_expand(context, name, whole, sizeof whole, message, size) !=
+        0 || remote_parse(whole, host, sizeof host, path, sizeof path,
+                          message, size) != 0) {
         return FILES_ERROR;
     }
+    name = whole;
     if (adopt_file(file, context, name, 0, 0, 0) != 0) {
         snprintf(message, size, "%s: out of memory.", name);
 
@@ -2056,7 +2196,7 @@ save_line(struct net_op *op, char *message, size_t size)
     } else {
         snprintf(expect, sizeof expect, "none");
     }
-    snprintf(script, sizeof script, save_script, quoted,
+    snprintf(script, sizeof script, save_script, tilde_fn, quoted,
              op->force == 0 ? 1 : 0, expect,
              file->backup != 0 && file->saved_once == 0 ? 1 : 0);
 
@@ -2200,7 +2340,7 @@ backend_identity(void *context, struct file *file, int id, int start,
     if (net_quote(path, quoted, sizeof quoted) != 0) {
         return REMOTE_WATCH_SKIP;
     }
-    snprintf(script, sizeof script, stat_script, quoted);
+    snprintf(script, sizeof script, stat_script, tilde_fn, quoted);
     line = ssh_line(net, hostname, script, NULL, 1);
     if (line == NULL) {
         return REMOTE_WATCH_SKIP;

@@ -1294,6 +1294,230 @@ test_table_build(void)
 
 /* ---- The session and the recovery ---- */
 
+/* The text which the shell function of the tilde (remote_tilde_function)
+ * gives for a path, run by the sh of this computer: the expanded path, or
+ * "ERR " and the reason. */
+static char tilde_result[PATH_MAX];
+
+static void
+tilde_shell(const char *path)
+{
+    char quoted[PATH_MAX * 4];
+    char script[PATH_MAX * 5 + 2048];
+    FILE *stream;
+    size_t length;
+
+    tilde_result[0] = '\0';
+    CHECK(net_quote(path, quoted, sizeof quoted) == 0);
+    snprintf(script, sizeof script, "%s"
+             "if lmsb_tilde %s; then printf '%%s' \"${lmsb_r}\"; "
+             "else printf 'ERR %%s' \"${lmsb_e}\"; fi",
+             remote_tilde_function(), quoted);
+    CHECK(net_quote(script, quoted, sizeof quoted) == 0);
+    {
+        char command[PATH_MAX * 20];
+
+        snprintf(command, sizeof command, "sh -c %s", quoted);
+        stream = popen(command, "r");
+    }
+    CHECK(stream != NULL);
+    if (stream != NULL) {
+        length = fread(tilde_result, 1, sizeof tilde_result - 1, stream);
+        tilde_result[length] = '\0';
+        pclose(stream);
+    }
+}
+
+
+/* Item C177: the other end expands a tilde of a path, through the login name
+ * of the connection and through the password database.  Nothing is written
+ * in the home directory of the person who runs the test: the cases read the
+ * directory, ask for names and open a name which is not there. */
+static void
+test_tilde(void)
+{
+    struct passwd *pw = getpwuid(getuid());
+    char home[PATH_MAX];
+    char name[PATH_MAX * 2];
+    char expect[PATH_MAX * 2];
+    char text[NET_MESSAGE];
+    char whole[PATH_MAX * 2];
+    char message[NET_MESSAGE];
+    char listed[sizeof result_text];
+    size_t length;
+
+    CHECK(pw != NULL);
+    if (pw == NULL) {
+        return;
+    }
+    snprintf(home, sizeof home, "%s", pw->pw_dir);
+    length = strlen(home);
+    while (length > 1 && home[length - 1] == '/') {
+        home[length - 1] = '\0';
+        length--;
+    }
+
+    /* The shell function itself, with the sh of this computer. */
+    tilde_shell("~");
+    CHECK(strcmp(tilde_result, home) == 0);
+    tilde_shell("~/x/y");
+    snprintf(expect, sizeof expect, "%s/x/y", home);
+    CHECK(strcmp(tilde_result, expect) == 0);
+    snprintf(name, sizeof name, "~%s/x", pw->pw_name);
+    tilde_shell(name);
+    snprintf(expect, sizeof expect, "%s/x", home);
+    CHECK(strcmp(tilde_result, expect) == 0);
+    tilde_shell("~root");
+    CHECK(tilde_result[0] == '/');
+    tilde_shell("/no/tilde/~here");
+    CHECK(strcmp(tilde_result, "/no/tilde/~here") == 0);
+    tilde_shell("rel/~x");
+    CHECK(strcmp(tilde_result, "rel/~x") == 0);
+    tilde_shell("~nosuchuser_c177/x");
+    CHECK(strcmp(tilde_result, "ERR unknown user nosuchuser_c177") == 0);
+    tilde_shell("~a;echo x;b/x");
+    CHECK(strncmp(tilde_result, "ERR ", 4) == 0);
+    tilde_shell("~$(id)/x");
+    CHECK(strncmp(tilde_result, "ERR ", 4) == 0);
+    tilde_shell("~-");
+    CHECK(strncmp(tilde_result, "ERR ", 4) == 0);
+    tilde_shell("~+");
+    CHECK(strncmp(tilde_result, "ERR ", 4) == 0);
+
+    /* The whole name, made on the other end. */
+    CHECK(remote_expand(&ed.net, "/ssh:kplain:~", whole, sizeof whole,
+                        message, sizeof message) == 0);
+    snprintf(expect, sizeof expect, "/ssh:kplain:%s", home);
+    CHECK(strcmp(whole, expect) == 0);
+    CHECK(remote_expand(&ed.net, "/ssh:kplain:~/a/b.txt", whole,
+                        sizeof whole, message, sizeof message) == 0);
+    snprintf(expect, sizeof expect, "/ssh:kplain:%s/a/b.txt", home);
+    CHECK(strcmp(whole, expect) == 0);
+    snprintf(name, sizeof name, "/ssh:kplain:~%s/a", pw->pw_name);
+    CHECK(remote_expand(&ed.net, name, whole, sizeof whole, message,
+                        sizeof message) == 0);
+    snprintf(expect, sizeof expect, "/ssh:kplain:%s/a", home);
+    CHECK(strcmp(whole, expect) == 0);
+    CHECK(remote_expand(&ed.net, "/ssh:kplain:~nosuchuser_c177/a", whole,
+                        sizeof whole, message, sizeof message) != 0);
+    CHECK(strstr(message, "unknown user nosuchuser_c177") != NULL);
+    CHECK(remote_expand(&ed.net, "/ssh:kplain:/plain/path", whole,
+                        sizeof whole, message, sizeof message) == 0);
+    CHECK(strcmp(whole, "/ssh:kplain:/plain/path") == 0);
+    CHECK(remote_expand(&ed.net, "/etc/passwd", whole, sizeof whole, message,
+                        sizeof message) == 0);
+    CHECK(strcmp(whole, "/etc/passwd") == 0);
+
+    /* The directory list, and the whole name of a directory. */
+    snprintf(name, sizeof name, "/ssh:kplain:%s", home);
+    run_with("rprobe::names", name, 1);
+    snprintf(listed, sizeof listed, "%s", result_text);
+    CHECK(strncmp(listed, "ERR:", 4) != 0);
+    run_with("rprobe::names", "/ssh:kplain:~", 1);
+    CHECK(strcmp(result_text, listed) == 0);
+    run_with("rprobe::names", "/ssh:kplain:~/.", 1);
+    CHECK(strcmp(result_text, listed) == 0);
+    snprintf(name, sizeof name, "/ssh:kplain:~%s", pw->pw_name);
+    run_with("rprobe::names", name, 1);
+    CHECK(strcmp(result_text, listed) == 0);
+    run_with("rprobe::names", "/ssh:kplain:~nosuchuser_c177", 1);
+    CHECK(strncmp(result_text, "ERR:", 4) == 0);
+    CHECK(result_has("unknown user"));
+    run_with_path("rprobe::absolute", "/ssh:kplain:~");
+    snprintf(expect, sizeof expect, "/ssh:kplain:%s", home);
+    CHECK(strcmp(result_text, expect) == 0);
+    run_with_path("rprobe::absolute", "/ssh:kplain:~/a/../b/./");
+    snprintf(expect, sizeof expect, "/ssh:kplain:%s/b", home);
+    CHECK(strcmp(result_text, expect) == 0);
+    run_with_path("rprobe::absolute", "/ssh:kplain:~nosuchuser_c177/b");
+    CHECK(result_text[0] == '\0');
+    run_with_path("rprobe::stat_of", "/ssh:kplain:~");
+    CHECK(result_has("|d|"));
+
+    /* The completion at the prompt: the tilde, and a directory below it. */
+    complete_text("/ssh:kplain:~", 0);
+    CHECK(strcmp(completed, "/ssh:kplain:~/") == 0);
+    complete_text("/ssh:kplain:~/.", 0);
+    CHECK(completed[0] == '\0' || strstr(completed, "/ssh:kplain:~/.") ==
+          completed);
+    complete_text("/ssh:kplain:~/", 1);
+    CHECK(completed[0] == '\0' || strstr(completed, "/ssh:kplain:~/") ==
+          completed);
+    CHECK(strstr(completed, home) == NULL);
+
+    /* A command in "~": the directory is the home directory. */
+    {
+        char *line = NULL;
+        FILE *stream;
+        char got[PATH_MAX];
+
+        got[0] = '\0';
+        CHECK(remote_command_line(&ed.net, "kplain", "~", "pwd -P", &line,
+                                  message, sizeof message) == 0);
+        if (line != NULL) {
+            stream = popen(line, "r");
+            CHECK(stream != NULL);
+            if (stream != NULL) {
+                size_t n = fread(got, 1, sizeof got - 1, stream);
+
+                got[n] = '\0';
+                pclose(stream);
+            }
+            free(line);
+            while (got[0] != '\0' && got[strlen(got) - 1] == '\n') {
+                got[strlen(got) - 1] = '\0';
+            }
+            {
+                char quoted_home[PATH_MAX * 4];
+                char command[PATH_MAX * 5];
+                char real[PATH_MAX];
+                size_t n = 0;
+
+                real[0] = '\0';
+                CHECK(net_quote(home, quoted_home, sizeof quoted_home) == 0);
+                snprintf(command, sizeof command, "cd %s && pwd -P",
+                         quoted_home);
+                stream = popen(command, "r");
+                CHECK(stream != NULL);
+                if (stream != NULL) {
+                    n = fread(real, 1, sizeof real - 1, stream);
+                    real[n] = '\0';
+                    pclose(stream);
+                }
+                while (n > 0 && real[n - 1] == '\n') {
+                    real[n - 1] = '\0';
+                    n--;
+                }
+                CHECK(strcmp(got, real) == 0);
+            }
+        }
+    }
+
+    /* A file below the tilde: the buffer has the name of the file, never the
+     * name which was typed.  The file is not there (a new file), so nothing
+     * is written. */
+    snprintf(name, sizeof name, "/ssh:kplain:~/c177-not-there/x.txt");
+    CHECK(editor_open(&ed, name, text, sizeof text) == FILES_PENDING);
+    wait_jobs();
+    snprintf(expect, sizeof expect, "/ssh:kplain:%s/c177-not-there/x.txt",
+             home);
+    CHECK(ed.file.path != NULL && strcmp(ed.file.path, expect) == 0);
+    CHECK(text_is(""));
+    snprintf(name, sizeof name, "/ssh:kplain:~%s/c177-not-there/x.txt",
+             pw->pw_name);
+    CHECK(editor_open(&ed, name, text, sizeof text) == FILES_PENDING);
+    wait_jobs();
+    CHECK(ed.file.path != NULL && strcmp(ed.file.path, expect) == 0);
+
+    /* An unknown user opens nothing. */
+    CHECK(editor_open(&ed, "/ssh:kplain:~nosuchuser_c177/x.txt", text,
+                      sizeof text) == FILES_ERROR);
+    CHECK(strstr(text, "unknown user nosuchuser_c177") != NULL);
+    CHECK(ed.file.path != NULL && strcmp(ed.file.path, expect) == 0);
+    CHECK(seen.count == 0);
+}
+
+
 static void
 test_session(void)
 {
@@ -1477,6 +1701,7 @@ main(void)
     test_list();
     test_complete();
     test_browse();
+    test_tilde();
     test_changes();
     test_commands();
     test_terminal_line();

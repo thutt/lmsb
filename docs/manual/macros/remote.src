@@ -77,6 +77,14 @@ list of known hosts, is kept apart and does not change the file that is read;
 when the read fails, the last line of that error output is shown in the
 message.
 
+.h3 The tilde [mac-remote-tilde]
+A path of a remote name which is {c:~}, or starts with {c:~/} or {c:~NAME/},
+is expanded on the other system: {c:/ssh:HOST:~/notes.txt} is the file
+{c:notes.txt} in the home directory of the login user of the connection, and
+{c:/ssh:HOST:~NAME/file} is in the home directory of the user NAME there.  The
+buffer is named with the whole name that results, and a user that is not known
+gives a message and opens nothing.  {x:prog-network-tilde} has the rules.
+
 .h3 The directories [mac-remote-directories]
 A remote directory ({c:/ssh:HOST:/DIR/}) is completed at the prompt of
 {k:Alt-e}, shown by dired and browsed from both, as a local one is; the

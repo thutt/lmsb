@@ -72,6 +72,27 @@ question is asked once, and every read, save, check and later job of the
 session uses that connection.  The connections are closed when the editor
 ends.  The error message of {c:ssh} is shown in lmsb.
 
+.h3 The tilde [prog-network-tilde]
+A path which is {c:~}, or begins with {c:~/} or {c:~NAME/}, is expanded on the
+other end, never on this computer: the home directory is a fact of the other
+system.  {c:/ssh:HOST:~/notes.txt} and {c:/ssh:USER@HOST:~/notes.txt} are the
+file {c:notes.txt} in the home directory of the login user of the connection,
+and {c:/ssh:HOST:~NAME/file} is the file in the home directory of the user
+NAME of the other end.  Only the tilde prefix is expanded (no variable, no
+command, no pattern): a bare {c:~} is made with the login name of the
+connection and {c:~NAME} with the password database of the other end.  A
+name that is not a good user name (letters, digits and the characters {c:.},
+{c:_} and {c:-}), or a user that the other end does not know, gives an error
+message ("NAME: unknown user X") and nothing is opened.
+
+The buffer keeps the expanded name, {c:/ssh:HOST:/home/me/notes.txt}, as the
+name of its file, and the name that was typed is not kept: the same file is
+never open twice under two spellings, and the check for a change, the save,
+the list of buffers, the session and the recovery all use the whole name.  The
+rule is the same at the prompt of {k:Alt-e} ({k:Tab} completes {c:~} to
+{c:~/} and lists the names below {c:~/DIR/}), in dired and the file dialog,
+and in the directory of a command that runs on the other end.
+
 The buffer is made and shown at once, and is filled when the text arrives:
 "Read N bytes from NAME." is shown.  The buffer that was shown before keeps its
 text and is not asked about.  A file that does not exist gives an empty buffer

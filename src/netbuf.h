@@ -26,6 +26,7 @@
 
 #include "bufferlist.h"
 #include "files.h"
+#include "remote.h"
 #include "window.h"
 
 struct editor;
@@ -42,8 +43,8 @@ struct editor;
  */
 enum files_status
 netbuf_open(struct bufferlist *list, struct windows *windows,
-            const char *path, int show, struct bufent **result,
-            int *existing, char *text, size_t size);
+            struct net *net, const char *path, int show,
+            struct bufent **result, int *existing, char *text, size_t size);
 
 
 /* Connect the network jobs of the editor to its table of buffers. */

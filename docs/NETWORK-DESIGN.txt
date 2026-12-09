@@ -74,6 +74,36 @@ apart (the job has its own pipe for it), so that a warning such as
 when the read or the write fails, the last line of the error output shows in
 lmsb.
 
+The tilde (C177).  A path which is ~, or begins with ~/ or ~NAME/, is
+expanded on the other end, never here: the home directory is a fact of the
+other system.  The scripts of the read, the watch and the save, the directory
+scripts of src/remdir.c and the line of remote_command_line begin with the
+shell function lmsb_tilde (the C string tilde_fn of src/remote.c, given by
+remote_tilde_function) which expands only the tilde prefix: for ~ it takes
+the name from "id -un" and the home from the shell (eval "h=~NAME" after the
+name was checked to hold only letters, digits and . _ -, and not to be "-"),
+for ~NAME the home through the password database; no variable, command or
+pattern of the path is expanded.  A failure (a bad name, an unknown user)
+leaves the reason in lmsb_e and the script ends with a message, which is the
+message of the editor ("NAME: unknown user X"); nothing is opened.  The buffer
+must have the name of the file, so that the identity check of the buffer
+list, the save and the watch work on one spelling: remote_expand (a remote_exec
+of the function) makes the whole name /ssh:HOST:/HOME/rest, and is called
+before the buffer is made (netbuf_open, which takes the net for it), in
+remote_open (the session, the recovery and the argument of the command line
+reach it through file_open) and in backend_set_path (a new name for a remote
+buffer).  A name without a tilde is copied and no call is made.  dir_absolute
+(src/macro_dir.c) expands a tilde of a remote name by remdir_expand, so dired,
+the file dialog and the directories of commands see whole names; dired.cb
+joins a typed ~ to the host prefix of its directory.  The completion at the
+prompt completes ~ to ~/ and lists "~/DIR/" through the listing script, which
+expands the tilde as well (the names offered keep the spelling which was typed
+up to the last slash).  Tests: tilde_shell and test_tilde of
+tests/test_remdir.c (the function with the sh of this computer, the whole
+names, lists, completion, a command, an open and an unknown user) and
+test_tilde of tests/test_sshd.c, all against the private sshd and without
+writing in the home directory of the person who runs them.
+
 Questions (C167).  ssh asks, as it does in a shell: if a key is configured
 nothing is asked; if not, a password, a passphrase or the question about an
 unknown host key is put to the person.  The editor starts the module

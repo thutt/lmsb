@@ -105,6 +105,14 @@ size_t
 remdir_prefix(const char *name);
 
 
+/* The remote name with a tilde expanded on the other end (see
+ * remote_expand).  A name which is not remote, or has no tilde, is copied.
+ * Returns nonzero with a sentence in "message" when it cannot be expanded. */
+int
+remdir_expand(const char *name, char *out, size_t size, char *message,
+              size_t message_size);
+
+
 /* Run a change on the other end: the kinds are "rename", "delete" (a file or
  * an empty directory), "delete-tree", "mkdir" (with the directories on the
  * way), "chmod" (an octal text) and "copy" (a tree, keeping the modes).  The

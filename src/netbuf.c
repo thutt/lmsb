@@ -29,14 +29,21 @@
 
 enum files_status
 netbuf_open(struct bufferlist *list, struct windows *windows,
-            const char *path, int show, struct bufent **result,
-            int *existing, char *text, size_t size)
+            struct net *net, const char *typed, int show,
+            struct bufent **result, int *existing, char *text, size_t size)
 {
     struct bufent *old = list->active;
     struct bufent *entry;
     enum files_status status;
+    char path[PATH_MAX + HOST_MAX + 8];
 
     *existing = 0;
+
+    /* A tilde of a remote name is expanded first, so that the buffer has the
+     * name of the file and the same file is never open twice. */
+    if (remote_expand(net, typed, path, sizeof path, text, size) != 0) {
+        return FILES_ERROR;
+    }
     entry = bufferlist_find_path(list, path);
     if (entry != NULL) {
         *existing = 1;
