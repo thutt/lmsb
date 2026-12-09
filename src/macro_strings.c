@@ -21,6 +21,8 @@
  * of the pattern engine of the editor (pattern.h).
  */
 
+#define _POSIX_C_SOURCE 200809L
+
 #include "macro_core.h"
 #include "conv.h"
 #include "pattern.h"

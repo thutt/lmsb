@@ -35,7 +35,13 @@
 
 #define ASKDIALOG_QUEUE 16
 
+/* Where the answers of the questions of macros go (ids from
+ * ASKPASS_MACRO_ID); a NULL answer is a cancel. */
+typedef void (*askdialog_answer_fn)(void *context, int id, const char *answer);
+
 struct askdialog {
+    askdialog_answer_fn answer;
+    void *answer_context;
     struct askpass *askpass;
     struct layer_stack *stack;
     struct askpass_question queue[ASKDIALOG_QUEUE];
@@ -51,6 +57,23 @@ struct askdialog {
 void
 askdialog_init(struct askdialog *ad, struct askpass *askpass,
                struct layer_stack *stack);
+
+
+/* Give the answers of the questions of macros to a function. */
+void
+askdialog_set_answer(struct askdialog *ad, askdialog_answer_fn answer,
+                     void *context);
+
+
+/* Add a question of a macro; returns nonzero if the queue is full. */
+int
+askdialog_add(struct askdialog *ad, int id, enum askpass_kind kind,
+              const char *prompt);
+
+
+/* Withdraw a question of a macro, shown or waiting; no answer is given. */
+void
+askdialog_withdraw(struct askdialog *ad, int id);
 
 
 /* The hook for askpass_start: keep the question for the next step. */

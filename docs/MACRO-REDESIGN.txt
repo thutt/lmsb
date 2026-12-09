@@ -426,7 +426,16 @@ feature job.
 Limits: 8 questions at the same time (ASKPASS_CLIENTS), the text of a
 question 4096 bytes, a tag 47 bytes, a queue of 16 dialogs.
 
-Status: not built yet.
+Status: built (src/macro_askpass.c, tests/macros/core_secrets.cb, the manual
+prog-primitives-questions).  As built: ask_user (kind, prompt, command, tag)
+shows the dialog through struct core_asker, which main.c fills with the
+dialog of the questions of ssh (askdialog_add; the ids of the questions of
+macros start at ASKPASS_MACRO_ID); the command gets ID TAG STATUS ANSWER.
+The service is askpass_start (command), askpass_stop, askpass_env (tag),
+askpass_directory, askpass_answer, askpass_cancel and askpass_was_cancelled,
+as above.  The program lmsb-askpass is found by macro_core_set_helper (main.c
+gives it the same path as the network layer).  The service of the network
+layer (C) is a second instance and stays until the feature job removes it.
 
 
 6  File handlers (part A)
@@ -542,7 +551,20 @@ be valid after file_op_done.
   - 64 operations at a time, a staged text of 1 GiB, a prefix of 64 bytes.
   - Names are handled with the prefix, case sensitive.
 
-Status: not built yet.
+Status: built (src/macro_filehandler.c, tests/macros/core_files.cb, the
+manual prog-primitives-handlers).  The file layer has a second hook
+(file_set_macro_backend_hook) which is asked before the one of the remote
+files.  As built: file_op_set_path does not exist; set_path adopts the new
+name at once (the file layer wants an answer at once) and only tells the
+command "set_path", if there is one, so that the handler may keep its own
+state; file_op_text_get_hex and file_op_text_hex carry bytes; file_op_text_get
+shows a zero byte as a question mark; file_dir_list is as in 6.5 (a name
+without a handler is read from the local file system).  A save which ends
+with the status 3 stores the identity which the handler gave with
+file_op_identity, so that the next save goes through; the question "write it
+anyway?" cannot be asked later, so a macro which wants it asks first and
+saves with force.  The check of the file layer answers from the last identity
+which came in, and starts a question for the next time.
 
 
 7  Events of the core (C185)

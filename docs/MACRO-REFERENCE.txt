@@ -9964,6 +9964,138 @@ the reason.
       temporary file next to the path and renames it over the path.
       Returns: 1, or 0 with the reason in inq_core_error.
 
+9.28  File handlers: files served by macros
+
+A macro can serve the files of a name start (for example "echo:" or "/ssh:")
+so that edit_file, write_buffer, save as and the look at the file work on them
+as on local files.  The design is in docs/MACRO-REDESIGN.txt, section 6.
+
+  file_dir_list (string path, string command)
+      Lists a directory.  For a name with a registered start the list
+      command of the handler is run; any other name is read from the file
+      system.  The command is run later with the token, the status (0, or 2
+      with the reason as the only item) and the list of entries.  Returns:
+      The token, or 0 with the reason in inq_core_error.
+
+  file_handler_register (string start, list commands)
+      Registers a handler for the names which begin with the start (the
+      longest start wins).  commands is a list of up to six commands: open,
+      save, check, identity, set_path and list.  A handler for a start which
+      has one replaces it.  Returns: 1, or 0 with the reason in
+      inq_core_error (32 handlers at most).
+
+  file_handler_unregister (string start)
+      Removes the handler of a start.  Returns: 1, or 0 if there was none.
+
+  file_op_bytes (int token)
+      Returns the number of bytes of the text of a save.  Returns: The
+      number of bytes (0 if the token is not that of a save).
+
+  file_op_dir (int token, list entries)
+      Gives the entries of a directory to a list command: the names, with a
+      slash after the name of a directory.  End the operation with
+      file_op_done.  Returns: 1, or 0 if the token is not that of a list.
+
+  file_op_done (int token, int status, string message)
+      Ends an operation.  status is 0 for success, 1 for a file which does
+      not exist (a read then gives an empty buffer), 2 for an error (the
+      message gives the reason), 3 for a file which changed on the other end
+      (a save: nothing was written, and the next save goes through), 4 for a
+      file which is read only on the other end. A read puts the text into
+      the buffer, takes the name and the identity of the file and marks the
+      buffer as not changed; a save marks the buffer as saved if it was not
+      changed meanwhile.  Returns: 1, or 0 if there is no such operation.
+
+  file_op_identity (int token, int exists, int size, int mtime_sec,
+                    int mtime_nsec, int mode, int owner, int group,
+                    int writable)
+      Gives the identity of the file on the other end: whether it exists,
+      its size, its modification time, and its mode, owner, group and
+      whether the login may write it (mode -1 means that the settings are
+      not known).  Call it before file_op_done after a read or a save, so
+      that the next check has something to compare with; for the commands
+      check and identity the answer is this call followed by file_op_done
+      with the status 0.  Returns: 1, or 0 if there is no such operation.
+
+  file_op_line_count (int token)
+      Returns the number of lines of the text of a save.  Returns: The
+      number of lines (0 if the token is not that of a save).
+
+  file_op_text (int token, string text)
+      Appends text to the contents of a file which is being read.  The
+      buffer is not changed until file_op_done.  The text may be up to 1 GiB
+      in all.  Returns: 1, or 0 if the token is not that of a read.
+
+  file_op_text_get (int token, int first, int count)
+      Returns the text of a save in slices: the lines first to first + count
+      - 1 of the buffer as it was when the save started, with their line
+      ends, or "" past the end.  A zero byte shows as a question mark; use
+      file_op_text_get_hex for binary text.  Returns: The text.
+
+  file_op_text_get_hex (int token, int first, int count)
+      The same, as hexadecimal text, so that every byte is kept.  Returns:
+      The hexadecimal text.
+
+  file_op_text_hex (int token, string hex)
+      The same for bytes which are given as hexadecimal text (they may hold
+      zero).  Returns: 1, or 0 if the token is not that of a read.
+
+9.29  Questions, secrets and the questions of ssh
+
+ask_user shows a dialog and gives the answer to a macro command; the askpass
+primitives run the service which gives the questions of ssh to a macro.  The
+design is in docs/MACRO-REDESIGN.txt, section 5.
+
+  ask_cancel (int id)
+      Cancels a question which is open; its command gets the status 0.
+      Returns: 1, or 0 if the question is not open.
+
+  ask_user (string kind, string prompt, string command, string tag)
+      Shows a question in a dialog.  kind is "secret" (a hidden field),
+      "yesno" (buttons Yes and No) or "info" (OK).  The answer goes to the
+      command as the arguments ID TAG STATUS ANSWER: the number which this
+      primitive returned, the tag, 1 for an answer or 0 for a cancel (Esc),
+      and the text ("yes" or "no" for a yesno, "" for an info or a cancel).
+      16 questions may be open.  Returns: The number of the question, or 0
+      with the reason in inq_core_error.
+
+  askpass_answer (int id, string answer)
+      Gives the answer to a question which came to the command of
+      askpass_start. A "no" to a yesno question counts as a cancel.
+      Returns: 1, or 0 if the question is gone.
+
+  askpass_cancel (int id)
+      Answers a question of the service with a cancel.  Returns: 1, or 0 if
+      the question is gone.
+
+  askpass_directory ()
+      Returns the private directory of the service, where the sockets of the
+      shared connections of ssh may be put.  Returns: The directory, or ""
+      if the service is not started.
+
+  askpass_env (string tag)
+      Returns the environment which makes ssh ask through the service, as
+      strings NAME=value for the environment argument of job_start:
+      SSH_ASKPASS, SSH_ASKPASS_REQUIRE=force, the socket and the tag of the
+      job.  Returns: A list of four strings, or an empty list if the service
+      is not started.
+
+  askpass_start (string command)
+      Starts the service which receives the questions of the programs which
+      ssh runs, and sets the command which gets them: ID TAG KIND PROMPT,
+      where ID is the number to answer with, TAG the tag which the program
+      was started with (see askpass_env), KIND "secret", "yesno" or "info"
+      and PROMPT the text. Started again, it only replaces the command.
+      Returns: 1, or 0 with the reason in inq_core_error.
+
+  askpass_stop ()
+      Stops the service, answers the open questions with a cancel and
+      removes its private directory.  Returns: 1.
+
+  askpass_was_cancelled (string tag)
+      Tells whether the person cancelled a question of the job with the tag.
+      Returns: 1 or 0.
+
 10  Errors and limits
 =====================
 
@@ -10475,7 +10607,16 @@ names, with the place where each is described.
   _init                              4.7
   above                              9.9
   above_eq                           9.9
+  ask_cancel                         9.29
   ask_key                            9.10
+  ask_user                           9.29
+  askpass_answer                     9.29
+  askpass_cancel                     9.29
+  askpass_directory                  9.29
+  askpass_env                        9.29
+  askpass_start                      9.29
+  askpass_stop                       9.29
+  askpass_was_cancelled              9.29
   assign_to_key                      9.5
   atoi                               9.1
   attach_buffer                      9.9
@@ -10513,6 +10654,18 @@ names, with the place where each is described.
   distance_to_tab                    9.6
   dos                                9.13
   exist                              9.25
+  file_dir_list                      9.28
+  file_handler_register              9.28
+  file_handler_unregister            9.28
+  file_op_bytes                      9.28
+  file_op_dir                        9.28
+  file_op_done                       9.28
+  file_op_identity                   9.28
+  file_op_line_count                 9.28
+  file_op_text                       9.28
+  file_op_text_get                   9.28
+  file_op_text_get_hex               9.28
+  file_op_text_hex                   9.28
   file_pattern                       9.25
   file_stat                          9.22
   find_file                          9.25

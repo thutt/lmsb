@@ -42,6 +42,8 @@ static const struct file_ops *ops = &real_ops;
 
 static file_backend_select backend_select = NULL;
 static void *backend_select_context = NULL;
+static file_backend_select macro_select = NULL;
+static void *macro_select_context = NULL;
 
 
 void
@@ -52,10 +54,30 @@ file_set_backend_hook(file_backend_select select, void *context)
 }
 
 
-/* The back end for a name, or NULL for the local code. */
-static const struct file_backend *
-backend_for(const char *path)
+void
+file_set_macro_backend_hook(file_backend_select select, void *context)
 {
+    macro_select = select;
+    macro_select_context = context;
+}
+
+
+/* The back end for a name, or NULL for the local code.  "context" gets the
+ * context of the hook which found the back end. */
+static const struct file_backend *
+backend_for(const char *path, void **context)
+{
+    const struct file_backend *backend;
+
+    if (macro_select != NULL) {
+        backend = macro_select(macro_select_context, path);
+        if (backend != NULL) {
+            *context = macro_select_context;
+
+            return backend;
+        }
+    }
+    *context = backend_select_context;
     if (backend_select == NULL) {
         return NULL;
     }
@@ -359,6 +381,7 @@ file_open(struct file *file, const char *path, char *message, size_t size)
     struct stat info;
     struct file_identity identity;
     const struct file_backend *backend;
+    void *backend_context = NULL;
     int fd;
     int number;
 
@@ -368,10 +391,9 @@ file_open(struct file *file, const char *path, char *message, size_t size)
 
         return FILES_ERROR;
     }
-    backend = backend_for(path);
+    backend = backend_for(path, &backend_context);
     if (backend != NULL) {
-        return backend->open(backend_select_context, file, path, message,
-                             size);
+        return backend->open(backend_context, file, path, message, size);
     }
     fd = open(path, O_RDONLY | O_NONBLOCK);
     if (fd < 0 && errno == ENOENT) {
@@ -445,6 +467,7 @@ file_set_path(struct file *file, const char *path, char *message, size_t size)
 {
     struct stat info;
     const struct file_backend *backend;
+    void *backend_context = NULL;
 
     message[0] = '\0';
     if (path[0] == '\0') {
@@ -452,10 +475,9 @@ file_set_path(struct file *file, const char *path, char *message, size_t size)
 
         return FILES_ERROR;
     }
-    backend = backend_for(path);
+    backend = backend_for(path, &backend_context);
     if (backend != NULL) {
-        return backend->set_path(backend_select_context, file, path, message,
-                                 size);
+        return backend->set_path(backend_context, file, path, message, size);
     }
     if (strlen(path) >= PATH_MAX) {
         say(message, size, path, "the name is too long");

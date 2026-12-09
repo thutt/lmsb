@@ -180,6 +180,7 @@ macro_core_init(struct macro_core *core, struct macro_engine *engine)
     memset(core, 0, sizeof *core);
     core->engine = engine;
     core->next_job = 1;
+    core->next_token = 1;
     for (i = 0; i < sizeof core->job / sizeof core->job[0]; i++) {
         core->job[i].file_fd = -1;
     }
@@ -220,6 +221,8 @@ macro_core_free(struct macro_core *core)
 {
     size_t i;
 
+    macro_askpass_free(core);
+    macro_filehandler_free(core);
     macro_jobs_free(core);
     macro_general_free(core);
     for (i = 0; i < core->queue_count; i++) {
@@ -343,6 +346,8 @@ macro_core_queue_values(struct macro_core *core, const char *module,
 size_t
 macro_core_poll(struct macro_core *core)
 {
+    macro_askpass_poll(core);
+
     return macro_jobs_poll(core);
 }
 
@@ -459,7 +464,9 @@ macro_core_register(struct macro_engine *engine)
         return 1;
     }
 
-    return macro_jobs_register(engine);
+    return macro_jobs_register(engine) != 0 ||
+        macro_filehandler_register(engine) != 0 ||
+        macro_askpass_register(engine) != 0;
 }
 
 

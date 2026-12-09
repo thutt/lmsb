@@ -29,6 +29,7 @@
 #include "askdialog.h"
 #include "check.h"
 #include "conv.h"
+#include "unused.h"
 #include "keynames.h"
 #include "layer.h"
 #include "screen.h"
@@ -174,6 +175,52 @@ run(const char *prompt, const char *mode, const char *tag,
 }
 
 
+/* What the questions of macros are answered with. */
+static int given_id;
+static int given_count;
+static char given_answer[64];
+static int given_null;
+
+
+static void
+macro_answer(void *context, int id, const char *answer)
+{
+    LMSB_UNUSED(context);
+    given_id = id;
+    given_count++;
+    given_null = answer == NULL;
+    snprintf(given_answer, sizeof given_answer, "%s",
+             answer != NULL ? answer : "");
+}
+
+
+/* Show the dialog of a question of a macro, type, end it. */
+static void
+macro_question(int id, enum askpass_kind kind, const char *prompt,
+               const char *keys, const char *finish)
+{
+    const char *at;
+    int turns = 0;
+
+    CHECK(askdialog_add(&ad, id, kind, prompt) == 0);
+    while (stack.count == 0 && turns < 10) {
+        askdialog_step(&ad, COLUMNS, ROWS);
+        turns++;
+    }
+    CHECK(stack.count == 1);
+    draw_text();
+    CHECK(strstr(drawn, prompt) != NULL);
+    for (at = keys; *at != '\0'; at++) {
+        char text[2] = { *at, '\0' };
+
+        send_key(text, text);
+    }
+    send_key(finish, "");
+    askdialog_step(&ad, COLUMNS, ROWS);
+    CHECK(stack.count == 0);
+}
+
+
 int
 main(void)
 {
@@ -243,6 +290,31 @@ main(void)
     CHECK(askpass_was_cancelled(&ap, "j4") != 0);
     CHECK(stack.count == 0);
 
+    /* The questions of macros: the answer goes to the function, not to the
+     * service of ssh. */
+    askdialog_set_answer(&ad, macro_answer, NULL);
+    macro_question(ASKPASS_MACRO_ID + 1, ASKPASS_SECRET, "Macro secret: ",
+                   "pw", "Enter");
+    CHECK(given_count == 1 && given_id == ASKPASS_MACRO_ID + 1);
+    CHECK_TEXT(given_answer, "pw");
+    macro_question(ASKPASS_MACRO_ID + 2, ASKPASS_SECRET, "Cancel me: ", "x",
+                   "Esc");
+    CHECK(given_count == 2 && given_null != 0);
+    macro_question(ASKPASS_MACRO_ID + 3, ASKPASS_YESNO, "Go on? ", "", "Esc");
+    CHECK(given_count == 3 && strcmp(given_answer, "no") == 0);
+
+    /* A question which is shown, and one which waits, can be withdrawn: no
+     * answer is given. */
+    CHECK(askdialog_add(&ad, ASKPASS_MACRO_ID + 4, ASKPASS_INFO, "First") ==
+          0);
+    CHECK(askdialog_add(&ad, ASKPASS_MACRO_ID + 5, ASKPASS_INFO, "Second") ==
+          0);
+    askdialog_step(&ad, COLUMNS, ROWS);
+    CHECK(stack.count == 1);
+    askdialog_withdraw(&ad, ASKPASS_MACRO_ID + 5);
+    askdialog_withdraw(&ad, ASKPASS_MACRO_ID + 4);
+    CHECK(stack.count == 0 && ad.active == 0 && ad.count == 0);
+    CHECK(given_count == 3);
     /* The end: nothing is left. */
     askdialog_free(&ad);
     askpass_stop(&ap);

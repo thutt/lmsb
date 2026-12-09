@@ -1,0 +1,381 @@
+/*
+ * Copyright (c) 2026 Logic Magicians Software
+ *
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * Test of the file handlers (item C182 part a): a handler for the prefix
+ * "echo:" which serves a file of the current directory through jobs, like a
+ * remote file is served.  "echo:NAME" is the file NAME.  The handler reads
+ * with cat, writes with cat > NAME in slices, and asks for the identity with
+ * stat.  The program tests/test_macro_core.c runs the phases open, save,
+ * dir and watch: for each of them PHASE_start, then the events until
+ * PHASE_done gives 1, then PHASE_check, which gives "" when all is well.
+ * The phase "watch" also looks at the file with the check of the file layer.
+ */
+
+module core_files {
+    int tokens;     // Map of job id to token.
+    int paths;      // Map of job id to the name of the file.
+    int finals;     // Map of job id to the status for file_op_done.
+    int texts;      // Map of job id to the text of the job.
+    int finished;
+    int dir_status;
+    list dir_entries;
+    int dir_token;
+
+    static string key(int id)
+    {
+        string k;
+
+        sprintf(k, "%d", id);
+        return k;
+    }
+
+
+    static string real(string name)
+    {
+        return substr(name, 6, 4096);
+    }
+
+
+    static void job_text(int id, string text)
+    {
+        string old = "";
+
+        if (map_has(texts, key(id)) != 0) {
+            old = map_get(texts, key(id));
+        }
+        map_set(texts, key(id), old + text);
+    }
+
+
+    // The text of a read goes to the file layer as it comes.
+    static void on_read_out(int id, string text)
+    {
+        file_op_text(map_get(tokens, key(id)), text);
+    }
+
+
+    static void on_stat_end(int id, int status, int signaled, int truncated)
+    {
+        list caps;
+        int token = map_get(tokens, key(id));
+        string text = "";
+
+        if (map_has(texts, key(id)) != 0) {
+            text = map_get(texts, key(id));
+        }
+        if (status == 0 &&
+            string_match(text, "([0-9]+) ([0-9]+)", 1, 1, caps) != 0) {
+            file_op_identity(token, 1, atoi(list_get(caps, 2), 10),
+                             atoi(list_get(caps, 3), 10), 0, -1, 0, 0, 1);
+        } else {
+            file_op_identity(token, 0, 0, 0, 0, -1, 0, 0, 1);
+        }
+        file_op_done(token, map_get(finals, key(id)), "");
+        finished++;
+    }
+
+
+    // After a read or a write, find the identity and end the operation.
+    static void identify(int token, string name, int final_status)
+    {
+        int id = job_start(["/bin/sh", "-c",
+                            "stat -c '%s %Y' \"$1\" 2>/dev/null", "sh",
+                            real(name)], [], "",
+                           ["core_files::job_text", "",
+                            "core_files::on_stat_end"], "", 0, 0);
+
+        map_set(tokens, key(id), token);
+        map_set(finals, key(id), final_status);
+    }
+
+
+    static void on_read_end(int id, int status, int signaled, int truncated)
+    {
+        int token = map_get(tokens, key(id));
+
+        if (status == 0) {
+            identify(token, map_get(paths, key(id)), 0);
+        } else if (status == 3) {
+            file_op_done(token, 1, "");
+            finished++;
+        } else {
+            file_op_done(token, 2, "the read failed");
+            finished++;
+        }
+    }
+
+
+    static void h_open(int token, string name)
+    {
+        int id = job_start(["/bin/sh", "-c",
+                            "if [ -e \"$1\" ]; then cat \"$1\"; else exit 3; fi",
+                            "sh", real(name)], [], "",
+                           ["core_files::on_read_out", "",
+                            "core_files::on_read_end"], "", 0, 0);
+
+        map_set(tokens, key(id), token);
+        map_set(paths, key(id), name);
+    }
+
+
+    static void on_write_end(int id, int status, int signaled, int truncated)
+    {
+        int token = map_get(tokens, key(id));
+
+        if (status == 0) {
+            identify(token, map_get(paths, key(id)), 0);
+        } else {
+            file_op_done(token, 2, "the write failed");
+            finished++;
+        }
+    }
+
+
+    static void h_save(int token, string name, int force)
+    {
+        int id = job_start(["/bin/sh", "-c", "cat > \"$1\"", "sh",
+                            real(name)], [], "",
+                           ["", "", "core_files::on_write_end"], "", 2, 0);
+        int lines = file_op_line_count(token);
+        int first = 1;
+
+        map_set(tokens, key(id), token);
+        map_set(paths, key(id), name);
+        while (first <= lines) {
+            job_write(id, file_op_text_get(token, first, 2));
+            first += 2;
+        }
+        job_close_input(id);
+    }
+
+
+    static void h_identity(int token, string name)
+    {
+        identify(token, name, 0);
+    }
+
+
+    static void h_list(int token, string name)
+    {
+        file_op_dir(token, ["one.txt", "sub/"]);
+        file_op_done(token, 0, "");
+        finished++;
+    }
+
+
+    static void on_dir(int token, int status, list entries)
+    {
+        dir_status = status;
+        dir_entries = entries;
+        dir_token = token;
+        finished++;
+    }
+
+
+    static string setup(void)
+    {
+        tokens = map_new();
+        paths = map_new();
+        finals = map_new();
+        texts = map_new();
+        finished = 0;
+        if (file_handler_register("echo:", ["core_files::h_open",
+                                            "core_files::h_save",
+                                            "core_files::h_identity",
+                                            "core_files::h_identity", "",
+                                            "core_files::h_list"]) != 1) {
+            return "file_handler_register";
+        }
+        return "";
+    }
+
+
+    string open_start(void)
+    {
+        string r = setup();
+
+        if (r != "") {
+            return r;
+        }
+        write_file_lines("src.txt", ["alpha", "beta"]);
+        if (edit_file("echo:src.txt") != 1) {
+            return "edit_file of a handled name";
+        }
+        return "";
+    }
+
+
+    int open_done(void)
+    {
+        return finished >= 1;
+    }
+
+
+    string open_check(void)
+    {
+        list l;
+
+        buffer_get_lines(1, 2, l);
+        if (list_join(l, ",") != "alpha,beta") {
+            return "the text of the file: " + list_join(l, ",");
+        }
+        return "";
+    }
+
+
+    // A file which does not exist is a new file.
+    string new_start(void)
+    {
+        finished = 0;
+        if (edit_file("echo:missing.txt") != 1) {
+            return "edit_file of a missing file";
+        }
+        return "";
+    }
+
+
+    int new_done(void)
+    {
+        return finished >= 1;
+    }
+
+
+    string new_check(void)
+    {
+        if (buffer_line_count() > 1) {
+            return "a new file must be empty";
+        }
+        return "";
+    }
+
+
+    // Edit the buffer of src.txt again and save it.
+    string save_start(void)
+    {
+        finished = 0;
+        if (edit_file("echo:src.txt") != 1) {
+            return "edit_file again";
+        }
+        return "";
+    }
+
+
+    int save_done(void)
+    {
+        return finished >= 1;
+    }
+
+
+    string save_check(void)
+    {
+        return "";
+    }
+
+
+    // Change the text and save it: the new lines are written in front of the
+    // old ones.
+    string save2_start(void)
+    {
+        finished = 0;
+        buffer_set_lines(1, 0, ["gamma", "delta", "epsilon"]);
+        if (write_buffer() != 1) {
+            return "write_buffer of a handled name";
+        }
+        return "";
+    }
+
+
+    int save2_done(void)
+    {
+        return finished >= 1;
+    }
+
+
+    string save2_check(void)
+    {
+        list l;
+
+        if (read_file_lines("src.txt", l) != 5 ||
+            list_join(l, ",") != "gamma,delta,epsilon,alpha,beta") {
+            return "the file after the save: " + list_join(l, ",");
+        }
+        return "";
+    }
+
+
+    string dir_start(void)
+    {
+        finished = 0;
+        if (file_dir_list("echo:somewhere", "core_files::on_dir") == 0) {
+            return "file_dir_list of a handled name";
+        }
+        return "";
+    }
+
+
+    int dir_done(void)
+    {
+        return finished >= 1;
+    }
+
+
+    string dir_check(void)
+    {
+        if (dir_status != 0 || list_join(dir_entries, ",") != "one.txt,sub/") {
+            return "the listing from the handler: " + list_join(dir_entries, ",");
+        }
+        return "";
+    }
+
+
+    // A local directory is listed without a handler.
+    string dir2_start(void)
+    {
+        finished = 0;
+        write_file_lines("local_a.txt", ["x"]);
+        if (file_dir_list(".", "core_files::on_dir") == 0) {
+            return "file_dir_list of a local name";
+        }
+        return "";
+    }
+
+
+    int dir2_done(void)
+    {
+        return finished >= 1;
+    }
+
+
+    string dir2_check(void)
+    {
+        if (dir_status != 0 || list_find(dir_entries, "local_a.txt") == 0) {
+            return "the local listing: " + list_join(dir_entries, ",");
+        }
+        if (file_dir_list("/nonexistent-dir", "core_files::on_dir") == 0) {
+            return "file_dir_list of a missing directory";
+        }
+        return "";
+    }
+
+
+    string change_start(void)
+    {
+        write_file_lines("src.txt", ["changed on the other end", "x", "y", "z", "and a longer tail"]);
+        return "";
+    }
+}

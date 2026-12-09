@@ -34,8 +34,11 @@
 #ifndef MACRO_CORE_H
 #define MACRO_CORE_H
 
+#include "askpass.h"
+#include "files.h"
 #include "jobs.h"
 #include "macro.h"
+#include "remote.h"
 
 #include <stddef.h>
 
@@ -119,6 +122,96 @@ struct core_job {
     size_t partial_capacity[2];
 };
 
+/* The file handlers: the prefixes of names which macros serve. */
+#define FH_MAX 32
+#define FH_PREFIX 64
+#define FH_COMMANDS 6
+#define FOP_MAX 64
+#define FOP_TEXT_MAX 1073741824
+#define FOP_WATCH 32
+
+/* The commands of a handler, in the order of file_handler_register. */
+enum fh_command {
+    FH_OPEN,
+    FH_SAVE,
+    FH_CHECK,
+    FH_IDENTITY,
+    FH_SET_PATH,
+    FH_LIST
+};
+
+struct core_handler {
+    int used;
+    char prefix[FH_PREFIX];
+    char *module;
+    char *command[FH_COMMANDS];
+};
+
+enum fop_kind {
+    FOP_FREE,
+    FOP_OPEN,
+    FOP_SAVE,
+    FOP_IDENTITY,
+    FOP_DIR
+};
+
+/* An operation of a file handler which has not ended. */
+struct core_fop {
+    int token;                  /* Zero for a free place. */
+    enum fop_kind kind;
+    int buffer;                 /* The number of the buffer, or zero. */
+    char *path;
+    char *text;                 /* Staged text (open), snapshot (save). */
+    size_t length;
+    size_t capacity;
+    size_t *lines;              /* Offsets of the lines of a snapshot. */
+    size_t line_count;
+    int lines_known;
+    size_t changes;             /* The change count of a saved buffer. */
+    int force;
+    int have_identity;
+    struct file_identity identity;
+    char *callback;             /* The command of a directory list. */
+    char *callback_module;
+    struct macro_value entries;
+};
+
+/* What is known of the identity of the file of a buffer on the other end. */
+struct core_watch {
+    int buffer;                 /* Zero for a free place. */
+    int running;
+    int fresh;                  /* An answer which was not given yet. */
+    int have;                   /* An answer is known (for the check). */
+    int missing;
+    struct file_identity answer;
+};
+
+/* Questions to the person (ask_user): the dialogs are the business of the
+ * front end, which gives the answers back with macro_core_answer. */
+#define ASK_MAX 16
+#define ASK_ID_BASE ASKPASS_MACRO_ID
+
+enum ask_kind {
+    ASK_KIND_SECRET,
+    ASK_KIND_YESNO,
+    ASK_KIND_INFO
+};
+
+struct core_asker {
+    /* Show a question; returns zero if it is shown (or queued). */
+    int (*ask)(void *context, int id, enum ask_kind kind, const char *prompt);
+    /* Withdraw a question which is not answered yet. */
+    void (*cancel)(void *context, int id);
+    void *context;
+};
+
+struct core_question {
+    int id;                     /* Zero for a free place. */
+    char *command;
+    char *module;
+    char *tag;
+};
+
 struct core_map_item {
     char *key;
     struct macro_value value;
@@ -147,6 +240,19 @@ struct macro_core {
     struct core_map map[MAP_MAX];
     char error[200];            /* The reason of the last failure. */
     int delivering;             /* A command of an event is running. */
+    struct core_asker asker;
+    struct core_question question[ASK_MAX];
+    int next_question;
+    struct askpass service;     /* The questions of ssh, for the macros. */
+    int service_on;
+    char *service_command;
+    char *service_module;
+    char helper[PATH_MAX];      /* The program which ssh runs to ask. */
+    struct core_handler handler[FH_MAX];
+    struct core_fop fop[FOP_MAX];
+    struct core_watch watch[FOP_WATCH];
+    int next_token;
+    const struct net_buffers *buffers;  /* How to reach the buffers. */
     struct re_pattern *pattern; /* The last pattern compiled for a string. */
     char *pattern_text;
     int pattern_syntax;
@@ -280,6 +386,61 @@ macro_jobs_poll(struct macro_core *core);
 
 int
 macro_jobs_wait_ms(const struct macro_core *core);
+
+
+/* The file handlers (macro_filehandler.c). */
+
+/* Register the primitives of the file handlers. */
+int
+macro_filehandler_register(struct macro_engine *engine);
+
+
+/* Tie the core to the table of buffers (the hooks must stay valid) and make
+ * the file layer ask the handlers.  NULL hooks make no buffer reachable.
+ * Without a call the handlers cannot open a file. */
+void
+macro_filehandler_attach(struct macro_core *core,
+                         const struct net_buffers *buffers);
+
+
+/* Remove the hook and free the operations and the handlers. */
+void
+macro_filehandler_free(struct macro_core *core);
+
+
+/* Questions and secrets (macro_askpass.c). */
+
+int
+macro_askpass_register(struct macro_engine *engine);
+
+
+/* The front end shows the questions; NULL for none. */
+void
+macro_core_set_asker(struct macro_core *core, const struct core_asker *asker);
+
+
+/* The program which ssh runs to ask a question (askpass_env gives it). */
+void
+macro_core_set_helper(struct macro_core *core, const char *path);
+
+
+/*
+ * The front end gives the answer to a question of ask_user: the text, or NULL
+ * for a cancel.  The command of the question is queued with the answer, and
+ * the copy of the answer which the core made is wiped.
+ */
+void
+macro_core_answer(struct macro_core *core, int id, const char *answer);
+
+
+/* Read the questions of the programs which ssh runs; called by the poll. */
+void
+macro_askpass_poll(struct macro_core *core);
+
+
+/* Cancel the questions, stop the service; called when the core is freed. */
+void
+macro_askpass_free(struct macro_core *core);
 
 
 /* The other groups of primitives of the core. */

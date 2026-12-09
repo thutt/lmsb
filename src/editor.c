@@ -405,6 +405,7 @@ editor_init(struct editor *editor, size_t width, size_t height)
         return 1;
     }
     editor->macros.core = &editor->core;
+    macro_filehandler_attach(&editor->core, editor->net.buffers);
     editor->macros.keys = &editor->keys;
     macro_keys_set_deliver(&editor->keys, deliver_key, editor);
     macro_set_loader(editor->engine, load_macro_file, editor);

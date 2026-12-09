@@ -811,7 +811,7 @@ loop_step(struct state *state)
         state->recovery_wait = 0;
         offer_recovery(state);
     }
-    if (state->askpass_on != 0) {
+    {
         const struct screen *screen = fe_screen(state->fe);
 
         askdialog_step(&state->askdialog, screen->columns, screen->rows);
@@ -878,14 +878,54 @@ askpass_helper_path(const char *program, char *path, size_t size)
 }
 
 
+/* The questions of macros (ask_user) are shown in the same dialog; the
+ * answers go back to the core. */
+static int
+macro_ask(void *context, int id, enum ask_kind kind, const char *prompt)
+{
+    struct state *state = context;
+
+    return askdialog_add(&state->askdialog, id,
+                         kind == ASK_KIND_SECRET ? ASKPASS_SECRET :
+                         kind == ASK_KIND_YESNO ? ASKPASS_YESNO :
+                         ASKPASS_INFO, prompt);
+}
+
+
+static void
+macro_ask_cancel(void *context, int id)
+{
+    struct state *state = context;
+
+    askdialog_withdraw(&state->askdialog, id);
+}
+
+
+static void
+macro_answer(void *context, int id, const char *answer)
+{
+    struct state *state = context;
+
+    macro_core_answer(&state->editor.core, id, answer);
+}
+
+
 /* Let ssh ask its questions in a dialog (askpass.h, askdialog.h). */
 static void
 askpass_begin(struct state *state, const char *program)
 {
     char helper[PATH_MAX];
     char error[200];
+    struct core_asker asker;
 
     askdialog_init(&state->askdialog, &state->askpass, &state->layers);
+    asker.ask = macro_ask;
+    asker.cancel = macro_ask_cancel;
+    asker.context = state;
+    macro_core_set_asker(&state->editor.core, &asker);
+    askdialog_set_answer(&state->askdialog, macro_answer, state);
+    askpass_helper_path(program, helper, sizeof helper);
+    macro_core_set_helper(&state->editor.core, helper);
     if (askpass_start(&state->askpass, NULL, askdialog_ask, &state->askdialog,
                       error, sizeof error) != 0) {
         fprintf(stderr, "lmsb: ssh will not ask questions: %s\n", error);
@@ -893,7 +933,6 @@ askpass_begin(struct state *state, const char *program)
         return;
     }
     state->askpass_on = 1;
-    askpass_helper_path(program, helper, sizeof helper);
     net_set_askpass(&state->editor.net, &state->askpass, helper);
     if (state->editor.net.askpass == NULL) {
         askpass_stop(&state->askpass);
@@ -907,9 +946,7 @@ askpass_begin(struct state *state, const char *program)
 static void
 askpass_end_questions(struct state *state)
 {
-    if (state->askpass_on != 0) {
-        askdialog_free(&state->askdialog);
-    }
+    askdialog_free(&state->askdialog);
 }
 
 

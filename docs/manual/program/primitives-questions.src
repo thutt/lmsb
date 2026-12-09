@@ -1,0 +1,178 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The primitives of the group network, one headline for each primitive.
+
+# The primitives of the group questions, one headline for each primitive.
+.doc Primitives for questions and ssh
+.h1 Primitives for questions and ssh [prog-primitives-questions]
+.ix primitives, questions
+{c:ask_user} shows a question in a dialog (a hidden field for a secret) and
+does not wait: the answer is given later to a command, which is a macro name
+with arguments (the form of {c:execute_macro}).  The command is run as the
+module of the macro which asked, from the main loop, with the number of the
+question, the tag, the status (1 for an answer, 0 for a cancel) and the
+answer.  The core does not store the answer: the string which holds it is
+wiped when its last owner goes, and it is written in no message and no log. A
+macro should pass it on at once (for example to {c:job_write}) and not keep
+it.
+
+When a program run by {c:ssh} needs a password, a passphrase or an answer to a
+question of the host key, it runs the program named in the variable
+{c:SSH_ASKPASS}, which asks the editor through a socket.  {c:askpass_start}
+starts the service which listens there, {c:askpass_env} gives the variables
+for the environment of {c:ssh} (see {c:job_start}), and each question comes to
+a command as an event.  The macro shows the question with {c:ask_user} and
+gives the answer with {c:askpass_answer}, or {c:askpass_cancel}.
+
+.h2 The primitives [prog-primitives-questions-list]
+.h3 ask_cancel [prog-primitives-questions-ask-cancel]
+Cancels a question which is open; its command gets the status 0.
+.code
+ask_cancel (int id)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int
+.end
+Result: 1, or 0 if the question is not open.
+Messages: none.
+Related: {c:ask_user}, {x:prog-primitives-questions-ask-user}.
+
+.h3 ask_user [prog-primitives-questions-ask-user]
+Shows a question in a dialog.  kind is "secret" (a hidden field), "yesno"
+(buttons Yes and No) or "info" (OK).  The answer goes to the command as the
+arguments ID TAG STATUS ANSWER: the number which this primitive returned, the
+tag, 1 for an answer or 0 for a cancel (Esc), and the text ("yes" or "no" for
+a yesno, "" for an info or a cancel).  16 questions may be open.
+.code
+ask_user (string kind, string prompt, string command, string tag)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:kind} | a string
+{c:prompt} | a string
+{c:command} | a command (a macro name with arguments)
+{c:tag} | a string
+.end
+Result: The number of the question, or 0 with the reason in
+{c:inq_core_error}.
+Messages: The kind is secret, yesno or info.
+Related: {c:ask_cancel}, {x:prog-primitives-questions-ask-cancel}.
+
+.h3 askpass_answer [prog-primitives-questions-askpass-answer]
+Gives the answer to a question which came to the command of {c:askpass_start}.
+A "no" to a yesno question counts as a cancel.
+.code
+askpass_answer (int id, string answer)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int
+{c:answer} | a string
+.end
+Result: 1, or 0 if the question is gone.
+Messages: none.
+Related: {c:askpass_cancel}, {x:prog-primitives-questions-askpass-cancel}.
+
+.h3 askpass_cancel [prog-primitives-questions-askpass-cancel]
+Answers a question of the service with a cancel.
+.code
+askpass_cancel (int id)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int
+.end
+Result: 1, or 0 if the question is gone.
+Messages: none.
+Related: {c:askpass_answer}, {x:prog-primitives-questions-askpass-answer}.
+
+.h3 askpass_directory [prog-primitives-questions-askpass-directory]
+Returns the private directory of the service, where the sockets of the shared
+connections of {c:ssh} may be put.
+.code
+askpass_directory ()
+.end
+Arguments: none.
+Result: The directory, or "" if the service is not started.
+Messages: none.
+Related: {c:askpass_env}, {x:prog-primitives-questions-askpass-env}.
+
+.h3 askpass_env [prog-primitives-questions-askpass-env]
+Returns the environment which makes {c:ssh} ask through the service, as
+strings {c:NAME=value} for the environment argument of {c:job_start}:
+{c:SSH_ASKPASS}, {c:SSH_ASKPASS_REQUIRE=force}, the socket and the tag of the
+job.
+.code
+askpass_env (string tag)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:tag} | a string
+.end
+Result: A list of four strings, or an empty list if the service is not
+started.
+Messages: none.
+Related: {c:askpass_directory},
+{x:prog-primitives-questions-askpass-directory}.
+
+.h3 askpass_start [prog-primitives-questions-askpass-start]
+Starts the service which receives the questions of the programs which {c:ssh}
+runs, and sets the command which gets them: ID TAG KIND PROMPT, where ID is
+the number to answer with, TAG the tag which the program was started with (see
+{c:askpass_env}), KIND "secret", "yesno" or "info" and PROMPT the text.
+Started again, it only replaces the command.
+.code
+askpass_start (string command)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:command} | a command (a macro name with arguments)
+.end
+Result: 1, or 0 with the reason in {c:inq_core_error}.
+Messages: none.
+Related: {c:askpass_stop}, {x:prog-primitives-questions-askpass-stop}.
+
+.h3 askpass_stop [prog-primitives-questions-askpass-stop]
+Stops the service, answers the open questions with a cancel and removes its
+private directory.
+.code
+askpass_stop ()
+.end
+Arguments: none.
+Result: 1.
+Messages: none.
+Related: {c:askpass_start}, {x:prog-primitives-questions-askpass-start}.
+
+.h3 askpass_was_cancelled [prog-primitives-questions-askpass-was-cancelled]
+Tells whether the person cancelled a question of the job with the tag.
+.code
+askpass_was_cancelled (string tag)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:tag} | a string
+.end
+Result: 1 or 0.
+Messages: none.
+Related: {c:askpass_cancel}, {x:prog-primitives-questions-askpass-cancel}.
