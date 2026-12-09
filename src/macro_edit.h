@@ -43,7 +43,6 @@ struct idle;
 #define MACRO_EDIT_COMMAND 400
 
 struct file;
-struct build;
 struct macro_dialog;
 struct macro_marks;
 struct mouse;
@@ -88,7 +87,6 @@ struct macro_editor {
     size_t saved_column[MACRO_EDIT_SAVED];
     size_t saved_count;
     struct file *file;
-    struct build *build;    /* The build and the errors; may be NULL. */
     struct macro_marks *marks;  /* Marks, scrap and undo (macro_marks.h). */
     struct macro_lang *lang;    /* The state of macro_lang.c. */
     struct macro_keys *keys;    /* The key maps (macro_keys.h). */

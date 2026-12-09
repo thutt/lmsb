@@ -1493,7 +1493,7 @@ module remote {
 
     /*
      * Test the conditions of the build table for the file of a remote name
-     * on the other end, and tell the editor (build_remote_answer) which rule
+     * on the other end, and tell the module build (remote_answer) which rule
      * holds, so that compile can plan the build.  The macro command is
      * called with 1 or 0, the reason (when 0) and the tag.  The command must
      * be public.
@@ -1516,7 +1516,7 @@ module remote {
             execute_macro(command, 0, why, tag);
             return;
         }
-        text = build_remote_rules(name);
+        text = build::remote_rules(name);
         if (text == "") {
             execute_macro(command, 0, "There are no rules for " + name + ".",
                           tag);
@@ -1563,10 +1563,10 @@ module remote {
         answer = tagged(out, "B-RULE");
         if (answer != "" && string_match(answer, "^([0-9]+) (.*)$", 1, 1,
                                          found)) {
-            build_remote_answer(name, atoi(list_get(found, 2), 10),
+            build::remote_answer(name, atoi(list_get(found, 2), 10),
                                 list_get(found, 3));
         } else {
-            build_remote_answer(name, -1, "");
+            build::remote_answer(name, -1, "");
         }
         execute_macro(command, 1, "", list_get(parts, 3));
     }

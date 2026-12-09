@@ -18,10 +18,10 @@
 /*
  * The error list of the last build: go to the next, the previous or the first
  * error, and show the current one.  The list is made while a build runs (see
- * compile.cb and docs/BUILD-DESIGN.txt); the primitives next_error,
- * previous_error, first_error, error_count and error_current work on it, and
- * this module opens the file, moves the cursor and shows the message.  The
- * keys are assigned in errors_keys.cb.
+ * compile.cb and docs/BUILD-DESIGN.txt); the module build keeps it (next,
+ * previous, first, count and current work on it), and this module opens the
+ * file, moves the cursor and shows the message.  The keys are assigned in
+ * errors_keys.cb.
  */
 
 module errors {
@@ -37,14 +37,22 @@ module errors {
      * number in the list from 1, or 0 if there is none. */
     int refresh(void)
     {
-        return error_current(file, line, column, kind, text);
+        int number;
+
+        number = build::current();
+        file = build::cur_file;
+        line = build::cur_line;
+        column = build::cur_column;
+        kind = build::cur_kind;
+        text = build::cur_text;
+        return number;
     }
 
 
     /* Say why there is no error to go to. */
     static void none(string what)
     {
-        if (error_count(0) == 0) {
+        if (build::count(0) == 0) {
             error("There are no errors.");
         } else {
             error(what);
@@ -106,7 +114,7 @@ module errors {
     /* Ctrl-N: go to the next error. */
     void go_next(void)
     {
-        if (next_error()) {
+        if (build::next()) {
             go_current();
         } else {
             none("There are no more errors.");
@@ -117,7 +125,7 @@ module errors {
     /* Ctrl-P: go to the previous error. */
     void go_previous(void)
     {
-        if (previous_error()) {
+        if (build::previous()) {
             go_current();
         } else {
             none("There is no previous error.");
@@ -128,7 +136,7 @@ module errors {
     /* Go to the first error. */
     void go_first(void)
     {
-        if (first_error()) {
+        if (build::first()) {
             go_current();
         } else {
             none("There are no errors.");

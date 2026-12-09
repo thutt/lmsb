@@ -18,9 +18,8 @@
 /*
  * The build: compile the file of the buffer, in the background or at once,
  * ask for a command, stop a build, and say how the last one ended.  The
- * primitives compile, compile_status and stop_job do the work (see
- * docs/BUILD-DESIGN.txt); the errors are in errors.cb.  The keys are assigned
- * in errors_keys.cb.
+ * module build does the work (see docs/BUILD-DESIGN.txt); the errors are in
+ * errors.cb.  The keys are assigned in errors_keys.cb.
  */
 
 module compile {
@@ -35,10 +34,26 @@ module compile {
     }
 
 
+    /* Start a build of the file of the buffer: an empty command is the
+     * command of the table.  The modes are the sum of 1 (background: return
+     * at once) and 2 (warnings only).  Returns 0 with a message if the build
+     * did not start, 1 for a background build which was started, and for any
+     * other the state in which it ended (2 succeeded, 3 failed, 4 stopped). */
+    int run(string command, int modes)
+    {
+        string full;
+        string extension;
+        string short_name;
+
+        inq_names(full, extension, short_name);
+        return build::compile_file(full, command, modes);
+    }
+
+
     /* Start the build in the background and say so. */
     static void go(string command)
     {
-        if (compile(command, 1) != 0) {
+        if (run(command, 1) != 0) {
             message("Build started.");
         }
     }
@@ -97,8 +112,8 @@ module compile {
         if (!saved()) {
             return 0;
         }
-        state = compile("", 0);
-        if (state == 3 && error_count(1) > 0) {
+        state = run("", 0);
+        if (state == 3 && build::count(1) > 0) {
             errors::go_first();
         }
         return state == 2;
@@ -124,7 +139,7 @@ module compile {
     /* Ask the running build to end. */
     void stop(void)
     {
-        if (stop_job(0)) {
+        if (build::stop(0)) {
             message("Stopping the build.");
         } else {
             error("No build is running.");
@@ -135,20 +150,17 @@ module compile {
     /* Say how the last build ended, or that it runs. */
     void status(void)
     {
-        int code;
-        int errors_found;
-        int warnings_found;
         int state;
 
-        state = compile_status(code, errors_found, warnings_found);
+        state = build::status();
         if (state == 0) {
             message("There has been no build.");
         } else if (state == 1) {
             message("A build is running: %d errors, %d warnings so far.",
-                    errors_found, warnings_found);
+                    build::errors_found, build::warnings_found);
         } else {
-            message("Last build: status %d, %d errors, %d warnings.", code,
-                    errors_found, warnings_found);
+            message("Last build: status %d, %d errors, %d warnings.",
+                    build::code, build::errors_found, build::warnings_found);
         }
     }
 }

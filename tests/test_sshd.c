@@ -38,7 +38,6 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "macro_core.h"
-#include "build.h"
 #include "check.h"
 #include "conv.h"
 #include "editor.h"
@@ -1441,6 +1440,15 @@ static const char change_probe[] =
     "    {\n"
     "        return sprintf_text(code) + \":\" + why;\n"
     "    }\n"
+    "    string plan(string name)\n"
+    "    {\n"
+    "        string text;\n"
+    "\n"
+    "        build::load();\n"
+    "        text = build::plan_for(name);\n"
+    "        return text + \"|\" + build::plan_command + \"|\" +\n"
+    "            build::plan_host + \"|\" + build::plan_directory;\n"
+    "    }\n"
     "}\n";
 
 
@@ -1547,13 +1555,63 @@ test_changes(void)
 }
 
 
+/* The plan of the module build for a file, as the macro rchange::plan gives
+ * it: the sentence of the failure (empty when there is a plan), the command,
+ * the host and the directory, separated by bars. */
+struct plan {
+    char message[512];
+    char command[PATH_MAX * 3];
+    char host[256];
+    char directory[PATH_MAX * 2];
+};
+
+
+static int
+plan_for(const char *name, struct plan *plan)
+{
+    char call[PATH_MAX * 2 + 32];
+    struct macro_value result;
+    struct macro_error error;
+    char *fields[4];
+    char *text;
+    size_t i;
+
+    snprintf(call, sizeof call, "rchange::plan %s", name);
+    memset(&result, 0, sizeof result);
+    CHECK(macro_execute(ed.engine, call, &result, &error) == 0);
+    memset(plan, 0, sizeof *plan);
+    text = result.type == MACRO_STRING ? result.s : NULL;
+    if (text == NULL) {
+        macro_value_clear(&result);
+
+        return 1;
+    }
+    fields[0] = plan->message;
+    fields[1] = plan->command;
+    fields[2] = plan->host;
+    fields[3] = plan->directory;
+    for (i = 0; i < 4; i++) {
+        size_t length = strcspn(text, "|");
+
+        memcpy(fields[i], text, length);
+        fields[i][length] = '\0';
+        text += length;
+        if (*text == '|') {
+            text++;
+        }
+    }
+    macro_value_clear(&result);
+
+    return plan->message[0] != '\0';
+}
+
+
 /* The conditions of the build table are tested on the other end, and the
  * answer is the plan of the build for the file. */
 static void
 test_build_conditions(void)
 {
-    struct build_plan plan;
-    char message[512];
+    struct plan plan;
     char dir[PATH_MAX * 2];
     char path[PATH_MAX * 2];
     char name[PATH_MAX * 2];
@@ -1570,14 +1628,11 @@ test_build_conditions(void)
     remote_name(name, sizeof name, "kplain", path);
 
     /* Without the answer there is no plan: the editor cannot wait. */
-    CHECK(build_load(&ed.build, message, sizeof message) == 0);
-    CHECK(build_plan_for(&ed.build, name, &plan, message, sizeof message) !=
-          0);
-    CHECK(strstr(message, "have not been tested") != NULL);
+    CHECK(plan_for(name, &plan) != 0);
+    CHECK(strstr(plan.message, "have not been tested") != NULL);
     snprintf(command, sizeof command, "rchange::probe %s", name);
     CHECK(strcmp(change_of(command), "1:") == 0);
-    CHECK(build_plan_for(&ed.build, name, &plan, message, sizeof message) ==
-          0);
+    CHECK(plan_for(name, &plan) == 0);
     CHECK(strcmp(plan.command, "make") == 0);
     CHECK(strcmp(plan.host, "kplain") == 0);
     CHECK(strcmp(plan.directory, dir) == 0);
@@ -1585,16 +1640,14 @@ test_build_conditions(void)
     /* The answer is for one file: another name has none. */
     path_in(path, sizeof path, dir, "other.c");
     remote_name(name, sizeof name, "kplain", path);
-    CHECK(build_plan_for(&ed.build, name, &plan, message, sizeof message) !=
-          0);
+    CHECK(plan_for(name, &plan) != 0);
 
     /* A rule which always holds runs where the file is. */
     path_in(path, sizeof path, dir, "src/tool.cb");
     remote_name(name, sizeof name, "kplain", path);
     snprintf(command, sizeof command, "rchange::probe %s", name);
     CHECK(strcmp(change_of(command), "1:") == 0);
-    CHECK(build_plan_for(&ed.build, name, &plan, message, sizeof message) ==
-          0);
+    CHECK(plan_for(name, &plan) == 0);
     CHECK(strstr(plan.command, "lmsbcb") != NULL);
     path_in(path, sizeof path, dir, "src");
     CHECK(strcmp(plan.directory, path) == 0);

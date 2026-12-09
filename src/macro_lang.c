@@ -605,6 +605,45 @@ prim_language_names(struct macro_call *call)
 }
 
 
+/*
+ * inq_macro_dirs (list): the directories of the macro path, in the order in
+ * which a data file is looked for.  Returns how many there are.
+ */
+static int
+prim_inq_macro_dirs(struct macro_call *call)
+{
+    struct macro_lang *state = state_of(editor_of(call));
+    struct macro_value list;
+    size_t i;
+    int rc;
+
+    memset(&list, 0, sizeof list);
+    if (macro_value_set_list(&list) != 0) {
+        return macro_fail(call, "out of memory");
+    }
+    for (i = 0; state != NULL && i < state->dir_count; i++) {
+        struct macro_value item;
+
+        memset(&item, 0, sizeof item);
+        if (macro_value_set_string(&item, state->dirs[i]) != 0 ||
+            macro_list_append(list.list, &item) != 0) {
+            macro_value_clear(&item);
+            macro_value_clear(&list);
+
+            return macro_fail(call, "out of memory");
+        }
+        macro_value_clear(&item);
+    }
+    rc = macro_out_value(call, 0, &list);
+    if (rc == 0) {
+        rc = macro_return_int(call, to_int(list.list->count));
+    }
+    macro_value_clear(&list);
+
+    return rc;
+}
+
+
 /* The words of a list, as one string with blanks between. */
 static void
 join_words(const struct lang_words *words, char *out, size_t size)
@@ -1357,6 +1396,7 @@ static const struct macro_primitive primitives[] = {
     { "set_language", "s", prim_set_language },
     { "inq_language", "", prim_inq_language },
     { "language_names", "L", prim_language_names },
+    { "inq_macro_dirs", "L", prim_inq_macro_dirs },
     { "language_setting", "ss", prim_language_setting },
     { "detect_language", "S", prim_detect_language },
     { "language_param", "sss", prim_language_param },

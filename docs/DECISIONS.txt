@@ -2049,3 +2049,25 @@ C179 (2026-12-08, farm writer): the configuration screen of every language.
     asks for the cursor of a file whose text comes later.  net_wait waited
     only for the C jobs, so the error list did not wait for a file read by the
     module; the place is now kept for the read of that name.
+
+
+The build and the error list are macros (C199, 2026-12-09)
+
+  Decision: the build and the error list are the module macros/build.cb.  The
+  C of src/build.c, src/errors.c and src/buildkeys.c is removed; only
+  run_command, dos, inq_environment and inq_cmd_line stay in C
+  (src/macro_build.c) because they run a shell line to its end.
+  What C was added and why: string_pattern (a pattern read from a data file
+  must be checked, and a bad pattern in string_match fails the macro and
+  nothing can catch that), inq_macro_dirs (a macro cannot learn the
+  directories of the macro path, and the form files of all of them are used),
+  and a table of 32 compiled patterns in place of one (a rule table of a dozen
+  expressions matched against every line compiled each of them again for each
+  line).
+  What is lost: a build which waits for its end cannot be stopped by Esc
+  (buildkeys); a macro cannot be interrupted there but by Ctrl-C of the
+  terminal.  The wait builds are used by scripts and tests; the key of the
+  person (Alt-F10) starts a background build.  The speed: 200000 lines of
+  output are read in about 12 seconds in a debug build (about 60 microseconds
+  for a line with about a dozen rules), in slices of the events of the core
+  of at most 100 ms.

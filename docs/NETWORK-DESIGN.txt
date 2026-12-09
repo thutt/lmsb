@@ -95,7 +95,7 @@ netbuf_open describe the code which was removed; their replacements are:
     name its whole form from the home directories which reads of directories
     showed (dired uses it before it calls dir_absolute).
   - The conditions of the build table: remote::build_probe tests them on the
-    other end and tells the rule which holds to build_remote_answer; compile
+    other end and tells the rule which holds to build::remote_answer; compile
     starts when the answer has come (macros/compile.cb).
   - The cursor of a file which is read in the background: file_place_cursor
     (replaces net_wait and net_restore_view); the session, the reload of a
@@ -392,15 +392,15 @@ expanded there); with the terminal flag it is -tt.  The code of the editor
 cannot wait for a connection, so the macro answers "!" and a reason when the
 connection of the host is not up, and makes it (with the questions of ssh) for
 the next call.  macro_remote_line (src/macro_build.c) calls the macro and
-gives the line to the build, to run_command, to dos and to the terminal.
-build_plan_for (src/build.c) takes a remote name apart: the rules of the table
-are tried in order, the conditions "file" and "program" run on the other end
-(remote_condition_holds: a search upward for the file, "command -v" for the
-program), and the plan has the host and the prefix.  build_start_remote starts
-the job with the line of ssh and the remote directory as the base of the error
-parser; error_parser_set_prefix makes every whole name of the output the name
-/ssh:HOST:/NAME.  run_command and dos (src/macro_build.c) use the same line
-for a remote buffer.  The terminal (src/macro_term.c) takes the same line with
+gives the line to run_command, to dos and to the terminal; the module build
+(macros/build.cb) calls it for a build.  build::plan_for takes a remote name
+apart: the rules of the table are tried in order, the conditions "file" and
+"program" run on the other end (remote_condition_holds: a search upward for
+the file, "command -v" for the program), and the plan has the host and the
+prefix.  compile_file starts the job with the line of ssh and the remote
+directory as the base of the error parser; parse_start makes every whole name
+of the output the name /ssh:HOST:/NAME.  run_command and dos
+(src/macro_build.c) use the same line for a remote buffer.  The terminal (src/macro_term.c) takes the same line with
 ssh -tt.  The macro errors::go_current calls net_wait after edit_file of a
 remote name, because the text of the file comes in the background.
 

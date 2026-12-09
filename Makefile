@@ -185,8 +185,6 @@ PROGRAM_OBJECTS = main args charwidth screen boxdraw ctldraw keynames buffer \
 	macro_colors2 \
 	macro_config \
 	jobs \
-	errors \
-	build \
 	macro_build \
 	layer \
 	menu \
@@ -216,7 +214,6 @@ PROGRAM_OBJECTS = main args charwidth screen boxdraw ctldraw keynames buffer \
 	ide \
 	macro_ide \
 	filebuf \
-	buildkeys \
 	pty \
 	term \
 	termkeys \
@@ -451,8 +448,6 @@ CORE_OBJECTS = args charwidth screen keynames boxdraw ctldraw buffer cursor \
 	macro_colors2 \
 	macro_config \
 	jobs \
-	errors \
-	build \
 	macro_build \
 	layer \
 	menu \
@@ -482,7 +477,6 @@ CORE_OBJECTS = args charwidth screen keynames boxdraw ctldraw buffer cursor \
 	ide \
 	macro_ide \
 	filebuf \
-	buildkeys \
 	pty \
 	term \
 	termkeys \

@@ -32,15 +32,15 @@ module build_demo {
         return text;
     }
 
-    // error_parse builds the error list from the output of a tool.
+    // build::parse_lines builds the error list from the output of a tool.
     int parse(void)
     {
         list lines = ["a.c:3:5: error: bad thing",
                       "a.c:9:1: warning: odd",
                       "a.c:12:1: error: worse"];
 
-        return error_parse(lines, "/work") * 100 + error_count(0) * 10 +
-            error_count(2);
+        return build::parse_lines(lines, "/work") * 100 +
+            build::count(0) * 10 + build::count(2);
     }
 
     string current(void)
@@ -48,15 +48,20 @@ module build_demo {
         string file, text;
         int line, column, kind;
 
-        first_error();
-        error_current(file, line, column, kind, text);
+        build::first();
+        build::current();
+        file = build::cur_file;
+        line = build::cur_line;
+        column = build::cur_column;
+        kind = build::cur_kind;
+        text = build::cur_text;
         return file + " " + sprint_int(line) + sprint_int(column) +
             sprint_int(kind) + " " + text;
     }
 
     int walk(void)
     {
-        first_error();
-        return next_error() * 10 + next_error();
+        build::first();
+        return build::next() * 10 + build::next();
     }
 }

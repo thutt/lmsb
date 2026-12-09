@@ -15,59 +15,419 @@
  */
 
 /*
- * Unit test of the error list and the parser of the output of tools
- * (src/errors.c) with the real format files of macros/tools: recorded sample
- * outputs of gcc and clang, make (the directories which it enters and
- * leaves), python (a traceback and a syntax error), rust, go and the macro
- * compiler of lmsb; the list with next, previous and first; the kinds; the
- * warnings only mode; names with UTF-8 and bytes which are not UTF-8; long
- * lines; and the loader of the format files with every mistake it reports.
- * No display is needed, nothing waits and nothing depends on the clock.
+ * Unit test of the error list and the parser of the output of tools (the
+ * module macros/build.cb) with the real format files of macros/tools:
+ * recorded sample outputs of gcc and clang, make (the directories which it
+ * enters and leaves), python (a traceback and a syntax error), rust, go and
+ * the macro compiler of lmsb; the list with next, previous and first; the
+ * kinds; the warnings only mode; names with UTF-8 and bytes which are not
+ * UTF-8; long lines; and the loader of the format files with every mistake it
+ * reports.  The module runs in the editor of the test; the functions below
+ * give the tests the calls which they were written with.  No display is
+ * needed, nothing waits and nothing depends on the clock.
  */
 
 #define _POSIX_C_SOURCE 200809L
 
 #include "check.h"
-#include "errors.h"
+#include "editor.h"
+#include "test_tmp.h"
 #include "conv.h"
+#include "unused.h"
 
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #ifndef LMSB_MACROS_SOURCE
 #error "the makefile defines LMSB_MACROS_SOURCE"
 #endif
+
+#define ERROR_LINE_MAX 4096
+#define ERROR_RULES 64
+#define ERROR_DIRECTORIES 32
+
+enum error_kind {
+    ERROR_KIND_ERROR,
+    ERROR_KIND_WARNING,
+    ERROR_KIND_NOTE
+};
+
+enum error_action {
+    ERROR_ACTION_EMIT,
+    ERROR_ACTION_HOLD,
+    ERROR_ACTION_FINISH,
+    ERROR_ACTION_ATTACH,
+    ERROR_ACTION_ENTER,
+    ERROR_ACTION_LEAVE
+};
+
+/* One error of the list, as the module keeps it. */
+struct error_entry {
+    const char *file;
+    size_t line;
+    size_t column;
+    enum error_kind kind;
+    const char *text;
+    size_t output_line;
+};
+
+/* A copy of the error list of the module, made after each call. */
+struct error_list {
+    struct error_entry *entry;
+    size_t count;
+    size_t position;
+    size_t found[3];
+};
+
+/* The rules of the forms of messages are in the module. */
+struct error_parser {
+    size_t rule_count;
+};
+
+static struct editor editor;
+static char root_dir[PATH_MAX];
+
+
+/* Write "directory/name" into a buffer, cut if it does not fit. */
+static void
+join_path(char *to, size_t size, const char *directory, const char *name)
+{
+    size_t length = strlen(directory);
+    size_t room = strlen(name) + 2;
+
+    if (length + room > size) {
+        length = size > room ? size - room : 0;
+    }
+    memcpy(to, directory, length);
+    to[length] = '/';
+    to[length + 1] = '\0';
+    strncat(to, name, size - length - 2);
+}
+
+
+static void
+start_editor(void)
+{
+    char dirs[EDITOR_DIRS][PATH_MAX];
+    char message[EDITOR_MESSAGE];
+
+    CHECK(editor_init(&editor, 80, 10) == 0);
+    snprintf(dirs[0], PATH_MAX, "%s", LMSB_MACROS_SOURCE);
+    join_path(dirs[1], PATH_MAX, root_dir, "macros");
+    join_path(dirs[2], PATH_MAX, root_dir, "share");
+    editor_set_dirs(&editor, dirs, 3);
+    CHECK(editor_startup(&editor, message, sizeof message) == 0);
+}
+
+
+/* Put a text into a string of the macro language: the line ends, quotes
+ * and backslashes and the bytes above 127 are written as escapes. */
+static void
+quote_text(const char *text, char *out, size_t size)
+{
+    size_t used = 0;
+
+    for (; *text != '\0' && used + 6 < size; text++) {
+        unsigned char c = conv_uchar(*text);
+
+        if (c == '"' || c == '\\') {
+            out[used] = '\\';
+            out[used + 1] = conv_char(c);
+            used += 2;
+        } else if (c < 32 || c > 126) {
+            used += conv_size(snprintf(out + used, size - used, "\\x%02x", c));
+        } else {
+            out[used] = conv_char(c);
+            used++;
+        }
+    }
+    out[used] = '\0';
+}
+
+
+/* Run the text as the body of "int t()" in the module t, which also has the
+ * variables a (int) and u (string); returns the int which it returns, or
+ * -999999 on an error of the macro. */
+static int64_t
+run(const char *body)
+{
+    char *source = malloc(strlen(body) + 200);
+    struct macro_value result;
+    struct macro_error error;
+    int64_t value = -999999;
+
+    CHECK(source != NULL);
+    if (source == NULL) {
+        return value;
+    }
+    sprintf(source, "module t { int a; string u; int t() { %s } }", body);
+    memset(&result, 0, sizeof result);
+    if (macro_load_string(editor.engine, "t.cb", source, strlen(source),
+                          &error) != 0 ||
+        macro_call(editor.engine, "t::t", NULL, 0, &result, &error) != 0) {
+        char text[400];
+
+        macro_error_format(&error, text, sizeof text);
+        printf("  run failed: %s\n", text);
+    } else if (result.type == MACRO_INT) {
+        value = result.i;
+    }
+    macro_value_clear(&result);
+    free(source);
+
+    return value;
+}
+
+
+static const char *
+module_string(const char *full)
+{
+    const struct macro_value *value = macro_variable(editor.engine, full);
+
+    return value != NULL && value->s != NULL ? value->s : "";
+}
+
+
+/* The item of a list variable of the module build, from zero. */
+static const struct macro_value *
+build_item(const char *name, size_t index)
+{
+    char full[64];
+    const struct macro_value *value;
+
+    snprintf(full, sizeof full, "build::%s", name);
+    value = macro_variable(editor.engine, full);
+    if (value == NULL || value->list == NULL || index >= value->list->count) {
+        return NULL;
+    }
+
+    return &value->list->items[index];
+}
+
+
+static size_t
+build_count(const char *name)
+{
+    char full[64];
+    const struct macro_value *value;
+
+    snprintf(full, sizeof full, "build::%s", name);
+    value = macro_variable(editor.engine, full);
+
+    return value != NULL && value->list != NULL ? value->list->count : 0;
+}
+
+
+static int64_t
+build_number(const char *name)
+{
+    char full[64];
+    const struct macro_value *value;
+
+    snprintf(full, sizeof full, "build::%s", name);
+    value = macro_variable(editor.engine, full);
+
+    return value != NULL ? value->i : -777777;
+}
+
+
+/* Copy the list of the module into the structure which the tests read. */
+static void
+snapshot(struct error_list *list)
+{
+    size_t count = build_count("e_file");
+    size_t i;
+
+    free(list->entry);
+    list->entry = calloc(count + 1, sizeof *list->entry);
+    CHECK(list->entry != NULL);
+    list->count = list->entry != NULL ? count : 0;
+    for (i = 0; i < list->count; i++) {
+        struct error_entry *entry = &list->entry[i];
+
+        entry->file = build_item("e_file", i)->s;
+        entry->line = conv_size(build_item("e_line", i)->i);
+        entry->column = conv_size(build_item("e_col", i)->i);
+        switch (build_item("e_kind", i)->i) {
+        case 2:
+            entry->kind = ERROR_KIND_WARNING;
+            break;
+        case 3:
+            entry->kind = ERROR_KIND_NOTE;
+            break;
+        default:
+            entry->kind = ERROR_KIND_ERROR;
+            break;
+        }
+        entry->text = build_item("e_text", i)->s;
+        entry->output_line = conv_size(build_item("e_out", i)->i);
+    }
+    list->position = conv_size(build_number("position"));
+    list->found[ERROR_KIND_ERROR] = conv_size(build_number("found_error"));
+    list->found[ERROR_KIND_WARNING] = conv_size(build_number("found_warning"));
+    list->found[ERROR_KIND_NOTE] = conv_size(build_number("found_note"));
+}
+
+
+static const char *
+error_kind_name(enum error_kind kind)
+{
+    switch (kind) {
+    case ERROR_KIND_WARNING:
+        return "warning";
+    case ERROR_KIND_NOTE:
+        return "note";
+    case ERROR_KIND_ERROR:
+        break;
+    default:
+        break;
+    }
+
+    return "error";
+}
+
+
+static void
+error_list_init(struct error_list *list)
+{
+    memset(list, 0, sizeof *list);
+}
+
+
+static void
+error_list_free(struct error_list *list)
+{
+    free(list->entry);
+    memset(list, 0, sizeof *list);
+}
+
+
+static void
+error_list_clear(struct error_list *list)
+{
+    CHECK(run("return build::clear();") == 1);
+    snapshot(list);
+}
+
+
+static void
+error_parser_init(struct error_parser *parser)
+{
+    CHECK(run("return build::format_clear();") == 1);
+    parser->rule_count = 0;
+}
+
+
+static void
+error_parser_free(struct error_parser *parser)
+{
+    parser->rule_count = 0;
+}
+
+
+static void
+error_parser_clear_rules(struct error_parser *parser)
+{
+    error_parser_init(parser);
+}
+
+
+/* Read the rules of a form file from a text.  Returns zero, or nonzero with
+ * the sentence which the module gave. */
+static char loader_message[300];
+
+static int
+error_parser_load(struct error_parser *parser, const char *name,
+                  const char *text)
+{
+    char path[PATH_MAX];
+    char quoted[PATH_MAX * 2];
+    char body[PATH_MAX * 3 + 200];
+    int64_t ok;
+
+    tmp_write("", "loader.fmt", text, 0);
+    tmp_path(path, sizeof path, "", "loader.fmt");
+    quote_text(path, quoted, sizeof quoted);
+    snprintf(body, sizeof body,
+             "u = build::format_file(\"%s\", \"%s\"); return u == \"\";",
+             name, quoted);
+    ok = run(body);
+    snprintf(loader_message, sizeof loader_message, "%s",
+             module_string("t::u"));
+    parser->rule_count = build_count("p_name");
+
+    return ok == 1 ? 0 : 1;
+}
+
+
+static int
+error_parser_start(struct error_parser *parser, const char *base,
+                   int warnings_only)
+{
+    char quoted[PATH_MAX * 2];
+    char body[PATH_MAX * 2 + 100];
+
+    LMSB_UNUSED(parser);
+    quote_text(base != NULL ? base : "", quoted, sizeof quoted);
+    snprintf(body, sizeof body, "build::parse_start(\"%s\", %d, \"\"); "
+             "return 1;", quoted, warnings_only);
+
+    return run(body) == 1 ? 0 : 1;
+}
+
+
+static int
+error_parser_line(struct error_parser *parser, struct error_list *list,
+                  const char *line, size_t output_line)
+{
+    char *quoted = malloc(strlen(line) * 4 + 16);
+    char *body = malloc(strlen(line) * 4 + 200);
+    int64_t ok = 0;
+
+    LMSB_UNUSED(parser);
+    CHECK(quoted != NULL && body != NULL);
+    if (quoted != NULL && body != NULL) {
+        quote_text(line, quoted, strlen(line) * 4 + 16);
+        sprintf(body, "build::parse_line(\"%s\", %zu); return 1;", quoted,
+                output_line);
+        ok = run(body);
+        snapshot(list);
+    }
+    free(quoted);
+    free(body);
+
+    return ok == 1 ? 0 : 1;
+}
+
+
+/* The module makes a name plain. */
+static void
+check_path(const char *path, const char *wanted)
+{
+    char quoted[200];
+    char body[400];
+
+    quote_text(path, quoted, sizeof quoted);
+    snprintf(body, sizeof body, "u = build::normalize(\"%s\"); return 1;",
+             quoted);
+    CHECK(run(body) == 1);
+    if (strcmp(module_string("t::u"), wanted) != 0) {
+        printf("FAILED: normalize \"%s\" gave \"%s\", wanted \"%s\"\n", path,
+               module_string("t::u"), wanted);
+        failures++;
+    }
+}
+
 
 static const char *const formats[] = {
     "lmsbcb", "gcc", "go", "make", "python", "rust"
 };
 
 
-/* Read a whole file; a block from malloc, or NULL. */
-static char *
-read_whole(const char *path, size_t *length)
-{
-    FILE *stream = fopen(path, "rb");
-    char *text = malloc(100000);
-
-    if (stream == NULL || text == NULL) {
-        if (stream != NULL) {
-            fclose(stream);
-        }
-        free(text);
-
-        return NULL;
-    }
-    *length = fread(text, 1, 99999, stream);
-    fclose(stream);
-    text[*length] = '\0';
-
-    return text;
-}
-
-
-/* Load the format files of the project into a parser. */
+/* Load the format files of the project into the module. */
 static void
 load_formats(struct error_parser *parser)
 {
@@ -76,29 +436,25 @@ load_formats(struct error_parser *parser)
     error_parser_init(parser);
     for (i = 0; i < sizeof formats / sizeof formats[0]; i++) {
         char path[600];
-        char message[300];
-        size_t length = 0;
-        char *text;
+        char quoted[1200];
+        char body[1500];
 
         snprintf(path, sizeof path, "%s/tools/%s.fmt", LMSB_MACROS_SOURCE,
                  formats[i]);
-        text = read_whole(path, &length);
-        CHECK(text != NULL);
-        if (text != NULL) {
-            int rc = error_parser_load(parser, path, text, length, message,
-                                       sizeof message);
-
-            if (rc != 0) {
-                printf("FAILED: %s\n", message);
-                failures++;
-            }
-            free(text);
+        quote_text(path, quoted, sizeof quoted);
+        snprintf(body, sizeof body,
+                 "u = build::format_file(\"%s\", \"%s\"); return u == \"\";",
+                 formats[i], quoted);
+        if (run(body) != 1) {
+            printf("FAILED: %s\n", module_string("t::u"));
+            failures++;
         }
     }
+    parser->rule_count = build_count("p_name");
 }
 
 
-/* Feed text, line by line, to a parser. */
+/* Feed text, line by line, to the module. */
 static void
 parse_text(struct error_parser *parser, struct error_list *list,
            const char *base, int warnings_only, const char *text)
@@ -106,6 +462,7 @@ parse_text(struct error_parser *parser, struct error_list *list,
     size_t number = 0;
 
     CHECK(error_parser_start(parser, base, warnings_only) == 0);
+    snapshot(list);
     while (*text != '\0') {
         size_t length = strcspn(text, "\n");
         char line[ERROR_LINE_MAX + 100];
@@ -598,59 +955,76 @@ test_warnings_only(void)
 }
 
 
+/* The current error of the module: the number in the list from 1, and the
+ * text. */
+static int64_t
+current_is(const char *text)
+{
+    int64_t number = run("return build::current();");
+
+    if (number > 0 && strcmp(module_string("build::cur_text"), text) != 0) {
+        printf("FAILED: the current error is \"%s\", wanted \"%s\"\n",
+               module_string("build::cur_text"), text);
+        failures++;
+    }
+
+    return number;
+}
+
+
 static void
 test_list_movement(void)
 {
     struct error_list list;
-    const struct error_entry *entry;
+    struct error_parser parser;
 
+    load_formats(&parser);
     error_list_init(&list);
-    CHECK(error_list_current(&list) == NULL);
-    CHECK(error_list_next(&list) == 0);
-    CHECK(error_list_previous(&list) == 0);
-    CHECK(error_list_first(&list) == 0);
-    CHECK(error_list_current(&list) == NULL);
-    CHECK(list.position == 0);
+    CHECK(run("build::clear(); return build::current();") == 0);
+    CHECK(run("return build::next();") == 0);
+    CHECK(run("return build::previous();") == 0);
+    CHECK(run("return build::first();") == 0);
+    CHECK(run("return build::current();") == 0);
+    CHECK(build_number("position") == 0);
 
-    CHECK(error_list_add(&list, "a", 1, 1, ERROR_KIND_ERROR, "one", 0) == 0);
-    CHECK(error_list_add(&list, "b", 2, 2, ERROR_KIND_WARNING, "two", 1) == 0);
-    CHECK(error_list_add(&list, "c", 3, 3, ERROR_KIND_NOTE, "three", 2) == 0);
+    parse_text(&parser, &list, "/w", 0,
+               "a:1:1: error: one\n"
+               "b:2:2: warning: two\n"
+               "c:3:3: note: three\n");
     CHECK(list.count == 3);
 
     /* No current error yet: previous has nothing, next goes to the first. */
-    CHECK(error_list_current(&list) == NULL);
-    CHECK(error_list_previous(&list) == 0);
-    CHECK(error_list_current(&list) == NULL);
-    CHECK(error_list_next(&list) == 1);
-    entry = error_list_current(&list);
-    CHECK(entry != NULL && strcmp(entry->text, "one") == 0);
-    CHECK(error_list_previous(&list) == 0);
-    entry = error_list_current(&list);
-    CHECK(entry != NULL && strcmp(entry->text, "one") == 0);
-    CHECK(error_list_next(&list) == 1);
-    entry = error_list_current(&list);
-    CHECK(entry != NULL && strcmp(entry->text, "two") == 0);
-    CHECK(error_list_next(&list) == 1);
-    entry = error_list_current(&list);
-    CHECK(entry != NULL && strcmp(entry->text, "three") == 0);
-    CHECK(error_list_next(&list) == 0);
-    entry = error_list_current(&list);
-    CHECK(entry != NULL && strcmp(entry->text, "three") == 0);
-    CHECK(error_list_previous(&list) == 1);
-    entry = error_list_current(&list);
-    CHECK(entry != NULL && strcmp(entry->text, "two") == 0);
-    CHECK(error_list_first(&list) == 1);
-    entry = error_list_current(&list);
-    CHECK(entry != NULL && strcmp(entry->text, "one") == 0);
-    CHECK(list.position == 1);
+    CHECK(run("return build::current();") == 0);
+    CHECK(run("return build::previous();") == 0);
+    CHECK(run("return build::current();") == 0);
+    CHECK(run("return build::next();") == 1);
+    CHECK(current_is("one") == 1);
+    CHECK(run("return build::previous();") == 0);
+    CHECK(current_is("one") == 1);
+    CHECK(run("return build::next();") == 1);
+    CHECK(current_is("two") == 2);
+    CHECK(run("return build::next();") == 1);
+    CHECK(current_is("three") == 3);
+    CHECK(run("return build::next();") == 0);
+    CHECK(current_is("three") == 3);
+    CHECK(run("return build::previous();") == 1);
+    CHECK(current_is("two") == 2);
+    CHECK(run("return build::first();") == 1);
+    CHECK(current_is("one") == 1);
+    CHECK(build_number("position") == 1);
+    CHECK(run("return build::count(0);") == 3);
+    CHECK(run("return build::count(1);") == 1);
+    CHECK(run("return build::count(2);") == 1);
+    CHECK(run("return build::count(3);") == 1);
 
     /* Clearing forgets the current error. */
     error_list_clear(&list);
     CHECK(list.count == 0);
     CHECK(list.position == 0);
-    CHECK(error_list_current(&list) == NULL);
+    CHECK(run("return build::current();") == 0);
     CHECK(list.found[ERROR_KIND_ERROR] == 0);
     error_list_free(&list);
+    error_parser_free(&parser);
 
     CHECK_TEXT(error_kind_name(ERROR_KIND_ERROR), "error");
     CHECK_TEXT(error_kind_name(ERROR_KIND_WARNING), "warning");
@@ -659,24 +1033,8 @@ test_list_movement(void)
 
 
 static void
-check_path(const char *path, const char *wanted)
-{
-    char result[100];
-
-    CHECK(error_normalize_path(path, result, sizeof result) == 0);
-    if (strcmp(result, wanted) != 0) {
-        printf("FAILED: normalize \"%s\" gave \"%s\", wanted \"%s\"\n", path,
-               result, wanted);
-        failures++;
-    }
-}
-
-
-static void
 test_normalize_path(void)
 {
-    char tiny[4];
-
     check_path("/", "/");
     check_path("//", "/");
     check_path("/a", "/a");
@@ -705,21 +1063,14 @@ test_normalize_path(void)
     check_path("a/.b", "a/.b");
     check_path("/a/b/..", "/a");
     check_path("/a/b/../", "/a");
-
-    /* A result which does not fit is refused. */
-    CHECK(error_normalize_path("/abcdef", tiny, sizeof tiny) != 0);
-    CHECK(error_normalize_path("", tiny, 1) != 0);
 }
 
 
 /* Load a text of rules and return the result; the message is kept. */
-static char loader_message[300];
-
 static int
 load_text(struct error_parser *parser, const char *text)
 {
-    return error_parser_load(parser, "t.fmt", text, strlen(text),
-                             loader_message, sizeof loader_message);
+    return error_parser_load(parser, "t.fmt", text);
 }
 
 
@@ -751,19 +1102,19 @@ test_loader_good(void)
                     "regex ^in ([a-z/]+)$\n"
                     "dir 1\n") == 0);
     CHECK(parser.rule_count == 2);
-    CHECK_TEXT(parser.rule[0].tool, "mine");
-    CHECK_TEXT(parser.rule[0].name, "first");
-    CHECK(parser.rule[0].action == ERROR_ACTION_EMIT);
-    CHECK(parser.rule[0].file == 1);
-    CHECK(parser.rule[0].line == 2);
-    CHECK(parser.rule[0].column == 3);
-    CHECK(parser.rule[0].text == 4);
-    CHECK(parser.rule[0].kind == -1);
-    CHECK(parser.rule[0].fixed_kind == ERROR_KIND_WARNING);
-    CHECK(parser.rule[0].open == 0);
-    CHECK(parser.rule[1].action == ERROR_ACTION_ENTER);
-    CHECK(parser.rule[1].directory == 1);
-    CHECK(parser.rule[1].fixed_kind == -1);
+    CHECK_TEXT(build_item("p_tool", 0)->s, "mine");
+    CHECK_TEXT(build_item("p_name", 0)->s, "first");
+    CHECK(build_item("p_action", 0)->i == ERROR_ACTION_EMIT);
+    CHECK(build_item("p_file", 0)->i == 1);
+    CHECK(build_item("p_line", 0)->i == 2);
+    CHECK(build_item("p_col", 0)->i == 3);
+    CHECK(build_item("p_text", 0)->i == 4);
+    CHECK(build_item("p_kind", 0)->i == -1);
+    CHECK(build_item("p_fixed", 0)->i == 2);
+    CHECK(build_item("p_open", 0)->i == 0);
+    CHECK(build_item("p_action", 1)->i == ERROR_ACTION_ENTER);
+    CHECK(build_item("p_dir", 1)->i == 1);
+    CHECK(build_item("p_fixed", 1)->i == 0);
     error_list_init(&list);
     CHECK(error_parser_start(&parser, "/b", 0) == 0);
     CHECK(error_parser_line(&parser, &list, "in sub/dir", 0) == 0);
@@ -963,7 +1314,7 @@ test_loader_errors(void)
                     "rule good\n regex ^(a)\n action enter\n dir 1\n"
                     "rule bad\n action enter\n") != 0);
     CHECK(parser.rule_count == 1);
-    CHECK_TEXT(parser.rule[0].name, "good");
+    CHECK_TEXT(build_item("p_name", 0)->s, "good");
     error_parser_free(&parser);
 }
 
@@ -1064,6 +1415,31 @@ test_kind_words_and_actions(void)
 int
 main(void)
 {
+    char path[PATH_MAX];
+    ssize_t length;
+    char *slash;
+
+    /* The program directory is the one above the one of this test. */
+    length = readlink("/proc/self/exe", path, sizeof path - 1);
+    if (length <= 0) {
+        printf("FAILED: cannot find this program\n");
+
+        return 1;
+    }
+    path[length] = '\0';
+    slash = strrchr(path, '/');
+    if (slash != NULL) {
+        *slash = '\0';
+    }
+    slash = strrchr(path, '/');
+    if (slash != NULL) {
+        *slash = '\0';
+    }
+    snprintf(root_dir, sizeof root_dir, "%s", path);
+    if (tmp_make_root("errtest") != 0) {
+        return 1;
+    }
+    start_editor();
     test_gcc();
     test_absolute_and_relative_names();
     test_make_directories();
@@ -1077,6 +1453,8 @@ main(void)
     test_loader_good();
     test_loader_errors();
     test_kind_words_and_actions();
+    editor_free(&editor);
+    tmp_remove_tree(root);
 
     if (failures != 0) {
         printf("test_errors: %d checks failed\n", failures);

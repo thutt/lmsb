@@ -721,18 +721,18 @@ static const char probe_source[] =
     "    }\n"
     "    int build(string cmd)\n"
     "    {\n"
-    "        return compile(cmd, 0);\n"
+    "        return compile::run(cmd, 0);\n"
     "    }\n"
     "    int background(string cmd)\n"
     "    {\n"
-    "        return compile(cmd, 1);\n"
+    "        return compile::run(cmd, 1);\n"
     "    }\n"
     "    int build_state(void)\n"
     "    {\n"
     "        int c;\n"
     "        int e;\n"
     "        int w;\n"
-    "        return compile_status(c, e, w);\n"
+    "        return build::status();\n"
     "    }\n"
     "    string first(void)\n"
     "    {\n"
@@ -742,10 +742,13 @@ static const char probe_source[] =
     "        int l;\n"
     "        int c;\n"
     "        int k;\n"
-    "        if (!first_error()) {\n"
+    "        if (!build::first()) {\n"
     "            return \"\";\n"
     "        }\n"
-    "        error_current(f, l, c, k, t);\n"
+    "        build::current();\n"
+    "        f = build::cur_file;\n"
+    "        l = build::cur_line;\n"
+    "        c = build::cur_column;\n"
     "        sprintf(r, \"%s:%d:%d\", f, l, c);\n"
     "        return r;\n"
     "    }\n"
@@ -1547,10 +1550,11 @@ test_commands(void)
     /* A build on the other end is stopped like a local one. */
     CHECK(run_script("rprobe::background", "c7.sh", "sleep 3\n") == 1);
     CHECK(run("rprobe::build_state") == 1);
-    CHECK(run("stop_job 0") == 1);
+    CHECK(run("build::stop 0") == 1);
     for (turns = 0; turns < 3000 && run("rprobe::build_state") == 1;
          turns++) {
         editor_poll(&ed);
+        editor_events_run(&ed, 20);
         nap();
     }
     CHECK(run("rprobe::build_state") == 4);

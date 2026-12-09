@@ -5803,6 +5803,10 @@ and columns here count from 1; a width of indent is in columns.
   language_names (out list names)
       The names of the known languages.  Returns how many.
 
+  inq_macro_dirs (out list dirs)
+      The directories of the macro path, in the order in which a data file is
+      looked for.  Returns how many.
+
   language_setting (string name, string key)
       A value of the data as a string: name, title, tabs, indent-width (the
       tab step when the data give none), use-tabs, indent-mode,
@@ -6322,53 +6326,10 @@ and columns here count from 1; a width of indent is in columns.
 
 A build runs a tool (a compiler, make) as a background job in the directory
 of the file, collects its output and makes a list of errors from it by rules
-(macros/tools/*.fmt); macros jump through the list.  docs/BUILD-DESIGN.txt
-has the design.
-
-  build_remote_answer (string name, int rule, string directory)
-      Tells which rule of the build table holds for a remote file (the number
-      of the first one whose condition the macros found true on the other
-      system, or -1 for none) and the directory it runs in; the next
-      compile of that file uses it.  Returns 1, or 0 when there is no build.
-
-  build_remote_rules (string name)
-      The rules of the build table for the extension of a remote file: the
-      directory of the file on the first line, then a line for each rule in
-      the order of the table with its number, the kind of its condition
-      (always, file or program) and its argument, separated by tabs.  Returns
-      the text, or "" with a message for a name which is not a remote name.
-
-  compile (string command, int modes)
-      Starts a build.  An empty command is the command of the table
-      tools/compile.txt for the extension of the file.  The modes add up: 1 is
-      background (return at once), 2 is warnings only (the list keeps only the
-      warnings).  Another number is an error.  Returns 0 with a message if the
-      build did not start (one is running, no command), 1 for a background
-      build which was started, and otherwise, after the build ended, its state
-      as compile_status gives it (2, 3 or 4).  While a foreground build runs
-      the window is drawn and the keys Esc and Ctrl-Break stop it (state 4,
-      message "Build stopped."); other keys typed meanwhile are kept for after
-      the build.
-
-  compile_status (out int status, out int errors, out int warnings)
-      The exit status of the last build (the signal number if a signal ended
-      it, 0 while it runs) and the counts of errors and warnings which the
-      tool printed.  Returns the state: 0 no build yet, 1 running, 2 ended with
-      status 0, 3 ended with another status, 4 ended by a signal.
-
-  compile_output (out list lines)
-      The output of the last build as a list of lines, without line ends
-      (lines are cut at 8192 bytes).  Returns the number of lines.
-
-  compile_command (string extension, string command)
-      Use this command for the files with the extension (no dot) before the
-      table.  An empty command takes the choice back.  Returns 1, or 0 with a
-      message if there is no room (16 extensions).
-
-  stop_job (int force)
-      Asks the running build to end: SIGTERM, or SIGKILL if force is not 0,
-      sent to the process group of the job.  Returns 1 if a build was
-      running.
+(macros/tools/*.fmt); macros jump through the list.  All of that is the macro
+module build (macros/build.cb, listed in part 9.14); docs/BUILD-DESIGN.txt
+has the design.  The primitives of this part run a line of the shell and tell
+about the environment.
 
   run_command (string command, out list output)
       Runs a shell line, waits, and puts its output (standard output and error
@@ -6390,35 +6351,6 @@ has the design.
       The arguments with which lmsb was started, without the program name,
       joined with blanks.
 
-  error_parse (list lines, string directory)
-      Makes the error list from a list of lines (the output of a tool) with
-      the rules of tools/*.fmt; directory (or "") is what relative names are
-      made of.  Returns the number of errors, or 0 with a message if a build
-      is running.
-
-  error_count (int kind)
-      The number of entries of the kind 0 (all), 1 (errors), 2 (warnings) or
-      3 (notes).
-
-  error_current (out string file, out int line, out int column,
-                 out int kind, out string text)
-      The current error: the file is whole and plain, the line and column
-      from 1 (0 if the tool gave none), the kind 1, 2 or 3.  Returns its
-      number from 1, or 0 if there is no current error.
-
-  first_error ()
-      Makes the first error current.  Returns 1, or 0 if the list is empty.
-
-  next_error ()
-      Makes the next error current (the first if none was).  Returns 1, or 0
-      if there is none.
-
-  previous_error ()
-      Makes the previous error current.  Returns 1, or 0 if there is none.
-
-  error_clear ()
-      Empties the error list (the output stays).  Returns 1.
-
   [build_demo.cb]
       module build_demo {
           // run_command runs a shell line and gives its output as a list of
@@ -6439,15 +6371,15 @@ has the design.
               return text;
           }
 
-          // error_parse builds the error list from the output of a tool.
+          // build::parse_lines builds the error list from the output of a tool.
           int parse(void)
           {
               list lines = ["a.c:3:5: error: bad thing",
                             "a.c:9:1: warning: odd",
                             "a.c:12:1: error: worse"];
 
-              return error_parse(lines, "/work") * 100 + error_count(0) * 10 +
-                  error_count(2);
+              return build::parse_lines(lines, "/work") * 100 +
+                  build::count(0) * 10 + build::count(2);
           }
 
           string current(void)
@@ -6455,16 +6387,21 @@ has the design.
               string file, text;
               int line, column, kind;
 
-              first_error();
-              error_current(file, line, column, kind, text);
+              build::first();
+              build::current();
+              file = build::cur_file;
+              line = build::cur_line;
+              column = build::cur_column;
+              kind = build::cur_kind;
+              text = build::cur_text;
               return file + " " + sprint_int(line) + sprint_int(column) +
                   sprint_int(kind) + " " + text;
           }
 
           int walk(void)
           {
-              first_error();
-              return next_error() * 10 + next_error();
+              build::first();
+              return build::next() * 10 + build::next();
           }
       }
   [build_demo.expect]
@@ -6488,40 +6425,44 @@ has the design.
               return text;
           }
 
-          // compile (command, modes) runs a build and waits (modes 0).  The
-          // exit status is kept: compile_status gives it and the counts.
+          // compile::run (command, modes) runs a build and waits (modes 0).
+          // The exit status is kept: build::status gives it and the counts.
           string build(void)
           {
               int status, errors, warnings;
               list output;
 
-              compile("echo one; echo two; exit 3", 0);
-              compile_status(status, errors, warnings);
-              compile_output(output);
+              compile::run("echo one; echo two; exit 3", 0);
+              build::status();
+              status = build::code;
+              errors = build::errors_found;
+              warnings = build::warnings_found;
+              output = build::output_lines();
               return number(status) + " " + list_join(output, "+");
           }
 
           // A command for a file extension is used before the table of tools.
           int command(void)
           {
-              return compile_command("xyz", "echo building");
+              return build::set_command("xyz", "echo building");
           }
 
           string errors(void)
           {
               string trail;
 
-              error_parse(["a.c:1:1: error: x", "a.c:2:1: error: y"], "/w");
-              first_error();
-              next_error();
-              trail = number(previous_error()) + number(previous_error());
-              error_clear();
-              return trail + number(error_count(0));
+              build::parse_lines(["a.c:1:1: error: x", "a.c:2:1: error: y"],
+                                 "/w");
+              build::first();
+              build::next();
+              trail = number(build::previous()) + number(build::previous());
+              build::clear();
+              return trail + number(build::count(0));
           }
 
           int nothing_running(void)
           {
-              return stop_job(0);
+              return build::stop(0);
           }
       }
   [build_more.expect]
@@ -6668,6 +6609,88 @@ buffer; "void" macros return nothing.)
   compile::status ()
       Build in the background (Alt-F10); build and wait (returns 1 if status
       0); ask for the command; stop the build; say how it ended.
+  compile::run (string command, int modes)
+      Starts a build of the file of the buffer; an empty command is the
+      command of the table tools/compile.txt for the extension of the file.
+      The modes add up: 1 is background (return at once), 2 is warnings only
+      (the list keeps only the warnings).  Returns 0 with a message if the
+      build did not start (one is running, no command), 1 for a background
+      build which was started, and otherwise, after a build which waited
+      ended, its state as build::status gives it (2, 3 or 4).
+  build::compile_file (string name, string command, int modes)
+      The same for the file with this name ("" for the working directory).
+  build::status ()
+      The state of the last build: 0 no build yet, 1 running, 2 ended with
+      status 0, 3 ended with another status, 4 ended by a signal.  The
+      variables build::code (the exit status, or the signal number; 0 while
+      it runs), build::errors_found and build::warnings_found hold the counts
+      of errors and warnings which the tool printed.
+  build::output_lines ()
+  build::output_count ()
+      The output of the last build as a list of lines, without line ends
+      (lines are cut at 8192 bytes, the list holds 100000 lines); how many
+      lines the output has.
+  build::stop (int force)
+      Asks the running build to end: SIGTERM, or SIGKILL if force is not 0,
+      sent to the process group of the job.  Returns 1 if a build was
+      running.
+  build::running ()
+      1 while a build runs.
+  build::set_limit (int bytes)
+      The most bytes of output which a build keeps (0: 16 MiB).
+  build::set_command (string extension, string command)
+  build::override_count ()
+      Use this command for the files with the extension (no dot) before the
+      table.  An empty command takes the choice back.  Returns 1, or 0 with a
+      message if there is no room (16 extensions).  How many are set.
+  build::load ()
+      Reads the table tools/compile.txt (the first directory of the macro path
+      which has it) and the files tools/NAME.fmt (every name, the first
+      directory which has it).  Returns "", or the message of the first
+      mistake; what was good stays.  Every build does it first.
+  build::plan_for (string path)
+      The command and the directory of a build for a file ("" for the working
+      directory): build::plan_command, build::plan_directory, build::plan_host
+      and build::plan_prefix.  Returns "" or the sentence which says why there
+      is no command.
+  build::remote_rules (string name)
+  build::remote_answer (string name, int rule, string directory)
+      The rules of the build table for the extension of a remote file: the
+      directory of the file on the first line, then a line for each rule in
+      the order of the table with its number, the kind of its condition
+      (always, file or program) and its argument, separated by tabs ("" with
+      a message for a name which is not a remote name); and the answer of the
+      other system, the number of the first rule whose condition holds there
+      (-1 for none) and the directory it runs in, which the next build of that
+      file uses.
+  build::parse_lines (list lines, string directory)
+  build::parse_start (string directory, int warnings_only, string prefix)
+  build::parse_line (string line, int number)
+      Make the error list from the lines of the output of a tool, with the
+      rules of tools/*.fmt (directory, or "", is what relative names are made
+      of); or start a new output and look at one line of it.  Returns the
+      number of errors, or 0 with a message if a build is running.
+  build::count (int kind)
+  build::current ()
+  build::first ()
+  build::next ()
+  build::previous ()
+  build::clear ()
+      The number of entries of the kind 0 (all), 1 (errors), 2 (warnings) or 3
+      (notes); the current error in build::cur_file (whole and plain),
+      build::cur_line and build::cur_column (from 1, 0 if the tool gave none),
+      build::cur_kind (1, 2 or 3) and build::cur_text, returning its number
+      from 1 or 0; the first error current; the next (the first if none was)
+      and the previous; empty the list (the output stays).  Each returns 1, or
+      0 if there is no such error.
+  build::format_file (string name, string path)
+  build::format_clear ()
+      Add the rules of a form file to those which are known and say what is
+      wrong (the message starts with name and the line); forget all the rules.
+  build::normalize (string path)
+  build::file_directory (string path)
+      A path without empty parts, "." parts and parts before "..", "." for
+      nothing; the directory of a file, whole and plain.
   errors::refresh ()
   errors::show ()
   errors::go_current ()
@@ -6839,8 +6862,9 @@ buffer; "void" macros return nothing.)
       and forgets the cached directories of the names.
   remote::build_probe (string name, string command, string tag)
       Tests the conditions of the build table for a remote file on the other
-      system and tells the result to compile (build_remote_answer); then calls
-      the macro command (public) with 1 or 0, the reason and the tag.
+      system and tells the result to the module build
+      (build::remote_answer); then calls the macro command (public) with 1 or
+      0, the reason and the tag.
   remote::expand (string name)
       The name with the tilde of its path made whole from the home
       directories which the reads of directories showed; "" when that home
@@ -10155,6 +10179,11 @@ the reason.
       taken as it is.  Add 16 to the syntax to take the subject as one line,
       as string_match does.  Returns: The new string.
 
+  string_pattern (string pattern, int syntax)
+      Checks a pattern without looking for it in a string; the syntax numbers
+      are those of string_match.  Returns: The number of groups of the
+      pattern, or -1 with the reason in inq_core_error.
+
   string_hash (string s)
       The 64 bit FNV-1a hash of the text as 16 hexadecimal digits; it names
       the files of the state directory.  Returns: The 16 digits.
@@ -10911,8 +10940,6 @@ names, with the place where each is described.
   buffer_set_lines                   9.27
   buffer_set_listed                  9.27
   buffer_write_file                  9.27
-  build_remote_answer                9.13
-  build_remote_rules                 9.13
   bytes_to_hex                       9.27
   cd                                 9.25
   clock_ms                           9.27
@@ -10977,6 +11004,7 @@ names, with the place where each is described.
   inq_dir_error                      9.22
   inq_environment                    9.13
   inq_line_length                    9.6
+  inq_macro_dirs                     9.12
   inq_mode                           9.15
   inq_mouse                          9.23
   inq_mouse_text                     9.23
@@ -11112,15 +11140,11 @@ names, with the place where each is described.
   command_names                      9.20
   command_problem                    9.4
   comment_block                      9.12
-  compile                            9.13
   compile::build_ask                 9.14
   compile::build_key                 9.14
   compile::build_now                 9.14
   compile::status                    9.14
   compile::stop                      9.14
-  compile_command                    9.13
-  compile_output                     9.13
-  compile_status                     9.13
   config_get                         9.11
   config_path                        9.11
   config_save                        9.11
@@ -11175,10 +11199,6 @@ names, with the place where each is described.
   end_of_line                        9.6
   end_of_window                      9.6
   error                              9.3
-  error_clear                        9.13
-  error_count                        9.13
-  error_current                      9.13
-  error_parse                        9.13
   errors::go_current                 9.14
   errors::go_first                   9.14
   errors::go_next                    9.14
@@ -11189,7 +11209,6 @@ names, with the place where each is described.
   exit                               9.7
   expand_template                    9.12
   find_buffer                        9.9
-  first_error                        9.13
   first_time                         9.4
   font::choose                       9.20
   font_names                         9.20
@@ -11354,7 +11373,6 @@ names, with the place where each is described.
   new_keyboard                       9.15
   next_buffer                        9.9
   next_char                          9.6
-  next_error                         9.13
   next_window                        9.9
   next_word                          9.6
   nothing                            9.4
@@ -11372,7 +11390,6 @@ names, with the place where each is described.
   prev_char                          9.6
   prev_window                        9.9
   prev_word                          9.6
-  previous_error                     9.13
   process                            9.25
   prompt::command                    9.14
   prompt::file                       9.14
@@ -11523,11 +11540,11 @@ names, with the place where each is described.
   state_section_get                  9.11
   state_section_set                  9.11
   static                             4.2
-  stop_job                           9.13
   string                             3
   string_columns                     9.1
   string_hash                        9.27
   string_match                       9.27
+  string_pattern                     9.27
   string_quote                       9.27
   string_replace                     9.27
   string_unquote                     9.27

@@ -77,7 +77,8 @@ Done
                          buffer.
   call_registered_macro  done.  Language library.  Runs every macro registered
                          for the event.
-  compile                done.  Build (macro_build.c).  New.
+  compile                removed (C199); now the macro compile::run.
+                         Formerly: Build (macro_build.c).  New.
                          compile (command, modes), both required.  A
                          foreground build polls the keys: Esc and Ctrl-Break
                          stop it ("Build stopped."), other keys are kept for
@@ -101,7 +102,8 @@ Done
                          Messages: "Build ended: exit status N, E errors, W
                          warnings." (an error unless N is 0) and "Build
                          stopped: signal N, ...".  See docs/BUILD-DESIGN.txt.
-  compile_command        done.  Build.  New.  compile_command (extension,
+  compile_command        removed (C199); now the macro build::set_command.
+                         Formerly: Build.  New.  compile_command (extension,
                          command), both required: use this command for the
                          files with this extension (no dot) before the table.
                          An empty command takes the choice back.  Returns 1,
@@ -109,13 +111,15 @@ Done
                          extensions) or a text is too long.  The place for the
                          user's configuration until the configuration files
                          (C13) exist.
-  compile_output         done.  Build.  New.  compile_output (lines), a list
+  compile_output         removed (C199); now the macro build::output_lines.
+                         Formerly: Build.  New.  compile_output (lines), a list
                          variable which is required: the output of the last
                          build (standard output and error, in order) as a
                          list of lines, without line ends; a line longer than
                          8192 bytes is cut.  A zero byte is a question mark.
                          Returns the number of lines.
-  compile_status         done.  Build.  New.  compile_status (status, errors,
+  compile_status         removed (C199); now the macro build::status.
+                         Formerly: Build.  New.  compile_status (status, errors,
                          warnings), three variables which are required: the
                          exit status of the last build (the number of the
                          signal if a signal ended it, zero while it runs),
@@ -235,13 +239,16 @@ Done
                          kept.
   error                  done.  Language library.  Like message, marked as an
                          error; the macro goes on.
-  error_clear            done.  Build.  New.  Empties the error list (the
+  error_clear            removed (C199); now the macro build::clear.
+                         Formerly: Build.  New.  Empties the error list (the
                          output is kept).  Returns 1.
-  error_count            done.  Build.  New.  error_count (kind), required:
+  error_count            removed (C199); now the macro build::count.
+                         Formerly: Build.  New.  error_count (kind), required:
                          the number of entries in the error list, of the kind
                          0 (all), 1 (errors), 2 (warnings) or 3 (notes).
                          Another number is an error of the macro.
-  error_current          done.  Build.  New.  error_current (file, line,
+  error_current          removed (C199); now the macro build::current.
+                         Formerly: Build.  New.  error_current (file, line,
                          column, kind, text), five variables which are
                          required: the current error of the list.  The file is
                          whole and plain (made from the directory of the
@@ -250,7 +257,8 @@ Done
                          1, 2 or 3 as for error_count.  Returns the number of
                          the error in the list from 1, or 0 if there is no
                          current error (the variables are then "" and 0).
-  error_parse            done.  Build.  New.  error_parse (lines, directory),
+  error_parse            removed (C199); now the macro build::parse_lines.
+                         Formerly: Build.  New.  error_parse (lines, directory),
                          both required: makes the error list from a list of
                          lines (the output of a tool, for example from
                          run_command) with the rules of tools/*.fmt; the
@@ -271,7 +279,8 @@ Done
                                 have not been saved. Exit [ynw]?"; the list of
                                 buffers and that prompt wait for C01 and the
                                 dialogs.
-  first_error            done.  Build.  New.  Makes the first error current.
+  first_error            removed (C199); now the macro build::first.
+                         Formerly: Build.  New.  Makes the first error current.
                          Returns 1, or 0 if the list is empty.
   first_time             done.  Language library.  True on the first run of the
                          calling macro since it was loaded.
@@ -373,7 +382,9 @@ Done
                          required; they count from 1; clamps.
   move_rel               done.  Editor library.  move_rel (lines, columns), both
                          required; distances may be negative; clamps at 1.
-  next_error             done.  Build.  New.  Makes the next error current (the
+  next_error             removed (C199); now the macro build::next.
+                         Formerly: Build.  New.  Makes the next error
+                         current (the
                          first, if none is current).  Returns 1, or 0 if there
                          is no next error (nothing changes).  The macro
                          errors::go_next (Ctrl-N) goes to its place.
@@ -406,7 +417,8 @@ Done
   prev_word              done.  Editor library, new name.  The key Ctrl-Left
                                 (view_word_left).  Returns 1 if the cursor
                                 moved, else 0.
-  previous_error         done.  Build.  New.  Makes the previous error
+  previous_error         removed (C199); now the macro build::previous.
+                         Formerly: Build.  New.  Makes the previous error
                          current.  Returns 1, or 0 if there is none (nothing
                          changes).  The macro errors::go_previous (Ctrl-P)
                          goes to its place.
@@ -479,7 +491,9 @@ Done
                          so 0 keeps one step. Returns 1.
   sprintf                done.  Language library.  %d %i %u %x %X %o %c %s %%,
                          flags - 0 + space, width, precision.
-  stop_job               done.  Build.  New.  stop_job (force), required: asks
+  stop_job               removed (C199); now the macro build::stop.
+                         Formerly: Build.  New.  stop_job (force), required:
+                         asks
                          the running build to end: SIGTERM, or SIGKILL if
                          force is not 0, sent to the process group of the job
                          by the process id of its job (never by name).
@@ -1029,6 +1043,8 @@ module macros/autosave.cb does the work on the events of the core.)
   language_for_extension done.  language_for_extension (text).  The name of
                          the language of a file name or an extension (with or
                          without the dot), or "".
+  inq_macro_dirs         done (C199).  inq_macro_dirs (dirs): the directories
+                         of the macro path, in order.  Returns how many.
   language_names         done.  language_names (list).  The names of the known
                          languages; returns how many.
   language_setting       done.  language_setting (name, key).  A value of the

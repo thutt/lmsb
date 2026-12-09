@@ -1,0 +1,111 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module build.
+.doc The build module
+.h1 The build module [mac-build]
+.ix build module
+.ix Build
+.ix Error list
+.ix Tool messages
+The module {c:build} is the engine of the build and of the error list.  The
+commands which a person uses are those of {x:mac-compile} and {x:mac-errors};
+this module does their work and a macro of your own may call it.  It reads the
+table of commands and the forms of the messages of the tools, makes the
+command for a file, runs it as a job of the core in the background, reads the
+lines of the output as they come in and keeps the list of errors with its
+current entry.
+
+The module has no command and no key.  Its macros are listed in the
+reference of the macro language, part 9.14.
+
+A build starts with {c:build::compile_file}.  The module reads the data files
+again, finds the command for the file in the table {c:tools/compile.txt}
+({n:mac-compile-table}), and starts it with the shell in the directory where
+it belongs, with the messages of the tools in English.  The job gives its
+output one line at a time; each line is kept and looked at by the rules of
+the files {c:tools/NAME.fmt}, so that the list of errors is made while the
+build runs and a build with a long output never keeps lmsb from answering
+the keys: the lines are read in the slices of the events of the core.  When
+the job ends, the message gives the status and the counts.
+
+A build which waits for its end (the modes without 1) runs the command with
+{c:run_command} and reads the output afterwards; no key stops it, and only
+the interrupt signal of the terminal stops the macro.
+
+A file {c:tools/NAME.fmt} describes the messages of one tool by rules.  A
+line is {c:KEY VALUE}; the line {c:tool NAME} names the tool of the rules
+which follow, and the line {c:rule NAME} starts a rule, whose other lines are
+these.
+.table 14 46
+Line | Meaning
+{c:regex} | The regular expression (POSIX extended) of a line of
+ | the output.  A line which ends with a backslash goes on in
+ | the next line.
+{c:action} | emit, hold, finish, attach, enter or leave.
+{c:file} {c:line} {c:column} | The group (0 to 9) of the file name, the line
+ | and the column.
+{c:kind} | The group which says error, warning or note, or the
+ | word error, warning or note.
+{c:text} | The group of the text of the message.
+{c:dir} | The group of the directory of enter and leave.
+{c:open} | true: an emitted error waits for an attach rule.
+.end
+
+The first rule whose expression matches a line is used.  emit adds an error
+to the list; hold keeps the kind and the text of the first half of an error
+(the form of rustc) and finish adds it when its place comes; attach gives the
+text of the last open error (the last line of a Python traceback); enter and
+leave follow the directories which make says it went into and left.  Words
+for the kind which start with warn are warnings; note, info, remark, help and
+hint are notes; anything else is an error.  A name which is not whole is made
+whole with the directory of the build and made plain; a build on another
+system puts {c:/ssh:HOST:} before it.
+
+.h2 Settings [mac-build-settings]
+The module reads no setting of the configuration file.  The table of commands
+and the form files are found through the macro path ({c:inq_macro_dirs}).
+
+.h2 Messages [mac-build-messages]
+.table 30 30
+Message | When it appears
+"Build ended: exit status N, E | The build ended; an error when N is
+ errors, W warnings." | not 0.
+"Build stopped: signal N, E | A signal ended the build.
+ errors, W warnings." |
+"A build is running; stop it | A build was asked for while one runs.
+ first." |
+"The table of build commands | The macro path has no file
+ ({c:tools/compile.txt}) was not | {c:tools/compile.txt}.
+ found in the macro directories." |
+"FILE:LINE: MESSAGE" | A mistake in the table or in a form file.
+"There is no build command for | The table has no line for the
+ the extension EXT." | extension.
+"The command cannot be kept: | {c:build::set_command} has no room
+ too many or too long." | or the text is too long.
+.end
+
+.h2 Example [mac-build-example]
+Make the error list from the output of a tool and read the first entry.
+.code
+   list lines = ["a.c:3:5: error: bad thing"];
+   build::parse_lines(lines, "/work");
+   build::first();
+   build::current();      // build::cur_file is /work/a.c
+.end
+
+.h2 Related [mac-build-related]
+{x:mac-compile} starts a build and {x:mac-errors} goes through the list; the
+data files are described in {n:mac-compile-table} and above.

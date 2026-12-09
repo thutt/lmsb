@@ -29,8 +29,6 @@
 
 #define _POSIX_C_SOURCE 200809L
 
-#include "build.h"
-#include "buildkeys.h"
 #include "check.h"
 #include "editor.h"
 #include "keynames.h"
@@ -39,6 +37,7 @@
 #include "unused.h"
 
 #include <fcntl.h>
+#include <time.h>
 #include <signal.h>
 #include <sys/wait.h>
 
@@ -160,7 +159,7 @@ stop_editor(void)
 static int64_t
 run(const char *body)
 {
-    char *source = malloc(strlen(body) + 300);
+    char *source = malloc(strlen(body) + 900);
     struct macro_value result;
     struct macro_error error;
     int64_t value = -999999;
@@ -170,7 +169,18 @@ run(const char *body)
         return value;
     }
     sprintf(source, "module t { int a; int b; int c; int d; string s; "
-            "string u; list l; int t() { %s } }", body);
+            "string u; list l; "
+            "int ec() { int r; r = build::current(); s = build::cur_file; "
+            "a = build::cur_line; b = build::cur_column; "
+            "c = build::cur_kind; u = build::cur_text; return r; } "
+            "int csb() { int r; r = build::status(); b = build::code; "
+            "c = build::errors_found; d = build::warnings_found; "
+            "return r; } "
+            "int csa() { int r; r = build::status(); a = build::code; "
+            "b = build::errors_found; c = build::warnings_found; "
+            "return r; } "
+            "int co() { l = build::output_lines(); return list_count(l); } "
+            "int t() { %s } }", body);
     memset(&result, 0, sizeof result);
     macro_message_clear(editor.engine);
     if (macro_load_string(editor.engine, "t.cb", source, strlen(source),
@@ -281,23 +291,62 @@ compile_cmd(const char *command, int flags)
     char body[PATH_MAX * 2 + 100];
 
     macro_quote(command, quoted, sizeof quoted);
-    snprintf(body, sizeof body, "return compile(\"%s\", %d);", quoted, flags);
+    snprintf(body, sizeof body, "return compile::run(\"%s\", %d);", quoted,
+             flags);
 
     return run(body);
 }
 
 
+/* What the module build knows, asked by a macro. */
+static int64_t
+build_state(void)
+{
+    return run("return build::status();");
+}
+
+
+static int64_t
+build_errors(void)
+{
+    return run("return build::count(0);");
+}
+
+
+static int64_t
+build_outputs(void)
+{
+    return run("return build::output_count();");
+}
+
+
+static int64_t
+build_job(void)
+{
+    return run("return build::job;");
+}
+
+
+static pid_t
+build_pid(void)
+{
+    return conv_int(run("return job_pid(build::job);"));
+}
+
+
+/* Read the pipes of the jobs and deliver the events of their output. */
 static void
 pump(void)
 {
-    jobs_poll(&editor.build.jobs, -1);
+    editor_poll(&editor);
+    editor_events_run(&editor, 20);
 }
 
 
 static void
 wait_build(void)
 {
-    while (editor.build.state == BUILD_RUNNING) {
+    while (build_state() == 1) {
         pump();
     }
 }
@@ -492,28 +541,28 @@ test_foreground_compile(void)
     /* A build which fails: the status, the counts, the message. */
     CHECK(compile_cmd("sh gcc-like.sh", 0) == 3);
     CHECK(message_is("Build ended: exit status 2, 1 error, 1 warning.", 1));
-    CHECK(run("a = compile_status(b, c, d); return a;") == 3);
+    CHECK(run("a = csb(); return a;") == 3);
     CHECK(var_int("a") == 3);
     CHECK(var_int("b") == 2);
     CHECK(var_int("c") == 1);
     CHECK(var_int("d") == 1);
-    CHECK(run("return error_count(0);") == 2);
-    CHECK(run("return error_count(1);") == 1);
-    CHECK(run("return error_count(2);") == 1);
-    CHECK(run("return error_count(3);") == 0);
-    CHECK(run_quiet("return error_count(4);") == -999999);
-    CHECK(run_quiet("return error_count(-1);") == -999999);
-    CHECK(editor.build.state == BUILD_FAILED);
+    CHECK(run("return build::count(0);") == 2);
+    CHECK(run("return build::count(1);") == 1);
+    CHECK(run("return build::count(2);") == 1);
+    CHECK(run("return build::count(3);") == 0);
+    CHECK(run_quiet("return build::count(4);") == -999999);
+    CHECK(run_quiet("return build::count(-1);") == -999999);
+    CHECK(build_state() == 3);
 
     /* No current error yet; first_error makes the first current. */
-    CHECK(run("return error_current(s, a, b, c, u);") == 0);
+    CHECK(run("return ec();") == 0);
     CHECK_TEXT(var_string("s"), "");
     CHECK(var_int("a") == 0);
     CHECK(var_int("b") == 0);
     CHECK(var_int("c") == 0);
     CHECK_TEXT(var_string("u"), "");
-    CHECK(run("return first_error();") == 1);
-    CHECK(run("return error_current(s, a, b, c, u);") == 1);
+    CHECK(run("return build::first();") == 1);
+    CHECK(run("return ec();") == 1);
     {
         char path[PATH_MAX * 2];
 
@@ -524,35 +573,35 @@ test_foreground_compile(void)
     CHECK(var_int("b") == 5);
     CHECK(var_int("c") == 1);
     CHECK_TEXT(var_string("u"), "boom");
-    CHECK(run("return next_error();") == 1);
-    CHECK(run("return error_current(s, a, b, c, u);") == 2);
+    CHECK(run("return build::next();") == 1);
+    CHECK(run("return ec();") == 2);
     CHECK(var_int("a") == 4);
     CHECK(var_int("b") == 1);
     CHECK(var_int("c") == 2);
     CHECK_TEXT(var_string("u"), "careful");
-    CHECK(run("return next_error();") == 0);
-    CHECK(run("return error_current(s, a, b, c, u);") == 2);
-    CHECK(run("return previous_error();") == 1);
-    CHECK(run("return error_current(s, a, b, c, u);") == 1);
-    CHECK(run("return previous_error();") == 0);
-    CHECK(run("return error_current(s, a, b, c, u);") == 1);
+    CHECK(run("return build::next();") == 0);
+    CHECK(run("return ec();") == 2);
+    CHECK(run("return build::previous();") == 1);
+    CHECK(run("return ec();") == 1);
+    CHECK(run("return build::previous();") == 0);
+    CHECK(run("return ec();") == 1);
 
     /* A build which succeeds. */
     CHECK(compile_cmd("echo fine", 0) == 2);
     CHECK(message_is("Build ended: exit status 0, 0 errors, 0 warnings.", 0));
-    CHECK(run("return compile_status(b, c, d);") == 2);
+    CHECK(run("return csb();") == 2);
     CHECK(var_int("b") == 0);
-    CHECK(run("return error_count(0);") == 0);
+    CHECK(run("return build::count(0);") == 0);
 
     /* The old errors are gone when a build starts. */
     CHECK(compile_cmd("sh gcc-like.sh", 0) == 3);
-    CHECK(run("return error_count(0);") == 2);
+    CHECK(run("return build::count(0);") == 2);
     CHECK(compile_cmd("echo 'a.c:1:1: error: one'; echo 'a.c:2:1: error: "
                       "two'; exit 1", 0) == 3);
     CHECK(message_is("Build ended: exit status 1, 2 errors, 0 warnings.", 1));
-    CHECK(run("return error_count(0);") == 2);
-    CHECK(run("return error_current(s, a, b, c, u);") == 0);
-    CHECK(run("return compile_output(l);") == 2);
+    CHECK(run("return build::count(0);") == 2);
+    CHECK(run("return ec();") == 0);
+    CHECK(run("return co();") == 2);
     CHECK(list_count() == 2);
     CHECK_TEXT(list_line(0), "a.c:1:1: error: one");
     CHECK_TEXT(list_line(1), "a.c:2:1: error: two");
@@ -562,7 +611,7 @@ test_foreground_compile(void)
     CHECK(message_is("Build ended: exit status 0, 1 error, 0 warnings.", 0));
     CHECK(compile_cmd("exit 9", 0) == 3);
     CHECK(message_is("Build ended: exit status 9, 0 errors, 0 warnings.", 1));
-    CHECK(run("return compile_status(b, c, d);") == 3);
+    CHECK(run("return csb();") == 3);
     CHECK(var_int("b") == 9);
     stop_editor();
 }
@@ -571,21 +620,27 @@ test_foreground_compile(void)
 static void
 test_status_before_any_build(void)
 {
+    char path[PATH_MAX];
+
     start_editor();
-    CHECK(run("return compile_status(a, b, c);") == 0);
+    CHECK(run("return inq_macro_dirs(l);") == 4);
+    CHECK(list_count() == 4);
+    tmp_path(path, sizeof path, "", "m");
+    CHECK_TEXT(list_line(0), path);
+    CHECK_TEXT(list_line(1), LMSB_MACROS_SOURCE);
+    CHECK(run("return csa();") == 0);
     CHECK(var_int("a") == 0);
     CHECK(var_int("b") == 0);
     CHECK(var_int("c") == 0);
-    CHECK(run("return compile_output(l);") == 0);
+    CHECK(run("return co();") == 0);
     CHECK(list_count() == 0);
-    CHECK(run("return error_count(0);") == 0);
-    CHECK(run("return next_error();") == 0);
-    CHECK(run("return previous_error();") == 0);
-    CHECK(run("return first_error();") == 0);
-    CHECK(run("return stop_job(0);") == 0);
-    CHECK(run("return stop_job(1);") == 0);
-    CHECK(run("return error_clear();") == 1);
-    CHECK(build_wait_ms(&editor.build) == -1);
+    CHECK(run("return build::count(0);") == 0);
+    CHECK(run("return build::next();") == 0);
+    CHECK(run("return build::previous();") == 0);
+    CHECK(run("return build::first();") == 0);
+    CHECK(run("return build::stop(0);") == 0);
+    CHECK(run("return build::stop(1);") == 0);
+    CHECK(run("return build::clear();") == 1);
     stop_editor();
 }
 
@@ -605,40 +660,40 @@ test_background_and_incremental(void)
              "echo 'a.c:3:5: error: early'; read x < '%s'; "
              "echo 'a.c:4:1: error: late'", fifo);
     CHECK(compile_cmd(command, 1) == 1);
-    CHECK(editor.build.state == BUILD_RUNNING);
-    CHECK(build_wait_ms(&editor.build) == 50);
-    CHECK(run("return compile_status(a, b, c);") == 1);
+    CHECK(build_state() == 1);
+    CHECK(editor_wait_ms(&editor) >= 0);
+    CHECK(editor_wait_ms(&editor) <= 50);
+    CHECK(run("return csa();") == 1);
 
     /* A second build is refused while one runs. */
     CHECK(compile_cmd("echo other", 1) == 0);
     CHECK(engine_message_is("A build is running; stop it first.", 1));
     CHECK(compile_cmd("echo other", 0) == 0);
-    CHECK(run("return error_parse(l, \"\");") == 0);
+    CHECK(run("return build::parse_lines(l, \"\");") == 0);
     CHECK(engine_message_is("A build is running; stop it first.", 1));
 
     /* The rules of the parser are not read again while a job uses them. */
     {
-        char message[BUILD_MESSAGE];
-        size_t rules = editor.build.parser.rule_count;
-        size_t table = editor.build.rule_count;
+        int64_t rules = run("return list_count(build::p_regex);");
+        int64_t table = run("return list_count(build::rule_ext);");
 
         CHECK(rules > 0);
-        CHECK(build_load(&editor.build, message, sizeof message) == 0);
-        CHECK(editor.build.parser.rule_count == rules);
-        CHECK(editor.build.rule_count == table);
+        CHECK(run("build::load(); return 1;") == 1);
+        CHECK(run("return list_count(build::p_regex);") == rules);
+        CHECK(run("return list_count(build::rule_ext);") == table);
     }
 
     /* The errors are read while the job runs. */
-    while (editor.build.errors.count < 1) {
+    while (build_errors() < 1) {
         pump();
     }
-    CHECK(editor.build.state == BUILD_RUNNING);
-    CHECK(run("return error_count(0);") == 1);
-    CHECK(run("return first_error();") == 1);
-    CHECK(run("return error_current(s, a, b, c, u);") == 1);
+    CHECK(build_state() == 1);
+    CHECK(run("return build::count(0);") == 1);
+    CHECK(run("return build::first();") == 1);
+    CHECK(run("return ec();") == 1);
     CHECK_TEXT(var_string("u"), "early");
-    CHECK(run("return next_error();") == 0);
-    CHECK(run("return compile_status(a, b, c);") == 1);
+    CHECK(run("return build::next();") == 0);
+    CHECK(run("return csa();") == 1);
     CHECK(var_int("a") == 0);
     CHECK(var_int("b") == 1);
 
@@ -649,11 +704,10 @@ test_background_and_incremental(void)
     close(fd);
     wait_build();
     CHECK(message_is("Build ended: exit status 0, 2 errors, 0 warnings.", 0));
-    CHECK(run("return error_count(0);") == 2);
-    CHECK(run("return next_error();") == 1);
-    CHECK(build_wait_ms(&editor.build) == -1);
-    CHECK(editor.build.job == 0);
-    CHECK(jobs_active(&editor.build.jobs) == 0);
+    CHECK(run("return build::count(0);") == 2);
+    CHECK(run("return build::next();") == 1);
+    CHECK(build_job() == 0);
+    CHECK(run("return job_busy();") == 0);
     unlink(fifo);
     stop_editor();
 }
@@ -668,197 +722,41 @@ test_stop(void)
     open_file("main.xx");
     CHECK(compile_cmd("echo 'a.c:1:1: error: x'; sleep 100000 & wait", 1) ==
           1);
-    while (editor.build.errors.count < 1) {
+    while (build_errors() < 1) {
         pump();
     }
-    pid = jobs_pid(&editor.build.jobs, editor.build.job);
+    pid = build_pid();
     CHECK(pid > 1);
     CHECK(alive(pid) != 0);
-    CHECK(run("return stop_job(0);") == 1);
+    CHECK(run("return build::stop(0);") == 1);
     wait_build();
-    CHECK(editor.build.state == BUILD_STOPPED);
+    CHECK(build_state() == 4);
     CHECK(message_is("Build stopped: signal 15, 1 error, 0 warnings.", 1));
-    CHECK(run("return compile_status(a, b, c);") == 4);
+    CHECK(run("return csa();") == 4);
     CHECK(var_int("a") == 15);
     CHECK(var_int("b") == 1);
     CHECK(alive(pid) == 0);
-    CHECK(run("return stop_job(0);") == 0);
-    CHECK(run("return stop_job(1);") == 0);
+    CHECK(run("return build::stop(0);") == 0);
+    CHECK(run("return build::stop(1);") == 0);
 
     /* Stopped with force. */
     CHECK(compile_cmd("trap '' TERM; echo ready; "
                       "while :; do sleep 100000 & wait $!; done", 1) == 1);
-    pid = jobs_pid(&editor.build.jobs, editor.build.job);
-    while (editor.build.output.count < 1) {
+    while (build_outputs() < 1) {
         pump();
     }
-    CHECK(run("return stop_job(1);") == 1);
+    pid = build_pid();
+    CHECK(run("return build::stop(1);") == 1);
     wait_build();
     CHECK(message_is("Build stopped: signal 9, 0 errors, 0 warnings.", 1));
-    CHECK(run("return compile_status(a, b, c);") == 4);
+    CHECK(run("return csa();") == 4);
     CHECK(var_int("a") == 9);
     CHECK(alive(pid) == 0);
 
     /* A signal which nobody asked for is the same state. */
     CHECK(compile_cmd("kill -9 $$", 0) == 4);
     CHECK(message_is("Build stopped: signal 9, 0 errors, 0 warnings.", 1));
-    CHECK(run("return compile_status(a, b, c);") == 4);
-    stop_editor();
-}
-
-
-/* The keys of a foreground build, from a script: an event comes when the
- * number of draws (the ticks of the idle function) has reached its time. */
-struct scripted {
-    struct event event;
-    size_t after;
-};
-
-static struct scripted keyscript[8];
-static size_t script_count;
-static size_t script_next;
-static size_t script_ticks;
-static int script_saw_progress;
-static struct buildkeys script_keys;
-
-
-static int
-script_read(void *context, struct event *event)
-{
-    LMSB_UNUSED(context);
-    if (script_next < script_count &&
-        script_ticks >= keyscript[script_next].after) {
-        *event = keyscript[script_next].event;
-        script_next++;
-
-        return 1;
-    }
-
-    return 0;
-}
-
-
-static void
-script_draw(void *context)
-{
-    LMSB_UNUSED(context);
-    script_ticks++;
-    if (strncmp(editor.message, "Building: ", 10) == 0) {
-        script_saw_progress = 1;
-    }
-}
-
-
-static void
-script_key(size_t after, const char *name, int pressed)
-{
-    struct scripted *item = &keyscript[script_count];
-
-    memset(item, 0, sizeof *item);
-    item->after = after;
-    item->event.type = EVENT_KEY;
-    item->event.key.pressed = pressed;
-    snprintf(item->event.key.name, sizeof item->event.key.name, "%s", name);
-    snprintf(item->event.key.text, sizeof item->event.key.text, "%s",
-             strlen(name) == 1 ? name : "");
-    script_count++;
-}
-
-
-static void
-script_start(void)
-{
-    script_count = 0;
-    script_next = 0;
-    script_ticks = 0;
-    script_saw_progress = 0;
-    buildkeys_init(&script_keys, script_read, script_draw, NULL);
-    build_set_idle(&editor.build, buildkeys_idle, &script_keys);
-}
-
-
-static void
-test_interrupt(void)
-{
-    struct event event;
-
-    /* Esc stops a foreground build by its process id; the keys typed before
-     * it are kept, in order; the window was drawn while it ran. */
-    start_editor();
-    open_file("main.xx");
-    script_start();
-    script_key(2, "a", 1);
-    script_key(3, "b", 1);
-    script_key(3, "b", 0);
-    script_key(6, "Esc", 1);
-    CHECK(compile_cmd("echo started; sleep 100000 & wait", 0) == 4);
-    CHECK(editor.build.state == BUILD_STOPPED);
-    CHECK(message_is("Build stopped.", 1));
-    CHECK(script_ticks >= 6);
-    CHECK(script_saw_progress != 0);
-    CHECK(script_next == 4);
-    CHECK(script_keys.count == 2);
-    CHECK(buildkeys_take(&script_keys, &event) == 1);
-    CHECK(strcmp(event.key.name, "a") == 0);
-    CHECK(buildkeys_take(&script_keys, &event) == 1);
-    CHECK(strcmp(event.key.name, "b") == 0);
-    CHECK(buildkeys_take(&script_keys, &event) == 0);
-    CHECK(run("return compile_status(a, b, c);") == 4);
-    CHECK(var_int("a") == 15);
-
-    /* A job which ignores the first request is killed by the second. */
-    script_start();
-    script_key(3, "Esc", 1);
-    script_key(8, "Esc", 1);
-    CHECK(compile_cmd("trap '' TERM; echo ready; "
-                      "while :; do sleep 100000 & wait $!; done", 0) == 4);
-    CHECK(message_is("Build stopped.", 1));
-    CHECK(run("return compile_status(a, b, c);") == 4);
-    CHECK(var_int("a") == 9);
-    CHECK(script_ticks >= 8);
-
-    /* Ctrl-Break (Ctrl-Pause) stops too. */
-    script_start();
-    script_key(2, "Ctrl-Pause", 1);
-    CHECK(compile_cmd("sleep 100000", 0) == 4);
-    CHECK(message_is("Build stopped.", 1));
-
-    /* The release of Esc, Alt-Esc and a mouse event do not stop it; the
-     * mouse event is kept; a build which ends by itself is not stopped. */
-    script_start();
-    script_key(1, "Esc", 0);
-    script_key(1, "Alt-Esc", 1);
-    memset(&keyscript[script_count], 0, sizeof keyscript[0]);
-    keyscript[script_count].event.type = EVENT_MOUSE;
-    script_count++;
-    CHECK(compile_cmd("sleep 1; echo fine", 0) == 2);
-    CHECK(message_is("Build ended: exit status 0, 0 errors, 0 warnings.", 0));
-    CHECK(script_keys.count == 2);
-    CHECK(buildkeys_take(&script_keys, &event) == 1);
-    CHECK(strcmp(event.key.name, "Alt-Esc") == 0);
-    CHECK(buildkeys_take(&script_keys, &event) == 1);
-    CHECK(event.type == EVENT_MOUSE);
-
-    /* A queue which is full drops the newest events and counts them. */
-    {
-        size_t i;
-
-        buildkeys_init(&script_keys, script_read, script_draw, NULL);
-        script_count = 0;
-        script_next = 0;
-        for (i = 0; i < BUILDKEYS_MAX + 5; i++) {
-            script_count = 0;
-            script_key(0, "x", 1);
-            script_next = 0;
-            CHECK(buildkeys_idle(&script_keys) == 0);
-        }
-        CHECK(script_keys.count == BUILDKEYS_MAX);
-        CHECK(script_keys.dropped == 5);
-    }
-
-    /* Without the idle function nothing changes: the build is waited for. */
-    build_set_idle(&editor.build, NULL, NULL);
-    CHECK(compile_cmd("echo plain", 0) == 2);
+    CHECK(run("return csa();") == 4);
     stop_editor();
 }
 
@@ -871,13 +769,13 @@ test_warnings_only(void)
 
     /* Foreground: the list keeps the warning only; every one is counted. */
     CHECK(compile_cmd("sh gcc-like.sh", 2) == 3);
-    CHECK(run("return error_count(0);") == 1);
-    CHECK(run("return error_count(2);") == 1);
-    CHECK(run("return error_count(1);") == 0);
-    CHECK(run("return first_error();") == 1);
-    CHECK(run("return error_current(s, a, b, c, u);") == 1);
+    CHECK(run("return build::count(0);") == 1);
+    CHECK(run("return build::count(2);") == 1);
+    CHECK(run("return build::count(1);") == 0);
+    CHECK(run("return build::first();") == 1);
+    CHECK(run("return ec();") == 1);
     CHECK_TEXT(var_string("u"), "careful");
-    CHECK(run("return compile_status(a, b, c);") == 3);
+    CHECK(run("return csa();") == 3);
     CHECK(var_int("b") == 1);
     CHECK(var_int("c") == 1);
     CHECK(message_is("Build ended: exit status 2, 1 error, 1 warning.", 1));
@@ -885,8 +783,8 @@ test_warnings_only(void)
     /* Background and warnings only together. */
     CHECK(compile_cmd("sh gcc-like.sh", 3) == 1);
     wait_build();
-    CHECK(run("return error_count(0);") == 1);
-    CHECK(run("return error_count(2);") == 1);
+    CHECK(run("return build::count(0);") == 1);
+    CHECK(run("return build::count(2);") == 1);
 
     /* The modes are 0 to 3. */
     quiet = 1;
@@ -912,15 +810,15 @@ test_output_and_bytes(void)
     /* A line which has no line end is a line when the job ends, and it is
      * read as an error. */
     CHECK(compile_cmd("printf 'a.c:1:1: error: partial'", 0) == 2);
-    CHECK(run("return error_count(1);") == 1);
-    CHECK(run("return compile_output(l);") == 1);
+    CHECK(run("return build::count(1);") == 1);
+    CHECK(run("return co();") == 1);
     CHECK_TEXT(list_line(0), "a.c:1:1: error: partial");
 
     /* UTF-8 and bytes which are not UTF-8 pass through. */
     CHECK(compile_cmd("printf 'caf\\303\\251.c:2:3: error: \\303\\251 \\377 "
                       "end\\n'", 0) == 2);
-    CHECK(run("return first_error();") == 1);
-    CHECK(run("return error_current(s, a, b, c, u);") == 1);
+    CHECK(run("return build::first();") == 1);
+    CHECK(run("return ec();") == 1);
     {
         char path[PATH_MAX * 2];
 
@@ -930,30 +828,30 @@ test_output_and_bytes(void)
     CHECK_TEXT(var_string("u"), "\303\251 \377 end");
     CHECK(var_int("a") == 2);
     CHECK(var_int("b") == 3);
-    CHECK(run("return compile_output(l);") == 1);
+    CHECK(run("return co();") == 1);
     CHECK_TEXT(list_line(0), "caf\303\251.c:2:3: error: \303\251 \377 end");
 
     /* No output at all, and a line of any length. */
     CHECK(compile_cmd("exit 0", 0) == 2);
-    CHECK(run("return compile_output(l);") == 0);
+    CHECK(run("return co();") == 0);
     CHECK(list_count() == 0);
     CHECK(compile_cmd("head -c 20000 /dev/zero | tr '\\000' z; echo", 0) == 2);
-    CHECK(run("return compile_output(l);") == 1);
+    CHECK(run("return co();") == 1);
     CHECK(list_count() == 1);
     CHECK(strlen(list_line(0)) == 8192);
 
     /* The limit of the output. */
-    editor.build.limit = 100;
+    CHECK(run("build::set_limit(100); return 1;") == 1);
     CHECK(compile_cmd("head -c 5000 /dev/zero | tr '\\000' a", 0) == 2);
     CHECK(message_is("Build ended: exit status 0, 0 errors, 0 warnings.  The "
                      "output was cut.", 0));
-    CHECK(run("return compile_output(l);") == 1);
+    CHECK(run("return co();") == 1);
     CHECK(strlen(list_line(0)) == 100);
     CHECK(compile_cmd("head -c 100 /dev/zero | tr '\\000' a", 0) == 2);
     CHECK(message_is("Build ended: exit status 0, 0 errors, 0 warnings.", 0));
-    editor.build.limit = 0;
+    CHECK(run("build::set_limit(0); return 1;") == 1);
     CHECK(compile_cmd("seq 1 5000", 0) == 2);
-    CHECK(run("return compile_output(l);") == 5000);
+    CHECK(run("return co();") == 5000);
     CHECK_TEXT(list_line(4999), "5000");
     stop_editor();
 }
@@ -968,8 +866,8 @@ test_table_commands(void)
     open_file("x.xx");
     CHECK(compile_cmd("", 0) == 2);
     CHECK(message_is("Build ended: exit status 0, 1 error, 1 warning.", 0));
-    CHECK(run("return first_error();") == 1);
-    CHECK(run("return error_current(s, a, b, c, u);") == 1);
+    CHECK(run("return build::first();") == 1);
+    CHECK(run("return ec();") == 1);
     CHECK_TEXT(var_string("u"), "from x");
     {
         char path[PATH_MAX * 2];
@@ -982,10 +880,10 @@ test_table_commands(void)
      * name of the file is relative to that directory. */
     open_file("sub/deep/t.yy");
     CHECK(compile_cmd("", 0) == 2);
-    CHECK(run("return compile_output(l);") == 2);
+    CHECK(run("return co();") == 2);
     CHECK_TEXT(list_line(0), "yy-ran sub/deep/t.yy");
-    CHECK(run("return first_error();") == 1);
-    CHECK(run("return error_current(s, a, b, c, u);") == 1);
+    CHECK(run("return build::first();") == 1);
+    CHECK(run("return ec();") == 1);
     {
         char path[PATH_MAX * 2];
 
@@ -1003,12 +901,12 @@ test_table_commands(void)
     CHECK(compile_cmd("", 0) == 0);
     CHECK(engine_message_is("There is no build command for files without "
                             "one.", 1));
-    CHECK(editor.build.job == 0);
+    CHECK(build_job() == 0);
 
     /* A name with a quote and blanks reaches the command as one word. */
     open_file("it's a file.ws");
     CHECK(compile_cmd("", 0) == 2);
-    CHECK(run("return compile_output(l);") == 1);
+    CHECK(run("return co();") == 1);
     {
         char expected[PATH_MAX * 3];
 
@@ -1037,50 +935,51 @@ test_table_commands_more(void)
     tmp_write("proj", "stem.name.pp", "pp\n", 0);
     open_file("stem.name.pp");
     CHECK(compile_cmd("", 0) == 2);
-    CHECK(run("return compile_output(l);") == 1);
+    CHECK(run("return co();") == 1);
     CHECK_TEXT(list_line(0), "has-sh stem.name");
     tmp_write("proj", "also.nn", "nn\n", 0);
     open_file("also.nn");
     CHECK(compile_cmd("", 0) == 2);
     snprintf(expected, sizeof expected, "fallback also %s", project);
-    CHECK(run("return compile_output(l);") == 1);
+    CHECK(run("return co();") == 1);
     CHECK_TEXT(list_line(0), expected);
 
     /* An override of the command for an extension, and taking it back. */
     open_file("x.xx");
-    CHECK(run("return compile_command(\"xx\", \"echo overridden %b\");") == 1);
+    CHECK(run("return build::set_command(\"xx\", "
+              "\"echo overridden %b\");") == 1);
     CHECK(compile_cmd("", 0) == 2);
-    CHECK(run("return compile_output(l);") == 1);
+    CHECK(run("return co();") == 1);
     CHECK_TEXT(list_line(0), "overridden x");
-    CHECK(run("return compile_command(\"xx\", \"echo changed\");") == 1);
+    CHECK(run("return build::set_command(\"xx\", \"echo changed\");") == 1);
     CHECK(compile_cmd("", 0) == 2);
-    CHECK(run("return compile_output(l);") == 1);
+    CHECK(run("return co();") == 1);
     CHECK_TEXT(list_line(0), "changed");
-    CHECK(editor.build.override_count == 1);
-    CHECK(run("return compile_command(\"xx\", \"\");") == 1);
-    CHECK(editor.build.override_count == 0);
+    CHECK(run("return build::override_count();") == 1);
+    CHECK(run("return build::set_command(\"xx\", \"\");") == 1);
+    CHECK(run("return build::override_count();") == 0);
     CHECK(compile_cmd("", 0) == 2);
-    CHECK(run("return error_count(0);") == 2);
-    CHECK(run("return compile_command(\"xx\", \"\");") == 1);
+    CHECK(run("return build::count(0);") == 2);
+    CHECK(run("return build::set_command(\"xx\", \"\");") == 1);
 
     /* Too long an extension, too long a command, too many overrides. */
-    CHECK(run("return compile_command(\"abcdefghijklmnopq\", \"echo\");") ==
+    CHECK(run("return build::set_command(\"abcdefghijklmnopq\", \"echo\");") ==
           0);
     CHECK(engine_message_has("cannot be kept"));
     {
         char body[PATH_MAX];
         int i;
 
-        for (i = 0; i < BUILD_OVERRIDES; i++) {
+        for (i = 0; i < 16; i++) {
             snprintf(body, sizeof body,
-                     "return compile_command(\"e%d\", \"echo\");", i);
+                     "return build::set_command(\"e%d\", \"echo\");", i);
             CHECK(run(body) == 1);
         }
-        CHECK(run("return compile_command(\"extra\", \"echo\");") == 0);
-        CHECK(run("return compile_command(\"e3\", \"echo again\");") == 1);
-        CHECK(editor.build.override_count == BUILD_OVERRIDES);
-        CHECK(run("return compile_command(\"e3\", \"\");") == 1);
-        CHECK(editor.build.override_count == BUILD_OVERRIDES - 1);
+        CHECK(run("return build::set_command(\"extra\", \"echo\");") == 0);
+        CHECK(run("return build::set_command(\"e3\", \"echo again\");") == 1);
+        CHECK(run("return build::override_count();") == 16);
+        CHECK(run("return build::set_command(\"e3\", \"\");") == 1);
+        CHECK(run("return build::override_count();") == 15);
     }
 
     /* The macro compiler of lmsb, on a good file and a bad one. */
@@ -1090,8 +989,8 @@ test_table_commands_more(void)
     open_file("bad.cb");
     CHECK(compile_cmd("", 0) == 3);
     CHECK(message_is("Build ended: exit status 1, 1 error, 0 warnings.", 1));
-    CHECK(run("return first_error();") == 1);
-    CHECK(run("return error_current(s, a, b, c, u);") == 1);
+    CHECK(run("return build::first();") == 1);
+    CHECK(run("return ec();") == 1);
     project_path(path, sizeof path, "bad.cb");
     CHECK_TEXT(var_string("s"), path);
     CHECK(var_int("a") == 4);
@@ -1111,10 +1010,10 @@ test_start_failure(void)
     CHECK(run(body) == 1);
     CHECK(compile_cmd("echo hi", 0) == 0);
     CHECK(engine_message_has("Cannot change to the directory"));
-    CHECK(run("return compile_status(a, b, c);") == 0);
-    CHECK(editor.build.state == BUILD_NONE);
-    CHECK(editor.build.job == 0);
-    CHECK(jobs_active(&editor.build.jobs) == 0);
+    CHECK(run("return csa();") == 0);
+    CHECK(build_state() == 0);
+    CHECK(build_job() == 0);
+    CHECK(run("return job_busy();") == 0);
     stop_editor();
 }
 
@@ -1146,8 +1045,8 @@ test_run_command(void)
     CHECK_TEXT(list_line(0), "\303\251 \377");
 
     /* It does not touch the build or the errors. */
-    CHECK(run("return compile_status(a, b, c);") == 0);
-    CHECK(run("return error_count(0);") == 0);
+    CHECK(run("return csa();") == 0);
+    CHECK(run("return build::count(0);") == 0);
     stop_editor();
 }
 
@@ -1243,42 +1142,42 @@ test_error_parse_and_clear(void)
     start_editor();
     CHECK(run("l = [\"a.c:3:4: error: first\", \"junk\", 7, "
               "\"b.c:5:6: warning: second\"]; "
-              "return error_parse(l, \"/base/dir\");") == 2);
-    CHECK(run("return error_count(0);") == 2);
-    CHECK(run("return first_error();") == 1);
-    CHECK(run("return error_current(s, a, b, c, u);") == 1);
+              "return build::parse_lines(l, \"/base/dir\");") == 2);
+    CHECK(run("return build::count(0);") == 2);
+    CHECK(run("return build::first();") == 1);
+    CHECK(run("return ec();") == 1);
     CHECK_TEXT(var_string("s"), "/base/dir/a.c");
     CHECK(var_int("a") == 3);
     CHECK(var_int("b") == 4);
     CHECK(var_int("c") == 1);
     CHECK_TEXT(var_string("u"), "first");
-    CHECK(run("return next_error();") == 1);
-    CHECK(run("return error_current(s, a, b, c, u);") == 2);
+    CHECK(run("return build::next();") == 1);
+    CHECK(run("return ec();") == 2);
     CHECK_TEXT(var_string("s"), "/base/dir/b.c");
     CHECK(var_int("c") == 2);
 
     /* Without a directory the names stay as they are. */
     CHECK(run("l = [\"rel/x.c:1:1: error: e\"]; "
-              "return error_parse(l, \"\");") == 1);
-    CHECK(run("return first_error();") == 1);
-    CHECK(run("return error_current(s, a, b, c, u);") == 1);
+              "return build::parse_lines(l, \"\");") == 1);
+    CHECK(run("return build::first();") == 1);
+    CHECK(run("return ec();") == 1);
     CHECK_TEXT(var_string("s"), "rel/x.c");
 
     /* The output of run_command is read the same way. */
     CHECK(run("run_command(\"echo 'z.c:9:9: error: from a command'\", l); "
-              "return error_parse(l, \"/w\");") == 1);
-    CHECK(run("first_error(); error_current(s, a, b, c, u); return a;") == 9);
+              "return build::parse_lines(l, \"/w\");") == 1);
+    CHECK(run("build::first(); ec(); return a;") == 9);
     CHECK_TEXT(var_string("s"), "/w/z.c");
     CHECK(var_int("b") == 9);
 
     /* An empty list, and clearing. */
-    CHECK(run("l = []; return error_parse(l, \"\");") == 0);
-    CHECK(run("return error_count(0);") == 0);
-    CHECK(run("l = [\"q.c:1:1: error: e\"]; error_parse(l, \"\"); "
-              "first_error(); return error_clear();") == 1);
-    CHECK(run("return error_count(0);") == 0);
-    CHECK(run("return error_current(s, a, b, c, u);") == 0);
-    CHECK(run("return next_error();") == 0);
+    CHECK(run("l = []; return build::parse_lines(l, \"\");") == 0);
+    CHECK(run("return build::count(0);") == 0);
+    CHECK(run("l = [\"q.c:1:1: error: e\"]; build::parse_lines(l, \"\"); "
+              "build::first(); return build::clear();") == 1);
+    CHECK(run("return build::count(0);") == 0);
+    CHECK(run("return ec();") == 0);
+    CHECK(run("return build::next();") == 0);
     stop_editor();
 }
 
@@ -1352,14 +1251,16 @@ test_keys_and_go_to_error(void)
     {
         char body[PATH_MAX * 2 + 200];
 
-        snprintf(body, sizeof body, "return error_parse([\"a.c:0:0: error: "
+        snprintf(body, sizeof body,
+                 "return build::parse_lines([\"a.c:0:0: error: "
                  "no place\"], \"%s\");", project);
         CHECK(run(body) == 1);
         CHECK(editor_command(&editor, "errors::go_first") == 0);
         CHECK(message_is("no place", 1));
         CHECK(file_name_is("a.c"));
         cursor_is(3, 5);
-        snprintf(body, sizeof body, "return error_parse([\"a.c:2:0: error: "
+        snprintf(body, sizeof body,
+                 "return build::parse_lines([\"a.c:2:0: error: "
                  "no column\"], \"%s\");", project);
         CHECK(run(body) == 1);
         CHECK(editor_command(&editor, "errors::go_first") == 0);
@@ -1440,7 +1341,8 @@ test_go_to_error_edits(void)
     {
         char body[PATH_MAX * 2 + 100];
 
-        snprintf(body, sizeof body, "return error_parse([\"%s:1:1: error: "
+        snprintf(body, sizeof body,
+                 "return build::parse_lines([\"%s:1:1: error: "
                  "a directory\"], \"\");", project);
         CHECK(run(body) == 1);
     }
@@ -1467,8 +1369,7 @@ test_compile_keys(void)
     open_file("x.xx");
     CHECK(editor_key(&editor, "Alt-F10", "", MOD_ALT) == 0);
     CHECK(message_is("Build started.", 0));
-    CHECK(editor.build.state == BUILD_RUNNING || editor.build.state ==
-          BUILD_SUCCEEDED || editor.build.state == BUILD_FAILED);
+    CHECK(build_state() >= 1 && build_state() <= 3);
     wait_build();
     CHECK(message_is("Build ended: exit status 0, 1 error, 1 warning.", 0));
     CHECK(editor_key(&editor, "Ctrl-n", "", MOD_CTRL) == 0);
@@ -1493,7 +1394,7 @@ test_compile_keys(void)
         CHECK(strstr(text, "echo 'a.c:2:2: error: changed'; echo 'a.c:3:5:") ==
               text);
     }
-    CHECK(run("return error_count(1);") == 2);
+    CHECK(run("return build::count(1);") == 2);
     CHECK(editor_key(&editor, "Ctrl-n", "", MOD_CTRL) == 0);
     cursor_is(2, 2);
     CHECK(message_is("changed", 1));
@@ -1507,7 +1408,7 @@ test_compile_keys(void)
         CHECK(editor_key(&editor, "Alt-F10", "", MOD_ALT) == 0);
         chmod(project, 0755);
         CHECK(editor.message_is_error == 1);
-        CHECK(editor.build.state != BUILD_RUNNING);
+        CHECK(build_state() != 1);
         CHECK(run("return inq_modified();") == 1);
     }
     stop_editor();
@@ -1548,7 +1449,7 @@ test_compile_macros(void)
     CHECK(message_is("Build started.", 0));
     wait_build();
     CHECK(message_is("Build ended: exit status 1, 1 error, 0 warnings.", 1));
-    CHECK(run("first_error(); error_current(s, a, b, c, u); return b;") == 2);
+    CHECK(run("build::first(); ec(); return b;") == 2);
     CHECK_TEXT(var_string("u"), "asked");
     prompt_answer = NULL;
     CHECK(editor_command(&editor, "compile::build_ask") == 0);
@@ -1565,7 +1466,7 @@ test_compile_macros(void)
     snprintf(command, sizeof command,
              "echo 'a.c:3:5: warning: early'; read x < '%s'", fifo);
     CHECK(compile_cmd(command, 1) == 1);
-    while (editor.build.errors.count < 1) {
+    while (build_errors() < 1) {
         pump();
     }
     CHECK(editor_command(&editor, "compile::status") == 0);
@@ -1573,10 +1474,58 @@ test_compile_macros(void)
     CHECK(editor_command(&editor, "compile::stop") == 0);
     CHECK(message_is("Stopping the build.", 0));
     wait_build();
-    CHECK(editor.build.state == BUILD_STOPPED);
+    CHECK(build_state() == 4);
     CHECK(editor_command(&editor, "compile::status") == 0);
     CHECK(message_is("Last build: status 15, 0 errors, 1 warnings.", 0));
     unlink(fifo);
+    stop_editor();
+}
+
+
+/* The time in milliseconds. */
+static int64_t
+now_ms(void)
+{
+    struct timespec now;
+
+    clock_gettime(CLOCK_MONOTONIC, &now);
+
+    return conv_ll(now.tv_sec) * 1000 + now.tv_nsec / 1000000;
+}
+
+
+/* A build with 200000 lines of output: the lines are parsed in the slices
+ * of the events, and the window is never blocked for long. */
+static void
+test_large_output(void)
+{
+    int64_t start;
+    int64_t longest = 0;
+    int64_t slices = 0;
+
+    start_editor();
+    open_file("main.xx");
+    start = now_ms();
+    CHECK(compile_cmd("awk 'BEGIN { for (i = 1; i <= 200000; i++) "
+                      "print \"a.c:\" i \":1: warning: w\" i }'", 1) == 1);
+    while (build_state() == 1) {
+        int64_t before = now_ms();
+        int64_t took;
+
+        pump();
+        took = now_ms() - before;
+        slices++;
+        if (took > longest) {
+            longest = took;
+        }
+    }
+    printf("  200000 lines: %lld ms in %lld slices, longest %lld ms\n",
+           conv_ll(now_ms() - start), conv_ll(slices), conv_ll(longest));
+    CHECK(run("return build::count(2);") == 200000);
+    CHECK(run("return build::output_count();") == 200000);
+    CHECK(message_is("Build ended: exit status 0, 0 errors, 200000 warnings.",
+                     0));
+    CHECK(longest < 1000);
     stop_editor();
 }
 
@@ -1589,10 +1538,10 @@ test_editor_free_ends_the_build(void)
     start_editor();
     open_file("main.xx");
     CHECK(compile_cmd("echo started; sleep 100000 & wait", 1) == 1);
-    while (editor.build.output.count < 1) {
+    while (build_outputs() < 1) {
         pump();
     }
-    pid = jobs_pid(&editor.build.jobs, editor.build.job);
+    pid = build_pid();
     CHECK(pid > 1);
     CHECK(alive(pid) != 0);
     stop_editor();
@@ -1602,13 +1551,182 @@ test_editor_free_ends_the_build(void)
 
 /* Direct tests of the table of commands and the plan. */
 
+/*
+ * The tests below were written for the C functions of the build.  The build
+ * is now the macro module build (macros/build.cb); these functions give the
+ * same calls to the tests and run the module in the editor of the test.  The
+ * directories of the macro path are those which mb_set_dirs gives.
+ */
+#define BUILD_MESSAGE (PATH_MAX * 2 + 512)
+#define BUILD_RULES 64
+#define BUILD_LINE (PATH_MAX * 5)
+
+struct mb {
+    int unused;
+};
+
+struct mb_plan {
+    char command[BUILD_LINE];
+    char directory[PATH_MAX];
+    char host[200];
+};
+
+static int shim_up;
+
+
 static void
-set_one_dir(struct build *build, const char *directory)
+shim_start(void)
+{
+    if (shim_up == 0) {
+        start_editor();
+        CHECK(run("return build::running();") == 0);
+        shim_up = 1;
+    }
+}
+
+
+static void
+mb_init(struct mb *build, void *notify, void *context)
+{
+    LMSB_UNUSED(build);
+    LMSB_UNUSED(notify);
+    LMSB_UNUSED(context);
+    shim_start();
+}
+
+
+static void
+mb_free(struct mb *build)
+{
+    LMSB_UNUSED(build);
+    if (shim_up != 0) {
+        stop_editor();
+        shim_up = 0;
+    }
+}
+
+
+static void
+mb_set_dirs(struct mb *build, char dirs[][PATH_MAX], size_t count)
+{
+    LMSB_UNUSED(build);
+    shim_start();
+    editor_set_dirs(&editor, dirs, count);
+}
+
+
+/* The text of a variable of a module of the macros. */
+static const char *
+module_string(const char *full)
+{
+    const struct macro_value *value = macro_variable(editor.engine, full);
+
+    return value != NULL && value->s != NULL ? value->s : "";
+}
+
+
+/* Run the body which is the text with the quoted name in the middle. */
+static int64_t
+run_with(const char *before, const char *text, const char *after)
+{
+    char quoted[PATH_MAX * 4];
+    char body[PATH_MAX * 4 + 300];
+
+    macro_quote(text, quoted, sizeof quoted);
+    snprintf(body, sizeof body, "%s%s%s", before, quoted, after);
+
+    return run(body);
+}
+
+
+static int
+mb_load(struct mb *build, char *message, size_t size)
+{
+    int64_t ok;
+
+    LMSB_UNUSED(build);
+    ok = run("u = build::load(); return u == \"\";");
+    snprintf(message, size, "%s", var_string("u"));
+
+    return ok == 1 ? 0 : 1;
+}
+
+
+static int
+mb_plan_for(struct mb *build, const char *path, struct mb_plan *plan,
+               char *message, size_t size)
+{
+    int64_t ok;
+
+    LMSB_UNUSED(build);
+    ok = run_with("u = build::plan_for(\"", path != NULL ? path : "",
+                  "\"); return u == \"\";");
+    snprintf(message, size, "%s", var_string("u"));
+    snprintf(plan->command, sizeof plan->command, "%s",
+             module_string("build::plan_command"));
+    snprintf(plan->directory, sizeof plan->directory, "%s",
+             module_string("build::plan_directory"));
+    snprintf(plan->host, sizeof plan->host, "%s",
+             module_string("build::plan_host"));
+
+    return ok == 1 ? 0 : 1;
+}
+
+
+static int
+mb_remote_rules(struct mb *build, const char *path, char *text,
+                   size_t size, char *message, size_t message_size)
+{
+    int64_t ok;
+
+    LMSB_UNUSED(build);
+    ok = run_with("u = build::remote_rules(\"", path,
+                  "\"); return u != \"\";");
+    snprintf(text, size, "%s", var_string("u"));
+    message[0] = '\0';
+    LMSB_UNUSED(message_size);
+
+    return ok == 1 ? 0 : 1;
+}
+
+
+static void
+mb_remote_answer(struct mb *build, const char *path, long rule,
+                    const char *directory)
+{
+    char body[PATH_MAX * 8];
+    char quoted[PATH_MAX * 2];
+    char dir[PATH_MAX * 2];
+
+    LMSB_UNUSED(build);
+    macro_quote(path, quoted, sizeof quoted);
+    macro_quote(directory, dir, sizeof dir);
+    snprintf(body, sizeof body, "return build::remote_answer(\"%s\", %ld, "
+             "\"%s\");", quoted, rule, dir);
+    CHECK(run(body) == 1);
+}
+
+
+static int
+mb_directory(const char *path, char *directory, size_t size)
+{
+    int64_t ok;
+
+    ok = run_with("u = build::file_directory(\"", path != NULL ? path : "",
+                  "\"); return u != \"\";");
+    snprintf(directory, size, "%s", var_string("u"));
+
+    return ok == 1 ? 0 : 1;
+}
+
+
+static void
+set_one_dir(struct mb *build, const char *directory)
 {
     char dirs[1][PATH_MAX];
 
     snprintf(dirs[0], PATH_MAX, "%s", directory);
-    build_set_dirs(build, dirs, 1);
+    mb_set_dirs(build, dirs, 1);
 }
 
 
@@ -1630,29 +1748,29 @@ make_tools(const char *name, const char *table)
 static void
 check_table_error(const char *name, const char *table, const char *wanted)
 {
-    struct build build;
+    struct mb build;
     char dir[PATH_MAX];
     char message[BUILD_MESSAGE];
 
     make_tools(name, table);
     tmp_path(dir, sizeof dir, "", name);
-    build_init(&build, NULL, NULL);
+    mb_init(&build, NULL, NULL);
     set_one_dir(&build, dir);
-    CHECK(build_load(&build, message, sizeof message) != 0);
+    CHECK(mb_load(&build, message, sizeof message) != 0);
     if (strstr(message, wanted) == NULL || strstr(message, "compile.txt:") ==
         NULL) {
         printf("FAILED: table \"%s\": message \"%s\", wanted \"%s\"\n", table,
                message, wanted);
         failures++;
     }
-    build_free(&build);
+    mb_free(&build);
 }
 
 
 static void
 test_table_errors(void)
 {
-    struct build build;
+    struct mb build;
     char dir[PATH_MAX];
     char message[BUILD_MESSAGE];
     char big[BUILD_RULES * 20 + 100];
@@ -1702,34 +1820,35 @@ test_table_errors(void)
     }
     tmp_write("t11/tools", "compile.txt", big, 0);
     tmp_path(dir, sizeof dir, "", "t11");
-    build_init(&build, NULL, NULL);
+    mb_init(&build, NULL, NULL);
     set_one_dir(&build, dir);
-    CHECK(build_load(&build, message, sizeof message) == 0);
-    CHECK(build.rule_count == BUILD_RULES);
+    CHECK(mb_load(&build, message, sizeof message) == 0);
+    CHECK(run("return list_count(build::rule_ext);") == BUILD_RULES);
     CHECK_TEXT(message, "");
-    build_free(&build);
+    mb_free(&build);
 
     /* No table in any directory. */
     tmp_mkdir("t12");
     tmp_path(dir, sizeof dir, "", "t12");
-    build_init(&build, NULL, NULL);
+    mb_init(&build, NULL, NULL);
     set_one_dir(&build, dir);
-    CHECK(build_load(&build, message, sizeof message) != 0);
+    CHECK(mb_load(&build, message, sizeof message) != 0);
     CHECK_TEXT(message, "The table of build commands (tools/compile.txt) was "
                "not found in the macro directories.");
     {
-        struct build_plan plan;
+        struct mb_plan plan;
 
-        CHECK(build_plan_for(&build, "/x/y.c", &plan, message,
+        CHECK(mb_plan_for(&build, "/x/y.c", &plan, message,
                              sizeof message) != 0);
         CHECK_TEXT(message, "There is no build command for the extension c.");
     }
-    build_free(&build);
+    mb_free(&build);
 
     /* No directory at all. */
-    build_init(&build, NULL, NULL);
-    CHECK(build_load(&build, message, sizeof message) != 0);
-    build_free(&build);
+    mb_init(&build, NULL, NULL);
+    mb_set_dirs(&build, NULL, 0);
+    CHECK(mb_load(&build, message, sizeof message) != 0);
+    mb_free(&build);
 }
 
 
@@ -1738,8 +1857,8 @@ test_table_errors(void)
 static void
 test_remote_rules(void)
 {
-    struct build build;
-    struct build_plan plan;
+    struct mb build;
+    struct mb_plan plan;
     char dirs[3][PATH_MAX];
     char message[BUILD_MESSAGE];
     char text[PATH_MAX * 2];
@@ -1748,47 +1867,47 @@ test_remote_rules(void)
                "xx program nothing-like-this echo one\n"
                "xx always echo %f\n");
     tmp_path(dirs[0], PATH_MAX, "", "r1");
-    build_init(&build, NULL, NULL);
-    build_set_dirs(&build, dirs, 1);
-    CHECK(build_load(&build, message, sizeof message) == 0);
-    CHECK(build_remote_rules(&build, "/x/y.xx", text, sizeof text, message,
+    mb_init(&build, NULL, NULL);
+    mb_set_dirs(&build, dirs, 1);
+    CHECK(mb_load(&build, message, sizeof message) == 0);
+    CHECK(mb_remote_rules(&build, "/x/y.xx", text, sizeof text, message,
                              sizeof message) != 0);
-    CHECK(build_remote_rules(&build, "/ssh:h:/a/b/y.xx", text, sizeof text,
+    CHECK(mb_remote_rules(&build, "/ssh:h:/a/b/y.xx", text, sizeof text,
                              message, sizeof message) == 0);
     CHECK_TEXT(text, "/a/b\n0\tfile\tMakefile\n1\tprogram\t"
                "nothing-like-this\n2\talways\t\n");
-    CHECK(build_remote_rules(&build, "/ssh:h:/a/b/y.zz", text, sizeof text,
+    CHECK(mb_remote_rules(&build, "/ssh:h:/a/b/y.zz", text, sizeof text,
                              message, sizeof message) == 0);
     CHECK_TEXT(text, "/a/b\n");
 
     /* No plan before the answer, then the rule which was told. */
-    CHECK(build_plan_for(&build, "/ssh:h:/a/b/y.xx", &plan, message,
+    CHECK(mb_plan_for(&build, "/ssh:h:/a/b/y.xx", &plan, message,
                          sizeof message) != 0);
     CHECK(strstr(message, "have not been tested on h") != NULL);
-    build_remote_answer(&build, "/ssh:h:/a/b/y.xx", 2, "/a");
-    CHECK(build_plan_for(&build, "/ssh:h:/a/b/y.xx", &plan, message,
+    mb_remote_answer(&build, "/ssh:h:/a/b/y.xx", 2, "/a");
+    CHECK(mb_plan_for(&build, "/ssh:h:/a/b/y.xx", &plan, message,
                          sizeof message) == 0);
     CHECK_TEXT(plan.directory, "/a");
     CHECK_TEXT(plan.host, "h");
     CHECK(strstr(plan.command, "echo ") == plan.command);
-    build_remote_answer(&build, "/ssh:h:/a/b/y.xx", -1, "");
-    CHECK(build_plan_for(&build, "/ssh:h:/a/b/y.xx", &plan, message,
+    mb_remote_answer(&build, "/ssh:h:/a/b/y.xx", -1, "");
+    CHECK(mb_plan_for(&build, "/ssh:h:/a/b/y.xx", &plan, message,
                          sizeof message) != 0);
     CHECK(strstr(message, "There is no build command") != NULL);
-    CHECK(build_plan_for(&build, "/ssh:h:/other/y.xx", &plan, message,
+    CHECK(mb_plan_for(&build, "/ssh:h:/other/y.xx", &plan, message,
                          sizeof message) != 0);
     CHECK(strstr(message, "have not been tested") != NULL);
-    build_free(&build);
+    mb_free(&build);
 }
 
 
 static void
 test_format_errors_and_precedence(void)
 {
-    struct build build;
+    struct mb build;
     char dirs[3][PATH_MAX];
     char message[BUILD_MESSAGE];
-    struct build_plan plan;
+    struct mb_plan plan;
 
     /* A format file with a mistake is reported, the rest is used. */
     make_tools("f1", "xx always echo one\n");
@@ -1798,15 +1917,16 @@ test_format_errors_and_precedence(void)
     tmp_write("f1/tools", "ignored.txt", "this is not a format file\n", 0);
     tmp_write("f1/tools", ".fmt", "rule\n", 0);
     tmp_path(dirs[0], PATH_MAX, "", "f1");
-    build_init(&build, NULL, NULL);
-    build_set_dirs(&build, dirs, 1);
-    CHECK(build_load(&build, message, sizeof message) != 0);
+    mb_init(&build, NULL, NULL);
+    mb_set_dirs(&build, dirs, 1);
+    CHECK(mb_load(&build, message, sizeof message) != 0);
     CHECK(strstr(message, "bad.fmt:1: a line of a rule comes before any "
                  "rule.") != NULL);
-    CHECK(build.rule_count == 1);
-    CHECK(build.parser.rule_count == 1);
-    CHECK_TEXT(build.parser.rule[0].name, "only");
-    build_free(&build);
+    CHECK(run("return list_count(build::rule_ext);") == 1);
+    CHECK(run("return list_count(build::p_name);") == 1);
+    CHECK(run("u = list_get(build::p_name, 1); return 1;") == 1);
+    CHECK_TEXT(var_string("u"), "only");
+    mb_free(&build);
 
     /* The first directory which has the table wins; the first which has a
      * format file of a name wins; all other names are used. */
@@ -1822,37 +1942,40 @@ test_format_errors_and_precedence(void)
               "rule from-c\n action leave\n regex ^4\n dir 0\n", 0);
     tmp_path(dirs[0], PATH_MAX, "", "p1");
     tmp_path(dirs[1], PATH_MAX, "", "p2");
-    build_init(&build, NULL, NULL);
-    build_set_dirs(&build, dirs, 2);
-    CHECK(build_load(&build, message, sizeof message) == 0);
-    CHECK(build.rule_count == 1);
-    CHECK(build.parser.rule_count == 3);
-    CHECK_TEXT(build.parser.rule[0].name, "from-p1");
-    CHECK_TEXT(build.parser.rule[1].name, "from-b");
-    CHECK_TEXT(build.parser.rule[2].name, "from-c");
-    CHECK(build_plan_for(&build, "/q/t.xx", &plan, message,
+    mb_init(&build, NULL, NULL);
+    mb_set_dirs(&build, dirs, 2);
+    CHECK(mb_load(&build, message, sizeof message) == 0);
+    CHECK(run("return list_count(build::rule_ext);") == 1);
+    CHECK(run("return list_count(build::p_name);") == 3);
+    CHECK(run("u = list_get(build::p_name, 1); return 1;") == 1);
+    CHECK_TEXT(var_string("u"), "from-p1");
+    CHECK(run("u = list_get(build::p_name, 2); return 1;") == 1);
+    CHECK_TEXT(var_string("u"), "from-b");
+    CHECK(run("u = list_get(build::p_name, 3); return 1;") == 1);
+    CHECK_TEXT(var_string("u"), "from-c");
+    CHECK(mb_plan_for(&build, "/q/t.xx", &plan, message,
                          sizeof message) == 0);
     CHECK_TEXT(plan.command, "echo first");
-    CHECK(build_plan_for(&build, "/q/t.yy", &plan, message,
+    CHECK(mb_plan_for(&build, "/q/t.yy", &plan, message,
                          sizeof message) != 0);
 
     /* Loading again replaces what was read. */
     tmp_write("p1/tools", "compile.txt", "zz always echo zz\n", 0);
-    CHECK(build_load(&build, message, sizeof message) == 0);
-    CHECK(build.rule_count == 1);
-    CHECK(build.parser.rule_count == 3);
-    CHECK(build_plan_for(&build, "/q/t.zz", &plan, message,
+    CHECK(mb_load(&build, message, sizeof message) == 0);
+    CHECK(run("return list_count(build::rule_ext);") == 1);
+    CHECK(run("return list_count(build::p_name);") == 3);
+    CHECK(mb_plan_for(&build, "/q/t.zz", &plan, message,
                          sizeof message) == 0);
     CHECK_TEXT(plan.command, "echo zz");
-    build_free(&build);
+    mb_free(&build);
 }
 
 
 static void
 test_plan_words(void)
 {
-    struct build build;
-    struct build_plan plan;
+    struct mb build;
+    struct mb_plan plan;
     char dirs[4][PATH_MAX];
     char message[BUILD_MESSAGE];
     char big[2000];
@@ -1870,48 +1993,48 @@ test_plan_words(void)
     snprintf(dirs[1], PATH_MAX, "/usr/share/one");
     snprintf(dirs[2], PATH_MAX, "/prog/dir/macros");
     snprintf(dirs[3], PATH_MAX, "/prog/dir/../share");
-    build_init(&build, NULL, NULL);
-    build_set_dirs(&build, dirs, 4);
-    CHECK(build_load(&build, message, sizeof message) == 0);
+    mb_init(&build, NULL, NULL);
+    mb_set_dirs(&build, dirs, 4);
+    CHECK(mb_load(&build, message, sizeof message) == 0);
 
-    CHECK(build_plan_for(&build, "/a/b/c/stem.name.x1", &plan, message,
+    CHECK(mb_plan_for(&build, "/a/b/c/stem.name.x1", &plan, message,
                          sizeof message) == 0);
     CHECK_TEXT(plan.command, "echo 'stem.name.x1'|"
                "'/a/b/c/stem.name.x1'|'stem.name'|'/a/b/c'|'/prog/dir'|%");
     CHECK_TEXT(plan.directory, "/a/b/c");
 
     /* The name is made plain. */
-    CHECK(build_plan_for(&build, "/a/b/../c/./d//e.x1", &plan, message,
+    CHECK(mb_plan_for(&build, "/a/b/../c/./d//e.x1", &plan, message,
                          sizeof message) == 0);
     CHECK_TEXT(plan.command, "echo 'e.x1'|'/a/c/d/e.x1'|'e'|'/a/c/d'|"
                "'/prog/dir'|%");
 
     /* A file in the root. */
-    CHECK(build_plan_for(&build, "/r.x1", &plan, message, sizeof message) ==
+    CHECK(mb_plan_for(&build, "/r.x1", &plan, message, sizeof message) ==
           0);
     CHECK_TEXT(plan.command, "echo '/r.x1'|'/r.x1'|'r'|'/'|'/prog/dir'|%");
     CHECK_TEXT(plan.directory, "/");
 
     /* A quote in a name is made safe. */
-    CHECK(build_plan_for(&build, "/a/it's.x1", &plan, message,
+    CHECK(mb_plan_for(&build, "/a/it's.x1", &plan, message,
                          sizeof message) == 0);
     CHECK_TEXT(plan.command, "echo 'it'\\''s.x1'|'/a/it'\\''s.x1'|"
                "'it'\\''s'|'/a'|'/prog/dir'|%");
 
     /* Words which are not known, and a file which is needed. */
-    CHECK(build_plan_for(&build, "/a/b.x2", &plan, message,
+    CHECK(mb_plan_for(&build, "/a/b.x2", &plan, message,
                          sizeof message) != 0);
     CHECK_TEXT(message, "The command has an unknown word %z.");
-    CHECK(build_plan_for(&build, "/a/b.x3", &plan, message,
+    CHECK(mb_plan_for(&build, "/a/b.x3", &plan, message,
                          sizeof message) != 0);
     CHECK_TEXT(message, "The command has an unknown word % .");
-    CHECK(build_plan_for(&build, "/a/b.x6", &plan, message,
+    CHECK(mb_plan_for(&build, "/a/b.x6", &plan, message,
                          sizeof message) != 0);
     CHECK_TEXT(message, "The command has an unknown word % .");
-    CHECK(build_plan_for(&build, "/a/b.x4", &plan, message,
+    CHECK(mb_plan_for(&build, "/a/b.x4", &plan, message,
                          sizeof message) != 0);
     CHECK_TEXT(message, "The command has an unknown word %q.");
-    CHECK(build_plan_for(&build, "/a/b/c/dddd/eeee/ffff/gggg/hhhh/iiii.x5",
+    CHECK(mb_plan_for(&build, "/a/b/c/dddd/eeee/ffff/gggg/hhhh/iiii.x5",
                          &plan, message, sizeof message) == 0);
     CHECK(strlen(plan.command) > 100);
 
@@ -1927,12 +2050,12 @@ test_plan_words(void)
 
         snprintf(table, sizeof table, "x8 always %s\n", big);
         tmp_write("w1/tools", "compile.txt", table, 0);
-        CHECK(build_load(&build, message, sizeof message) == 0);
+        CHECK(mb_load(&build, message, sizeof message) == 0);
         memset(long_dir, 'd', sizeof long_dir);
         long_dir[0] = '/';
         long_dir[PATH_MAX - 100] = '\0';
         strcat(long_dir, "/f.x8");
-        CHECK(build_plan_for(&build, long_dir, &plan, message,
+        CHECK(mb_plan_for(&build, long_dir, &plan, message,
                              sizeof message) != 0);
         CHECK_TEXT(message, "The command is too long.");
     }
@@ -1941,25 +2064,25 @@ test_plan_words(void)
     tmp_write("w1/tools", "compile.txt",
               "x1 always echo %f\n"
               " always echo nothing\n", 0);
-    CHECK(build_load(&build, message, sizeof message) != 0);
+    CHECK(mb_load(&build, message, sizeof message) != 0);
     CHECK(strstr(message, "compile.txt:2:") != NULL);
 
     /* With fewer than two directories the program directory is dot. */
     tmp_write("w1/tools", "compile.txt", "x7 always echo %p\n", 0);
-    build_set_dirs(&build, dirs, 1);
-    CHECK(build_load(&build, message, sizeof message) == 0);
-    CHECK(build_plan_for(&build, "/a/b.x7", &plan, message,
+    mb_set_dirs(&build, dirs, 1);
+    CHECK(mb_load(&build, message, sizeof message) == 0);
+    CHECK(mb_plan_for(&build, "/a/b.x7", &plan, message,
                          sizeof message) == 0);
     CHECK_TEXT(plan.command, "echo '.'");
-    build_free(&build);
+    mb_free(&build);
 }
 
 
 static void
 test_plan_conditions(void)
 {
-    struct build build;
-    struct build_plan plan;
+    struct mb build;
+    struct mb_plan plan;
     char dirs[1][PATH_MAX];
     char message[BUILD_MESSAGE];
     char path[PATH_MAX * 2];
@@ -1988,9 +2111,9 @@ test_plan_conditions(void)
                "e10 program / sh slash\n"
                "e10 always sh no-slash\n");
     tmp_path(dirs[0], PATH_MAX, "", "c1");
-    build_init(&build, NULL, NULL);
-    build_set_dirs(&build, dirs, 1);
-    CHECK(build_load(&build, message, sizeof message) == 0);
+    mb_init(&build, NULL, NULL);
+    mb_set_dirs(&build, dirs, 1);
+    CHECK(mb_load(&build, message, sizeof message) == 0);
 
     /* The file is looked for in the directory and above it. */
     tmp_mkdir("tree");
@@ -1999,18 +2122,18 @@ test_plan_conditions(void)
     tmp_mkdir("tree/a/b/c");
     tmp_write("tree/a", "marker", "m", 0);
     tmp_path(path, sizeof path, "tree/a/b/c", "f.e1");
-    CHECK(build_plan_for(&build, path, &plan, message, sizeof message) == 0);
+    CHECK(mb_plan_for(&build, path, &plan, message, sizeof message) == 0);
     CHECK_TEXT(plan.command, "sh first");
     tmp_path(path, sizeof path, "tree/a", "f.e1");
-    CHECK(build_plan_for(&build, path, &plan, message, sizeof message) == 0);
+    CHECK(mb_plan_for(&build, path, &plan, message, sizeof message) == 0);
     CHECK_TEXT(plan.command, "sh first");
     tmp_path(path, sizeof path, "tree/a/b", "f.e1");
     tmp_path(bin, sizeof bin, "tree/a", "");
     bin[strlen(bin) - 1] = '\0';
-    CHECK(build_plan_for(&build, path, &plan, message, sizeof message) == 0);
+    CHECK(mb_plan_for(&build, path, &plan, message, sizeof message) == 0);
     CHECK_TEXT(plan.directory, bin);
     tmp_path(path, sizeof path, "", "f.e1");
-    CHECK(build_plan_for(&build, path, &plan, message, sizeof message) == 0);
+    CHECK(mb_plan_for(&build, path, &plan, message, sizeof message) == 0);
     CHECK_TEXT(plan.command, "sh second");
     CHECK_TEXT(plan.directory, root);
 
@@ -2018,21 +2141,21 @@ test_plan_conditions(void)
     tmp_mkdir("tree/a/sub");
     tmp_write("tree/a/sub", "marker", "m", 0);
     tmp_path(path, sizeof path, "tree/a", "f.e9");
-    CHECK(build_plan_for(&build, path, &plan, message, sizeof message) == 0);
+    CHECK(mb_plan_for(&build, path, &plan, message, sizeof message) == 0);
     CHECK_TEXT(plan.command, "sh nested");
     tmp_path(path, sizeof path, "tree", "f.e9");
-    CHECK(build_plan_for(&build, path, &plan, message, sizeof message) != 0);
+    CHECK(mb_plan_for(&build, path, &plan, message, sizeof message) != 0);
 
     /* Programs. */
     tmp_path(path, sizeof path, "tree", "f.e2");
-    CHECK(build_plan_for(&build, path, &plan, message, sizeof message) != 0);
+    CHECK(mb_plan_for(&build, path, &plan, message, sizeof message) != 0);
     CHECK_TEXT(message, "There is no build command for the extension e2.");
-    CHECK(build_plan_for(&build, path, &plan, message, sizeof message) != 0);
+    CHECK(mb_plan_for(&build, path, &plan, message, sizeof message) != 0);
     tmp_path(path, sizeof path, "tree", "f.e3");
-    CHECK(build_plan_for(&build, path, &plan, message, sizeof message) == 0);
+    CHECK(mb_plan_for(&build, path, &plan, message, sizeof message) == 0);
     CHECK_TEXT(plan.command, "sh absolute");
     tmp_path(path, sizeof path, "tree", "f.e4");
-    CHECK(build_plan_for(&build, path, &plan, message, sizeof message) != 0);
+    CHECK(mb_plan_for(&build, path, &plan, message, sizeof message) != 0);
 
     tmp_mkdir("bin");
     tmp_write("bin", "mytool", "#!/bin/sh\n", 1);
@@ -2045,54 +2168,54 @@ test_plan_conditions(void)
              old_path);
     setenv("PATH", long_path, 1);
     tmp_path(path, sizeof path, "tree", "f.e5");
-    CHECK(build_plan_for(&build, path, &plan, message, sizeof message) == 0);
+    CHECK(mb_plan_for(&build, path, &plan, message, sizeof message) == 0);
     CHECK_TEXT(plan.command, "sh mytool");
     tmp_path(path, sizeof path, "tree", "f.e6");
-    CHECK(build_plan_for(&build, path, &plan, message, sizeof message) == 0);
+    CHECK(mb_plan_for(&build, path, &plan, message, sizeof message) == 0);
     CHECK_TEXT(plan.command, "sh no-dir");
     tmp_path(path, sizeof path, "tree", "f.e7");
-    CHECK(build_plan_for(&build, path, &plan, message, sizeof message) == 0);
+    CHECK(mb_plan_for(&build, path, &plan, message, sizeof message) == 0);
     CHECK_TEXT(plan.command, "sh not-executable");
     setenv("PATH", old_path, 1);
     tmp_path(path, sizeof path, "tree", "f.e5");
-    CHECK(build_plan_for(&build, path, &plan, message, sizeof message) == 0);
+    CHECK(mb_plan_for(&build, path, &plan, message, sizeof message) == 0);
     CHECK_TEXT(plan.command, "sh no-tool");
 
     /* A directory is not a program, also by its path. */
     tmp_path(path, sizeof path, "tree", "f.e10");
-    CHECK(build_plan_for(&build, path, &plan, message, sizeof message) == 0);
+    CHECK(mb_plan_for(&build, path, &plan, message, sizeof message) == 0);
     CHECK_TEXT(plan.command, "sh no-slash");
 
     /* The extension is the text after the last dot, and case matters. */
-    CHECK(build_plan_for(&build, "/a/b.c.e3", &plan, message,
+    CHECK(mb_plan_for(&build, "/a/b.c.e3", &plan, message,
                          sizeof message) == 0);
     CHECK_TEXT(plan.command, "sh absolute");
-    CHECK(build_plan_for(&build, "/a/e3", &plan, message, sizeof message) !=
+    CHECK(mb_plan_for(&build, "/a/e3", &plan, message, sizeof message) !=
           0);
     CHECK_TEXT(message, "There is no build command for files without one.");
-    CHECK(build_plan_for(&build, "/a/b.e8", &plan, message,
+    CHECK(mb_plan_for(&build, "/a/b.e8", &plan, message,
                          sizeof message) != 0);
-    CHECK(build_plan_for(&build, "/a/b.E8", &plan, message,
+    CHECK(mb_plan_for(&build, "/a/b.E8", &plan, message,
                          sizeof message) == 0);
     CHECK_TEXT(plan.command, "sh upper");
-    CHECK(build_plan_for(&build, "/a.dir/e3", &plan, message,
+    CHECK(mb_plan_for(&build, "/a.dir/e3", &plan, message,
                          sizeof message) != 0);
 
     /* A relative name, and no name. */
     CHECK(getcwd(old_dir, sizeof old_dir) != NULL);
     tmp_path(path, sizeof path, "tree/a", "");
     CHECK(chdir(path) == 0);
-    CHECK(build_plan_for(&build, "b/c/f.e1", &plan, message,
+    CHECK(mb_plan_for(&build, "b/c/f.e1", &plan, message,
                          sizeof message) == 0);
     CHECK_TEXT(plan.command, "sh first");
     tmp_path(bin, sizeof bin, "tree/a", "");
     bin[strlen(bin) - 1] = '\0';
     CHECK_TEXT(plan.directory, bin);
-    CHECK(build_plan_for(&build, NULL, &plan, message, sizeof message) != 0);
+    CHECK(mb_plan_for(&build, NULL, &plan, message, sizeof message) != 0);
     CHECK_TEXT(message, "There is no build command for files without one.");
-    CHECK(build_plan_for(&build, "", &plan, message, sizeof message) != 0);
+    CHECK(mb_plan_for(&build, "", &plan, message, sizeof message) != 0);
     CHECK(chdir(old_dir) == 0);
-    build_free(&build);
+    mb_free(&build);
 }
 
 
@@ -2103,23 +2226,26 @@ test_directory_of_file(void)
     char expected[PATH_MAX * 2];
     char old_dir[PATH_MAX];
 
-    CHECK(build_file_directory("/a/b/c.x", directory, sizeof directory) == 0);
+    shim_start();
+    CHECK(mb_directory("/a/b/c.x", directory, sizeof directory) == 0);
     CHECK_TEXT(directory, "/a/b");
-    CHECK(build_file_directory("/a//b/./../b/c.x", directory,
+    CHECK(mb_directory("/a//b/./../b/c.x", directory,
                                sizeof directory) == 0);
     CHECK_TEXT(directory, "/a/b");
-    CHECK(build_file_directory("/c.x", directory, sizeof directory) == 0);
+    CHECK(mb_directory("/c.x", directory, sizeof directory) == 0);
     CHECK_TEXT(directory, "/");
     CHECK(getcwd(old_dir, sizeof old_dir) != NULL);
-    CHECK(build_file_directory(NULL, directory, sizeof directory) == 0);
+    CHECK(mb_directory(NULL, directory, sizeof directory) == 0);
     CHECK_TEXT(directory, old_dir);
-    CHECK(build_file_directory("", directory, sizeof directory) == 0);
+    CHECK(mb_directory("", directory, sizeof directory) == 0);
     CHECK_TEXT(directory, old_dir);
-    CHECK(build_file_directory("rel.x", directory, sizeof directory) == 0);
+    CHECK(mb_directory("rel.x", directory, sizeof directory) == 0);
     CHECK_TEXT(directory, old_dir);
     snprintf(expected, sizeof expected, "%s/sub", old_dir);
-    CHECK(build_file_directory("sub/rel.x", directory, sizeof directory) == 0);
+    CHECK(mb_directory("sub/rel.x", directory, sizeof directory) == 0);
     CHECK_TEXT(directory, expected);
+    stop_editor();
+    shim_up = 0;
 }
 
 
@@ -2152,17 +2278,17 @@ set_programs(const char *names)
 
 /* Check the command and the directory of the build for a file of the tree. */
 static void
-check_plan(struct build *build, const char *name, const char *command,
+check_plan(struct mb *build, const char *name, const char *command,
            const char *directory)
 {
-    struct build_plan plan;
+    struct mb_plan plan;
     char path[PATH_MAX * 2];
     char message[BUILD_MESSAGE];
     char dir[PATH_MAX * 2];
     int rc;
 
     tmp_path(path, sizeof path, "rt", name);
-    rc = build_plan_for(build, path, &plan, message, sizeof message);
+    rc = mb_plan_for(build, path, &plan, message, sizeof message);
     if (command == NULL) {
         CHECK(rc != 0);
         if (rc == 0) {
@@ -2199,7 +2325,7 @@ check_plan(struct build *build, const char *name, const char *command,
 static void
 test_real_table(void)
 {
-    struct build build;
+    struct mb build;
     char dirs[3][PATH_MAX];
     char message[BUILD_MESSAGE];
     char whole[PATH_MAX * 2];
@@ -2227,9 +2353,9 @@ test_real_table(void)
     snprintf(dirs[0], PATH_MAX, "%s", LMSB_MACROS_SOURCE);
     join_path(dirs[1], PATH_MAX, program_dir, "macros");
     join_path(dirs[2], PATH_MAX, program_dir, "../share/lmsb/macros");
-    build_init(&build, NULL, NULL);
-    build_set_dirs(&build, dirs, 3);
-    CHECK(build_load(&build, message, sizeof message) == 0);
+    mb_init(&build, NULL, NULL);
+    mb_set_dirs(&build, dirs, 3);
+    CHECK(mb_load(&build, message, sizeof message) == 0);
 
     set_programs("gcc cc g++ python3 python go");
     check_plan(&build, "plain/a.c",
@@ -2284,7 +2410,7 @@ test_real_table(void)
     check_plan(&build, "mk/sub/a.c", "make", "mk");
 
     setenv("PATH", old_path, 1);
-    build_free(&build);
+    mb_free(&build);
 }
 
 
@@ -2325,7 +2451,6 @@ main(void)
     test_foreground_compile();
     test_background_and_incremental();
     test_stop();
-    test_interrupt();
     test_warnings_only();
     test_output_and_bytes();
     test_table_commands();
@@ -2341,6 +2466,7 @@ main(void)
     test_compile_keys();
     test_compile_macros();
     test_editor_free_ends_the_build();
+    test_large_output();
     test_table_errors();
     test_format_errors_and_precedence();
     test_plan_words();
