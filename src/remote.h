@@ -48,6 +48,7 @@
 #ifndef REMOTE_H
 #define REMOTE_H
 
+#include "askpass.h"
 #include "buffer.h"
 #include "files.h"
 #include "jobs.h"
@@ -55,9 +56,21 @@
 #include <limits.h>
 #include <stddef.h>
 
+/* The jobs which run at the same time; more wait in a queue. */
 #define NET_OPS 8
-#define NET_LABEL (PATH_MAX + 64)
+#define HOST_MAX 256
+#define NET_LABEL (PATH_MAX + HOST_MAX + 64)
 #define NET_MESSAGE (PATH_MAX + 1024)
+#define NET_HOSTS 32
+#define NET_WATCH 64
+
+/* The exit status of ssh when the connection failed. */
+#define SSH_FAILED 255
+
+/* The answers of the identity function of the back end (files.h). */
+#define REMOTE_WATCH_READY 0
+#define REMOTE_WATCH_PENDING 1
+#define REMOTE_WATCH_SKIP 2
 
 /* The bytes of error output of ssh which a job keeps (the last ones). */
 #define NET_ERROR 1024
@@ -66,6 +79,7 @@ enum net_kind {
     NET_FREE,
     NET_REMOTE_OPEN,
     NET_REMOTE_SAVE,
+    NET_REMOTE_WATCH,
     NET_URL,
     NET_MAIL_LIST,
     NET_MAIL_FETCH
@@ -94,14 +108,44 @@ struct net_buffers {
     void (*show)(void *context, int id);
     /* The text of a buffer was replaced by something which arrived. */
     void (*loaded)(void *context, int id);
+    /* Put the cursor of every view of the buffer at a line and a column (a
+     * file which was read again keeps the place of the person); may be NULL. */
+    void (*restore)(void *context, int id, size_t line, size_t column);
     void *context;
+};
+
+/* The state of a job which has not ended. */
+enum net_op_state {
+    OP_WAITING = 1,     /* In the queue. */
+    OP_RUNNING,
+    OP_DEAD             /* Could not start; the submit reports it. */
+};
+
+/* The state of the shared connection of a host. */
+enum net_host_state {
+    HOST_DOWN,          /* No connection is known. */
+    HOST_CONNECTING,    /* One job makes it (and asks); the others wait. */
+    HOST_UP
 };
 
 /* One network job, from its start to the end of its process. */
 struct net_op {
     struct net *net;
+    struct net_op *next;
     enum net_kind kind;
+    enum net_op_state state;
     int job;
+    char tag[ASKPASS_TAG];          /* Tells the questions of ssh apart. */
+    char host[HOST_MAX];            /* The ssh host, or empty. */
+    char *line;                     /* The line for sh; from malloc. */
+    char *(*make_line)(struct net_op *op, char *message, size_t size);
+    int force;
+    int connector;                  /* It makes the connection (may ask). */
+    int submitting;
+    unsigned long epoch;            /* Of the watch, at its start. */
+    int restore;                    /* Keep the cursor after the read. */
+    size_t restore_line;
+    size_t restore_column;
     char *data;
     size_t length;
     size_t capacity;
@@ -117,9 +161,37 @@ struct net_op {
     int memory_failed;
 };
 
+struct net_host {
+    char name[HOST_MAX];            /* USER@HOST or HOST; empty if free. */
+    enum net_host_state state;
+    long last;                      /* When a job of it last ended. */
+    int used;                       /* A shared connection was started. */
+};
+
+/* The last answer about the identity of an open remote file. */
+struct net_watch {
+    int id;                         /* The buffer; zero for a free slot. */
+    unsigned long epoch;            /* Changed by a read or a save. */
+    int running;                    /* A job asks. */
+    int have;                       /* "answer" is valid. */
+    int fresh;                      /* Not yet given to the checker. */
+    int missing;                    /* The file does not exist. */
+    struct file_identity answer;
+};
+
 struct net {
     struct jobs jobs;
-    struct net_op op[NET_OPS];
+    struct net_op *ops;             /* Every job, in the order of the queue. */
+    struct net_host host[NET_HOSTS];
+    size_t host_next;
+    struct net_watch watch[NET_WATCH];
+    int watch_ready;
+    struct askpass *askpass;        /* NULL: ssh never asks (BatchMode). */
+    char helper[PATH_MAX];          /* The program lmsb-askpass. */
+    unsigned long serial;
+    int restore;                    /* The next read keeps the cursor. */
+    size_t restore_line;
+    size_t restore_column;
     struct buffer *buffer;
     struct file *file;
     net_message_fn message;
@@ -144,7 +216,32 @@ void
 net_set_buffers(struct net *net, const struct net_buffers *buffers);
 
 
-/* End every job, remove the private files and the hook. */
+/*
+ * Let ssh ask: it is run with SSH_ASKPASS_REQUIRE=force and "helper" (the
+ * program lmsb-askpass, an absolute path) as SSH_ASKPASS, and with one shared
+ * connection for each host (ControlMaster, the socket in the private
+ * directory of "askpass").  Without this, or when the helper cannot be run,
+ * ssh runs with BatchMode=yes and never asks.  The shared connections are
+ * closed by net_free; "askpass" must live until then.
+ */
+void
+net_set_askpass(struct net *net, struct askpass *askpass, const char *helper);
+
+
+/* Whether a watch answer arrived since the last call (clears the mark), so
+ * that the check of the files can look at it at once. */
+int
+net_take_watch_ready(struct net *net);
+
+
+/* The next read of a remote file puts the cursor back at the line and the
+ * column (for a file which is read again after a change on the other end). */
+void
+net_restore_view(struct net *net, size_t line, size_t column);
+
+
+/* End every job, close the shared connections, remove the private files and
+ * the hook. */
 void
 net_free(struct net *net);
 
@@ -166,7 +263,7 @@ void
 net_wait(struct net *net);
 
 
-/* The number of jobs which have not ended. */
+/* The number of jobs which have not ended, with those which wait. */
 size_t
 net_active(const struct net *net);
 

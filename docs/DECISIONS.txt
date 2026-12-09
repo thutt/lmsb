@@ -1504,3 +1504,49 @@ The indent numbers of the original, P02 (2026-12-06, alien task 92)
   row and is not shown in a dialog (an option the writer of C165 named).  To
   reverse: open an item and start a job.
 
+2026-12-08  C172, Alt-b makes a buffer list buffer.
+  buffers::list_key makes the read only scratch buffer "Buffers" again at
+  every call and shows it in the current window; the buffer has no line for
+  itself.  Enter and a click of the left mouse button on a line show that
+  buffer.  Del on a line deletes its buffer (asking when it has changes) and
+  makes the list again with the cursor on the same line; it was simple, so it
+  is kept, and Ctrl-minus keeps its old meaning (delete the current buffer).
+  Typing letters to narrow the list is dropped: the buffer is read only and
+  the keys of the buffer are all commands; Ctrl-b still switches by name.
+  The mouse keys now look in the key map of the current buffer first, as the
+  other keys do (src/mouse_text.c), which is what lets the list take the
+  click.  The dialog code stays because dialog::pick and a reference test
+  use it.  To reverse: revert the commit of c172.
+
+2026-12-08  C167 parts A, B and F (job c167-r1): remote files ask, notice
+  changes and have no small limits.
+  ssh runs without BatchMode when the editor started its question service
+  (the program lmsb-askpass of the build and a unix socket in a private
+  directory), with one shared connection for each host; a remote file is
+  watched like a local one; the limits of 16 MiB, 8 jobs, one save and 1023
+  bytes of path are gone (jobs wait in a queue).  Choices made by the writer:
+  the dialog is modal but the loop of the editor goes on (an editor which
+  stayed fully usable beside an open question would need a place on the
+  screen for it); the watch never asks (BatchMode, no new master) and runs
+  only while the host is up; a host is connected by one job alone (the
+  others wait), so that the question is asked once; the connections are
+  closed with "ssh -O exit" at the end of the editor and end 10 minutes after
+  a crash; the test of a secret uses the passphrase of a key, because the
+  password of an account needs a root sshd; the environment variable
+  LMSB_SSH_CONFIG (a file for ssh -F) is the way of the tests to keep the
+  user's configuration out.  To reverse: revert the merge of c167-r1.
+
+2026-12-08  C173, the manuals as text in a read only buffer.
+  The sources of the manuals (docs/manual/*.src) are also made as help
+  topics by scripts/docgen/mktext.py at build time (lmsb-build all), in four
+  files macros/help/manual-*.hlp (the program reads a macro file of 1000000
+  bytes at most, and the whole text is 1.6 MB).  One topic for each manual
+  ("Manual: TITLE", alias "manual BASENAME"), not one for each section: a
+  link goes to the manual, not to the section.  The keys are Shift-Ctrl-F6
+  (help::manual_language) and Shift-Ctrl-F7 (help::manual_index), the next
+  free keys after the four help keys; both commands are in the module help
+  and not in a new module "manual", so that the numbering of master.txt and
+  the list of the module manuals did not change.  A buffer with no manual of
+  its language shows the topic Manuals.  The entries of the index (.ix) are
+  topics "Index: TERM".  To reverse: remove the rule of manual-program.hlp
+  from the Makefile, the lines of files.txt, the two keys and the two macros.

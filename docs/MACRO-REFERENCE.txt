@@ -6656,9 +6656,10 @@ buffer; "void" macros return nothing.)
   buffers::prev_key ()
   buffers::delete_key ()
       The buffer list (Alt-B) and what it shows; next and previous buffer
-      (Alt-N, Alt-minus); delete the buffer (Ctrl-minus).  In the buffer
-      list Del or Ctrl-minus delete the chosen buffer (delete_buffer_ask) and
-      the list comes back.
+      (Alt-N, Alt-minus); delete the buffer (Ctrl-minus).  list_key makes
+      the read only buffer "Buffers" with a line for each edit buffer and
+      shows it; Enter or a click of the mouse on a line shows that buffer, and
+      Del deletes it (delete_buffer_ask) and makes the list again.
   windows::create_key ()
   windows::create (int choice)
   windows::delete_key ()
@@ -9461,6 +9462,12 @@ The macros of the module help follow; the keys are in the program reference.
       Ctrl-F3: reads a key (it is not run) and shows the topic of its command.
   help::command_lookup ()
       Shift-F3: asks for a command, names its keys and shows its topic.
+  help::manual_language ()
+      Shift-Ctrl-F6: shows the manual of the language of the buffer (the
+      topic "manual lang-NAME"); the topic Manuals when there is none.
+  help::manual_index ()
+      Shift-Ctrl-F7: the list of all manuals with a filter; shows the one
+      chosen.
   help::show_topic (string name)
       Shows the topic in the buffer "Help"; 1, or 0 with a message.
   help::keys_of (string command)
@@ -10253,6 +10260,8 @@ names, with the place where each is described.
   help::history                      9.24
   help::key_lookup                   9.24
   help::keys_of                      9.24
+  help::manual_index                 9.24
+  help::manual_language              9.24
   help::next_link                    9.24
   help::prev_link                    9.24
   help::quit                         9.24

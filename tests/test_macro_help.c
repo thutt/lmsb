@@ -151,6 +151,10 @@ make_generated(void)
              "default.help' '%s/help/generated.hlp'", tree, tree, tree, tree,
              help_dir);
     CHECK(system(command) == 0);
+    snprintf(command, sizeof command,
+             "python3 -I -B %s/scripts/docgen/mktext.py %s/docs/manual "
+             "%s/help", tree, tree, help_dir);
+    CHECK(system(command) == 0);
 }
 
 
@@ -519,6 +523,97 @@ test_key_lookup(void)
 }
 
 
+/* The manuals in the text form (item C173): the key of the manual shows the
+ * manual of the language of the buffer, the list of the manuals when there is
+ * none, and the links of a manual lead to the other manuals. */
+static void
+test_manual(void)
+{
+    start(help_dir);
+    editor.macros.repeat = 0;
+
+    CHECK(run("set_language \"forth\"") == 1);
+    press("<Shift-Ctrl-F6>");
+    CHECK(bufferlist_count(&editor.buffers) == 2);
+    CHECK(run("find_buffer \"Help\"") == run("inq_buffer"));
+    CHECK(buffer_read_only(editor.buffer) != 0);
+    CHECK(page_starts("Manual: The language Forth"));
+    CHECK(message_is("Help: Manual: The language Forth"));
+    CHECK(strstr(text_start(), "Group: [[Manuals]]\n") != NULL);
+    CHECK(strstr(text_start(), "\n1.1 How the language is chosen\n") !=
+          NULL);
+    CHECK(strstr(text_start(), "of [[Manual: Languages]]") != NULL);
+
+    /* A link of the manual leads to the manual it names, and Backspace
+     * comes back. */
+    press("<Tab>");
+    press("<Enter>");
+    CHECK(page_starts("Manuals"));
+    press("<Backspace>");
+    CHECK(page_starts("Manual: The language Forth"));
+    press("<q>");
+
+    /* The language of the buffer decides: C has its own manual. */
+    CHECK(run("set_language \"c\"") == 1);
+    press("<Shift-Ctrl-F6>");
+    CHECK(page_starts("Manual: The language C and C++"));
+    press("<q>");
+
+    /* The language text has a manual too.  The list of the manuals has a
+     * link to every manual, and a link leads to the manual. */
+    CHECK(run("set_language \"text\"") == 1);
+    press("<Shift-Ctrl-F6>");
+    CHECK(page_starts("Manual: The language Plain text"));
+    CHECK(run("help::show_topic \"Manuals\"") == 1);
+    CHECK(page_starts("Manuals"));
+    CHECK(strstr(text_start(), "[[Manual: The language Forth]]") != NULL);
+    press("<Tab>");
+    CHECK(strncmp(run_string("th::line") + (run("th::where") % 1000) - 1,
+                  "[[Manual index]]", 16) == 0);
+    press("<Tab>");
+    CHECK(strncmp(run_string("th::line") + (run("th::where") % 1000) - 1,
+                  "[[Manual: Starting lmsb]]", 25) == 0);
+    press("<Enter>");
+    CHECK(page_starts("Manual: Starting lmsb"));
+    CHECK(strstr(text_start(), "Group: [[Manuals]]\n") != NULL);
+    press("<Backspace>");
+    CHECK(page_starts("Manuals"));
+    press("<q>");
+    finish();
+}
+
+
+/* A language which has no manual shows the list of the manuals. */
+static void
+test_manual_missing(void)
+{
+    char path[PATH_MAX * 3];
+
+    snprintf(path, sizeof path, "%s/stub", root);
+    CHECK(mkdir(path, 0700) == 0);
+    snprintf(path, sizeof path, "%s/stub/help", root);
+    CHECK(mkdir(path, 0700) == 0);
+    tmp_write("stub/help", "files.txt", "stub.hlp\n", 0);
+    tmp_write("stub/help", "stub.hlp", "%topic Manuals\n%title Stub\n"
+              "The stub of the list of the manuals.\n", 0);
+    snprintf(path, sizeof path, "%s/stub", root);
+    start(path);
+    CHECK(run("set_language \"forth\"") == 1);
+    press("<Shift-Ctrl-F6>");
+    CHECK(page_starts("Manuals"));
+    CHECK(strstr(text_start(), "The stub of the list") != NULL);
+    press("<q>");
+
+    /* Without any manual the message says so. */
+    tmp_write("stub/help", "stub.hlp", "%topic Other\n%title Stub\nx\n", 0);
+    CHECK(run("help_load") == 1);
+    press("<Shift-Ctrl-F6>");
+    CHECK(message_is("The manuals were not found in the help files."));
+    CHECK(run("find_buffer \"Help\"") == 0);
+    finish();
+}
+
+
 static void
 test_links_and_history(void)
 {
@@ -680,20 +775,18 @@ test_index(void)
     CHECK(count == run("help_count"));
     CHECK(strlen(run_string("th::item 1")) > 33);
     {
-        int i;
-        int found = 0;
+        /* The item of the topic strlen is the line of its name and title.
+         * Building the items is slow (every call copies the list), so the
+         * item is asked for by the number of the topic and not by a walk
+         * over every item. */
+        char command[100];
+        int number = conv_int(run("help_find \"strlen\""));
 
-        for (i = 1; i <= count; i++) {
-            char command[100];
-
-            snprintf(command, sizeof command, "th::item %d", i);
-            if (strncmp(run_string(command), "strlen ", 7) == 0) {
-                found = 1;
-                CHECK(strstr(run_string(command),
-                             "The number of bytes of s") != NULL);
-            }
-        }
-        CHECK(found == 1);
+        CHECK(number >= 1 && number <= count);
+        snprintf(command, sizeof command, "th::item %d", number);
+        CHECK(strncmp(run_string(command), "strlen ", 7) == 0);
+        CHECK(strstr(run_string(command), "The number of bytes of s") !=
+              NULL);
     }
 
     /* Without a display the list is cancelled and nothing is shown. */
@@ -788,6 +881,8 @@ main(void)
     test_every_key_and_primitive();
     test_context();
     test_key_lookup();
+    test_manual();
+    test_manual_missing();
     test_links_and_history();
     test_walk();
     test_index();

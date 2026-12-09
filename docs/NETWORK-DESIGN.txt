@@ -33,10 +33,13 @@ feature is lost and nothing else.
 Rules for all of them
 ---------------------
 
-  - At most 8 network jobs at a time (NET_OPS); a ninth is refused with a
-    message.
-  - At most 16 MiB of output is taken from a job (the limit of jobs.h); a
-    larger answer is an error and nothing is loaded.
+  - At most 8 network jobs run at a time (NET_OPS).  A ninth job, and every
+    later one, waits in a queue and is started when one ends, in the order
+    in which the jobs came; nothing is refused (C167).  net_active counts
+    the jobs which wait too.
+  - A job of URL or mail takes at most 16 MiB of output (the default limit of
+    jobs.h); a larger answer is an error and nothing is loaded.  A job of ssh
+    has no limit: a remote file is as large as a local file may be (C167).
   - A text which arrives goes into a buffer of the table of buffers, never
     into a buffer which holds the work of the person: a remote file has a
     buffer of its own from the moment the read starts (empty until the text
@@ -58,16 +61,81 @@ Remote files
 
 Names.  /ssh:USER@HOST:/PATH or /ssh:HOST:/PATH.  The host is made of letters,
 digits and . _ - @ +, and does not begin with a dash (so that it cannot be an
-option of ssh).  The path is everything after the second colon, up to 1023
-bytes; it is quoted for the shell of the other end.  Port, keys and jump
-hosts are those of the ssh configuration of the user (~/.ssh/config).  ssh is
-run with -T -o BatchMode=yes -o ConnectTimeout=20: it never asks a question,
-so a password or an unknown host key must be arranged by hand first (ssh-agent
-or a key; ssh once to accept the host key); the file is read from the
-standard output of ssh only, and the error output of ssh is kept apart (the
-job has its own pipe for it), so that a warning such as "Permanently added
-... to the list of known hosts" is not a part of the file; when the read or
-the write fails, the last line of the error output shows in lmsb.
+option of ssh).  The path is everything after the second colon, up to
+PATH_MAX of this system (4096 with the end of the string); it is quoted for
+the shell of the other end.  Port, keys and jump hosts are those of the ssh
+configuration of the user (~/.ssh/config; the environment variable
+LMSB_SSH_CONFIG may name another file, which is given to ssh with -F: the
+tests use it, so that they never touch ~/.ssh).  ssh is run with -T -o
+ConnectTimeout=20 and the options of the next two sections; the file is read
+from the standard output of ssh only, and the error output of ssh is kept
+apart (the job has its own pipe for it), so that a warning such as
+"Permanently added ... to the list of known hosts" is not a part of the file;
+when the read or the write fails, the last line of the error output shows in
+lmsb.
+
+Questions (C167).  ssh asks, as it does in a shell: if a key is configured
+nothing is asked; if not, a password, a passphrase or the question about an
+unknown host key is put to the person.  The editor starts the module
+src/askpass.c at the start: a private directory (mkdtemp, mode 0700, in
+XDG_RUNTIME_DIR, TMPDIR or /tmp, the first with a name of at most 40 bytes,
+because a unix socket has 107 bytes for its name and ssh adds 17 to the name
+of its own) with a socket of questions "a".  ssh runs with the environment
+SSH_ASKPASS_REQUIRE=force, SSH_ASKPASS=lmsb-askpass (a small program of the
+build, src/askpass_main.c, beside lmsb; LMSB_ASKPASS_HELPER names another),
+LMSB_ASKPASS_SOCKET and LMSB_ASKPASS_TAG (which job asks).  The program sends
+the tag, the value of SSH_ASKPASS_PROMPT and the text of the question over
+the socket, waits, prints the answer on its standard output and ends with
+status 0; a cancel is status 1 and no output.  The editor shows the question
+in a dialog (src/askdialog.c) on its stack of layers: a password or a
+passphrase in a field of the kind password of src/dialog.c, which draws a
+star for each column and keeps the text nowhere else; the question about a
+host key (the text has "(yes/no" or SSH_ASKPASS_PROMPT is confirm) with the
+buttons Yes and No; Esc cancels.  Nothing is stored: the answer goes to the
+socket and the dialog is freed.  The dialog is not waited for: the loop of
+main.c goes on (the jobs, the watch, the drawing) and asks askdialog_step at
+every turn; the events of the window go to the dialog while it is open.  A
+cancel, or the answer no to a host key, ends the job with the message
+"NAME: cancelled: the question of ssh was not answered." and the jobs of the
+same host which wait for the connection end with the same message, so that
+the person is not asked again for each of them.  Without the module (it did
+not start, or the program is not there) ssh runs with BatchMode=yes as
+before, and never asks.
+
+The shared connection (C167).  ssh runs with ControlMaster=auto,
+ControlPersist=10m and ControlPath=DIRECTORY/m-%C (DIRECTORY is the private
+directory above), so that one connection of each host serves every job: the
+question is asked once, and the read, the save, the watch and every later
+operation of the session use it without a new login.  The first job of a host
+which has no connection goes alone (it is the "connector": it asks, and ends
+only when the login is done); the other jobs of that host wait in the queue
+until it ends.  When it ends with a status other than 255 (the status of ssh
+for a failure of the connection) the host is up and the waiting jobs run;
+when it fails, they end with its reason.  A connection which no job used for
+5 minutes is taken as gone, and the next job goes alone again.  When the
+editor ends (net_free) it runs "ssh -O exit" for each host which was used, so
+that no ssh process of the session stays; the private directory is removed
+after that.  A crash leaves a connection which ends after the 10 minutes of
+ControlPersist.  Two names of one host (two aliases of ~/.ssh/config with the
+same HostName, port and user) share the connection, as ssh does.
+
+The watch (C167).  A remote file is looked at while its buffer is open, with
+the same interval (FILEWATCH_INTERVAL_MS, 2000) and the same questions as a
+local file (src/filewatch.c): the back end has a function "identity" which
+asks the other end for the size and the time (a small script, "stat") through
+the shared connection, as a job which never blocks the window.  The answer of
+one look is used at the next look (or at once: net_take_watch_ready makes
+editor_poll call filewatch_collect when an answer arrived).  The watch runs
+with BatchMode=yes and ControlMaster=no: it uses the connection which is up
+and never asks, and it is not started while the host is not up, so that a
+cancelled question is not asked again every two seconds.  An answer which was
+asked before a read or a save of the same buffer is dropped (an epoch), so
+that our own save never looks like a change of the other end.  A buffer
+without changes is read again and the cursor stays at its line and column
+(net_restore_view); a buffer with changes asks "NAME changed on disk; reload
+(y/n)?", and n is remembered for that state of the file, as for a local
+file.  file_check_disk of a remote file compares the identity with the last
+answer of the watch (the back end function "check").
 
 The file layer.  src/files.h has a hook (file_set_backend_hook) which is asked
 for the name given to file_open and file_set_path; a back end (struct
@@ -84,7 +152,9 @@ followed) and then the bytes of the file.  A file which does not exist gives
 "B-NEW" (an empty buffer and the name is kept, as for a new local file); a
 directory or a file which is not regular is an error.  The size in the first
 line is compared with the bytes which arrived: a short read is an error.  The
-file layer keeps the identity (size and time) for the check at the next save.
+bytes are collected in memory (no limit but the memory, as for a local
+file).  The file layer keeps the identity (size and time) for the check at
+the next save.
 
 Saving.  The bytes are written to a private temporary file on this computer
 (mode 0600, removed when the job ends) which is the standard input of ssh.
@@ -95,8 +165,11 @@ next to the file (mktemp .lmsb-save.XXXXXX), gives it the mode of the old file
 (a new file gets 0666 minus the umask), makes the backup NAME.bak before the
 first save of a session (cp -p; once, as in files.h), renames the temporary
 file over the file, and prints the new identity.  On any error the temporary
-file is removed and the file is as it was.  Only one remote save runs at a
-time.  The size and the modification time come from stat (GNU or BSD forms).
+file is removed and the file is as it was.  A save of a file waits for the
+save of the same file which runs: the line of the job is made when it starts
+(make_line), so that the identity which it compares is the one which the
+save before it wrote, and the saves are done in the order they were asked.
+The size and the modification time come from stat (GNU or BSD forms).
 
 What differs from a local file: the identity has no device and inode (the
 other end does not tell); the time has a resolution of one second; the
@@ -106,20 +179,16 @@ the person forces after "changed" is made through file_save with force, as
 for a local file.  A remote file which cannot be read gives an error message
 and the buffer and the name stay as they were.
 
-Limits now (2026-12-08; item C167 of the worklist removes most of them):
-  - ssh never asks (BatchMode=yes): no password, no passphrase, no host key
-    question.  The design of C167 is SSH_ASKPASS_REQUIRE=force with a helper
-    that asks the editor over a unix socket, and a shared connection
-    (ControlMaster) so that one answer serves a whole session.
-  - A change of the remote file is not noticed while the buffer is open
-    (src/filewatch.c skips a file with a back end, and file_check_disk
-    answers FILES_OK for it); the save finds it and is refused.
-  - Whole files only, at most 16 MiB; at most 8 jobs; one save at a time.
+What is left of the limits of item C167 (the work of its second job; the
+section "Limits of remote files" of network.src lists it):
   - No remote directories: no list, no completion, no browsing.
   - Identity of one second, no device and inode; the backup is a copy.
   - Programs that commands start (build, error list, shell) run locally.
   - Not yet tested against a real host: the session file and the recovery of
     an autosave with a remote name.
+Gone with this work: the missing questions, the missing notice of changes,
+the limit of 16 MiB, the limit of 8 jobs, the single save and the path of
+1023 bytes.
 
 Primitives: remote_open (name), and edit_file and write_buffer take remote
 names.  Macro: remote::open, which asks "Replace its text?" first when the
@@ -223,3 +292,36 @@ Decisions of this design
   - Network text goes into a buffer of its own (see the rules above); there is
     no test of "changed meanwhile" any more.
   - No keys are assigned; the commands are run by name.
+
+Tests of C167
+-------------
+
+  tests/test_askpass.c      The module of the questions and the real program
+                            lmsb-askpass: the directory and its mode, a
+                            secret, a host key question, a cancel, an answer
+                            which comes late, a long question, the end.
+  tests/test_askdialog.c    The dialog with the program: a password typed and
+                            drawn as stars, Esc, a host key question with Yes
+                            and No.
+  tests/test_remote.c       The fake ssh: the queue (more than 8 jobs, two
+                            saves of a file), a file of 17 MiB.
+  tests/test_sshd.c         A real sshd of the test on a private port of
+                            127.0.0.1 (a private host key, private keys, a
+                            private HOME, no agent), started and stopped by
+                            its process id; LMSB_SSH_CONFIG names the
+                            configuration of ssh of the test.  Cases: a key
+                            without a passphrase (nothing is asked; read,
+                            save, a new file, a change on the other end
+                            noticed with the question and the cursor, a file
+                            of 20 MiB, a path of 3500 bytes, a queue of 24
+                            reads and three saves), a key with a passphrase
+                            (the host key and the passphrase are asked once,
+                            the answers come through the real program and the
+                            socket; later jobs ask nothing), the cancel (one
+                            question, two jobs end with the message), and the
+                            end (no ssh process of the session is left, the
+                            directory is gone).  It is skipped, with a
+                            message, when sshd is not installed.  A password
+                            of an account needs root for sshd, so the secret
+                            of the test is the passphrase of a key: the same
+                            path of the helper and the socket.

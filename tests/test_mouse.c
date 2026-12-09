@@ -79,6 +79,18 @@ static const char *const probe_module =
     "    void drag3(void) { note(\"D\"); }\n"
     "    void alt_two(void) { note(\"A\"); }\n"
     "\n"
+    "    void local_click(void) { note(\"L\"); }\n"
+    "\n"
+    "    void local_setup(void)\n"
+    "    {\n"
+    "        int map = new_keyboard();\n"
+    "\n"
+    "        keyboard_push(map);\n"
+    "        assign_to_key(\"<Mouse-1>\", \"mt::local_click\");\n"
+    "        keyboard_pop(0);\n"
+    "        set_buffer_keyboard(map);\n"
+    "    }\n"
+    "\n"
     "    void area(void)\n"
     "    {\n"
     "        int line, column;\n"
@@ -1412,6 +1424,27 @@ test_key_sequence(void)
 }
 
 
+/* A mouse key of the key map of the buffer runs its command, as a key of the
+ * keyboard does (worklist C172: the buffer list takes the click). */
+static void
+test_buffer_map(void)
+{
+    char text[512];
+
+    start(sample);
+    press_at(2, 1, 1, 0, 1);
+    release_at(2, 1, 1, 0);
+    buffer_text(text, sizeof text);
+    CHECK(strstr(text, "L") == NULL);
+    CHECK(editor_command(&editor, "mt::local_setup") == 0);
+    press_at(2, 1, 1, 0, 1);
+    release_at(2, 1, 1, 0);
+    buffer_text(text, sizeof text);
+    CHECK(strstr(text, "L") != NULL);
+    stop();
+}
+
+
 /* The wheel does not scroll while the mouse is off (worklist C152). */
 static void
 test_wheel_off(void)
@@ -1458,6 +1491,7 @@ main(void)
     test_status_and_disable();
     test_key_sequence();
     test_wheel_off();
+    test_buffer_map();
     if (failures != 0) {
         printf("test_mouse: %d checks failed\n", failures);
 

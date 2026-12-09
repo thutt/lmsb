@@ -1283,10 +1283,17 @@ test_dialog_keys_without_dialogs(void)
     /* With no dialog host the menus say so and the editor goes on. */
     press("F3");
     press("F2");
-    press("Alt-b");
     press("Alt-j");
     CHECK(run("inq_window_count") == 0 && result_int == 1);
     CHECK(run("inq_buffer_count") == 0 && result_int == 1);
+
+    /* The buffer list is a buffer, so that it needs no dialog host: Alt-b
+     * makes it, and Enter on its first line goes back. */
+    press("Alt-b");
+    CHECK(run("inq_buffer_count") == 0 && result_int == 2);
+    press("Enter");
+    CHECK(run("inq_buffer_count") == 0 && result_int == 2);
+    CHECK(run("inq_read_only") == 0 && result_int == 0);
     teardown();
 }
 

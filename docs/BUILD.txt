@@ -114,6 +114,17 @@ The code is src/args.[ch], tested by tests/test_args.c.
 make can be used directly, in the editor directory, with the environment set:
 make all, make test, make clean, make help.
 
+The manuals in the text form
+----------------------------
+
+lmsb-build all (make all) also makes the manuals as help files, with
+scripts/docgen/mktext.py from the sources docs/manual/*.src, into
+BUILD_DIR/macros/help (manual-index.hlp, manual-program.hlp, manual-macros.hlp
+and manual-languages.hlp).  They are not kept in the source tree, they are
+installed with the macros, and they need only python3.  In the editor,
+Shift-Ctrl-F6 shows the manual of the language of the buffer in a read only
+buffer and Shift-Ctrl-F7 lists all manuals (docs/HELP-DESIGN.txt).
+
 The compiler options
 --------------------
 

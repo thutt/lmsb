@@ -299,6 +299,11 @@ file_check_disk(const struct file *file, char *message, size_t size)
         return FILES_NO_PATH;
     }
     if (file->backend != NULL) {
+        if (file->backend->check != NULL) {
+            return file->backend->check(file->backend_context, file, message,
+                                        size);
+        }
+
         return FILES_OK;
     }
     number = disk_identity(file->path, &now, &info);

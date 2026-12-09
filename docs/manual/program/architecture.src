@@ -221,7 +221,13 @@ File | What it does
  for a paste.
 {c:termwin.c} | Terminals in windows: the glue of the emulator, the pseudo
  terminal, the buffers and the windows.
-{c:remote.c} | Remote files through {c:ssh}, and the network jobs.
+{c:remote.c} | Remote files through {c:ssh}, the shared connections, the
+ queue of the network jobs and the look at an open remote file.
+{c:askpass.c} | The private directory and the socket of the questions of
+ {c:ssh} (a password, a passphrase, a host key).
+{c:askpass_main.c} | The program {c:lmsb-askpass}, which {c:ssh} runs to ask a
+ question: it sends it to the editor and prints the answer.
+{c:askdialog.c} | The dialog of a question of {c:ssh}, on the stack of layers.
 {c:url.c} | Reading a page by its URL through {c:curl}.
 {c:mail.c} | Listing a mailbox and fetching a message through {c:curl}.
 .end

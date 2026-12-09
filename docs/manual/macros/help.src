@@ -35,6 +35,9 @@ Command | Key | What it does
 {c:help::topics} | {k:Shift-Ctrl-F3} | List all topics, with a filter.
 {c:help::key_lookup} | {k:Shift-Ctrl-F4} | Show what a key does.
 {c:help::command_lookup} | {k:Shift-Ctrl-F5} | Show the keys of a command.
+{c:help::manual_language} | {k:Shift-Ctrl-F6} | Show the manual of the language
+ | | of the buffer.
+{c:help::manual_index} | {k:Shift-Ctrl-F7} | List all manuals, with a filter.
 .end
 The keys {k:Shift-F1} and {k:Shift-Ctrl-F1} list the key bindings; they belong
 to {x:mac-keys}.
@@ -71,6 +74,25 @@ The command asks "Command: " on the bottom row; the name is completed with
 message lists the keys that run it, for example "write_buffer runs: <Alt-w>".
 When no key runs the command the message is "No key runs COMMAND.".  An empty
 answer or {k:Esc} does nothing.
+
+.h3 help::manual_language [mac-help-manual-language]
+The command shows the manual of the language of the current buffer in the
+Help buffer: in a Forth file, {k:Shift-Ctrl-F6} shows the manual of the
+language Forth.  The manual is the text of the same source that makes the
+Strata document of the manual, with its sections numbered, its tables set in
+columns and its references as links, so {k:Enter} follows a reference to
+another manual.  A buffer with no language, a language with no manual and the
+Help buffer itself show the topic Manuals, which has a link to every manual
+and to the index of the manuals.  The manuals are made when lmsb is built and
+are installed with the macros, in the file {c:help/manual.hlp}.
+
+.h3 help::manual_index [mac-help-manual-index]
+The command opens a list of all manuals with the title "Manuals" and a line
+"Filter:".  Each item is the kind of the manual (Program manual, Macro module
+manual or Language manual) and its title.  The letters typed narrow the list;
+{k:Enter} shows the manual and {k:Esc} closes the list.  The topic Manual
+index lists the entries of the index of the manuals, each one a topic named
+Index: and the entry, with a link to the manual and the section.
 
 .h3 The Help buffer [mac-help-buffer]
 A topic has the name of the topic as its heading, a line of "=" under it, the

@@ -148,7 +148,8 @@ function verify
     echo "== hardening";
     python3 -I -B "${source_tree}/tests/check_hardening.py" \
         "${LMSB_BUILD_ROOT}/release/lmsb" \
-        "${LMSB_BUILD_ROOT}/release/lmsbcb";
+        "${LMSB_BUILD_ROOT}/release/lmsbcb" \
+        "${LMSB_BUILD_ROOT}/release/lmsb-askpass";
     echo "== static analyzer";
     run_make debug analyze;
     verify_clang;
@@ -182,6 +183,9 @@ function verify
     python3 -I -B "${source_tree}/tests/check_strata_docs.py" --selftest;
     python3 -I -B "${source_tree}/tests/check_lang_texts.py" \
         "${source_tree}";
+    python3 -I -B "${source_tree}/tests/check_manual_text.py" \
+        "${source_tree}";
+    python3 -I -B "${source_tree}/tests/check_manual_text.py" --selftest;
     echo "== license notices";
     python3 -I -B "${source_tree}/tests/check_notices.py" "${source_tree}";
     echo "== program name";
@@ -244,7 +248,8 @@ function main
         harden)
             need_environment;
             python3 -I -B "${source_tree}/tests/check_hardening.py" \
-                "${LMSB_BUILD_DIR}/lmsb" "${LMSB_BUILD_DIR}/lmsbcb";;
+                "${LMSB_BUILD_DIR}/lmsb" "${LMSB_BUILD_DIR}/lmsbcb" \
+                "${LMSB_BUILD_DIR}/lmsb-askpass";;
         docs)
             need_environment;
             run_make "${LMSB_BUILD_TYPE}" docs;

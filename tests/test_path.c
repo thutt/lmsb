@@ -1647,42 +1647,19 @@ test_switch(void)
     script_key(&script, "Esc", "\033", 0);
     CHECK(run("probe::pick 2") == 0);
 
-    /* The list of buffers (Alt-b) narrows as letters are typed. */
-    script_reset(&script);
-    script_type(&script, "module_091");
-    script_key(&script, "Enter", "\r", 0);
+    /* The list of buffers (Alt-b) is a buffer of its own; Enter on its first
+     * line shows the buffer which was current, Down and Enter the next one
+     * in the order of use. */
+    snprintf(first, sizeof first, "%s", shown_buffer());
     CHECK(editor_key(&editor, "Alt-b", "b", MOD_ALT) == 0);
-    CHECK_TEXT(shown_buffer(), "module_091.txt");
-    script_reset(&script);
-    script_type(&script, "UTIL");
-    script_key(&script, "Enter", "\r", 0);
+    CHECK_TEXT(shown_buffer(), "Buffers");
+    CHECK(editor_key(&editor, "Enter", "\r", 0) == 0);
+    CHECK_TEXT(shown_buffer(), first);
     CHECK(editor_key(&editor, "Alt-b", "b", MOD_ALT) == 0);
-    CHECK_TEXT(shown_buffer(), "util.c");
-    script_reset(&script);
-    script_type(&script, "MAIN.C");
-    script_type(&script, "x");
-    script_key(&script, "Backspace", "\b", 0);
-    script_key(&script, "Enter", "\r", 0);
-    CHECK(editor_key(&editor, "Alt-b", "b", MOD_ALT) == 0);
-    CHECK_TEXT(shown_buffer(), "main.c");
-    script_reset(&script);
-    script_type(&script, "zzzz");
-    script_key(&script, "Enter", "\r", 0);
-    CHECK(editor_key(&editor, "Alt-b", "b", MOD_ALT) == 0);
-    CHECK_TEXT(shown_buffer(), "main.c");
-    script_reset(&script);
-    script_type(&script, "notes");
-    script_key(&script, "Esc", "\033", 0);
-    CHECK(editor_key(&editor, "Alt-b", "b", MOD_ALT) == 0);
-    CHECK_TEXT(shown_buffer(), "main.c");
-    script_reset(&script);
-    script_type(&script, "src");
-    script_key(&script, "Down", "", 0);
-    script_key(&script, "Enter", "\r", 0);
-    CHECK(editor_key(&editor, "Alt-b", "b", MOD_ALT) == 0);
-    CHECK(strcmp(shown_buffer(), "main.c") != 0);
-    CHECK(editor.message_is_error == 0 ||
-          strstr(editor.message, "Cancelled") != NULL);
+    CHECK(editor_key(&editor, "Down", "", 0) == 0);
+    CHECK(editor_key(&editor, "Enter", "\r", 0) == 0);
+    CHECK(strcmp(shown_buffer(), first) != 0);
+    CHECK(strcmp(shown_buffer(), "Buffers") != 0);
 }
 
 

@@ -148,6 +148,17 @@ Environment variables which lmsb reads:
   LMSB_SCREEN_DUMP  Debug builds only: the file to which the text of the
                     screen is written after every draw, so that a script can
                     check the screen.  A release build never writes it.
+  LMSB_SSH_CONFIG   A file of the configuration of ssh, which is given to ssh
+                    with -F in place of ~/.ssh/config for remote files (the
+                    tests use it).  Not set: the configuration of the user.
+  LMSB_ASKPASS_HELPER  The program which ssh runs to ask a question (item
+                    C167); by default lmsb-askpass in the directory of lmsb.
+  LMSB_ASKPASS_SOCKET  Set by lmsb for ssh, read by lmsb-askpass: the unix
+                    socket of the questions of the editor.
+  LMSB_ASKPASS_TAG  Set by lmsb for ssh, read by lmsb-askpass: the network job
+                    which asks.
+  SSH_ASKPASS_PROMPT  Set by ssh, read by lmsb-askpass: confirm for a question
+                    to be answered yes or no, none for a message.
 
 The configuration file is named by the first of LMSB_CONFIG and HOME which is
 set.  If none is set lmsb has no configuration file, keeps the
@@ -950,20 +961,21 @@ Buffers.  A buffer is a text with its file, its marks, its undo history and
 its bookmarks.  lmsb holds up to 200 buffers.  A buffer takes the name of its
 file without the directory; a name in use gets <2>, <3>.
 
-  <Alt-b>                 The buffer list: name, whole path, and "*" for
-                          changes, the current buffer first and then the others,
-                          the one used last first.  Letters typed
-                          narrow the list to the buffers whose line contains
-                          them (case does not matter), Backspace widens it
-                          again, the first match is chosen, and Up, Down,
-                          PgUp, PgDn, Home and End move the choice.  The
-                          buffer chosen is shown in the current window.
-                          <Del> or <Ctrl-minus> delete the chosen buffer:
-                          one with changes asks "Buffer NAME has changes.
-                          Write them? (y/n/Esc)" (y writes it first, n
-                          drops the changes, Esc keeps the buffer), and the
-                          list comes back with the same filter and the
-                          choice at the same place.
+  <Alt-b>                 The buffer list: a new read only buffer named
+                          "Buffers", made again at every call and shown in
+                          the current window, with a line for each edit
+                          buffer (not for itself): name, whole path, and
+                          "*" for changes, the current buffer first and
+                          then the others, the one used last first.  The
+                          cursor starts on the line of the buffer which was
+                          current.  <Enter>, or a click of the left mouse
+                          button, on a line shows that buffer in the
+                          current window.  <Del> deletes the buffer of the
+                          line: one with changes asks "Buffer NAME has
+                          changes.  Write them? (y/n/Esc)" (y writes it
+                          first, n drops the changes, Esc keeps the
+                          buffer), and the list comes back with the cursor
+                          on the same line.
                           [buffers::list_key]
   <Ctrl-b>                Switch to a buffer by name.  The prompt "Buffer:"
                           lists, as the text is typed, up to eight buffers
@@ -1236,6 +1248,17 @@ the help is on the keys below; lmsb --help prints the options.
   <Shift-Ctrl-F5>         Name a command (Tab completes) and see its keys in the
                           message line and its topic.
                           [help::command_lookup]
+  <Shift-Ctrl-F6>         Show the manual of the language of the current
+                          buffer (for a Forth file, the manual of Forth), in
+                          the Help buffer.  A buffer with no language, or a
+                          language with no manual, shows the list of the
+                          manuals.  The manuals are the sources of the
+                          Strata documents set as text; they have links like
+                          every topic.
+                          [help::manual_language]
+  <Shift-Ctrl-F7>         The list of all manuals with a filter: the letters
+                          typed narrow the list, Enter shows the manual.
+                          [help::manual_index]
 
 In the Help buffer these keys work besides every other key of the editor:
 Enter follows the link under the cursor (or the next one on the line), Tab and

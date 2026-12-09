@@ -21,6 +21,7 @@
 #include "mouse_text.h"
 
 #include "marks.h"
+#include "macro_dir.h"
 #include "scrap.h"
 #include "conv.h"
 #include "windraw.h"
@@ -392,14 +393,28 @@ static int
 assigned(struct editor *editor, const char *name, char *command, size_t size)
 {
     char module[MK_MODULE];
+    int saved_local;
+    int buffer_map;
+    int found;
 
     command[0] = '\0';
     if (editor->builtin_keys != 0) {
         return 0;
     }
 
-    return macro_keys_resolve(&editor->keys, name, command, size, module,
-                              sizeof module) == MK_RUN;
+    /* The key map of the current buffer, if it has one, is the local map, as
+     * it is for a key of the keyboard; so a mouse key of that map (the
+     * buffer list of Alt-b has one) runs its command. */
+    saved_local = editor->keys.table.local;
+    buffer_map = macro_dir_buffer_map(&editor->macros);
+    if (buffer_map != 0) {
+        editor->keys.table.local = buffer_map;
+    }
+    found = macro_keys_resolve(&editor->keys, name, command, size, module,
+                               sizeof module) == MK_RUN;
+    editor->keys.table.local = saved_local;
+
+    return found;
 }
 
 

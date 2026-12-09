@@ -403,13 +403,12 @@ test_refusals(void)
     CHECK(count_matching(tmp, "lmsb-net-") == 0);
     setenv("PATH", original_path, 1);
 
-    /* Too many jobs at once: a fake curl which answers at once is enough,
-     * the slots are taken before the first poll. */
-    for (i = 0; i < NET_OPS; i++) {
+    /* Many jobs at once: the jobs after the eighth wait in the queue and
+     * are not refused. */
+    for (i = 0; i < NET_OPS + 3; i++) {
         CHECK(url_read(&net, "http://127.0.0.1:1/", text, sizeof text) == 0);
     }
-    CHECK(url_read(&net, "http://127.0.0.1:1/", text, sizeof text) != 0);
-    CHECK(strstr(text, "Too many") != NULL);
+    CHECK(net_active(&net) == NET_OPS + 3);
     net_wait(&net);
     CHECK(net_active(&net) == 0);
     CHECK(count_matching(tmp, "lmsb-net-") == 0);
