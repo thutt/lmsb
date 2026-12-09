@@ -309,6 +309,15 @@ lang_brace_apply(int style, char *const *in, size_t count,
 extern const char *const lang_brace_style_names[LANG_BRACE_STYLE_COUNT];
 extern const char *const lang_class_names[LANG_CLASS_COUNT];
 
+/* The name of the language which has no syntax highlighting at all. */
+#define LANG_PLAIN_NAME "text"
+
+/* The example of a language for the configuration editor (item C179): at
+ * most this many lines of at most this many bytes, in the form of the lines
+ * of a template (a ">" for each step of the indent, then plain code). */
+#define LANG_SAMPLE_LINES 14
+#define LANG_SAMPLE_WIDTH 64
+
 
 struct language {
     char name[LANG_NAME];
@@ -325,6 +334,9 @@ struct language {
     int brace_style;            /* An enum lang_brace_style. */
     /* The color of a class which the person chose, "#rrggbb", or empty. */
     char class_color[LANG_CLASS_COUNT][LANG_COLOR_TEXT];
+    /* The lines of the example of the configuration editor (item C179). */
+    char sample[LANG_SAMPLE_LINES][LANG_SAMPLE_WIDTH];
+    size_t sample_count;
     int indent_flag[LANG_INDENT_FLAG_COUNT];  /* The indent numbers. */
     char *hook;                 /* A macro run after the file is set up. */
     int case_sensitive;
@@ -623,6 +635,17 @@ lang_apply_tabs(const struct language *lang, struct buffer *buffer);
 size_t
 lang_code_offset(const struct language *lang, const char *text,
                  size_t length);
+
+
+/*
+ * The classes which the highlight of a language can give to a byte, as a set
+ * of bits: the bit of the class "c" (enum lang_color_class) is "1 << c".  The
+ * set is worked out from the data of the language (the marks of comments, the
+ * quotes, the keywords and so on) and is empty for the language of plain
+ * text, which is not highlighted.
+ */
+unsigned
+lang_classes(const struct language *lang);
 
 
 /*

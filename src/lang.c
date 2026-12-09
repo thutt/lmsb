@@ -1354,6 +1354,87 @@ const char *const lang_class_names[LANG_CLASS_COUNT] = {
 };
 
 
+/* The bit of a role of the scanner in a set of classes. */
+static unsigned
+role_bit(int role)
+{
+    switch (role) {
+    case LANG_COMMENT:
+        return 1u << LANG_CLASS_COMMENT;
+    case LANG_STRING:
+        return 1u << LANG_CLASS_STRING;
+    case LANG_CHARACTER:
+        return 1u << LANG_CLASS_CHARACTER;
+    case LANG_KEYWORD:
+        return 1u << LANG_CLASS_KEYWORD;
+    case LANG_NUMBER:
+        return 1u << LANG_CLASS_NUMBER;
+    case LANG_PREPROCESSOR:
+        return 1u << LANG_CLASS_PREPROCESSOR;
+    default:
+        return 0;
+    }
+}
+
+
+unsigned
+lang_classes(const struct language *lang)
+{
+    unsigned set = 0;
+    size_t i;
+
+    if (strcmp(lang->name, LANG_PLAIN_NAME) == 0) {
+        return 0;
+    }
+    if (lang->line_comments.count > 0 || lang->comment_column != 0 ||
+        lang->text_end != 0) {
+        set |= role_bit(LANG_COMMENT);
+    }
+    if (lang->cells != 0) {
+        set |= role_bit(lang->field_head) | role_bit(lang->field_tail) |
+            role_bit(lang->cell_text) | role_bit(lang->cell_title);
+
+        return set;
+    }
+    if (lang->fields != 0) {
+        set |= role_bit(lang->field_head) | role_bit(lang->field_tail);
+
+        return set;
+    }
+    for (i = 0; i < lang->block_comment_count; i++) {
+        set |= role_bit(lang->block_comments[i].directive != 0 ?
+                        LANG_PREPROCESSOR : LANG_COMMENT);
+    }
+    if (lang->string_count > 0 || lang->line_string[0] != '\0' ||
+        lang->quote_words.count > 0 || lang->quote_pairs.count > 0 ||
+        lang->heredoc_open[0] != '\0') {
+        set |= role_bit(LANG_STRING);
+    }
+    if (lang->character_count > 0 || lang->character_codes[0] != '\0' ||
+        lang->character_name[0] != '\0' || lang->escapes[0] != '\0' ||
+        lang->escape_marks.count > 0 || lang->word_numbers != 0) {
+        set |= role_bit(LANG_CHARACTER);
+    }
+    for (i = 0; i < lang->symbol_mark_count; i++) {
+        set |= role_bit(lang->symbol_roles[i]);
+    }
+    if (lang->keywords.count > 0) {
+        set |= role_bit(LANG_KEYWORD);
+    }
+    if (lang->directive_lines.count > 0 || lang->preprocessor != 0 ||
+        lang->attribute_marks[0] != '\0' || lang->region_count > 0 ||
+        lang->label_words.count > 0 || lang->embed_close[0] != '\0') {
+        set |= role_bit(LANG_PREPROCESSOR);
+    }
+    if (lang->percent != 0) {
+        set |= role_bit(lang->percent_role);
+    }
+    set |= role_bit(LANG_NUMBER);
+
+    return set;
+}
+
+
 const char *const lang_indent_flag_names[LANG_INDENT_FLAG_COUNT] = {
     "indent-open-brace", "indent-close-brace", "indent-function-braces",
     "indent-begin-end", "indent-block-contents", "indent-block-end",
@@ -1422,6 +1503,20 @@ parse_directive(struct reader *reader, char **args, size_t count)
     }
     if (strcmp(name, "brace-styles") == 0 && n == 1) {
         return parse_boolean(reader, rest[0], &lang->brace_styles);
+    }
+    if (strcmp(name, "sample") == 0 && n == 1) {
+        if (lang->sample_count == LANG_SAMPLE_LINES) {
+            return fail(reader, "a sample has at most %d lines",
+                        LANG_SAMPLE_LINES);
+        }
+        if (strlen(rest[0]) >= LANG_SAMPLE_WIDTH) {
+            return fail(reader, "a sample line has at most %d bytes",
+                        LANG_SAMPLE_WIDTH - 1);
+        }
+        strcpy(lang->sample[lang->sample_count], rest[0]);
+        lang->sample_count++;
+
+        return 0;
     }
     for (number = 0; number < LANG_INDENT_FLAG_COUNT; number++) {
         if (strcmp(name, lang_indent_flag_names[number]) == 0 && n == 1) {

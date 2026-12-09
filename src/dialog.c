@@ -1779,7 +1779,8 @@ sample_class(char mark)
 /*
  * Draw a sample (item C174).  The lines are those of a template: ">" for the
  * steps of the indent, then the text, in which a backquote and a letter
- * (c, s, h, k, n, p or t) start a class of the colors.  The brace style
+ * (c, s, h, k, n, p or t) start a class of the colors, and two backquotes
+ * are one backquote.  The brace style
  * moves the braces, the indent step and the tab interval make the white
  * space, and with tabs a tab is shown as ">" at its first cell.  The colors
  * are those of the fields, so the sample changes as they are typed in.
@@ -1831,7 +1832,10 @@ draw_sample(const struct dialog *dialog, const struct control *control,
             }
         }
         for (; *text != '\0'; text++) {
-            if (*text == '`' && text[1] != '\0') {
+            if (*text == '`' && text[1] == '`') {
+                /* Two backquotes stand for the character itself. */
+                text++;
+            } else if (*text == '`' && text[1] != '\0') {
                 size_t class = sample_class(text[1]);
 
                 role = class != LANG_CLASS_COUNT && color[class] >= 0 ?

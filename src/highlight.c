@@ -32,7 +32,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define LANG_PLAIN "text"
+#define LANG_PLAIN LANG_PLAIN_NAME
 
 
 void

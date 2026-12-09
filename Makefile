@@ -278,6 +278,7 @@ TESTS = test_screen test_keynames test_boxdraw test_buffer test_cursor \
 	test_reference \
 	test_lang \
 	test_langreg \
+	test_langclasses \
 	test_startup \
 	test_reindent \
 	test_phpps \
