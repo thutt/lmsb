@@ -3856,12 +3856,6 @@ was cut or copied, with its kind: 1 characters, 2 columns, 3 lines.
   inq_undo (out int undoable, out int redoable)
       The steps which undo and redo could go through.  Returns the first.
 
-  repeat_start (string command)
-      Waits for a repeat count: digits make the count, the key pressed again
-      multiplies it by four, Esc cancels; the next key which has a command
-      then runs count times as one step.  The command is the full name of
-      the macro which the key runs (repeat::prefix).  Returns 1.
-
   [marks_demo.cb]
       module marks_demo {
           int a, b, c, d;
@@ -4088,21 +4082,6 @@ was cut or copied, with its kind: 1 characters, 2 columns, 3 lines.
       run undo_demo::again
       result 1
       buffer-is abx\n
-
-  [repeat_demo.cb]
-      module repeat_demo {
-          // The repeat prefix waits for a count and then for a key, which runs
-          // that many times as one step of undo.  The module repeat has the
-          // macro which a key runs.
-          int start(void)
-          {
-              return repeat_start("repeat::prefix");
-          }
-      }
-  [repeat_demo.expect]
-      editor
-      run repeat_demo::start
-      result 1
 
 9.9  Buffers, windows and bookmarks
 
@@ -7081,6 +7060,13 @@ which is pushed back is handled after the command which pushed it.
       Puts the key (an integer) in front of the queue of keys.  Returns 1, or 0
       for a bad integer.
 
+  key_times (int count)
+      Makes the editor run the command of the key which it is handling count
+      times, as one step of undo, and not once; for a command of the event
+      key_filter, which gives 0 to let the key through.  A count of 0 runs
+      nothing.  When a command fails, the repetition stops.  Returns 1, or 0
+      for a count which is not from 0 to 1000000.
+
   push_keys (string keys)
       Puts keys into the input of the editor, to be handled as if they were
       typed.  The keys are names separated by blanks, each with or without
@@ -7491,6 +7477,9 @@ which is pushed back is handled after the command which pushed it.
               keyboard_flush();
               trail += " " + number(push_keys("a NoSuchKey"));
               trail += " " + number(inq_kbd_char());
+              // key_times asks for a count, which must be from 0 to 1000000.
+              trail += " " + number(key_times(3)) + number(key_times(-1));
+              key_times(1);
               return trail;
           }
 
@@ -7516,7 +7505,7 @@ which is pushed back is handled after the command which pushed it.
   [keys_queue.expect]
       editor
       run keys_queue::pushing
-      result "1 1 0 2 0 0"
+      result "1 1 0 2 0 0 10"
       run keys_queue::reading
       result 0
       run keys_queue::state
@@ -11263,6 +11252,7 @@ names, with the place where each is described.
   key::describe                      9.14
   key::show                          9.14
   key_repeat                         9.6
+  key_times                          9.15
   key_to_int                         9.15
   keyboard_assignments               9.15
   keyboard_flush                     9.15
@@ -11387,7 +11377,6 @@ names, with the place where each is described.
   remove_user_key                    9.15
   rename_file                        9.22
   repeat::prefix                     9.14
-  repeat_start                       9.8
   reset_user_key                     9.15
   resize_window                      9.9
   restore_position                   9.6

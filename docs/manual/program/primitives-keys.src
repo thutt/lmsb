@@ -211,6 +211,24 @@ Result: The name of the key with that integer, "" if there is none.
 Messages: none.
 Related: {c:key_to_int}, {x:prog-primitives-keys-key-to-int}.
 
+.h3 key_times [prog-primitives-keys-key-times]
+Makes the editor run the command of the key which it is handling that many
+times, as one step of undo, and not once.  It is meant for a command which
+{c:event_register} gave to the event {c:key_filter}, and which gives 0 to let
+the key through; the count is for that key only.  A count of 0 runs nothing.
+When a command fails, the repetition stops.
+.code
+key_times (int count)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:count} | an int
+.end
+Result: 1, or 0 for a count which is not from 0 to 1000000.
+Messages: none.
+Related: {c:push_keys}, {x:prog-primitives-keys-push-keys}.
+
 .h3 key_to_int [prog-primitives-keys-key-to-int]
 Returns the integer of the key (one key, not a sequence), 0 if the text is no
 key name.

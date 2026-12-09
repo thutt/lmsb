@@ -973,7 +973,6 @@ handle_key(struct editor *editor, const char *name, const char *text,
 {
     char command_text[MK_COMMAND];
     char module_text[MK_MODULE];
-    char note[EDITOR_MESSAGE];
     const char *command;
     unsigned long times;
     int assigned = 0;
@@ -1023,11 +1022,7 @@ handle_key(struct editor *editor, const char *name, const char *text,
     }
     macro_keys_set_current(&editor->keys, command != NULL ? command : "");
     matchmark_key(&editor->macros.match, command);
-    times = macro_marks_key(&editor->marks, name, text, command, note,
-                            sizeof note);
-    if (note[0] != '\0') {
-        editor_message(editor, 0, note);
-    }
+    times = editor->keys.times;
     if (times == 0) {
         return 0;
     }
@@ -1089,6 +1084,7 @@ editor_key(struct editor *editor, const char *name, const char *text,
     if (terms_key(&editor->terms, name, text, mods) != 0) {
         return 0;
     }
+    editor->keys.times = 1;
     if (macro_core_key_filter(&editor->core, name, text) != 0) {
         result = 0;
     } else {

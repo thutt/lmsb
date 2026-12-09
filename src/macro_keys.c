@@ -732,6 +732,26 @@ prim_keyboard_flush(struct macro_call *call)
 }
 
 
+/* key_times (count): the editor runs the command of the key which it is
+ * handling count times (as one step of undo) and not once.  It is meant for a
+ * command of the event key_filter, which gives 0 to let the key through.  A
+ * count of 0 runs nothing.  The count is from 0 to 1000000.  Returns 1, or 0
+ * for a count out of range. */
+static int
+prim_key_times(struct macro_call *call)
+{
+    struct macro_keys *keys = keys_of(call);
+    int64_t count = macro_arg_int(call, 0);
+
+    if (count < 0 || count > KEY_TIMES_MAX) {
+        return macro_return_int(call, 0);
+    }
+    keys->times = conv_ulong(count);
+
+    return macro_return_int(call, 1);
+}
+
+
 static int
 prim_push_back(struct macro_call *call)
 {
@@ -1305,6 +1325,7 @@ static const struct macro_primitive primitives[] = {
     { "use_file_type_keyboard", "s", prim_use_file_type_keyboard },
     { "keyboard_typeables", "", prim_keyboard_typeables },
     { "keyboard_flush", "", prim_keyboard_flush },
+    { "key_times", "i", prim_key_times },
     { "push_back", "i", prim_push_back },
     { "push_keys", "s", prim_push_keys },
     { "read_char", "", prim_read_char },
