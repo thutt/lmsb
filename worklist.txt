@@ -2408,7 +2408,7 @@ C171 done    [R1 p1] The editor must not announce the font on every start
              build; it is removed (src/xfront.c).  The font and the cell size
              stay available through the font primitives.
 
-C172 open    [R1 p1] Alt-b makes a buffer list buffer (owner, 2026-12-08):
+C172 done    [R1 p1] Alt-b makes a buffer list buffer (owner, 2026-12-08):
              Alt-b must create a new read-only buffer and fill it with the
              set of the current edit buffers; a click on a line with a buffer
              name, or Enter on it, switches to that buffer.  Today Alt-b
@@ -2425,6 +2425,17 @@ C172 open    [R1 p1] Alt-b makes a buffer list buffer (owner, 2026-12-08):
              the buffers it lists.  The delete of a buffer from the list (Del
              in the dialog) is kept as a key of that buffer if it is simple,
              and otherwise dropped and noted in docs/DECISIONS.txt.
+             Done: buffers::list_key (macros/buffers.cb) makes the read only
+             scratch buffer "Buffers" and has a key map of its own: Enter and
+             <Mouse-1> show the buffer of the line, Del deletes it (asking
+             for changes) and makes the list again.  A mouse key of the key
+             map of the buffer now runs its command (assigned in
+             src/mouse_text.c looked only at the global map).  The dialog
+             code (choice_filter_delete, src/picklist.[ch]) stays, as
+             dialog::pick uses choice_filter and tests/reference/pick_demo.cb
+             uses the delete form.  Tests: test_probe_commands.c,
+             test_macro_search.c, test_path.c and scripts/xbuffers (the click
+             and Enter).
 
 Modules to reimplement (details in the module notes)
 ------------------------------------------------------

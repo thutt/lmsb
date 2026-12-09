@@ -1504,3 +1504,16 @@ The indent numbers of the original, P02 (2026-12-06, alien task 92)
   row and is not shown in a dialog (an option the writer of C165 named).  To
   reverse: open an item and start a job.
 
+2026-12-08  C172, Alt-b makes a buffer list buffer.
+  buffers::list_key makes the read only scratch buffer "Buffers" again at
+  every call and shows it in the current window; the buffer has no line for
+  itself.  Enter and a click of the left mouse button on a line show that
+  buffer.  Del on a line deletes its buffer (asking when it has changes) and
+  makes the list again with the cursor on the same line; it was simple, so it
+  is kept, and Ctrl-minus keeps its old meaning (delete the current buffer).
+  Typing letters to narrow the list is dropped: the buffer is read only and
+  the keys of the buffer are all commands; Ctrl-b still switches by name.
+  The mouse keys now look in the key map of the current buffer first, as the
+  other keys do (src/mouse_text.c), which is what lets the list take the
+  click.  The dialog code stays because dialog::pick and a reference test
+  use it.  To reverse: revert the commit of c172.
