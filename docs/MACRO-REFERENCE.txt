@@ -6346,6 +6346,19 @@ of the file, collects its output and makes a list of errors from it by rules
 (macros/tools/*.fmt); macros jump through the list.  docs/BUILD-DESIGN.txt
 has the design.
 
+  build_remote_answer (string name, int rule, string directory)
+      Tells which rule of the build table holds for a remote file (the number
+      of the first one whose condition the macros found true on the other
+      system, or -1 for none) and the directory it runs in; the next
+      compile of that file uses it.  Returns 1, or 0 when there is no build.
+
+  build_remote_rules (string name)
+      The rules of the build table for the extension of a remote file: the
+      directory of the file on the first line, then a line for each rule in
+      the order of the table with its number, the kind of its condition
+      (always, file or program) and its argument, separated by tabs.  Returns
+      the text, or "" with a message for a name which is not a remote name.
+
   compile (string command, int modes)
       Starts a build.  An empty command is the command of the table
       tools/compile.txt for the extension of the file.  The modes add up: 1 is
@@ -6834,6 +6847,25 @@ buffer; "void" macros return nothing.)
       returns the number of lines changed.  The last two give the lines
       changed and the lines left as they are by the last run.  Nothing in the
       editor calls them by itself.
+  remote::exec (string host, string script, string command, string tag)
+      Runs a script of sh on the host as a job through the shared connection,
+      and then calls the macro command (public) with 1 or 0 (status 0 and no
+      B-ERR line), the reason, the output as text and the tag.
+  remote::change (string kind, string from, string to, string command,
+                  string tag)
+      Changes a file on the other system: kind is rename, copy, delete,
+      delete-tree, mkdir or chmod; to is the new remote name on the same host
+      (for chmod the mode in octal digits, for the others "" when none).
+      Calls the macro command (public) with 1 or 0, the reason and the tag,
+      and forgets the cached directories of the names.
+  remote::build_probe (string name, string command, string tag)
+      Tests the conditions of the build table for a remote file on the other
+      system and tells the result to compile (build_remote_answer); then calls
+      the macro command (public) with 1 or 0, the reason and the tag.
+  remote::expand (string name)
+      The name with the tilde of its path made whole from the home
+      directories which the reads of directories showed; "" when that home
+      has not been read.
   remote::open ()
       Ask for a remote name and read that file into the buffer; ask first
       when the buffer has changes.
@@ -7538,13 +7570,6 @@ the mode of the socket (0600): whoever can connect can run any command.
   ide_clients ()
       The number of programs connected to the server; 0 when it does not
       run.
-
-  net_wait ()
-      Waits until the jobs of the network have ended: the reads and saves of
-      remote files.  The editor goes on while it waits (a
-      question of ssh is answered in its dialog).  A macro which opens a
-      remote file and then moves to a line calls it between the two.  Returns
-      1.
 
 
 The examples start no server which lasts, and read nothing from a network:
@@ -9033,7 +9058,10 @@ returns 0 (-1 for dir_list, and "" for dir_absolute) and keeps the reason,
 which inq_dir_error gives.  Every file is looked at through one table of
 system calls (src/macro_dir.h), so that a test can make any call fail.  A
 symbolic link is never followed by delete_file or copy_file: it is removed as a
-link and copied as a link.  Remote directories are not provided.
+link and copied as a link.  A name /ssh:HOST:/PATH is read from the cache
+which dircache_put fills; rename_file, copy_file, make_directory, delete_file
+and chmod_file refuse it (remote::change makes the change as a job), and
+dir_absolute does not expand a tilde (remote::expand does).
 
 The mode of an entry is ten characters, as ls -l writes them: the type (d
 directory, l link, c character device, 'b' block device, p pipe, s socket, -
@@ -9771,6 +9799,12 @@ of the file system is not an error of the macro: it writes a message and gives
   file_pattern (string pattern)
       Notes the files which match the shell pattern, for find_file; names
       with a leading dot only if the pattern has one.  Returns their number.
+
+  file_place_cursor (string name, int line, int column)
+      The cursor of the file with that name goes to the line and the column
+      (from 1) when its text has arrived: the text of a file on another
+      system is read in the background.  For the next read of that name by
+      edit_file only; when none follows it is forgotten.  Returns 1.
 
   find_file (...)
       find_file (name, size, date, time, mode) gives the next file of
@@ -10872,6 +10906,8 @@ names, with the place where each is described.
   buffer_set_lines                   9.27
   buffer_set_listed                  9.27
   buffer_write_file                  9.27
+  build_remote_answer                9.13
+  build_remote_rules                 9.13
   bytes_to_hex                       9.27
   cd                                 9.25
   clock_ms                           9.27
@@ -10915,6 +10951,7 @@ names, with the place where each is described.
   file_op_text_hex                   9.28
   file_mtime                         9.27
   file_pattern                       9.25
+  file_place_cursor                  9.25
   file_realpath                      9.25
   file_stat                          9.22
   find_file                          9.25
@@ -11308,7 +11345,6 @@ names, with the place where each is described.
   move_edge                          9.9
   move_rel                           9.6
   neighbor_window                    9.9
-  net_wait                           9.16
   new_keyboard                       9.15
   next_buffer                        9.9
   next_char                          9.6
@@ -11360,6 +11396,10 @@ names, with the place where each is described.
   reformat::lines                    9.14
   reformat::lines_changed            9.14
   reformat::lines_left               9.14
+  remote::build_probe                9.14
+  remote::change                     9.14
+  remote::exec                       9.14
+  remote::expand                     9.14
   remote::open                       9.14
   remote::pending                    9.14
   remote::start                      9.14

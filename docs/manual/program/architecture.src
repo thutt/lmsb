@@ -78,7 +78,7 @@ These rules hold in the source today.
 - The program has no thread and installs no signal handler function.  Work
   that goes on in the background is done by processes that {c:jobs.c} starts
   and that the main loop polls.
-- {c:ide.c}, {c:filewatch.c}, {c:netbuf.c}, {c:mouse_text.c} and
+- {c:ide.c}, {c:filewatch.c}, {c:filebuf.c}, {c:mouse_text.c} and
   {c:colordraw.c} include {c:editor.h}: they work on the whole editor.
 - Every source file except {c:lmsbcb.c} is in the executable {c:lmsb}.  The
   executable {c:lmsbcb} and the unit tests are made of every object of
@@ -227,19 +227,19 @@ File | What it does
  for a paste.
 {c:termwin.c} | Terminals in windows: the glue of the emulator, the pseudo
  terminal, the buffers and the windows.
-{c:remote.c} | Remote files through {c:ssh}, the shared connections, the
- queue of the network jobs, the look at an open remote file, and the calls
- which run a script or a command on the other end and wait for it.
+{c:remname.c} | The names of remote files: the test for one, its parts, and
+ the length of its head.  The files themselves are served by the macro module
+ {c:remote}.
 {c:dircache.c} | The entries of the directories which the macros of the remote
  files have read (the list, the facts about a name, the completion of a
  name), kept for the code which cannot wait for the other end.
-{c:remdir.c} | The changes of dired on another system and the expansion of a
- tilde, made by scripts of {c:sh} run through {c:remote.c}.
 {c:askpass.c} | The private directory and the socket of the questions of
  {c:ssh} (a password, a passphrase, a host key).
 {c:askpass_main.c} | The program {c:lmsb-askpass}, which {c:ssh} runs to ask a
  question: it sends it to the editor and prints the answer.
-{c:askdialog.c} | The dialog of a question of {c:ssh}, on the stack of layers.
+{c:askdialog.c} | The dialog of the questions of the macros ({c:ask_user} and
+ the questions of {c:ssh} which the module {c:remote} asks), on the stack of
+ layers.
 .end
 
 .h3 Macro engine [prog-architecture-files-engine]
@@ -309,8 +309,8 @@ File | What it does
  handling of a key and the work of the idle loop.
 {c:ide.c} | The control server: a Unix domain socket for another program.
 {c:filewatch.c} | Files that change on disk while they are open.
-{c:netbuf.c} | Opening a file into a buffer of its own, and the hooks that
- let the network jobs fill the table of buffers.
+{c:filebuf.c} | Opening a file into a buffer of its own, and the hooks that
+ let the file handlers of the core fill the table of buffers.
 .end
 
 .h3 Program and front end [prog-architecture-files-program]
@@ -513,8 +513,6 @@ Macro path | {c:macros/NAME.cb} and the data below {c:macros}: {c:lang},
  {x:prog-macro-files}.
 Control socket | A Unix domain socket with mode 0600 that {c:ide.c} makes.  The
  protocol is in {c:docs/IDE-PROTOCOL.txt}.
-Network files | Temporary files {c:lmsb-net-} and six more characters with
- mode 0600, which {c:remote.c} makes in {c:TMPDIR}.
 .end
 The formats are written down in the documents {c:docs/CONFIG-FORMAT.txt}
 (the configuration, the color scheme files, the recovery files),

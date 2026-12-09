@@ -15,11 +15,11 @@
  */
 
 
-/* Buffers for files and for network text.  See netbuf.h. */
+/* Buffers for files which a macro handler serves.  See filebuf.h. */
 
 #define _POSIX_C_SOURCE 200809L
 
-#include "netbuf.h"
+#include "filebuf.h"
 
 #include "editor.h"
 
@@ -28,31 +28,20 @@
 
 
 enum files_status
-netbuf_open(struct bufferlist *list, struct windows *windows,
-            struct net *net, const char *typed, int show,
-            struct bufent **result, int *existing, char *text, size_t size)
+filebuf_open(struct bufferlist *list, struct windows *windows,
+             struct macro_editor *macros, const char *path, int show,
+             struct bufent **result, int *existing, char *text, size_t size)
 {
     struct bufent *old = list->active;
     struct bufent *entry;
     enum files_status status;
-    char path[PATH_MAX + HOST_MAX + 8];
 
     *existing = 0;
-
-    /* A tilde of a remote name is expanded first, so that the buffer has the
-     * name of the file and the same file is never open twice.  A name which a
-     * macro handler serves is expanded by the handler, when it reads. */
-    if (net->claimed != NULL &&
-        net->claimed(net->claimed_context, typed) != 0) {
-        snprintf(path, sizeof path, "%s", typed);
-    } else if (remote_expand(net, typed, path, sizeof path, text, size) !=
-               0) {
-        return FILES_ERROR;
-    }
     entry = bufferlist_find_path(list, path);
     if (entry != NULL) {
         *existing = 1;
         *result = entry;
+        macros->restore = 0;
         if (show != 0) {
             windows_attach(windows, windows->current, entry);
         }
@@ -69,6 +58,9 @@ netbuf_open(struct bufferlist *list, struct windows *windows,
     windows_attach(windows, windows->current, entry);
     view_other_command(list->slot.view);
     status = file_open(list->slot.file, path, text, size);
+
+    /* The place for the cursor was for this read only. */
+    macros->restore = 0;
     view_validate(list->slot.view);
     view_goto(list->slot.view, 0, 0);
     if (status == FILES_PENDING) {
@@ -96,7 +88,7 @@ netbuf_open(struct bufferlist *list, struct windows *windows,
 }
 
 
-/* ---- The hooks of the network jobs ---- */
+/* ---- The hooks of the file handlers ---- */
 
 static int
 hook_owner(void *context, const struct file *file)
@@ -227,15 +219,17 @@ hook_restore(void *context, int id, size_t line, size_t column)
  * reload of the C layer asked for, or, for a file which is read again, the
  * place of the person. */
 static int
-hook_view(void *context, int id, int reload, size_t *line, size_t *column)
+hook_view(void *context, int id, const char *path, int reload, size_t *line,
+          size_t *column)
 {
     struct editor *editor = context;
     struct bufent *entry = bufferlist_find_id(&editor->buffers, id);
 
-    if (editor->net.restore != 0) {
-        *line = editor->net.restore_line;
-        *column = editor->net.restore_column;
-        editor->net.restore = 0;
+    if (editor->macros.restore != 0 &&
+        strcmp(editor->macros.restore_path, path) == 0) {
+        *line = editor->macros.restore_line;
+        *column = editor->macros.restore_column;
+        editor->macros.restore = 0;
 
         return 1;
     }
@@ -254,30 +248,18 @@ hook_view(void *context, int id, int reload, size_t *line, size_t *column)
 }
 
 
-/* Whether a macro handler serves the name of a file. */
-static int
-hook_claimed(void *context, const char *name)
-{
-    struct editor *editor = context;
-
-    return macro_filehandler_claims(&editor->core, name);
-}
-
-
 void
-netbuf_attach(struct editor *editor)
+filebuf_attach(struct editor *editor)
 {
-    struct net_buffers hooks;
+    struct file_buffers *hooks = &editor->filehooks;
 
-    hooks.owner = hook_owner;
-    hooks.lookup = hook_lookup;
-    hooks.create = hook_create;
-    hooks.show = hook_show;
-    hooks.loaded = hook_loaded;
-    hooks.restore = hook_restore;
-    hooks.view = hook_view;
-    hooks.context = editor;
-    net_set_buffers(&editor->net, &hooks);
-    editor->net.claimed = hook_claimed;
-    editor->net.claimed_context = editor;
+    hooks->owner = hook_owner;
+    hooks->lookup = hook_lookup;
+    hooks->create = hook_create;
+    hooks->show = hook_show;
+    hooks->loaded = hook_loaded;
+    hooks->restore = hook_restore;
+    hooks->view = hook_view;
+    hooks->context = editor;
+    macro_filehandler_attach(&editor->core, hooks);
 }

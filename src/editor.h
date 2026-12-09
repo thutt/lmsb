@@ -68,7 +68,6 @@
 #include "macro_marks.h"
 #include "mouse.h"
 #include "window.h"
-#include "remote.h"
 #include "termwin.h"
 
 #include <limits.h>
@@ -84,7 +83,7 @@ struct editor {
     struct macro_editor macros;
     struct build build;
     struct ide ide;
-    struct net net;
+    struct file_buffers filehooks;  /* How the file handlers reach buffers. */
     struct macro_marks marks;
     struct macro_keys keys;
     struct bufferlist buffers;  /* The table: the slot is the fields above. */

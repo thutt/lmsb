@@ -38,7 +38,6 @@
 #include "macro_files.h"
 #include "macro_system.h"
 #include "layer.h"
-#include "remote.h"
 #include "screen.h"
 #include "unused.h"
 
@@ -290,7 +289,7 @@ struct env {
     struct buffer *buffer;
     struct view view;
     struct file file;
-    struct net_buffers hooks;
+    struct file_buffers hooks;
     struct macro_editor editor;
     struct macro_engine *engine;
     struct macro_core core;

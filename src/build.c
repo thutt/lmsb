@@ -714,59 +714,6 @@ whole_path(const char *path, char *result, size_t size)
 }
 
 
-/* The same on the other end: the question is put to its sh.  Returns 1 and
- * the directory where the file was found, or 0. */
-static int
-remote_condition_holds(struct build *build, const char *host,
-                       const struct build_rule *rule, const char *directory,
-                       char *run_directory, size_t size)
-{
-    char quoted_directory[PATH_MAX * 4 + 8];
-    char quoted_name[BUILD_ARGUMENT * 4 + 8];
-    char script[PATH_MAX * 4 + 1024];
-    char message[BUILD_MESSAGE];
-    char *output = NULL;
-    size_t length = 0;
-    int status = 0;
-    int found;
-
-    snprintf(run_directory, size, "%s", directory);
-    if (rule->condition == BUILD_ALWAYS) {
-        return 1;
-    }
-    if (build->net == NULL ||
-        net_quote(rule->argument, quoted_name, sizeof quoted_name) != 0 ||
-        net_quote(directory, quoted_directory, sizeof quoted_directory) != 0) {
-        return 0;
-    }
-    if (rule->condition == BUILD_PROGRAM) {
-        snprintf(script, sizeof script, "command -v %s >/dev/null 2>&1",
-                 quoted_name);
-    } else {
-        snprintf(script, sizeof script,
-                 "d=%s; n=0\n"
-                 "while [ $n -lt %d ]; do\n"
-                 "  if [ -e \"$d\"/%s ]; then printf \"%%s\" \"$d\"; "
-                 "exit 0; fi\n"
-                 "  if [ \"$d\" = / ] || [ \"$d\" = . ]; then break; fi\n"
-                 "  d=$(dirname \"$d\"); n=$((n + 1))\n"
-                 "done\n"
-                 "exit 1\n", quoted_directory, SEARCH_LEVELS, quoted_name);
-    }
-    if (remote_exec(build->net, host, script, &output, &length, &status,
-                    message, sizeof message) != 0) {
-        return 0;
-    }
-    found = status == 0;
-    if (found != 0 && rule->condition == BUILD_FILE && output[0] != '\0') {
-        snprintf(run_directory, size, "%s", output);
-    }
-    free(output);
-
-    return found;
-}
-
-
 /* Find the directory a rule runs in, or return 0 if its condition does not
  * hold. */
 static int
@@ -846,6 +793,7 @@ build_plan_for(struct build *build, const char *path, struct build_plan *plan,
     size_t i;
     size_t pass;
     int remote = path != NULL && remote_is_name(path) != 0;
+    long number = 0;
 
     message[0] = '\0';
     full[0] = '\0';
@@ -870,6 +818,13 @@ build_plan_for(struct build *build, const char *path, struct build_plan *plan,
         extension = extension_of(full);
         snprintf(plan->host, sizeof plan->host, "%s", host);
         snprintf(plan->prefix, sizeof plan->prefix, "/ssh:%s:", host);
+        if (build->answer_valid == 0 || strcmp(build->answer_path, path) !=
+            0) {
+            snprintf(message, size, "The conditions of the build table have "
+                     "not been tested on %s yet.", host);
+
+            return 1;
+        }
     } else if (path != NULL && path[0] != '\0') {
         if (whole_path(path, full, sizeof full) != 0) {
             snprintf(message, size, "Cannot find the name of the file.");
@@ -893,10 +848,16 @@ build_plan_for(struct build *build, const char *path, struct build_plan *plan,
             if (strcmp(rule->extension, extension) != 0) {
                 continue;
             }
-            if (remote != 0 ?
-                remote_condition_holds(build, host, rule, directory, run,
-                                       sizeof run) == 0 :
-                condition_holds(rule, directory, run, sizeof run) == 0) {
+            if (remote != 0) {
+                int holds = build->answer_rule == number;
+
+                number++;
+                snprintf(run, sizeof run, "%s", build->answer_directory);
+                if (holds == 0) {
+                    continue;
+                }
+            } else if (condition_holds(rule, directory, run, sizeof run) ==
+                       0) {
                 continue;
             }
             make_words(&words, full, run, relative, sizeof relative, stem,
@@ -919,6 +880,86 @@ build_plan_for(struct build *build, const char *path, struct build_plan *plan,
              extension[0] != '\0' ? "" : " without one");
 
     return 1;
+}
+
+
+int
+build_remote_rules(struct build *build, const char *path, char *text,
+                   size_t size, char *message, size_t message_size)
+{
+    char host[HOST_MAX];
+    char remote_path[PATH_MAX];
+    char full[PATH_MAX * 2];
+    char directory[PATH_MAX];
+    const char *extension;
+    size_t used;
+    size_t pass;
+    size_t i;
+    long number = 0;
+    int added;
+
+    text[0] = '\0';
+    if (path == NULL || remote_is_name(path) == 0) {
+        snprintf(message, message_size, "That is not a remote file name.");
+
+        return 1;
+    }
+    if (remote_parse(path, host, sizeof host, remote_path, sizeof remote_path,
+                     message, message_size) != 0) {
+        return 1;
+    }
+    if (remote_path[0] != '/' ||
+        error_normalize_path(remote_path, full, sizeof full) != 0) {
+        snprintf(message, message_size, "The remote file name is not whole.");
+
+        return 1;
+    }
+    directory_of(full, directory, sizeof directory);
+    extension = extension_of(full);
+    added = snprintf(text, size, "%s\n", directory);
+    if (added < 0 || conv_size(added) >= size) {
+        snprintf(message, message_size, "The directory is too long.");
+
+        return 1;
+    }
+    used = conv_size(added);
+    for (pass = 0; pass < 2; pass++) {
+        size_t count = pass == 0 ? build->override_count : build->rule_count;
+
+        for (i = 0; i < count; i++) {
+            const struct build_rule *rule = pass == 0 ? &build->override[i] :
+                &build->rule[i];
+            const char *kind = rule->condition == BUILD_FILE ? "file" :
+                rule->condition == BUILD_PROGRAM ? "program" : "always";
+
+            if (strcmp(rule->extension, extension) != 0) {
+                continue;
+            }
+            added = snprintf(text + used, size - used, "%ld\t%s\t%s\n",
+                             number, kind, rule->argument);
+            if (added < 0 || conv_size(added) >= size - used) {
+                snprintf(message, message_size, "Too many rules.");
+
+                return 1;
+            }
+            used += conv_size(added);
+            number++;
+        }
+    }
+
+    return 0;
+}
+
+
+void
+build_remote_answer(struct build *build, const char *path, long rule,
+                    const char *directory)
+{
+    snprintf(build->answer_path, sizeof build->answer_path, "%s", path);
+    snprintf(build->answer_directory, sizeof build->answer_directory, "%s",
+             directory);
+    build->answer_rule = rule;
+    build->answer_valid = 1;
 }
 
 

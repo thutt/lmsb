@@ -25,6 +25,47 @@ the file, collects its output and makes a list of errors from it by rules.
 Macros move through the list of errors.
 
 .h2 The primitives [prog-primitives-build-list]
+.h3 build_remote_answer [prog-primitives-build-build-remote-answer]
+Tells which rule of the build table holds for a remote file, after the macros
+have tested the conditions of the rules on the other system
+({c:build_remote_rules}).  The next {c:compile} of that file uses the rule and
+the directory; an answer is kept for one file, and the next answer replaces it.
+.code
+build_remote_answer (string name, int rule, string directory)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:name} | a string, the remote name of the file
+{c:rule} | an int, the number of the first rule which holds, or -1 for none
+{c:directory} | a string, the directory on the other system where it runs
+.end
+Result: 1, or 0 when there is no build.
+Messages: none.
+Related: {c:build_remote_rules}, {x:prog-primitives-build-build-remote-rules}.
+
+.h3 build_remote_rules [prog-primitives-build-build-remote-rules]
+The rules of the build table which apply to the extension of a remote file.
+The editor cannot wait for the other system, so the macros of the remote
+files test the conditions there and tell the answer with
+{c:build_remote_answer}.  The text has the directory of the file on its first
+line, and then a line for each rule in the order the table is tried (the
+commands chosen with {c:compile_command} first): the number of the rule, the
+kind of its condition ({c:always}, {c:file} or {c:program}) and its argument,
+separated by tabs.
+.code
+build_remote_rules (string name)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:name} | a string, the remote name of the file
+.end
+Result: The text, or "" with a message when the name is not a good remote
+name.
+Messages: A message is written in the cases named above.
+Related: {c:build_remote_answer}, {x:prog-primitives-build-build-remote-answer}.
+
 .h3 compile [prog-primitives-build-compile]
 Starts a build.  An empty command is the command of the table
 {c:tools/compile.txt} for the extension of the file.  The modes add up: 1 is

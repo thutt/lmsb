@@ -112,7 +112,7 @@ module remote_sh {
 
 
     /* The shell function which expands a leading tilde on the other end. */
-    static string tilde_function(void)
+    string tilde_function(void)
     {
         string t;
 
@@ -441,6 +441,98 @@ module remote_sh {
         t += "echo B-LIST\n";
         t += "ls -A1pL \"$f\" 2>/dev/null\n";
         t += "exit 0\n";
+        return t;
+    }
+
+    /*
+     * The script which tests the conditions of the build table on the other
+     * end.  "quoted" is the directory of the file (a quoted whole name) and
+     * the three lists hold, for each rule in the order of the table, its
+     * number, the kind of its condition (always, file or program) and its
+     * argument (quoted).  The first rule which holds is told with the line
+     * B-RULE, its number and the directory it runs in; B-NONE is told when
+     * no rule holds.
+     */
+    string rules_script(string quoted, list numbers, list kinds,
+                        list arguments)
+    {
+        string t;
+        string number;
+        string kind;
+        string argument;
+        int i;
+
+        t = "d0=" + quoted + "\n";
+        i = 1;
+        while (i <= list_count(numbers)) {
+            number = list_get(numbers, i);
+            kind = list_get(kinds, i);
+            argument = list_get(arguments, i);
+            if (kind == "program") {
+                t += "if command -v " + argument + " >/dev/null 2>&1; then\n";
+                t += "  printf 'B-RULE " + number + " %s\\n' \"$d0\"; ";
+                t += "exit 0\nfi\n";
+            } else if (kind == "file") {
+                t += "d=$d0; n=0\n";
+                t += "while [ $n -lt 64 ]; do\n";
+                t += "  if [ -e \"$d\"/" + argument + " ]; then\n";
+                t += "    printf 'B-RULE " + number + " %s\\n' \"$d\"; ";
+                t += "exit 0\n  fi\n";
+                t += "  if [ \"$d\" = / ] || [ \"$d\" = . ]; then break; fi\n";
+                t += "  d=$(dirname \"$d\"); n=$((n + 1))\n";
+                t += "done\n";
+            } else {
+                t += "printf 'B-RULE " + number + " %s\\n' \"$d0\"; ";
+                t += "exit 0\n";
+            }
+            i++;
+        }
+        t += "echo B-NONE\nexit 0\n";
+        return t;
+    }
+
+
+    /*
+     * The script which makes a change on the other end: rename, copy,
+     * delete, delete-tree, mkdir or chmod.  The names are quoted whole
+     * names (a tilde is expanded there); for chmod "to" is the mode as an
+     * octal number and for delete and mkdir it is "".
+     */
+    string change_script(string kind, string from, string to)
+    {
+        string t;
+
+        t = tilde_function();
+        t += "f=" + from + "\n";
+        t += "lmsb_tilde \"${f}\" || { echo \"${lmsb_e}\" >&2; exit 3; }\n";
+        t += "f=${lmsb_r}\n";
+        if (kind == "chmod") {
+            t += "t=" + to + "\n";
+        } else if (to != "") {
+            t += "t=" + to + "\n";
+            t += "lmsb_tilde \"${t}\" || { echo \"${lmsb_e}\" >&2; ";
+            t += "exit 3; }\nt=${lmsb_r}\n";
+        }
+        if (kind == "rename") {
+            t += "if [ -e \"$t\" ] || [ -L \"$t\" ]; then\n";
+            t += "  echo \"The target exists\" >&2; exit 3; fi\n";
+            t += "mv -- \"$f\" \"$t\"\n";
+        } else if (kind == "copy") {
+            t += "if [ -e \"$t\" ] || [ -L \"$t\" ]; then\n";
+            t += "  echo \"The target exists\" >&2; exit 3; fi\n";
+            t += "cp -pR -- \"$f\" \"$t\"\n";
+        } else if (kind == "delete") {
+            t += "if [ -d \"$f\" ] && [ ! -L \"$f\" ]; then rmdir -- \"$f\";\n";
+            t += "else rm -f -- \"$f\"; fi\n";
+        } else if (kind == "delete-tree") {
+            t += "rm -rf -- \"$f\"\n";
+        } else if (kind == "mkdir") {
+            t += "mkdir -p -- \"$f\"\n";
+        } else if (kind == "chmod") {
+            t += "chmod \"$t\" -- \"$f\"\n";
+        } else {
+            t += "echo \"Not a change\" >&2; exit 3\n";
+        }
         return t;
     }
 }

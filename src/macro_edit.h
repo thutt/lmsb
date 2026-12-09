@@ -32,6 +32,8 @@
 #include "macro.h"
 #include "matchmark.h"
 
+#include <limits.h>
+#include <stddef.h>
 #include <time.h>
 
 struct idle;
@@ -50,7 +52,6 @@ struct macro_keys;
 struct bufferlist;
 struct windows;
 struct ide;
-struct net;
 struct macro_search;
 struct macro_core;
 struct highlight;
@@ -94,7 +95,10 @@ struct macro_editor {
     struct bufferlist *buffers; /* The table of buffers, or NULL. */
     struct windows *windows;    /* The windows, or NULL. */
     struct ide *ide;        /* The control server (ide.h), or NULL. */
-    struct net *net;        /* Remote files, URLs, mail, or NULL. */
+    int restore;            /* The read of restore_path keeps a place. */
+    char restore_path[PATH_MAX];    /* The name of that file. */
+    size_t restore_line;    /* The line (from zero) of that place. */
+    size_t restore_column;  /* The column (from zero) of that place. */
     struct macro_core *core;    /* The core of the macros, or NULL. */
     struct macro_search *search;    /* The state of macro_search.c. */
     struct highlight *highlight;    /* Syntax highlighting, or NULL. */
@@ -130,6 +134,16 @@ struct macro_editor {
 
 void
 macro_editor_init(struct macro_editor *editor, struct view *view);
+
+
+/* The cursor of a file which a handler reads (the session, the error list
+ * and the reload of a changed file ask for it) goes to a line and a column,
+ * counted from zero, when the text has arrived.  It is for the next read of
+ * that file name only; the file layer clears it after the open, whether a
+ * read was started or not. */
+void
+macro_editor_restore_view(struct macro_editor *editor, const char *path,
+                          size_t line, size_t column);
 
 
 /* Register the primitives and make the editor the user pointer of the

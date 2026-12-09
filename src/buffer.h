@@ -230,10 +230,10 @@ buffer_size(const struct buffer *buffer);
  * no change and tell no observer, so that no undo step and no modified flag
  * follow.  Only the functions which load a whole text (buffer_load_bytes and
  * buffer_load_fd) ignore the flag, on purpose: the file layer, the network
- * layer (netbuf, remote) and the recovery of a session fill a buffer that
- * way.  buffer_set_read_only returns the old flag.  buffer_refusals counts
- * all refusals of all buffers, so that a caller can tell that a primitive
- * was refused: it reads the count before and after.
+ * layer (filebuf, the file handlers) and the recovery of a session fill a
+ * buffer that way.  buffer_set_read_only returns the old flag.
+ * buffer_refusals counts all refusals of all buffers, so that a caller can
+ * tell that a primitive was refused: it reads the count before and after.
  */
 #define BUFFER_READ_ONLY 2
 

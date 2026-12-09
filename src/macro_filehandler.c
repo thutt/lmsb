@@ -283,7 +283,7 @@ backend_open(void *context, struct file *file, const char *path,
     op->buffer = id;
     op->path = copy_text(path);
     if (core->buffers->view != NULL &&
-        core->buffers->view(core->buffers->context, id,
+        core->buffers->view(core->buffers->context, id, path,
                             file->path != NULL &&
                             strcmp(file->path, path) == 0,
                             &op->restore_line, &op->restore_column) != 0) {
@@ -458,26 +458,54 @@ backend_identity(void *context, struct file *file, int id, int start,
     struct core_watch *slot = watch_slot(core, id, 1);
 
     if (slot == NULL || handler == NULL) {
-        return REMOTE_WATCH_SKIP;
+        return FILE_WATCH_SKIP;
     }
     if (slot->fresh != 0) {
         slot->fresh = 0;
         if (slot->missing != 0) {
-            return REMOTE_WATCH_SKIP;
+            return FILE_WATCH_SKIP;
         }
         *now = slot->answer;
 
-        return REMOTE_WATCH_READY;
+        return FILE_WATCH_READY;
     }
     if (slot->running != 0) {
-        return REMOTE_WATCH_PENDING;
+        return FILE_WATCH_PENDING;
     }
     if (start == 0 || file->path == NULL || buffer_busy(core, id) != 0) {
-        return REMOTE_WATCH_SKIP;
+        return FILE_WATCH_SKIP;
     }
 
     return ask_identity(core, handler, slot, file, id) != 0 ?
-        REMOTE_WATCH_PENDING : REMOTE_WATCH_SKIP;
+        FILE_WATCH_PENDING : FILE_WATCH_SKIP;
+}
+
+
+int
+macro_filehandler_take_ready(struct macro_core *core)
+{
+    int ready = core->watch_ready;
+
+    core->watch_ready = 0;
+
+    return ready;
+}
+
+
+size_t
+macro_filehandler_active(const struct macro_core *core)
+{
+    size_t count = 0;
+    size_t i;
+
+    for (i = 0; i < FOP_MAX; i++) {
+        if (core->fop[i].token != 0 &&
+            (core->fop[i].kind == FOP_OPEN || core->fop[i].kind == FOP_SAVE)) {
+            count++;
+        }
+    }
+
+    return count;
 }
 
 
@@ -515,7 +543,7 @@ select_backend(void *context, const char *path)
 
 void
 macro_filehandler_attach(struct macro_core *core,
-                         const struct net_buffers *buffers)
+                         const struct file_buffers *buffers)
 {
     core->buffers = buffers;
     file_set_macro_backend_hook(select_backend, core);
@@ -941,6 +969,7 @@ finish_identity(struct macro_core *core, struct core_fop *op, int status)
         slot->answer = op->identity;
         slot->fresh = 1;
         slot->have = 1;
+        core->watch_ready = 1;
         slot->missing = op->identity.exists == 0;
     }
 }

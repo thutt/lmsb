@@ -32,8 +32,8 @@
 #include "macro_marks.h"
 #include "macro_ui.h"
 #include "macro_windows.h"
-#include "netbuf.h"
-#include "remote.h"
+#include "filebuf.h"
+#include "remname.h"
 #include "session_prims.h"
 
 #include <limits.h>
@@ -189,6 +189,27 @@ may_leave(struct macro_call *call, struct macro_editor *ed)
 }
 
 
+/*
+ * file_place_cursor (name, line, column): the cursor of the file with that
+ * name goes to the line and the column (from 1) when its text has arrived
+ * (the read by a file handler goes on in the background).  It is for the
+ * next read of that name by edit_file: when no read follows, it is
+ * forgotten.  Returns 1.
+ */
+static int
+prim_file_place_cursor(struct macro_call *call)
+{
+    int64_t line = macro_arg_int(call, 1);
+    int64_t column = macro_arg_int(call, 2);
+
+    macro_editor_restore_view(editor_of(call), macro_arg_string(call, 0),
+                              line > 0 ? conv_size(line - 1) : 0,
+                              column > 0 ? conv_size(column - 1) : 0);
+
+    return macro_return_int(call, 1);
+}
+
+
 /* edit_file: read the named file into the buffer.  Returns 1 if it was read
  * (or is a new file), else 0.  A macro which wants the name from the person
  * asks first (read_string). */
@@ -218,8 +239,8 @@ prim_edit_file(struct macro_call *call)
         struct bufent *entry = NULL;
         int existing = 0;
 
-        status = netbuf_open(ed->buffers, ed->windows, ed->net, name, 1,
-                             &entry, &existing, message, sizeof message);
+        status = filebuf_open(ed->buffers, ed->windows, ed, name, 1, &entry,
+                              &existing, message, sizeof message);
         if (status == FILES_ERROR) {
             complain(call, message);
 
@@ -235,6 +256,7 @@ prim_edit_file(struct macro_call *call)
     view_other_command(ed->view);
     macro_config_file_left(ed->file->path, ed->view);
     status = file_open(ed->file, name, message, sizeof message);
+    ed->restore = 0;
     if (status == FILES_ERROR) {
         complain(call, message);
 
@@ -520,6 +542,7 @@ prim_read_string(struct macro_call *call)
 static const struct macro_primitive primitives[] = {
     { "write_buffer", "", prim_write_buffer },
     { "edit_file", "s", prim_edit_file },
+    { "file_place_cursor", "sii", prim_file_place_cursor },
     { "exit", "*", prim_exit },
     { "set_backup", "i", prim_set_backup },
     { "inq_names", "SSS", prim_inq_names },

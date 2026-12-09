@@ -644,8 +644,8 @@ test_buffer_functions(void)
     CHECK(buffer_modified(buffer) == 0);
     CHECK(heard == 0);
 
-    /* Loading overrides the flag, which stays (netbuf, remote and the
-     * file layer fill a buffer this way). */
+    /* Loading overrides the flag, which stays (filebuf, the file
+     * handlers and the file layer fill a buffer this way). */
     CHECK(buffer_load_bytes(buffer, "new\n", 4) == 0);
     CHECK(buffer_read_only(buffer) == 1);
     CHECK(buffer_line_count(buffer) == 1);

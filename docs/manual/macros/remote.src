@@ -95,6 +95,28 @@ and the terminal) run on the other system when the buffer has a remote name;
 and the session and the recovery keep the remote name.  {x:prog-network}
 describes each of them and what the other end needs.
 
+.h3 The functions for other modules [mac-remote-functions]
+Other macros use the module to do something on the other system without
+waiting for it: the editor goes on while the job runs, and the macro command
+which the caller names is called when the job ends.  The command must be
+public.
+.table 22 38
+Function | What it does
+{c:remote::exec} | Runs a script of {c:sh} on a host and calls the command
+ | with 1 or 0, the reason, the output and the tag.
+{c:remote::change} | Renames, copies, deletes, makes a directory or sets the
+ | mode of a remote name, and calls the command with 1 or 0, the reason and
+ | the tag.  The directories of the names are read again afterwards.
+{c:remote::build_probe} | Tests the conditions of the build table for a remote
+ | file there ({c:build_remote_rules}, {c:build_remote_answer}) and calls the
+ | command with 1 or 0, the reason and the tag.
+{c:remote::expand} | Makes the tilde of a remote name whole from the home
+ | directories which the reads of directories showed.
+.end
+{c:dired} uses {c:remote::change}, and {c:compile} uses
+{c:remote::build_probe}: the build of a remote file starts when the answer of
+the other system has come.
+
 .h2 Settings [mac-remote-settings]
 The module reads no setting.
 

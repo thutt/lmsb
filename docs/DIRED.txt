@@ -32,11 +32,12 @@ rename_file, copy_file, make_directory, delete_file, chmod_file,
 inq_dir_error, and the helpers dir_layout, dir_pick, dir_mark_match,
 set_buffer_keyboard and inq_buffer_keyboard).  Remote directories (the ssh
 names of the network layer, /ssh:HOST:/DIR) are provided since item C167:
-the changes and dir_absolute go through the shared connection of
-src/remote.c (src/remdir.c); the list and file_stat read the entries which
-the macro module remote gave to dircache_put (src/dircache.c), and dired.cb
-asks the module to read a directory first (dired::fetched and
-dired::refetched); see docs/NETWORK-DESIGN.txt.
+the changes are jobs of the macro module remote (remote::change; dired.cb
+queues the names of a command, makes the changes one after the other and
+reads the directory again), the tilde is made whole by remote::expand, the
+list and file_stat read the entries which the module gave to dircache_put
+(src/dircache.c), and dired.cb asks the module to read a directory first
+(dired::fetched and dired::refetched); see docs/NETWORK-DESIGN.txt.
 
 
 2  Opening it

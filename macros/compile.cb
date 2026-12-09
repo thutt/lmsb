@@ -35,21 +35,61 @@ module compile {
     }
 
 
+    /* Start the build in the background and say so. */
+    static void go(string command)
+    {
+        if (compile(command, 1) != 0) {
+            message("Build started.");
+        }
+    }
+
+
+    /* Start a build.  The command of the table for a file on another
+     * computer is found by testing the conditions of the table there (the
+     * macros of the remote files do it, and the build starts when they
+     * have told the answer); any other build starts at once. */
+    static void start(string command)
+    {
+        string full;
+        string extension;
+        string short_name;
+
+        inq_names(full, extension, short_name);
+        if (command == "" && substr(full, 1, 5) == "/ssh:") {
+            message("Testing the build table on the other computer.");
+            remote::build_probe(full, "compile::probed", command);
+            return;
+        }
+        go(command);
+    }
+
+
+    /* The conditions of the table were tested on the other computer. */
+    void probed(int ok, string why, string tag)
+    {
+        if (ok == 0) {
+            error("%s", why);
+            return;
+        }
+        go(tag);
+    }
+
+
     /* Alt-F10: build the file of the buffer in the background.  The errors
      * are found as the output comes in; Ctrl-N goes to the first. */
     void build_key(void)
     {
         if (saved()) {
-            if (compile("", 1) != 0) {
-                message("Build started.");
-            }
+            start("");
         }
     }
 
 
     /* Build the file of the buffer, wait for the end, and go to the first
      * error if the build failed and found one.  Returns 1 if the build ended
-     * with status 0. */
+     * with status 0.  A file on another computer needs the answer of the
+     * conditions of the table, which only the build key asks for: until then
+     * the build does not start. */
     int build_now(void)
     {
         int state;
@@ -73,9 +113,7 @@ module compile {
 
         if (read_string("Build command: ", command)) {
             if (saved()) {
-                if (compile(command, 1) != 0) {
-                    message("Build started.");
-                }
+                start(command);
             }
         } else {
             error("Cancelled.");

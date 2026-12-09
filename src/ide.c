@@ -23,7 +23,7 @@
 #include "editor.h"
 #include "macro_lang.h"
 #include "macro_marks.h"
-#include "netbuf.h"
+#include "filebuf.h"
 #include "conv.h"
 #include "oserr.h"
 #include "unused.h"
@@ -1976,8 +1976,9 @@ cmd_open_buffer(struct ide *ide, const struct request *request,
 
         return 1;
     }
-    status = netbuf_open(&editor->buffers, &editor->windows, &editor->net,
-                         path, show, &entry, &existing, text, sizeof text);
+    status = filebuf_open(&editor->buffers, &editor->windows,
+                          &editor->macros, path, show, &entry, &existing,
+                          text, sizeof text);
     if (status == FILES_ERROR) {
         snprintf(error, size, "%s", text);
 

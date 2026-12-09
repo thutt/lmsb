@@ -43,6 +43,16 @@ module dired {
     static list counts;
     static list columns;
     static list marks;
+    static list queued_kinds;   // The changes of names on another system
+    static list queued_froms;   //   which wait for their turn: the kind,
+    static list queued_tos;     //   the name and the new name (or mode).
+    static int queued_id;       // The buffer which started them, or 0.
+    static string queued_verb;  // What the report says was done.
+    static string queued_keep;  // The name the cursor goes to afterwards.
+    static string queued_first; // The first reason of a failure.
+    static int queued_done;
+    static int queued_failed;
+    static int queued_skipped;
     static string blanks = "                                                  "
         + "                                                  ";
 
@@ -457,18 +467,39 @@ module dired {
     static string full_name(string dir, string answer)
     {
         if (substr(answer, 1, 1) == "/") {
-            return dir_absolute(answer);
+            return whole_of(answer);
         }
 
-        /* A tilde of a name typed in a directory of another computer is
-         * the home directory there (dir_absolute expands it). */
-        if (substr(answer, 1, 1) == "~" && substr(dir, 1, 5) == "/ssh:") {
-            return dir_absolute(substr(dir, 1, 5 +
-                                       index(substr(dir, 6, strlen(dir) - 5),
-                                             ":")) + answer);
+        /* A tilde of a name typed in a directory of another system is the
+         * home directory there. */
+        if (substr(answer, 1, 1) == "~" && is_remote(dir)) {
+            return whole_of(substr(dir, 1, 5 +
+                                   index(substr(dir, 6, strlen(dir) - 5),
+                                         ":")) + answer);
         }
 
-        return dir_absolute(path_of(dir, answer));
+        return whole_of(path_of(dir, answer));
+    }
+
+
+    /* The whole name of a name.  The tilde of a name on another system is
+     * made whole with the home directories which the reads of directories
+     * showed (remote::expand); when that home is not known the name stays as
+     * it is, and the other end expands it when a change is made. */
+    static string whole_of(string name)
+    {
+        string expanded;
+
+        if (is_remote(name) && has_tilde(name)) {
+            expanded = remote::expand(name);
+            if (expanded == "") {
+                return name;
+            }
+
+            return dir_absolute(expanded);
+        }
+
+        return dir_absolute(name);
     }
 
 
@@ -480,6 +511,162 @@ module dired {
         inq_dir_error(text);
 
         return text;
+    }
+
+
+    /* Make one change of a name.  A name on another system is queued: the
+     * changes are made one after the other by finish, as jobs of the module
+     * remote.  A name here is changed now.  The kind is rename, copy, delete,
+     * delete-tree, mkdir or chmod; "to" is the new name (the mode as octal
+     * digits for chmod) and "flags" the flags of copy_file or the mode of
+     * chmod_file.  Returns 1, or 0 with the reason shown by reason. */
+    static int change(string kind, string from, string to, int flags)
+    {
+        if (is_remote(from) || is_remote(to)) {
+            list_append(queued_kinds, kind);
+            list_append(queued_froms, from);
+            list_append(queued_tos, to);
+
+            return 1;
+        }
+        if (kind == "rename") {
+            return rename_file(from, to);
+        }
+        if (kind == "copy") {
+            return copy_file(from, to, flags);
+        }
+        if (kind == "delete") {
+            return delete_file(from, 0);
+        }
+        if (kind == "delete-tree") {
+            return delete_file(from, 1);
+        }
+        if (kind == "mkdir") {
+            return make_directory(from, 1);
+        }
+
+        return chmod_file(from, flags);
+    }
+
+
+    /* Whether changes on another system are still being made; the person is
+     * told, because one set of names is finished before the next starts. */
+    static int busy(void)
+    {
+        if (queued_id != 0) {
+            error("Changes on the other system are still being made.");
+
+            return 1;
+        }
+
+        return 0;
+    }
+
+
+    /* The changes of names on another system have been made (or failed):
+     * read the directory again, and when it is there draw it and tell what
+     * was done (changes_read). */
+    static void queue_over(void)
+    {
+        int k;
+
+        k = slot_of(queued_id);
+        if (k == 0) {
+            queued_id = 0;
+            report(queued_verb, queued_done, queued_failed, queued_skipped,
+                   queued_first);
+
+            return;
+        }
+        remote::fetch_dir(list_get(dirs, k), "dired::changes_read", "");
+    }
+
+
+    /* The directory was read again after the changes: draw it, and report
+     * after that, because the drawing writes messages of its own. */
+    void changes_read(int ok, string whole, string why, string tag)
+    {
+        int k;
+        int old;
+        int line;
+        int column;
+
+        k = slot_of(queued_id);
+        queued_id = 0;
+        if (k != 0 && ok) {
+            old = inq_buffer();
+            set_buffer(list_get(ids, k));
+            inq_position(line, column);
+            build(k, queued_keep, line);
+            set_buffer(old);
+        }
+        if (queued_verb == "") {
+            message("Made the directory %s.", queued_first);
+
+            return;
+        }
+        report(queued_verb, queued_done, queued_failed, queued_skipped,
+               queued_first);
+    }
+
+
+    /* Start the next change which waits, or end. */
+    static void queue_next(void)
+    {
+        string kind;
+        string from;
+        string to;
+
+        if (list_count(queued_froms) == 0) {
+            queue_over();
+
+            return;
+        }
+        kind = list_get(queued_kinds, 1);
+        from = list_get(queued_froms, 1);
+        to = list_get(queued_tos, 1);
+        list_remove(queued_kinds, 1);
+        list_remove(queued_froms, 1);
+        list_remove(queued_tos, 1);
+        remote::change(kind, from, to, "dired::changed", "");
+    }
+
+
+    /* A change on another system ended. */
+    void changed(int ok, string why, string tag)
+    {
+        if (!ok) {
+            queued_done--;
+            queued_failed++;
+            if (queued_first == "") {
+                queued_first = why;
+            }
+        }
+        queue_next();
+    }
+
+
+    /* The end of a command which changed names: draw the directory again and
+     * report what was done.  When some changes wait for the other system
+     * they are made first, and the same happens at their end. */
+    static void finish(int k, string keep, string verb, int done, int failed,
+                       int skipped, string first)
+    {
+        if (list_count(queued_froms) == 0) {
+            redraw(k, keep);
+            report(verb, done, failed, skipped, first);
+
+            return;
+        }
+        queued_id = list_get(ids, k);
+        queued_verb = verb;
+        queued_keep = keep;
+        queued_first = first;
+        queued_done = done;
+        queued_failed = failed;
+        queued_skipped = skipped;
+        message("Working on the other system.");
+        queue_next();
     }
 
 
@@ -1168,6 +1355,9 @@ module dired {
         if (k == 0) {
             return;
         }
+        if (busy()) {
+            return;
+        }
         dir_pick(list_get(blobs, k), list_get(marks, k), "D", names);
         n = list_count(names);
         if (n == 0) {
@@ -1200,10 +1390,10 @@ module dired {
                 asked = prompt::yes_no("Delete the directory " + shown(name)
                                        + " with everything in it?");
                 if (asked) {
-                    ok = delete_file(path, 1);
+                    ok = change("delete-tree", path, "", 0);
                 }
             } else {
-                ok = delete_file(path, 0);
+                ok = change("delete", path, "", 0);
             }
             if (!asked) {
                 skipped++;
@@ -1217,8 +1407,7 @@ module dired {
             }
             i++;
         }
-        redraw(k, "");
-        report("Deleted", done, failed, skipped, first);
+        finish(k, "", "Deleted", done, failed, skipped, first);
     }
 
 
@@ -1292,6 +1481,9 @@ module dired {
         if (k == 0) {
             return;
         }
+        if (busy()) {
+            return;
+        }
         names = targets(k);
         n = list_count(names);
         if (n == 0) {
@@ -1318,7 +1510,7 @@ module dired {
         while (i <= n) {
             name = list_get(names, i);
             to = destination(target, into == "1", name);
-            if (rename_file(path_of(list_get(dirs, k), name), to)) {
+            if (change("rename", path_of(list_get(dirs, k), name), to, 0)) {
                 done++;
                 if (parent_of(to) == list_get(dirs, k)) {
                     keep = base_of(to);
@@ -1331,8 +1523,7 @@ module dired {
             }
             i++;
         }
-        redraw(k, keep);
-        report("Renamed", done, failed, 0, first);
+        finish(k, keep, "Renamed", done, failed, 0, first);
     }
 
 
@@ -1359,6 +1550,9 @@ module dired {
 
         k = current_slot();
         if (k == 0) {
+            return;
+        }
+        if (busy()) {
             return;
         }
         names = targets(k);
@@ -1401,8 +1595,8 @@ module dired {
             }
             if (!go) {
                 skipped++;
-            } else if (copy_file(path_of(list_get(dirs, k), name), to,
-                                 flags)) {
+            } else if (change("copy", path_of(list_get(dirs, k), name), to,
+                              flags)) {
                 done++;
                 if (parent_of(to) == list_get(dirs, k)) {
                     keep = base_of(to);
@@ -1415,8 +1609,7 @@ module dired {
             }
             i++;
         }
-        redraw(k, keep);
-        report("Copied", done, failed, skipped, first);
+        finish(k, keep, "Copied", done, failed, skipped, first);
     }
 
 
@@ -1433,6 +1626,9 @@ module dired {
         if (k == 0) {
             return;
         }
+        if (busy()) {
+            return;
+        }
         if (!prompt::relative("Make directory: ", "", answer) ||
             answer == "") {
             error("Cancelled.");
@@ -1445,17 +1641,39 @@ module dired {
 
             return;
         }
+        keep = "";
+        if (parent_of(whole) == list_get(dirs, k)) {
+            keep = base_of(whole);
+        }
+        if (is_remote(whole)) {
+            queued_id = list_get(ids, k);
+            queued_keep = keep;
+            remote::change("mkdir", whole, "", "dired::made", whole);
+
+            return;
+        }
         if (!make_directory(whole, 1)) {
             error("%s", reason());
 
             return;
         }
-        keep = "";
-        if (parent_of(whole) == list_get(dirs, k)) {
-            keep = base_of(whole);
-        }
         redraw(k, keep);
         message("Made the directory %s.", whole);
+    }
+
+
+    /* A directory on another system was made (or not). */
+    void made(int ok, string why, string whole)
+    {
+        if (!ok) {
+            queued_id = 0;
+            error("%s", why);
+
+            return;
+        }
+        queued_verb = "";
+        queued_first = whole;
+        queue_over();
     }
 
 
@@ -1496,6 +1714,9 @@ module dired {
         if (k == 0) {
             return;
         }
+        if (busy()) {
+            return;
+        }
         names = targets(k);
         n = list_count(names);
         if (n == 0) {
@@ -1520,8 +1741,8 @@ module dired {
         first = "";
         i = 1;
         while (i <= n) {
-            if (chmod_file(path_of(list_get(dirs, k), list_get(names, i)),
-                           mode)) {
+            if (change("chmod", path_of(list_get(dirs, k),
+                                        list_get(names, i)), answer, mode)) {
                 done++;
             } else {
                 failed++;
@@ -1531,8 +1752,8 @@ module dired {
             }
             i++;
         }
-        redraw(k, cursor_name(k));
-        report("Changed the mode of", done, failed, 0, first);
+        finish(k, cursor_name(k), "Changed the mode of", done, failed, 0,
+               first);
     }
 
 

@@ -36,12 +36,13 @@
 
 #define _POSIX_C_SOURCE 200809L
 
-#include "askpass.h"
 #include "check.h"
 #include "conv.h"
 #include "complete.h"
 #include "editor.h"
+#include "events.h"
 #include "macro_config.h"
+#include "macro_dialog.h"
 #include "macro_vm.h"
 #include "session_prims.h"
 #include "test_tmp.h"
@@ -59,17 +60,19 @@
 
 #define PASSPHRASE "correct horse"
 #define MAX_ASKS 16
+#define TEXT_MAX (PATH_MAX + 1024)
 
 struct seen {
     int count;
-    enum askpass_kind kind[MAX_ASKS];
+    enum ask_kind kind[MAX_ASKS];
     char prompt[MAX_ASKS][200];
     int cancel;                     /* Answer every question with a cancel. */
 };
 
 static struct editor ed;
-static struct askpass ap;
 static struct seen seen;
+static int pending_ask;             /* The question which waits, or 0. */
+static enum ask_kind pending_kind;
 static char sshd_path[PATH_MAX];
 static char config_path[PATH_MAX * 2];
 static char data[PATH_MAX * 2];
@@ -87,26 +90,113 @@ nap(void)
 }
 
 
-static void
-on_ask(void *context, const struct askpass_question *question)
+/* The front end of the questions of the core: the question is noted and
+ * answered by answer_ask from the loop which waits for the jobs, as the dialog
+ * of the program answers from its own loop. */
+static int
+front_ask(void *context, int id, enum ask_kind kind, const char *prompt)
 {
     struct seen *s = context;
 
     if (s->count < MAX_ASKS) {
-        s->kind[s->count] = question->kind;
-        snprintf(s->prompt[s->count], sizeof s->prompt[0], "%.190s",
-                 question->prompt);
+        s->kind[s->count] = kind;
+        snprintf(s->prompt[s->count], sizeof s->prompt[0], "%.190s", prompt);
     }
     s->count++;
-    if (s->cancel != 0) {
-        askpass_answer(&ap, question->id, NULL);
-    } else if (question->kind == ASKPASS_YESNO) {
-        askpass_answer(&ap, question->id, "yes");
-    } else if (question->kind == ASKPASS_SECRET) {
-        askpass_answer(&ap, question->id, PASSPHRASE);
-    } else {
-        askpass_answer(&ap, question->id, "");
+    pending_ask = id;
+    pending_kind = kind;
+
+    return 0;
+}
+
+
+static void
+front_cancel(void *context, int id)
+{
+    LMSB_UNUSED(context);
+    if (pending_ask == id) {
+        pending_ask = 0;
     }
+}
+
+
+static void
+answer_ask(void)
+{
+    int id = pending_ask;
+
+    if (id == 0) {
+        return;
+    }
+    pending_ask = 0;
+    if (seen.cancel != 0) {
+        macro_core_answer(&ed.core, id, NULL);
+    } else if (pending_kind == ASK_KIND_YESNO) {
+        macro_core_answer(&ed.core, id, "yes");
+    } else if (pending_kind == ASK_KIND_SECRET) {
+        macro_core_answer(&ed.core, id, PASSPHRASE);
+    } else {
+        macro_core_answer(&ed.core, id, "");
+    }
+}
+
+
+/* Whether a program is in PATH. */
+static int
+have_program(const char *name)
+{
+    char path[PATH_MAX * 2];
+    const char *list = getenv("PATH");
+    const char *at = list != NULL ? list : "";
+
+    while (*at != '\0') {
+        const char *end = strchr(at, ':');
+        size_t length = end != NULL ? conv_size(end - at) : strlen(at);
+
+        snprintf(path, sizeof path, "%.*s/%s", conv_int(conv_i64(length)),
+                 at, name);
+        if (length > 0 && access(path, X_OK) == 0) {
+            return 1;
+        }
+        if (end == NULL) {
+            break;
+        }
+        at = end + 1;
+    }
+
+    return 0;
+}
+
+
+/* A text as one word for a shell. */
+static int
+quote_text(const char *text, char *out, size_t size)
+{
+    size_t used = 0;
+    size_t i;
+
+    if (size < 3) {
+        return 1;
+    }
+    out[used++] = '\'';
+    for (i = 0; text[i] != '\0'; i++) {
+        if (text[i] == '\'') {
+            if (used + 5 >= size) {
+                return 1;
+            }
+            memcpy(out + used, "'\"'\"'", 5);
+            used += 5;
+        } else {
+            if (used + 2 >= size) {
+                return 1;
+            }
+            out[used++] = text[i];
+        }
+    }
+    out[used++] = '\'';
+    out[used] = '\0';
+
+    return 0;
 }
 
 
@@ -321,7 +411,7 @@ find_program(const char *name, char *path, size_t size)
     const char *places[] = { "/usr/sbin", "/sbin", "/usr/bin", "/bin", NULL };
     size_t i;
 
-    if (net_have_program(name) != 0) {
+    if (have_program(name) != 0) {
         const char *list = getenv("PATH");
         const char *at = list != NULL ? list : "";
 
@@ -480,8 +570,6 @@ wait_jobs(void)
     int quiet = 0;
     time_t end = time(NULL) + 60;
 
-    net_wait(&ed.net);
-
     /* The remote files are served by the macro module: its operations are
      * jobs and events of the core, and the commands of its handler are
      * events as well, so the loop ends after several quiet turns. */
@@ -492,16 +580,16 @@ wait_jobs(void)
         editor_poll(&ed);
         editor_events_run(&ed, 20);
         editor_idle_run(&ed, 20);
+        answer_ask();
         memset(&result, 0, sizeof result);
         if (macro_execute(ed.engine, "remote::pending", &result, &error) ==
             0 && result.type == MACRO_INT) {
             left = conv_int(result.i);
         }
         macro_value_clear(&result);
-        quiet = left != 0 ? 0 : quiet + 1;
+        quiet = left != 0 || pending_ask != 0 ? 0 : quiet + 1;
         nanosleep(&pause, NULL);
     }
-    net_wait(&ed.net);
 }
 
 
@@ -543,9 +631,7 @@ static char probe_dirs[1][PATH_MAX];
 static char message_text[EDITOR_MESSAGE];
 static struct session_env *env;
 
-/* The source of the probe module is in two parts, because a string of more
- * than 4095 bytes is not portable C99. */
-static const char probe_source_1[] =
+static const char probe_source[] =
     "module rprobe {\n"
     "    string s1;\n"
     "    string saved;\n"
@@ -613,7 +699,13 @@ static const char probe_source_1[] =
     "    }\n"
     "    string absolute(string path)\n"
     "    {\n"
-    "        return dir_absolute(path);\n"
+    "        string whole;\n"
+    "\n"
+    "        whole = remote::expand(path);\n"
+    "        if (whole == \"\") {\n"
+    "            return \"\";\n"
+    "        }\n"
+    "        return dir_absolute(whole);\n"
     "    }\n"
     "    int run(string cmd)\n"
     "    {\n"
@@ -656,9 +748,7 @@ static const char probe_source_1[] =
     "        error_current(f, l, c, k, t);\n"
     "        sprintf(r, \"%s:%d:%d\", f, l, c);\n"
     "        return r;\n"
-    "    }\n";
-
-static const char probe_source_2[] =
+    "    }\n"
     "    string buffer(void)\n"
     "    {\n"
     "        string n;\n"
@@ -710,32 +800,6 @@ static const char probe_source_2[] =
     "    {\n"
     "        return move_abs(line, column);\n"
     "    }\n"
-    "    int mv(string a, string b)\n"
-    "    {\n"
-    "        return rename_file(a, b);\n"
-    "    }\n"
-    "    int cp(string a, string b, int flags)\n"
-    "    {\n"
-    "        return copy_file(a, b, flags);\n"
-    "    }\n"
-    "    int mk(string p)\n"
-    "    {\n"
-    "        return make_directory(p, 1);\n"
-    "    }\n"
-    "    int rm(string p, int flags)\n"
-    "    {\n"
-    "        return delete_file(p, flags);\n"
-    "    }\n"
-    "    int mode(string p, int m)\n"
-    "    {\n"
-    "        return chmod_file(p, m);\n"
-    "    }\n"
-    "    string error_text(void)\n"
-    "    {\n"
-    "        s1 = \"\";\n"
-    "        inq_dir_error(s1);\n"
-    "        return s1;\n"
-    "    }\n"
     "    int setdir(string dir)\n"
     "    {\n"
     "        config_set(\"autosave::dir\", dir);\n"
@@ -759,18 +823,71 @@ static const char probe_source_2[] =
     "}\n";
 
 
+/* The macros which the test of the changes and of the build uses. */
+static const char change_source[] =
+    "module rchg {\n"
+    "    int changed_ok;\n"
+    "    string changed_why;\n"
+    "    void probed(int ok, string why, string tag)\n"
+    "    {\n"
+    "        changed_ok = ok;\n"
+    "        changed_why = why;\n"
+    "    }\n"
+    "    void probe(string name)\n"
+    "    {\n"
+    "        changed_ok = -1;\n"
+    "        remote::build_probe(name, \"rchg::probed\", \"\");\n"
+    "    }\n"
+    "    void changed(int ok, string why, string tag)\n"
+    "    {\n"
+    "        changed_ok = ok;\n"
+    "        changed_why = why;\n"
+    "    }\n"
+    "    void change(string kind, string a, string b)\n"
+    "    {\n"
+    "        changed_ok = -1;\n"
+    "        remote::change(kind, a, b, \"rchg::changed\", \"\");\n"
+    "    }\n"
+    "    int change_ok(void)\n"
+    "    {\n"
+    "        return changed_ok;\n"
+    "    }\n"
+    "    string error_text(void)\n"
+    "    {\n"
+    "        return changed_why;\n"
+    "    }\n"
+    "    string expanded(string path)\n"
+    "    {\n"
+    "        return remote::expand(path);\n"
+    "    }\n"
+    "}\n";
+
+
+static int64_t
+run(const char *command);
+
+
+static struct layer_stack stack;
+static struct layer_host host;
+static struct script keys;
+static struct macro_dialog dialogs;
+
+
 static void
 start_editor(void)
 {
+    static struct core_asker asker;
     struct macro_error error;
     struct session_places places;
     char path[PATH_MAX * 2];
-    char *probe_text;
 
     CHECK(editor_init(&ed, 80, 24) == 0);
     editor_set_hooks(&ed, NULL, ask_hook, NULL);
-    net_set_askpass(&ed.net, &ap, helper_path);
-    CHECK(ed.net.askpass != NULL);
+    asker.ask = front_ask;
+    asker.cancel = front_cancel;
+    asker.context = &seen;
+    macro_core_set_asker(&ed.core, &asker);
+    macro_core_set_helper(&ed.core, helper_path);
     snprintf(probe_dirs[0], sizeof probe_dirs[0], "%s", LMSB_MACROS_SOURCE);
     editor_set_dirs(&ed, probe_dirs, 1);
     env = malloc(sizeof *env);
@@ -785,16 +902,17 @@ start_editor(void)
     session_env_load_config(env, &places);
     session_env_start(env, &places, ed.dirs, ed.dir_count);
     macro_config_attach(env);
+    layer_stack_init(&stack);
+    script_host(&host, &stack, &keys);
+    script_reset(&keys);
+    macro_dialog_init(&dialogs, &host);
+    macro_dialog_install(&ed.macros, &dialogs);
     CHECK(editor_startup(&ed, message_text, sizeof message_text) == 0);
-    probe_text = malloc(strlen(probe_source_1) + strlen(probe_source_2) + 1);
-    CHECK(probe_text != NULL);
-    if (probe_text != NULL) {
-        strcpy(probe_text, probe_source_1);
-        strcat(probe_text, probe_source_2);
-        CHECK(macro_load_string(ed.engine, "rprobe.cb", probe_text,
-                                strlen(probe_text), &error) == 0);
-        free(probe_text);
-    }
+    CHECK(macro_load_string(ed.engine, "rprobe.cb", probe_source,
+                            strlen(probe_source), &error) == 0);
+    CHECK(macro_load_string(ed.engine, "rchg.cb", change_source,
+                            strlen(change_source), &error) == 0);
+    run("remote::start");
     editor_command(&ed, "nothing");
 }
 
@@ -803,6 +921,7 @@ static void
 stop_editor(void)
 {
     macro_config_attach(NULL);
+    macro_dialog_free(&dialogs);
     editor_free(&ed);
     session_env_free(env);
     free(env);
@@ -880,7 +999,7 @@ open_buffer(const char *name)
 
 static char fixture[1024];      /* A local directory with files. */
 static char remote_fixture[1100];
-static char remote_prefix[PATH_MAX];
+static char remote_head[PATH_MAX];
 
 
 static void
@@ -906,7 +1025,7 @@ make_fixture(void)
     path_in(path, sizeof path, fixture, "dangling");
     CHECK(symlink("nowhere", path) == 0);
     remote_name(remote_fixture, sizeof remote_fixture, "kplain", fixture);
-    snprintf(remote_prefix, sizeof remote_prefix, "/ssh:kplain:");
+    snprintf(remote_head, sizeof remote_head, "/ssh:kplain:");
 }
 
 
@@ -1063,9 +1182,9 @@ test_complete(void)
     CHECK(strlen(completed) > strlen(local_result));
     {
         char *at = completed;
-        size_t length = strlen(remote_prefix);
+        size_t length = strlen(remote_head);
 
-        while ((at = strstr(at, remote_prefix)) != NULL) {
+        while ((at = strstr(at, remote_head)) != NULL) {
             memmove(at, at + length, strlen(at + length) + 1);
         }
     }
@@ -1104,7 +1223,7 @@ static void
 test_browse(void)
 {
     char name[PATH_MAX];
-    char text[NET_MESSAGE];
+    char text[TEXT_MAX];
     char expect[PATH_MAX];
 
     /* Open a file of the directory, and show its directory (Alt-d). */
@@ -1152,6 +1271,59 @@ test_browse(void)
 }
 
 
+/* Make a change on the other end with the module remote and wait for the
+ * answer; returns 1 or 0 (the reason is in rchg::error_text). */
+static int64_t
+change_there(const char *kind, const char *from, const char *to)
+{
+    char command[PATH_MAX * 3 + 100];
+
+    snprintf(command, sizeof command, "rchg::change \"%s\" \"%s\" \"%s\"",
+             kind, from, to);
+    run(command);
+    wait_jobs();
+
+    return run("rchg::change_ok");
+}
+
+
+/* The place for the cursor of a file which is read from the other end: it
+ * is asked for before the read (the error list and the session do it), and
+ * the cursor goes there when the text has arrived; a read which is not
+ * started forgets it. */
+static void
+test_place(void)
+{
+    char path[PATH_MAX];
+    char name[PATH_MAX];
+    char text[TEXT_MAX];
+    char command[PATH_MAX * 2];
+
+    path_in(path, sizeof path, data, "place.txt");
+    write_file(path, "a\nbcd\nefg\n", 10);
+    remote_name(name, sizeof name, "kplain", path);
+    snprintf(command, sizeof command, "file_place_cursor \"%s\" 2 3", name);
+    run(command);
+    CHECK(editor_open(&ed, name, text, sizeof text) == FILES_PENDING);
+    wait_jobs();
+    CHECK(text_is("a\nbcd\nefg\n"));
+    CHECK(run("rprobe::line") == 2);
+    CHECK(run("rprobe::column") == 3);
+
+    /* A file which is open already is not read: the place is forgotten, and
+     * the next read starts at the top. */
+    snprintf(command, sizeof command, "file_place_cursor \"%s\" 3 1", name);
+    run(command);
+    open_buffer(name);
+    path_in(path, sizeof path, data, "place2.txt");
+    write_file(path, "x\ny\n", 4);
+    remote_name(name, sizeof name, "kplain", path);
+    CHECK(editor_open(&ed, name, text, sizeof text) == FILES_PENDING);
+    wait_jobs();
+    CHECK(run("rprobe::line") == 1);
+}
+
+
 /* The changes which dired makes, on the other end. */
 static void
 test_changes(void)
@@ -1161,7 +1333,6 @@ test_changes(void)
     char other[PATH_MAX];
     char other_there[PATH_MAX];
     char target[PATH_MAX];
-    char command[PATH_MAX * 2 + 100];
     struct stat info;
 
     /* Make a directory with its parents, copy a file into it, rename the
@@ -1169,49 +1340,139 @@ test_changes(void)
     path_in(here, sizeof here, data, "m1");
     path_in(there, sizeof there, data, "m1/a/b");
     remote_name(other, sizeof other, "kplain", there);
-    snprintf(command, sizeof command, "rprobe::mk \"%s\"", other);
-    CHECK(run(command) == 1);
+    CHECK(change_there("mkdir", other, "") == 1);
     CHECK(stat(there, &info) == 0 && S_ISDIR(info.st_mode) != 0);
     path_in(there, sizeof there, fixture, "alpha.txt");
     remote_name(other, sizeof other, "kplain", there);
     path_in(there, sizeof there, data, "m1/a/b/copy.txt");
     remote_name(other_there, sizeof other_there, "kplain", there);
-    snprintf(command, sizeof command, "rprobe::cp \"%s\" \"%s\" 0", other,
-             other_there);
-    CHECK(run(command) == 1);
+    CHECK(change_there("copy", other, other_there) == 1);
     CHECK(file_is(there, "hello\n"));
 
     /* A target which is there is not replaced, as for a local file. */
-    CHECK(run(command) == 0);
-    run("rprobe::error_text");
+    CHECK(change_there("copy", other, other_there) == 0);
+    run("rchg::error_text");
     CHECK(result_has("exists"));
     path_in(other, sizeof other, data, "m1/a/b/moved.txt");
     remote_name(target, sizeof target, "kplain", other);
-    snprintf(command, sizeof command, "rprobe::mv \"%s\" \"%s\"",
-             other_there, target);
-    CHECK(run(command) == 1);
+    CHECK(change_there("rename", other_there, target) == 1);
     path_in(there, sizeof there, data, "m1/a/b/moved.txt");
     CHECK(file_is(there, "hello\n"));
     path_in(other, sizeof other, data, "m1/a/b/copy.txt");
     CHECK(access(other, F_OK) != 0);
     path_in(other, sizeof other, data, "m1/a/b/moved.txt");
     remote_name(other_there, sizeof other_there, "kplain", other);
-    snprintf(command, sizeof command, "rprobe::mode \"%s\" 384", other_there);
-    CHECK(run(command) == 1);
+    CHECK(change_there("chmod", other_there, "600") == 1);
     CHECK(stat(there, &info) == 0 && (info.st_mode & 0777) == 0600);
-    snprintf(command, sizeof command, "rprobe::rm \"%s\" 0", other_there);
-    CHECK(run(command) == 1);
+    CHECK(change_there("delete", other_there, "") == 1);
     CHECK(access(there, F_OK) != 0);
     path_in(other, sizeof other, data, "m1/a");
     remote_name(other_there, sizeof other_there, "kplain", other);
-    snprintf(command, sizeof command, "rprobe::rm \"%s\" 0", other_there);
-    CHECK(run(command) == 0);
-    run("rprobe::error_text");
+    CHECK(change_there("delete", other_there, "") == 0);
+    run("rchg::error_text");
     CHECK(strlen(result_text) > 0);
-    snprintf(command, sizeof command, "rprobe::rm \"%s\" 1", other_there);
-    CHECK(run(command) == 1);
+    CHECK(change_there("delete-tree", other_there, "") == 1);
     CHECK(access(other, F_OK) != 0);
     CHECK(stat(here, &info) == 0);
+}
+
+
+/* The last message of the macros, as text (error or not). */
+static const char *
+last_message(void)
+{
+    size_t count = macro_message_count(ed.engine);
+    int is_error = 0;
+
+    if (count == 0) {
+        return ed.message;
+    }
+
+    return macro_message_text(ed.engine, count - 1, &is_error);
+}
+
+
+/* Send a key to the editor. */
+static void
+send_key(const char *name, const char *text)
+{
+    editor_key(&ed, name, text, 0);
+}
+
+
+/* The text of a line of the buffer. */
+static int
+line_has(const char *text)
+{
+    run("rprobe::text");
+
+    return result_has(text);
+}
+
+
+/* The keys of dired, with the answers of its prompts, on a remote
+ * directory: the changes are jobs, the report comes at their end, and the
+ * directory is read again. */
+static void
+test_dired_changes(void)
+{
+    char path[PATH_MAX];
+    char file[PATH_MAX];
+    char name[PATH_MAX];
+    char text[TEXT_MAX];
+    struct stat info;
+
+    path_in(path, sizeof path, data, "dd");
+    CHECK(mkdir(path, 0700) == 0);
+    path_in(name, sizeof name, path, "one.txt");
+    write_file(name, "1\n", 2);
+    path_in(name, sizeof name, path, "two.txt");
+    write_file(name, "2\n", 2);
+    remote_name(name, sizeof name, "kplain", path);
+    path_in(file, sizeof file, path, "two.txt");
+    remote_name(name, sizeof name, "kplain", file);
+    CHECK(editor_open(&ed, name, text, sizeof text) == FILES_PENDING);
+    wait_jobs();
+    run("dired::here");
+    wait_jobs();
+    CHECK(line_has("one.txt"));
+
+    /* Delete: mark the first name with d, x and the answer y. */
+    run("rprobe::goto_line 3");
+    send_key("d", "d");
+    script_reset(&keys);
+    script_key(&keys, "y", "y", 0);
+    send_key("x", "x");
+    wait_jobs();
+    path_in(name, sizeof name, path, "one.txt");
+    CHECK(access(name, F_OK) != 0);
+    path_in(name, sizeof name, path, "two.txt");
+    CHECK(access(name, F_OK) == 0);
+    CHECK(!line_has("one.txt"));
+    CHECK(line_has("two.txt"));
+    CHECK(strstr(last_message(), "Deleted 1 file.") != NULL);
+
+    /* Make a directory (the prompt is answered with a name). */
+    script_reset(&keys);
+    script_type(&keys, "newdir");
+    script_key(&keys, "Enter", "\r", 0);
+    send_key("+", "+");
+    wait_jobs();
+    path_in(name, sizeof name, path, "newdir");
+    CHECK(stat(name, &info) == 0 && S_ISDIR(info.st_mode) != 0);
+    CHECK(strstr(last_message(), "Made the directory") != NULL);
+    CHECK(line_has("newdir/"));
+
+    /* The mode of the file under the cursor. */
+    run("rprobe::goto_line 4");
+    script_reset(&keys);
+    script_type(&keys, "640");
+    script_key(&keys, "Enter", "\r", 0);
+    send_key("M", "M");
+    wait_jobs();
+    path_in(name, sizeof name, path, "two.txt");
+    CHECK(stat(name, &info) == 0 && (info.st_mode & 07777) == 0640);
+    CHECK(strstr(last_message(), "Changed the mode of 1 file.") != NULL);
 }
 
 
@@ -1238,7 +1499,7 @@ static void
 test_commands(void)
 {
     char name[PATH_MAX];
-    char text[NET_MESSAGE];
+    char text[TEXT_MAX];
     char expect[PATH_MAX + 16];
     char path[PATH_MAX];
     int turns;
@@ -1361,7 +1622,7 @@ test_table_build(void)
     char dir[PATH_MAX];
     char path[PATH_MAX];
     char name[PATH_MAX];
-    char text[NET_MESSAGE];
+    char text[TEXT_MAX];
     char expect[PATH_MAX + 16];
 
     /* The command of the table for a .c file with a Makefile above it, on
@@ -1376,6 +1637,9 @@ test_table_build(void)
     remote_name(name, sizeof name, "kplain", path);
     CHECK(editor_open(&ed, name, text, sizeof text) == FILES_PENDING);
     wait_jobs();
+    run_with_path("rchg::probe", name);
+    wait_jobs();
+    CHECK(run("rchg::change_ok") == 1);
     CHECK(run("rprobe::build \"\"") == 3);
     run("rprobe::first");
     snprintf(expect, sizeof expect, "%s:2:4", name);
@@ -1398,13 +1662,16 @@ test_table_build(void)
     remote_name(name, sizeof name, "kplain", path);
     CHECK(editor_open(&ed, name, text, sizeof text) == FILES_PENDING);
     wait_jobs();
+    run_with_path("rchg::probe", name);
+    wait_jobs();
+    CHECK(run("rchg::change_ok") == 1);
     CHECK(run("rprobe::build \"\"") == 0);
 }
 
 
 /* ---- The session and the recovery ---- */
 
-/* The text which the shell function of the tilde (remote_tilde_function)
+/* The text which the shell function of the tilde (remote_sh::tilde_function)
  * gives for a path, run by the sh of this computer: the expanded path, or
  * "ERR " and the reason. */
 static char tilde_result[PATH_MAX];
@@ -1413,17 +1680,18 @@ static void
 tilde_shell(const char *path)
 {
     char quoted[PATH_MAX * 4];
-    char script[PATH_MAX * 5 + 2048];
+    char script[sizeof result_text + PATH_MAX * 5 + 2048];
     FILE *stream;
     size_t length;
 
     tilde_result[0] = '\0';
-    CHECK(net_quote(path, quoted, sizeof quoted) == 0);
+    CHECK(quote_text(path, quoted, sizeof quoted) == 0);
+    run("remote_sh::tilde_function");
     snprintf(script, sizeof script, "%s"
              "if lmsb_tilde %s; then printf '%%s' \"${lmsb_r}\"; "
              "else printf 'ERR %%s' \"${lmsb_e}\"; fi",
-             remote_tilde_function(), quoted);
-    CHECK(net_quote(script, quoted, sizeof quoted) == 0);
+             result_text, quoted);
+    CHECK(quote_text(script, quoted, sizeof quoted) == 0);
     {
         char command[PATH_MAX * 20];
 
@@ -1450,9 +1718,7 @@ test_tilde(void)
     char home[PATH_MAX];
     char name[PATH_MAX * 2];
     char expect[PATH_MAX * 2];
-    char text[NET_MESSAGE];
-    char whole[PATH_MAX * 2];
-    char message[NET_MESSAGE];
+    char text[TEXT_MAX];
     char listed[sizeof result_text];
     size_t length;
 
@@ -1494,29 +1760,30 @@ test_tilde(void)
     tilde_shell("~+");
     CHECK(strncmp(tilde_result, "ERR ", 4) == 0);
 
-    /* The whole name, made on the other end. */
-    CHECK(remote_expand(&ed.net, "/ssh:kplain:~", whole, sizeof whole,
-                        message, sizeof message) == 0);
+    /* The whole name, made from the home directories which the reads of
+     * directories showed (remote::expand): nothing is known before. */
+    run_with_path("rchg::expanded", "/ssh:kplain:~/a/b.txt");
+    CHECK(result_text[0] == '\0');
+    fetch_remote("/ssh:kplain:~");
+    fetch_remote("/ssh:kplain:~/");
+    snprintf(name, sizeof name, "/ssh:kplain:~%s", pw->pw_name);
+    fetch_remote(name);
+    run_with_path("rchg::expanded", "/ssh:kplain:~");
     snprintf(expect, sizeof expect, "/ssh:kplain:%s", home);
-    CHECK(strcmp(whole, expect) == 0);
-    CHECK(remote_expand(&ed.net, "/ssh:kplain:~/a/b.txt", whole,
-                        sizeof whole, message, sizeof message) == 0);
+    CHECK(strcmp(result_text, expect) == 0);
+    run_with_path("rchg::expanded", "/ssh:kplain:~/a/b.txt");
     snprintf(expect, sizeof expect, "/ssh:kplain:%s/a/b.txt", home);
-    CHECK(strcmp(whole, expect) == 0);
+    CHECK(strcmp(result_text, expect) == 0);
     snprintf(name, sizeof name, "/ssh:kplain:~%s/a", pw->pw_name);
-    CHECK(remote_expand(&ed.net, name, whole, sizeof whole, message,
-                        sizeof message) == 0);
+    run_with_path("rchg::expanded", name);
     snprintf(expect, sizeof expect, "/ssh:kplain:%s/a", home);
-    CHECK(strcmp(whole, expect) == 0);
-    CHECK(remote_expand(&ed.net, "/ssh:kplain:~nosuchuser_c177/a", whole,
-                        sizeof whole, message, sizeof message) != 0);
-    CHECK(strstr(message, "unknown user nosuchuser_c177") != NULL);
-    CHECK(remote_expand(&ed.net, "/ssh:kplain:/plain/path", whole,
-                        sizeof whole, message, sizeof message) == 0);
-    CHECK(strcmp(whole, "/ssh:kplain:/plain/path") == 0);
-    CHECK(remote_expand(&ed.net, "/etc/passwd", whole, sizeof whole, message,
-                        sizeof message) == 0);
-    CHECK(strcmp(whole, "/etc/passwd") == 0);
+    CHECK(strcmp(result_text, expect) == 0);
+    run_with_path("rchg::expanded", "/ssh:kplain:~nosuchuser_c177/a");
+    CHECK(result_text[0] == '\0');
+    run_with_path("rchg::expanded", "/ssh:kplain:/plain/path");
+    CHECK(strcmp(result_text, "/ssh:kplain:/plain/path") == 0);
+    run_with_path("rchg::expanded", "/etc/passwd");
+    CHECK(strcmp(result_text, "/etc/passwd") == 0);
 
     /* The directory list, and the whole name of a directory. */
     snprintf(name, sizeof name, "/ssh:kplain:%s", home);
@@ -1588,7 +1855,7 @@ test_tilde(void)
                 size_t n = 0;
 
                 real[0] = '\0';
-                CHECK(net_quote(home, quoted_home, sizeof quoted_home) == 0);
+                CHECK(quote_text(home, quoted_home, sizeof quoted_home) == 0);
                 snprintf(command, sizeof command, "cd %s && pwd -P",
                          quoted_home);
                 stream = popen(command, "r");
@@ -1713,7 +1980,7 @@ test_recovery(void)
 {
     char name[PATH_MAX];
     char path[PATH_MAX];
-    char text[NET_MESSAGE];
+    char text[TEXT_MAX];
     char recovery[PATH_MAX * 4];
     char directory[PATH_MAX];
     char command[PATH_MAX * 3];
@@ -1763,8 +2030,6 @@ test_recovery(void)
 int
 main(void)
 {
-    char message[300];
-    char base[PATH_MAX];
     char directory[PATH_MAX];
     char tmp[PATH_MAX];
     const char *helper = getenv("LMSB_ASKPASS_HELPER");
@@ -1773,7 +2038,7 @@ main(void)
 
     signal(SIGPIPE, SIG_IGN);
     if (find_program("sshd", sshd_path, sizeof sshd_path) == 0 ||
-        net_have_program("ssh") == 0 || net_have_program("ssh-keygen") == 0) {
+        have_program("ssh") == 0 || have_program("ssh-keygen") == 0) {
         printf("test_remdir: skipped (sshd, ssh or ssh-keygen is not "
                "installed)\n");
 
@@ -1817,17 +2082,15 @@ main(void)
         return 1;
     }
     setenv("LMSB_SSH_CONFIG", config_path, 1);
-    snprintf(base, sizeof base, "%s", strlen(root) <= 30 ? root : "/tmp");
-    CHECK(askpass_start(&ap, base, on_ask, &seen, message,
-                        sizeof message) == 0);
-    snprintf(directory, sizeof directory, "%s", askpass_directory(&ap));
     start_editor();
 
     test_list();
     test_complete();
     test_browse();
     test_tilde();
+    test_place();
     test_changes();
+    test_dired_changes();
     test_commands();
     test_terminal_line();
     test_table_build();
@@ -1837,8 +2100,9 @@ main(void)
 
     /* The end of the editor closes the shared connections and the private
      * directory goes. */
+    run("askpass_directory");
+    snprintf(directory, sizeof directory, "%.4000s", result_text);
     stop_editor();
-    askpass_stop(&ap);
     for (turns = 0; turns < 1000 && masters_left(directory) != 0; turns++) {
         nap();
     }

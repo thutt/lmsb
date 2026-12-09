@@ -23,8 +23,8 @@
 #include "macro_windows.h"
 
 #include "bufferlist.h"
-#include "remdir.h"
 #include "macro_core.h"
+#include "remname.h"
 #include "macro_config.h"
 #include "macro_lang.h"
 #include "macro_ui.h"
@@ -2029,7 +2029,7 @@ macro_windows_state_save(struct macro_editor *ed, struct session_state *state)
             continue;
         }
         whole_name(file->path, whole, sizeof whole);
-        if (remdir_present(whole) != 0) {
+        if (remote_present(whole) != 0) {
             state_file_note(state, whole, view->top + 1, view->left + 1,
                             view->line + 1, view->column + 1);
         }
@@ -2129,7 +2129,7 @@ restore_window(struct parse *parse, struct window *leaf, const char *text)
     path = text + used;
     if (strcmp(path, "-") != 0 && path[0] != '\0') {
         entry = bufferlist_find_path(ed->buffers, path);
-        if (entry == NULL && remdir_present(path) != 0) {
+        if (entry == NULL && remote_present(path) != 0) {
             entry = make_buffer_for(ed, path, &is_new, message,
                                     sizeof message);
         }
@@ -2203,16 +2203,19 @@ macro_windows_state_restore(struct macro_editor *ed,
         char message[PATH_MAX + 128];
         int is_new = 0;
 
-        if (remdir_present(file->path) == 0 ||
+        if (remote_present(file->path) == 0 ||
             bufferlist_find_path(ed->buffers, file->path) != NULL) {
             continue;
         }
-        if (remote_is_name(file->path) != 0 && ed->net != NULL) {
-            net_restore_view(ed->net, file->line > 0 ? file->line - 1 : 0,
-                             file->column > 0 ? file->column - 1 : 0);
+        if (remote_is_name(file->path) != 0) {
+            macro_editor_restore_view(ed, file->path,
+                                      file->line > 0 ? file->line - 1 : 0,
+                                      file->column > 0 ? file->column - 1 :
+                                      0);
         }
         entry = make_buffer_for(ed, file->path, &is_new, message,
                                 sizeof message);
+        ed->restore = 0;
         if (entry != NULL) {
             place(&entry->last, file->line, file->column, file->top_line,
                   file->top_column);
@@ -2231,7 +2234,7 @@ macro_windows_state_restore(struct macro_editor *ed,
             bufferlist_bookmark_drop(ed->buffers, entry, number,
                                      mark->line > 0 ? mark->line - 1 : 0,
                                      mark->column > 0 ? mark->column - 1 : 0);
-        } else if (remdir_present(mark->path) != 0) {
+        } else if (remote_present(mark->path) != 0) {
             bufferlist_bookmark_pend(ed->buffers, number, mark->path,
                                      mark->line > 0 ? mark->line - 1 : 0,
                                      mark->column > 0 ? mark->column - 1 : 0);

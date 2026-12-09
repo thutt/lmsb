@@ -19,7 +19,7 @@
 
 #include "dircache.h"
 #include "conv.h"
-#include "remdir.h"
+#include "remname.h"
 #include "unused.h"
 
 #include <stdio.h>
@@ -40,7 +40,7 @@ int
 dircache_key(const char *path, char *key, size_t size)
 {
     size_t length = strlen(path);
-    size_t prefix = remdir_prefix(path);
+    size_t prefix = remote_prefix(path);
 
     if (length >= size) {
         return 1;
@@ -311,7 +311,7 @@ dircache_forget_all(void)
 static const char *
 parent_slash(const char *key)
 {
-    size_t prefix = remdir_prefix(key);
+    size_t prefix = remote_prefix(key);
     const char *slash = strrchr(key, '/');
 
     if (slash == NULL || slash < key + prefix || slash == key + prefix) {
@@ -371,7 +371,7 @@ dircache_stat(const char *path, struct dircache_entry *entry, char *message,
 
         return 2;
     }
-    prefix = remdir_prefix(key);
+    prefix = remote_prefix(key);
     dir = dircache_get(key);
     if (dir != NULL && dir->error[0] != '\0') {
         snprintf(message, size, "%s", dir->error);
@@ -495,8 +495,8 @@ dircache_complete(void *context, const char *text, int dirs_only,
 
     /* A lone tilde completes to the home directory (the part after it is
      * listed when the person goes on). */
-    if (remdir_prefix(text) != 0 &&
-        strcmp(text + remdir_prefix(text), "~") == 0) {
+    if (remote_prefix(text) != 0 &&
+        strcmp(text + remote_prefix(text), "~") == 0) {
         if (completion_add(completion, text, "/") != 0) {
             completion_free(completion);
 
@@ -506,7 +506,7 @@ dircache_complete(void *context, const char *text, int dirs_only,
         return 0;
     }
     if (prefix == 0 || prefix >= sizeof directory ||
-        prefix <= remdir_prefix(text)) {
+        prefix <= remote_prefix(text)) {
         return 0;
     }
     memcpy(directory, text, prefix);

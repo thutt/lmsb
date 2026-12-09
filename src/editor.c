@@ -25,8 +25,8 @@
 #include "macro_config.h"
 #include "macro_build.h"
 #include "macro_ide.h"
-#include "netbuf.h"
-#include "remdir.h"
+#include "filebuf.h"
+#include "remname.h"
 #include "complete.h"
 #include "macro_dialog.h"
 #include "macro_term.h"
@@ -222,18 +222,6 @@ deliver_key(void *context, const struct ks_key *key)
 }
 
 
-/* Text which arrived from the network is in the buffer: show it from the
- * start. */
-static void
-net_loaded(void *context)
-{
-    struct editor *editor = context;
-
-    view_validate(&editor->view);
-    view_goto(&editor->view, 0, 0);
-}
-
-
 /* The monotonic clock in milliseconds, for the look at the files. */
 static long long
 monotonic_ms(void)
@@ -252,8 +240,7 @@ editor_poll(struct editor *editor)
     macro_core_poll(&editor->core);
     build_poll(&editor->build);
     ide_poll(&editor->ide);
-    net_poll(&editor->net);
-    if (net_take_watch_ready(&editor->net) != 0) {
+    if (macro_filehandler_take_ready(&editor->core) != 0) {
         filewatch_collect(&editor->watch, editor);
     }
     terms_poll(&editor->terms);
@@ -271,10 +258,6 @@ editor_wait_ms(const struct editor *editor)
         wait = other;
     }
     other = macro_core_wait_ms(&editor->core);
-    if (other >= 0 && (wait < 0 || other < wait)) {
-        wait = other;
-    }
-    other = net_wait_ms(&editor->net);
     if (other >= 0 && (wait < 0 || other < wait)) {
         wait = other;
     }
@@ -367,14 +350,9 @@ editor_init(struct editor *editor, size_t width, size_t height)
     build_init(&editor->build, message_sink, editor);
     editor->macros.build = &editor->build;
     ide_init(&editor->ide, editor);
-    net_init(&editor->net, editor->buffer, &editor->file, message_sink,
-             net_loaded, editor);
     editor->macros.ide = &editor->ide;
-    editor->macros.net = &editor->net;
-    remdir_set_net(&editor->net);
     complete_set_remote(dircache_complete, NULL);
     dircache_set_want(macro_dir_want, &editor->core);
-    netbuf_attach(editor);
     if (macro_marks_init(&editor->marks, editor->buffer, &editor->view) != 0) {
         editor_free(editor);
 
@@ -442,7 +420,7 @@ editor_init(struct editor *editor, size_t width, size_t height)
         return 1;
     }
     editor->macros.core = &editor->core;
-    macro_filehandler_attach(&editor->core, editor->net.buffers);
+    filebuf_attach(editor);
     editor->macros.keys = &editor->keys;
     macro_keys_set_deliver(&editor->keys, deliver_key, editor);
     macro_set_loader(editor->engine, load_macro_file, editor);
@@ -468,8 +446,6 @@ editor_free(struct editor *editor)
     windows_free(&editor->windows);
     ide_stop(&editor->ide);
     bufferlist_free(&editor->buffers);
-    net_free(&editor->net);
-    remdir_set_net(NULL);
     complete_set_remote(NULL, NULL);
     dircache_set_want(NULL, NULL);
     dircache_forget_all();

@@ -32,7 +32,7 @@
 #include "bufferlist.h"
 #include "dircache.h"
 #include "macro_core.h"
-#include "remdir.h"
+#include "remname.h"
 #include "keytable.h"
 #include "macro_keys.h"
 #include "conv.h"
@@ -460,28 +460,16 @@ take_remote(struct entry *entry, const struct dircache_entry *from)
 }
 
 
-/* Make a change on the other end; returns 1 for success, 0 with the reason
- * kept. */
+/* A change of a name on another system cannot be made here, because the
+ * other end cannot be waited for: the macros of the remote files make it
+ * (remote::change).  Sets the reason; returns 0, the failure of the
+ * primitive. */
 static int
-remote_change(const char *kind, const char *from, const char *to)
+remote_refused(const char *name)
 {
-    char message[512];
+    set_reason(name, "a name on another system is changed by remote::change");
 
-    if (remdir_change(kind, from, to, message, sizeof message) != 0) {
-        set_trimmed(from, message);
-
-        return 0;
-    }
-
-    /* What the macros read before is not what is there now. */
-    dircache_forget_parent(from);
-    dircache_forget(from);
-    if (to != NULL && strcmp(kind, "chmod") != 0) {
-        dircache_forget_parent(to);
-        dircache_forget(to);
-    }
-
-    return 1;
+    return 0;
 }
 
 
@@ -835,7 +823,7 @@ add_parent(struct entry **entries, size_t *count, const char *path)
 {
     struct entry *bigger;
 
-    size_t prefix = remdir_prefix(path);
+    size_t prefix = remote_prefix(path);
 
     if (strcmp(path + prefix, "/") == 0) {
         return 0;
@@ -1352,27 +1340,15 @@ prim_dir_absolute(struct macro_call *call)
     const char *path = macro_arg_string(call, 0);
     char whole[PATH_MAX * 2];
     char result[PATH_MAX * 2];
-    char expanded[PATH_MAX];
     size_t used = 0;
     char *part;
     char *save = NULL;
-    size_t prefix = remdir_prefix(path);
+    size_t prefix = remote_prefix(path);
 
     clear_error();
 
-    /* A tilde of a remote path is the home directory on the other end. */
-    if (prefix != 0 && path[prefix] == '~') {
-        char reason[512];
-
-        if (remdir_expand(path, expanded, sizeof expanded, reason,
-                          sizeof reason) != 0) {
-            set_trimmed(path, reason);
-
-            return macro_return_string(call, "");
-        }
-        path = expanded;
-        prefix = remdir_prefix(path);
-    }
+    /* The tilde of a remote path is made whole by the macros of the remote
+     * files (remote::expand) before: it is not absolute here. */
     if (prefix != 0 && path[prefix] == '/') {
         snprintf(whole, sizeof whole, "%s", path + prefix);
     } else if (prefix != 0) {
@@ -1673,9 +1649,7 @@ prim_delete_file(struct macro_call *call)
         return macro_return_int(call, 0);
     }
     if (remote_is_name(path) != 0) {
-        return macro_return_int(call, remote_change((flags &
-                                DELETE_RECURSIVE) != 0 ? "delete-tree" :
-                                "delete", path, NULL));
+        return macro_return_int(call, remote_refused(path));
     }
     if (ops->lstat(path, &info) != 0) {
         set_error(path, errno);
@@ -1981,7 +1955,7 @@ prim_copy_file(struct macro_call *call)
         return macro_return_int(call, 0);
     }
     if (remote_is_name(from) != 0 || remote_is_name(to) != 0) {
-        return macro_return_int(call, remote_change("copy", from, to));
+        return macro_return_int(call, remote_refused(from));
     }
 
     return macro_return_int(call, copy_tree(from, to, flags, 0, NULL) == 0);
@@ -2014,7 +1988,7 @@ prim_rename_file(struct macro_call *call)
         return macro_return_int(call, 0);
     }
     if (remote_is_name(from) != 0 || remote_is_name(to) != 0) {
-        return macro_return_int(call, remote_change("rename", from, to));
+        return macro_return_int(call, remote_refused(from));
     }
     if (ops->lstat(from, &info) != 0) {
         set_error(from, errno);
@@ -2075,7 +2049,7 @@ prim_make_directory(struct macro_call *call)
         return macro_return_int(call, 0);
     }
     if (remote_is_name(path) != 0) {
-        return macro_return_int(call, remote_change("mkdir", path, NULL));
+        return macro_return_int(call, remote_refused(path));
     }
     snprintf(copy, sizeof copy, "%s", path);
     if (parents != 0) {
@@ -2123,11 +2097,7 @@ prim_chmod_file(struct macro_call *call)
         return macro_return_int(call, 0);
     }
     if (remote_is_name(path) != 0) {
-        char octal[16];
-
-        snprintf(octal, sizeof octal, "%o", conv_uint(mode & 07777));
-
-        return macro_return_int(call, remote_change("chmod", path, octal));
+        return macro_return_int(call, remote_refused(path));
     }
     if (ops->chmod(path, mode & 07777) != 0) {
         set_error(path, errno);

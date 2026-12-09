@@ -34,7 +34,7 @@
 
 #include "errors.h"
 #include "jobs.h"
-#include "remote.h"
+#include "remname.h"
 
 #include <limits.h>
 #include <stddef.h>
@@ -119,7 +119,10 @@ struct build {
     build_idle_fn idle;
     void *idle_context;
     int user_stopped;           /* The idle function asked to stop it. */
-    struct net *net;            /* For the commands of another computer. */
+    char answer_path[PATH_MAX * 2];     /* The remote file it is for. */
+    int answer_valid;           /* The macros told which rule holds. */
+    long answer_rule;           /* The number of that rule, or minus one. */
+    char answer_directory[PATH_MAX];    /* Where the rule runs. */
 };
 
 
@@ -167,6 +170,31 @@ build_set_command(struct build *build, const char *extension,
 int
 build_plan_for(struct build *build, const char *path, struct build_plan *plan,
                char *message, size_t size);
+
+
+/*
+ * The rules of the table which apply to the extension of a remote file, for
+ * the macros which test their conditions on the other computer: the first
+ * line is the directory of the file, then one line for each rule in the
+ * order build_plan_for tries them, with the number of the rule, the kind of
+ * the condition (always, file or program) and its argument, separated by
+ * tabs.  Returns nonzero, with a sentence in "message", for a name which is
+ * not remote.
+ */
+int
+build_remote_rules(struct build *build, const char *path, char *text,
+                   size_t size, char *message, size_t message_size);
+
+
+/*
+ * Keep the answer of the macros for a remote file: the number of the first
+ * rule whose condition holds (minus one when none does) and the directory
+ * it runs in.  build_plan_for uses it for that file, in place of a call to
+ * the other computer.
+ */
+void
+build_remote_answer(struct build *build, const char *path, long rule,
+                    const char *directory);
 
 
 /* The directory of a file ("path" may be NULL or empty for the working
