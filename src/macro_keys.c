@@ -20,6 +20,7 @@
 
 #include "config.h"
 #include "keynames.h"
+#include "macro_core.h"
 #include "macro_edit.h"
 #include "macro_parse.h"
 #include "macro_vm.h"
@@ -110,9 +111,6 @@ macro_keys_note(struct macro_keys *keys, const char *name, const char *text,
     snprintf(key.name, sizeof key.name, "%s", name);
     snprintf(key.text, sizeof key.text, "%s", text);
     key.mods = mods;
-    if (keys->ks.state == KS_RECORDING) {
-        keystroke_record(&keys->ks, &key);
-    }
     if (keys->clock != NULL) {
         keys->last_key_time = keys->clock(keys->clock_context);
     }
@@ -825,6 +823,45 @@ prim_push_keys(struct macro_call *call)
 }
 
 
+/* key_send (name, text): give a key to the editor as if it was pressed, now.
+ * The name is the plain name of the key ("a", "Ctrl-s", "F7") and the text
+ * is what the key makes; with no text, a key of one character makes that
+ * character.  Returns 1 if the key worked, and 0 if it had no command, its
+ * command failed, the name is not a key, or there is no editor. */
+static int
+prim_key_send(struct macro_call *call)
+{
+    struct macro_keys *keys = keys_of(call);
+    const char *name = macro_arg_string(call, 0);
+    const char *text = macro_arg_string(call, 1);
+    char bracketed[KT_SEQ + 2];
+    struct ks_key key;
+    const char *base;
+    int mods;
+
+    if (keys->deliver == NULL || strlen(name) + 3 > sizeof bracketed ||
+        strlen(name) >= sizeof key.name || strlen(text) >= sizeof key.text) {
+        return macro_return_int(call, 0);
+    }
+    snprintf(bracketed, sizeof bracketed, "<%s>", name);
+    if (keystroke_key_from_name(bracketed, &key) != 0) {
+        mods = kt_name_mods(name, &base);
+        if (mods < 0) {
+            return macro_return_int(call, 0);
+        }
+        memset(&key, 0, sizeof key);
+        snprintf(key.name, sizeof key.name, "%s", name);
+        key.mods = mods;
+    }
+    if (text[0] != '\0') {
+        snprintf(key.text, sizeof key.text, "%s", text);
+    }
+
+    return macro_return_int(call, keys->deliver(keys->deliver_context,
+                                                &key) == 0);
+}
+
+
 static int64_t
 key_code(const struct ks_key *key)
 {
@@ -849,9 +886,10 @@ prim_read_char(struct macro_call *call)
          keys->reader(keys->reader_context, &key) == 0)) {
         return macro_return_int(call, 0);
     }
-    if (keys->ks.state == KS_RECORDING) {
-        keystroke_record(&keys->ks, &key);
-    }
+
+    /* The key passes the key filter too, so that a macro which records keys
+     * sees the keys which other macros read.  The answer is not used. */
+    macro_core_key_filter(macro_core_of(call), key.name, key.text);
 
     return macro_return_int(call, key_code(&key));
 }
@@ -863,94 +901,6 @@ prim_inq_kbd_char(struct macro_call *call)
     const struct ks_key *key = keystroke_peek_back(&keys_of(call)->ks);
 
     return macro_return_int(call, key != NULL ? key_code(key) : 0);
-}
-
-
-static int
-prim_inq_keystroke_macro(struct macro_call *call)
-{
-    return macro_return_int(call, keys_of(call)->ks.state);
-}
-
-
-/* remember (): start recording, or stop; returns 1 while recording. */
-static int
-prim_remember(struct macro_call *call)
-{
-    struct macro_keys *keys = keys_of(call);
-    enum ks_state state = keystroke_toggle(&keys->ks);
-
-    if (state == KS_RECORDING) {
-        macro_call_message(call, 0, "Remembering keystrokes.");
-    } else if (state == KS_IDLE) {
-        macro_call_message(call, 0, "Keystrokes remembered.");
-    } else {
-        macro_call_message(call, 1, "Cannot record while playing back.");
-    }
-
-    return macro_return_int(call, state == KS_RECORDING);
-}
-
-
-/* playback (times): play the recording; returns 0 if every key worked,
- * and otherwise 1 (a key failed), 2 (nothing recorded), 3 (recording, or too
- * deep) or 4 (a bad count), with an error message. */
-static int
-prim_playback(struct macro_call *call)
-{
-    struct macro_keys *keys = keys_of(call);
-    int64_t times = macro_arg_int(call, 0);
-    int rc;
-
-    if (keys->deliver == NULL) {
-        return macro_return_int(call, 3);
-    }
-    rc = keystroke_play(&keys->ks, times, keys->deliver,
-                        keys->deliver_context);
-    if (rc == 1) {
-        macro_call_message(call, 1, "Playback stopped: a key failed.");
-    } else if (rc == 2) {
-        macro_call_message(call, 1, "No keystroke macro was recorded.");
-    } else if (rc == 3) {
-        macro_call_message(call, 1, "Cannot play back now.");
-    } else if (rc == 4) {
-        macro_call_message(call, 1, "The count of a playback is at least "
-                           "one.");
-    }
-
-    return macro_return_int(call, rc);
-}
-
-
-static int
-prim_save_keystroke_macro(struct macro_call *call)
-{
-    char message[300];
-
-    if (keystroke_save(&keys_of(call)->ks, macro_arg_string(call, 0), message,
-                       sizeof message) != 0) {
-        macro_call_message(call, 1, message);
-
-        return macro_return_int(call, 0);
-    }
-
-    return macro_return_int(call, 1);
-}
-
-
-static int
-prim_load_keystroke_macro(struct macro_call *call)
-{
-    char message[300];
-
-    if (keystroke_load(&keys_of(call)->ks, macro_arg_string(call, 0), message,
-                       sizeof message) != 0) {
-        macro_call_message(call, 1, message);
-
-        return macro_return_int(call, 0);
-    }
-
-    return macro_return_int(call, 1);
 }
 
 
@@ -1326,15 +1276,11 @@ static const struct macro_primitive primitives[] = {
     { "keyboard_typeables", "", prim_keyboard_typeables },
     { "keyboard_flush", "", prim_keyboard_flush },
     { "key_times", "i", prim_key_times },
+    { "key_send", "ss", prim_key_send },
     { "push_back", "i", prim_push_back },
     { "push_keys", "s", prim_push_keys },
     { "read_char", "", prim_read_char },
     { "inq_kbd_char", "", prim_inq_kbd_char },
-    { "inq_keystroke_macro", "", prim_inq_keystroke_macro },
-    { "remember", "", prim_remember },
-    { "playback", "i", prim_playback },
-    { "save_keystroke_macro", "s", prim_save_keystroke_macro },
-    { "load_keystroke_macro", "s", prim_load_keystroke_macro },
     { "key_to_int", "s", prim_key_to_int },
     { "int_to_key", "i", prim_int_to_key },
     { "inq_idle_time", "", prim_inq_idle_time },

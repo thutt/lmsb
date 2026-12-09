@@ -817,8 +817,9 @@ test_translate_keys(void)
 }
 
 
+/* Send a key to the layers of the fixture, as the front end does. */
 static void
-send(struct layer *layer, const char *name, const char *text)
+send(struct fixture *fx, const char *name, const char *text)
 {
     struct layer_event event;
 
@@ -826,7 +827,16 @@ send(struct layer *layer, const char *name, const char *text)
     event.type = LAYER_EVENT_KEY;
     snprintf(event.name, sizeof event.name, "%s", name);
     snprintf(event.text, sizeof event.text, "%s", text);
-    layer->ops->key(layer, &event);
+    layer_stack_event(&fx->stack, &event);
+    macro_layers_poll(&fx->editor.core);
+}
+
+
+/* Tell if the incremental search is still open: its layer is on the stack. */
+static int
+layer_open(const struct fixture *fx)
+{
+    return layer_stack_top(&fx->stack) != NULL;
 }
 
 
@@ -834,70 +844,76 @@ static void
 test_isearch(void)
 {
     struct fixture fx;
-    struct layer *layer;
 
     start(&fx, "one two three\ntwo and two\nfour\n");
+    macro_core_set_layers(&fx.editor.core, &fx.stack);
     run(&fx, "move_abs 1 2");
-    layer = macro_search_isearch_layer(&fx.editor.macros, 0, 80, 24);
-    CHECK(layer != NULL);
-    send(layer, "t", "t");
+    run(&fx, "search::incremental");
+    CHECK(layer_open(&fx) != 0);
+    send(&fx, "t", "t");
     CHECK(cursor_is(&fx, 1, 5));
-    send(layer, "w", "w");
-    send(layer, "o", "o");
+    send(&fx, "w", "w");
+    send(&fx, "o", "o");
     CHECK(cursor_is(&fx, 1, 5));
-    send(layer, "Ctrl-s", "");
+    send(&fx, "Ctrl-s", "");
     CHECK(cursor_is(&fx, 2, 1));
-    send(layer, "Ctrl-s", "");
+    send(&fx, "Ctrl-s", "");
     CHECK(cursor_is(&fx, 2, 9));
-    send(layer, "Ctrl-r", "");
+    send(&fx, "Ctrl-r", "");
     CHECK(cursor_is(&fx, 2, 1));
-    send(layer, "Backspace", "");
-    send(layer, "Backspace", "");
+    send(&fx, "Backspace", "");
+    send(&fx, "Backspace", "");
     CHECK(cursor_is(&fx, 2, 1));
-    send(layer, "space", " ");
+    send(&fx, "space", " ");
     CHECK(cursor_is(&fx, 2, 1));
-    CHECK(layer->finished == 0);
-    send(layer, "Enter", "\r");
-    CHECK(layer->finished != 0);
-    CHECK(macro_search_isearch_accepted(layer) != 0);
-    layer_free(layer);
+    CHECK(layer_open(&fx) != 0);
+    send(&fx, "Enter", "\r");
+    CHECK(layer_open(&fx) == 0);
+    CHECK_TEXT(fx.editor.message, "Search completed.");
+
+    /* The last pattern and the options are as they were. */
+    CHECK(go(&fx, "return inq_search(\"regexp\");") == 1);
+    CHECK(go(&fx, "return inq_search(\"wrap\");") == 1);
 
     /* Esc goes back to where the search began, virtual space included. */
     run(&fx, "move_abs 1 20");
-    layer = macro_search_isearch_layer(&fx.editor.macros, 0, 80, 24);
-    send(layer, "f", "f");
-    send(layer, "o", "o");
+    run(&fx, "search::incremental");
+    send(&fx, "f", "f");
+    send(&fx, "o", "o");
     CHECK(cursor_is(&fx, 3, 1));
-    send(layer, "Esc", "\033");
-    CHECK(layer->finished != 0 && macro_search_isearch_accepted(layer) == 0);
+    send(&fx, "Esc", "\033");
+    CHECK(layer_open(&fx) == 0);
     CHECK(cursor_is(&fx, 1, 20));
-    layer_free(layer);
 
-    /* Nothing found: the cursor stays; the layer is drawn. */
+    /* Nothing found: the cursor stays; the layer shows that it fails.  A
+     * second Ctrl-s after the failure goes on from the other end. */
     run(&fx, "move_abs 1 1");
-    layer = macro_search_isearch_layer(&fx.editor.macros, 1, 80, 24);
-    send(layer, "q", "q");
+    run(&fx, "search::incremental_back");
+    send(&fx, "q", "q");
     CHECK(cursor_is(&fx, 1, 1));
-    CHECK(layer->surface != NULL);
-    layer_free(layer);
+    send(&fx, "Backspace", "");
+    send(&fx, "t", "t");
+    send(&fx, "h", "h");
+    send(&fx, "Ctrl-r", "");
+    CHECK(cursor_is(&fx, 1, 9));
+    send(&fx, "Esc", "\033");
+    CHECK(layer_open(&fx) == 0);
+    CHECK(cursor_is(&fx, 1, 1));
 
-    /* The primitive, with the scripted keyboard. */
-    run(&fx, "move_abs 1 1");
-    script_reset(&fx.script);
-    script_type(&fx.script, "fou");
-    script_key(&fx.script, "Enter", "\r", 0);
-    CHECK(go(&fx, "return isearch(0);") == 1);
-    CHECK(cursor_is(&fx, 3, 1));
-    script_reset(&fx.script);
-    script_type(&fx.script, "one");
-    script_key(&fx.script, "Esc", "\033", 0);
-    CHECK(go(&fx, "return isearch(1);") == 0);
-    CHECK(cursor_is(&fx, 3, 1));
-    script_reset(&fx.script);
-    script_type(&fx.script, "o");
-    script_key(&fx.script, "Enter", "\r", 0);
-    CHECK(go(&fx, "return isearch(1);") == 1);
-    CHECK(cursor_is(&fx, 2, 11));
+    /* The last pattern of the person is not changed by the search. */
+    CHECK(go(&fx, "string a, b, c; set_search_pattern(\"zz\", \"\", "
+               "\"\"); return 0;") == 0);
+    run(&fx, "search::incremental");
+    send(&fx, "t", "t");
+    send(&fx, "Enter", "\r");
+    CHECK(go(&fx, "string a, b, c; inq_search_pattern(a, b, c); "
+               "return a == \"zz\";") == 1);
+
+    /* Without the layers there is no screen: an error and no layer. */
+    macro_core_set_layers(&fx.editor.core, NULL);
+    editor_command(&fx.editor, "search::incremental");
+    CHECK_TEXT(fx.editor.message, "There is no stack of layers.");
+    CHECK(layer_open(&fx) == 0);
     finish(&fx);
 }
 

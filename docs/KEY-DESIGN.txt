@@ -160,22 +160,28 @@ command, as before; the keys of a pending sequence do not count for it.
 5  Keystroke macros
 -------------------
 
-  remember        Starts recording (an old recording is thrown away), or stops
-                  it.  The key which stops it is not recorded.  The keys
-                  which a macro reads with read_char while recording are
-                  recorded as well.
-  playback n      Plays the recording n times; each key is given to the
-                  editor as if it was pressed (so it makes text, runs its
-                  command, can be part of a sequence).  Result 0 if all keys
-                  worked, 1 if a key failed (a key with no command, or a
-                  command which ended with an error: the playback stops there
-                  and says "Playback stopped: a key failed."), 2 nothing was
-                  recorded, 3 recording is on or playbacks are nested more
-                  than four deep (a recording may contain the playback key),
-                  4 the count is below one.  The result is an int for the
-                  caller; the messages are errors.
-  inq_keystroke_macro   0 idle, 1 recording, 2 playing back.
-  save_keystroke_macro (file), load_keystroke_macro (file)    1 or 0.
+The keystroke macros are the macro module keystroke (macros/keystroke.cb), not
+primitives:
+
+  keystroke::remember       Starts recording (an old recording is thrown
+                            away), or stops it.  The key which stops it is
+                            not recorded.  The keys which a macro reads with
+                            read_char while recording are recorded as well,
+                            since read_char gives the key to the key filter.
+  keystroke::playback n     Plays the recording n times; each key is given to
+                            the editor with the primitive key_send as if it
+                            was pressed (so it makes text, runs its command,
+                            can be part of a sequence).  Result 0 if all keys
+                            worked, 1 if a key failed (a key with no command,
+                            or a command which ended with an error: the
+                            playback stops there and says "Playback stopped: a
+                            key failed."), 2 nothing was recorded, 3
+                            recording is on or playbacks are nested more than
+                            four deep (a recording may contain the playback
+                            key), 4 the count is below one.  The result is an
+                            int for the caller; the messages are errors.
+  keystroke::state          0 idle, 1 recording, 2 playing back.
+  keystroke::save (file), keystroke::load (file)    1 or 0.
 
 The file of a keystroke macro is plain text, one key on each line, "<Alt-x>"
 or "<Keypad-5> 5" (the text which the key makes is given if it is not the
@@ -257,8 +263,9 @@ D2  Integers of keys are the code point plus modifier bits (section 1), not
 D3  A bad second key of a sequence is an error and is dropped (section 4).
 D4  A conflict is an error in a table file and a replacement in
     assign_to_key and in the user's file.
-D5  playback takes the number of times (the language has no optional
-    argument) and gives a result code; remember is the toggle.
+D5  keystroke::playback takes the number of times (the language has no
+    optional argument) and gives a result code; keystroke::remember is the
+    toggle.
 D6  The key table is mirrored into the flat table of the engine
     (macro_key_command), so that tests and macros which read it keep working;
     the lookup of the editor uses the maps.

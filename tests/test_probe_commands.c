@@ -1895,7 +1895,7 @@ test_keystroke_macros(void)
 
     start();
     snprintf(path, sizeof path, "%s/macro.ks", root);
-    CHECK(value_of("inq_keystroke_macro") == 0);
+    CHECK(value_of("keystroke::state") == 0);
 
     /* F8 with nothing recorded. */
     press("F8");
@@ -1903,27 +1903,27 @@ test_keystroke_macros(void)
 
     /* F7 starts, the next F7 ends the recording. */
     press("F7");
-    CHECK(value_of("inq_keystroke_macro") == 1);
+    CHECK(value_of("keystroke::state") == 1);
     type_text("ab");
     press("Left");
     press("F7");
-    CHECK(value_of("inq_keystroke_macro") == 0);
+    CHECK(value_of("keystroke::state") == 0);
     CHECK_STR(text_now(), "ab");
 
     /* F8 plays it back: the keys are typed again at the cursor. */
     press("F8");
     CHECK_STR(text_now(), "aabb");
-    CHECK(value_of("inq_keystroke_macro") == 0);
+    CHECK(value_of("keystroke::state") == 0);
 
     /* The count of playback. */
-    CHECK(run("playback 3", NULL) == 0);
+    CHECK(run("keystroke::playback 3", NULL) == 0);
     CHECK_STR(text_now(), "aaaaabbbbb");
-    CHECK(value_of("playback 0") == 4);
+    CHECK(value_of("keystroke::playback 0") == 4);
     CHECK_STR(last_message(), "The count of a playback is at least one.");
-    CHECK(value_of("playback -2") == 4);
+    CHECK(value_of("keystroke::playback -2") == 4);
 
     /* Saving writes a text file, one key on each line. */
-    snprintf(command, sizeof command, "save_keystroke_macro \"%s\"", path);
+    snprintf(command, sizeof command, "keystroke::save \"%s\"", path);
     CHECK(value_of(command) == 1);
     CHECK(strstr(file_text_of(path), "\n<a>\n<b>\n<Left>\n") != NULL);
     CHECK(file_text_of(path)[0] == '#');
@@ -1934,7 +1934,7 @@ test_keystroke_macros(void)
     press("F7");
     press("F8");
     CHECK_STR(text_now(), "aaaaaZZbbbbb");
-    snprintf(command, sizeof command, "load_keystroke_macro \"%s\"", path);
+    snprintf(command, sizeof command, "keystroke::load \"%s\"", path);
     CHECK(value_of(command) == 1);
     press("F8");
     CHECK_STR(text_now(), "aaaaaZZabbbbbb");
@@ -1965,7 +1965,7 @@ test_keystroke_macros(void)
     CHECK_STR(text_now(), "ccccaaaaaZZabbbbbb");
 
     /* A file which is not there is refused with a message. */
-    CHECK(value_of("load_keystroke_macro \"/nonexistent/none.ks\"") == 0);
+    CHECK(value_of("keystroke::load \"/nonexistent/none.ks\"") == 0);
     CHECK(strlen(last_message()) > 0);
 
     /* The repeat prefix gives a count to the playback: Ctrl-r 3 plays it
@@ -1987,14 +1987,14 @@ test_keystroke_macros(void)
      * command prompt: a macro is saved and loaded with the file name in
      * quotes. */
     snprintf(command, sizeof command,
-             "t:save_keystroke_macro space t:\"%s\" Enter", path);
+             "t:keystroke::save space t:\"%s\" Enter", path);
     press_with("Shift-Alt-x", command);
     CHECK(strstr(file_text_of(path), "\n<x>\n") != NULL);
     press("F7");
     type_text("y");
     press("F7");
     snprintf(command, sizeof command,
-             "t:load_keystroke_macro space t:\"%s\" Enter", path);
+             "t:keystroke::load space t:\"%s\" Enter", path);
     press_with("Shift-Alt-x", command);
     press("F8");
     CHECK_STR(text_now(), "cxxxxxxxxyxcccaaaaaZZabbbbbb");
@@ -2002,7 +2002,7 @@ test_keystroke_macros(void)
     /* A recording with no key at all is nothing recorded. */
     press("F7");
     press("F7");
-    CHECK(value_of("inq_keystroke_macro") == 0);
+    CHECK(value_of("keystroke::state") == 0);
     press("F8");
     CHECK_STR(last_message(), "No keystroke macro was recorded.");
     finish();

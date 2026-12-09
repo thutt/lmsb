@@ -61,11 +61,15 @@ static const char *const test_module =
     "    void local(void) { insert(\"L\"); }\n"
     "    int recorded(void)\n"
     "    {\n"
-    "        return inq_keystroke_macro();\n"
+    "        return keystroke::state();\n"
     "    }\n"
     "    int rc_playback(int times)\n"
     "    {\n"
-    "        return playback(times);\n"
+    "        return keystroke::playback(times);\n"
+    "    }\n"
+    "    int first_is_alt_f3(void)\n"
+    "    {\n"
+    "        return keystroke::name_at(1) == \"Alt-F3\";\n"
     "    }\n"
     "    int reads(void)\n"
     "    {\n"
@@ -764,7 +768,8 @@ test_default_table(void)
             const char *key;
             const char *command;
         } required[] = {
-            { "<F7>", "remember" }, { "<F8>", "playback 1" },
+            { "<F7>", "keystroke::remember" },
+            { "<F8>", "keystroke::playback 1" },
             { "<Shift-F10>", "popup::open" }, { "<Menu>", "popup::open" },
             { "<Shift-F9>", "keys::edit" }, { "<Ctrl-F9>", "key::show" },
             { "<Alt-x>", "exit" }, { "<Alt-w>", "write_buffer" },
@@ -2009,7 +2014,7 @@ test_playback(void)
     press("<F7>");
     CHECK(run("t::recorded") == 0);
     CHECK(buffer_is("ab"));
-    CHECK(editor.keys.ks.count == 2);
+    CHECK(run("keystroke::count") == 2);
 
     press("<F8>");
     CHECK(buffer_is("abab"));
@@ -2057,7 +2062,7 @@ test_playback(void)
     press("<Ctrl-F2>");
     type("c");
     press("<F7>");
-    CHECK(editor.keys.ks.count == 2);
+    CHECK(run("keystroke::count") == 2);
     press("<F8>");
     CHECK(buffer_is("c"));
 
@@ -2065,7 +2070,7 @@ test_playback(void)
     CHECK(run("t::rc_playback 0") == 4);
     press("<F7>");
     press("<F7>");
-    CHECK(editor.keys.ks.count == 0);
+    CHECK(run("keystroke::count") == 0);
     CHECK(run("t::rc_playback 1") == 2);
     press("<F7>");
     type("x");
@@ -2092,8 +2097,8 @@ test_keystroke_files(void)
         struct macro_value result;
         const char *probe =
             "module sav {\n"
-            "    int save(string path) { return save_keystroke_macro(path); }\n"
-            "    int load(string path) { return load_keystroke_macro(path); }\n"
+            "    int save(string path) { return keystroke::save(path); }\n"
+            "    int load(string path) { return keystroke::load(path); }\n"
             "}\n";
 
         CHECK(macro_load_string(editor.engine, "sav.cb", probe, strlen(probe),
@@ -2102,15 +2107,15 @@ test_keystroke_files(void)
         CHECK(run(command) == 1);
         press("<F7>");
         press("<F7>");
-        CHECK(editor.keys.ks.count == 0);
+        CHECK(run("keystroke::count") == 0);
         snprintf(command, sizeof command, "sav::load \"%s\"", path);
         CHECK(run(command) == 1);
-        CHECK(editor.keys.ks.count == 2);
+        CHECK(run("keystroke::count") == 2);
         press("<F8>");
         CHECK(buffer_is("hihi"));
         snprintf(command, sizeof command, "sav::load \"%s/none\"", root);
         CHECK(run(command) == 0);
-        CHECK(editor.keys.ks.count == 2);
+        CHECK(run("keystroke::count") == 2);
         snprintf(command, sizeof command, "sav::save \"%s/none/x/y\"", path);
         CHECK(run(command) == 0);
         LMSB_UNUSED(result);
@@ -2153,8 +2158,8 @@ test_pushed_back(void)
     press("<F7>");
     CHECK(run("t::reads") == kt_key_to_int("<Alt-F3>"));
     press("<F7>");
-    CHECK(editor.keys.ks.count == 1);
-    CHECK_TEXT(editor.keys.ks.keys[0].name, "Alt-F3");
+    CHECK(run("keystroke::count") == 1);
+    CHECK(run("t::first_is_alt_f3") == 1);
     finish();
 }
 

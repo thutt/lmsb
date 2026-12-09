@@ -615,76 +615,6 @@ test_translate(void)
 
 
 static void
-test_isearch(void)
-{
-    struct buffer *b = make("hello world\nhelp\nxhel\n");
-    struct isearch is;
-
-    isearch_start(&is, at(0, 0), 0, 0);
-    CHECK(isearch_key(&is, b, "h", "h") == ISEARCH_CONTINUE);
-    CHECK(is.found != 0 && is.at.line == 0 && is.at.offset == 0);
-    isearch_key(&is, b, "e", "e");
-    isearch_key(&is, b, "l", "l");
-    isearch_key(&is, b, "p", "p");
-    CHECK(is.found != 0 && is.at.line == 1 && is.at.offset == 0 &&
-          is.end.offset == 4);
-    isearch_key(&is, b, "x", "x");
-    CHECK(is.found == 0 && is.failing != 0);
-    isearch_key(&is, b, "Backspace", "");
-    CHECK(is.found != 0 && is.at.line == 1 && is.length == 4);
-    isearch_key(&is, b, "Backspace", "");
-    CHECK(is.found != 0 && is.at.line == 0 && is.length == 3 &&
-          is.at.offset == 0);
-    isearch_key(&is, b, "Ctrl-s", "");
-    CHECK(is.found != 0 && is.at.line == 1 && is.at.offset == 0);
-    isearch_key(&is, b, "Ctrl-s", "");
-    CHECK(is.found != 0 && is.at.line == 2 && is.at.offset == 1);
-    isearch_key(&is, b, "Ctrl-s", "");
-    CHECK(is.found == 0 && is.failing != 0);
-    isearch_key(&is, b, "Ctrl-s", "");
-    CHECK(is.found != 0 && is.at.line == 0 && is.wrapped != 0);
-    isearch_key(&is, b, "Ctrl-r", "");
-    CHECK(is.found == 0 && is.backward != 0);
-    isearch_key(&is, b, "Ctrl-r", "");
-    CHECK(is.found != 0 && is.backward != 0 && is.at.line == 2);
-    isearch_key(&is, b, "Ctrl-r", "");
-    CHECK(is.found != 0 && is.at.line == 1);
-    CHECK(isearch_key(&is, b, "Left", "") == ISEARCH_CONTINUE);
-    CHECK(isearch_key(&is, b, "Esc", "") == ISEARCH_CANCEL);
-    CHECK(isearch_key(&is, b, "Enter", "") == ISEARCH_ACCEPT);
-    CHECK(is.origin.line == 0 && is.origin.offset == 0);
-
-    /* Plain text: the characters of the syntax are not special. */
-    buffer_free(b);
-    b = make("a*b\naxb\n");
-    isearch_start(&is, at(0, 0), 0, 0);
-    isearch_key(&is, b, "a", "a");
-    isearch_key(&is, b, "star", "*");
-    isearch_key(&is, b, "b", "b");
-    CHECK(is.found != 0 && is.at.line == 0 && is.end.offset == 3);
-    isearch_key(&is, b, "Ctrl-s", "");
-    CHECK(is.found == 0);
-    buffer_free(b);
-
-    /* Case, and characters of more than one byte. */
-    b = make("na\xc3\xafve NA\xc3\x8fVE\n");
-    isearch_start(&is, at(0, 7), 0, 1);
-    isearch_key(&is, b, "a", "a");
-    isearch_key(&is, b, "i", "\xc3\xaf");
-    CHECK(is.found != 0 && is.at.offset == 8);
-    isearch_key(&is, b, "Backspace", "");
-    CHECK(is.length == 1 && is.pattern[1] == '\0');
-    isearch_start(&is, at(0, 0), 0, 0);
-    isearch_key(&is, b, "N", "N");
-    CHECK(is.found != 0 && is.at.offset == 7);
-    isearch_key(&is, b, "Backspace", "");
-    isearch_key(&is, b, "Backspace", "");
-    CHECK(is.length == 0 && is.found != 0);
-    buffer_free(b);
-}
-
-
-static void
 test_big(void)
 {
     size_t lines = 300000;
@@ -747,7 +677,6 @@ main(void)
     test_blocks();
     test_string();
     test_translate();
-    test_isearch();
     test_big();
     if (failures != 0) {
         printf("test_search: %d checks failed\n", failures);

@@ -6953,7 +6953,9 @@ buffer; "void" macros return nothing.)
       Switch the case sensitivity, the syntax and the block search.
   search::incremental ()
   search::incremental_back ()
-      Incremental search forward and backward (isearch).
+      Incremental search forward and backward: a layer on the last row
+      which takes the keys, written in the macro language with the
+      primitives layer_push, search_fwd, search_back and search_again.
   search::save_state ()
   search::restore_state ()
       Keep the last patterns and the options in the session state; put them
@@ -7106,30 +7108,17 @@ which is pushed back is handled after the command which pushed it.
       Forgets the line of the user for the key (the key of the system table
       is back at the next start).  Returns 1, or 0 with a message.
 
-  remember ()
-      Starts the recording of a keystroke macro (an old one is thrown away),
-      or stops it.  Returns 1 while recording.
-
-  playback (int times)
-      Plays the recording that many times, each key as if it was pressed.
-      Returns 0 if all keys worked, 1 if a key failed, 2 if nothing was
-      recorded, 3 if recording is on or playbacks are nested more than four
-      deep, 4 if the count is below one.
-
-  inq_keystroke_macro ()
-      0 idle, 1 recording, 2 playing back.
-
-  save_keystroke_macro (string file)
-      Writes the recording to a file, one key on each line.  Returns 1, or 0
-      with a message.
-
-  load_keystroke_macro (string file)
-      Reads a recording from such a file; a bad file changes nothing.  Returns
-      1, or 0 with a message.
-
   push_back (int key)
       Puts the key (an integer) in front of the queue of keys.  Returns 1, or 0
       for a bad integer.
+
+  key_send (string name, string text)
+      Gives a key to the editor, as if it was pressed, and waits until the
+      editor has handled it; the key passes the event key_filter.  The name is
+      that of the key without angle brackets ("a", "Ctrl-s", "F7"), and the
+      text is what the key makes (with no text, a key of one character makes
+      that character).  Returns 1 if the key worked, 0 if it had no command,
+      its command ended with an error, or the name is not a key.
 
   key_times (int count)
       Makes the editor run the command of the key which it is handling count
@@ -7476,52 +7465,6 @@ which is pushed back is handled after the command which pushed it.
       run keys_user::again
       result 1
 
-  [keys_macro.cb]
-      module keys_macro {
-          string number(int n)
-          {
-              string text;
-
-              sprintf(text, "%d", n);
-              return text;
-          }
-
-          // remember starts the recording of a keystroke macro, and stops it;
-          // inq_keystroke_macro says 0 idle, 1 recording, 2 playing back.
-          string state(void)
-          {
-              string trail = number(inq_keystroke_macro());
-
-              trail += number(remember());
-              trail += number(inq_keystroke_macro());
-              trail += number(remember());
-              trail += number(inq_keystroke_macro());
-              return trail;
-          }
-
-          // playback gives 0 if all keys worked, 2 if nothing was recorded and
-          // 4 for a count below one.
-          string playing(void)
-          {
-              return number(playback(1)) + number(playback(0));
-          }
-
-          // A recording is kept in a file of the keys, one on each line.
-          string files(string name)
-          {
-              return number(save_keystroke_macro(name)) +
-                  number(load_keystroke_macro(name));
-          }
-      }
-  [keys_macro.expect]
-      editor
-      run keys_macro::state
-      result "01100"
-      run keys_macro::playing
-      result "24"
-      run keys_macro::files "@TMP@/macro.keys"
-      result "11"
-
   [keys_queue.cb]
       module keys_queue {
           string number(int n)
@@ -7572,6 +7515,18 @@ which is pushed back is handled after the command which pushed it.
               trail += " " + number(inq_idle_time() >= 0);
               return trail;
           }
+
+          // key_send gives a key to the editor and tells if it worked.  A
+          // name which is no key fails; here no key has a command, so the
+          // key a fails too.
+          string sending(void)
+          {
+              string trail;
+
+              trail = number(key_send("NoSuchKey", ""));
+              trail += number(key_send("a", "a"));
+              return trail;
+          }
       }
   [keys_queue.expect]
       editor
@@ -7581,6 +7536,8 @@ which is pushed back is handled after the command which pushed it.
       result 0
       run keys_queue::state
       result "[] 2 1 05 1"
+      run keys_queue::sending
+      result "00"
 
 
 9.16  External control, remote files, URLs and mail
@@ -7835,14 +7792,6 @@ whole translate is one step of undo.
       How the last search or translate ended (the codes above) is the result.
       For a bad pattern the message says what is wrong and position is the
       place in the pattern (from 1).
-
-  isearch (int backward)
-      Searches as the person types: the last row shows "I-search: text" and the
-      cursor goes to the match after each key (Ctrl-s and Ctrl-r find the next
-      one forward or backward, Backspace goes back, Enter keeps the place,
-      Esc returns to where the search began).  Returns 1 if the person kept
-      the place, 0 for Esc or when there is no screen.  The examples have no
-      screen, so they show only that result.
 
 The keys: F5 and Alt-s search forward, Alt-p backward, Shift-F5 search again
 (in the direction of the last search), Alt-period search again forward,
@@ -8345,28 +8294,6 @@ the module search (9.14).
       result "find me|old|new"
       run find_patterns::again
       result "two"
-
-  [find_isearch.cb]
-      module find_isearch {
-          // isearch (backward) asks the person for the pattern as it is typed.
-          // It gives 1 if the person kept the place with Enter, and 0 for Esc
-          // or when there is no screen.
-          int incremental(void)
-          {
-              return isearch(0);
-          }
-
-          int back(void)
-          {
-              return isearch(1);
-          }
-      }
-  [find_isearch.expect]
-      buffer one two\n
-      run find_isearch::incremental
-      result 0
-      run find_isearch::back
-      result 0
 
 
 9.18  Word processing
@@ -11323,7 +11250,6 @@ names, with the place where each is described.
   inq_idle_time                      9.15
   inq_kbd_char                       9.15
   inq_keyboard                       9.15
-  inq_keystroke_macro                9.15
   inq_language                       9.12
   inq_local_keyboard                 9.15
   inq_macro                          9.4
@@ -11356,11 +11282,11 @@ names, with the place where each is described.
   insert_mode                        9.15
   int                                3
   int_to_key                         9.15
-  isearch                            9.17
   key::capture                       9.14
   key::describe                      9.14
   key::show                          9.14
   key_repeat                         9.6
+  key_send                           9.15
   key_times                          9.15
   key_to_int                         9.15
   keyboard_assignments               9.15
@@ -11389,7 +11315,6 @@ names, with the place where each is described.
   list_set                           9.2
   list_split                         9.2
   load_key_table                     9.15
-  load_keystroke_macro               9.15
   load_macro                         9.4
   load_user_keys                     9.15
   loop                               7.2
@@ -11439,7 +11364,6 @@ names, with the place where each is described.
   picklist::pick                     9.10
   picklist::pick_delete              9.10
   pid_alive                          9.25
-  playback                           9.15
   popup::load                        9.14
   popup::open                        9.14
   prev_buffer                        9.9
@@ -11474,7 +11398,6 @@ names, with the place where each is described.
   redo                               9.8
   refresh                            9.9
   register_macro                     9.5
-  remember                           9.15
   reformat::block_key                9.14
   reformat::buffer                   9.14
   reformat::key                      9.14
@@ -11515,7 +11438,6 @@ names, with the place where each is described.
   routines::prev_key                 9.14
   routines::scan                     9.14
   run_command                        9.13
-  save_keystroke_macro               9.15
   save_position                      9.6
   save_user_key                      9.15
   scrapper::choose                   9.14

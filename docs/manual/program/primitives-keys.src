@@ -126,17 +126,6 @@ Result: The map on top of the stack, 1 (the global map) if the stack is empty.
 Messages: none.
 Related: {c:inq_local_keyboard}, {x:prog-primitives-keys-inq-local-keyboard}.
 
-.h3 inq_keystroke_macro [prog-primitives-keys-inq-keystroke-macro]
-Returns 0 idle, 1 recording, 2 playing back.
-.code
-inq_keystroke_macro ()
-.end
-Arguments: none.
-Result: 0 idle, 1 recording, 2 playing back.
-Messages: none.
-Related: {c:load_keystroke_macro},
-{x:prog-primitives-keys-load-keystroke-macro}.
-
 .h3 inq_line_length [prog-primitives-keys-inq-line-length]
 Returns the number 144, or the value of the configuration key
 {c:editor::line_length} rounded up to a multiple of 16 and kept from 80
@@ -210,6 +199,24 @@ Argument | Type
 Result: The name of the key with that integer, "" if there is none.
 Messages: none.
 Related: {c:key_to_int}, {x:prog-primitives-keys-key-to-int}.
+
+.h3 key_send [prog-primitives-keys-key-send]
+Gives a key to the editor, as if it was pressed, and waits until the editor
+has handled it.  The key passes the event {c:key_filter} like a key which
+was typed.  With no text, a key of one character makes that character.
+.code
+key_send (string name, string text)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:name} | a string, the name of a key without angle brackets
+{c:text} | a string, the text which the key makes, or ""
+.end
+Result: 1 if the key worked, 0 if it had no command, its command ended with
+an error, or the name is not a key.
+Messages: those of the command of the key.
+Related: {c:push_keys}, {x:prog-primitives-keys-push-keys}.
 
 .h3 key_times [prog-primitives-keys-key-times]
 Makes the editor run the command of the key which it is handling that many
@@ -325,23 +332,7 @@ Result: The number of lines which were wrong (the first of them is the
 message).
 Messages: none.
 Errors: A file which is not found is an error.
-Related: {c:load_keystroke_macro},
-{x:prog-primitives-keys-load-keystroke-macro}.
-
-.h3 load_keystroke_macro [prog-primitives-keys-load-keystroke-macro]
-Reads a recording from such a file; a bad file changes nothing.
-.code
-load_keystroke_macro (string file)
-.end
-Arguments:
-.table 18 43
-Argument | Type
-{c:file} | a string
-.end
-Result: 1, or 0 with a message.
-Messages: A message is written in the cases named above.
-Related: {c:save_keystroke_macro},
-{x:prog-primitives-keys-save-keystroke-macro}.
+Related: {c:load_user_keys}, {x:prog-primitives-keys-load-user-keys}.
 
 .h3 load_user_keys [prog-primitives-keys-load-user-keys]
 Reads the key file of the user, if there is one.
@@ -362,22 +353,6 @@ Arguments: none.
 Result: Its id.
 Messages: none.
 Related: {c:keyboard_typeables}, {x:prog-primitives-keys-keyboard-typeables}.
-
-.h3 playback [prog-primitives-keys-playback]
-Plays the recording that many times, each key as if it was pressed.
-.code
-playback (int times)
-.end
-Arguments:
-.table 18 43
-Argument | Type
-{c:times} | an int
-.end
-Result: 0 if all keys worked, 1 if a key failed, 2 if nothing was recorded, 3
-if recording is on or playbacks are nested more than four deep, 4 if the count
-is below one.
-Messages: none.
-Related: {c:remember}, {x:prog-primitives-keys-remember}.
 
 .h3 push_back [prog-primitives-keys-push-back]
 Puts the key (an integer) in front of the queue of keys.
@@ -473,17 +448,6 @@ Result: 1, or 0 if the file is not there or holds a zero byte.
 Messages: none.
 Related: {c:read_data_file}, {x:prog-primitives-keys-read-data-file}.
 
-.h3 remember [prog-primitives-keys-remember]
-Starts the recording of a keystroke macro (an old one is thrown away), or
-stops it.
-.code
-remember ()
-.end
-Arguments: none.
-Result: 1 while recording.
-Messages: none.
-Related: {c:playback}, {x:prog-primitives-keys-playback}.
-
 .h3 remove_user_key [prog-primitives-keys-remove-user-key]
 Takes the key away now and writes "unassign" to the key file of the user.
 .code
@@ -512,21 +476,6 @@ Argument | Type
 Result: 1, or 0 with a message.
 Messages: A message is written in the cases named above.
 Related: {c:remove_user_key}, {x:prog-primitives-keys-remove-user-key}.
-
-.h3 save_keystroke_macro [prog-primitives-keys-save-keystroke-macro]
-Writes the recording to a file, one key on each line.
-.code
-save_keystroke_macro (string file)
-.end
-Arguments:
-.table 18 43
-Argument | Type
-{c:file} | a string
-.end
-Result: 1, or 0 with a message.
-Messages: A message is written in the cases named above.
-Related: {c:load_keystroke_macro},
-{x:prog-primitives-keys-load-keystroke-macro}.
 
 .h3 save_user_key [prog-primitives-keys-save-user-key]
 Assigns the key now and keeps the line in the key file of the user, replacing
