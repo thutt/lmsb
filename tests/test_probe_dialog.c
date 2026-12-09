@@ -43,9 +43,12 @@
 #include "events.h"
 #include "files.h"
 #include "macro.h"
+#include "macro_core.h"
 #include "macro_dialog.h"
+#include "macro_dir.h"
 #include "macro_edit.h"
 #include "macro_files.h"
+#include "macro_path.h"
 #include "test_tmp.h"
 #include "unused.h"
 
@@ -365,16 +368,36 @@ probe_next(void *context, struct layer_event *event)
 }
 
 
+/* The macro files come from the source tree (the file field completes with
+ * the module complete). */
 static int
 load(void *context, const char *name, int system, char **text, size_t *length)
 {
+    char path[PATH_MAX * 2];
+    FILE *stream;
+    char *block;
+    size_t got;
+
     LMSB_UNUSED(context);
     LMSB_UNUSED(system);
-    LMSB_UNUSED(name);
-    LMSB_UNUSED(text);
-    LMSB_UNUSED(length);
+    snprintf(path, sizeof path, "%s/%s", LMSB_MACROS_SOURCE, name);
+    stream = fopen(path, "rb");
+    if (stream == NULL) {
+        return 1;
+    }
+    block = malloc(65536);
+    if (block == NULL) {
+        fclose(stream);
 
-    return 1;
+        return 1;
+    }
+    got = fread(block, 1, 65535, stream);
+    fclose(stream);
+    block[got] = '\0';
+    *text = block;
+    *length = got;
+
+    return 0;
 }
 
 
@@ -410,6 +433,9 @@ start(struct fixture *fx)
     CHECK(macro_edit_register(fx->engine, &fx->editor) == 0);
     CHECK(macro_files_register(fx->engine) == 0);
     CHECK(macro_dialog_register(fx->engine) == 0);
+    CHECK(macro_general_register(fx->engine) == 0);
+    CHECK(macro_dir_register(fx->engine) == 0);
+    CHECK(macro_path_register(fx->engine) == 0);
     macro_set_loader(fx->engine, load, NULL);
     macro_set_message_sink(fx->engine, sink, fx);
 }

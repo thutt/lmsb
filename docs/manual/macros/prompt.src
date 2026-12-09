@@ -36,6 +36,11 @@ Function | Returns | What it does
 {c:prompt::file} | 1 or 0 | Ask for a file name.
 {c:prompt::command} | 1 or 0 | Ask for the name of a command.
 {c:prompt::yes_no} | 1 or 0 | Ask a question for y or n.
+{c:prompt::history_add} | 1 or 0 | Add a line to the history of a kind.
+{c:prompt::history_count} | number | The number of lines of a history.
+{c:prompt::history_get} | 1 or 0 | One line of a history.
+{c:prompt::history_lines} | list | All the lines of a history.
+{c:prompt::history_name} | string | The name of a history in the state.
 .end
 The first three return 1 when the person gave a line and put it in their
 last argument, a variable, and return 0 when the person pressed {k:Esc}.
@@ -65,6 +70,26 @@ of {x:mac-help} use it.
 {c:prompt::yes_no(question)} shows the question with " (y/n)" added.  The
 key {k:y} gives 1 and the key {k:n} gives 0, as does {k:Esc}.  Any other key
 is ignored.
+
+.h3 The history [mac-prompt-history]
+Every kind of prompt (search, translate, replace, command, file and so on)
+has a history of the lines that were typed.  The history is kept in the state
+of the session, so that it lasts between sessions ({n:prog-state-files}); the
+name under which a kind is kept is the name of the kind in lower case, with an
+underscore for each character that a name of the state cannot have, and at
+most 32 bytes.  {k:Up} at a prompt shows the older lines and {k:Down} the
+newer ones.  A line that ends with {k:Enter} goes to the history of its kind,
+moves to the end if it is there already, and the oldest line goes when there
+are more than the setting {c:state::history_lines} allows.  A kind whose name
+says it holds a secret (it has pass, secret, token, cred or auth in it) keeps
+no history.
+{c:prompt::history_add(kind, text)} adds a line, and gives 1, or 0 when the
+state refuses it.  {c:prompt::history_count(kind)} is the number of lines.
+{c:prompt::history_get(kind, n, text)} puts line n (from 1, the oldest) in
+the variable text and gives 1, or gives 0 when there is no such line.
+{c:prompt::history_lines(kind)} is the list of all the lines, the oldest
+first, and {c:prompt::history_name(kind)} is the name of the kind in the
+state.
 
 .h2 Settings [mac-prompt-settings]
 The module reads no setting itself.  The file prompts read one:

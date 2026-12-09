@@ -455,15 +455,32 @@ history_kind_name(const struct history *history, size_t index)
 
 /* A session. */
 
+static const struct prompt_services *default_services;
+
+
+void
+prompt_set_default_services(const struct prompt_services *services)
+{
+    default_services = services;
+}
+
+
+const struct prompt_services *
+prompt_default_services(void)
+{
+    return default_services;
+}
+
+
 void
 prompt_session_start(struct prompt_session *session, const char *initial,
-                     struct history *history, const char *kind,
+                     const struct prompt_services *services, const char *kind,
                      enum prompt_completion completion,
                      char *const *names, size_t name_count)
 {
     memset(session, 0, sizeof *session);
     prompt_start(&session->line, initial);
-    session->history = history;
+    session->services = services;
     snprintf(session->kind, sizeof session->kind, "%s", kind);
     session->completion = completion;
     session->names = names;
@@ -475,6 +492,7 @@ void
 prompt_session_free(struct prompt_session *session)
 {
     completion_free(&session->choices);
+    completion_free(&session->lines);
     free(session->ranked);
     session->ranked = NULL;
 }
@@ -502,11 +520,13 @@ live_update(struct prompt_session *session)
     session->selected = 0;
     session->moved = 0;
     session->matches = 0;
-    if (session->ranked != NULL) {
-        session->matches = complete_buffers(session->line.text,
-                                            session->buffers,
-                                            session->buffer_count,
-                                            session->ranked);
+    if (session->ranked != NULL && session->services != NULL &&
+        session->services->buffer_rank != NULL &&
+        session->services->buffer_rank(session->services->context,
+                                       session->line.text, session->buffers,
+                                       session->buffer_count, session->ranked,
+                                       &session->matches) != 0) {
+        session->matches = 0;
     }
 }
 
@@ -538,16 +558,31 @@ prompt_live_label(const struct complete_buffer *buffer, char *out,
 }
 
 
+/* Ask the services for the lines of the history, once for each session. */
+static void
+load_history(struct prompt_session *session)
+{
+    if (session->loaded != 0) {
+        return;
+    }
+    session->loaded = 1;
+    if (session->services != NULL && session->services->history_load != NULL &&
+        session->services->history_load(session->services->context,
+                                        session->kind,
+                                        &session->lines) != 0) {
+        completion_free(&session->lines);
+    }
+}
+
+
 /* Walk the history: older (direction one) or newer (zero). */
 static void
 walk_history(struct prompt_session *session, int older)
 {
     size_t count;
 
-    if (session->history == NULL) {
-        return;
-    }
-    count = history_count(session->history, session->kind);
+    load_history(session);
+    count = session->lines.count;
     if (older != 0) {
         if (count == 0) {
             return;
@@ -561,8 +596,7 @@ walk_history(struct prompt_session *session, int older)
             session->walk++;
         }
         prompt_start(&session->line,
-                     history_entry(session->history, session->kind,
-                                   count - 1 - session->walk));
+                     session->lines.items[count - 1 - session->walk]);
 
         return;
     }
@@ -577,8 +611,7 @@ walk_history(struct prompt_session *session, int older)
     }
     session->walk--;
     prompt_start(&session->line,
-                 history_entry(session->history, session->kind,
-                               count - 1 - session->walk));
+                 session->lines.items[count - 1 - session->walk]);
 }
 
 
@@ -619,10 +652,14 @@ complete_buffer_name(struct prompt_session *session)
     char text[PROMPT_MAX];
     size_t i;
 
-    if (session->matches == 0 ||
-        complete_buffer_text(session->line.text, session->buffers,
-                             session->ranked, session->matches, text,
-                             sizeof text) != 0) {
+    text[0] = '\0';
+    if (session->matches == 0 || session->services == NULL ||
+        session->services->buffer_text == NULL ||
+        session->services->buffer_text(session->services->context,
+                                       session->line.text, session->buffers,
+                                       session->buffer_count, session->ranked,
+                                       session->matches, text,
+                                       sizeof text) != 0) {
         session->tabbed = 0;
 
         return;
@@ -677,15 +714,17 @@ complete(struct prompt_session *session)
     found.items = NULL;
     found.count = 0;
     found.fold = 0;
-    if (session->completion == PROMPT_COMPLETE_FILES ||
-        session->completion == PROMPT_COMPLETE_DIRS) {
-        rc = complete_path(word, session->completion == PROMPT_COMPLETE_DIRS,
-                           session->ignore_case, &found);
-    } else if (strchr(word, ' ') != NULL) {
+    if (session->services == NULL || session->services->complete == NULL) {
+        rc = 0;
+    } else if (session->completion == PROMPT_COMPLETE_NAMES &&
+               strchr(word, ' ') != NULL) {
         rc = 0;
     } else {
-        rc = completion_names(word, session->names, session->name_count,
-                              &found);
+        rc = session->services->complete(session->services->context,
+                                         session->completion, word,
+                                         session->ignore_case,
+                                         session->names, session->name_count,
+                                         &found);
     }
     if (rc != 0 || found.count == 0) {
         session->tabbed = 0;
@@ -825,8 +864,10 @@ prompt_session_key(struct prompt_session *session, const char *name,
             prompt_start(&session->line, expanded);
         }
     }
-    if (state == PROMPT_DONE && session->history != NULL) {
-        history_add(session->history, session->kind, session->line.text);
+    if (state == PROMPT_DONE && session->services != NULL &&
+        session->services->history_add != NULL) {
+        session->services->history_add(session->services->context,
+                                       session->kind, session->line.text);
     }
     if (state == PROMPT_EDITING &&
         strcmp(before_text, session->line.text) != 0) {

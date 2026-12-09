@@ -91,4 +91,110 @@ module prompt {
     {
         return ask_key(question + " (y/n)", "yn") == 'y';
     }
+
+
+    /*
+     * The history of the prompts.  Every kind of prompt (search, translate,
+     * replace, command, file and so on) has a list of the lines which were
+     * typed, kept in the state of the session under the name of the kind, so
+     * that it lasts between sessions and is shared by every lmsb of the
+     * person.  The editor asks for the lines of a kind when the person walks
+     * the history of a prompt with Up and Down (history_lines), and gives it
+     * every line which ends with Enter (history_add).
+     */
+
+    /* The name under which the history of a kind is kept: the letters in
+     * lower case, and an underscore for every character which a name of the
+     * state cannot have, at most 32 bytes. */
+    string history_name(string kind)
+    {
+        string name;
+        string one;
+        int at;
+        int count;
+
+        name = "";
+        count = strlen(kind);
+        at = 1;
+        while (at <= count && strlen(name) < 32) {
+            one = lower(substr(kind, at, 1));
+            if ((one >= "a" && one <= "z") || (one >= "0" && one <= "9") ||
+                one == "." || one == "-" || one == "_") {
+                name += one;
+            } else if (name != "" && substr(name, strlen(name), 1) != "_") {
+                name += "_";
+            }
+            at = at + 1;
+        }
+        while (name != "" && substr(name, strlen(name), 1) == "_") {
+            name = substr(name, 1, strlen(name) - 1);
+        }
+
+        return name;
+    }
+
+
+    /* The lines of the history of the kind, the oldest first. */
+    list history_lines(string kind)
+    {
+        list found;
+        string line;
+        string name;
+        int at;
+
+        name = history_name(kind);
+        at = state_history_count(name) - 1;
+        while (at >= 0) {
+            if (state_history_get(name, at, line)) {
+                list_append(found, line);
+            }
+            at = at - 1;
+        }
+
+        return found;
+    }
+
+
+    /* Add a line to the history of the kind.  An empty line is not added; a
+     * line which is there already moves to the end; the oldest line goes
+     * when there are more than the state keeps (the setting
+     * state::history_lines).  Returns 1 if the line is in the history, 0 if
+     * the state refused it (a kind whose name says it holds secrets, a line
+     * with a line end). */
+    int history_add(string kind, string text)
+    {
+        if (history_name(kind) == "") {
+            return 0;
+        }
+
+        return state_history_add(history_name(kind), text);
+    }
+
+
+    /* The number of lines of the history of the kind. */
+    int history_count(string kind)
+    {
+        return state_history_count(history_name(kind));
+    }
+
+
+    /* The line of the history of the kind with the number (from 1, the oldest
+     * is 1) is put in the last argument, a variable.  Returns 1, or 0 when
+     * there is no such line (the variable is then not changed). */
+    int history_get(string kind, int number, string text)
+    {
+        string line;
+        int count;
+
+        count = history_count(kind);
+        if (number < 1 || number > count) {
+            return 0;
+        }
+        if (!state_history_get(history_name(kind), count - number, line)) {
+            return 0;
+        }
+        put_parm(2, line);
+
+        return 1;
+    }
 }

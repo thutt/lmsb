@@ -28,6 +28,7 @@
 #include "events.h"
 #include "files.h"
 #include "macro.h"
+#include "macro_core.h"
 #include "macro_dialog.h"
 #include "macro_edit.h"
 #include "macro_ui.h"
@@ -239,6 +240,7 @@ start(struct fixture *fx, int with_hooks)
     CHECK(macro_edit_register(fx->engine, &fx->editor) == 0);
     CHECK(macro_dialog_register(fx->engine) == 0);
     CHECK(macro_ui_register(fx->engine) == 0);
+    CHECK(macro_general_register(fx->engine) == 0);
     macro_set_loader(fx->engine, load, NULL);
     macro_set_message_sink(fx->engine, sink, fx);
 }

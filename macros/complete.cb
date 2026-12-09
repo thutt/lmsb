@@ -1,0 +1,377 @@
+/* Copyright (c) 2026 Logic Magicians Software */
+/*
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+
+/*
+ * The completion of names for the prompt: the rules and the lists.  The
+ * prompt (the widget of the line, in C) asks for the choices which complete
+ * the text before the cursor; this module gives them as a list of strings, and
+ * the widget finds what they have in common and shows the menu.
+ *
+ * Path names.  path lists the entries which complete the text.  An entry is
+ * the whole text with the last name completed, so that it can replace the
+ * text; a directory ends with a slash.  The part which the person typed is
+ * kept as typed: a leading tilde and the variables are expanded only to find
+ * the directory, and they stay in the text.  A relative name is relative to
+ * the current directory of the editor.  Names which start with a dot are
+ * listed only when the name typed starts with a dot, and "." and ".." are
+ * never listed except that the name typed "." or ".." completes to "../".  A
+ * directory which cannot be read gives no entries and no error.  The case of
+ * the letters typed matters unless ignore_case is not zero.  A name on
+ * another computer (/ssh:HOST:/PATH) is completed in the same way, from the
+ * directory which the macros of the remote files have read into the cache of
+ * directories (dir_list reads it there); a directory which is not in the
+ * cache is asked for with dircache_miss, and the prompt completes again when
+ * it has been read.
+ *
+ * Buffers.  buffer_rank ranks the buffers for the text typed: first the
+ * buffers whose name starts with the text, then those whose name contains it,
+ * then those whose file path contains it (so that "src/ma" finds "main.c" of
+ * the directory src).  The letters are compared without regard to case.  A
+ * buffer whose name is exactly the text comes before the others of its class.
+ * Among the other buffers of one class the current buffer comes last and the
+ * others are in the order of use, the most recently used first.
+ */
+
+module complete {
+    /* The length of "/ssh:HOST:" at the start of the text, or 0. */
+    static int remote_prefix(string text)
+    {
+        int colon;
+
+        if (substr(text, 1, 5) != "/ssh:") {
+            return 0;
+        }
+        colon = index(substr(text, 6, strlen(text)), ":");
+        if (colon == 0) {
+            return 0;
+        }
+
+        return 5 + colon;
+    }
+
+
+    /* Whether the name starts with the base, with case ignored if asked. */
+    static int starts_with(string name, string base, int ignore_case)
+    {
+        if (ignore_case) {
+            return lower(substr(name, 1, strlen(base))) == lower(base);
+        }
+
+        return substr(name, 1, strlen(base)) == base;
+    }
+
+
+    /* Whether the path is a directory, a link to a directory included. */
+    static int is_directory(string path)
+    {
+        list fields;
+
+        if (!file_stat(path, fields)) {
+            return 0;
+        }
+
+        return list_get(fields, 8) == "d";
+    }
+
+
+    /* The directory and the name joined with one slash. */
+    static string joined(string directory, string name)
+    {
+        if (substr(directory, strlen(directory), 1) == "/") {
+            return directory + name;
+        }
+
+        return directory + "/" + name;
+    }
+
+
+    /* The text of the name alone, "~" or "$VAR", when it names a directory:
+     * the one choice is the name with a slash. */
+    static list bare(string text)
+    {
+        list found;
+        string expanded;
+
+        if (path_expand(text, expanded) && expanded != text &&
+            is_directory(expanded)) {
+            list_append(found, text + "/");
+        }
+
+        return found;
+    }
+
+
+    /* The choices which complete the path in the text.  With dirs_only not
+     * zero only directories are listed.  The choices are sorted. */
+    list path(string text, int dirs_only, int ignore_case)
+    {
+        list found;
+        list names;
+        list modes;
+        list owners;
+        list sizes;
+        list times;
+        string shown;
+        string base;
+        string directory;
+        string name;
+        string full;
+        string suffix;
+        int prefix;
+        int remote;
+        int count;
+        int at;
+        int hidden;
+        int is_dir;
+
+        prefix = rindex(text, "/");
+        shown = substr(text, 1, prefix);
+        base = substr(text, prefix + 1, strlen(text));
+        remote = remote_prefix(text);
+        if (remote > 0) {
+            /* A lone tilde completes to the home directory (the part after
+             * it is listed when the person goes on). */
+            if (substr(text, remote + 1, strlen(text)) == "~") {
+                list_append(found, text + "/");
+
+                return found;
+            }
+            if (prefix == 0 || prefix <= remote) {
+                return found;
+            }
+            directory = shown;
+        } else if (prefix == 0) {
+            if (substr(text, 1, 1) == "~" || substr(text, 1, 1) == "$") {
+                return bare(text);
+            }
+            directory = ".";
+        } else if (!path_expand(shown, directory)) {
+            return found;
+        }
+        count = dir_list(directory, names, modes, owners, sizes, times, 1);
+        if (count < 0) {
+            if (remote > 0 && !dircache_has(directory)) {
+                dircache_miss(directory);
+            }
+
+            return found;
+        }
+        if (remote == 0 && (base == "." || base == "..")) {
+            list_append(found, shown + "../");
+        }
+        hidden = substr(base, 1, 1) == ".";
+        at = 1;
+        while (at <= count) {
+            name = list_get(names, at);
+            if ((hidden || substr(name, 1, 1) != ".") &&
+                (base == "" || starts_with(name, base, ignore_case))) {
+                is_dir = substr(list_get(modes, at), 1, 1) == "d";
+                if (!is_dir && substr(list_get(modes, at), 1, 1) == "l") {
+                    is_dir = is_directory(joined(directory, name));
+                }
+                if (is_dir || !dirs_only) {
+                    suffix = "";
+                    if (is_dir) {
+                        suffix = "/";
+                    }
+                    list_append(found, shown + name + suffix);
+                }
+            }
+            at = at + 1;
+        }
+        list_sort(found, 0);
+
+        return found;
+    }
+
+
+    /* The names of the list which start with the text, sorted, with none
+     * twice. */
+    list names(string text, list candidates)
+    {
+        list found;
+        int count;
+        int at;
+        string name;
+
+        count = list_count(candidates);
+        at = 1;
+        while (at <= count) {
+            name = list_get(candidates, at);
+            if (starts_with(name, text, 0)) {
+                list_append(found, name);
+            }
+            at = at + 1;
+        }
+        list_sort(found, 0);
+        list_unique(found);
+
+        return found;
+    }
+
+
+    /* Whether the hay contains the needle, with case ignored. */
+    static int contains(string hay, string needle)
+    {
+        return needle == "" || index(lower(hay), lower(needle)) > 0;
+    }
+
+
+    /* How the buffer matches the text typed: 0 the name starts with it, 1
+     * the name contains it, 2 the path contains it, -1 it does not match. */
+    static int buffer_class(string typed, string name, string file)
+    {
+        if (lower(substr(name, 1, strlen(typed))) == lower(typed)) {
+            return 0;
+        }
+        if (contains(name, typed)) {
+            return 1;
+        }
+        if (file != "" && contains(file, typed)) {
+            return 2;
+        }
+
+        return -1;
+    }
+
+
+    /*
+     * The buffers which match the text, best first, as their numbers in the
+     * lists given (from 1): "names" and "paths" have one item for each buffer;
+     * "orders" says when each was used (0 for the buffer used last, 1 for the
+     * one before, and so on); "current" is the number of the current buffer,
+     * or 0.
+     */
+    list buffer_rank(string typed, list names, list paths, list orders,
+                     int current)
+    {
+        list keys;
+        list found;
+        string key;
+        string text;
+        int count;
+        int at;
+        int class;
+        int exact;
+        int is_current;
+        int tab;
+
+        count = list_count(names);
+        at = 1;
+        while (at <= count) {
+            class = buffer_class(typed, list_get(names, at),
+                                 list_get(paths, at));
+            if (class >= 0) {
+                exact = 1;
+                if (typed != "" && list_get(names, at) == typed) {
+                    exact = 0;
+                }
+                is_current = 0;
+                if (at == current) {
+                    is_current = 1;
+                }
+                sprintf(key, "%d%d%d%08d%08d", class, exact, is_current,
+                        list_get(orders, at), at);
+                list_append(keys, key);
+            }
+            at = at + 1;
+        }
+        list_sort(keys, 0);
+        count = list_count(keys);
+        at = 1;
+        while (at <= count) {
+            text = list_get(keys, at);
+            list_append(found, atoi(substr(text, 12, strlen(text)), 10));
+            at = at + 1;
+        }
+
+        return found;
+    }
+
+
+    /*
+     * The text which Tab puts into the line of a buffer prompt: the longest
+     * start which the names of all the matching buffers whose name starts with
+     * the text share, or the whole name when only one buffer matches at all.
+     * "ranked" is the result of buffer_rank.  The text is empty when there is
+     * nothing to add to what was typed.
+     */
+    string buffer_text(string typed, list names, list ranked)
+    {
+        string first;
+        string name;
+        string common;
+        int matches;
+        int at;
+        int same;
+        int length;
+        int found;
+
+        matches = list_count(ranked);
+        found = 0;
+        at = 1;
+        while (at <= matches) {
+            name = list_get(names, list_get(ranked, at));
+            if (lower(substr(name, 1, strlen(typed))) == lower(typed)) {
+                if (!found) {
+                    found = 1;
+                    first = name;
+                    common = name;
+                } else {
+                    same = 0;
+                    length = strlen(common);
+                    while (same < length &&
+                           lower(substr(common, same + 1, 1)) ==
+                           lower(substr(name, same + 1, 1))) {
+                        same = same + 1;
+                    }
+                    common = substr(common, 1, same);
+                }
+            }
+            at = at + 1;
+        }
+        if (!found) {
+            if (matches != 1) {
+                return "";
+            }
+            first = list_get(names, list_get(ranked, 1));
+            common = first;
+        }
+        common = whole_characters(first, strlen(common));
+        if (strlen(common) <= strlen(typed)) {
+            return "";
+        }
+
+        return common;
+    }
+
+
+    /* The first "length" bytes of the text, shortened to end before the start
+     * of a character. */
+    static string whole_characters(string text, int length)
+    {
+        if (length >= strlen(text)) {
+            return text;
+        }
+        while (length > 0 && substr(text, length + 1, 1) >= "\x80" &&
+               substr(text, length + 1, 1) <= "\xbf") {
+            length = length - 1;
+        }
+
+        return substr(text, 1, length);
+    }
+}

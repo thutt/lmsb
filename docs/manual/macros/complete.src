@@ -1,0 +1,124 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module complete.
+.doc The complete module
+.h1 The complete module [mac-complete]
+.ix complete module
+.ix Completion
+.ix Tab completion
+The module {c:complete} makes the choices which {k:Tab} shows at a prompt: the
+names of files and directories, the names of commands, and the buffers which
+match what is typed.  The line of the prompt is edited by the program; when a
+person presses {k:Tab} lmsb asks this module for the list of the names which
+complete the text before the cursor, completes as far as they are the same,
+and shows a menu of them when they are several.  A person does not run
+the module: it has no command and no key.  The prompts of {x:mac-prompt} use
+it, and so do the prompts of other modules.
+
+.h2 Commands [mac-complete-commands]
+No key runs the module and a person does not run a function of it by name.
+The functions below are for macros.
+
+.h3 Functions for macros [mac-complete-functions]
+.table 22 14 24
+Function | Returns | What it does
+{c:complete::path} | list | The names of files which complete a text.
+{c:complete::names} | list | The names of a list which complete a text.
+{c:complete::buffer_rank} | list | The buffers which match a text.
+{c:complete::buffer_text} | string | The text which {k:Tab} adds in a buffer
+ | | prompt.
+.end
+
+.h3 complete::path [mac-complete-path]
+{c:complete::path(text, dirs_only, ignore_case)} lists the files and
+directories which complete the text, sorted.  An item is the whole text with
+the last name completed, so that it can replace the text; a directory ends
+with a slash.  The part which the person typed is kept as typed: a leading
+tilde and the variables are expanded only to find the directory
+({c:path_expand}), and they stay in the text.  A relative name is relative to
+the current directory.  Names which start with a dot are listed only when the
+name typed starts with a dot, and {c:.} and {c:..} are never listed, except
+that the name typed {c:.} or {c:..} completes to {c:../}.  A directory which
+cannot be read gives no items.  With {c:dirs_only} not zero only directories
+are listed; a link to a directory is a directory.  Case matters unless
+{c:ignore_case} is not zero.  A name {c:/ssh:HOST:/DIR/} is completed in the
+same way from the directory which the module {x:mac-remote} has read into the
+cache of directories; when the directory is not there, the function asks for
+it with {c:dircache_miss} and gives no items, and the prompt completes again
+when the directory has been read.  The name {c:/ssh:HOST:~} completes to
+{c:/ssh:HOST:~/}.
+
+.h3 complete::names [mac-complete-names]
+{c:complete::names(text, candidates)} lists the names of the list
+{c:candidates} which start with the text, in the order of the bytes, with none
+twice.  The case matters.  The prompt for the name of a command uses it with
+the names which {c:prompt_names} gave.
+
+.h3 complete::buffer_rank [mac-complete-buffer-rank]
+{c:complete::buffer_rank(typed, names, paths, current)} ranks the buffers for
+the text typed.  The lists {c:names} and {c:paths} have an item for each
+buffer in the order of use, the most recent first, and {c:current} is the
+number of the current buffer or 0.  The function returns the numbers of the
+buffers which match, best first: the buffers whose name starts with the text,
+then those whose name contains it, then those whose file path contains it (so
+that {c:src/ma} finds {c:main.c} of the directory {c:src}).  The case of the
+letters does not matter.  A buffer whose name is exactly the text comes before
+the others of its class; among the others of one class the current buffer
+comes last and the others are in the order of use.
+
+.h3 complete::buffer_text [mac-complete-buffer-text]
+{c:complete::buffer_text(typed, names, ranked)} gives the text which {k:Tab}
+puts into the line of a buffer prompt: the longest start which the names of
+all the matching buffers whose name starts with the text share, or the whole
+name when only one buffer matches at all.  {c:ranked} is the result of
+{c:complete::buffer_rank}.  The text is empty when there is nothing to add to
+what was typed.
+
+.h2 Settings [mac-complete-settings]
+The module reads no setting itself.  The prompts for files read the setting
+{c:prompt::ignore_case}, which {x:mac-prompt} describes, and pass it as
+{c:ignore_case}.
+
+.h2 Messages [mac-complete-messages]
+The module gives no message of its own.
+
+.h2 Example [mac-complete-example]
+A macro which shows the names of the files of the current directory which
+start with {c:ab}.  Run it by name with {k:Shift-Alt-x}.
+.code
+module demo {
+    void files(void)
+    {
+        list found;
+
+        found = complete::path("ab", 0, 0);
+        if (list_count(found) > 0) {
+            message("%d names, the first is %s.", list_count(found),
+                    list_get(found, 1));
+        } else {
+            message("No names.");
+        }
+    }
+}
+.end
+Press {k:Shift-Alt-x}, type {c:demo::files} and press {k:Enter}.  In a
+directory with the files {c:abc.txt} and {c:abd.txt} the message has the
+number 2 and the name {c:abc.txt} in it.
+
+.h2 Related [mac-complete-related]
+{x:mac-prompt} describes the questions on the bottom row, which ask this
+module.  {x:mac-picklist} shows a list with a filter.  {x:mac-remote} reads
+the directories of other systems.

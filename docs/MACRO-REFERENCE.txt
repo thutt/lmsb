@@ -2827,11 +2827,12 @@ format".
           {
               string first, last;
 
-              history_add("search", "alpha");
-              history_add("search", "beta");
-              history_add("search", "alpha");     // Moves to the end.
-              history_get("search", 1, first);
-              history_get("search", history_count("search"), last);
+              prompt::history_add("search", "alpha");
+              prompt::history_add("search", "beta");
+              prompt::history_add("search", "alpha");     // Moves to the end.
+              prompt::history_get("search", 1, first);
+              prompt::history_get("search", prompt::history_count("search"),
+                                  last);
               return first + " " + last;
           }
 
@@ -2853,7 +2854,7 @@ format".
           }
       }
   [history_demo.expect]
-      editor
+      session
       run history_demo::lines
       result "beta alpha"
       run history_demo::levels
@@ -4946,16 +4947,27 @@ primitive which waits for the person returns 0.
       The list of names which Tab completes in a prompt with the completion
       "name".  Returns 1.
 
-  history_add (string kind, string text)
-      Adds a line to the history of a kind of prompt (an empty line is not
-      kept; a line which is there goes to the end).  Returns 1.
+  prompt::history_add (string kind, string text)
+      Adds a line to the history of a kind of prompt, kept in the state of the
+      session (macros/prompt.cb).  An empty line is not kept; a line which is
+      there goes to the end.  Returns 1, or 0 when the state refuses it (a
+      kind whose name says it holds secrets, a line with a line end).
 
-  history_count (string kind)
+  prompt::history_count (string kind)
       The number of lines of that history.
 
-  history_get (string kind, int n, out string text)
+  prompt::history_get (string kind, int n, out string text)
       Line n of the history, from 1 (the oldest).  Returns 1, or 0 if there
       is none.
+
+  prompt::history_lines (string kind)
+      The lines of that history as a list, the oldest first.  The prompt asks
+      for it when the person walks the history with Up and Down.
+
+  prompt::history_name (string kind)
+      The name under which the history of the kind is kept in the state: the
+      letters in lower case and an underscore for every character which a name
+      of the state cannot have.
 
   [dialog_demo.cb]
       module dialog_demo {
@@ -5150,11 +5162,12 @@ primitive which waits for the person returns 0.
           {
               string first, last;
 
-              history_add("search", "alpha");
-              history_add("search", "beta");
-              history_add("search", "alpha");     // Moves to the end.
-              history_get("search", 1, first);
-              history_get("search", history_count("search"), last);
+              prompt::history_add("search", "alpha");
+              prompt::history_add("search", "beta");
+              prompt::history_add("search", "alpha");     // Moves to the end.
+              prompt::history_get("search", 1, first);
+              prompt::history_get("search", prompt::history_count("search"),
+                                  last);
               return first + " " + last;
           }
 
@@ -11177,9 +11190,6 @@ names, with the place where each is described.
   highlight_role                     9.19
   highlight_set                      9.19
   highlight_set_limit                9.19
-  history_add                        9.10
-  history_count                      9.10
-  history_get                        9.10
   ide::start                         9.14
   ide::start_at                      9.14
   ide::status                        9.14
@@ -11351,6 +11361,11 @@ names, with the place where each is described.
   process                            9.25
   prompt::command                    9.14
   prompt::file                       9.14
+  prompt::history_add                9.10
+  prompt::history_count              9.10
+  prompt::history_get                9.10
+  prompt::history_lines              9.10
+  prompt::history_name               9.10
   prompt::line                       9.14
   prompt::yes_no                     9.14
   prompt_names                       9.10

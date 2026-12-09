@@ -186,10 +186,64 @@ enum prompt_completion {
     PROMPT_COMPLETE_BUFFERS         /* See prompt_session_buffers. */
 };
 
+/*
+ * What the prompt asks of its surroundings, so that the history and the
+ * completion are not part of it: the editor fills these functions with macros
+ * (macro_dialog.c; the modules prompt and complete).  Any of them may be NULL,
+ * which means there is no history, or no choices.  Each returns nonzero if
+ * memory is short or the macro failed.
+ *
+ *   history_load  The lines of the history of the kind, the oldest first.
+ *   history_add   Give a line, which ended with Enter, to the history.
+ *   complete      The choices which complete the text (see below) for a
+ *                 prompt of the kind (files, directories or the names which
+ *                 the session has), each the whole text with the last word
+ *                 completed.  Case is ignored when ignore_case is not zero.
+ *   buffer_rank   The numbers (from 0) of the buffers which match the typed
+ *                 text, best first, in "out" (room for "count"); "matches" is
+ *                 how many.
+ *   buffer_text   The text which Tab puts into the line of a buffer prompt,
+ *                 given the ranked buffers; empty when there is nothing to
+ *                 add.
+ */
+struct prompt_services {
+    void *context;
+    int (*history_load)(void *context, const char *kind,
+                        struct completion *lines);
+    int (*history_add)(void *context, const char *kind, const char *text);
+    int (*complete)(void *context, enum prompt_completion kind,
+                    const char *text, int ignore_case, char *const *names,
+                    size_t name_count, struct completion *out);
+    int (*buffer_rank)(void *context, const char *typed,
+                       const struct complete_buffer *buffers, size_t count,
+                       size_t *out, size_t *matches);
+    int (*buffer_text)(void *context, const char *typed,
+                       const struct complete_buffer *buffers, size_t count,
+                       const size_t *ranked, size_t matches, char *out,
+                       size_t size);
+};
+
+
+/*
+ * The services of a part of the program which starts a session and does not
+ * know the editor (the dialogs): the program gives them with
+ * prompt_set_default_services (macro_dialog_install does it), and
+ * prompt_default_services returns them, or NULL when there are none.
+ */
+void
+prompt_set_default_services(const struct prompt_services *services);
+
+
+const struct prompt_services *
+prompt_default_services(void);
+
+
 struct prompt_session {
     struct prompt_line line;
-    struct history *history;            /* Or NULL for none. */
+    const struct prompt_services *services;     /* Or NULL for none. */
     char kind[HISTORY_NAME];
+    struct completion lines;            /* The history, oldest first. */
+    int loaded;                         /* "lines" has been asked for. */
     size_t walk;                        /* A line, counting from newest. */
     int walking;                        /* The history is being walked. */
     char typed[PROMPT_MAX];             /* The text before the walk began. */
@@ -212,13 +266,13 @@ struct prompt_session {
 
 
 /*
- * Start a session with the text in the line.  "history" and "kind" say where
- * the lines go (NULL for no history); "names" must stay as long as the
- * session.
+ * Start a session with the text in the line.  "services" (or NULL for none)
+ * and "kind" say where the lines of the history go and where the choices
+ * come from; "names" must stay as long as the session.
  */
 void
 prompt_session_start(struct prompt_session *session, const char *initial,
-                     struct history *history, const char *kind,
+                     const struct prompt_services *services, const char *kind,
                      enum prompt_completion completion,
                      char *const *names, size_t name_count);
 

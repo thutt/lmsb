@@ -225,8 +225,6 @@ start_for(struct macro_editor *editor)
     struct session_env *env = macro_config_attached();
     char message[PATH_MAX + 200];
     char path[PATH_MAX + 64];
-    size_t i;
-    size_t j;
 
     if (served == editor && served_env == env && ring_ready != 0) {
         return;
@@ -249,19 +247,6 @@ start_for(struct macro_editor *editor)
         fprintf(stderr, "lmsb: %s\n", message);
     }
     saved_serial = ring.serial;
-    if (editor->dialogs != NULL) {
-        for (i = 0; i < env->state.history_count; i++) {
-            const struct state_history *list = &env->state.histories[i];
-
-            if (strcmp(list->name, SESSION_RECENT_HISTORY) == 0) {
-                continue;
-            }
-            for (j = 0; j < list->entries.count; j++) {
-                history_add(&editor->dialogs->history, list->name,
-                            list->entries.items[j]);
-            }
-        }
-    }
     if (editor->marks != NULL && editor->marks->scrap.kind == SCRAP_NONE) {
         const struct sring_entry *newest = sring_get(&ring, 0);
 
@@ -312,22 +297,8 @@ session_prims_state_save(struct macro_editor *editor,
 {
     char path[PATH_MAX + 64];
     char message[PATH_MAX + 200];
-    size_t i;
-    size_t j;
 
     start_for(editor);
-    if (editor->dialogs != NULL) {
-        const struct history *history = &editor->dialogs->history;
-
-        for (i = 0; i < history_kind_count(history); i++) {
-            const char *kind = history_kind_name(history, i);
-
-            for (j = 0; j < history_count(history, kind); j++) {
-                state_history_add(&env->state, kind,
-                                  history_entry(history, kind, j));
-            }
-        }
-    }
     if (editor->marks != NULL && editor->marks->scrap.kind != SCRAP_NONE &&
         editor->marks->scrap.length != 0) {
         const struct scrap *scrap = &editor->marks->scrap;

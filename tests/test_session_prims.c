@@ -151,11 +151,11 @@ static const char probe_source[] =
     "    }\n"
     "    int hist_add(string kind, string text)\n"
     "    {\n"
-    "        return history_add(kind, text);\n"
+    "        return prompt::history_add(kind, text);\n"
     "    }\n"
     "    int hist_count(string kind)\n"
     "    {\n"
-    "        return history_count(kind);\n"
+    "        return prompt::history_count(kind);\n"
     "    }\n"
     "    string recent(void)\n"
     "    {\n"
@@ -426,7 +426,8 @@ test_state_round_trip(void)
     CHECK(run("probe::hist_add \"edit\" \"one.txt\"") == 1);
     CHECK(run("probe::hist_add \"edit\" \"two.txt\"") == 1);
     CHECK(run("probe::hist_add \"find\" \"needle\"") == 1);
-    CHECK(run("probe::hist_add \"password\" \"hunter2\"") == 1);
+    /* A kind which holds secrets is refused when the line is added. */
+    CHECK(run("probe::hist_add \"password\" \"hunter2\"") == 0);
     CHECK(run("state_save") == 1);
     helper_path(state_dir, "ring.txt", path, sizeof path);
     CHECK(helper_exists(path) != 0);

@@ -276,52 +276,6 @@ Result: 1.
 Messages: none.
 Related: {c:dialog_set_int}, {x:prog-primitives-dialogs-dialog-set-int}.
 
-.h3 history_add [prog-primitives-dialogs-history-add]
-Adds a line to the history of a kind of prompt (an empty line is not kept; a
-line which is there goes to the end).
-.code
-history_add (string kind, string text)
-.end
-Arguments:
-.table 18 43
-Argument | Type
-{c:kind} | a string
-{c:text} | a string
-.end
-Result: 1.
-Messages: none.
-Related: {c:history_count}, {x:prog-primitives-dialogs-history-count}.
-
-.h3 history_count [prog-primitives-dialogs-history-count]
-Returns the number of lines of that history.
-.code
-history_count (string kind)
-.end
-Arguments:
-.table 18 43
-Argument | Type
-{c:kind} | a string
-.end
-Result: The number of lines of that history.
-Messages: none.
-Related: {c:history_add}, {x:prog-primitives-dialogs-history-add}.
-
-.h3 history_get [prog-primitives-dialogs-history-get]
-Line n of the history, from 1 (the oldest).
-.code
-history_get (string kind, int n, out string text)
-.end
-Arguments:
-.table 18 43
-Argument | Type
-{c:kind} | a string
-{c:n} | an int
-{c:text} | a variable of type string, set by the primitive
-.end
-Result: 1, or 0 if there is none.
-Messages: none.
-Related: {c:history_count}, {x:prog-primitives-dialogs-history-count}.
-
 .h3 menu_run [prog-primitives-dialogs-menu-run]
 A pop-up menu in the middle of the screen.  The entries are strings: & marks
 the hot key, {c:~} in front disables, "-" is a separator, and two more blanks
