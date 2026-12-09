@@ -127,6 +127,14 @@ Done
   compress               done.  Language library.  compress (s): each run of
                          blanks (spaces, tabs) becomes its last character;
                          the blanks at the end go (probe 54).
+  string_columns         done.  string_columns (text, column): the screen
+                         columns which the text takes when it starts at the
+                         column (from 1) of the current buffer, by the column
+                         rule of the buffer (wide characters, combining marks,
+                         the tab stops).  A column below 1 is an error.
+  raise_error            done.  raise_error (format, ...): ends the running
+                         macro with an error whose text is the formatted
+                         message.
   copy                   done. Marks and scrap (macro_marks.c). copy (append):
                          the marked block (or, with no mark, the line of the
                          cursor) goes into the scrap with its kind, and the

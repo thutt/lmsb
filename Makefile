@@ -233,6 +233,7 @@ PROGRAM_OBJECTS = main args charwidth screen boxdraw ctldraw keynames buffer \
 	macro_search \
 	wrap \
 	macro_wrap \
+	macro_text \
 	complete \
 	picklist \
 	macro_path \
@@ -505,6 +506,7 @@ CORE_OBJECTS = args charwidth screen keynames boxdraw ctldraw buffer cursor \
 	macro_search \
 	wrap \
 	macro_wrap \
+	macro_text \
 	complete \
 	picklist \
 	macro_path \

@@ -2460,6 +2460,47 @@ bytes.  A character of UTF-8 which has more than one byte counts for each.
       run lib_compress::rest
       result "[a..b]"
 
+  string_columns (string text, int column)
+      The number of screen columns which text takes when it starts at the
+      column (from 1) of the current buffer.  The rule is the one of the
+      buffer: a character of East Asian width takes two columns, a combining
+      mark none, a tab goes to the next tab stop of the buffer and every other
+      character takes one; a byte which is not valid UTF-8 takes one.  A column
+      below 1 is an error.  A module which fills text to a width (the module
+      wp) uses it.
+
+  [lib_columns.cb]
+      module lib_columns {
+          // A letter takes one column, also when it has more than one byte, and
+          // a character of East Asian width takes two.
+          string widths(void)
+          {
+              string trail;
+
+              sprintf(trail, "%d %d %d", string_columns("abc", 1),
+                      string_columns("\xc3\xa9", 1),
+                      string_columns("\xe4\xb8\x96", 1));
+              return trail;
+          }
+
+          // A tab goes to the next tab stop of the buffer (every 8 columns at
+          // first), so its width depends on the column where the text starts.
+          string tabs(void)
+          {
+              string trail;
+
+              sprintf(trail, "%d %d", string_columns("\t", 1),
+                      string_columns("a\t", 5));
+              return trail;
+          }
+      }
+  [lib_columns.expect]
+      editor
+      run lib_columns::widths
+      result "3 1 2"
+      run lib_columns::tabs
+      result "8 4"
+
   upper (string s)
       s with the ASCII letters a to z made capitals.  Other bytes stay.
 
@@ -2672,6 +2713,27 @@ format".
   error (string format, ...)
       The same, marked as an error (the editor shows it as one).  The macro
       goes on.  Returns void.
+
+  raise_error (string format, ...)
+      Ends the running macro with an error whose text is the message of the
+      format (9.3), as an error of a primitive does: the commands which ran
+      from it stop, and the person sees the text with the place of the call.
+      The macro cannot go on.  Does not return.
+
+  [lib_raise_error.cb]
+      module lib_raise_error {
+          // The macro ends at the call, with the message as its error; the text
+          // after the call is not run.
+          int check(void)
+          {
+              raise_error("bad input %s", "x");
+              return 1;
+          }
+      }
+  [lib_raise_error.expect]
+      editor
+      run lib_raise_error::check
+      error lib_raise_error.cb:6:9: bad input x (in lib_raise_error::check)
 
   inq_message (out string text)
       The last message which was shown goes into text.  Returns 1 if there is
@@ -11130,6 +11192,7 @@ names, with the place where each is described.
   push_back                          9.15
   put_parm                           9.4
   raise_anchor                       9.8
+  raise_error                        9.3
   read                               9.6
   read_char                          9.15
   read_data_file                     9.15
@@ -11266,6 +11329,7 @@ names, with the place where each is described.
   static                             4.2
   stop_job                           9.13
   string                             3
+  string_columns                     9.1
   string_match                       9.27
   string_replace                     9.27
   strlen                             9.1
