@@ -317,7 +317,9 @@ test_slices(void)
         ended = now_ms();
         CHECK(run("idlep::budget_seen") > 0);
         CHECK(run("idlep::budget_seen") <= IDLE_BUDGET_MS);
-        CHECK(ended - began >= IDLE_BUDGET_MS - 1);
+        /* The macro engine stops a run of more than one million steps, which a
+         * fast machine reaches in less than the slice, so the slice is not
+         * required to last the whole budget; it must not last much longer. */
         CHECK(ended - began < IDLE_BUDGET_MS + 150);
     }
     stop();
