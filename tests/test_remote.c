@@ -398,9 +398,10 @@ test_open(void)
 }
 
 
-/* More bytes than the job runner keeps are an error, not a cut text. */
+/* A file of more than 16 MiB (the old limit of the job runner) is read whole:
+ * a remote file has no limit but that of a local one. */
 static void
-test_too_large(void)
+test_large(void)
 {
     char name[PATH_MAX * 4];
     char local[PATH_MAX * 4];
@@ -422,9 +423,9 @@ test_too_large(void)
     remote_name(name, sizeof name, "h", "huge.txt");
     fresh();
     CHECK(open_and_wait(name) == FILES_PENDING);
-    CHECK(messages.count == 1 && messages.is_error[0] != 0);
-    CHECK(strstr(messages.text[0], "too large") != NULL);
-    CHECK(buffer_is("", 0));
+    CHECK(messages.count == 1 && messages.is_error[0] == 0);
+    CHECK(strstr(messages.text[0], "Read 17825792 bytes") != NULL);
+    CHECK(buffer_size(buffer) == conv_size(17 << 20));
     CHECK(unlink(local) == 0);
 }
 
@@ -719,6 +720,21 @@ test_save(void)
 }
 
 
+/* Run the jobs until the messages are there. */
+static void
+wait_messages(size_t count)
+{
+    int turns;
+
+    for (turns = 0; turns < 5000 && messages.count < count; turns++) {
+        struct timespec nap = { 0, 2000000 };
+
+        net_poll(&net);
+        nanosleep(&nap, NULL);
+    }
+}
+
+
 static void
 test_save_while_busy(void)
 {
@@ -737,20 +753,31 @@ test_save_while_busy(void)
     net_poll(&net);
     CHECK(net_wait_ms(&net) > 0);
 
-    /* Only one save runs at a time. */
-    CHECK(file_save(&file, 0, text, sizeof text) == FILES_ERROR);
-    CHECK(strstr(text, "already running") != NULL);
+    /* A second save of the same file waits in the queue: it is not refused,
+     * and it runs after the first. */
+    CHECK(file_save(&file, 0, text, sizeof text) == FILES_PENDING);
+    CHECK(net_active(&net) == 2);
+    net_poll(&net);
+    CHECK(net_active(&net) == 2);
 
-    /* Let the fake end. */
+    /* Let the fake end the first one, then the second. */
+    messages.count = 0;
     fd = open(fifo, O_WRONLY);
     CHECK(fd >= 0);
     CHECK(write(fd, "go\n", 3) == 3);
     close(fd);
-    messages.count = 0;
+    wait_messages(1);
+    CHECK(messages.count == 1 && messages.is_error[0] == 0);
+    CHECK(net_active(&net) == 1);
+    CHECK(file_is(local, "busy\n", 5));
+    fd = open(fifo, O_WRONLY);
+    CHECK(fd >= 0);
+    CHECK(write(fd, "go\n", 3) == 3);
+    close(fd);
     net_wait(&net);
     CHECK(net_active(&net) == 0);
     CHECK(net_wait_ms(&net) == -1);
-    CHECK(messages.count == 1 && messages.is_error[0] == 0);
+    CHECK(messages.count == 2 && messages.is_error[1] == 0);
     CHECK(file_is(local, "busy\n", 5));
 
     /* Freeing the net with a job which runs kills it. */
@@ -808,20 +835,22 @@ test_remote_open_api(void)
     CHECK(remote_open(&net, "/home/x", text, sizeof text) != 0);
     CHECK(strstr(text, "not a remote name") != NULL);
 
-    /* Too many jobs at once. */
+    /* Many jobs at once: the ninth and the later ones wait in the queue and
+     * are not refused; every one of them reads the file. */
     {
         int i;
-        int refused = 0;
 
-        for (i = 0; i < NET_OPS + 2; i++) {
-            if (remote_open(&net, name, text, sizeof text) != 0) {
-                refused++;
-                CHECK(strstr(text, "Too many") != NULL ||
-                      strstr(text, "job") != NULL);
-            }
+        messages.count = 0;
+        for (i = 0; i < NET_OPS + 4; i++) {
+            CHECK(remote_open(&net, name, text, sizeof text) == 0);
         }
-        CHECK(refused >= 1);
+        CHECK(net_active(&net) == NET_OPS + 4);
         net_wait(&net);
+        CHECK(net_active(&net) == 0);
+        CHECK(messages.count == NET_OPS + 4);
+        for (i = 0; i < NET_OPS + 4 && i < MAX_MESSAGES; i++) {
+            CHECK(messages.is_error[i] == 0);
+        }
     }
 }
 
@@ -867,7 +896,7 @@ main(void)
     test_open();
     test_open_errors();
     test_warning();
-    test_too_large();
+    test_large();
     test_save();
     test_local_unchanged();
     test_remote_open_api();

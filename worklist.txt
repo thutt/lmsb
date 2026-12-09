@@ -2331,7 +2331,9 @@ C166 done    [R1 p3] docs/manual/languages/fortran.src says "tabs 4" in the
              Done 2026-12-07: the fortran manual shows the real message,
              "fortran (extension), tabs 7 10 13 16 ..., indent 3".
 
-C167 open    [R1 p1] Remote files must behave as local files (owner,
+C167 open    [R1 p1] (done in job c167-r1, 2026-12-08: decisions 1 to 4 and the
+             tests; open: 5, 7 and 8, the work of job c167-r2.)  Remote files
+             must behave as local files (owner,
              2026-12-08: "Ssh should just work!  If passwordless is
              configured, no password is requested.  If it is not configured,
              it will prompt for a password.  Then all other operations on the
@@ -2352,16 +2354,21 @@ C167 open    [R1 p1] Remote files must behave as local files (owner,
                 watch, listing and command of a host in a session, so the
                 question is asked once.  The editor stays usable while the
                 question is open; a cancel ends the job with a message.
+                DONE (c167-r1): src/askpass.[ch], src/askpass_main.c (the
+                program lmsb-askpass), src/askdialog.[ch], the field kind
+                "password" of dialog.c, ControlMaster in remote.c.
              2. A change on the other end is noticed while the buffer is
                 open, as for a local file: the same check and the same
                 question to read again (stat of the file through the shared
-                connection at the interval of the local check).
+                connection at the interval of the local check).  DONE
+                (c167-r1): filewatch.c and file_check_disk treat a remote
+                file as any other.
              3. Editing is transparent: no limit of 16 MiB for a remote file
                 other than the limit of a local file; a ninth job waits in a
                 queue and is not refused; a second save waits and is not
-                refused.
+                refused.  DONE (c167-r1).
              4. A remote path may be as long as a local path (PATH_MAX of this
-                system), not 1023 bytes.
+                system), not 1023 bytes.  DONE (c167-r1).
              5. Remote directories: a list of the files, completion of a name
                 at the "Edit file" prompt and in the file dialog, and the
                 browsing of the directory tree (there was no reason for the
@@ -2378,9 +2385,11 @@ C167 open    [R1 p1] Remote files must behave as local files (owner,
                 name and open it again (asking as in 1 when needed).
              Tests: a local sshd on a private port with a private key, and
              one with a password through the askpass helper; skipped with a
-             message when sshd is missing.  Each point is documented when it
-             is done; the section "Limits of remote files" of network.src
-             lists what is left.
+             message when sshd is missing.  DONE (c167-r1): tests/test_sshd.c,
+             test_askpass.c, test_askdialog.c (the secret is the passphrase
+             of a key: a password of an account needs a root sshd).  Each
+             point is documented when it is done; the section "Limits of
+             remote files" of network.src lists what is left.
 C168 done    [R1 p3] Alt-H (center) leaves the cursor at the start of the
              line (owner, 2026-12-08).  It should leave the cursor at the same
              position in the line as before the centering, moved by the

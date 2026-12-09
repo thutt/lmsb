@@ -148,7 +148,8 @@ function verify
     echo "== hardening";
     python3 -I -B "${source_tree}/tests/check_hardening.py" \
         "${LMSB_BUILD_ROOT}/release/lmsb" \
-        "${LMSB_BUILD_ROOT}/release/lmsbcb";
+        "${LMSB_BUILD_ROOT}/release/lmsbcb" \
+        "${LMSB_BUILD_ROOT}/release/lmsb-askpass";
     echo "== static analyzer";
     run_make debug analyze;
     verify_clang;
@@ -244,7 +245,8 @@ function main
         harden)
             need_environment;
             python3 -I -B "${source_tree}/tests/check_hardening.py" \
-                "${LMSB_BUILD_DIR}/lmsb" "${LMSB_BUILD_DIR}/lmsbcb";;
+                "${LMSB_BUILD_DIR}/lmsb" "${LMSB_BUILD_DIR}/lmsbcb" \
+                "${LMSB_BUILD_DIR}/lmsb-askpass";;
         docs)
             need_environment;
             run_make "${LMSB_BUILD_TYPE}" docs;

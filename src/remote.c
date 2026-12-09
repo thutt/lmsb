@@ -24,17 +24,21 @@
 
 #include <ctype.h>
 #include <errno.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 
 #define POLL_MS 20
-#define HOST_MAX 256
-#define REMOTE_PATH_MAX 1024
-#define SCRIPT_MAX 8192
-#define SSH_OPTIONS "-T -o BatchMode=yes -o ConnectTimeout=20"
+#define REMOTE_PATH_MAX PATH_MAX
+#define SCRIPT_MAX (PATH_MAX * 4 + 4096)
+
+/* A shared connection which was not used for this long is taken to be gone,
+ * so that the next job of the host goes alone (it may have to ask again). */
+#define HOST_STALE_SECONDS 300
 
 #define META_TAG "B-META "
 #define NEW_TAG "B-NEW\n"
@@ -51,6 +55,15 @@ static const char read_script[] =
     "stat -L -f '%%z %%m' \"$f\" 2>/dev/null) || exit 9\n"
     "echo \"B-META $m\"\n"
     "exec cat \"$f\"\n";
+
+/* The script of the watch: the identity of a file and nothing else. */
+static const char stat_script[] =
+    "f=%s\n"
+    "if [ ! -e \"$f\" ]; then echo B-NEW; exit 0; fi\n"
+    "if [ ! -f \"$f\" ]; then echo 'B-ERR not a regular file'; exit 9; fi\n"
+    "m=$(stat -L -c '%%s %%Y' \"$f\" 2>/dev/null || "
+    "stat -L -f '%%z %%m' \"$f\" 2>/dev/null) || exit 9\n"
+    "echo \"B-META $m\"\n";
 
 /* The script which writes a file from its standard input. */
 static const char save_script[] =
@@ -292,9 +305,29 @@ op_error_output(void *context, int id, const char *data, size_t length)
 }
 
 
+/* ---- The jobs which wait, and the hosts ---- */
+
+static void
+op_output(void *context, int id, const char *data, size_t length);
+
+static void
+op_done(void *context, int id, const struct job_result *result);
+
+static void
+tell_op(struct net_op *op, int is_error, const char *text);
+
+
 static void
 op_release(struct net_op *op)
 {
+    struct net_op **at = &op->net->ops;
+
+    while (*at != NULL && *at != op) {
+        at = &(*at)->next;
+    }
+    if (*at == op) {
+        *at = op->next;
+    }
     if (op->secret_file[0] != '\0') {
         unlink(op->secret_file);
     }
@@ -302,7 +335,274 @@ op_release(struct net_op *op)
         unlink(op->data_file);
     }
     free(op->data);
-    memset(op, 0, sizeof *op);
+    free(op->line);
+    free(op);
+}
+
+
+static struct net_host *
+host_find(struct net *net, const char *name, int create)
+{
+    struct net_host *free_slot = NULL;
+    size_t i;
+
+    for (i = 0; i < NET_HOSTS; i++) {
+        struct net_host *host = &net->host[i];
+
+        if (host->name[0] != '\0' && strcmp(host->name, name) == 0) {
+            return host;
+        }
+        if (host->name[0] == '\0' && free_slot == NULL) {
+            free_slot = host;
+        }
+    }
+    if (create == 0) {
+        return NULL;
+    }
+    if (free_slot == NULL) {
+        free_slot = &net->host[net->host_next % NET_HOSTS];
+        net->host_next++;
+    }
+    memset(free_slot, 0, sizeof *free_slot);
+    snprintf(free_slot->name, sizeof free_slot->name, "%s", name);
+
+    return free_slot;
+}
+
+
+static size_t
+count_running(const struct net *net)
+{
+    const struct net_op *op;
+    size_t count = 0;
+
+    for (op = net->ops; op != NULL; op = op->next) {
+        if (op->state == OP_RUNNING) {
+            count++;
+        }
+    }
+
+    return count;
+}
+
+
+static size_t
+count_waiting(const struct net *net)
+{
+    const struct net_op *op;
+    size_t count = 0;
+
+    for (op = net->ops; op != NULL; op = op->next) {
+        if (op->state == OP_WAITING) {
+            count++;
+        }
+    }
+
+    return count;
+}
+
+
+/* Whether a job of the host is running now. */
+static int
+host_busy(const struct net *net, const char *name)
+{
+    const struct net_op *op;
+
+    for (op = net->ops; op != NULL; op = op->next) {
+        if (op->state == OP_RUNNING && strcmp(op->host, name) == 0) {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+
+/* Whether the job may start now: its host is not being connected by another
+ * job (the question of ssh is asked once, by one job, and the others wait for
+ * the shared connection), and a save of the same file is not running. */
+static int
+op_may_start(struct net *net, const struct net_op *op)
+{
+    const struct net_op *other;
+
+    if (op->host[0] != '\0' && op->kind != NET_REMOTE_WATCH) {
+        struct net_host *host = host_find(net, op->host, 1);
+
+        if (host->state == HOST_UP &&
+            time(NULL) - host->last > HOST_STALE_SECONDS &&
+            host_busy(net, op->host) == 0) {
+            host->state = HOST_DOWN;
+        }
+        if (host->state == HOST_CONNECTING) {
+            return 0;
+        }
+    }
+    if (op->kind == NET_REMOTE_SAVE) {
+        for (other = net->ops; other != NULL; other = other->next) {
+            if (other != op && other->state == OP_RUNNING &&
+                other->kind == NET_REMOTE_SAVE &&
+                strcmp(other->label, op->label) == 0) {
+                return 0;
+            }
+        }
+    }
+
+    return 1;
+}
+
+
+/* The environment which makes ssh ask through the program of lmsb. */
+struct ask_env {
+    char helper[PATH_MAX + 32];
+    char socket[PATH_MAX + 32];
+    char tag[ASKPASS_TAG + 32];
+    const char *list[5];
+};
+
+
+static void
+ask_env_make(const struct net *net, const struct net_op *op,
+             struct ask_env *env)
+{
+    snprintf(env->helper, sizeof env->helper, "SSH_ASKPASS=%s", net->helper);
+    snprintf(env->socket, sizeof env->socket, "LMSB_ASKPASS_SOCKET=%s",
+             askpass_socket(net->askpass));
+    snprintf(env->tag, sizeof env->tag, "LMSB_ASKPASS_TAG=%s", op->tag);
+    env->list[0] = env->helper;
+    env->list[1] = "SSH_ASKPASS_REQUIRE=force";
+    env->list[2] = env->socket;
+    env->list[3] = env->tag;
+    env->list[4] = NULL;
+}
+
+
+/* Start the job of a waiting op.  Returns zero when it runs.  On a failure
+ * the op is released, unless it was just submitted: then it is marked and the
+ * caller of the submit reports the message. */
+static int
+op_start(struct net_op *op)
+{
+    struct net *net = op->net;
+    struct job_spec spec;
+    struct ask_env env;
+    struct net_host *host = op->host[0] != '\0' ?
+        host_find(net, op->host, 1) : NULL;
+    char text[NET_MESSAGE];
+    char *made = NULL;
+    const char *line = op->line;
+    int connector = 0;
+
+    text[0] = '\0';
+    if (host != NULL && op->kind != NET_REMOTE_WATCH &&
+        host->state != HOST_UP) {
+        host->state = HOST_CONNECTING;
+        connector = 1;
+    }
+    if (op->make_line != NULL) {
+        made = op->make_line(op, text, sizeof text);
+        line = made;
+    }
+    if (line == NULL) {
+        goto failed;
+    }
+    memset(&spec, 0, sizeof spec);
+    spec.shell = line;
+    spec.output = op_output;
+    if (op->host[0] != '\0') {
+        spec.limit = SIZE_MAX;
+        spec.error_output = op_error_output;
+        if (net->askpass != NULL && host != NULL) {
+            ask_env_make(net, op, &env);
+            spec.env = env.list;
+            host->used = 1;
+        }
+    }
+    spec.done = op_done;
+    spec.context = op;
+    op->job = jobs_start(&net->jobs, &spec, text, sizeof text);
+    free(made);
+    if (op->job == 0) {
+        made = NULL;
+        goto failed;
+    }
+    op->connector = connector;
+    op->state = OP_RUNNING;
+
+    return 0;
+
+failed:
+    free(made);
+    if (connector != 0) {
+        host->state = HOST_DOWN;
+    }
+    if (op->submitting != 0) {
+        op->state = OP_DEAD;
+        snprintf(op->error, sizeof op->error, "%.1000s", text);
+    } else {
+        tell_op(op, 1, text);
+        op_release(op);
+    }
+
+    return 1;
+}
+
+
+/* Start the jobs which wait, in the order in which they came, as far as the
+ * limits allow. */
+static void
+net_pump(struct net *net)
+{
+    struct net_op *op = net->ops;
+
+    while (op != NULL) {
+        struct net_op *next = op->next;
+
+        if (op->state == OP_WAITING && op_may_start(net, op) != 0) {
+            if (count_running(net) >= NET_OPS) {
+                break;
+            }
+            op_start(op);
+        }
+        op = next;
+    }
+}
+
+
+/* Put a job in the queue (the jobs of a host and the limit of NET_OPS decide
+ * when it runs) and start what can be started.  Returns zero, or nonzero with
+ * a sentence in "message" (the job is then released). */
+static int
+op_submit(struct net_op *op, const char *shell, char *message, size_t size)
+{
+    struct net *net = op->net;
+
+    if (shell != NULL) {
+        size_t length = strlen(shell) + 1;
+
+        op->line = malloc(length);
+        if (op->line == NULL) {
+            snprintf(message, size, "Out of memory.");
+            op_release(op);
+
+            return 1;
+        }
+        memcpy(op->line, shell, length);
+    }
+    snprintf(op->tag, sizeof op->tag, "lmsb-%lu", net->serial);
+    net->serial++;
+    op->state = OP_WAITING;
+    op->submitting = 1;
+    net_pump(net);
+    op->submitting = 0;
+    if (op->state == OP_DEAD) {
+        snprintf(message, size, "%s", op->error);
+        op_release(op);
+
+        return 1;
+    }
+
+    return 0;
 }
 
 
@@ -403,16 +703,97 @@ net_set_buffers(struct net *net, const struct net_buffers *buffers)
 
 
 void
-net_free(struct net *net)
+net_set_askpass(struct net *net, struct askpass *askpass, const char *helper)
 {
-    size_t i;
+    net->askpass = NULL;
+    net->helper[0] = '\0';
+    if (askpass != NULL && helper != NULL && helper[0] == '/' &&
+        strlen(helper) < sizeof net->helper &&
+        access(helper, X_OK) == 0 &&
+        askpass_directory(askpass)[0] != '\0') {
+        snprintf(net->helper, sizeof net->helper, "%s", helper);
+        net->askpass = askpass;
+    }
+}
 
-    jobs_free(&net->jobs);
-    for (i = 0; i < NET_OPS; i++) {
-        if (net->op[i].kind != NET_FREE) {
-            op_release(&net->op[i]);
+
+/* One process which closes the shared connection of a host: the buffers
+ * which its argument vector points to. */
+struct close_job {
+    char control[PATH_MAX * 2];
+    char config[PATH_MAX];
+    char host[HOST_MAX];
+    const char *argv[12];
+};
+
+
+/* Close the shared connections (ssh -O exit), one process for each host which
+ * was used, all at once, and wait a few seconds for them. */
+static void
+close_masters(struct net *net)
+{
+    struct close_job *jobs;
+    struct jobs runner;
+    const char *config = getenv("LMSB_SSH_CONFIG");
+    size_t count = 0;
+    size_t i;
+    int waited;
+
+    if (net->askpass == NULL) {
+        return;
+    }
+    jobs = calloc(NET_HOSTS, sizeof *jobs);
+    if (jobs == NULL) {
+        return;
+    }
+    jobs_init(&runner);
+    for (i = 0; i < NET_HOSTS; i++) {
+        struct close_job *job = &jobs[count];
+        struct job_spec spec;
+        char error[128];
+        size_t n = 0;
+
+        if (net->host[i].used == 0) {
+            continue;
+        }
+        snprintf(job->control, sizeof job->control, "ControlPath=%s/m-%%C",
+                 askpass_directory(net->askpass));
+        snprintf(job->host, sizeof job->host, "%s", net->host[i].name);
+        job->argv[n++] = "ssh";
+        job->argv[n++] = "-O";
+        job->argv[n++] = "exit";
+        job->argv[n++] = "-o";
+        job->argv[n++] = job->control;
+        if (config != NULL && config[0] != '\0') {
+            snprintf(job->config, sizeof job->config, "%s", config);
+            job->argv[n++] = "-F";
+            job->argv[n++] = job->config;
+        }
+        job->argv[n++] = "--";
+        job->argv[n++] = job->host;
+        job->argv[n] = NULL;
+        memset(&spec, 0, sizeof spec);
+        spec.argv = job->argv;
+        if (jobs_start(&runner, &spec, error, sizeof error) != 0) {
+            count++;
         }
     }
+    for (waited = 0; waited < 200 && jobs_active(&runner) != 0; waited++) {
+        jobs_poll(&runner, 25);
+    }
+    jobs_free(&runner);
+    free(jobs);
+}
+
+
+void
+net_free(struct net *net)
+{
+    jobs_free(&net->jobs);
+    while (net->ops != NULL) {
+        op_release(net->ops);
+    }
+    close_masters(net);
     if (net->hooked != 0) {
         file_set_backend_hook(NULL, NULL);
         net->hooked = 0;
@@ -423,54 +804,87 @@ net_free(struct net *net)
 size_t
 net_active(const struct net *net)
 {
-    return jobs_active(&net->jobs);
+    return jobs_active(&net->jobs) + count_waiting(net);
 }
 
 
 void
 net_poll(struct net *net)
 {
+    if (net->askpass != NULL) {
+        askpass_poll(net->askpass);
+    }
     jobs_poll(&net->jobs, 0);
+    net_pump(net);
 }
 
 
 int
 net_wait_ms(const struct net *net)
 {
-    return jobs_active(&net->jobs) != 0 ? POLL_MS : -1;
+    return jobs_active(&net->jobs) != 0 || count_waiting(net) != 0 ?
+        POLL_MS : -1;
 }
 
 
 void
 net_wait(struct net *net)
 {
-    while (jobs_active(&net->jobs) != 0) {
-        jobs_poll(&net->jobs, -1);
+    while (net_active(net) != 0) {
+        if (net->askpass != NULL) {
+            askpass_poll(net->askpass);
+        }
+        if (jobs_active(&net->jobs) != 0) {
+            jobs_poll(&net->jobs, net->askpass != NULL ? POLL_MS : -1);
+        }
+        net_pump(net);
+        if (jobs_active(&net->jobs) == 0 && count_waiting(net) != 0) {
+            break;
+        }
     }
+}
+
+
+int
+net_take_watch_ready(struct net *net)
+{
+    int ready = net->watch_ready;
+
+    net->watch_ready = 0;
+
+    return ready;
+}
+
+
+void
+net_restore_view(struct net *net, size_t line, size_t column)
+{
+    net->restore = 1;
+    net->restore_line = line;
+    net->restore_column = column;
 }
 
 
 struct net_op *
 net_op_new(struct net *net, enum net_kind kind, const char *label)
 {
-    size_t i;
+    struct net_op *op = calloc(1, sizeof *op);
+    struct net_op **at = &net->ops;
 
-    for (i = 0; i < NET_OPS; i++) {
-        struct net_op *op = &net->op[i];
-
-        if (op->kind == NET_FREE) {
-            memset(op, 0, sizeof *op);
-            op->net = net;
-            op->kind = kind;
-            op->file = net->file;
-            op->changes = buffer_change_count(net->buffer);
-            snprintf(op->label, sizeof op->label, "%s", label);
-
-            return op;
-        }
+    if (op == NULL) {
+        return NULL;
     }
+    op->net = net;
+    op->kind = kind;
+    op->file = net->file;
+    op->changes = buffer_change_count(net->buffer);
+    snprintf(op->label, sizeof op->label, "%s", label);
+    while (*at != NULL) {
+        at = &(*at)->next;
+    }
+    *at = op;
 
-    return NULL;
+    return op;
 }
 
 
@@ -578,6 +992,10 @@ install_text(struct net_op *op, const char *bytes, size_t length)
             hooks->show(hooks->context, op->target);
         }
         hooks->loaded(hooks->context, op->target);
+        if (op->restore != 0 && hooks->restore != NULL) {
+            hooks->restore(hooks->context, op->target, op->restore_line,
+                           op->restore_column);
+        }
     } else if (net->loaded != NULL) {
         net->loaded(net->context);
     }
@@ -638,6 +1056,86 @@ parse_meta(const char *data, size_t length, unsigned long *size, long *time)
 }
 
 
+/* ---- The watch of the identity of a remote file ---- */
+
+static struct net_watch *
+watch_slot(struct net *net, int id, int create)
+{
+    struct net_watch *free_slot = NULL;
+    size_t i;
+
+    if (id == 0) {
+        return NULL;
+    }
+    for (i = 0; i < NET_WATCH; i++) {
+        if (net->watch[i].id == id) {
+            return &net->watch[i];
+        }
+        if (net->watch[i].id == 0 && free_slot == NULL) {
+            free_slot = &net->watch[i];
+        }
+    }
+    if (create != 0 && free_slot != NULL) {
+        memset(free_slot, 0, sizeof *free_slot);
+        free_slot->id = id;
+
+        return free_slot;
+    }
+
+    return NULL;
+}
+
+
+/* What the file is on the other end has changed by our own doing (a read or
+ * a save): an answer of the watch which was asked before is not valid. */
+static void
+watch_invalidate(struct net *net, int id)
+{
+    struct net_watch *slot = watch_slot(net, id, 0);
+
+    if (slot != NULL) {
+        slot->epoch++;
+        slot->have = 0;
+        slot->fresh = 0;
+    }
+}
+
+
+/* The answer of a watch job: "B-NEW" (no file), "B-META size time", or a
+ * failure, which leaves the old answer out of date. */
+static void
+finish_watch(struct net_op *op, int failed)
+{
+    struct net *net = op->net;
+    struct net_watch *slot = watch_slot(net, op->target, 0);
+    unsigned long bytes = 0;
+    long modified = 0;
+
+    if (slot == NULL) {
+        return;
+    }
+    slot->running = 0;
+    if (op->epoch != slot->epoch || failed != 0) {
+        return;
+    }
+    memset(&slot->answer, 0, sizeof slot->answer);
+    if (op->data != NULL && strncmp(op->data, NEW_TAG, 5) == 0) {
+        slot->missing = 1;
+    } else if (op->data != NULL &&
+               parse_meta(op->data, op->length, &bytes, &modified) != 0) {
+        slot->missing = 0;
+        slot->answer.exists = 1;
+        slot->answer.size = conv_i64(bytes);
+        slot->answer.modified.tv_sec = modified;
+    } else {
+        return;
+    }
+    slot->have = 1;
+    slot->fresh = 1;
+    net->watch_ready = 1;
+}
+
+
 static void
 finish_open(struct net_op *op, int failed, char *text, size_t size)
 {
@@ -646,6 +1144,7 @@ finish_open(struct net_op *op, int failed, char *text, size_t size)
     long modified = 0;
     size_t skip;
 
+    watch_invalidate(net, op->target);
     if (failed != 0) {
         char reason[512];
 
@@ -698,6 +1197,7 @@ finish_save(struct net_op *op, int failed, char *text, size_t size)
     long modified = 0;
     size_t skip;
 
+    watch_invalidate(net, op->target);
     if (failed != 0 && op->data != NULL &&
         strstr(op->data, CHANGED_TAG) != NULL) {
         snprintf(text, size, "%s: the file was changed on the other computer "
@@ -736,17 +1236,99 @@ finish_save(struct net_op *op, int failed, char *text, size_t size)
 
 
 static void
+tell_op(struct net_op *op, int is_error, const char *text)
+{
+    if (op->kind != NET_REMOTE_WATCH) {
+        tell(op->net, is_error, text);
+    }
+}
+
+
+/* The jobs of a host which wait for its connection cannot run when the
+ * connection failed (the host is down, or the person cancelled the
+ * question): they end with the same reason, so that the question is not
+ * asked again for each of them. */
+static void
+fail_waiting(struct net *net, const char *host, const char *reason)
+{
+    struct net_op *op = net->ops;
+
+    while (op != NULL) {
+        struct net_op *next = op->next;
+
+        if (op->state == OP_WAITING && strcmp(op->host, host) == 0) {
+            char text[NET_MESSAGE];
+
+            snprintf(text, sizeof text, "%s: %s", op->label, reason);
+            tell_op(op, 1, text);
+            if (op->kind == NET_REMOTE_WATCH) {
+                struct net_watch *slot = watch_slot(net, op->target, 0);
+
+                if (slot != NULL) {
+                    slot->running = 0;
+                }
+            }
+            op_release(op);
+        }
+        op = next;
+    }
+}
+
+
+static void
 op_done(void *context, int id, const struct job_result *result)
 {
     struct net_op *op = context;
+    struct net *net = op->net;
     char text[NET_MESSAGE];
+    char reason[512];
     int failed = result->signaled != 0 || result->status != 0;
+    int link_down = result->signaled != 0 || result->status == SSH_FAILED;
+    int cancelled = 0;
+    struct net_host *host = op->host[0] != '\0' ?
+        host_find(net, op->host, 0) : NULL;
 
     LMSB_UNUSED(id);
+    if (host != NULL) {
+        if (link_down == 0 && op->kind != NET_REMOTE_WATCH) {
+            host->state = HOST_UP;
+            host->last = time(NULL);
+        } else if (link_down != 0) {
+            host->state = HOST_DOWN;
+        } else {
+            host->last = time(NULL);
+        }
+    }
+    cancelled = failed != 0 && net->askpass != NULL &&
+        askpass_was_cancelled(net->askpass, op->tag) != 0;
+    if (cancelled != 0 || (failed != 0 && link_down != 0)) {
+        if (cancelled != 0) {
+            snprintf(reason, sizeof reason, "cancelled: the question of ssh "
+                     "was not answered.");
+        } else {
+            failure_reason(op, reason, sizeof reason);
+            if (reason[0] == '\0') {
+                snprintf(reason, sizeof reason, "the connection failed");
+            }
+        }
+        if (op->kind == NET_REMOTE_WATCH) {
+            finish_watch(op, 1);
+        } else {
+            watch_invalidate(net, op->target);
+            snprintf(text, sizeof text, "%s: %s", op->label, reason);
+            tell(net, 1, text);
+        }
+        if (host != NULL && op->connector != 0) {
+            fail_waiting(net, op->host, reason);
+        }
+        op_release(op);
+
+        return;
+    }
     if (result->truncated != 0 || op->memory_failed != 0) {
         snprintf(text, sizeof text, "%s: the answer is too large or memory "
                  "is short.", op->label);
-        tell(op->net, 1, text);
+        tell_op(op, 1, text);
         op_release(op);
 
         return;
@@ -758,22 +1340,23 @@ op_done(void *context, int id, const struct job_result *result)
     case NET_REMOTE_SAVE:
         finish_save(op, failed, text, sizeof text);
         break;
+    case NET_REMOTE_WATCH:
+        finish_watch(op, failed);
+        break;
     case NET_URL:
     case NET_MAIL_LIST:
     case NET_MAIL_FETCH:
         if (failed != 0) {
-            char reason[512];
-
             last_line(op->data != NULL ? op->data : "", op->length, reason,
                       sizeof reason);
             snprintf(text, sizeof text, "%s: %s", op->label,
                      reason[0] != '\0' ? reason : "the transfer failed");
-            tell(op->net, 1, text);
+            tell(net, 1, text);
         } else if (install_text(op, op->data != NULL ? op->data : "",
                                 op->length) == 0) {
             snprintf(text, sizeof text, "Read %zu bytes from %s.", op->length,
                      op->label);
-            tell(op->net, 0, text);
+            tell(net, 0, text);
         }
         break;
     case NET_FREE:
@@ -794,24 +1377,9 @@ net_op_drop(struct net_op *op)
 int
 net_op_run(struct net_op *op, const char *shell, char *message, size_t size)
 {
-    struct job_spec spec;
+    message[0] = '\0';
 
-    memset(&spec, 0, sizeof spec);
-    spec.shell = shell;
-    spec.output = op_output;
-    if (op->kind == NET_REMOTE_OPEN || op->kind == NET_REMOTE_SAVE) {
-        spec.error_output = op_error_output;
-    }
-    spec.done = op_done;
-    spec.context = op;
-    op->job = jobs_start(&op->net->jobs, &spec, message, size);
-    if (op->job == 0) {
-        op_release(op);
-
-        return 1;
-    }
-
-    return 0;
+    return op_submit(op, shell, message, size);
 }
 
 
@@ -911,18 +1479,59 @@ quote_alloc(const char *text)
 }
 
 
-/* The line for sh which runs a script on a host, with an optional file to
+/* Add a text to a block from malloc which holds a line.  Returns nonzero if
+ * memory is short. */
+static int
+line_add(char **line, size_t *used, size_t *capacity, const char *text)
+{
+    size_t length = strlen(text);
+
+    if (*used + length + 1 > *capacity) {
+        size_t wanted = *capacity != 0 ? *capacity : 256;
+        char *grown;
+
+        while (wanted < *used + length + 1) {
+            wanted *= 2;
+        }
+        grown = realloc(*line, wanted);
+        if (grown == NULL) {
+            return 1;
+        }
+        *line = grown;
+        *capacity = wanted;
+    }
+    memcpy(*line + *used, text, length + 1);
+    *used += length;
+
+    return 0;
+}
+
+
+/*
+ * The line for sh which runs a script on a host, with an optional file to
  * read from, in a block from malloc (NULL if memory is short).  The script is
- * quoted for the shell on the other end, and that again for the local shell. */
+ * quoted for the shell on the other end, and that again for the local shell.
+ * With the program of the questions (askpass) ssh may ask and uses the shared
+ * connection of the host; without it ssh never asks (BatchMode).  The watch
+ * never asks: it uses the connection which is up, and fails when there is
+ * none.
+ */
 static char *
-ssh_line(const char *host, const char *script, const char *input)
+ssh_line(const struct net *net, const char *host, const char *script,
+         const char *input, int watch)
 {
     char *quoted_script = quote_alloc(script);
     char *remote = NULL;
     char *quoted_remote = NULL;
     char *quoted_input = NULL;
+    char *quoted_control = NULL;
+    char *quoted_config = NULL;
     char *line = NULL;
+    const char *config = getenv("LMSB_SSH_CONFIG");
+    size_t used = 0;
+    size_t capacity = 0;
     size_t size;
+    int bad = 0;
 
     if (quoted_script == NULL) {
         return NULL;
@@ -939,21 +1548,58 @@ ssh_line(const char *host, const char *script, const char *input)
     if (input != NULL) {
         quoted_input = quote_alloc(input);
     }
-    if (quoted_remote != NULL && (input == NULL || quoted_input != NULL)) {
-        size = strlen(quoted_remote) + strlen(host) + PATH_MAX * 4 + 128;
-        line = malloc(size);
-        if (line != NULL && input != NULL) {
-            snprintf(line, size, "exec ssh " SSH_OPTIONS " -- %s %s < %s",
-                     host, quoted_remote, quoted_input);
-        } else if (line != NULL) {
-            snprintf(line, size, "exec ssh " SSH_OPTIONS " -- %s %s", host,
-                     quoted_remote);
-        }
+    if (net->askpass != NULL) {
+        char control[PATH_MAX * 2];
+
+        snprintf(control, sizeof control, "ControlPath=%s/m-%%C",
+                 askpass_directory(net->askpass));
+        quoted_control = quote_alloc(control);
+    }
+    if (config != NULL && config[0] != '\0') {
+        quoted_config = quote_alloc(config);
+    }
+    if (quoted_remote == NULL || (input != NULL && quoted_input == NULL) ||
+        (net->askpass != NULL && quoted_control == NULL) ||
+        (config != NULL && config[0] != '\0' && quoted_config == NULL)) {
+        bad = 1;
+    }
+    if (bad == 0 && net->askpass != NULL) {
+        bad = line_add(&line, &used, &capacity,
+                       "exec ssh -T -o ConnectTimeout=20") != 0 ||
+            line_add(&line, &used, &capacity, watch != 0 ?
+                     " -o ControlMaster=no -o BatchMode=yes" :
+                     " -o ControlMaster=auto -o ControlPersist=10m") != 0 ||
+            line_add(&line, &used, &capacity, " -o ") != 0 ||
+            line_add(&line, &used, &capacity, quoted_control) != 0;
+    } else if (bad == 0) {
+        bad = line_add(&line, &used, &capacity,
+                       "exec ssh -T -o BatchMode=yes -o ConnectTimeout=20");
+    }
+    if (bad == 0 && quoted_config != NULL) {
+        bad = line_add(&line, &used, &capacity, " -F") != 0 ||
+            line_add(&line, &used, &capacity, " ") != 0 ||
+            line_add(&line, &used, &capacity, quoted_config) != 0;
+    }
+    if (bad == 0) {
+        bad = line_add(&line, &used, &capacity, " -- ") != 0 ||
+            line_add(&line, &used, &capacity, host) != 0 ||
+            line_add(&line, &used, &capacity, " ") != 0 ||
+            line_add(&line, &used, &capacity, quoted_remote) != 0;
+    }
+    if (bad == 0 && quoted_input != NULL) {
+        bad = line_add(&line, &used, &capacity, " < ") != 0 ||
+            line_add(&line, &used, &capacity, quoted_input) != 0;
+    }
+    if (bad != 0) {
+        free(line);
+        line = NULL;
     }
     free(quoted_script);
     free(remote);
     free(quoted_remote);
     free(quoted_input);
+    free(quoted_control);
+    free(quoted_config);
 
     return line;
 }
@@ -973,6 +1619,22 @@ need_ssh(char *message, size_t size)
 }
 
 
+/* Take the pending request to keep the cursor (a read again after a change
+ * on the other end) into a job. */
+static void
+op_take_view(struct net_op *op)
+{
+    struct net *net = op->net;
+
+    if (net->restore != 0) {
+        op->restore = 1;
+        op->restore_line = net->restore_line;
+        op->restore_column = net->restore_column;
+        net->restore = 0;
+    }
+}
+
+
 int
 remote_open(struct net *net, const char *name, char *message, size_t size)
 {
@@ -985,31 +1647,40 @@ remote_open(struct net *net, const char *name, char *message, size_t size)
     int result;
 
     message[0] = '\0';
+    net->restore = net->restore != 0 && remote_is_name(name) != 0;
     if (remote_parse(name, host, sizeof host, path, sizeof path, message,
                      size) != 0 || need_ssh(message, size) != 0) {
+        net->restore = 0;
+
         return 1;
     }
     if (net_quote(path, quoted, sizeof quoted) != 0) {
         snprintf(message, size, "%s: the path is too long.", name);
+        net->restore = 0;
 
         return 1;
     }
     snprintf(script, sizeof script, read_script, quoted);
-    line = ssh_line(host, script, NULL);
+    line = ssh_line(net, host, script, NULL, 0);
     if (line == NULL) {
         snprintf(message, size, "%s: out of memory.", name);
+        net->restore = 0;
 
         return 1;
     }
     op = net_op_new(net, NET_REMOTE_OPEN, name);
     if (op == NULL) {
         free(line);
-        snprintf(message, size, "Too many network jobs are running.");
+        snprintf(message, size, "%s: out of memory.", name);
+        net->restore = 0;
 
         return 1;
     }
+    snprintf(op->host, sizeof op->host, "%s", host);
     op_set_target(op, net->file);
-    result = net_op_run(op, line, message, size);
+    op_take_view(op);
+    watch_invalidate(net, op->target);
+    result = op_submit(op, line, message, size);
     free(line);
 
     return result;
@@ -1064,36 +1735,32 @@ backend_set_path(void *context, struct file *file, const char *name,
 }
 
 
-static enum files_status
-backend_save(void *context, struct file *file, int force, char *message,
-             size_t size)
+/* The line of a save, made when the save starts: the identity which the
+ * script compares is the one the file has then, so that a save which waited
+ * for the save before it compares with what that one wrote. */
+static char *
+save_line(struct net_op *op, char *message, size_t size)
 {
-    struct net *net = context;
     char host[HOST_MAX];
     char path[REMOTE_PATH_MAX];
     char quoted[REMOTE_PATH_MAX * 4 + 8];
     char expect[64];
     char script[SCRIPT_MAX];
-    char *line;
-    struct net_op *op;
-    size_t i;
-    int fd;
+    struct buffer *buffer;
+    struct file *file;
 
-    for (i = 0; i < NET_OPS; i++) {
-        if (net->op[i].kind == NET_REMOTE_SAVE) {
-            snprintf(message, size, "A remote save is already running.");
+    if (op_buffer(op, &buffer, &file) != 0) {
+        snprintf(message, size, "The buffer of %s was closed before it was "
+                 "written.", op->label);
 
-            return FILES_ERROR;
-        }
+        return NULL;
     }
-    if (remote_parse(file->path, host, sizeof host, path, sizeof path,
-                     message, size) != 0 || need_ssh(message, size) != 0) {
-        return FILES_ERROR;
-    }
-    if (net_quote(path, quoted, sizeof quoted) != 0) {
-        snprintf(message, size, "%s: the path is too long.", file->path);
+    if (remote_parse(op->label, host, sizeof host, path, sizeof path, message,
+                     size) != 0 ||
+        net_quote(path, quoted, sizeof quoted) != 0) {
+        snprintf(message, size, "%s: the path is not good.", op->label);
 
-        return FILES_ERROR;
+        return NULL;
     }
     if (file->identity.exists != 0) {
         snprintf(expect, sizeof expect, "%ld %ld",
@@ -1103,15 +1770,43 @@ backend_save(void *context, struct file *file, int force, char *message,
         snprintf(expect, sizeof expect, "none");
     }
     snprintf(script, sizeof script, save_script, quoted,
-             force == 0 ? 1 : 0, expect,
+             op->force == 0 ? 1 : 0, expect,
              file->backup != 0 && file->saved_once == 0 ? 1 : 0);
+
+    return ssh_line(op->net, host, script, op->data_file, 0);
+}
+
+
+static enum files_status
+backend_save(void *context, struct file *file, int force, char *message,
+             size_t size)
+{
+    struct net *net = context;
+    char host[HOST_MAX];
+    char path[REMOTE_PATH_MAX];
+    char quoted[REMOTE_PATH_MAX * 4 + 8];
+    struct net_op *op;
+    int fd;
+
+    if (remote_parse(file->path, host, sizeof host, path, sizeof path,
+                     message, size) != 0 || need_ssh(message, size) != 0) {
+        return FILES_ERROR;
+    }
+    if (net_quote(path, quoted, sizeof quoted) != 0) {
+        snprintf(message, size, "%s: the path is too long.", file->path);
+
+        return FILES_ERROR;
+    }
     op = net_op_new(net, NET_REMOTE_SAVE, file->path);
     if (op == NULL) {
-        snprintf(message, size, "Too many network jobs are running.");
+        snprintf(message, size, "%s: out of memory.", file->path);
 
         return FILES_ERROR;
     }
     op->file = file;
+    op->force = force;
+    op->make_line = save_line;
+    snprintf(op->host, sizeof op->host, "%s", host);
     op_set_target(op, file);
     fd = make_temp(op->data_file, sizeof op->data_file);
     if (fd < 0 || buffer_save_fd(file->buffer, fd) != 0 || close(fd) != 0) {
@@ -1124,16 +1819,8 @@ backend_save(void *context, struct file *file, int force, char *message,
 
         return FILES_ERROR;
     }
-    line = ssh_line(host, script, op->data_file);
-    if (line == NULL) {
-        net_op_drop(op);
-        snprintf(message, size, "%s: out of memory.", file->path);
-
-        return FILES_ERROR;
-    }
-    fd = net_op_run(op, line, message, size);
-    free(line);
-    if (fd != 0) {
+    watch_invalidate(net, op->target);
+    if (op_submit(op, NULL, message, size) != 0) {
         return FILES_ERROR;
     }
     snprintf(message, size, "Writing %s in the background.", file->path);
@@ -1142,10 +1829,123 @@ backend_save(void *context, struct file *file, int force, char *message,
 }
 
 
+/* The buffer number of a file, or zero. */
+static int
+file_target(const struct net *net, const struct file *file)
+{
+    if (net->buffers != NULL) {
+        return net->buffers->owner(net->buffers->context, file);
+    }
+
+    return 0;
+}
+
+
+static enum files_status
+backend_check(void *context, const struct file *file, char *message,
+              size_t size)
+{
+    struct net *net = context;
+    struct net_watch *slot = watch_slot(net, file_target(net, file), 0);
+
+    if (slot != NULL && slot->have != 0 && slot->missing == 0 &&
+        file->identity.exists != 0 &&
+        (slot->answer.size != file->identity.size ||
+         slot->answer.modified.tv_sec != file->identity.modified.tv_sec)) {
+        snprintf(message, size, "%s: the file was changed on the other "
+                 "computer after it was read.", file->path);
+
+        return FILES_CHANGED;
+    }
+
+    return FILES_OK;
+}
+
+
+/* Ask for the identity of an open remote file, as the check of a local file
+ * stats it.  The answer of the job which was started before is given first;
+ * a new job is started only when "start" is not zero and none is running. */
+static int
+backend_identity(void *context, struct file *file, int id, int start,
+                 struct file_identity *now)
+{
+    struct net *net = context;
+    struct net_watch *slot = watch_slot(net, id, 1);
+    struct net_op *other;
+    struct net_host *host;
+    char hostname[HOST_MAX];
+    char path[REMOTE_PATH_MAX];
+    char quoted[REMOTE_PATH_MAX * 4 + 8];
+    char script[SCRIPT_MAX];
+    char text[NET_MESSAGE];
+    char *line;
+    struct net_op *op;
+
+    if (slot == NULL) {
+        return REMOTE_WATCH_SKIP;
+    }
+    if (slot->fresh != 0) {
+        slot->fresh = 0;
+        if (slot->missing != 0) {
+            return REMOTE_WATCH_SKIP;
+        }
+        *now = slot->answer;
+
+        return REMOTE_WATCH_READY;
+    }
+    if (slot->running != 0) {
+        return REMOTE_WATCH_PENDING;
+    }
+    if (start == 0 || file->path == NULL || net_have_program("ssh") == 0 ||
+        remote_parse(file->path, hostname, sizeof hostname, path,
+                     sizeof path, text, sizeof text) != 0) {
+        return REMOTE_WATCH_SKIP;
+    }
+    host = host_find(net, hostname, 0);
+    if (host == NULL || host->state != HOST_UP) {
+        return REMOTE_WATCH_SKIP;
+    }
+    for (other = net->ops; other != NULL; other = other->next) {
+        if (other->target == id && other->kind != NET_REMOTE_WATCH) {
+            return REMOTE_WATCH_PENDING;
+        }
+    }
+    if (net_quote(path, quoted, sizeof quoted) != 0) {
+        return REMOTE_WATCH_SKIP;
+    }
+    snprintf(script, sizeof script, stat_script, quoted);
+    line = ssh_line(net, hostname, script, NULL, 1);
+    if (line == NULL) {
+        return REMOTE_WATCH_SKIP;
+    }
+    op = net_op_new(net, NET_REMOTE_WATCH, file->path);
+    if (op == NULL) {
+        free(line);
+
+        return REMOTE_WATCH_SKIP;
+    }
+    snprintf(op->host, sizeof op->host, "%s", hostname);
+    op->target = id;
+    op->epoch = slot->epoch;
+    slot->running = 1;
+    if (op_submit(op, line, text, sizeof text) != 0) {
+        slot->running = 0;
+        free(line);
+
+        return REMOTE_WATCH_SKIP;
+    }
+    free(line);
+
+    return REMOTE_WATCH_PENDING;
+}
+
+
 static const struct file_backend backend = {
     backend_open,
     backend_set_path,
-    backend_save
+    backend_save,
+    backend_check,
+    backend_identity
 };
 
 

@@ -224,6 +224,8 @@ PROGRAM_OBJECTS = main args charwidth screen boxdraw ctldraw keynames buffer \
 	macro_term \
 	filewatch \
 	remote \
+	askpass \
+	askdialog \
 	url \
 	mail \
 	pattern \
@@ -298,6 +300,9 @@ TESTS = test_screen test_keynames test_boxdraw test_buffer test_cursor \
 	test_netbuf \
 	test_mailserver \
 	test_remote \
+	test_askpass \
+	test_askdialog \
+	test_sshd \
 	test_url \
 	test_mail \
 	test_pattern \
@@ -353,7 +358,7 @@ REMOVE_OLD_MACROS = rm -f $(OLD_MACRO_FILES); \
 # Keep the objects of the tests, so that a second run is fast.
 .SECONDARY:
 
-all: $(O)/lmsb $(O)/lmsbcb macro-files
+all: $(O)/lmsb $(O)/lmsbcb $(O)/lmsb-askpass macro-files
 
 # The manuals (worklist C117): a Strata document and a PDF file of every
 # source of docs/manual.  This is a target of its own and is not part of "all":
@@ -464,6 +469,8 @@ CORE_OBJECTS = args charwidth screen keynames boxdraw ctldraw buffer cursor \
 	macro_term \
 	filewatch \
 	remote \
+	askpass \
+	askdialog \
 	url \
 	mail \
 	pattern \
@@ -489,6 +496,16 @@ $(O)/tests/%: $(OBJ)/%.o $(CORE_OBJECTS:%=$(OBJ)/%.o)
 	@mkdir -p $(O)/tests
 	$(CC) $(LDFLAGS_ALL) -o $@ $^
 
+# The program lmsb-askpass is run by ssh as its SSH_ASKPASS (item C167): it
+# sends the question to the editor and prints the answer.  It needs nothing
+# of the editor but the socket module, and its tests find it by the
+# environment variable LMSB_ASKPASS_HELPER.
+$(O)/lmsb-askpass: $(OBJ)/askpass_main.o $(OBJ)/askpass.o
+	$(CC) $(LDFLAGS_ALL) -o $@ $^
+
+$(O)/tests/test_askpass $(O)/tests/test_askdialog $(O)/tests/test_sshd: \
+	| $(O)/lmsb-askpass
+
 # The program lmsbcb is the macro compiler of lmsb; the command of the build for
 # .cb files runs it.
 $(O)/lmsbcb: $(OBJ)/lmsbcb.o $(CORE_OBJECTS:%=$(OBJ)/%.o)
@@ -510,6 +527,8 @@ RUN_TESTS = $(TESTS:%=run-%)
 # (tests/check_isolation.py).
 TEST_HOME = $(abspath $(O))/home/$*
 TEST_ENV = env -u XDG_CONFIG_HOME -u XDG_STATE_HOME -u LMSB_MACRO_PATH \
+	-u LMSB_ASKPASS_HELPER -u LMSB_SSH_CONFIG \
+	LMSB_ASKPASS_HELPER=$(abspath $(O))/lmsb-askpass \
 	HOME=$(TEST_HOME) LMSB_CONFIG=$(TEST_HOME)/config \
 	LMSB_STATE_DIR=$(TEST_HOME)/state
 
@@ -536,13 +555,18 @@ test: $(RUN_TESTS)
 #   ide      Leak of a file descriptor: the listening descriptor is kept in
 #            the structure of the server and closed by ide_stop; the analyzer
 #            does not follow it through the structure.
+#   askpass  Leak of a file descriptor: the descriptor which listens is kept in
+#            the structure of the questions and closed by askpass_stop; the
+#            analyzer does not follow it through the structure (as for ide).
 #   macro_value  Leak of a copy of a string: the copy is stored through the
 #            pointer of the caller, into memory which the analyzer takes to
 #            have moved when the list is grown by realloc.
 ANALYZE_SKIP_jobs := -Wno-analyzer-out-of-bounds
 ANALYZE_SKIP_ide := -Wno-analyzer-fd-leak
+ANALYZE_SKIP_askpass := -Wno-analyzer-fd-leak
 ANALYZE_SKIP_macro_value := -Wno-analyzer-malloc-leak
-ANALYZE_SOURCES := $(sort $(PROGRAM_OBJECTS) $(CORE_OBJECTS) lmsbcb)
+ANALYZE_SOURCES := $(sort $(PROGRAM_OBJECTS) $(CORE_OBJECTS) lmsbcb \
+	askpass_main)
 
 $(O)/analyze/%.ok: %.c
 	@mkdir -p $(O)/analyze
@@ -582,7 +606,8 @@ help:
 
 # The build directory holds only products, so these are all that is removed.
 clean:
-	rm -rf $(O)/obj $(O)/tests $(O)/lmsb $(O)/lmsbcb $(O)/macros \
+	rm -rf $(O)/obj $(O)/tests $(O)/lmsb $(O)/lmsbcb $(O)/lmsb-askpass \
+		$(O)/macros \
 		$(O)/docs
 	@$(REMOVE_OLD_MACROS)
 

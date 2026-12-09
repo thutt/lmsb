@@ -249,6 +249,9 @@ editor_poll(struct editor *editor)
     build_poll(&editor->build);
     ide_poll(&editor->ide);
     net_poll(&editor->net);
+    if (net_take_watch_ready(&editor->net) != 0) {
+        filewatch_collect(&editor->watch, editor);
+    }
     terms_poll(&editor->terms);
     filewatch_poll(&editor->watch, editor, monotonic_ms());
 }

@@ -1504,3 +1504,20 @@ The indent numbers of the original, P02 (2026-12-06, alien task 92)
   row and is not shown in a dialog (an option the writer of C165 named).  To
   reverse: open an item and start a job.
 
+2026-12-08  C167 parts A, B and F (job c167-r1): remote files ask, notice
+  changes and have no small limits.
+  ssh runs without BatchMode when the editor started its question service
+  (the program lmsb-askpass of the build and a unix socket in a private
+  directory), with one shared connection for each host; a remote file is
+  watched like a local one; the limits of 16 MiB, 8 jobs, one save and 1023
+  bytes of path are gone (jobs wait in a queue).  Choices made by the writer:
+  the dialog is modal but the loop of the editor goes on (an editor which
+  stayed fully usable beside an open question would need a place on the
+  screen for it); the watch never asks (BatchMode, no new master) and runs
+  only while the host is up; a host is connected by one job alone (the
+  others wait), so that the question is asked once; the connections are
+  closed with "ssh -O exit" at the end of the editor and end 10 minutes after
+  a crash; the test of a secret uses the passphrase of a key, because the
+  password of an account needs a root sshd; the environment variable
+  LMSB_SSH_CONFIG (a file for ssh -F) is the way of the tests to keep the
+  user's configuration out.  To reverse: revert the merge of c167-r1.

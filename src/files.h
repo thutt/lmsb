@@ -138,6 +138,21 @@ struct file_backend {
                                   size_t size);
     enum files_status (*save)(void *context, struct file *file, int force,
                               char *message, size_t size);
+    /* Whether the file is still the one which was read (what the answers of
+     * "identity" tell); may be NULL (the file is then taken to be as it
+     * was). */
+    enum files_status (*check)(void *context, const struct file *file,
+                               char *message, size_t size);
+    /*
+     * The identity of the file on the other end, for the look at the files
+     * (filewatch.h).  It never blocks.  Returns 0 and fills "now" when an
+     * answer is there, 1 when one is being asked for (a later call gives
+     * it), 2 when the file cannot be looked at now.  "id" is the number of
+     * the buffer, and a new question is started only when "start" is not
+     * zero.  May be NULL (the file is not looked at).
+     */
+    int (*identity)(void *context, struct file *file, int id, int start,
+                    struct file_identity *now);
 };
 
 typedef const struct file_backend *(*file_backend_select)(void *context,

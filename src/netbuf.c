@@ -176,6 +176,41 @@ hook_loaded(void *context, int id)
 }
 
 
+/* Put the cursor of the views of a buffer back where it was (the buffer
+ * was read again). */
+static void
+hook_restore(void *context, int id, size_t line, size_t column)
+{
+    struct editor *editor = context;
+    struct windows *windows = &editor->windows;
+    struct bufent *entry = bufferlist_find_id(&editor->buffers, id);
+    size_t last;
+    size_t i;
+
+    if (entry == NULL) {
+        return;
+    }
+    last = buffer_line_count(entry->buffer);
+    line = line < last ? line : last - 1;
+    for (i = 0; i < windows_count(windows); i++) {
+        struct window *window = windows_at(windows, i);
+
+        if (window->entry == entry) {
+            struct view *view = windows_view(windows, window);
+
+            view_validate(view);
+            view_goto(view, line, column);
+        }
+    }
+    view_validate(&entry->last);
+    view_goto(&entry->last, line, column);
+    if (entry == editor->buffers.active) {
+        view_validate(&editor->view);
+        view_goto(&editor->view, line, column);
+    }
+}
+
+
 void
 netbuf_attach(struct editor *editor)
 {
@@ -186,6 +221,7 @@ netbuf_attach(struct editor *editor)
     hooks.create = hook_create;
     hooks.show = hook_show;
     hooks.loaded = hook_loaded;
+    hooks.restore = hook_restore;
     hooks.context = editor;
     net_set_buffers(&editor->net, &hooks);
 }

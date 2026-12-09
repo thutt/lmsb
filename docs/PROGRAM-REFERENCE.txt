@@ -148,6 +148,17 @@ Environment variables which lmsb reads:
   LMSB_SCREEN_DUMP  Debug builds only: the file to which the text of the
                     screen is written after every draw, so that a script can
                     check the screen.  A release build never writes it.
+  LMSB_SSH_CONFIG   A file of the configuration of ssh, which is given to ssh
+                    with -F in place of ~/.ssh/config for remote files (the
+                    tests use it).  Not set: the configuration of the user.
+  LMSB_ASKPASS_HELPER  The program which ssh runs to ask a question (item
+                    C167); by default lmsb-askpass in the directory of lmsb.
+  LMSB_ASKPASS_SOCKET  Set by lmsb for ssh, read by lmsb-askpass: the unix
+                    socket of the questions of the editor.
+  LMSB_ASKPASS_TAG  Set by lmsb for ssh, read by lmsb-askpass: the network job
+                    which asks.
+  SSH_ASKPASS_PROMPT  Set by ssh, read by lmsb-askpass: confirm for a question
+                    to be answered yes or no, none for a message.
 
 The configuration file is named by the first of LMSB_CONFIG and HOME which is
 set.  If none is set lmsb has no configuration file, keeps the

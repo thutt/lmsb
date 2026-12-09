@@ -46,6 +46,18 @@ Variable | What it does
 {c:LMSB_DRAW_STATS} | The file to which the window writes counters of its
  | drawing.
  Scripts that test the drawing use it.
+{c:LMSB_SSH_CONFIG} | A file of the configuration of {c:ssh}, given to it with
+ {c:-F} in place of {c:~/.ssh/config} for remote files.  The tests use it.  When
+ it is not set, the configuration of the person is used.
+{c:LMSB_ASKPASS_HELPER} | The program that {c:ssh} runs to ask a question
+ (a password, a passphrase, a host key).  By default
+ {c:lmsb-askpass} in the directory of {c:lmsb}.
+{c:LMSB_ASKPASS_SOCKET} | Set by lmsb for {c:ssh} and read by {c:lmsb-askpass}:
+ the socket of the questions of the editor.
+{c:LMSB_ASKPASS_TAG} | Set by lmsb for {c:ssh} and read by {c:lmsb-askpass}:
+ the network job that asks.
+{c:SSH_ASKPASS_PROMPT} | Set by {c:ssh} and read by {c:lmsb-askpass}:
+ {c:confirm} for a question to answer with yes or no, {c:none} for a message.
 .end
 
 .h2 The variables of the system [prog-environment-system]
@@ -61,7 +73,10 @@ Variable | What it does
  unless the setting {c:autosave::dir} names a directory.
 {c:XDG_RUNTIME_DIR} | When it is an absolute path and {c:LMSB_SOCKET} is not
  | set,
- the socket of the IDE interface is {c:XDG_RUNTIME_DIR/lmsb-PID.sock}.
+ the socket of the IDE interface is {c:XDG_RUNTIME_DIR/lmsb-PID.sock}.  The
+ private directory of the questions of {c:ssh} and of its shared connections is
+ made here too, when the name is short (40 bytes at most), else in {c:TMPDIR}
+ or {c:/tmp}.
 {c:TMPDIR} | The directory of the temporary files of the network jobs, which
  are named {c:lmsb-net-} and six more characters, with mode 0600.  When
  neither {c:LMSB_SOCKET} nor {c:XDG_RUNTIME_DIR} is usable, the socket of the

@@ -25,9 +25,12 @@ buffer.  A remote name has the form {c:/ssh:USER@HOST:/PATH} or
 background: the window stays usable, and the text appears in the buffer when
 it has arrived.
 
-No password and no host key are asked for ({c:BatchMode=yes}), a remote file
-is not watched while its buffer is open, and remote names have no list or
-completion; {n:prog-network-limits} has the whole list.
+{c:ssh} asks for a password, a passphrase or the trust of a host key in a
+dialog when it needs to (nothing is asked when a key is configured), the
+connection of a host is kept and shared, a remote file is looked at while its
+buffer is open as a local file is, and there is no limit of size, of path
+length or of jobs beyond those of a local file.  Remote names have no list or
+completion yet; {n:prog-network-limits} has what is left.
 
 The module has one command and no key.  The remote names work in two more
 places that are not part of the module: the command {c:edit_file} (key
@@ -65,9 +68,10 @@ file.
 The host is made of letters, digits and the characters . _ - @ + and does not
 begin with a dash.  The path is everything after the second colon.  The port,
 the keys and the jump hosts are those of the {c:ssh} configuration of the
-person.  The program is run in a mode that gives no prompt: a password or an
-unknown host key must be dealt with before, with {c:ssh} in a shell.  The
-file is read from the standard output of {c:ssh} only.  A message from
+person.  A password, a passphrase or an unknown host key is asked in a dialog
+of lmsb, once for the session and the host (the connection is shared), and
+{k:Esc} cancels the read with a message.  The file is read from the standard
+output of {c:ssh} only.  A message from
 {c:ssh} on its error output, such as the notice that a host was added to the
 list of known hosts, is kept apart and does not change the file that is read;
 when the read fails, the last line of that error output is shown in the
