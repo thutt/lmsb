@@ -2875,6 +2875,26 @@ C181 done    [R1 p5] Shift-Ctrl-G lists the routines of all open buffers
              a big buffer, a language read by words), test_session.c,
              test_session_prims.c and scripts/xroutines.
 
+C182 open    [R2 p3] Move the glue of the remote files into the macro language
+             (owner, 2026-12-09: "I would expect it to be mostly implemented
+             in the macro language.  Why is it not?").  Today the remote files
+             are about 4400 lines of C (src/remote.c, remdir.c, netbuf.c,
+             askpass.c, askpass_main.c, askdialog.c) and 49 lines of macro
+             (macros/remote.cb).  What must stay in C: the file back end of
+             the file layer (src/files.c, so that edit_file, Alt-w, the
+             session, the autosave and the change watch work for every
+             command), the jobs and the queue of the main loop, the socket and
+             the hidden dialog of the questions of ssh.  What can move to
+             macros, on a small set of C primitives (start a job on a host
+             with a script and get its output as events or a list, the file
+             back end hooks): the expansion of ~, the remote directory list
+             and the completion, the line of a remote command, the parsing of
+             a remote name, the texts of the scripts, the messages.  Not
+             started: the code works and is verified, so the move is a
+             refactor with no new function, and waits for the owner's order
+             and for the macro engine to copy lists less (the cost found in
+             C181).
+
 Modules to reimplement (details in the module notes)
 ------------------------------------------------------
 "Probe" is how far the original has been observed.  Status is the state of
