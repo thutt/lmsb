@@ -371,6 +371,48 @@ module remote_sh {
 
     /* The script which lists a directory: a name for each entry, with a
      * slash for a directory (a link to a directory too). */
+    /* The script which lists a directory for the cache of the editor
+     * (dircache_put): the line B-NAME with the whole name, the line B-LIST,
+     * and then a line for each entry, the fields separated by tabs (see
+     * src/dircache.h).  The entries "." and ".." give the facts of the
+     * directory and of its parent.  A find with -printf (GNU) tells
+     * everything; another find gives the names and the kind only. */
+    string dir_script(string quoted)
+    {
+        string t;
+        string fmt;
+
+        fmt = "'%y\\t%m\\t%u\\t%s\\t%T@\\t%l\\t%Y\\t";
+        t = tilde_function();
+        t += "f=" + quoted + "\n";
+        t += "lmsb_tilde \"$f\" || { echo \"B-ERR $lmsb_e\"; exit 9; }\n";
+        t += "f=$lmsb_r\n";
+        t += "if [ ! -d \"$f\" ]; then\n";
+        t += "  if [ -e \"$f\" ]; then echo 'B-ERR Not a directory';\n";
+        t += "  else echo 'B-ERR No such file or directory'; fi\n";
+        t += "  exit 9\n";
+        t += "fi\n";
+        t += "echo \"B-NAME $f\"\n";
+        t += "echo B-LIST\n";
+        t += "if find \"$f\" -maxdepth 0 -printf '' >/dev/null 2>&1; then\n";
+        t += "  find \"$f/.\" -maxdepth 0 -printf " + fmt + ".\\n'\n";
+        t += "  find \"$f/..\" -maxdepth 0 -printf " + fmt + "..\\n'\n";
+        t += "  find \"$f/.\" -mindepth 1 -maxdepth 1 -printf " + fmt +
+            "%f\\n'\n";
+        t += "else\n";
+        t += "  printf 'd\\t0\\t?\\t0\\t0\\t\\td\\t.\\n'\n";
+        t += "  printf 'd\\t0\\t?\\t0\\t0\\t\\td\\t..\\n'\n";
+        t += "  ls -A1pL \"$f\" | while IFS= read -r n; do\n";
+        t += "    case \"$n\" in */) t=d; n=${n%/};; *) t=f;; esac\n";
+        t += "    printf '%s\\t0\\t?\\t0\\t0\\t\\t%s\\t%s\\n' ";
+        t += "\"$t\" \"$t\" \"$n\"\n";
+        t += "  done\n";
+        t += "fi\n";
+        t += "exit 0\n";
+        return t;
+    }
+
+
     string list_script(string quoted)
     {
         string t;

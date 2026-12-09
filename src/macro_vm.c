@@ -3093,6 +3093,9 @@ macro_execute_args(struct macro_engine *engine, const char *module,
 {
     struct macro_value local;
     struct macro_arg *extra = calloc(count + 1, sizeof *extra);
+    struct macro_error saved;
+    int saved_failed;
+    int nested;
     size_t i;
     int rc;
 
@@ -3112,6 +3115,9 @@ macro_execute_args(struct macro_engine *engine, const char *module,
     if (result != NULL) {
         memset(result, 0, sizeof *result);
     }
+    saved = engine->error;
+    saved_failed = engine->failed;
+    nested = engine->depth > 0;
     run_begin(engine);
     rc = macro_run_command(engine, NULL,
                            module != NULL ? macro_find_module(engine, module) :
@@ -3119,7 +3125,14 @@ macro_execute_args(struct macro_engine *engine, const char *module,
                            result != NULL ? result : &local);
     macro_value_clear(&local);
     args_free(extra, count);
-    return run_end(engine, rc, error);
+    rc = run_end(engine, rc, error);
+    if (nested != 0) {
+        /* The command of an event which runs while a primitive waits for
+         * the person (core->modal) must not make that macro fail. */
+        engine->failed = saved_failed;
+        engine->error = saved;
+    }
+    return rc;
 }
 
 

@@ -309,6 +309,9 @@ module dired {
      */
     static int build(int k, string keep, int line)
     {
+        string dir;
+        string tag;
+
         string text;
         string blob;
         string new_marks;
@@ -319,6 +322,18 @@ module dired {
         int column;
         int found;
         int i;
+
+        /* A directory on another computer is read by the macros of the
+         * remote files, which take their time; the text is made when they
+         * have given the entries to the cache (refetched). */
+        dir = list_get(dirs, k);
+        if (is_remote(dir) && !dircache_has(dir)) {
+            tag = sprintf_text("%d", list_get(ids, k)) + "\t" +
+                sprintf_text("%d", line) + "\t" + keep;
+            remote::fetch_dir(dir, "dired::refetched", tag);
+
+            return 1;
+        }
 
         /* 32 asks dir_layout for the entry "..". */
         flags = list_get(sorts, k) * 4 + 32;
@@ -376,6 +391,25 @@ module dired {
         }
 
         return 1;
+    }
+
+
+    /* Whether a name is one on another computer. */
+    static int is_remote(string path)
+    {
+        return substr(path, 1, 5) == "/ssh:";
+    }
+
+
+    /* Whether a name on another computer starts its path with a tilde. */
+    static int has_tilde(string path)
+    {
+        string rest;
+
+        rest = substr(path, 6, strlen(path) - 5);
+
+        return index(rest, ":") > 0 &&
+            substr(rest, index(rest, ":") + 1, 1) == "~";
     }
 
 
@@ -545,8 +579,26 @@ module dired {
         int fresh;
         int old;
 
-        whole = dir_absolute(path);
-        if (whole == "" || !file_stat(whole, information)) {
+        if (is_remote(path) && has_tilde(path)) {
+            whole = path;
+        } else {
+            whole = dir_absolute(path);
+        }
+        if (whole == "") {
+            error("%s", reason());
+
+            return 0;
+        }
+
+        /* A directory on another computer is read first, by the macros of
+         * the remote files, and shown when the answer comes (fetched). */
+        if (is_remote(whole) && (has_tilde(whole) || !dircache_has(whole))) {
+            message("Reading %s.", whole);
+            remote::fetch_dir(whole, "dired::fetched", keep);
+
+            return 1;
+        }
+        if (!file_stat(whole, information)) {
             error("%s", reason());
 
             return 0;
@@ -598,6 +650,46 @@ module dired {
         message("Directory %s.", whole);
 
         return 1;
+    }
+
+
+    /* The answer of the macros of the remote files to a directory which
+     * show wanted: show it now (the entries are in the cache). */
+    void fetched(int ok, string whole, string why, string keep)
+    {
+        if (!ok) {
+            error("%s", why);
+
+            return;
+        }
+        show(whole, keep);
+    }
+
+
+    /* The answer for a buffer whose text is made again (build). */
+    void refetched(int ok, string whole, string why, string tag)
+    {
+        list parts;
+        int id;
+        int k;
+        int old;
+
+        if (!ok) {
+            error("%s", why);
+
+            return;
+        }
+        parts = list_split(tag, "\t");
+        id = atoi(list_get(parts, 1), 10);
+        k = slot_of(id);
+        if (k == 0) {
+            return;
+        }
+        old = inq_buffer();
+        set_buffer(id);
+        build(k, list_count(parts) >= 3 ? list_get(parts, 3) : "",
+              atoi(list_get(parts, 2), 10));
+        set_buffer(old);
     }
 
 
@@ -796,6 +888,9 @@ module dired {
         k = current_slot();
         if (k == 0) {
             return;
+        }
+        if (is_remote(list_get(dirs, k))) {
+            dircache_forget(list_get(dirs, k));
         }
         redraw(k, cursor_name(k));
         message("Refreshed.");

@@ -27,6 +27,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "args.h"
+#include "dircache.h"
 #include "session_prims.h"
 #include "buffer.h"
 #include "askdialog.h"
@@ -473,11 +474,38 @@ layer_next_event(void *context, struct layer_event *out)
      * for their descriptors would look like the end of the events. */
     fe_set_wait_fds(state->fe, NULL, 0);
     for (;;) {
+        int wait;
+
         draw(state);
-        if (fe_wait_event(state->fe, &event, -1) == 0) {
+        wait = editor_wait_ms(&state->editor);
+        if (fe_wait_event(state->fe, &event, wait) != 0) {
+            if (layer_event_of(&event, out) != 0) {
+                return 1;
+            }
+            continue;
+        }
+        if (wait < 0) {
             return 0;
         }
-        if (layer_event_of(&event, out) != 0) {
+
+        /* A timeout: the jobs and the events of the macros go on while the
+         * prompt waits (a remote directory which the completion asked for
+         * is read, a question of ssh is shown), and a person who waits for
+         * a completion gets it as soon as the directory is there. */
+        editor_poll(&state->editor);
+        state->editor.core.modal = 1;
+        editor_events_run(&state->editor, CORE_BUDGET_MS);
+        state->editor.core.modal = 0;
+        {
+            const struct screen *screen = fe_screen(state->fe);
+
+            askdialog_step(&state->askdialog, screen->columns, screen->rows);
+        }
+        if (dircache_take_ready() != 0) {
+            out->type = LAYER_EVENT_KEY;
+            snprintf(out->name, sizeof out->name, "Complete-Again");
+            out->text[0] = '\0';
+
             return 1;
         }
     }

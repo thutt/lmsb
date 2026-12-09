@@ -9098,6 +9098,30 @@ is "YYYY-MM-DD HH:MM" in the local time of the file.
       The names which have the mark kind (one character) in the marks, as
       dir_layout gives them.  Returns how many.
 
+  dircache_forget (string path)
+      Forgets the entries of a directory which dircache_put kept; an empty
+      path forgets all of them.  Returns 1.
+
+  dircache_has (string path)
+      Whether the entries of a directory (or the reason why it cannot be
+      read) are kept.  Returns 1 or 0.
+
+  dircache_put (string path, string text)
+      Keeps the entries of a directory which a macro has read, for dir_list,
+      dir_layout, file_stat and the completion of a name /ssh:HOST:/DIR.
+      The text has a line for each entry, the fields separated by tabs: the
+      type letter, the mode in octal, the owner, the size, the time in
+      seconds, the target of a link, the type letter of what a link leads
+      to, and the name; the entries "." and ".." give the facts of the
+      directory and of its parent.  "!" and a sentence says that the
+      directory cannot be read.  Eight directories are kept.  Returns 1, or
+      0 with the reason kept.
+
+  dircache_want (string command)
+      The macro command which is queued, with the whole name of a directory,
+      when the completion of a name finds the directory missing; it runs as
+      the module of the caller.  An empty command takes it away.  Returns 1.
+
   dir_mark_match (string pattern, string names, string marks,
                   out string new_marks)
       The marks with a star for every name which dir_match accepts with the
@@ -10729,6 +10753,10 @@ names, with the place where each is described.
   dir_mark_match                     9.22
   dir_match                          9.22
   dir_pick                           9.22
+  dircache_forget                    9.22
+  dircache_has                       9.22
+  dircache_put                       9.22
+  dircache_want                      9.22
   dired::here                        9.22
   dired::open                        9.22
   distance_to_tab                    9.6

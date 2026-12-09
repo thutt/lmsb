@@ -324,24 +324,36 @@ failed, detached); a cancelled question or a failed connection gives the
 reason in the message.  net_finish (the primitive net_wait) waits for all the
 jobs with the loop of the editor running.
 
-Directories (src/remdir.[ch]).  remdir_list, remdir_stat, remdir_change and
-remdir_complete build a short script for sh, call remote_exec and read the
-answer.  A listing is the records "facts NUL name NUL" of find -printf (type,
-mode in octal, owner, size, time and link target separated by tabs), which
-holds any name but a NUL; without find -printf the script uses ls -A1p and the
-records carry only the type (directory or not).  The primitives of
-src/macro_dir.c take a name /ssh:HOST:/PATH in dir_list, dir_layout,
-file_stat, dir_absolute (the prefix stays, the dots are taken out of the path)
-and in the changes (rename_file, copy_file, make_directory, delete_file,
-chmod_file; one host only).  The entries come out of read_entries as for a
-local directory, with the owner as text; so the sort, the narrowing, the
-layout and the keys of dired are the same code.  dired.cb takes the parent of a
+Directories (src/dircache.[ch], macros/remote.cb, src/remdir.[ch]).  The list
+of a directory and the facts about a name are made by the macro module remote:
+remote::fetch_dir runs the script remote_sh::dir_script as a job (find -printf
+with a line for each entry: type, mode in octal, owner, size, time, link
+target, the type of what a link leads to, and the name; without find -printf
+the script uses ls -A1pL and the lines carry only the type) and gives the
+output to dircache_put, which keeps eight directories (src/dircache.c). The
+code of the editor which cannot wait (src/macro_dir.c, the completion of a
+name at a prompt) reads that cache; a directory which is not there is an error
+("has not been read yet"), and a directory which could not be read is kept
+with the reason.  remdir_change builds a short script for sh, calls
+remote_exec and reads the answer (the changes forget the directories they
+touch).  The primitives of src/macro_dir.c take a name /ssh:HOST:/PATH in
+dir_list, dir_layout, file_stat, dir_absolute (the prefix stays, the dots are
+taken out of the path) and in the changes (rename_file, copy_file,
+make_directory, delete_file, chmod_file; one host only).  The entries come out
+of read_entries as for a local directory, with the owner as text; so the sort,
+the narrowing, the layout and the keys of dired are the same code.  dired.cb
+reads a remote directory first (show and build call remote::fetch_dir, and the
+answer calls dired::fetched or dired::refetched) and takes the parent of a
 remote name through dir_absolute.  complete_path (src/complete.c) asks the
 hook of complete_set_remote for a name which begins with /ssh: (the editor
-sets remdir_complete): the entries of the directory which start with the last
-part, a link to a directory with a slash, the dot names only when a dot is
-typed.  The prompt of "Edit file" is the file dialog: its list is the one of
-complete_path.
+sets dircache_complete): the entries of the directory which start with the
+last part, a link to a directory with a slash, the dot names only when a dot
+is typed.  A directory which the cache does not have is asked for through the
+command of dircache_want (remote::want); the loop of a prompt runs the jobs
+and the events of the macros while it waits (core->modal), and sends the key
+Complete-Again to the prompt when the directory has been given, so that the
+name completes by itself.  The prompt of "Edit file" is the file dialog: its
+list is the one of complete_path.
 
 Commands.  remote_command_line (src/remote.c) makes sure that the connection
 is up (a remote_exec of ":") and then gives the line "exec ssh -T ... HOST

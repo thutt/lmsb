@@ -26,12 +26,18 @@ returns 0 ({c:dir_list} returns -1 and {c:dir_absolute} returns "") and keeps
 the reason, which {c:inq_dir_error} returns.  {c:delete_file} and
 {c:copy_file} never follow a symbolic link: the link is removed as a link and
 copied as a link.  A name {c:/ssh:HOST:/PATH} is a directory of another
-system: {c:dir_list}, {c:dir_layout}, {c:file_stat} and {c:dir_absolute} work
-on it through {c:ssh}, and {c:rename_file}, {c:copy_file}, {c:make_directory},
+system: {c:dir_list}, {c:dir_layout} and {c:file_stat} work on the entries
+which the macros of the remote files gave to {c:dircache_put} (they cannot
+wait for the other end; the module {c:remote} reads the directory with
+{c:remote::fetch_dir} first, and a directory which was not given is an error
+"the directory has not been read yet"), {c:dir_absolute} expands a tilde
+through {c:ssh}, and {c:rename_file}, {c:copy_file}, {c:make_directory},
 {c:delete_file} and {c:chmod_file} change it when the names are on one host
 (a copy keeps the modes; a target that exists is never replaced).  The owner
 is shown as a name, and without GNU {c:find} on the other end the list has no
-mode, owner, size or time (see {n:prog-network-directories}).
+mode, owner, size or time (see {n:prog-network-directories}).  A change of a
+name forgets the directory which holds it, so that the next list is read
+again.
 
 The mode of an entry is ten characters, as {c:ls -l} writes them: the type
 ({c:d} directory, {c:l} link, {c:c} character device, {c:b} block device, {c:p}
@@ -246,6 +252,80 @@ Argument | Type
 Result: How many.
 Messages: none.
 Related: {c:dir_layout}, {x:prog-primitives-directories-dir-layout}.
+
+.h3 dircache_forget [prog-primitives-directories-dircache-forget]
+Forgets the entries of a directory which {c:dircache_put} kept, so that the
+next read of it is made again.  An empty path forgets all of them.
+.code
+dircache_forget (string path)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:path} | a string, the whole name of a directory
+.end
+Result: 1.
+Messages: none.
+Related: {c:dircache_put}, {x:prog-primitives-directories-dircache-put}.
+
+.h3 dircache_has [prog-primitives-directories-dircache-has]
+Tells whether the entries of a directory (or the reason why it cannot be
+read) are kept.
+.code
+dircache_has (string path)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:path} | a string, the whole name of a directory
+.end
+Result: 1 if they are, else 0.
+Messages: none.
+Related: {c:dircache_put}, {x:prog-primitives-directories-dircache-put}.
+
+.h3 dircache_put [prog-primitives-directories-dircache-put]
+Keeps the entries of a directory which a macro has read, for the code of the
+editor which cannot wait for the other end: {c:dir_list}, {c:dir_layout} and
+{c:file_stat} of a name {c:/ssh:HOST:/DIR}, and the completion of such a name
+at a prompt.  The text has one line for each entry, the fields separated by
+tabs: the type letter (a letter of the output of {c:find -printf %y}, {c:f}
+for a file), the mode in octal, the owner, the size, the time of the change in
+seconds, the target of a link, the type letter of what a link leads to, and
+the name.  The entries named "." and ".." give the facts of the directory and
+of its parent.  A text which is "!" and a sentence says that the directory
+cannot be read, and the sentence is the reason of every read of it.  Eight
+directories are kept; the one which was used longest ago is dropped.
+.code
+dircache_put (string path, string text)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:path} | a string, the whole name of the directory
+{c:text} | a string, the listing
+.end
+Result: 1, or 0 with the reason kept.
+Messages: none.
+Related: {c:dircache_want}, {x:prog-primitives-directories-dircache-want}.
+
+.h3 dircache_want [prog-primitives-directories-dircache-want]
+Sets the macro command which the editor queues, with the whole name of a
+directory as its argument, when the completion of a name at a prompt finds the
+directory missing (see {c:dircache_put}).  The command runs as the module of
+the macro which called {c:dircache_want}.  The prompt completes the name by
+itself when the entries have been given.  An empty command takes it away.
+.code
+dircache_want (string command)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:command} | a string, a macro command which takes a directory name
+.end
+Result: 1.
+Messages: none.
+Errors: A command of 128 bytes or more is an error.
+Related: {c:dircache_put}, {x:prog-primitives-directories-dircache-put}.
 
 .h3 file_stat [prog-primitives-directories-file-stat]
 The fields of one file, a link not followed, as eight strings: the name (the

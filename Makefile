@@ -224,6 +224,7 @@ PROGRAM_OBJECTS = main args charwidth screen boxdraw ctldraw keynames buffer \
 	termwin \
 	macro_term \
 	filewatch \
+	dircache \
 	remdir \
 	remote \
 	askpass \
@@ -270,6 +271,7 @@ TESTS = test_screen test_keynames test_boxdraw test_buffer test_cursor \
 	test_dialog \
 	test_macro_dialog \
 	test_complete \
+	test_dircache \
 	test_path \
 	test_marks \
 	test_scrap \
@@ -496,6 +498,7 @@ CORE_OBJECTS = args charwidth screen keynames boxdraw ctldraw buffer cursor \
 	termwin \
 	macro_term \
 	filewatch \
+	dircache \
 	remdir \
 	remote \
 	askpass \

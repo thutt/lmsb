@@ -325,7 +325,7 @@ module remote {
         names = ["kind", "token", "name", "host", "path", "job", "tag",
                  "watch", "out", "err", "hdr", "phase", "bytes",
                  "size", "mtime", "set", "resolved", "new", "message",
-                 "next", "over", "script"];
+                 "next", "over", "script", "cb", "cbtag", "quiet"];
         i = 1;
         while (i <= list_count(names)) {
             map_remove(ops, key(n, list_get(names, i)));
@@ -345,6 +345,10 @@ module remote {
         put(n, "over", "1");
         if (kind == "master" || kind == "probe") {
             forget(n);
+            return;
+        }
+        if (kind == "dir") {
+            dir_over(n, 0, "", why);
             return;
         }
         if (kind == "stat") {
@@ -372,6 +376,9 @@ module remote {
         }
         if (kind == "list") {
             return remote_sh::list_script(quoted);
+        }
+        if (kind == "dir") {
+            return remote_sh::dir_script(quoted);
         }
         return get(n, "script");
     }
@@ -865,6 +872,60 @@ module remote {
     }
 
 
+    /* A directory read ended: tell the macro which asked.  The command is
+     * called with 1 or 0, the whole name, the reason (when 0) and the tag. */
+    static void dir_over(int n, int ok, string whole, string why)
+    {
+        string command;
+        string tag;
+
+        command = get(n, "cb");
+        tag = get(n, "cbtag");
+        forget(n);
+        execute_macro(command, ok, whole, why, tag);
+    }
+
+
+    /* The output of the script of a directory: B-NAME, B-LIST and the
+     * entries, or B-ERR and the reason.  The entries go to the cache of the
+     * editor under the whole name, and under the name which was asked for
+     * when that is another one (a tilde). */
+    static void end_dir(int n, int failed, string stdout_text)
+    {
+        string why;
+        string whole;
+        string asked;
+        int pos;
+        string text;
+
+        asked = get(n, "name");
+        why = tagged(stdout_text, "B-ERR");
+        if (why != "" || failed != 0) {
+            if (why == "") {
+                why = reason_of(n, stdout_text);
+            }
+            dircache_put(asked, "!" + why);
+            dir_over(n, 0, asked, asked + ": " + why);
+            return;
+        }
+        whole = "/ssh:" + get(n, "host") + ":" + tagged(stdout_text, "B-NAME");
+        pos = index(stdout_text, "B-LIST\n");
+        text = "";
+        if (pos != 0) {
+            text = substr(stdout_text, pos + 7, strlen(stdout_text));
+        }
+        if (!dircache_put(whole, text)) {
+            inq_dir_error(why);
+            dir_over(n, 0, asked, why);
+            return;
+        }
+        if (whole != asked) {
+            dircache_put(asked, text);
+        }
+        dir_over(n, 1, whole, "");
+    }
+
+
     /* The master job of a host ended: a login which did not happen fails
      * the operations which wait for it, and a connection which was up is
      * gone, so that the next operation makes it again. */
@@ -917,6 +978,8 @@ module remote {
             end_probe(n, failed);
         } else if (get(n, "kind") == "master") {
             end_master(n, stdout_text);
+        } else if (get(n, "kind") == "dir") {
+            end_dir(n, failed, stdout_text);
         } else if (get(n, "kind") == "open") {
             end_open(n, failed, "");
         } else if (get(n, "kind") == "stat") {
@@ -1092,6 +1155,51 @@ module remote {
     }
 
 
+    /*
+     * Read a directory for the editor: its entries go to the cache which
+     * dired, the completion of names and file_stat use (dircache_put), and
+     * then the macro command is called with four arguments: 1 or 0 (the read
+     * worked), the whole name of the directory (a tilde is expanded by the
+     * other end), the reason when it did not work, and the tag.  A reason
+     * is also kept in the cache, so that a read of that directory says why
+     * it failed.  The command must be public.
+     */
+    void fetch_dir(string name, string command, string tag)
+    {
+        string why;
+        int n;
+
+        why = check_name(name);
+        if (why != "") {
+            execute_macro(command, 0, name, why, tag);
+            return;
+        }
+        ensure_questions();
+        n = new_op("dir", 0, name, 0);
+        put(n, "cb", command);
+        put(n, "cbtag", tag);
+        submit(n);
+    }
+
+
+    /* The completion of a name wants a directory which the cache does not
+     * have: read it, without a message (the person asks again). */
+    void want(string directory)
+    {
+        if (map_has(ops, "want:" + directory) != 0) {
+            return;
+        }
+        map_set(ops, "want:" + directory, "1");
+        fetch_dir(directory, "remote::want_done", directory);
+    }
+
+
+    void want_done(int ok, string whole, string why, string directory)
+    {
+        map_remove(ops, "want:" + directory);
+    }
+
+
     /* The number of operations on remote files which have not ended.  The
      * master connections of the hosts are not counted.  job_busy does not
      * replace it, because an operation which waits for its login is not a
@@ -1114,6 +1222,7 @@ module remote {
             waiting = [];
             ready = 1;
         }
+        dircache_want("remote::want");
         file_handler_register("/ssh:", ["remote::h_open", "remote::h_save",
                                         "remote::h_identity",
                                         "remote::h_identity", "",

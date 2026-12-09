@@ -17,6 +17,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "editor.h"
+#include "dircache.h"
 #include <time.h>
 
 #include "keynames.h"
@@ -371,7 +372,8 @@ editor_init(struct editor *editor, size_t width, size_t height)
     editor->macros.ide = &editor->ide;
     editor->macros.net = &editor->net;
     remdir_set_net(&editor->net);
-    complete_set_remote(remdir_complete, NULL);
+    complete_set_remote(dircache_complete, NULL);
+    dircache_set_want(macro_dir_want, &editor->core);
     netbuf_attach(editor);
     if (macro_marks_init(&editor->marks, editor->buffer, &editor->view) != 0) {
         editor_free(editor);
@@ -470,6 +472,9 @@ editor_free(struct editor *editor)
     net_free(&editor->net);
     remdir_set_net(NULL);
     complete_set_remote(NULL, NULL);
+    dircache_set_want(NULL, NULL);
+    dircache_forget_all();
+    macro_dir_unwant();
     macro_lang_release(&editor->macros);
     session_prims_free(&editor->macros);
     macro_search_release(&editor->macros);

@@ -312,6 +312,7 @@ struct macro_core {
     struct core_map map[MAP_MAX];
     char error[200];            /* The reason of the last failure. */
     int delivering;             /* A command of an event is running. */
+    int modal;                  /* Events may run while a primitive waits. */
     struct core_timer timer[TIMER_MAX];
     int next_timer;
     struct core_layer mlayer[MLAYER_MAX];
