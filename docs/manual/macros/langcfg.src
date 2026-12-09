@@ -50,6 +50,9 @@ Indent | The step of the smart indent, 1 to 32.
 Tab stop | The tab interval, 1 to 32.
 Use tabs | Whether an indent is made of tab characters and the Tab key types
  | one.
+Reformat | The check box "Reformat the open buffers of the language".  With it
+ | set, OK reformats the text of every open buffer of the language after a
+ | change of the brace style, the indent, the tab stop or the use of tabs.
 Example | A few lines of code of the language in the colors and the style
  | of the fields; it changes as a field changes.
 .end
@@ -74,10 +77,25 @@ open buffer of it, and writes the keys of the configuration:
 {c:lang::NAME::brace-style} and the three brace numbers,
 {c:lang::NAME::indent-width}, {c:lang::NAME::tabs},
 {c:lang::NAME::use-tabs} and {c:lang::NAME::color-CLASS}.  The message is
-"The language NAME is configured.".  When nothing changed the message is
+"The language NAME is configured.", followed by "Reformatted N buffers: X
+lines changed, Y left as they are." when the open buffers were reformatted.
+When nothing changed the message is
 "The language NAME is not changed.".  An indent or a tab stop outside 1 to 32
 is an error and the dialog stays.  Cancel and {k:Esc} change nothing.
 
+The check box is on when the editor opens, unless the setting
+{c:langcfg::reformat} is {c:false}; the editor writes the last state of the
+box to that setting, so the choice is remembered.  The reformat is done only
+when the brace style, the indent, the tab stop or the use of tabs changed: a
+change of colors alone never touches the text.  The buffers are reformatted
+by {c:reformat::open_buffers}, which is described in {x:mac-reformat}: each is
+changed in one step of undo and is marked as changed, and a buffer which is
+read only is left as it is.  A change of the style alone does not move the
+braces of text which stays unchanged in a buffer with the check box off; the
+command {c:reformat::key} on {k:Shift-Ctrl-F8} does it later.
+
 .h2 Settings [mac-langcfg-settings]
-The module has no setting of its own; the keys of the language are in the
-manual of the language and in {c:docs/CONFIG-FORMAT.txt}.
+The module has one setting of its own, {c:langcfg::reformat} (true or false,
+default true): the last state of the check box which reformats the open
+buffers.  The keys of the language are in the manual of the language and in
+{c:docs/CONFIG-FORMAT.txt}.
