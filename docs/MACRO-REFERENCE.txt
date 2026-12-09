@@ -5702,7 +5702,11 @@ and columns here count from 1; a width of indent is in columns.
       trim-on-save, indent-open-brace, indent-close-brace,
       indent-function-braces, indent-begin-end, indent-block-contents,
       indent-block-end, indent-declarations (each true or false), word-chars,
-      hook,
+      hook, brace-style (default, knr, allman or whitesmiths), brace-styles
+      (true when the language has a choice of styles), color-comment,
+      color-string, color-character, color-keyword, color-number and
+      color-preprocessor ("#rrggbb" or ""), classes (the classes of the
+      language which have a color, as words),
       extensions, filenames, patterns, interpreters, aliases, template-keys,
       electric, comment (the line comment marks), block-comment (the first
       pair, "/* */"), case-sensitive, and source (the rule which found the
@@ -5719,7 +5723,9 @@ and columns here count from 1; a width of indent is in columns.
       Changes a parameter of the language (an empty name is the language of
       the buffer): tabs, indent-width, use-tabs, indent-mode, trim-on-save,
       the seven indent numbers (indent-open-brace and the like, true or
-      false), word-chars, hook or, for batch files, jp4nt (true or
+      false), brace-style, color-comment and the other five colors of the
+      classes (#rrggbb, X11::name or none), word-chars, hook or, for batch
+      files, jp4nt (true or
       false: the rules of 4NT for "^").  Returns 1, or 0 with a message when
       the language, the key or the value is wrong.  A new tabs reaches the tab
       stops of the buffer at once.  The change lasts until the program ends.

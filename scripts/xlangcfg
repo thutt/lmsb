@@ -1,0 +1,268 @@
+#!/bin/bash
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+#
+# Shows the language configuration editor (Ctrl-F2) of a C file under a
+# virtual display (Xvfb): the dialog shows the colors of the classes, the
+# brace styles, the indent, the tab stop, the use of tabs and the live
+# example; each brace style changes the example (the brace of "if" is at the
+# end of the line, on a line of its own, or indented as the code); OK keeps
+# the choice in the configuration file (the keys lang::c::brace-style,
+# lang::c::indent-width and lang::c::color-comment) and Cancel keeps nothing.
+# It needs Xvfb, xdotool and python3, and a DEBUG build in the build
+# directory of the environment (scripts/setup), because it reads the text of
+# the screen which a debug build writes to LMSB_SCREEN_DUMP.  Usage:
+#
+#     source scripts/setup -b debug /tmp/lmsb-build
+#     lmsb-build
+#     scripts/xlangcfg
+#
+# It exits with status 0 if all was as expected.  It makes a directory of its
+# own under TMPDIR, never touches the real configuration or state of the
+# user, stops only the processes which it started and removes the directory.
+#
+set -o pipefail;
+set -o nounset;
+set -o errexit;
+
+limit=300;
+readonly limit;
+work="";
+xvfb_pid="";
+lmsb_pid="";
+program="";
+
+
+function cleanup
+{
+    if [[ -n "${lmsb_pid}" ]] && kill -0 "${lmsb_pid}" 2>/dev/null; then
+        kill "${lmsb_pid}" 2>/dev/null || true;
+    fi;
+    if [[ -n "${xvfb_pid}" ]] && kill -0 "${xvfb_pid}" 2>/dev/null; then
+        kill "${xvfb_pid}" 2>/dev/null || true;
+    fi;
+    if [[ -n "${work}" ]]; then
+        rm -rf "${work}";
+    fi;
+}
+
+
+function fail
+{
+    echo "xlangcfg: FAILED: ${*}" >&2;
+    if [[ -f "${work}/screen.txt" ]]; then
+        cat "${work}/screen.txt" >&2;
+    fi;
+    if [[ -s "${work}/lmsb.err" ]]; then
+        cat "${work}/lmsb.err" >&2;
+    fi;
+    exit 1;
+}
+
+
+# Wait until the command succeeds, at most ${limit} tenths of a second.
+function wait_for
+{
+    local what="${1}";
+    local count=0;
+
+    shift;
+    until "${@}"; do
+        count=$((count + 1));
+        if (( count > limit )); then
+            fail "timed out waiting for ${what}";
+        fi;
+        sleep 0.1;
+    done;
+}
+
+
+function file_not_empty
+{
+    [[ -s "${1}" ]];
+}
+
+
+function screen_has
+{
+    grep -qF -- "${1}" "${work}/screen.txt" 2>/dev/null;
+}
+
+
+function screen_lacks
+{
+    ! grep -qF -- "${1}" "${work}/screen.txt" 2>/dev/null;
+}
+
+
+function has_exited
+{
+    ! kill -0 "${lmsb_pid}" 2>/dev/null;
+}
+
+
+function config_has
+{
+    grep -qF -- "${1}" "${LMSB_CONFIG}" 2>/dev/null;
+}
+
+
+function start_b
+{
+    rm -f "${work}/screen.txt";
+    (cd "${work}/proj" && exec "${program}" "${@}") 2> "${work}/lmsb.err" &
+    lmsb_pid=${!};
+}
+
+
+function exited_or_asked
+{
+    has_exited || screen_has "Write changes?";
+}
+
+
+function stop_b
+{
+    xdotool key alt+x;
+    wait_for "lmsb to exit or ask" exited_or_asked;
+    if ! has_exited; then
+        xdotool key n;
+    fi;
+    wait_for "lmsb to exit" has_exited;
+    wait "${lmsb_pid}" || fail "lmsb exited with a status which is not zero";
+    lmsb_pid="";
+}
+
+
+# The command has the key Ctrl-F2; it is sent by keycode (37 is the left Ctrl
+# and 68 is F2 on an evdev keyboard), as a real keyboard sends it.
+function open_editor
+{
+    xdotool keydown 37 key 68 keyup 37;
+    wait_for "the dialog" screen_has "Brace style:";
+}
+
+
+# The text "if (n < LIMIT)" stands on its line without a brace after it.
+function if_alone
+{
+    grep -E -q 'if \(n < LIMIT\) +[^{ ]*$|if \(n < LIMIT\) *.[ ]*$' \
+        "${work}/screen.txt" 2>/dev/null &&
+        screen_lacks "if (n < LIMIT) {";
+}
+
+
+function main
+{
+    if [[ -z "${LMSB_BUILD_DIR-}" || "${LMSB_BUILD_TYPE-}" != "debug" ]]; then
+        echo "xlangcfg: needs a debug build; run: source scripts/setup -b" \
+            "debug /tmp/lmsb-build" >&2;
+        exit 1;
+    fi;
+    program="${LMSB_BUILD_DIR}/lmsb";
+    [[ -x "${program}" ]] || fail "no program ${program}; run lmsb-build first";
+    command -v Xvfb >/dev/null || fail "Xvfb is not installed";
+    command -v xdotool >/dev/null || fail "xdotool is not installed";
+
+    work="$(mktemp -d "${TMPDIR:-/tmp}/blc.XXXXXX")";
+    trap cleanup EXIT;
+    export HOME="${work}/home";
+    export LMSB_CONFIG="${work}/config";
+    export LMSB_STATE_DIR="${work}/state";
+    export LMSB_SCREEN_DUMP="${work}/screen.txt";
+    unset LMSB_STATE XDG_CONFIG_HOME XDG_STATE_HOME LMSB_MACRO_PATH;
+    mkdir -p "${HOME}" "${work}/proj/.git";
+    printf 'int main(void)\n{\n    return 0;\n}\n' > "${work}/proj/demo.c";
+    {
+        echo "window::columns = 80";
+        echo "window::rows = 30";
+        echo "autosave = false";
+    } > "${LMSB_CONFIG}";
+
+    Xvfb -screen 0 1280x800x24 -nolisten tcp -displayfd 3 \
+        3>"${work}/display" 2>"${work}/xvfb.log" &
+    xvfb_pid=${!};
+    wait_for "the display" file_not_empty "${work}/display";
+    export DISPLAY=":$(cat "${work}/display")";
+
+    start_b demo.c;
+    wait_for "the first screen" screen_has "demo.c";
+    xdotool mousemove 300 300;
+    sleep 2;
+
+    # 1. The dialog and its example in the default style.
+    open_editor;
+    screen_has "Language c" || fail "the title does not name the language";
+    screen_has "Colors:" || fail "the colors are missing";
+    screen_has "Indent:" || fail "the indent is missing";
+    screen_has "Use tabs" || fail "the use of tabs is missing";
+    screen_has "#define LIMIT 0" || fail "the example is missing";
+    screen_has "if (n < LIMIT) {" ||
+        fail "the default style has no brace at the end of the line";
+    echo "xlangcfg: the dialog shows the colors, the styles, the indent and" \
+        "the example";
+
+    # 2. Allman: the brace goes to a line of its own.
+    xdotool key alt+a;
+    wait_for "the example in the Allman style" screen_lacks \
+        "if (n < LIMIT) {";
+    screen_has "if (n < LIMIT)" || fail "the Allman example lost its if";
+    echo "xlangcfg: the style Allman moves the brace to its own line";
+
+    # 3. Whitesmiths, the indent 2 and a color of the comments.
+    xdotool key alt+w;
+    sleep 1;
+    screen_lacks "if (n < LIMIT) {" ||
+        fail "the Whitesmiths example has a brace at the end of the line";
+    xdotool key alt+i;
+    xdotool key ctrl+u;
+    xdotool type --delay 30 "2";
+    xdotool key alt+m;
+    xdotool key space;
+    xdotool key ctrl+End;
+    xdotool key Return;
+    sleep 1;
+    xdotool key Tab;
+    xdotool key shift+Tab;
+    xdotool key alt+i;
+    xdotool key Return;
+    wait_for "the configuration" config_has "lang::c::brace-style";
+    config_has "lang::c::brace-style = whitesmiths" ||
+        fail "the style is not in the configuration";
+    config_has "lang::c::indent-width = 2" ||
+        fail "the indent is not in the configuration";
+    config_has "lang::c::color-comment" ||
+        fail "the color of the comments is not in the configuration";
+    config_has "lang::c::indent-open-brace = true" ||
+        fail "the brace numbers of the style are not in the configuration";
+    echo "xlangcfg: OK keeps the style, the indent and the color";
+
+    # 4. Cancel keeps nothing.
+    cp "${LMSB_CONFIG}" "${work}/before";
+    open_editor;
+    xdotool key alt+k;
+    xdotool key alt+a;
+    xdotool key Escape;
+    wait_for "the dialog to close" screen_lacks "Brace style:";
+    cmp -s "${work}/before" "${LMSB_CONFIG}" ||
+        fail "Cancel changed the configuration";
+    echo "xlangcfg: Cancel changes nothing";
+
+    stop_b;
+    echo "xlangcfg: all was as expected";
+}
+
+
+main;

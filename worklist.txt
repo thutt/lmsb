@@ -2453,7 +2453,7 @@ C173 open    [R1 p1] The manuals in a text format for a read-only buffer
              at most 78 columns, and a screen test for the key on a Forth
              buffer.
 
-C174 open    [R1 p2] A language configuration editor on a key (owner,
+C174 done    [R1 p2] A language configuration editor on a key (owner,
              2026-12-08: "It would be nice if there was a language config
              editor tied to a special key.  Pressing it for C, for example,
              would bring up the syntax highlight colors, the brace style
@@ -2481,6 +2481,17 @@ C174 open    [R1 p2] A language configuration editor on a key (owner,
              Tests: the dialog by a screen test for C, the saved keys, the
              live example for every style, a bad value in the file is
              refused as the config reader does now.
+             Done: the command langcfg::edit (macros/langcfg.cb) on Ctrl-F2;
+             the new dialog control "sample" (src/dialog.c); the parameters
+             brace-style and color-CLASS of a language (src/langreg.c), the
+             data directive brace-styles; the colors of the classes are drawn
+             per language (src/windraw.c); the brace style moves the braces of
+             the templates (lang_brace_apply, src/lang_edit.c).  The manuals:
+             docs/CONFIG-FORMAT.txt section 9, docs/manual/macros/langcfg.src.
+             Tests: tests/test_langreg.c (every style, the colors, the bad
+             values), tests/test_startup.c (a bad style in the file) and the
+             window script scripts/xlangcfg.  GNU style is not offered: the
+             indent of the engine has no half step.
 
 Modules to reimplement (details in the module notes)
 ------------------------------------------------------

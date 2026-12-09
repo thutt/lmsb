@@ -1,0 +1,383 @@
+/*
+ * Copyright (c) 2026 Logic Magicians Software
+ *
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * The language configuration editor (item C174), on Ctrl-F2: one dialog for
+ * the language of the current buffer with the colors of the classes of the
+ * syntax (comment, string, character, keyword, number and preprocessor, each
+ * chosen with the grid of colors), the brace style (for the languages which
+ * have more than one), the indent step, the tab interval and the use of tab
+ * characters, and a live example of a few lines of code in that language,
+ * which shows all of them and changes as the fields change.  OK applies the
+ * choice at once, to the language and to every open buffer of it, and keeps
+ * it in the configuration file with the keys lang::NAME::color-CLASS,
+ * lang::NAME::brace-style, lang::NAME::indent-width, lang::NAME::tabs,
+ * lang::NAME::use-tabs and the three brace indent numbers
+ * (docs/CONFIG-FORMAT.txt); Cancel changes nothing.
+ */
+
+module langcfg {
+    /* The classes in the order of the colors, and the roles whose color is
+     * what the editor shows while the language has no color of its own. */
+    static string class_name(int number)
+    {
+        if (number == 1) {
+            return "comment";
+        }
+        if (number == 2) {
+            return "string";
+        }
+        if (number == 3) {
+            return "character";
+        }
+        if (number == 4) {
+            return "keyword";
+        }
+        if (number == 5) {
+            return "number";
+        }
+
+        return "preprocessor";
+    }
+
+
+    /* The caption of the field of a class, with its hot key. */
+    static string class_label(int number)
+    {
+        if (number == 1) {
+            return "Co&mment:";
+        }
+        if (number == 2) {
+            return "&String:";
+        }
+        if (number == 3) {
+            return "C&haracter:";
+        }
+        if (number == 4) {
+            return "&Keyword:";
+        }
+        if (number == 5) {
+            return "&Number:";
+        }
+
+        return "&Preprocessor:";
+    }
+
+
+    /* Nonzero if the word is one of the words of the text. */
+    static int has_word(string text, string word)
+    {
+        return index(" " + text + " ", " " + word + " ") != 0;
+    }
+
+
+    /* The lines of the live example for the language, in the form of the
+     * lines of a template: a ">" for each step of the indent, and then the
+     * text, in which a backquote and a letter (c comment, s string, h
+     * character, k keyword, n number, p preprocessor, t text) start a class
+     * of the colors.  Braces are at the end of the line, so that the brace
+     * style can move them. */
+    static list sample_lines(string comment, int braces, string name)
+    {
+        list lines;
+
+        if (braces) {
+            lines += "`p#define LIMIT 0";
+            lines += "`kint`t f(`kint`t n)";
+            lines += "{";
+            lines += ">`kif`t (n < LIMIT) {";
+            lines += ">>puts(`s\"bad\"`t); `c// error";
+            lines += ">}";
+            lines += ">`kreturn`t `h'x'`t + `n42`t;";
+            lines += "}";
+        } else if (name == "python") {
+            lines += "`c# A comment.";
+            lines += "`kdef`t f(n):";
+            lines += ">`kif`t n < `n0`t:";
+            lines += ">>`kreturn`t `s\"bad\"";
+            lines += ">`kreturn`t `h'x'`t + `n42";
+        } else {
+            lines += "`c" + comment + " A comment.";
+            lines += "`kkeyword`t name";
+            lines += ">`s\"A string\"`t `h'c'`t `n42";
+        }
+
+        return lines;
+    }
+
+
+    /* The description of the dialog.  "braces" is nonzero for a language
+     * which has brace styles; the classes are the ones the language has. */
+    static string description(string title, string classes, int braces,
+                              string style, int indent, int tab,
+                              int use_tabs)
+    {
+        string source;
+        string line;
+        string field;
+        string refs;
+        int number;
+        int row;
+        int at;
+
+        sprintf(source, "dialog 74 20 %s\n", dialog::quote(title));
+        source = source + "text 0 0 \"Colors:\"\n";
+        row = 1;
+        refs = "";
+        number = 1;
+        while (number <= 6) {
+            field = "c_" + class_name(number);
+            if (has_word(classes, class_name(number))) {
+                sprintf(line, "text 0 %d %s\n", row,
+                        dialog::quote(class_label(number)));
+                source = source + line;
+                sprintf(line, "color %s 16 %d 6 0\n", field, row);
+                source = source + line;
+                refs = refs + " " + field;
+                row = row + 1;
+            } else {
+                refs = refs + " ok";
+            }
+            number = number + 1;
+        }
+        at = 0;
+        if (braces) {
+            source = source + "text 24 0 \"Brace style:\"\n";
+            source = source + "radio style default 24 1 \"&Default\"\n";
+            source = source + "radio style knr 24 2 \"K&ernighan\"\n";
+            source = source + "radio style allman 24 3 \"&Allman\"\n";
+            source = source + "radio style whitesmiths 24 4 \"&Whitesmiths" +
+                "\"\n";
+            at = 6;
+        }
+        sprintf(line, "text 24 %d \"&Indent:\"\n", at);
+        source = source + line;
+        sprintf(line, "edit indent 34 %d 4 int \"%d\"\n", at, indent);
+        source = source + line;
+        sprintf(line, "text 24 %d \"Ta&b stop:\"\n", at + 1);
+        source = source + line;
+        sprintf(line, "edit tab 34 %d 4 int \"%d\"\n", at + 1, tab);
+        source = source + line;
+        sprintf(line, "check usetabs 24 %d \"&Use tabs\"%s\n", at + 2,
+                use_tabs ? " on" : "");
+        source = source + line;
+        source = source + "text 0 9 \"Example:\"\n";
+        source = source + "button ok 4 19 \"OK\" default\n";
+        source = source + "button cancel 14 19 \"Cancel\" cancel\n";
+        source = source + "grid colors 42 0\n";
+        field = "ok";
+        if (braces) {
+            field = "style";
+        }
+        sprintf(line, "sample sample 0 10 42 9 %s indent tab usetabs%s\n",
+                field, refs);
+        source = source + line;
+
+        return source;
+    }
+
+
+    /* The palette number of the color of a class for the language: its own
+     * color when it has one (the nearest palette entry), else the color which
+     * the role of the class has in the scheme. */
+    static int class_number(string name, string cls)
+    {
+        string color;
+        string palette;
+        int number;
+        int best;
+        int best_distance;
+        int distance;
+
+        color = language_setting("", "color-" + cls);
+        if (color == "") {
+            return colorcmd::dos_of(cls, 0, 7);
+        }
+        best = 0;
+        best_distance = 1000000000;
+        number = 0;
+        while (number < 256) {
+            color_palette(number, palette);
+            distance = colorcmd::distance(palette, color);
+            if (distance < best_distance && (number < 16 || number > 73)) {
+                best = number;
+                best_distance = distance;
+            }
+            number = number + 1;
+        }
+
+        return best;
+    }
+
+
+    /* Change a parameter of the language and keep it in the configuration. */
+    static void keep(string name, string key, string value)
+    {
+        language_param("", key, value);
+        config_set("lang::" + name + "::" + key, value);
+    }
+
+
+    /* Give every open buffer of the language its parameters again. */
+    static void reapply_all(string name)
+    {
+        int start;
+        int count;
+        int done;
+
+        start = inq_buffer();
+        count = inq_buffer_count();
+        done = 0;
+        while (done < count) {
+            next_buffer();
+            if (inq_language() == name) {
+                reapply_language();
+            }
+            done = done + 1;
+        }
+        set_buffer(start);
+    }
+
+
+    /* The command: edit the configuration of the language of the buffer.
+     * Returns 1 if something was changed. */
+    int edit(void)
+    {
+        string name;
+        string classes;
+        string tabs;
+        string style;
+        string new_style;
+        string palette;
+        string button;
+        string text;
+        int braces;
+        int handle;
+        int indent;
+        int tab;
+        int use_tabs;
+        int new_indent;
+        int new_tab;
+        int new_use;
+        int number;
+        int now;
+        int done;
+        int changed;
+        list lines;
+
+        name = inq_language();
+        if (name == "") {
+            message("The buffer has no language.");
+            return 0;
+        }
+        classes = language_setting("", "classes");
+        braces = language_setting("", "brace-styles") == "true";
+        style = language_setting("", "brace-style");
+        tabs = language_setting("", "tabs");
+        indent = atoi(language_setting("", "indent-width"), 10);
+        tab = 8;
+        if (index(tabs, " ") == 0) {
+            tab = atoi(tabs, 10);
+        }
+        use_tabs = language_setting("", "use-tabs") == "true";
+        handle = dialog_create(description(
+            "Language " + name + " (" + language_setting("", "title") + ")",
+            classes, braces, style, indent, tab, use_tabs));
+        number = 1;
+        while (number <= 6) {
+            if (has_word(classes, class_name(number))) {
+                dialog_set_int(handle, "c_" + class_name(number),
+                               class_number(name, class_name(number)));
+            }
+            number = number + 1;
+        }
+        dialog_set(handle, "style", style);
+        lines = sample_lines(language_setting("", "comment"), braces, name);
+        dialog_set_items(handle, "sample", lines);
+        done = 0;
+        while (done == 0) {
+            if (dialog_run(handle, button) == 0) {
+                dialog_free(handle);
+
+                return 0;
+            }
+            new_indent = dialog_get_int(handle, "indent");
+            new_tab = dialog_get_int(handle, "tab");
+            if (new_indent < 1 || new_indent > 32) {
+                error("The indent must be from 1 to 32.");
+            } else if (new_tab < 1 || new_tab > 32) {
+                error("The tab stop must be from 1 to 32.");
+            } else {
+                done = 1;
+            }
+        }
+        new_use = dialog_get_int(handle, "usetabs");
+        changed = 0;
+        dialog_get(handle, "style", new_style);
+        if (braces && new_style != style) {
+            keep(name, "brace-style", new_style);
+            keep(name, "indent-open-brace",
+                 language_setting("", "indent-open-brace"));
+            keep(name, "indent-close-brace",
+                 language_setting("", "indent-close-brace"));
+            keep(name, "indent-function-braces",
+                 language_setting("", "indent-function-braces"));
+            changed = 1;
+        }
+        if (new_indent != indent) {
+            sprintf(text, "%d", new_indent);
+            keep(name, "indent-width", text);
+            changed = 1;
+        }
+        if (new_tab != tab) {
+            sprintf(text, "%d", new_tab);
+            keep(name, "tabs", text);
+            changed = 1;
+        }
+        if (new_use != use_tabs) {
+            if (new_use) {
+                keep(name, "use-tabs", "true");
+            } else {
+                keep(name, "use-tabs", "false");
+            }
+            changed = 1;
+        }
+        number = 1;
+        while (number <= 6) {
+            if (has_word(classes, class_name(number))) {
+                now = dialog_get_int(handle, "c_" + class_name(number));
+                if (now != class_number(name, class_name(number))) {
+                    color_palette(now, palette);
+                    keep(name, "color-" + class_name(number), palette);
+                    changed = 1;
+                }
+            }
+            number = number + 1;
+        }
+        dialog_free(handle);
+        if (changed == 0) {
+            message("The language %s is not changed.", name);
+
+            return 0;
+        }
+        config_save();
+        reapply_all(name);
+        message("The language %s is configured.", name);
+
+        return 1;
+    }
+}

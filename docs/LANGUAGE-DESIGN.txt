@@ -222,6 +222,27 @@ by key and the model test.
     the configuration) does not trim.
 
 
+5a  The brace style and the colors of the classes (C174)
+
+Two parameters were added to those of section 2.  brace-style (default, knr,
+allman or whitesmiths) sets the three brace indent numbers of section 7
+(default leaves them as the data say; knr and allman set them false and
+whitesmiths true) and decides where a template puts its braces: allman and
+whitesmiths move an opening brace from the end of the line to a line of its
+own, and split "} else {" in three lines (lang_brace_apply in src/lang_edit.c,
+used by lang_expand_template and by the sample of the configuration editor).
+Whitesmiths indents the brace and the code which it holds one more level for
+each block which is open.  The style is read before the three numbers when the
+configuration is applied, so a number which the file gives as well wins.
+color-comment, color-string, color-character, color-keyword, color-number and
+color-preprocessor give a class of the language its own color (#rrggbb or
+X11::name); windraw.c draws the bytes of the class with the nearest color of
+the palette of the scheme (the numbers 16 to 73 of the roles left out), and
+the roles of docs/CONFIG-FORMAT.txt section 6 stay the default.  The data
+directive brace-styles marks the languages which have more than one style.
+The editor is docs/CONFIG-FORMAT.txt section 9.
+
+
 6  What the screen showed
 ------------------------
 
