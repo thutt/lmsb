@@ -2765,6 +2765,39 @@ C180 open    [R1 p1] A function reformats the text to the style (owner,
              (indent by keywords, such as Pascal and COBOL) use the indent
              only.
 
+C181 open    [R1 p5] Shift-Ctrl-G lists the routines of all open buffers
+             (owner, 2026-12-08: "Ctrl-Shift-G should produce a list of all
+             functions in all opened files?  Is this feasible?  What if there
+             are a lot of really big files with a lot of functions?  How long
+             would the editor block while gathering the names?").  Today Ctrl-G
+             lists the routines of the current buffer only (module routines).
+             Decisions (coordinator): it is feasible and must never block the
+             window for more than a short slice.  (1) Only the open buffers
+             are read, not files of the disk.  (2) The list of each buffer is
+             the one that the routines module keeps until the buffer changes
+             (cache), so a buffer that did not change costs nothing the
+             second time.  (3) The gathering runs in time slices of at most
+             20 milliseconds from the idle loop of the editor: the scanner of
+             the routines must be resumable (by line ranges) so that one big
+             buffer is also made in slices; the window stays alive, a status
+             message tells the progress ("Routines: 7 of 12 buffers"), keys
+             work, and Esc stops the gathering.  (4) The result is a
+             read-only buffer "All routines" (as the buffer list of C172):
+             one line for each routine with the name, the kind, the buffer
+             and the line; the lines come in as the buffers are done, grouped
+             by buffer in the order of use; Enter or a click on a line goes to
+             that routine in that buffer.  (5) Limits: a buffer larger than
+             highlight::limit is skipped with a line that says so, and the
+             list stops at 100000 entries with a line that says so.  (6) The
+             writer MEASURES, in a release and a debug build, the time to find
+             the routines for files of 100 KiB, 1 MiB and 4 MiB in C, Python,
+             Pascal and one language read by words, and the longest slice
+             that the editor is blocked, and puts the table in the report
+             and in docs/LIMITS-NOTES.txt.  A test makes 30 buffers with 5000
+             routines each and checks that no slice is longer than the limit
+             (with a margin for a loaded machine), that the list is complete
+             and the same as the lists of the single buffers.
+
 Modules to reimplement (details in the module notes)
 ------------------------------------------------------
 "Probe" is how far the original has been observed.  Status is the state of
