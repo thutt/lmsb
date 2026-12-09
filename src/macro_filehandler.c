@@ -281,6 +281,13 @@ backend_open(void *context, struct file *file, const char *path,
     }
     op->buffer = id;
     op->path = copy_text(path);
+    if (core->buffers->view != NULL &&
+        core->buffers->view(core->buffers->context, id,
+                            file->path != NULL &&
+                            strcmp(file->path, path) == 0,
+                            &op->restore_line, &op->restore_column) != 0) {
+        op->restore = 1;
+    }
     if (op->path == NULL ||
         send_command(core, handler, FH_OPEN, op->token, path, 0, 0) != 0) {
         fop_clear(op);
@@ -342,7 +349,7 @@ backend_save(void *context, struct file *file, int force, char *message,
     }
     if (file->write_anyway == 0 && file->identity.exists != 0 &&
         file->identity.settings != 0 && file->identity.writable == 0) {
-        snprintf(message, size, "%s: the file is read only on the other end",
+        snprintf(message, size, "%s: the file is read only on the disk",
                  file->path);
 
         return FILES_READ_ONLY;
@@ -470,6 +477,13 @@ backend_identity(void *context, struct file *file, int id, int start,
 
     return ask_identity(core, handler, slot, file, id) != 0 ?
         REMOTE_WATCH_PENDING : REMOTE_WATCH_SKIP;
+}
+
+
+int
+macro_filehandler_claims(struct macro_core *core, const char *path)
+{
+    return handler_for(core, path) != NULL;
 }
 
 
@@ -770,6 +784,21 @@ finish_open(struct macro_core *core, struct core_fop *op, int status,
                  message[0] != '\0' ? message : "the read failed");
         tell(core, 1, text);
 
+        /* A read which failed leaves a buffer which was made for it, and has
+         * no name yet, with the name and no text: the session and the list
+         * of buffers still know the file, and a save asks (the file is taken
+         * as new, so that a file which is there has changed) before it
+         * replaces what is on the other end. */
+        if (core->buffers != NULL &&
+            core->buffers->lookup(core->buffers->context, op->buffer,
+                                  &buffer, &file) == 0 &&
+            file->path == NULL) {
+            memset(&identity, 0, sizeof identity);
+            if (buffer_load_bytes(buffer, "", 0) == 0) {
+                adopt(core, file, name, &identity);
+            }
+        }
+
         return;
     }
     if (core->buffers == NULL ||
@@ -806,6 +835,10 @@ finish_open(struct macro_core *core, struct core_fop *op, int status,
     buffer_set_read_only(buffer, identity.settings != 0 &&
                          identity.writable == 0);
     core->buffers->loaded(core->buffers->context, op->buffer);
+    if (op->restore != 0 && core->buffers->restore != NULL) {
+        core->buffers->restore(core->buffers->context, op->buffer,
+                               op->restore_line, op->restore_column);
+    }
     if (status == 1) {
         snprintf(text, sizeof text, "%s: new file.", name);
     } else {
@@ -848,7 +881,7 @@ finish_save(struct macro_core *core, struct core_fop *op, int status,
         snprintf(text, sizeof text, status == 3 ?
                  "%s: the file was changed on the other end after it was "
                  "read; save again to write it anyway." :
-                 "%s: the file is read only on the other end.", op->path);
+                 "%s: the file is read only on the disk.", op->path);
         tell(core, 1, text);
 
         return;

@@ -40,8 +40,13 @@ netbuf_open(struct bufferlist *list, struct windows *windows,
     *existing = 0;
 
     /* A tilde of a remote name is expanded first, so that the buffer has the
-     * name of the file and the same file is never open twice. */
-    if (remote_expand(net, typed, path, sizeof path, text, size) != 0) {
+     * name of the file and the same file is never open twice.  A name which a
+     * macro handler serves is expanded by the handler, when it reads. */
+    if (net->claimed != NULL &&
+        net->claimed(net->claimed_context, typed) != 0) {
+        snprintf(path, sizeof path, "%s", typed);
+    } else if (remote_expand(net, typed, path, sizeof path, text, size) !=
+               0) {
         return FILES_ERROR;
     }
     entry = bufferlist_find_path(list, path);
@@ -218,6 +223,47 @@ hook_restore(void *context, int id, size_t line, size_t column)
 }
 
 
+/* Where the cursor goes after a read: the place which the session or the
+ * reload of the C layer asked for, or, for a file which is read again, the
+ * place of the person. */
+static int
+hook_view(void *context, int id, int reload, size_t *line, size_t *column)
+{
+    struct editor *editor = context;
+    struct bufent *entry = bufferlist_find_id(&editor->buffers, id);
+
+    if (editor->net.restore != 0) {
+        *line = editor->net.restore_line;
+        *column = editor->net.restore_column;
+        editor->net.restore = 0;
+
+        return 1;
+    }
+    if (reload == 0 || entry == NULL) {
+        return 0;
+    }
+    if (entry == editor->buffers.active) {
+        *line = editor->view.line;
+        *column = editor->view.column;
+    } else {
+        *line = entry->last.line;
+        *column = entry->last.column;
+    }
+
+    return 1;
+}
+
+
+/* Whether a macro handler serves the name of a file. */
+static int
+hook_claimed(void *context, const char *name)
+{
+    struct editor *editor = context;
+
+    return macro_filehandler_claims(&editor->core, name);
+}
+
+
 void
 netbuf_attach(struct editor *editor)
 {
@@ -229,6 +275,9 @@ netbuf_attach(struct editor *editor)
     hooks.show = hook_show;
     hooks.loaded = hook_loaded;
     hooks.restore = hook_restore;
+    hooks.view = hook_view;
     hooks.context = editor;
     net_set_buffers(&editor->net, &hooks);
+    editor->net.claimed = hook_claimed;
+    editor->net.claimed_context = editor;
 }

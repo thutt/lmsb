@@ -130,6 +130,14 @@ module core_files {
     {
         int id;
 
+        // The read of "echo:bad.txt" fails.
+        if (real(name) == "bad.txt") {
+            id = job_start(["/bin/sh", "-c", "exit 5"], [], "",
+                           ["", "", "core_files::on_read_end"], "", 0, 0);
+            map_set(tokens, key(id), token);
+            map_set(paths, key(id), name);
+            return;
+        }
         // The name "echo:alias.txt" is another name of src.txt.
         if (real(name) == "alias.txt") {
             file_op_name(token, "echo:src.txt");
@@ -374,6 +382,29 @@ module core_files {
 
 
     string readonly_check(void)
+    {
+        return "";
+    }
+
+
+    // A read which fails leaves the new buffer with the name and no text.
+    string failed_start(void)
+    {
+        finished = 0;
+        if (edit_file("echo:bad.txt") != 1) {
+            return "edit_file of a name which cannot be read";
+        }
+        return "";
+    }
+
+
+    int failed_done(void)
+    {
+        return finished >= 1;
+    }
+
+
+    string failed_check(void)
     {
         return "";
     }
