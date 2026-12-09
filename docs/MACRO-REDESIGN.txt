@@ -17,10 +17,11 @@ The macro redesign: what the core gives to macro modules
 =========================================================
 
 This is the interface document of the job "macro-core" (worklist items
-C182 a, b and c, C184, C185, C186 and C187).  The feature jobs which follow
-(remote files, mail, url, and later the moves of C188 to C203) code against
-this file.  It was written first, from a survey of the engine and of the
-file, job and network layers; it is kept up to date with what was built.
+C182 (the parts for files, jobs and secrets), C184, C185, C186 and C187).
+The feature jobs which follow (remote files, mail, url, and later the moves
+of C188 to C203) code against this file.  It was written first, from a
+survey of the engine and of the file, job and network layers; it is kept up
+to date with what was built.
 Each section ends with a line "Status:" which says what is built.
 
 Contents
@@ -171,7 +172,7 @@ counted too (struct macro_list gets the field "refs").  macro_value_copy
 of a string or a list adds one reference and shares; macro_value_clear
 takes one away and frees at zero.  A write copies first when the
 references are above one: the macros see value semantics exactly as
-before ("a = b; list_append(b, 1)" does not change a).
+before ("x = y; list_append(y, 1)" does not change x).
 
 3.2  Appends in place
 
@@ -196,9 +197,10 @@ before ("a = b; list_append(b, 1)" does not change a).
   - macro_request_stop (engine): sets a flag which the engine reads every
     4096 steps; the run then stops with the error "stopped".  It is meant
     for a signal handler or a thread, and is the only function of the
-    engine which may be called from there.  The editor calls it on SIGINT
-    (Ctrl-C of the terminal) and, in the X window, on the key Ctrl-Break;
-    a macro which does not end can always be stopped.
+    engine which may be called from there.  The program of the editor calls
+    it on SIGINT (Ctrl-C in the terminal from which the editor was started,
+    or kill -INT PID); a SIGINT while no macro runs does nothing.  A macro
+    which does not end is also stopped by the limit of 10 seconds.
 
 3.4  Budget of a slice
 
@@ -221,9 +223,29 @@ Status: built.  Strings and lists are counted (struct macro_strbuf, the
 field refs of struct macro_list); "s += t", "l += x", list_append, list_set,
 list_insert and list_remove work in place for the only owner; max_steps is
 100000000, max_run_ms 10000, max_string 16 MiB, max_list 1048576;
-macro_set_run_budget and macro_request_stop exist.  Not yet: the call of the
-stop request from SIGINT and Ctrl-Break (section 3.3, done with the events).
+macro_set_run_budget and macro_request_stop exist; the program of the editor
+calls the stop request on SIGINT (main.c).  A slice of an idle task has a
+budget of 200 ms (IDLE_RUN_BUDGET_MS), a command of an event 50 ms
+(CORE_SLICE_MS), and a run from a key 100000000 steps or 10 s.
 Tested by tests/macros/core_engine.cb and tests/test_macro_core.c.
+
+3.6  Speed table (release build, gcc -O2, a virtual machine with 4 vCPUs)
+
+  operation                          before         after
+  list_append, 10000 times           5.34 s         4 ms
+  "l += x", 10000 times              3.0 s          3 ms
+  list_get on 10000 items            449 us         0.3 us
+  list_set on 10000 items            976 us         0.3 us
+  pass a list of 10000 items         1042 us        0.3 us
+  "s += x", 100000 bytes             0.91 s         23 ms
+  listing of 50000 lines, parsed     minutes        150 ms
+
+The "before" column is the tree before the job (the same test program with
+LMSB_BENCH_DIVISOR=25: 4000 calls for get, set and pass, 2000 lines for the
+listing).  The program tests/test_macro_core.c holds the limits on a loaded
+machine: 2000 ns for each of the first five, 500 ns for each byte of a string,
+1000 ms for the listing.
+
 
 4  Jobs (part B)
 =================
@@ -596,7 +618,18 @@ Names and the arguments which the command gets (after its fixed words):
 
 The existing register_macro (0 to 7) stay as they are.
 
-Status: not built yet.
+Status: built (src/macro_events.c, tests/macros/core_events.cb, the manual
+prog-primitives-events).  The editor fires: startup (main.c, before the loop),
+shutdown (main.c, delivered for at most 200 ms before the jobs are killed),
+file_opened and file_saved (edit_file and write_buffer in macro_files.c, and
+the file handlers), file_closed, buffer_created and buffer_deleted (the table
+of buffers, bufferlist_set_lifetime), buffer_changed (the hook of the table of
+buffers, editor_changed; the changes of one command in a row of the same
+kind are one event), language_set (set_language and the detection in
+macro_lang.c), idle (after one second without a key), key and mouse (main.c,
+before the editor handles them) and resize.  The mouse event has the form
+KIND ROW COLUMN BUTTON with KIND press, release or move.  The existing
+register_macro stays as it was.
 
 
 8  Strings, lists, maps, bulk text, bytes (C186)
@@ -696,7 +729,15 @@ string_find_last.  The primitives are registered by macro_general_register.
     handle.
   int layer_pop ()
 
-Status: not built yet.
+Status: built (src/macro_timers.c, src/macro_layers.c,
+tests/macros/core_timers.cb, core_layers.cb, the manual
+prog-primitives-events).  As built: layer_push (key, draw, close, x, y, width,
+height) puts the layer at a place of the screen; the draw command gets ROWS
+COLUMNS ID and draws with layer_text (row, column, text, role) and layer_fill
+(row, column, width, height, role); the key command gets NAME TEXT ID and runs
+at once (the front end is in its loop) so that its result keeps or closes the
+layer.  The timer command gets the number of the timer.  A SIGINT calls
+the stop request of the engine (section 3.3) in main.c.
 
 
 10  What the features need, and which primitive gives it

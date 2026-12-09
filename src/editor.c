@@ -312,6 +312,41 @@ terms_message(void *context, int is_error, const char *text)
 }
 
 
+/* A change of any buffer: the other windows, and the macros which listen. */
+void
+editor_changed(void *context, struct bufent *entry, const struct change *change)
+{
+    struct editor *editor = context;
+
+    windows_changed(&editor->windows, entry, change);
+    if (macro_core_listens(&editor->core, EV_BUFFER_CHANGED) != 0 &&
+        change->kind != CHANGE_RESET) {
+        macro_core_note_change(&editor->core, entry->id,
+                               change->kind == CHANGE_INSERT ? 0 : 1,
+                               change->line + 1, change->offset + 1,
+                               change->length);
+    }
+}
+
+
+/* A buffer was made or goes away: the events of the macros. */
+static void
+editor_lifetime(void *context, int id, int created, const char *path)
+{
+    struct editor *editor = context;
+
+    if (created != 0) {
+        macro_core_fire(&editor->core, EV_BUFFER_CREATED, "i", conv_long(id));
+    } else {
+        macro_core_fire(&editor->core, EV_BUFFER_DELETED, "i", conv_long(id));
+        if (path[0] != '\0') {
+            macro_core_fire(&editor->core, EV_FILE_CLOSED, "is", conv_long(id),
+                            path);
+        }
+    }
+}
+
+
 int
 editor_init(struct editor *editor, size_t width, size_t height)
 {
@@ -364,8 +399,9 @@ editor_init(struct editor *editor, size_t width, size_t height)
     editor->macros.terms = &editor->terms;
     editor->windows.draw_term = terms_draw;
     editor->windows.term_context = &editor->terms;
-    bufferlist_set_hooks(&editor->buffers, NULL, NULL, windows_changed,
-                         &editor->windows);
+    bufferlist_set_hooks(&editor->buffers, NULL, NULL, editor_changed,
+                         editor);
+    bufferlist_set_lifetime(&editor->buffers, editor_lifetime, editor);
     highlight_init(&editor->highlight, &editor->buffers, editor_languages,
                    editor);
     editor->windows.highlight = &editor->highlight;
@@ -732,6 +768,7 @@ run_task_command(struct editor *editor, const char *command)
 
     macro_marks_command(&editor->marks);
     memset(&result, 0, sizeof result);
+    macro_set_run_budget(editor->engine, IDLE_RUN_BUDGET_MS);
     rc = macro_execute(editor->engine, command, &result, &error);
     more = rc == 0 && result.type == MACRO_INT && result.i != 0;
     finish_command(editor, rc, &error, &result);

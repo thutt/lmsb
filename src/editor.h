@@ -224,6 +224,13 @@ int
 editor_idle_run(struct editor *editor, int budget_ms);
 
 
+/* The hook of the table of buffers for every change of a buffer (the other
+ * windows, and the event buffer_changed of the macros). */
+void
+editor_changed(void *context, struct bufent *entry,
+               const struct change *change);
+
+
 /* Deliver the events which wait for the macros (jobs, timers, the events of
  * the core), within "budget_ms".  Returns how many were delivered. */
 size_t

@@ -213,7 +213,8 @@ watch_slot(struct macro_core *core, int buffer, int make)
 
 /* The back end. */
 
-static const struct file_backend backend;
+static const struct file_backend *
+backend_table(void);
 
 
 static int
@@ -241,7 +242,7 @@ adopt(struct macro_core *core, struct file *file, const char *path,
     file->path = copy;
     file->identity = *identity;
     file->saved_once = 0;
-    file->backend = &backend;
+    file->backend = backend_table();
     file->backend_context = core;
 
     return 0;
@@ -474,6 +475,13 @@ static const struct file_backend backend = {
     backend_check,
     backend_identity
 };
+
+
+static const struct file_backend *
+backend_table(void)
+{
+    return &backend;
+}
 
 
 static const struct file_backend *
@@ -768,6 +776,8 @@ finish_open(struct macro_core *core, struct core_fop *op, int status,
         return;
     }
     core->buffers->loaded(core->buffers->context, op->buffer);
+    macro_core_fire(core, EV_FILE_OPENED, "is", conv_long(op->buffer),
+                    op->path);
     if (status == 1) {
         snprintf(text, sizeof text, "%s: new file.", op->path);
     } else {
@@ -796,7 +806,7 @@ finish_save(struct macro_core *core, struct core_fop *op, int status,
     if (core->buffers == NULL ||
         core->buffers->lookup(core->buffers->context, op->buffer, &buffer,
                               &file) != 0 || file->path == NULL ||
-        strcmp(file->path, op->path) != 0 || file->backend != &backend) {
+        strcmp(file->path, op->path) != 0 || file->backend != backend_table()) {
         snprintf(text, sizeof text, "The buffer of %s changed its file "
                  "before the write ended.", op->path);
         tell(core, 1, text);
@@ -829,6 +839,8 @@ finish_save(struct macro_core *core, struct core_fop *op, int status,
     snprintf(text, sizeof text, "Wrote %zu bytes to %s.", op->length,
              op->path);
     tell(core, 0, text);
+    macro_core_fire(core, EV_FILE_SAVED, "is", conv_long(op->buffer),
+                    op->path);
 }
 
 

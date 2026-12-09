@@ -1,0 +1,109 @@
+/*
+ * Copyright (c) 2026 Logic Magicians Software
+ *
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * Test of the timers (item C187): a timer which runs once, one which repeats
+ * until its command cancels it, one which is cancelled before it is due, and
+ * a timer which ends the test.  The program tests/test_macro_core.c delivers
+ * the events until "done" gives 1.
+ */
+
+module core_timers {
+    int once;
+    int again;
+    int never;
+    int last;
+    int again_id;
+    int never_id;
+
+    static void tick_once(int id)
+    {
+        once++;
+    }
+
+
+    static void tick_again(int id)
+    {
+        again++;
+        if (again == 3) {
+            timer_cancel(again_id);
+        }
+    }
+
+
+    static void tick_never(int id)
+    {
+        never++;
+    }
+
+
+    static void tick_last(int id)
+    {
+        last++;
+    }
+
+
+    string start(void)
+    {
+        once = 0;
+        again = 0;
+        never = 0;
+        last = 0;
+        if (timer_start(30, "core_timers::tick_once", 0) == 0) {
+            return "timer_start";
+        }
+        again_id = timer_start(20, "core_timers::tick_again", 1);
+        never_id = timer_start(40, "core_timers::tick_never", 0);
+        if (timer_cancel(never_id) != 1 || timer_cancel(never_id) != 0) {
+            return "timer_cancel";
+        }
+        timer_start(400, "core_timers::tick_last", 0);
+        return "";
+    }
+
+
+    int done(void)
+    {
+        return last >= 1;
+    }
+
+
+    string check(void)
+    {
+        if (once != 1) {
+            return "a timer which runs once ran " + sprintf_n(once) +
+                " times";
+        }
+        if (again != 3) {
+            return "the timer which repeats ran " + sprintf_n(again) +
+                " times, not 3";
+        }
+        if (never != 0) {
+            return "a cancelled timer ran";
+        }
+        return "";
+    }
+
+
+    static string sprintf_n(int n)
+    {
+        string t;
+
+        sprintf(t, "%d", n);
+        return t;
+    }
+}

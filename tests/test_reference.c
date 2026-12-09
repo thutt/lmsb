@@ -532,6 +532,16 @@ start_run(struct run *run, int with_editor)
     }
     macro_set_loader(run->engine, example_loader, NULL);
     macro_message_clear(run->engine);
+    {
+        /* The example err_runaway shows the error of the limit of steps; a
+         * run of the examples must reach it in a short time in every build,
+         * so the limit is the one million steps which was the default. */
+        struct macro_limits limits;
+
+        macro_limits_default(&limits);
+        limits.max_steps = 1000000;
+        macro_set_limits(run->engine, &limits);
+    }
 }
 
 

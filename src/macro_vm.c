@@ -1938,6 +1938,7 @@ run_begin(struct macro_engine *e)
 {
     if (e->depth == 0) {
         e->steps = 0;
+        e->stop_requested = 0;
         e->run_budget_ms = e->budget_ms;
         e->budget_ms = 0;
         if (e->run_budget_ms != 0) {
