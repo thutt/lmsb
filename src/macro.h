@@ -62,20 +62,39 @@ enum macro_type {
 struct macro_list;
 
 /*
+ * The counted buffer of a string.  A string value points into it with "s".
+ * Copying a value shares the buffer (one more reference); a write goes to
+ * the buffer only when the value is its sole owner, otherwise to a copy.
+ * "wipe" is not zero for a secret: the bytes are overwritten when the last
+ * reference goes away.
+ */
+struct macro_strbuf {
+    size_t refs;
+    size_t length;
+    size_t capacity;
+    int wipe;
+    char data[];
+};
+
+/*
  * A value.  An int is a signed 64 bit number, a string is a NUL terminated
  * string of bytes (it never holds a zero byte), and a list is a sequence of
- * ints and strings.  A value owns its string or list; copy it with
- * macro_value_copy and free it with macro_value_clear.  A zeroed struct is a
- * void value.
+ * ints and strings.  A value owns a reference to its string or list; copy it
+ * with macro_value_copy (which shares, and is cheap) and free it with
+ * macro_value_clear.  A zeroed struct is a void value.  A string value with
+ * "buf" NULL and "s" not NULL is a plain block from malloc which the value
+ * owns alone.
  */
 struct macro_value {
     enum macro_type type;
     int64_t i;
     char *s;
+    struct macro_strbuf *buf;
     struct macro_list *list;
 };
 
 struct macro_list {
+    size_t refs;
     size_t count;
     size_t capacity;
     struct macro_value *items;
@@ -100,6 +119,7 @@ struct macro_limits {
     size_t max_include_depth;   /* Nested includes. */
     size_t max_parse_depth;     /* Nested statements and expressions. */
     size_t max_locals;          /* Variables of one function. */
+    unsigned long max_run_ms;   /* Wall clock of one top level run. */
 };
 
 struct macro_engine;
@@ -165,8 +185,9 @@ void
 macro_value_clear(struct macro_value *value);
 
 
-/* Copy a value (also a string or list); returns nonzero if memory is short,
- * and then "to" is void. */
+/* Copy a value (also a string or list) by sharing it, so the cost does not
+ * depend on the size; returns nonzero if memory is short (only for a plain
+ * block), and then "to" is void. */
 int
 macro_value_copy(struct macro_value *to, const struct macro_value *from);
 
@@ -178,6 +199,51 @@ macro_value_set_int(struct macro_value *value, int64_t number);
 /* Returns nonzero if memory is short. */
 int
 macro_value_set_string(struct macro_value *value, const char *text);
+
+
+/* Set a string of "length" bytes (which hold no zero byte). */
+int
+macro_value_set_string_n(struct macro_value *value, const char *text,
+                         size_t length);
+
+
+/*
+ * Append bytes to a string value.  The value changes in place, with
+ * amortised constant cost for each byte, when it is the only owner of its
+ * buffer; otherwise it first gets a buffer of its own.  Returns nonzero if
+ * memory is short.
+ */
+int
+macro_string_append(struct macro_value *value, const char *text,
+                    size_t length);
+
+
+/* The length of a string value in bytes, in constant time. */
+size_t
+macro_string_length(const struct macro_value *value);
+
+
+/* Make the buffer of a string a secret (wiped when freed). */
+void
+macro_string_set_secret(struct macro_value *value);
+
+
+/*
+ * Make sure that the list of a list value has no other owner (copy it if
+ * needed), so that it can be changed.  Returns nonzero if memory is short.
+ */
+int
+macro_list_unshare(struct macro_value *value);
+
+
+/*
+ * Append an int or string to the list of a list value, in place when the
+ * value is the only owner of the list, in amortised constant time.  Returns
+ * nonzero if memory is short or the item is not an int or string.
+ */
+int
+macro_value_list_append(struct macro_value *value,
+                        const struct macro_value *item);
 
 
 /* Makes an empty list value; returns nonzero if memory is short. */
@@ -204,6 +270,27 @@ macro_engine_new(void);
 
 void
 macro_engine_free(struct macro_engine *engine);
+
+
+/*
+ * Give the next top level run a time budget of "ms" milliseconds instead of
+ * the limit of steps (a slice of an idle task, a job or a timer: the limit
+ * of steps applies to one call of a handler only in this mode through the
+ * time).  The budget is for ONE run and is cleared when it ends; 0 clears
+ * it.  A run which exceeds it stops with the error "slice budget of N ms
+ * exceeded".
+ */
+void
+macro_set_run_budget(struct macro_engine *engine, unsigned long ms);
+
+
+/*
+ * Ask the running macro to stop: it ends with the error "stopped" at its
+ * next check (every 4096 steps).  This is the only function of the engine
+ * which may be called from a signal handler or another thread.
+ */
+void
+macro_request_stop(struct macro_engine *engine);
 
 
 void
@@ -385,6 +472,23 @@ macro_execute_in(struct macro_engine *engine, const char *module,
                  struct macro_error *error);
 
 
+/*
+ * Run a command as macro_execute_in does, with the values "args" appended
+ * after the arguments which the command text names.  For events: the core
+ * gives the facts of the event as arguments.  "module" may be NULL.
+ */
+int
+macro_execute_args(struct macro_engine *engine, const char *module,
+                   const char *command, const struct macro_value *args,
+                   size_t count, struct macro_value *result,
+                   struct macro_error *error);
+
+
+/* Whether the engine is running a macro now. */
+int
+macro_running(const struct macro_engine *engine);
+
+
 /* The messages written by message and error since the last clear. */
 size_t
 macro_message_count(const struct macro_engine *engine);
@@ -449,6 +553,29 @@ macro_out_string(struct macro_call *call, size_t n, const char *text);
 int
 macro_out_value(struct macro_call *call, size_t n,
                 const struct macro_value *value);
+
+
+/*
+ * Get the list which the variable of argument "n" (an L argument) holds, for
+ * a change in place: it is made sure that the variable is the only owner.
+ * "*list" is NULL when the argument is not a variable (nothing is stored
+ * then).  The argument value is released: the primitive must not read it
+ * afterwards.  Returns nonzero after macro_fail.
+ */
+int
+macro_out_list_open(struct macro_call *call, size_t n,
+                    struct macro_list **list);
+
+
+/*
+ * Append an int or string to the list which the variable of argument "n"
+ * (an L argument) holds, in place and in amortised constant time when the
+ * variable is the only owner.  The argument value is released: the
+ * primitive must not read it afterwards.  Returns nonzero after macro_fail.
+ */
+int
+macro_out_list_append(struct macro_call *call, size_t n,
+                      const struct macro_value *item);
 
 
 int

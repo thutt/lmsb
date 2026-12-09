@@ -49,7 +49,7 @@ LINES      #include "module"  #define NAME text  #ifdef #ifndef #else
 KEYS       assign_to_key ("<Alt-w>", "module::macro")  in _init.
 SPECIAL    _init runs after loading; _final when unloading; first_time ().
 ERRORS     file:line:column: message (in module::macro)
-LIMITS     100 nested calls; 1000000 steps; 1 MB strings; 100000 items.
+LIMITS     100 nested calls; 100000000 steps; 16 MB strings; 1048576 items.
 OLD FILES  The old CBRIEF files are not loaded; this is its own language.
 
 Contents
@@ -9907,10 +9907,12 @@ values.
 
     nested calls of macros               100   "calls nested more than 100
                                                deep (runaway recursion?)"
-    steps of one top level run           1000000   "more than N steps
+    steps of one top level run           100000000   "more than N steps
                                                (runaway macro?)"
-    bytes of one string                  1048576
-    items of one list                    100000
+    milliseconds of one top level run    10000       "more than N ms of
+                                               run time (runaway macro?)"
+    bytes of one string                  16777216
+    items of one list                    1048576
     bytes of one source text             16777216
     nested #include                      16
     nested statements and expressions    100 (about 50 levels of parentheses)
@@ -9950,7 +9952,7 @@ release build, 5 MB in the build which checks addresses; the usual stack of
       }
   [err_runaway.expect]
       run err_runaway::spin
-      error err_runaway.cb:8:14: more than 1000000 steps (runaway macro?) (in
+      error err_runaway.cb:8:14: more than 100000000 steps (runaway macro?) (in
         err_runaway::spin)
       run err_runaway::deep 0
       error err_runaway.cb:16:16: calls nested more than 100 deep (runaway

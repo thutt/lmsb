@@ -21,6 +21,8 @@
  * and macro_vm.h.
  */
 
+#define _POSIX_C_SOURCE 200809L
+
 #include "macro_vm.h"
 #include "conv.h"
 
@@ -30,6 +32,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 enum exec {
     EX_OK,
@@ -55,9 +58,10 @@ void
 macro_limits_default(struct macro_limits *limits)
 {
     limits->max_depth = 100;
-    limits->max_steps = 1000000;
-    limits->max_string = 1048576;
-    limits->max_list = 100000;
+    limits->max_steps = 100000000;
+    limits->max_string = 16777216;
+    limits->max_list = 1048576;
+    limits->max_run_ms = 10000;
     limits->max_source = 16777216;
     limits->max_include_depth = 16;
     limits->max_parse_depth = 100;
@@ -735,12 +739,12 @@ list_binary(struct macro_engine *e, struct macro_node *n, int op,
     }
     if (b->type == MACRO_LIST) {
         for (i = 0; i < b->list->count; i++) {
-            if (macro_list_append(result.list, &b->list->items[i]) != 0) {
+            if (macro_value_list_append(&result, &b->list->items[i]) != 0) {
                 macro_value_clear(&result);
                 return oom(e, n);
             }
         }
-    } else if (macro_list_append(result.list, b) != 0) {
+    } else if (macro_value_list_append(&result, b) != 0) {
         macro_value_clear(&result);
         return oom(e, n);
     }
@@ -1384,6 +1388,47 @@ eval_assign(struct macro_engine *e, struct macro_frame *f,
             return macro_vm_error(e, n, "variable '%s' is not initialized",
                                   n->a->text);
         }
+        if (plain_operator(conv_int(n->op)) == TOK_PLUS &&
+            var->value.type == MACRO_STRING && rhs.type == MACRO_STRING &&
+            var->declared != MACRO_INT && var->declared != MACRO_LIST) {
+            /* Append to the string in place when this is its only owner. */
+            size_t extra = macro_string_length(&rhs);
+
+            if (check_length(e, n, macro_string_length(&var->value) + extra) !=
+                0) {
+                macro_value_clear(&rhs);
+                return 1;
+            }
+            if (macro_string_append(&var->value, rhs.s, extra) != 0) {
+                macro_value_clear(&rhs);
+                return oom(e, n);
+            }
+            macro_value_clear(&rhs);
+            if (macro_value_copy(out, &var->value) != 0) {
+                return oom(e, n);
+            }
+            return 0;
+        }
+        if (plain_operator(conv_int(n->op)) == TOK_PLUS &&
+            var->value.type == MACRO_LIST &&
+            (rhs.type == MACRO_INT || rhs.type == MACRO_STRING) &&
+            var->declared != MACRO_INT && var->declared != MACRO_STRING) {
+            /* Append to the list in place when this is its only owner. */
+            if (var->value.list->count + 1 > e->limits.max_list) {
+                macro_value_clear(&rhs);
+                return macro_vm_error(e, n, "list longer than %zu items",
+                                      e->limits.max_list);
+            }
+            if (macro_value_list_append(&var->value, &rhs) != 0) {
+                macro_value_clear(&rhs);
+                return oom(e, n);
+            }
+            macro_value_clear(&rhs);
+            if (macro_value_copy(out, &var->value) != 0) {
+                return oom(e, n);
+            }
+            return 0;
+        }
         memset(&result, 0, sizeof result);
         if (binary_op(e, n, plain_operator(conv_int(n->op)), &var->value, &rhs,
                       &result) != 0) {
@@ -1468,16 +1513,57 @@ eval_list(struct macro_engine *e, struct macro_frame *f,
 }
 
 
+/* The milliseconds of the monotonic clock. */
+static long long
+clock_ms(void)
+{
+    struct timespec now;
+
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return conv_ll(now.tv_sec) * 1000 + now.tv_nsec / 1000000;
+}
+
+
+/*
+ * Count one step and check the limits: the number of steps (not in a run
+ * with a time budget), and every 4096 steps the stop request and the
+ * wall clock.  Returns nonzero, with the error set, when the run must end.
+ */
+static int
+step_over(struct macro_engine *e, struct macro_node *n)
+{
+    e->steps++;
+    if (e->run_budget_ms == 0 && e->steps > e->limits.max_steps) {
+        return macro_vm_error(e, n, "more than %lu steps (runaway macro?)",
+                              e->limits.max_steps);
+    }
+    if ((e->steps & 4095u) != 0) {
+        return 0;
+    }
+    if (e->stop_requested != 0) {
+        e->stop_requested = 0;
+        return macro_vm_error(e, n, "stopped");
+    }
+    if (e->deadline_ms != 0 && clock_ms() > e->deadline_ms) {
+        if (e->run_budget_ms != 0) {
+            return macro_vm_error(e, n, "slice budget of %lu ms exceeded",
+                                  e->run_budget_ms);
+        }
+        return macro_vm_error(e, n, "more than %lu ms of run time "
+                              "(runaway macro?)", e->limits.max_run_ms);
+    }
+    return 0;
+}
+
+
 static int
 eval(struct macro_engine *e, struct macro_frame *f, struct macro_node *n,
      struct macro_value *out)
 {
     int rc;
 
-    e->steps++;
-    if (e->steps > e->limits.max_steps) {
-        return macro_vm_error(e, n, "more than %lu steps (runaway macro?)",
-                              e->limits.max_steps);
+    if (step_over(e, n) != 0) {
+        return 1;
     }
     switch (n->kind) {
     case N_INT:
@@ -1756,10 +1842,7 @@ exec_decl(struct macro_engine *e, struct macro_frame *f,
 static enum exec
 exec(struct macro_engine *e, struct macro_frame *f, struct macro_node *n)
 {
-    e->steps++;
-    if (e->steps > e->limits.max_steps) {
-        macro_vm_error(e, n, "more than %lu steps (runaway macro?)",
-                       e->limits.max_steps);
+    if (step_over(e, n) != 0) {
         return EX_ERROR;
     }
     switch (n->kind) {
@@ -1855,6 +1938,15 @@ run_begin(struct macro_engine *e)
 {
     if (e->depth == 0) {
         e->steps = 0;
+        e->run_budget_ms = e->budget_ms;
+        e->budget_ms = 0;
+        if (e->run_budget_ms != 0) {
+            e->deadline_ms = clock_ms() + conv_ll(conv_i64(e->run_budget_ms));
+        } else if (e->limits.max_run_ms != 0) {
+            e->deadline_ms = clock_ms() + conv_ll(conv_i64(e->limits.max_run_ms));
+        } else {
+            e->deadline_ms = 0;
+        }
         e->failed = 0;
         e->refused_in_run = 0;
         e->refusal_last = 0;
@@ -1875,10 +1967,26 @@ dead_free(struct macro_engine *engine)
 }
 
 
+void
+macro_set_run_budget(struct macro_engine *engine, unsigned long ms)
+{
+    engine->budget_ms = ms;
+}
+
+
+void
+macro_request_stop(struct macro_engine *engine)
+{
+    engine->stop_requested = 1;
+}
+
+
 static int
 run_end(struct macro_engine *e, int rc, struct macro_error *error)
 {
     if (e->depth == 0) {
+        e->run_budget_ms = 0;
+        e->deadline_ms = 0;
         dead_free(e);
     }
 
@@ -2976,6 +3084,51 @@ macro_execute_in(struct macro_engine *engine, const char *module,
 }
 
 
+int
+macro_execute_args(struct macro_engine *engine, const char *module,
+                   const char *command, const struct macro_value *args,
+                   size_t count, struct macro_value *result,
+                   struct macro_error *error)
+{
+    struct macro_value local;
+    struct macro_arg *extra = calloc(count + 1, sizeof *extra);
+    size_t i;
+    int rc;
+
+    if (extra == NULL) {
+        macro_error_set(error, NULL, 0, 0, "out of memory");
+        return 1;
+    }
+    for (i = 0; i < count; i++) {
+        extra[i].present = 1;
+        if (macro_value_copy(&extra[i].value, &args[i]) != 0) {
+            args_free(extra, count);
+            macro_error_set(error, NULL, 0, 0, "out of memory");
+            return 1;
+        }
+    }
+    memset(&local, 0, sizeof local);
+    if (result != NULL) {
+        memset(result, 0, sizeof *result);
+    }
+    run_begin(engine);
+    rc = macro_run_command(engine, NULL,
+                           module != NULL ? macro_find_module(engine, module) :
+                           NULL, command, extra, count,
+                           result != NULL ? result : &local);
+    macro_value_clear(&local);
+    args_free(extra, count);
+    return run_end(engine, rc, error);
+}
+
+
+int
+macro_running(const struct macro_engine *engine)
+{
+    return engine->depth > 0;
+}
+
+
 /* For primitives. */
 
 void *
@@ -3039,6 +3192,49 @@ macro_out_value(struct macro_call *call, size_t n,
     }
     return macro_var_assign(call->engine, call->node, call->args[n].ref,
                             value);
+}
+
+
+int
+macro_out_list_open(struct macro_call *call, size_t n,
+                    struct macro_list **list)
+{
+    struct macro_var *var;
+
+    *list = NULL;
+    if (!macro_arg_present(call, n) || call->args[n].ref == NULL) {
+        return 0;
+    }
+    var = call->args[n].ref;
+    macro_value_clear(&call->args[n].value);
+    if (var->value.type != MACRO_LIST) {
+        return macro_fail(call, "the argument is not a list");
+    }
+    if (macro_list_unshare(&var->value) != 0) {
+        return macro_fail(call, "out of memory");
+    }
+    *list = var->value.list;
+    return 0;
+}
+
+
+int
+macro_out_list_append(struct macro_call *call, size_t n,
+                      const struct macro_value *item)
+{
+    struct macro_list *list;
+
+    if (macro_out_list_open(call, n, &list) != 0 || list == NULL) {
+        return list == NULL ? 0 : 1;
+    }
+    if (list->count + 1 > call->engine->limits.max_list) {
+        return macro_fail(call, "list longer than %zu items",
+                          call->engine->limits.max_list);
+    }
+    if (macro_list_append(list, item) != 0) {
+        return macro_fail(call, "out of memory");
+    }
+    return 0;
 }
 
 

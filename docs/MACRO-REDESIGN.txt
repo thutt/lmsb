@@ -213,8 +213,13 @@ lines and build a completion list in less than 20 slices of 50 ms.  The
 measured table is in the report and in section 3.6 of this file after the
 build.  The tests use a limit of 5 seconds with the machine loaded.
 
-Status: not built yet.
-
+Status: built.  Strings and lists are counted (struct macro_strbuf, the
+field refs of struct macro_list); "s += t", "l += x", list_append, list_set,
+list_insert and list_remove work in place for the only owner; max_steps is
+100000000, max_run_ms 10000, max_string 16 MiB, max_list 1048576;
+macro_set_run_budget and macro_request_stop exist.  Not yet: the call of the
+stop request from SIGINT and Ctrl-Break (section 3.3, done with the events).
+Tested by tests/macros/core_engine.cb and tests/test_macro_core.c.
 
 4  Jobs (part B)
 =================
