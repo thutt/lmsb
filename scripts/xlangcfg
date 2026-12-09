@@ -218,7 +218,7 @@ function main
     xdotool key alt+a;
     wait_for "the example in the Allman style" screen_lacks \
         "if (n < LIMIT) {";
-    screen_has "if (n < LIMIT)" || fail "the Allman example lost its if";
+    wait_for "the if of the Allman example" screen_has "if (n < LIMIT)";
     echo "xlangcfg: the style Allman moves the brace to its own line";
 
     # 3. Whitesmiths, the indent 2 and a color of the comments.
