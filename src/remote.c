@@ -1154,8 +1154,7 @@ op_set_target(struct net_op *op, const struct file *file)
 static int
 op_is_text(const struct net_op *op)
 {
-    return op->kind == NET_URL || op->kind == NET_MAIL_LIST ||
-        op->kind == NET_MAIL_FETCH;
+    return op->kind == NET_URL;
 }
 
 
@@ -1732,8 +1731,6 @@ op_done(void *context, int id, const struct job_result *result)
         finish_watch(op, failed);
         break;
     case NET_URL:
-    case NET_MAIL_LIST:
-    case NET_MAIL_FETCH:
         if (failed != 0) {
             last_line(op->data != NULL ? op->data : "", op->length, reason,
                       sizeof reason);

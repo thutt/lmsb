@@ -1321,8 +1321,8 @@ main(void)
         return 1;
     }
 
-    /* The account files of mail_list and mail_fetch are looked for next to
-     * the configuration file: put it in the directory of the test. */
+    /* The configuration file is in the directory of the test, so that the
+     * examples read and write no file of the person. */
     make_path(config_file, sizeof config_file, root, "config", "");
     setenv("LMSB_CONFIG", config_file, 1);
     text = read_file(reference, &reference_length);

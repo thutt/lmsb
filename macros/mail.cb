@@ -562,6 +562,11 @@ module mail {
 
             return;
         }
+        if (truncated != 0) {
+            error("%s: the answer is larger than 16 MiB.", label);
+
+            return;
+        }
         buffer = create_buffer(label, "", 1);
         if (buffer == 0) {
             error("%s: cannot make the buffer.", label);

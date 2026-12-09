@@ -17,10 +17,11 @@
 .doc Primitives for network and mail
 .h1 Primitives for network and mail [prog-primitives-network]
 .ix primitives, network
-The primitives for the network work with the control server, remote files, web
-addresses and mail.  The entries are in alphabetic order.
+The primitives for the network work with the control server, remote files and
+web addresses.  Mail is read by the macro module {c:mail}, which has no
+primitive of its own ({n:mac-mail}).  The entries are in alphabetic order.
 
-The reading of remote files, addresses and mail runs in the background with
+The reading of remote files and addresses runs in the background with
 {c:ssh} and {c:curl}, so that the editor goes on while the text comes.  The
 text appears in the buffer when it arrives, and the status row shows a
 message.  A primitive of this kind returns 1 when the job started, and 0 with
@@ -73,46 +74,9 @@ Result: 1 if it ran, else 0.
 Messages: none.
 Related: {c:ide_start}, {x:prog-primitives-network-ide-start}.
 
-.h3 mail_fetch [prog-primitives-network-mail-fetch]
-Reads one message, counted from 1, into a new scratch buffer named "mail
-ACCOUNT MAILBOX message N".
-.code
-mail_fetch (string account, string mailbox, int number)
-.end
-Arguments:
-.table 18 43
-Argument | Type
-{c:account} | a string
-{c:mailbox} | a string
-{c:number} | an int
-.end
-Result: 1 if the job started, 0 with a message if not (a missing account, a
-number below 1).
-Messages: "mail ACCOUNT MAILBOX message N"
-Related: {c:mail_list}, {x:prog-primitives-network-mail-list}.
-
-.h3 mail_list [prog-primitives-network-mail-list]
-Lists the messages of the mailbox into a new scratch buffer named "mail
-ACCOUNT MAILBOX" (an empty mailbox on IMAP lists the mailboxes), with
-{c:curl}.  The account is the file mail-NAME next to the configuration file,
-with mode 0600 and the settings of the server.
-.code
-mail_list (string account, string mailbox)
-.end
-Arguments:
-.table 18 43
-Argument | Type
-{c:account} | a string
-{c:mailbox} | a string
-.end
-Result: 1 if the job started, 0 with a message if not (for example "There is
-no account file ...").
-Messages: "mail ACCOUNT MAILBOX" "There is no account file ..."
-Related: {c:mail_fetch}, {x:prog-primitives-network-mail-fetch}.
-
 .h3 net_wait [prog-primitives-network-net-wait]
 Waits until the jobs of the network have ended: the reads and saves of remote
-files, URLs and mail.  The editor goes on while it waits, so that a question of
+files and URLs.  The editor goes on while it waits, so that a question of
 {c:ssh} is answered in its dialog.  A macro that opens a remote file and then
 moves to a line calls it between the two, as the error list does.
 .code

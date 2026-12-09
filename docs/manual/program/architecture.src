@@ -236,7 +236,6 @@ File | What it does
  question: it sends it to the editor and prints the answer.
 {c:askdialog.c} | The dialog of a question of {c:ssh}, on the stack of layers.
 {c:url.c} | Reading a page by its URL through {c:curl}.
-{c:mail.c} | Listing a mailbox and fetching a message through {c:curl}.
 .end
 
 .h3 Macro engine [prog-architecture-files-engine]
@@ -475,8 +474,8 @@ Configuration | The file {c:config} of {c:key = value} lines.  {c:config.c}
  reads it at the start and writes it when a value changed and when lmsb ends.
  Place and form: {x:prog-config}.
 Files of the person | {c:keys.txt}, {c:user.cb} and {c:mail-NAME} in the
- directory of the configuration file.  {c:macro_keys.c}, {c:editor.c} and
- {c:mail.c} read them.
+ directory of the configuration file.  {c:macro_keys.c} and {c:editor.c}
+ read the first two, and the module {c:mail.cb} reads the third.
 State | The state directory {c:HOME/.lms-b}: records of files, sessions of
  projects, histories, the scrap, the ring and the lock notes.  {c:statedir.c},
  {c:state.c}, {c:session_ring.c} and {c:session_lock.c} write it.  See

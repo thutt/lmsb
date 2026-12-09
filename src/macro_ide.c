@@ -21,7 +21,6 @@
 #include "macro_ide.h"
 
 #include "ide.h"
-#include "mail.h"
 #include "macro_edit.h"
 #include "remote.h"
 #include "url.h"
@@ -153,7 +152,7 @@ prim_remote_open(struct macro_call *call)
 
 /*
  * The primitive net_wait () waits until the jobs of the network have ended:
- * the reads and saves of remote files, URLs and mail.  The editor goes on
+ * the reads and saves of remote files and URLs.  The editor goes on
  * working while it waits (a question of ssh is answered in its dialog).
  * Returns 1.  A macro which opens a remote file and then moves to a line
  * calls it between the two.
@@ -194,80 +193,13 @@ prim_url_read(struct macro_call *call)
 }
 
 
-/* The primitive mail_list (account, mailbox) lists a mailbox into the buffer
- * in the background.  Returns 1 if the job started, else 0. */
-static int
-prim_mail_list(struct macro_call *call)
-{
-    struct net *net = net_of(call);
-    char message[NET_MESSAGE];
-    char directory[PATH_MAX];
-
-    if (net == NULL) {
-        return macro_return_int(call, 0);
-    }
-    if (mail_config_directory(directory, sizeof directory) != 0) {
-        complain(call, "The configuration directory is not known.");
-
-        return macro_return_int(call, 0);
-    }
-    if (mail_list(net, directory, macro_arg_string(call, 0),
-                  macro_arg_string(call, 1), message, sizeof message) != 0) {
-        complain(call, message);
-
-        return macro_return_int(call, 0);
-    }
-    macro_call_message(call, 0, "Listing the mailbox in the background.");
-
-    return macro_return_int(call, 1);
-}
-
-
-/* The primitive mail_fetch (account, mailbox, number) reads one message
- * (counted from 1) into the buffer in the background.  Returns 1 if the job
- * started, else 0. */
-static int
-prim_mail_fetch(struct macro_call *call)
-{
-    struct net *net = net_of(call);
-    char message[NET_MESSAGE];
-    char directory[PATH_MAX];
-
-    if (net == NULL) {
-        return macro_return_int(call, 0);
-    }
-    if (mail_config_directory(directory, sizeof directory) != 0) {
-        complain(call, "The configuration directory is not known.");
-
-        return macro_return_int(call, 0);
-    }
-    if (macro_arg_int(call, 2) < 1 || macro_arg_int(call, 2) > 1000000000) {
-        complain(call, "The message number is from 1 to 1000000000.");
-
-        return macro_return_int(call, 0);
-    }
-    if (mail_fetch(net, directory, macro_arg_string(call, 0),
-                   macro_arg_string(call, 1), conv_long(macro_arg_int(call, 2)),
-                   message, sizeof message) != 0) {
-        complain(call, message);
-
-        return macro_return_int(call, 0);
-    }
-    macro_call_message(call, 0, "Fetching the message in the background.");
-
-    return macro_return_int(call, 1);
-}
-
-
 static const struct macro_primitive primitives[] = {
     { "ide_start", "sS", prim_ide_start },
     { "ide_stop", "", prim_ide_stop },
     { "ide_clients", "", prim_ide_clients },
     { "remote_open", "s", prim_remote_open },
     { "net_wait", "", prim_net_wait },
-    { "url_read", "s", prim_url_read },
-    { "mail_list", "ss", prim_mail_list },
-    { "mail_fetch", "ssi", prim_mail_fetch }
+    { "url_read", "s", prim_url_read }
 };
 
 

@@ -345,20 +345,6 @@ Done
   lower                  done.  Language library.  ASCII letters only.
   ltrim                  done.  Language library.  Removes blanks at the start
 
-  mail_fetch             done.  Mail.  New.  mail_fetch (account, mailbox,
-                         number), all required: reads one message (counted from
-                         1) of the account into a new scratch buffer, in the
-                         background,
-                         with curl.  The account is the file mail-NAME of the
-                         configuration directory with mode 0600 (docs/
-                         NETWORK-DESIGN.txt).  Returns 1 if the job started,
-                         0 with a message if not (a missing account or program,
-                         a number below 1).
-  mail_list              done.  Mail.  New.  mail_list (account, mailbox), both
-                         required: lists the messages of the mailbox (an empty
-                         mailbox on IMAP: the mailboxes) into a new scratch
-                         buffer, in the background.  Returns 1 if the job
-                         started, else 0 with a message.
   mark                   done. Marks and scrap. mark (kind): the key Alt-M of
                          the original. With no mark it drops one of the kind at
                          the cursor; with a mark of the same kind it takes the
@@ -435,7 +421,7 @@ Done
                          write_buffer take remote names too.
   net_wait               done.  Remote files.  New.  net_wait ():  waits until
                          the jobs of the network (reads and saves of remote
-                         files, URLs, mail) have ended, with the editor
+                         files, URLs) have ended, with the editor
                          running meanwhile.  Returns 1.
   repeat_start           done. Repeat prefix. New. repeat_start (command):
                          waits for a repeat count. The argument is the full

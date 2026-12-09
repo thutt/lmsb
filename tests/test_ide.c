@@ -598,7 +598,6 @@ static void
 test_primitives(void)
 {
     struct client c;
-    char config[PATH_MAX * 4];
     char *line;
     struct stat info;
 
@@ -641,15 +640,6 @@ test_primitives(void)
     CHECK(editor.message_is_error != 0);
     CHECK(editor_command(&editor, "url_read \"ftp://x/\"") == 0);
     CHECK(strstr(editor.message, "Only http and https") != NULL);
-    snprintf(config, sizeof config, "%s/cfg/conf", root);
-    setenv("LMSB_CONFIG", config, 1);
-    CHECK(editor_command(&editor, "mail_list \"nobody\" \"INBOX\"") == 0);
-    CHECK(strstr(editor.message, "no account file") != NULL);
-    CHECK(editor_command(&editor, "mail_fetch \"nobody\" \"INBOX\" 0") == 0);
-    CHECK(strstr(editor.message, "from 1 to") != NULL);
-    CHECK(editor_command(&editor, "mail_fetch \"nobody\" \"INBOX\" 2") == 0);
-    CHECK(strstr(editor.message, "no account file") != NULL);
-    unsetenv("LMSB_CONFIG");
 
     /* The prompt of remote::open is a prompt_read, which needs the dialogs
      * (test_remote_open_asks has them). */
