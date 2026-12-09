@@ -76,6 +76,10 @@ enum control_type {
 #define GRID_WIDTH (GRID_SIDE * GRID_CELL_WIDTH)
 #define GRID_HEIGHT (GRID_SIDE + 3)
 
+/* The character of a cell of the grid which has no color of its own (C170):
+ * the light shade, in the text color of the dialog on its background. */
+#define GRID_HIDDEN 0x2591u
+
 /* What a color of a swatch is: a DOS color (0 to 15), the color of the
  * dialog (the text and its background), or the number in an int field. */
 #define SWATCH_DIALOG (-1)
@@ -1681,6 +1685,16 @@ draw_color_field(const struct dialog *dialog, const struct control *control,
 }
 
 
+/* Whether the grid draws a palette number in its own color: not when the
+ * color of another cell is the same one (C170). */
+static int
+grid_cell_shows(int number)
+{
+    return layer_palette() == NULL ||
+           colors_selector_shows(layer_palette(), conv_uint(number)) != 0;
+}
+
+
 /* Draw a grid: every palette number as a cell of its own color, the marks of
  * the cursor (the row at the left, the column below, in the colors of the
  * focus when the grid has it), the number, and the field Enter sets. */
@@ -1697,18 +1711,27 @@ draw_grid(const struct dialog *dialog, const struct control *control, int x,
     char line[DIALOG_LABEL];
     char caption[DIALOG_LABEL];
     char name[40];
+    uint8_t cursor_bg = grid_cell_shows(control->cursor) != 0 ?
+        conv_uchar(control->cursor) : LAYER_TEXT_BG;
     int shown;
     int i;
 
     for (i = 0; i < GRID_CELLS; i++) {
+        /* A number whose color another cell shows already (the numbers of
+         * the roles copy the sixteen colors in the built-in scheme) is
+         * drawn as a hatch on the background of the dialog, so that no
+         * color is shown twice (C170). */
+        int shows = grid_cell_shows(i);
+
         screen_fill(surface, x + (i % GRID_SIDE) * GRID_CELL_WIDTH,
-                    y + i / GRID_SIDE, GRID_CELL_WIDTH, 1, ' ',
-                    LAYER_TEXT_FG, conv_uchar(i));
+                    y + i / GRID_SIDE, GRID_CELL_WIDTH, 1,
+                    shows != 0 ? ' ' : GRID_HIDDEN, LAYER_TEXT_FG,
+                    shows != 0 ? conv_uchar(i) : LAYER_TEXT_BG);
     }
     screen_put(surface, x + column * GRID_CELL_WIDTH, y + row, '[',
-               LAYER_TEXT_FG, conv_uchar(control->cursor));
+               LAYER_TEXT_FG, cursor_bg);
     screen_put(surface, x + column * GRID_CELL_WIDTH + 1, y + row, ']',
-               LAYER_TEXT_FG, conv_uchar(control->cursor));
+               LAYER_TEXT_FG, cursor_bg);
     for (i = 0; i < GRID_SIDE; i++) {
         screen_put(surface, x - 1, y + i, i == row ? '>' : ' ', fg, bg);
     }

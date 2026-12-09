@@ -2395,12 +2395,21 @@ C169 open    [R1 p1] Regression (owner, 2026-12-08): in an untitled file press
              of the five colors that can be chosen for a selection.  Find
              which color the fill takes and why, and give it the color of the
              text background.
-C170 open    [R1 p1] The color palette selector shows the same color twice
+C170 done    [R1 p1] The color palette selector shows the same color twice
              (owner, 2026-12-08): position (0, 3) is #00aaaa and position
              (1, 13) is the same color, which defeats the purpose of the
              selector.  Check every pair of the palette, make all entries
              distinct, and add a test that fails for a duplicate.  Related to
              C169, which shows the same color #00aaaa.
+             Done: the cause is that the numbers 16 to 73 are the slots of the
+             roles, which copy the sixteen colors of the text modes in the
+             built-in scheme (number 29, the block background, is number 3),
+             and that the cube has the white of number 15 (231).  A slot
+             cannot be changed (a role needs its color, a cell holds 8
+             bits), so the grid shows a number only if no entry of more
+             weight has its color (colors_selector_shows); the others are a
+             light hatch.  The 16 colors are all shown.  Test:
+             test_selector_distinct in tests/test_colors.c.
 
 C171 done    [R1 p1] The editor must not announce the font on every start
              (owner, 2026-12-08).  The line "lmsb: font NAME, N points, cell
