@@ -2966,7 +2966,16 @@ C184 open    [R1 p2] Engine: lists and strings by reference with copy on write
              and job events a time budget instead of the one million steps, and
              raise the step limit of a run from a key to 100 million with a way
              to stop it.  Tests of aliasing (a list given to a macro and changed
-             there, out parameters) and a manual.  Section 7 (E1, E2, E3) of
+             there, out parameters) and a manual.  Acceptance numbers (owner,
+             2026-12-09: "A 10000 item list copy should not take 5.5s.  That
+             must be improved."; measured on a release build, a loaded machine
+             may be twice as slow): building a list of 10000 items by appends
+             at most 20 ms (was 5.5 s); list_get and list_set on a list of
+             10000 items at most 2 microseconds each (were 270 and 1070);
+             passing a list of 10000 items to a macro at most 2 microseconds
+             (was 860); appending to a string up to 100000 bytes at most 20 ms
+             in all (was 810 ms).  A test holds these limits with a margin.
+             Section 7 (E1, E2, E3) of
              docs/ARCHITECTURE-MACROS.txt.  First: every move waits for it.
 
 C185 open    [R1 p2] Events fired by the core [M].  register_macro and
