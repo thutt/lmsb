@@ -543,7 +543,9 @@ static char probe_dirs[1][PATH_MAX];
 static char message_text[EDITOR_MESSAGE];
 static struct session_env *env;
 
-static const char probe_source[] =
+/* The source of the probe module is in two parts, because a string of more
+ * than 4095 bytes is not portable C99. */
+static const char probe_source_1[] =
     "module rprobe {\n"
     "    string s1;\n"
     "    string saved;\n"
@@ -654,7 +656,9 @@ static const char probe_source[] =
     "        error_current(f, l, c, k, t);\n"
     "        sprintf(r, \"%s:%d:%d\", f, l, c);\n"
     "        return r;\n"
-    "    }\n"
+    "    }\n";
+
+static const char probe_source_2[] =
     "    string buffer(void)\n"
     "    {\n"
     "        string n;\n"
@@ -761,6 +765,7 @@ start_editor(void)
     struct macro_error error;
     struct session_places places;
     char path[PATH_MAX * 2];
+    char *probe_text;
 
     CHECK(editor_init(&ed, 80, 24) == 0);
     editor_set_hooks(&ed, NULL, ask_hook, NULL);
@@ -781,8 +786,15 @@ start_editor(void)
     session_env_start(env, &places, ed.dirs, ed.dir_count);
     macro_config_attach(env);
     CHECK(editor_startup(&ed, message_text, sizeof message_text) == 0);
-    CHECK(macro_load_string(ed.engine, "rprobe.cb", probe_source,
-                            strlen(probe_source), &error) == 0);
+    probe_text = malloc(strlen(probe_source_1) + strlen(probe_source_2) + 1);
+    CHECK(probe_text != NULL);
+    if (probe_text != NULL) {
+        strcpy(probe_text, probe_source_1);
+        strcat(probe_text, probe_source_2);
+        CHECK(macro_load_string(ed.engine, "rprobe.cb", probe_text,
+                                strlen(probe_text), &error) == 0);
+        free(probe_text);
+    }
     editor_command(&ed, "nothing");
 }
 
