@@ -1803,3 +1803,21 @@ C179 (2026-12-08, farm writer): the configuration screen of every language.
   with tens of thousands of routines; the C functions srout_next and
   srout_prev exist and could be made primitives.  To reverse the whole
   change: revert the commits of c181.
+
+2026-12-09  Extensibility: features are written in the macro language.
+  - Rule (owner's order): lmsb is extensible without changing its source, so
+    the majority of the functionality is in the macro files, not in the core
+    editor.
+  - Core: the buffer, the screen, the file layer, the macro engine, the
+    window system and the front ends.  Everything else is a feature.
+  - A new feature is a macro module.  The C of the editor gets only what the
+    macro language cannot do: a primitive, a hook, an event or a back end
+    registration, small and general, with a test and a manual.  A change in
+    C for a feature states in its commit why a macro could not do it.
+  - State on 2026-12-09: about 112000 lines of C in src/ and about 10300
+    lines of macro in macros/ (about 9 percent in macros).  The remote files
+    (C167) and the mail were written mostly in C, which this rule does not
+    allow for new work.  Items C182 (primitives for tramp style remote
+    files) and C183 (audit and moves) bring the existing code into line.
+  - To reverse: remove this entry and the rule 11 of RULES-LMSB.txt.
+

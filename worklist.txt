@@ -2875,7 +2875,7 @@ C181 done    [R1 p5] Shift-Ctrl-G lists the routines of all open buffers
              a big buffer, a language read by words), test_session.c,
              test_session_prims.c and scripts/xroutines.
 
-C182 open    [R2 p3] Give the macro language what tramp needs, then write the
+C182 open    [R1 p1] Give the macro language what tramp needs, then write the
              remote files in it (owner, 2026-12-09: "I would expect it to be
              mostly implemented in the macro language.  Why is it not?" and
              "If emacs can do it in elisp for tramp, why can't it be done in
@@ -2905,6 +2905,42 @@ C182 open    [R2 p3] Give the macro language what tramp needs, then write the
              fine), the speed of parsing a big directory in macros.  Not
              started: the code works and has passed the verify, so this is a
              refactor with new primitives, and waits for the owner's order.
+
+C183 open    [R1 p2] Extensibility without changing the source (owner,
+             2026-12-09: "I want lmsb to be extensible without having to
+             modify the source code.  Therefore, I want the majority of the
+             functionality implemented IN the macro files, not in the core
+             editor.").  Today (measured 2026-12-09) src/ has about 112000
+             lines of C and macros/ about 10300 lines of macro, so about 9
+             percent of the code is in the macro language.
+             Decisions (coordinator): (1) The rule for all new work, kept in
+             docs/DECISIONS.txt and RULES-LMSB.txt: a feature is written in
+             the macro language; the C of the editor gets only what the macro
+             language cannot do (a primitive, a hook, an event, a back end
+             registration), small and general, with a test and a manual; a
+             writer who adds feature code in C must say in the report why a
+             macro could not do it.  (2) An audit (the first work of this
+             item) lists every feature of src/ by file and by function, says
+             for each whether it is core (the buffer, the screen, the file
+             layer, the macro engine, the window system, the front ends) or a
+             feature (a command, a list, a dialog, a language rule, the
+             search commands, the routines, dired, the remote files, the
+             mail, the url, the help, the build, the colors commands), and
+             what the macro language lacks to move it (the missing
+             primitives or events); the result is a table in
+             docs/ARCHITECTURE-MACROS.txt and a set of move items.  (3) The
+             languages, the keys and the schemes already are data and macro
+             files; the audit checks the rest of the data (.lang rules) for
+             what is still compiled in (the list of languages, the
+             sample texts).  (4) The first moves follow C182 (the remote
+             files, the mail and the url on the job, file handler and secret
+             primitives), then the features that already have a macro part
+             (dired, the routines, the help, the buffer lists), then the
+             search and the build commands.  (5) The speed of the macro
+             engine (the copies of lists, the limit of steps) is part of
+             this item, because a move is useless if the macro is too slow.
+             Nothing of the moves is started before the audit and the owner's
+             order for the first move.
 
 Modules to reimplement (details in the module notes)
 ------------------------------------------------------
