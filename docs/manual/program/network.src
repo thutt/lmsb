@@ -74,11 +74,11 @@ ends.  The error message of {c:ssh} is shown in lmsb.
 
 .h3 The tilde [prog-network-tilde]
 A path which is {c:~}, or begins with {c:~/} or {c:~NAME/}, is expanded on the
-other end, never on this computer: the home directory is a fact of the other
+other end, never by the editor: the home directory is a fact of the other
 system.  {c:/ssh:HOST:~/notes.txt} and {c:/ssh:USER@HOST:~/notes.txt} are the
 file {c:notes.txt} in the home directory of the login user of the connection,
 and {c:/ssh:HOST:~NAME/file} is the file in the home directory of the user
-NAME of the other end.  Only the tilde prefix is expanded (no variable, no
+NAME of the other end.  Only the leading tilde is expanded (no variable, no
 command, no pattern): a bare {c:~} is made with the login name of the
 connection and {c:~NAME} with the password database of the other end.  A
 name that is not a good user name (letters, digits and the characters {c:.},
