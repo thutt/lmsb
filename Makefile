@@ -245,7 +245,6 @@ PROGRAM_OBJECTS = main args charwidth screen boxdraw ctldraw keynames buffer \
 	session_lock \
 	session_routines \
 	session_prims \
-	help \
 	macro_help
 TESTS = test_screen test_keynames test_boxdraw test_buffer test_cursor \
 	test_macro test_macro_core test_args test_files \
@@ -517,7 +516,6 @@ CORE_OBJECTS = args charwidth screen keynames boxdraw ctldraw buffer cursor \
 	session_lock \
 	session_routines \
 	session_prims \
-	help \
 	macro_help
 
 $(O)/tests/%: $(OBJ)/%.o $(CORE_OBJECTS:%=$(OBJ)/%.o)

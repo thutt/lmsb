@@ -1404,39 +1404,12 @@ docs/MACRO-REFERENCE.txt, the module in docs/DIRED.txt.  All are new names.
                          one.  Keys are looked up in it as in the local map.
   inq_buffer_keyboard    done (new).  inq_buffer_keyboard (): that map.
 
-  Help (package HELP; the manual is in docs/MACRO-REFERENCE.txt 9.23):
-  help_load              done (new).  help_load (): read the help files named in
-                         help/files.txt of the macro path; returns the number of
-                         topics.
-  help_count             done (new).  help_count (): the number of topics.
-  help_name              done (new).  help_name (topic): the name of a topic,
-                         numbered from 1.
-  help_title             done (new).  help_title (topic): its title or "".
-  help_group             done (new).  help_group (topic): its group or "".
-  help_find              done (new).  help_find (name): the topic of a name or
-                         alias, 0 if none.
-  help_for_command       done (new).  help_for_command (command): the topic of a
-                         command (the whole, else its first word), 0 if none.
-  help_commands          done (new).  help_commands (topic, list): the commands
-                         a topic names; returns how many.
-  help_page              done (new).  help_page (topic, list): the lines of the
-                         page of a topic; returns how many.
-  help_filter            done (new).  help_filter (text, list): the topics the
-                         text selects, best first; returns how many.
-  help_link              done (new).  help_link (line, column, name): the link
-                         which holds the column; returns its start column or 0.
-  help_link_next         done (new).  help_link_next (line, column, name): the
-                         first link which starts after the column.
-  help_link_prev         done (new).  help_link_prev (line, column, name): the
-                         last link which starts before the column.
-  help_visit             done (new).  help_visit (topic): note a topic as shown
-                         in the history.
-  help_back              done (new).  help_back (): move back in the history;
-                         returns the topic, 0 at the first.
-  help_forward           done (new).  help_forward (): move forward; returns the
-                         topic, 0 at the last.
-  help_history           done (new).  help_history (list): the topics seen;
-                         returns the place of the current one, 0 if none.
+  Help (package HELP; the data is the macro module helpdata of
+  macros/helpdata.cb, described in docs/MACRO-REFERENCE.txt 9.24; the
+  primitives help_load, help_count, help_name, help_title, help_group,
+  help_find, help_for_command, help_commands, help_page, help_filter,
+  help_link, help_link_next, help_link_prev, help_visit, help_back,
+  help_forward and help_history were removed when the help moved to macros):
   inq_prior_command      done (new).  inq_prior_command (): the command which
                          ran before the one which runs now, or "".
 

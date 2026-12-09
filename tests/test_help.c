@@ -125,7 +125,8 @@ start(const char *directory)
     tmp_path(user_path, sizeof user_path, "", "keys.txt");
     CHECK(editor_init(&editor, 80, 24) == 0);
     macro_keys_set_user_path(&editor.keys, user_path);
-    snprintf(dirs[0], PATH_MAX, "%s", directory);
+    snprintf(dirs[0], PATH_MAX, "%.*s", conv_uint_to_int(PATH_MAX - 1),
+             directory);
     snprintf(dirs[1], PATH_MAX, "%s", LMSB_MACROS_SOURCE);
     editor_set_dirs(&editor, dirs, 2);
     CHECK(editor_startup(&editor, message, sizeof message) == 0);

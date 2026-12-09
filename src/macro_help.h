@@ -15,18 +15,10 @@
  */
 
 /*
- * The primitives of the macro language for the help system: loading the
- * help files, finding and filtering topics, the page of a topic, links in a
- * text, the history of the topics, and the command which ran before the
- * help key.  The list, the arguments and the results are in docs/MACRO-
- * PRIMITIVES.txt and docs/MACRO-REFERENCE.txt, the design in docs/HELP-
- * DESIGN.txt, the data itself in help.h.
- *
- * Numbering.  The macro language counts topics from ONE (the order of the
- * names); help.h counts from zero.  A column counts from one.
- *
- * The topics and the history are held in one table of the program, which
- * is made again by help_load; macro_help_register empties it.
+ * The primitive inq_prior_command of the help system: the command which ran
+ * before the command which runs now.  The help itself (the topics, the
+ * search, the pages, the links and the history) is the macro module helpdata
+ * of macros/helpdata.cb; see docs/HELP-DESIGN.txt.
  */
 
 #ifndef MACRO_HELP_H
@@ -35,8 +27,8 @@
 #include "macro.h"
 
 
-/* Register the primitives and empty the table of topics.  Returns nonzero
- * on an error (a name already registered). */
+/* Register the primitive and forget the prior command.  Returns nonzero on
+ * an error (a name already registered). */
 int
 macro_help_register(struct macro_engine *engine);
 

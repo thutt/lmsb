@@ -52,11 +52,10 @@ Shift-Ctrl-F5, which were free (decision H1 below).
 The parts
 ---------
 
-  src/help.[ch]           The data: reading help files, topics, lookup, the
-                          filter, links in a line, the history.  No display
-                          and no macro engine.
-  src/macro_help.[ch]     The primitives help_* and inq_prior_command, and
-                          the one table of topics of the program.
+  macros/helpdata.cb      The data: reading help files, topics, lookup, the
+                          filter, links in a line, the history.  A macro
+                          module over maps and lists; no display.
+  src/macro_help.[ch]     The primitive inq_prior_command.
   macros/help.cb          The module help: the screen of it, the keys of the
                           Help buffer.
   macros/help/files.txt   The list of the help files.
@@ -84,7 +83,7 @@ a percent sign is a directive; every other line is text of the current topic.
   %command TEXT    A command which the topic describes, as a key is assigned
                    it ("write_buffer", "mark 3", "keys::bindings").  A topic
                    may name many.  The topic is the answer of
-                   help_for_command for these commands, and for a command
+                   helpdata::for_command for these commands, and for a command
                    which is not named but whose first word is a command
                    which is.
   %see NAME        A related topic; the page ends with the list "See also:".
@@ -207,21 +206,20 @@ Lookup, the filter, the page
 ----------------------------
 
 A topic is known by its number, from 1 in the macros (from 0 in C), in the
-order of the names (letters of different case are the same).  help_find finds
-a name or an alias; help_for_command finds the topic of the whole command, then
-of its first word.
+order of the names (letters of different case are the same). helpdata::find
+finds a name or an alias; helpdata::for_command finds the topic of the whole
+command, then of its first word.
 
-The filter (help_filter, the model of test_help). The text is folded to lower
-case with single blanks and cut into words. A topic is selected if every word
-occurs in its name, its title or one of its aliases (also in lower case). The
-order is by rank: 0 the name equals the text, 1 the name starts with it, 2 the
-name holds it, 3 the others (an empty text selects all, in rank 2); inside a
-rank the order is that of the names. The index screen (Shift-Ctrl-F3) uses the
-list
-dialog with a filter (dialog::pick_filter), where the letters typed narrow the
-list to the lines which hold them, in any case; the line of a topic is its
-name, blanks to column 33 and its title, so a word of the title selects it
-too.
+The filter (helpdata::filter, the model of test_help). The text is folded to
+lower case with single blanks and cut into words. A topic is selected if every
+word occurs in its name, its title or one of its aliases (also in lower case).
+The order is by rank: 0 the name equals the text, 1 the name starts with it, 2
+the name holds it, 3 the others (an empty text selects all, in rank 2); inside
+a rank the order is that of the names. The index screen (Shift-Ctrl-F3) uses
+the list dialog with a filter (dialog::pick_filter), where the letters typed
+narrow the list to the lines which hold them, in any case; the line of a topic
+is its name, blanks to column 33 and its title, so a word of the title selects
+it too.
 
 The page of a topic is, as lines: the name, a line of equal signs as long as
 the name, the title, "Group: NAME" (a link when the group is a topic), an empty
@@ -250,7 +248,7 @@ global map, so the page can be searched, marked and copied.
   i, k, c               The index, the key lookup, the command lookup.
   q                     Leave: the buffer is thrown away.
 
-The history (help_visit, help_back, help_forward, help_history) is a list of
+The history (helpdata::visit, back, forward, history) is a list of
 topics and a place in it, as in a browser: showing a topic which is not the
 current one drops what lies ahead of the place and adds the topic at the end.
 Going back and forward move the place and show the topic there.
@@ -258,8 +256,8 @@ Going back and forward move the place and show the topic there.
 Context help. The editor keeps the command of the last key and, since this
 package, the command before it: when a key starts another command than the key
 before, the command of the key before is kept (inq_prior_command). Shift-Ctrl-F2
-asks for that command: the topic of help_for_command, or the topic Help when
-there is none. A key which repeats the command keeps the one before it, so
+asks for that command: the topic of helpdata::for_command, or the topic Help
+when there is none. A key which repeats the command keeps the one before it, so
 Shift-Ctrl-F2 twice shows the same topic.
 
 Decisions
@@ -275,13 +273,16 @@ Decisions
       reference, part 4, which test_manual checks). H2 The help is written in
       C where it is data handling (reading, lookup, the filter, links, the
       history) so that it is fast and every rule is tested without a display;
-      the screen is a macro module. H3 The topics of commands, primitives and
-      configuration keys are made from the manuals at build time; the hand
-      written files hold only what the manuals do not say (the overview, the
-      use of the help, the language data files). H4 The table of topics is one
-      table of the program (src/macro_help.c), not a part of the editor
-      structure, so that no shared structure changed; macro_help_register
-      empties it, and help_load makes it again. H5 The Help buffer is not
+      the screen is a macro module.  Item C194 moved the data to the macro
+      module helpdata, over maps and lists of the core, with read_data_lines
+      as the only new primitive; the rules and the tests are the same.
+      H3 The topics of commands, primitives and configuration keys are
+      made from the manuals at build time; the hand written files hold
+      only what the manuals do not say (the overview, the use of the help,
+      the language data files). H4 The table of topics is one
+      table of the module helpdata, held in its static variables and in maps of
+      the core; helpdata::clear empties it, and helpdata::load makes it
+      again. H5 The Help buffer is not
       given a language: links are shown with their brackets and no colors. A
       language file for it would change the number of languages which the
       program reference states. H6 Without a display the lists (the index, the
@@ -292,7 +293,8 @@ Decisions
 Tests
 -----
 
-  tests/test_help.c        The format and its problems, merge, lookup, the
+  tests/test_help.c        The driver of tests/macros/help_data.cb: the format
+                           and its problems, merge, lookup, the
                            filter against a model of the rules, the page,
                            links, history, and the files of the program (every
                            link and every "see" leads to a topic, every line
