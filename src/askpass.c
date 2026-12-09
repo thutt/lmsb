@@ -32,9 +32,12 @@
 #include <sys/un.h>
 #include <unistd.h>
 
-/* The longest name of the directory: 107 bytes of a socket name, less the 17
- * which ssh adds, the name "/m-" and the 40 digits of the hash of ssh. */
-#define BASE_MAX 40
+/* The longest name of the base of the private directory.  A socket name has
+ * 107 bytes at most; ssh adds 17 bytes to the name of the shared connection,
+ * which is "/m-" and 40 digits of a hash, so the directory may have 47
+ * bytes.  The directory is the base, the name "/lmsb-XXXXXX" (12 bytes) and
+ * the socket of the questions "/a" must fit as well, so 32 bytes are left. */
+#define BASE_MAX 32
 
 
 int

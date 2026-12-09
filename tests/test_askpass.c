@@ -266,7 +266,7 @@ main(void)
 
     signal(SIGPIPE, SIG_IGN);
     snprintf(base, sizeof base, "%s",
-             tmpdir != NULL && strlen(tmpdir) <= 40 && tmpdir[0] == '/' ?
+             tmpdir != NULL && strlen(tmpdir) <= 32 && tmpdir[0] == '/' ?
              tmpdir : "/tmp");
     CHECK(askpass_start(&ap, base, on_ask, &seen, message,
                         sizeof message) == 0);
