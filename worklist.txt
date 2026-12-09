@@ -2507,7 +2507,7 @@ C174 done    [R1 p2] A language configuration editor on a key (owner,
              indent of the engine has no half step.
 
 C175 open    [R1 p1] The color selector shows 256 different colors and
-             selects any color (owner, 2026-12-08: "If you are displaying 256
+             selects any color; the roles leave the color table (owner, 2026-12-08: "If you are displaying 256
              boxes, have different colors in each.  And allow lmsb to select
              any color.").  Replaces the hatching of C170.
              Decisions (coordinator): (1) the grid shows 256 boxes of 256
@@ -2523,9 +2523,26 @@ C175 open    [R1 p1] The color selector shows 256 different colors and
              any more (owner, 2026-12-08: "Forget the DOS colors."): they get
              no place in the grid and need not be kept as colors, and the
              palette numbers 0 to 15 are free for the grid and the scheme.
-             (3) A role takes exactly the chosen RGB: the number of its slot
-             (palette 16 to 73) is given that RGB, with no snapping to the
-             nearest palette color (color_set_role and the configuration keys
+             (3) The roles leave the color table (owner, 2026-12-08: "If there
+             are 29 different roles, the color selector system should have 29
+             different places where color can be selected.  The color of an
+             individual cell is an index in the range [0, 29).  Those values
+             can contain a value in the range [0, 256).  The 29-way index
+             into the color table does not need to occupy the color table.").
+             The color table has 256 entries, every one of them a color to
+             choose from and all different, and no entry belongs to a role.
+             A role (29 of them) has a foreground and a background, each a
+             value 0 to 255 (an index into the color table) or, when the
+             person typed any color, an RGB of its own.  A cell holds the
+             role (0 to 28) or a color of the table directly (0 to 255), so
+             the cell fields are widened (struct cell in screen.h: fg and bg
+             of 16 bits, the values 0 to 255 for the table and 256 and up for
+             the roles) and the drawing resolves a role through the scheme.
+             The color selector shows 29 places, one for each role (the name
+             of the role, its foreground and background), besides the grid of
+             256 colors.  The scheme files, the configuration keys and the
+             tests follow.  A role takes exactly the chosen RGB, with no
+             snapping to the nearest table color (color_set_role and the configuration keys
              colors::role::NAME and lang::NAME::color-* keep #rrggbb as
              given).  (4) A terminal with fewer colors still maps to the
              nearest it has, as the terminal front end does now
