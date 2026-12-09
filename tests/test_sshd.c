@@ -1256,6 +1256,94 @@ test_large_and_long(void)
 }
 
 
+/* The list command of the handler: the entries of a directory of the other
+ * end, with a slash after a directory, and the reason for a name which is
+ * no directory. */
+static const char list_probe[] =
+    "module rlist {\n"
+    "    int done;\n"
+    "    int status;\n"
+    "    string got;\n"
+    "    static void on_dir(int token, int code, list entries)\n"
+    "    {\n"
+    "        status = code;\n"
+    "        got = list_join(entries, \",\");\n"
+    "        done = 1;\n"
+    "    }\n"
+    "    void start(string path)\n"
+    "    {\n"
+    "        done = 0;\n"
+    "        file_dir_list(path, \"rlist::on_dir\");\n"
+    "    }\n"
+    "    string result(void)\n"
+    "    {\n"
+    "        return sprintf_text(status) + \":\" + got;\n"
+    "    }\n"
+    "    static string sprintf_text(int n)\n"
+    "    {\n"
+    "        string t;\n"
+    "\n"
+    "        sprintf(t, \"%d\", n);\n"
+    "        return t;\n"
+    "    }\n"
+    "}\n";
+
+
+/* Run "rlist::start PATH" and return the answer "STATUS:ENTRIES". */
+static const char *
+list_of(const char *path)
+{
+    static char answer[TEXT_MAX];
+    char command[PATH_MAX * 2 + 32];
+    struct macro_error error;
+    struct macro_value result;
+
+    snprintf(command, sizeof command, "rlist::start %s", path);
+    memset(&result, 0, sizeof result);
+    CHECK(macro_execute(ed.engine, command, &result, &error) == 0);
+    macro_value_clear(&result);
+    wait_jobs();
+    memset(&result, 0, sizeof result);
+    CHECK(macro_execute(ed.engine, "rlist::result", &result, &error) == 0);
+    answer[0] = '\0';
+    if (result.type == MACRO_STRING) {
+        snprintf(answer, sizeof answer, "%s", result.s);
+    }
+    macro_value_clear(&result);
+
+    return answer;
+}
+
+
+static void
+test_list(void)
+{
+    struct macro_error error;
+    char dir[PATH_MAX * 2];
+    char path[PATH_MAX * 2];
+    char name[PATH_MAX * 2];
+
+    CHECK(macro_load_string(ed.engine, "rlist.cb", list_probe,
+                            strlen(list_probe), &error) == 0);
+    local_path(dir, sizeof dir, "listing");
+    CHECK(mkdir(dir, 0700) == 0);
+    path_in(path, sizeof path, dir, "a.txt");
+    write_file(path, "a\n", 2);
+    path_in(path, sizeof path, dir, "b.txt");
+    write_file(path, "b\n", 2);
+    path_in(path, sizeof path, dir, "sub");
+    CHECK(mkdir(path, 0700) == 0);
+    path_in(path, sizeof path, dir, ".hidden");
+    write_file(path, "h\n", 2);
+    remote_name(name, sizeof name, "kplain", dir);
+    CHECK(strcmp(list_of(name), "0:.hidden,a.txt,b.txt,sub/") == 0);
+    remote_name(name, sizeof name, "kplain", path);
+    CHECK(strncmp(list_of(name), "2:", 2) == 0);
+    CHECK(strstr(list_of(name), "not a directory") != NULL);
+    CHECK(seen.count == 0);
+}
+
+
 static void
 test_queue(void)
 {
@@ -1521,6 +1609,7 @@ main(void)
     test_hard_link();
     test_read_only();
     test_large_and_long();
+    test_list();
     test_queue();
     test_passphrase();
     test_cancel();
