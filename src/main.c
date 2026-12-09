@@ -32,7 +32,6 @@
 #include "buffer.h"
 #include "askdialog.h"
 #include "remname.h"
-#include "buildkeys.h"
 #include "buildtype.h"
 #include "mouse_text.h"
 #include "colordraw.h"
@@ -107,7 +106,6 @@ struct state {
     struct session_env *session;
     struct scrollctl scroll;    /* The button held on a scroll bar. */
     unsigned long palette_seen;
-    struct buildkeys buildkeys; /* Keys kept during a foreground build. */
     int quit;
     int close_pending;      /* Closed while a macro ran process. */
 };
@@ -559,23 +557,6 @@ layer_size(void *context, int *columns, int *rows)
 }
 
 
-/* The window system behind the keys of a foreground build (buildkeys.h). */
-static int
-build_read_event(void *context, struct event *event)
-{
-    struct state *state = context;
-
-    return fe_wait_event(state->fe, event, 0);
-}
-
-
-static void
-build_draw_window(void *context)
-{
-    draw(context);
-}
-
-
 /* The selections of the window system for the mouse (mouse.h). */
 static void
 selection_own(void *context, int which, const char *bytes, size_t length)
@@ -744,16 +725,13 @@ loop_step(struct state *state)
     struct editor *editor = &state->editor;
     struct event event;
     int wait;
-    int build_wait;
+    int scroll_wait;
 
-    while (buildkeys_take(&state->buildkeys, &event) != 0) {
-        handle_event(state, &event);
-    }
     draw(state);
     wait = editor_wait_ms(editor);
-    build_wait = scrollctl_wait(&state->scroll, now_ms());
-    if (build_wait >= 0 && (wait < 0 || build_wait < wait)) {
-        wait = build_wait;
+    scroll_wait = scrollctl_wait(&state->scroll, now_ms());
+    if (scroll_wait >= 0 && (wait < 0 || scroll_wait < wait)) {
+        wait = scroll_wait;
     }
     {
         int fds[FE_WAIT_MAX];
@@ -1088,9 +1066,6 @@ main(int argc, char **argv)
     editor->mouse.hooks.context = &state;
     editor->mouse.hooks.own = selection_own;
     editor->mouse.hooks.fetch = selection_fetch;
-    buildkeys_init(&state.buildkeys, build_read_event, build_draw_window,
-                   &state);
-    build_set_idle(&editor->build, buildkeys_idle, &state.buildkeys);
     set_front_end_colors(state.fe, session);
     state.palette_seen = session->palette_serial;
 

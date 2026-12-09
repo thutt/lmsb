@@ -135,7 +135,6 @@ editor_set_dirs(struct editor *editor, char dirs[][PATH_MAX], size_t count)
     for (i = 0; i < editor->dir_count; i++) {
         snprintf(editor->dirs[i], PATH_MAX, "%s", dirs[i]);
     }
-    build_set_dirs(&editor->build, dirs, editor->dir_count);
 }
 
 
@@ -238,7 +237,6 @@ void
 editor_poll(struct editor *editor)
 {
     macro_core_poll(&editor->core);
-    build_poll(&editor->build);
     ide_poll(&editor->ide);
     if (macro_filehandler_take_ready(&editor->core) != 0) {
         filewatch_collect(&editor->watch, editor);
@@ -251,12 +249,9 @@ editor_poll(struct editor *editor)
 int
 editor_wait_ms(const struct editor *editor)
 {
-    int wait = build_wait_ms(&editor->build);
-    int other = ide_wait_ms(&editor->ide);
+    int wait = ide_wait_ms(&editor->ide);
+    int other;
 
-    if (other >= 0 && (wait < 0 || other < wait)) {
-        wait = other;
-    }
     other = macro_core_wait_ms(&editor->core);
     if (other >= 0 && (wait < 0 || other < wait)) {
         wait = other;
@@ -347,8 +342,6 @@ editor_init(struct editor *editor, size_t width, size_t height)
     idle_init(&editor->idle);
     editor->macros.idle = &editor->idle;
     editor->macros.file = &editor->file;
-    build_init(&editor->build, message_sink, editor);
-    editor->macros.build = &editor->build;
     ide_init(&editor->ide, editor);
     editor->macros.ide = &editor->ide;
     complete_set_remote(dircache_complete, NULL);
@@ -441,7 +434,6 @@ editor_free(struct editor *editor)
         editor->engine = NULL;
     }
     macro_keys_free(&editor->keys);
-    build_free(&editor->build);
     terms_free(&editor->terms);
     windows_free(&editor->windows);
     ide_stop(&editor->ide);

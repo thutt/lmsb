@@ -729,6 +729,39 @@ module build {
     }
 
 
+    /* Forget every rule of the forms of messages. */
+    int format_clear(void)
+    {
+        p_tool = [];
+        p_name = [];
+        p_action = [];
+        p_regex = [];
+        p_file = [];
+        p_line = [];
+        p_col = [];
+        p_kind = [];
+        p_text = [];
+        p_dir = [];
+        p_fixed = [];
+        p_open = [];
+        return 1;
+    }
+
+
+    /* Read the rules of a form file, which "name" names in the messages,
+     * from a file.  The rules read before a mistake stay.  Returns the
+     * message of the first mistake, or "". */
+    string format_file(string name, string path)
+    {
+        list lines;
+
+        if (read_file_lines(path, lines) < 0) {
+            return "Cannot read " + path + ".";
+        }
+        return parse_format(name, lines);
+    }
+
+
     /* ---- Loading ---- */
 
     /* Read the data files again: the table of commands (the first directory
@@ -767,18 +800,7 @@ module build {
         rule_cond = [];
         rule_arg = [];
         rule_cmd = [];
-        p_tool = [];
-        p_name = [];
-        p_action = [];
-        p_regex = [];
-        p_file = [];
-        p_line = [];
-        p_col = [];
-        p_kind = [];
-        p_text = [];
-        p_dir = [];
-        p_fixed = [];
-        p_open = [];
+        format_clear();
         message = "";
         inq_macro_dirs(dirs);
         n = list_count(dirs);

@@ -54,7 +54,6 @@
 
 #include "buffer.h"
 #include "bufferlist.h"
-#include "build.h"
 #include "cursor.h"
 #include "files.h"
 #include "filewatch.h"
@@ -81,7 +80,6 @@ struct editor {
     struct view view;
     struct file file;
     struct macro_editor macros;
-    struct build build;
     struct ide ide;
     struct file_buffers filehooks;  /* How the file handlers reach buffers. */
     struct macro_marks marks;

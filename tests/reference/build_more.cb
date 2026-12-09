@@ -22,39 +22,43 @@ module build_more {
         return text;
     }
 
-    // compile (command, modes) runs a build and waits (modes 0).  The
-    // exit status is kept: compile_status gives it and the counts.
+    // compile::run (command, modes) runs a build and waits (modes 0).
+    // The exit status is kept: build::status gives it and the counts.
     string build(void)
     {
         int status, errors, warnings;
         list output;
 
-        compile("echo one; echo two; exit 3", 0);
-        compile_status(status, errors, warnings);
-        compile_output(output);
+        compile::run("echo one; echo two; exit 3", 0);
+        build::status();
+        status = build::code;
+        errors = build::errors_found;
+        warnings = build::warnings_found;
+        output = build::output_lines();
         return number(status) + " " + list_join(output, "+");
     }
 
     // A command for a file extension is used before the table of tools.
     int command(void)
     {
-        return compile_command("xyz", "echo building");
+        return build::set_command("xyz", "echo building");
     }
 
     string errors(void)
     {
         string trail;
 
-        error_parse(["a.c:1:1: error: x", "a.c:2:1: error: y"], "/w");
-        first_error();
-        next_error();
-        trail = number(previous_error()) + number(previous_error());
-        error_clear();
-        return trail + number(error_count(0));
+        build::parse_lines(["a.c:1:1: error: x", "a.c:2:1: error: y"],
+                           "/w");
+        build::first();
+        build::next();
+        trail = number(build::previous()) + number(build::previous());
+        build::clear();
+        return trail + number(build::count(0));
     }
 
     int nothing_running(void)
     {
-        return stop_job(0);
+        return build::stop(0);
     }
 }
