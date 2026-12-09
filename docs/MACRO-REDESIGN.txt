@@ -1,0 +1,690 @@
+Copyright (c) 2026 Logic Magicians Software
+
+lmsb is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option)
+any later version.
+
+lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+details.
+
+You should have received a copy of the GNU General Public License along
+with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+The macro redesign: what the core gives to macro modules
+=========================================================
+
+This is the interface document of the job "macro-core" (worklist items
+C182 a, b and c, C184, C185, C186 and C187).  The feature jobs which follow
+(remote files, mail, url, and later the moves of C188 to C203) code against
+this file.  It was written first, from a survey of the engine and of the
+file, job and network layers; it is kept up to date with what was built.
+Each section ends with a line "Status:" which says what is built.
+
+Contents
+
+   1  The rule and the survey
+   2  Conventions: commands, events, slices, errors, limits
+   3  The engine (C184)
+   4  Jobs (part B)
+   5  Questions and secrets (part C)
+   6  File handlers (part A)
+   7  Events of the core (C185)
+   8  Strings, lists, maps, bulk text, bytes (C186)
+   9  Timers and layers (C187)
+  10  What the three features need, and which primitive gives it
+  11  Decisions
+
+
+1  The rule and the survey
+=========================
+
+Rule 11 of RULES-LMSB.txt and the entry "Extensibility" of DECISIONS.txt:
+a feature is written in the macro language; C gets only a primitive, a
+hook, an event or a back end registration, small and general.  Emacs does
+tramp in elisp because its C core gives elisp file name handlers,
+asynchronous processes with filters and sentinels, timers and a reader of
+secrets.  This document gives the macro language the same.
+
+What the survey found (the numbers are of the tree at the start of the job).
+
+  - The engine (src/macro_vm.c, macro_value.c, macro_lib.c).  Values are
+    ints, strings and flat lists, copied at every pass (macro_value_copy).
+    A list append (list_append, "l += x") copies the whole list: a loop of
+    n appends costs O(n squared).  A run has a limit of one million steps
+    (macro_limits_default) which is counted from zero at each call from
+    the editor (run_begin), so every event handler already has its own
+    budget, but one million steps are only 25 to 50 ms of work.  There are
+    8 events (register_macro) and the core fires none of them.
+  - Idle tasks (src/idle.c, editor_idle_run).  A macro command runs in
+    slices of 20 ms from the main loop, one task for each turn, while no
+    key waits.  Nothing runs while a macro runs (process_depth).
+  - The file layer (src/files.c).  struct file_backend has open, set_path,
+    save, check and identity, chosen by file_set_backend_hook for a name;
+    a back end returns FILES_PENDING and finishes later.  The only back end
+    is the remote one (src/remote.c) over the network jobs (src/netbuf.c:
+    at most 8 jobs run, the others wait in a queue).
+  - Jobs (src/jobs.c).  Processes in a process group of their own, output
+    captured through a pipe in pieces, a limit of bytes, optional separate
+    error pipe, no input (standard input is /dev/null), at most JOBS_MAX
+    (16) at a time, polled from the main loop (no threads, no signals).
+  - The ssh questions (src/askpass.c, src/askdialog.c).  A unix socket in
+    a private directory, a hook "ask" called for every question, answered
+    with askpass_answer; the dialog (hidden field, yes/no, information)
+    is a layer of the editor.  main.c starts it for the network layer.
+  - The network primitives (src/macro_ide.c: remote_open, url_read,
+    mail_list, mail_fetch, net_wait) call the C layers directly.
+
+What the three features need from the core, and where it is in this
+document:
+
+  remote files   file handlers (6), jobs with input (4), questions and
+                 the ask service (5), bytes (8.6), bulk text (8.4),
+                 events of the file layer (7), timers (9)
+  mail           jobs (4), bulk text and buffer events (8.4, 7), string
+                 patterns (8.1), maps (8.3), questions (5)
+  url            jobs (4), string patterns (8.1), bulk text (8.4)
+
+All of them need the speed of the engine (3).
+
+
+2  Conventions
+==============
+
+2.1  Commands
+
+A "command" is a string in the form of execute_macro: a macro name
+(module::name, or a plain primitive name) with fixed arguments, separated
+by blanks.  Every primitive in this document which takes a command stores
+the string and the name of the module of the macro which called it; later
+the engine runs the command AS THAT MODULE (so a static macro of the module
+may be named), with the arguments which the event gives appended after the
+fixed ones.  An empty string means "no command".  A command which names a
+macro that does not exist is an error at the time of the call of the
+primitive (it is checked with macro_exists).
+
+2.2  When a command runs, and the window
+
+Commands of events are never run inside another macro.  The core queues
+the event and delivers it from the main loop (editor_events_run), at the
+same place where idle tasks run, so that:
+
+  - while a macro runs (also while it waits in a modal dialog), the
+    events wait in the queue; nothing is lost and nothing runs in the
+    middle of a macro;
+  - the window is never busy for long: a turn of the main loop delivers
+    events for at most EVENT_BUDGET_MS (20 ms of the monotonic clock), one
+    event at a time, and a key or mouse event that waits is handled first;
+  - events are delivered in the order in which they happened, and all the
+    output events of a job come before its end event;
+  - the buffer and the window which are current while a handler runs are
+    the ones of the user; a handler which needs another buffer attaches it
+    like any macro does, and the editor restores the state afterwards (as
+    for idle tasks).
+
+The queue holds at most 4096 events.  When it is full, new job output
+events are not queued, the job is suspended (its pipe is not read) until
+the queue has room, and an event of another kind is dropped with a
+message "Event queue full: NAME dropped."
+
+2.3  Errors
+
+A command which fails (an error of the macro, or a step or time limit)
+writes the usual error message ("module::name: text (file:line)") and
+does nothing else: the job, the timer or the registration stays.  A
+primitive which cannot do what it was asked returns 0 (or an empty string)
+and the sentence of the reason is available from the primitive
+inq_core_error (); it fails with a macro error only for a wrong argument
+(a number out of range, a command which does not exist).
+
+2.4  Limits
+
+All limits are constants in src/macro_core.h and are named in the section
+of the primitive.  The macro language limits (max_string 16 MiB, max_list
+1048576 items) are the ones of macro_limits_default and are raised by
+this job as stated in section 3.
+
+2.5  Names of the new primitives
+
+Primitives are registered in the plain name space with these groups of
+names: job_, ask_ and askpass_, file_handler_ and file_op_, event_,
+timer_, layer_, string_, list_, map_, bytes_ and hex_, buffer_ (the bulk
+ones), read_file_lines and write_file_lines.  The manual page of each is
+docs/manual (the list is checked by tests/check_primitives_manual.py).
+
+
+3  The engine (C184)
+=====================
+
+3.1  Values by reference with copy on write
+
+struct macro_value keeps the fields type, i, s and list.  A string has a
+counted buffer (struct macro_strbuf: references, length, capacity, bytes);
+"s" points into it, so every reader of "s" is unchanged.  A list is
+counted too (struct macro_list gets the field "refs").  macro_value_copy
+of a string or a list adds one reference and shares; macro_value_clear
+takes one away and frees at zero.  A write copies first when the
+references are above one: the macros see value semantics exactly as
+before ("a = b; list_append(b, 1)" does not change a).
+
+3.2  Appends in place
+
+  - "s += t" and "l += x" (and "l += list") change the variable in place
+    when it is the only owner: the string grows by doubling (amortised
+    O(1) for a byte) and the list likewise.
+  - The primitive list_append (L list, v) appends in place when the list
+    of the variable has no other owner at the time of the call (the copy
+    which is the argument of the call does not count).  list_insert,
+    list_delete and list_set stay as they are: O(n) for a change in the
+    middle (they build a new list), O(1) for the read.
+  - A list passed to a macro and changed there is unchanged at the caller
+    (tested).  An "out" argument keeps its meaning.
+
+3.3  Limits of a run
+
+  - max_steps: 100000000 (was 1000000).  It is the guard of a macro which
+    runs in a key.
+  - A wall clock limit of a run, max_run_ms, 10000 by default, checked
+    every 4096 steps.  Runs from idle tasks, timers and events use the
+    budget of 3.4 instead.
+  - macro_request_stop (engine): sets a flag which the engine reads every
+    4096 steps; the run then stops with the error "stopped".  It is meant
+    for a signal handler or a thread, and is the only function of the
+    engine which may be called from there.  The editor calls it on SIGINT
+    (Ctrl-C of the terminal) and, in the X window, on the key Ctrl-Break;
+    a macro which does not end can always be stopped.
+
+3.4  Budget of a slice
+
+A command run for an idle task, a timer, a job or any event of section 7
+runs with the limit of steps ignored and a time budget of 50 ms, as a
+runaway guard: when the macro exceeds it the run is stopped with the error
+"slice budget of 50 ms exceeded".  A macro which has more to do uses
+inq_idle_budget () as before and idle_task to go on in the next slice.
+The limit of steps applies to ONE CALL of a handler, not to the whole
+time of a job: every handler call starts with a fresh count.
+
+3.5  Speed target
+
+On a loaded machine a macro must parse a directory listing of 50000
+lines and build a completion list in less than 20 slices of 50 ms.  The
+measured table is in the report and in section 3.6 of this file after the
+build.  The tests use a limit of 5 seconds with the machine loaded.
+
+Status: not built yet.
+
+
+4  Jobs (part B)
+=================
+
+A job is a process started with an argument list or a shell line, with
+an environment, a directory, input, and handlers for its output.  The
+implementation is src/macro_jobs.c on the job layer src/jobs.c, which gets
+a pipe for standard input (job_spec.input) and the functions
+jobs_write_input and jobs_close_input.  The macro jobs have a table of
+their own (not the table of the network layer): 8 jobs run at a time
+(MJOB_RUNNING), more wait in order of the start (up to 64 in all,
+MJOB_TOTAL); a job which waits has the state 1.
+
+4.1  Primitives
+
+  int job_start (list argv, list env, string dir, list handlers,
+                 string input, int flags, int limit)
+
+    Starts a job and returns its id (1 or more, never used again in the
+    session), or 0 with the reason in inq_core_error (): a program that is
+    not there, a directory that does not exist, too many jobs.  A job
+    which waits for a free place starts later and its id is valid at
+    once.
+
+    argv       The program and its arguments.  With JOB_SHELL it holds
+               one string, a line for /bin/sh -c.
+    env        Strings "NAME=value", which are added to the environment
+               of the editor and replace those of the same name.  An
+               empty list adds nothing.
+    dir        The working directory, "" for the one of the editor.
+    handlers   A list of three commands: [output, error, end]; an empty
+               string means none.  A list with fewer items means the
+               rest are none.  Without an error handler the standard
+               error is mixed into the output pipe (as jobs.c does).
+    input      Text which is written to the job at the start.  With
+               JOB_INPUT_FILE it is the name of a file whose bytes are
+               written (read in pieces; the file is opened when the job
+               starts, an error is reported to the end handler as
+               status 126 and a message on the error handler).
+    flags      Bits: JOB_SHELL 1, JOB_KEEP_INPUT 2 (the input pipe stays
+               open for job_write; without it the input is closed after
+               the input text is written), JOB_LINES 4 (output is given
+               to the handlers one line at a time, without the line
+               end; the last incomplete line is given at the end of the
+               job), JOB_HEX 8 (the output is given as hexadecimal text,
+               two digits for each byte, so zero bytes survive),
+               JOB_INPUT_FILE 16, JOB_NO_INPUT_PIPE 32 (standard input
+               is /dev/null; input must be empty).
+    limit      The most bytes of output which are delivered (the rest
+               is read and dropped); 0 means 16777216.  The bytes of
+               the error output do not count and are limited alike.
+
+  int job_write (int id, string text)
+  int job_write_hex (int id, string hex)
+
+    Queue text (or the bytes of a hexadecimal text) for the standard input
+    of the job.  Returns 1 if it was queued, 0 if the input is closed, the
+    job has ended or the queue holds more than 4 MiB (MJOB_INPUT_MAX).  The
+    text is written when the pipe has room, from the main loop; the editor
+    never blocks on it.  A job which waits keeps the text and gets it at
+    the start.
+
+  int job_close_input (int id)
+
+    After the queued text is written, close the standard input of the job.
+    Returns 1, or 0 if there is no such job.
+
+  int job_kill (int id, int force)
+
+    Sends SIGTERM (force 0) or SIGKILL (force 1) to the process group of
+    the job (jobs_stop).  A job which waits is removed and its end event
+    has the status -1 with signaled 1.  Returns 1, or 0 if there is no such
+    job or it has ended.
+
+  int job_state (int id)
+
+    0: no such job (never started or its end was delivered long ago, the
+    table keeps the last 64 ended jobs), 1: waiting, 2: running, 3: ended
+    (the end event is queued or delivered).
+
+  int job_pid (int id)       The process id, 0 if the job waits or is gone.
+  list job_list ()           The ids of the jobs which wait or run.
+  int job_wait (int id, int ms)
+    Waits at most ms milliseconds (at most 5000) for the end of the job, in
+    the way net_wait does: the window goes on (the queue of events is NOT
+    delivered, only the pipes are read, so that the job can end), and
+    returns 1 if the job has ended.  For tests and scripts only: a handler
+    never calls it.
+
+4.2  Events given to the commands
+
+  output:  command ID TEXT    TEXT is a chunk of the output which may end
+           anywhere (with JOB_LINES: one line).  A zero byte in text mode
+           becomes "?".  With JOB_HEX it is hexadecimal.
+  error:   command ID TEXT    The same for the error output.
+  end:     command ID STATUS SIGNALED TRUNCATED
+           STATUS is the exit status, or the number of the signal when
+           SIGNALED is 1.  TRUNCATED is 1 when output was dropped because
+           of the limit.  After the end event the id is finished; no more
+           events come for it.
+
+4.3  Limits and cleanup
+
+  - 8 running, 64 in all; the output limit of the call; 4 MiB of queued
+    input; a chunk of text given to a handler is at most 65536 bytes
+    (larger reads are cut in several events).
+  - At the exit of the editor the event "shutdown" is fired (7), then
+    every job is killed with SIGKILL, its process group, and waited for
+    (jobs_free).  A job which was waiting never starts.
+  - While the window is busy (a macro runs, or the editor draws) the pipes
+    are still read (the processes do not block), up to the limit; the
+    handlers run later (2.2).
+
+Status: not built yet.
+
+
+5  Questions and secrets (part C)
+==================================
+
+5.1  A question of the editor to the person
+
+  int ask_user (string kind, string prompt, string command, string tag)
+
+    Shows a dialog in the layer stack and returns a request number (1 or
+    more), or 0 with a reason.  kind is "secret" (a hidden field), "yesno"
+    (buttons Yes and No) or "info" (OK).  The dialog does not block: it is
+    shown from the main loop, one at a time (a queue of 16).  The answer
+    reaches the command:
+
+      command ID TAG STATUS ANSWER
+
+    STATUS is 1 if the person answered (for yesno, ANSWER is "yes" or
+    "no"; for info it is empty), 0 for a cancel (Esc), in which case ANSWER
+    is empty.  The answer is never stored by the core: the string is wiped
+    when its last reference goes away (the buffer of a secret string has a
+    "wipe" mark which macro_value_clear honours), it is not written into a
+    message or a log, and the dialog is freed at once.  A macro which keeps
+    the answer in a variable keeps it; it passes it on at once (job_write).
+  int ask_cancel (int id)
+    Cancels the request (its command gets STATUS 0); returns 1 or 0.
+
+5.2  The question service of ssh
+
+The service of src/askpass.c: a program (lmsb-askpass) which ssh runs
+asks the editor through a unix socket.  The service is started and
+stopped by primitives and the questions are events.
+
+  int askpass_start (string command)
+
+    Starts the service (the private directory and the socket as askpass.h
+    describes).  Returns 1, or 0 with the reason.  Started twice, the
+    second call replaces the command.  command receives the questions:
+
+      command QID TAG KIND PROMPT
+
+    QID the number to answer with, TAG the tag which the job gave (the
+    value of LMSB_ASKPASS_TAG of the environment of ssh, see below), KIND
+    "secret", "yesno" or "info", PROMPT the text of the question.  The
+    macro either shows it with ask_user and then calls askpass_answer, or
+    answers itself.
+
+  int askpass_stop ()           Stops the service, cancels open questions,
+                                removes the directory.  Returns 1.
+  list askpass_env (string tag)
+                                The environment which ssh needs, as
+                                "NAME=value" strings for job_start:
+                                SSH_ASKPASS (the path of lmsb-askpass),
+                                SSH_ASKPASS_REQUIRE=force, the socket
+                                (LMSB_ASKPASS_SOCKET) and the tag
+                                (LMSB_ASKPASS_TAG).  Empty if the service is
+                                not started.
+  string askpass_directory ()   The private directory ("" if not started);
+                                the macro puts the sockets of the shared
+                                connections of ssh (ControlPath) there.
+  int askpass_answer (int qid, string answer)
+  int askpass_cancel (int qid)
+                                Give the answer to the program (the letter
+                                A and the bytes) or the cancel.  Return 1,
+                                or 0 if the question is gone.  A "no" to a
+                                yesno question counts as a cancel (as
+                                askpass_answer does today).
+  int askpass_was_cancelled (string tag)
+                                Whether the person cancelled a question of
+                                the job with that tag.
+
+The service of the network layer of main.c (state.askpass) stays as it is
+for the C remote files; the macro service is a second instance with a
+directory of its own, so both can exist.  The C layer is removed by the
+feature job.
+
+Limits: 8 questions at the same time (ASKPASS_CLIENTS), the text of a
+question 4096 bytes, a tag 47 bytes, a queue of 16 dialogs.
+
+Status: not built yet.
+
+
+6  File handlers (part A)
+==========================
+
+6.1  Registration
+
+  int file_handler_register (string prefix, list commands)
+
+    commands is a list of six commands, in this order:
+      [open, save, check, identity, set_path, list]
+    An empty string means the operation is not supported (the file layer
+    then fails the operation with the message "PREFIX: no handler for
+    OPERATION").  Returns 1, or 0 if the prefix is empty, longer than 64
+    bytes, or the table (32 handlers) is full.  Registering a prefix that
+    exists replaces it.  A name belongs to a handler when it begins with
+    the prefix (the longest prefix wins).  A macro handler takes
+    precedence over the C back end (remote.c) for the same name.
+
+  int file_handler_unregister (string prefix)
+
+6.2  What the file layer does
+
+edit_file, Alt-w (save), save as (set_path), the check of the change of the
+file (filewatch), the session (restore) and the autosave all go through the
+struct file back end hook.  The macro back end (src/macro_filehandler.c)
+is chosen for a name with a registered prefix and answers every operation
+with FILES_PENDING after it has queued the command with a fresh token.  The
+operation ends when the handler calls file_op_done (6.4); until then the
+buffer is kept as it is (for open: the old text, or empty for a new
+buffer), and a second operation on the same file waits ("busy" message).
+
+6.3  The commands
+
+The command is called with the token as first argument after the fixed
+words.
+
+  open      command TOKEN PATH
+  save      command TOKEN PATH FORCE      FORCE is 1 when the change check
+                                          is to be skipped.
+  check     command TOKEN PATH            Is the file still the one that
+                                          was read?
+  identity  command TOKEN PATH            For the look at the files; see
+                                          file_op_identity.
+  set_path  command TOKEN PATH            Save as: the new name.
+  list      command TOKEN PATH            A directory listing is wanted.
+
+PATH is the whole name, with the prefix.
+
+6.4  Primitives which give the result back
+
+  int file_op_text (int token, string text)
+    open: appends text to the staged contents of the file (the buffer is
+    not touched until file_op_done).  Up to 1 GiB.  Returns 1, or 0 for a
+    token that is not an open of this kind.  file_op_text_hex does the same
+    for hexadecimal text (bytes).
+  int file_op_text_hex (int token, string hex)
+
+  int file_op_done (int token, int status, string message)
+    The operation is over.  status: 0 success, 1 the file does not exist
+    (open: empty buffer, as FILES_NEW), 2 error (message says why), 3 the
+    file on the other end changed (save and check: FILES_CHANGED), 4 the
+    file is read only on the other end (FILES_READ_ONLY).  For open the
+    staged text becomes the buffer (undo is cleared, the buffer is not
+    modified); for save the buffer is marked saved; for set_path the path
+    changes.  The message is shown (an error as an error).
+  int file_op_identity (int token, int exists, int size, int mtime_sec,
+                        int mtime_nsec, int mode, int owner, int group,
+                        int writable)
+    Gives the identity of the file on the other end.  After open and save
+    the handler calls it before file_op_done so that the next check has
+    something to compare with; for the commands check and identity the
+    answer is this call followed by file_op_done (status 0), and the check
+    compares it with the stored one itself (size, time, and mode if the
+    other end tells it).  mode -1 means "not known".
+  string file_op_text_get (int token, int first, int count)
+    save: the text to write, a slice: lines first to first+count-1 of the
+    buffer as it was at the time of the command (a snapshot), with the line
+    ends, "" past the end.  The handler calls it in a loop and sends the
+    pieces to its job.  file_op_line_count (token) gives the number of lines
+    and file_op_bytes (token) the number of bytes of the snapshot.
+  int file_op_line_count (int token)
+  int file_op_bytes (int token)
+  int file_op_dir (int token, list entries)
+    list: the result of a directory listing, entries in the form
+    "NAME" for a file and "NAME/" for a directory; file_op_done ends it.
+    The caller of the listing is the editor primitive file_dir_list (6.5).
+  int file_op_set_path (int token, string path)
+    set_path / open with a changed name (a handler that resolves the
+    name, for example "/ssh:host:~/x" to its full path) stores the name the
+    file will have.
+
+All the primitives return 1, or 0 with a reason for a token that is not
+valid (the operation was cancelled, the buffer closed).  A token stops to
+be valid after file_op_done.
+
+6.5  Directory lists
+
+  int file_dir_list (string path, string command)
+    Starts a listing of the directory.  For a name with a registered
+    prefix the list command of the handler is called; for any other name
+    the local directory is read (a slice at a time).  command gets
+    TOKEN STATUS LIST (STATUS 0 ok, 2 error with the message as first item
+    of LIST).  Returns the token or 0.
+
+6.6  Behaviour and limits
+
+  - Operations are asynchronous; the window is never blocked.  A command of
+    a handler normally starts a job (section 4) and returns at once.
+  - A buffer closed while an operation runs: the token becomes invalid
+    and the pending job is not killed (the handler may kill it from its
+    end command by noticing that file_op_* returned 0).
+  - 64 operations at a time, a staged text of 1 GiB, a prefix of 64 bytes.
+  - Names are handled with the prefix, case sensitive.
+
+Status: not built yet.
+
+
+7  Events of the core (C185)
+=============================
+
+  int event_register (string name, string command)
+  int event_unregister (string name, string command)
+
+Names and the arguments which the command gets (after its fixed words):
+
+  startup        after the macros and the state are loaded: (none)
+  shutdown       before the editor exits, and before the jobs are killed:
+                 (none).  A handler has 200 ms in all.
+  file_opened    BUFFER PATH
+  file_saved     BUFFER PATH
+  file_closed    BUFFER PATH
+  buffer_created BUFFER
+  buffer_deleted BUFFER
+  buffer_changed BUFFER KIND LINE COLUMN LENGTH      KIND "insert" or
+                 "delete"; the position where it happened (from one) and the
+                 number of bytes.  Coalesced: one event for a run of
+                 changes by one command.
+  language_set   BUFFER NAME
+  idle           (none) when the editor has had nothing to do for 1 s
+  key            NAME    the name of every key, before it is handled
+  mouse          KIND ROW COLUMN BUTTON
+  resize         ROWS COLUMNS
+  job_output / job_ended    are the commands of job_start, not events.
+
+The existing register_macro (0 to 7) stay as they are.
+
+Status: not built yet.
+
+
+8  Strings, lists, maps, bulk text, bytes (C186)
+=================================================
+
+8.1  Patterns on strings (the pattern engine of src/pattern.c)
+
+  int string_match (string subject, string pattern, int syntax, int start,
+                    list captures)
+    Searches pattern in subject from byte offset start (from one).
+    Returns the position (from one) of the match, or 0.  captures (an out
+    list) is set to the text of the whole match followed by the text of
+    each group (empty strings for groups that did not match), and to an
+    empty list when there is no match.  syntax is 0 for the regular
+    expression of the editor, 1 for a literal.
+  string string_replace (string subject, string pattern, string
+                         replacement, int syntax, int all)
+    Replaces the first match (or all, when all is 1) and returns the new
+    string; the replacement may use \1 to \9 and \0.
+  int string_find_last (string subject, string text)   (not built)
+
+Errors in the pattern fail the macro.  The pattern engine is the one of
+the buffer search (same syntaxes).
+
+8.2  Lists
+
+  int list_sort (list L, int flags)
+    flags: 1 numbers (int value or a number in the text), 2 descending,
+    4 ignore case, 8 by the second field (tab separated).  Stable.
+  int list_unique (list L)       Remove every later duplicate; keeps order.
+  list list_slice (list, int first, int count)
+
+8.3  Maps
+
+A map is held by the core and named by a number (so that the type
+system of the language does not change); keys are strings, values are
+ints or strings.  64 maps at a time (MAP_MAX), 1048576 keys for each.
+
+  int map_new ()                  The id of a new empty map, or 0.
+  int map_free (int id)
+  int map_set (int id, string key, value v)
+  value map_get (int id, string key)       void if the key is absent
+  int map_has (int id, string key)
+  int map_remove (int id, string key)
+  list map_keys (int id)                   In the order of insertion.
+  int map_count (int id)
+
+8.4  Bulk text
+
+  int buffer_line_count ()
+  int buffer_get_lines (int first, int count, list out)
+    Puts count lines from line first (from one) of the current buffer into
+    out, without the line ends; returns how many were read.
+  int buffer_set_lines (int first, int count, list lines)
+    Replaces count lines from first by the lines of the list (count 0
+    inserts, an empty list deletes).  One undo group.  Returns the number
+    of lines written; honours read only.
+  int read_file_lines (string path, list out)
+    Reads a local file into out, one item for each line; returns the number
+    of lines or -1 (inq_core_error () says why).  The limit is max_list.
+  int write_file_lines (string path, list lines)
+    Writes the lines, each with a line feed, in the safe way of file_save
+    (a temporary file and a rename).  Returns 1 or 0.
+
+8.5  Bytes
+
+A string never holds a zero byte.  Bytes are kept as hexadecimal text.
+
+  string bytes_to_hex (string s)      Two lower case digits for each byte.
+  string hex_to_bytes (string hex)    Fails the macro for text which is not
+                                      hex or for a zero byte in the result;
+                                      use hex_decode_ok first.
+  int hex_decode_ok (string hex)      1 if hex_to_bytes would succeed.
+
+Status: not built yet.
+
+
+9  Timers and layers (C187)
+==========================
+
+  int timer_start (int milliseconds, string command, int repeat)
+    Returns the id.  After milliseconds (10 to 86400000) the command is
+    queued as an event: command ID.  With repeat 1 it repeats with the same
+    period (a timer which has not been delivered is not queued again, so a
+    busy window never builds a backlog).  32 timers at a time.
+  int timer_cancel (int id)
+
+  int layer_push (string key_command, string draw_command,
+                  string close_command)
+    Pushes a modal layer on the stack of layers of the editor.  Keys go to
+    key_command KEYNAME (it returns 1 to keep the layer, 0 to close it);
+    draw_command ROWS COLUMNS is called when the screen is drawn and
+    draws with the screen primitives; close_command is called once when the
+    layer is closed (by key_command, layer_pop or an error).  Returns the
+    handle.
+  int layer_pop ()
+
+Status: not built yet.
+
+
+10  What the features need, and which primitive gives it
+=======================================================
+
+Remote files (tramp style):
+  - name handling and the six operations: file_handler_register, 6.3
+  - ssh and cat/dd processes with input and output: job_start, job_write,
+    job_close_input, job_kill
+  - the ssh passwords and host key questions: askpass_start, askpass_env,
+    ask_user, askpass_answer
+  - the master connection keep alive: timer_start
+  - parsing of listings, completion list: string_match, list_sort,
+    list_unique, maps, bulk text
+  - binary protocol framing: bytes_to_hex, hex_to_bytes, JOB_HEX
+  - state of the connection per host in the status row: events
+
+Mail: job_start (curl), job_write, string patterns, map_*, buffer_set_lines.
+
+Url: job_start (curl), string_match, buffer_set_lines.
+
+
+11  Decisions
+=============
+
+  - Maps are handles, not a new type of the language, to keep the language
+    and the engine small.
+  - The macro jobs have a table of their own so that the network layer (C)
+    can stay until the feature job removes it.
+  - The identity of a remote file is given as numbers (size, time, mode)
+    because the existing check and the change watch compare those.
+  - The answer of a question is a string which is wiped when freed.
+  - Events are delivered from the main loop only.
