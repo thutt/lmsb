@@ -24,6 +24,7 @@
 
 #include "bufferlist.h"
 #include "remdir.h"
+#include "macro_core.h"
 #include "macro_config.h"
 #include "macro_lang.h"
 #include "macro_ui.h"
@@ -143,6 +144,10 @@ load_into(struct macro_editor *ed, struct bufent *entry, const char *path,
         bufferlist_sync_name(ed->buffers);
         bufferlist_bookmark_claim(ed->buffers, entry);
         macro_config_file_opened(path, ed->view);
+        if (ed->core != NULL) {
+            macro_core_fire(ed->core, EV_FILE_OPENED, "is",
+                            conv_long(macro_core_buffer_id(ed)), path);
+        }
     }
 
     return status;
@@ -662,6 +667,23 @@ prim_inq_buffer_size(struct macro_call *call)
 }
 
 
+/* The primitive inq_buffer_changes (id) gives the number of changes which
+ * the text of the buffer with that number had since it was made (an edit
+ * which restores the text counts), or -1 if there is no such buffer. */
+static int
+prim_inq_buffer_changes(struct macro_call *call)
+{
+    struct bufent *entry = entry_arg(call, 0);
+
+    if (entry == NULL) {
+        return macro_return_int(call, -1);
+    }
+
+    return macro_return_int(call, conv_i64(buffer_change_count(
+                                               entry->buffer)));
+}
+
+
 /* The primitive inq_buffer_read_only (id) gives the read only flag of the
  * buffer with that number, or -1 if there is no such buffer. */
 static int
@@ -843,9 +865,6 @@ prim_open_buffer(struct macro_call *call)
         snprintf(line, sizeof line, "Read %zu bytes from %s.",
                  buffer_size(entry->buffer), name);
         macro_call_message(call, 0, line);
-    }
-    if (session_prims_lock_note()[0] != '\0') {
-        macro_call_message(call, 0, session_prims_lock_note());
     }
 
     return macro_return_int(call, 1);
@@ -1808,6 +1827,7 @@ static const struct macro_primitive primitives[] = {
     { "inq_buffer_info", "iSSIII", prim_inq_buffer_info },
     { "inq_buffer_read_only", "i", prim_inq_buffer_read_only },
     { "inq_buffer_size", "i", prim_inq_buffer_size },
+    { "inq_buffer_changes", "i", prim_inq_buffer_changes },
     { "inq_buffer_count", "", prim_inq_buffer_count },
     { "inq_buffer_at", "i", prim_inq_buffer_at },
     { "buffer_set_listed", "ii", prim_buffer_set_listed },

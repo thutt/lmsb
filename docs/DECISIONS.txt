@@ -1924,3 +1924,59 @@ C179 (2026-12-08, farm writer): the configuration screen of every language.
     examples (tests/reference/wp_settings.expect and wp_text.expect): they
     name the place of raise_error in wp.cb.
 
+2026-12-09  The ring, the lock note and the symbol list in macros (job
+            macro-session, item C196)
+  - The ring of the scrap is the module session_ring (macros/session_ring.cb),
+    the lock note the module session_lock, the symbol list the module
+    routine_scan (rules, lists, cache, steps); the files session_ring.c,
+    session_lock.c and session_routines.c and the primitives scrap_ring_*,
+    routine_scan, routine_scan_step, routine_rows and routine_scans are gone.
+    Why: the order of the owner that the majority of the functionality is in
+    macro files.  To reverse: revert the commits of the branch
+    development-1-macro-redesign-session.
+  - Primitives which a macro cannot make were added, each small and general:
+    inq_pid and pid_alive (the lock note needs the process of the editor and
+    whether another one lives), string_hash (the name of a note: the hash of
+    the state directory), file_realpath (the whole name of a file with its
+    links resolved), string_quote and string_unquote (the quoting of the state
+    files: a macro would loop over every byte of a scrap of 64 KiB),
+    read_data_text (the text of a data file of the macro path, so that the
+    lines of a file of rules keep their numbers), inq_buffer_changes (the key
+    of the cache of the list of a buffer), language_note_add (the notes of
+    language_notes).  The event file_opened is now also fired for
+    open_buffer and for the file of the command line, which had no event.
+  - The match of the rules of a language against the lines of a buffer stays in
+    C (src/macro_routines.c: routine_rules_set and routine_scan_lines).  Why:
+    the masks of comments and strings need the analysis of the language of the
+    buffer, which only C has; the count of the braces (the kinds container and
+    outside-bodies) reads each byte of each line; and a rule is a regular
+    expression for the pattern engine, up to 32 for each language.  A
+    measurement (tests/test_routine_scan.c, 20000 lines of Python, the debug
+    build, two runs): the module with the match in C reads the buffer in 250
+    to 260 ms, and a macro which uses string_match for only two of the rules,
+    with no masks and no count of the braces, in 280 to 360 ms.  So the
+    match of one rule is not what makes a macro too slow; the masks and the
+    braces are, and the cost of a macro grows with each rule while the C code
+    stops at the first rule which matches.  The reading of the rules files,
+    the cache, the steps of the idle time and the lines of the lists are
+    macros.
+  - The ring follows the scrap at the event key (which is delivered after the
+    key was handled) and at every command of the ring, no longer after every
+    command of the editor.  A scrap which a macro replaces twice within one
+    command, or two keys before the event is delivered, is noted once.  The
+    ring file is written when the editor has been idle for a second, at the
+    event shutdown and by session::save; the format is the one of
+    docs/STATE-FORMAT.txt, section 12.  A ring file with a zero byte is read
+    as lines and is not moved aside.
+  - The lock notes are taken at the event file_opened and given up at
+    file_closed and shutdown: the message "is also open in another lmsb" comes
+    a moment after the file is shown, not in the same message as "Read N
+    bytes".
+  - The module routine_scan keeps one list: the one of the buffer which was
+    read last (the C code kept 64).  A second buffer takes its place, and the
+    list of the first is made again when it is asked for.  The rules of 64
+    languages are kept by the scanner; a set which was dropped is given again.
+  - Not moved: the recent files, the histories of the prompts and the scrap in
+    the state file (src/session_prims.c, about 250 lines), because they write
+    the structures of the state of the session.  They need a primitive which
+    gives the state to a macro, which is another item.

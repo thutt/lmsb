@@ -1534,7 +1534,6 @@ macro_config_file_opened(const char *path, struct view *view)
     char name[PATH_MAX * 2];
     size_t i;
 
-    session_prims_lock_file(path);
     session_prims_file_used(path);
     if (env == NULL || env->dir.root[0] == '\0' || path == NULL ||
         path[0] == '\0' || view == NULL) {
@@ -1587,7 +1586,6 @@ macro_config_file_left(const char *path, const struct view *view)
     char name[PATH_MAX * 2];
 
     leave_record(path, view);
-    session_prims_unlock_file(path);
     if (attached != NULL && path != NULL && path[0] != '\0') {
         whole_name(path, name, sizeof name);
         state_file_drop(&attached->state, name);

@@ -5955,45 +5955,48 @@ and columns here count from 1; a width of indent is in columns.
       The routines of the buffer as name, line, name, line, ...  Returns how
       many routines.
 
-  routine_scan (string language, out list routines, out string problem)
-      The routines of the buffer by the rules of the language, which are the
-      file lang/NAME.routines of the macro path: a list of kind, name, line,
-      kind, name, line, ...  Each line of the buffer is tried against the
-      rules in order and the first which matches gives one entry (the name is
-      the first group of its expression).  "problem" is the description of the
-      first bad rule of the file, or "".  The scan is kept until the buffer
-      changes, for each buffer.  A language which has no rules file is read
-      by its routine words (the kind is "routine").  Returns how many
-      routines, or -1 when the language has neither a rules file nor routine
-      words.
+  routine_rules_set (string name, list rules, int options, list container,
+                     list outside, out list errors)
+      Makes the rules of the language name the rules for routine_scan_lines.
+      rules has three items for each rule: its kind (one word), its regular
+      expression (the POSIX syntax of the pattern engine; its first group is
+      the name) and 1 when the case of letters does not matter.  options is
+      the sum of 1 (the rules do not see comments), 2 (strings) and 4
+      (characters).  container and outside are lists of kinds: the kinds
+      whose entry makes the next brace a scope of declarations, and the kinds
+      which are found only when no brace of code is open.  errors gets one
+      item for each rule, "" when the rule was taken, else why not (too many
+      rules, a bad kind, a bad expression, an expression with no group).
+      There are 64 sets of rules; the one used longest ago is dropped for a
+      new one.  Returns how many rules were taken.
 
-  routine_rows (string language, int first, int count, string name,
-                out string text)
-      The lines of the list of the routines of the buffer, made in C from the
-      finished scan (routine_scan_step returned 0): the entries from number
-      first (from 1), at most count of them, each as "kind  name  (line N)",
-      or, when the name of a buffer is given, as "kind  name  (NAME:N)".  The
-      lines are in text with a line end between them and none after the last.
-      Returns how many lines are in text (0 past the end), or -1 when the scan
-      of the buffer is not whole or the language has neither rules nor
-      routine words.  A macro which makes such lines from the list of
-      routine_scan takes a time which grows with the square of the length of
-      the list, because a macro hands a list on by copying it.
+  routine_scan_lines (string name, int first, int count, string state,
+                      out list entries, out string state_out)
+      Reads count lines of the current buffer from line first (from 1) by the
+      rules of routine_rules_set for the language name, or, with the name "",
+      by the routine words of the language of the buffer.  Each line is tried
+      against the rules in order, and the first which matches gives one entry
+      (the name is the first group); the entries are put at the end of the
+      list entries as kind, name, line.  The rules read a line without its
+      comments and strings when the buffer is of the language name.  state is
+      "" for the first line and else the state_out of the step before, which
+      holds the braces which are open.  Returns how many lines were read (0
+      past the end), -2 when there are no rules of that name, and -1 when the
+      name is "" and the buffer has no language.
 
-  routine_scan_step (string language, int milliseconds)
-      Reads the buffer for its routines by the rules of the language for at
-      most the given time, and goes on later where it stopped, so that a big
-      buffer is read in slices (the scan which is not done is kept for the
-      buffer, as the finished ones are, and starts again if the buffer
-      changed).  A few lines are read every time, so that a time of 0 goes
-      on.  A language with no rules file is read by its routine words.
-      Returns 1 when there is more to read, 0 when the list is whole
-      (routine_scan gives it at once) and -1 when the language has neither
-      rules nor routine words.
+  inq_buffer_changes (int id)
+      The number of changes which the text of the buffer had since it was
+      made (an edit which restores the text counts), or -1 when there is no
+      such buffer.
 
-  routine_scans ()
-      The number of scans which routine_scan made since the start; a second
-      call on a buffer which did not change makes none.
+  language_note_add (string text)
+      Adds a sentence to the notes of language_notes (a sentence is added
+      once).  Returns 1.
+
+  read_data_text (string name, out string text)
+      The whole text of a data file of the macro path, with its comments and
+      empty lines.  Returns 1, or 0 when the file is not there or holds a
+      zero byte.
 
   [lang_demo.cb]
       module lang_demo {
@@ -6245,18 +6248,18 @@ and columns here count from 1; a width of indent is in columns.
   [session_demo.cb]
       module session_demo {
           // A scrap is noted by the ring as soon as the ring is asked about:
-          // set_scrap_info makes the scrap, scrap_ring_count notes it.
+          // set_scrap_info makes the scrap, session_ring::count notes it.
           int keep(string text, int kind)
           {
               set_scrap_info(text, kind);
-              return scrap_ring_count();
+              return session_ring::count();
           }
 
           // The same for two lines.
           int keep_lines(void)
           {
               set_scrap_info("first\nsecond\n", 3);
-              return scrap_ring_count();
+              return session_ring::count();
           }
 
           // The ring, newest first: the first line of each scrap and its size.
@@ -6264,11 +6267,11 @@ and columns here count from 1; a width of indent is in columns.
           {
               string labels = "";
               string label;
-              int n = scrap_ring_count();
+              int n = session_ring::count();
               int i = 1;
 
               while (i <= n) {
-                  scrap_ring_label(i, label);
+                  label = session_ring::label(i);
                   labels = labels + label + "|";
                   i++;
               }
@@ -6278,7 +6281,7 @@ and columns here count from 1; a width of indent is in columns.
           // Make the second scrap the current one: it moves to the front.
           int older(void)
           {
-              return scrap_ring_use(2);
+              return session_ring::use(2);
           }
 
           // The scrap which paste would insert.
@@ -6294,7 +6297,7 @@ and columns here count from 1; a width of indent is in columns.
           // Empty the ring and the scrap.
           int clear(void)
           {
-              return scrap_ring_clear();
+              return session_ring::clear();
           }
 
           // The routines of the buffer by the rules of the language: kind,
@@ -6302,17 +6305,22 @@ and columns here count from 1; a width of indent is in columns.
           string routines(string language)
           {
               list found;
-              string problem;
-              int n = routine_scan(language, found, problem);
+              int n = routine_scan::scan(language);
 
-              return list_join(found, ";") + "|" + problem;
+              if (n >= 0) {
+                  found = routine_scan::items();
+              }
+
+              return list_join(found, ";") + "|" +
+                      routine_scan::problem(language);
           }
 
           int scans(void)
           {
-              return routine_scans();
+              return routine_scan::started();
           }
       }
+
   [session_demo.expect]
       session
       buffer def one():\n    pass\ndef two():\n    pass\n
@@ -6344,26 +6352,6 @@ and columns here count from 1; a width of indent is in columns.
       result ""
       run session_demo::current
       result ""
-
-  scrap_ring_count ()
-      The number of scraps in the ring of the scrap (the last scrap::ring
-      scraps, the newest first), after the ring has noted the scrap.
-      Returns the number.
-
-  scrap_ring_label (int n, out string text)
-      The line which a list shows for scrap number n (1 is the newest): its
-      first line, cut at 48 columns with "..." if longer, then the kind
-      (chars, column or lines) and the size in bytes in brackets.  Returns 1,
-      or 0 for a number out of range.
-
-  scrap_ring_use (int n)
-      Makes scrap number n of the ring the scrap, and moves it to the front of
-      the ring; paste then inserts it.  Returns 1, or 0 for a number out of
-      range.
-
-  scrap_ring_clear ()
-      Empties the ring and the scrap.  Returns the number of scraps which the
-      ring held.
 
 9.13  Build and errors
 
@@ -9710,6 +9698,17 @@ of the file system is not an error of the macro: it writes a message and gives
   getwd (out string directory)
       The current directory goes into the variable.  Returns 1 or 0.
 
+  file_realpath (string path, out string whole)
+      The name of the file with its symbolic links resolved; a file which
+      does not exist yet gets the resolved name of its directory.  Returns 1.
+
+  inq_pid ()
+      The number of the process of the editor.
+
+  pid_alive (int pid)
+      Whether a process with the number exists (one of another user too).
+      Returns 1 or 0.
+
   exist (string name)
       1 if there is a file or directory of the name, else 0.
 
@@ -10033,6 +10032,19 @@ the reason.
       and \\ for a backslash; with the literal syntax the replacement is
       taken as it is.  Add 16 to the syntax to take the subject as one line,
       as string_match does.  Returns: The new string.
+
+  string_hash (string s)
+      The 64 bit FNV-1a hash of the text as 16 hexadecimal digits; it names
+      the files of the state directory.  Returns: The 16 digits.
+
+  string_quote (string s)
+      The text in double quotes with the escapes of the state files (\\, \",
+      \n, \r, \t and \xHH for the other control bytes and for the bytes above
+      127), as one line of ASCII.  Returns: The quoted text.
+
+  string_unquote (string s, out string value)
+      Reads a text which string_quote made.  Returns 1, or 0 for a text which
+      is not one good quoted string (the value is then empty).
 
   write_file_lines (string path, list lines)
       Writes the items of a list, each followed by a line feed, to a
@@ -10813,6 +10825,7 @@ names, with the place where each is described.
   file_op_text_get_hex               9.28
   file_op_text_hex                   9.28
   file_pattern                       9.25
+  file_realpath                      9.25
   file_stat                          9.22
   find_file                          9.25
   getwd                              9.25
@@ -10823,6 +10836,7 @@ names, with the place where each is described.
   history::recent                    9.14
   history::recent_key                9.14
   indent::paste_key                  9.14
+  inq_buffer_changes                 9.6
   inq_buffer_keyboard                9.22
   inq_called                         9.4
   inq_cmd_line                       9.13
@@ -10834,6 +10848,7 @@ names, with the place where each is described.
   inq_mode                           9.15
   inq_mouse                          9.23
   inq_mouse_text                     9.23
+  inq_pid                            9.25
   inq_system                         9.9
   job_close_input                    9.26
   job_kill                           9.26
@@ -10844,6 +10859,7 @@ names, with the place where each is described.
   job_wait                           9.26
   job_write                          9.26
   job_write_hex                      9.26
+  language_note_add                  9.12
   language_notes                     9.12
   language_param                     9.12
   help::back                         9.24
@@ -11207,6 +11223,7 @@ names, with the place where each is described.
   page_up                            9.6
   paste                              9.8
   pause_on_error                     9.3
+  pid_alive                          9.25
   playback                           9.15
   popup::load                        9.14
   popup::open                        9.14
@@ -11229,6 +11246,7 @@ names, with the place where each is described.
   read                               9.6
   read_char                          9.15
   read_data_file                     9.15
+  read_data_text                     9.15
   read_file_lines                    9.27
   read_string                        9.7
   reapply_language                   9.12
@@ -11262,10 +11280,8 @@ names, with the place where each is described.
   right                              9.6
   rindex                             9.1
   routine_list                       9.12
-  routine_rows                       9.12
-  routine_scan                       9.12
-  routine_scan_step                  9.12
-  routine_scans                      9.12
+  routine_rules_set                  9.12
+  routine_scan_lines                 9.12
   routines::all_key                  9.14
   routines::at_line                  9.14
   routines::count                    9.14
@@ -11279,10 +11295,6 @@ names, with the place where each is described.
   save_keystroke_macro               9.15
   save_position                      9.6
   save_user_key                      9.15
-  scrap_ring_clear                   9.12
-  scrap_ring_count                   9.12
-  scrap_ring_label                   9.12
-  scrap_ring_use                     9.12
   scrapper::choose                   9.14
   scrapper::clear                    9.14
   scrapper::clear_key                9.14
@@ -11369,8 +11381,11 @@ names, with the place where each is described.
   stop_job                           9.13
   string                             3
   string_columns                     9.1
+  string_hash                        9.27
   string_match                       9.27
+  string_quote                       9.27
   string_replace                     9.27
+  string_unquote                     9.27
   strlen                             9.1
   substr                             9.1
   swap_anchor                        9.8

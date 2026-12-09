@@ -261,9 +261,6 @@ prim_edit_file(struct macro_call *call)
                  buffer_size(ed->file->buffer), name);
         macro_call_message(call, 0, line);
     }
-    if (session_prims_lock_note()[0] != '\0') {
-        macro_call_message(call, 0, session_prims_lock_note());
-    }
 
     return macro_return_int(call, 1);
 }

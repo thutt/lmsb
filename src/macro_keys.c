@@ -1146,6 +1146,52 @@ prim_read_data_file(struct macro_call *call)
 }
 
 
+/*
+ * read_data_text (name, text): the whole text of a data file found in the
+ * macro path, as it is (with its comments, empty lines and line ends).
+ * Returns 1, or 0 if the file is not there or holds a zero byte.
+ */
+static int
+prim_read_data_text(struct macro_call *call)
+{
+    struct macro_engine *engine = call->engine;
+    char *text = NULL;
+    char *whole;
+    size_t length = 0;
+    int rc;
+
+    if (engine->loader == NULL ||
+        engine->loader(engine->loader_context, macro_arg_string(call, 0), 0,
+                       &text, &length) != 0) {
+        macro_out_string(call, 1, "");
+
+        return macro_return_int(call, 0);
+    }
+    if (memchr(text, '\0', length) != NULL) {
+        free(text);
+        macro_out_string(call, 1, "");
+
+        return macro_return_int(call, 0);
+    }
+    whole = malloc(length + 1);
+    if (whole == NULL) {
+        free(text);
+
+        return macro_fail(call, "out of memory");
+    }
+    memcpy(whole, text, length);
+    whole[length] = '\0';
+    free(text);
+    rc = macro_out_string(call, 1, whole);
+    free(whole);
+    if (rc != 0) {
+        return 1;
+    }
+
+    return macro_return_int(call, 1);
+}
+
+
 static const struct macro_primitive primitives[] = {
     { "inq_assignment", "s", prim_inq_assignment },
     { "inq_command", "", prim_inq_command },
@@ -1179,7 +1225,8 @@ static const struct macro_primitive primitives[] = {
     { "reset_user_key", "s", prim_reset_user_key },
     { "user_keys_file", "", prim_user_keys_file },
     { "keyboard_assignments", "iL", prim_keyboard_assignments },
-    { "read_data_file", "sL", prim_read_data_file }
+    { "read_data_file", "sL", prim_read_data_file },
+    { "read_data_text", "sS", prim_read_data_text }
 };
 
 

@@ -1341,6 +1341,17 @@ macro_lang_add_note(struct macro_editor *editor, const char *text)
 }
 
 
+/* language_note_add (text): add a sentence to the notes which language_notes
+ * tells (a sentence is added once).  Returns 1. */
+static int
+prim_language_note_add(struct macro_call *call)
+{
+    macro_lang_add_note(editor_of(call), macro_arg_string(call, 0));
+
+    return macro_return_int(call, 1);
+}
+
+
 static const struct macro_primitive primitives[] = {
     { "language_for_extension", "s", prim_language_for_extension },
     { "set_language", "s", prim_set_language },
@@ -1351,6 +1362,7 @@ static const struct macro_primitive primitives[] = {
     { "language_param", "sss", prim_language_param },
     { "reapply_language", "", prim_reapply_language },
     { "language_notes", "S", prim_language_notes },
+    { "language_note_add", "s", prim_language_note_add },
     { "line_indent", "i", prim_line_indent },
     { "set_indent", "ii", prim_set_indent },
     { "calc_indent", "i", prim_calc_indent },

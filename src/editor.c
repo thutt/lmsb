@@ -41,6 +41,7 @@
 #include "macro_help.h"
 #include "macro_text.h"
 #include "macro_mouse.h"
+#include "macro_routines.h"
 #include "session_prims.h"
 #include "statusrow.h"
 #include "conv.h"
@@ -130,7 +131,6 @@ editor_set_dirs(struct editor *editor, char dirs[][PATH_MAX], size_t count)
 
     editor->dir_count = count < EDITOR_DIRS ? count : EDITOR_DIRS;
     macro_lang_set_dirs(&editor->macros, dirs, count);
-    session_prims_set_dirs(dirs, count);
     for (i = 0; i < editor->dir_count; i++) {
         snprintf(editor->dirs[i], PATH_MAX, "%s", dirs[i]);
     }
@@ -428,7 +428,7 @@ editor_init(struct editor *editor, size_t width, size_t height)
         macro_highlight_register(editor->engine) != 0 ||
         macro_search_register(editor->engine) != 0 ||
         macro_text_register(editor->engine) != 0 ||
-        session_prims_register(editor->engine) != 0 ||
+        macro_routines_register(editor->engine) != 0 ||
         idle_register(editor->engine) != 0 ||
         macro_help_register(editor->engine) != 0 ||
         macro_ui_register(editor->engine) != 0 ||
@@ -472,6 +472,7 @@ editor_free(struct editor *editor)
     complete_set_remote(NULL, NULL);
     macro_lang_release(&editor->macros);
     session_prims_free(&editor->macros);
+    macro_routines_free();
     macro_search_release(&editor->macros);
     macro_system_release(&editor->macros);
     file_release(&editor->file);
@@ -604,9 +605,9 @@ editor_open(struct editor *editor, const char *path, char *text, size_t size)
     bufferlist_sync_name(&editor->buffers);
     if (status == FILES_OK || status == FILES_NEW) {
         macro_config_file_opened(path, &editor->view);
-        if (session_prims_lock_note()[0] != '\0') {
-            editor_message(editor, 0, session_prims_lock_note());
-        }
+        macro_core_fire(&editor->core, EV_FILE_OPENED, "is",
+                        conv_long(macro_core_buffer_id(&editor->macros)),
+                        path);
     }
 
     /* The language is found from the name of the file, which sets its tab

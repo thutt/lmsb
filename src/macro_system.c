@@ -25,13 +25,16 @@
 
 #include "bufferlist.h"
 #include "complete.h"
+#include "config.h"
 #include "conv.h"
 #include "files.h"
 #include "macro_vm.h"
+#include "statedir.h"
 #include "version.h"
 
 #include <errno.h>
 #include <glob.h>
+#include <signal.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -520,6 +523,119 @@ prim_process(struct macro_call *call)
 }
 
 
+/* inq_pid (): the number of the process of the editor. */
+static int
+prim_inq_pid(struct macro_call *call)
+{
+    return macro_return_int(call, conv_long(getpid()));
+}
+
+
+/* pid_alive (pid): 1 if a process with the number exists (also one of
+ * another user, which cannot be signalled), else 0. */
+static int
+prim_pid_alive(struct macro_call *call)
+{
+    int64_t number = macro_arg_int(call, 0);
+    pid_t pid = conv_int(number);
+    int alive;
+
+    if (number <= 0 || number > INT_MAX) {
+        return macro_return_int(call, 0);
+    }
+    alive = kill(pid, 0) == 0 || errno == EPERM;
+
+    return macro_return_int(call, alive);
+}
+
+
+/* string_hash (text): the 64 bit FNV-1a hash of the text as 16 lower case
+ * hexadecimal digits.  It is the hash which names the files of the state
+ * directory. */
+static int
+prim_string_hash(struct macro_call *call)
+{
+    char text[32];
+
+    snprintf(text, sizeof text, "%016llx",
+             statedir_hash(macro_arg_string(call, 0)));
+
+    return macro_return_string(call, text);
+}
+
+
+/* file_realpath (path, whole): the name of the file with the links resolved.
+ * A file which does not exist yet gets the resolved name of its directory.
+ * Returns 1. */
+static int
+prim_file_realpath(struct macro_call *call)
+{
+    char whole[PATH_MAX];
+
+    statedir_canonical(macro_arg_string(call, 0), whole, sizeof whole);
+    if (macro_out_string(call, 1, whole) != 0) {
+        return 1;
+    }
+
+    return macro_return_int(call, 1);
+}
+
+
+/* string_quote (text): the text in double quotes with the escapes of the
+ * configuration files (\\ \" \n \r \t and \xHH for the other control bytes
+ * and the bytes above 127), so that it is one line of ASCII. */
+static int
+prim_string_quote(struct macro_call *call)
+{
+    const char *text = macro_arg_string(call, 0);
+    size_t length = strlen(text);
+    size_t size = length * 4 + 3;
+    char *quoted = malloc(size);
+    int rc;
+
+    if (quoted == NULL) {
+        return macro_fail(call, "out of memory");
+    }
+    config_quote(text, length, 1, quoted, size);
+    rc = macro_return_string(call, quoted);
+    free(quoted);
+
+    return rc;
+}
+
+
+/* string_unquote (text, value): the reverse of string_quote.  Returns 1, or
+ * 0 for a text which is not one quoted string, or which has a zero byte. */
+static int
+prim_string_unquote(struct macro_call *call)
+{
+    const char *text = macro_arg_string(call, 0);
+    const char *end = NULL;
+    char *value = NULL;
+    size_t length = 0;
+    int rc;
+
+    if (text[0] != '"' || config_unquote(text, &value, &length, &end) != 0) {
+        macro_out_string(call, 1, "");
+
+        return macro_return_int(call, 0);
+    }
+    if (end[0] != '\0' || strlen(value) != length) {
+        free(value);
+        macro_out_string(call, 1, "");
+
+        return macro_return_int(call, 0);
+    }
+    rc = macro_out_string(call, 1, value);
+    free(value);
+    if (rc != 0) {
+        return 1;
+    }
+
+    return macro_return_int(call, 1);
+}
+
+
 static const struct macro_primitive primitives[] = {
     { "cd", "*", prim_cd },
     { "getwd", "S", prim_getwd },
@@ -531,7 +647,13 @@ static const struct macro_primitive primitives[] = {
     { "date", "*", prim_date },
     { "time", "*", prim_time },
     { "version", "*", prim_version },
-    { "process", "", prim_process }
+    { "process", "", prim_process },
+    { "inq_pid", "", prim_inq_pid },
+    { "pid_alive", "i", prim_pid_alive },
+    { "string_hash", "s", prim_string_hash },
+    { "file_realpath", "sS", prim_file_realpath },
+    { "string_quote", "s", prim_string_quote },
+    { "string_unquote", "sS", prim_string_unquote }
 };
 
 

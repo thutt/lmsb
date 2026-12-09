@@ -1,0 +1,44 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module session_lock.
+.doc The session_lock module
+.h1 The session_lock module [mac-session-lock]
+.ix session_lock module
+.ix Lock note
+.ix File open in another lmsb
+The module {c:session_lock} tells a person that a file is open in another
+lmsb.  When a file is opened, the module writes a note
+{c:locks/HASH} in the state directory ({c:docs/STATE-FORMAT.txt}, section 13):
+two lines, the number of the process of this editor and the whole name of the
+file, where HASH is {c:string_hash} of the name.  When the note of another
+process which is alive is there already, the message "NAME is also open in
+another lmsb (process N)." is shown and the file is opened all the same.  The
+note is advisory: nothing is locked.
+
+A note of a process which is gone, a note for another name with the same hash
+and a note which is not good are replaced without a word.  The note is removed
+when the file is left (the event {c:file_closed}) and when the editor ends
+(the event {c:shutdown}); only the process which wrote a note removes it.  The
+directory {c:locks} has the mode 0700 and a note 0600, whatever the umask.  A
+state directory which cannot hold the notes gives no note and no message.
+
+The module is started by {c:lmsb::user_keys}, which calls
+{c:session_lock::start}; it has no command for a person and no key.  It runs
+on the events {c:file_opened}, {c:file_closed} and {c:shutdown}.
+
+.h2 Related [mac-session-lock-related]
+{x:mac-session-ring} keeps the ring of the scrap in the same directory.
+{x:mac-session} saves and restores the session.

@@ -1,0 +1,171 @@
+/* Copyright (c) 2026 Logic Magicians Software */
+/*
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+
+/*
+ * The lock note of a file (docs/STATE-FORMAT.txt, section 13).  When a file
+ * is opened the module writes the note locks/HASH in the state directory (two
+ * lines: the process number of this editor and the whole name of the file);
+ * when the note of another process which is alive is there already, a message
+ * says that the file is also open in another lmsb, and the file is opened all
+ * the same.  The note is removed when the file is left and when the editor
+ * ends.  It is advisory: nothing is locked.
+ *
+ * The module is started by lmsb::user_keys (session_lock::start) and runs on
+ * the events file_opened, file_closed and shutdown.
+ */
+
+module session_lock {
+    list taken;         // The names of the files whose note this process wrote.
+    string root;        // The state directory of the notes.
+
+    // The name of the note of a whole file name.
+    static string note_name(string where, string name)
+    {
+        return where + "/locks/" + string_hash(name);
+    }
+
+
+    // The lines of a note, or an empty list when the note is missing or is
+    // not good: two lines, the first one a process number.
+    static list read_note(string note)
+    {
+        list lines;
+        list none;
+        string text;
+        int pid;
+
+        if (!exist(note) || read_file_lines(note, lines) < 2) {
+            return none;
+        }
+        pid = atoi(list_get(lines, 1), 10);
+        sprintf(text, "%d", pid);
+        if (pid <= 0 || text != list_get(lines, 1)) {
+            return none;
+        }
+
+        return lines;
+    }
+
+
+    // Take the note of the file.  Returns the process number of another
+    // editor which holds the file, or 0.
+    static int take(string path)
+    {
+        string where;
+        string name;
+        string note;
+        list held;
+        list lines;
+        string text;
+        int pid;
+
+        where = "";
+        state_dir(where);
+        if (where == "" || path == "") {
+            return 0;
+        }
+        file_realpath(path, name);
+        note = note_name(where, name);
+        held = read_note(note);
+        if (list_count(held) == 2) {
+            pid = atoi(list_get(held, 1), 10);
+            if (pid != inq_pid() && list_get(held, 2) == name &&
+                pid_alive(pid)) {
+                return pid;
+            }
+        }
+        sprintf(text, "%d", inq_pid());
+        lines = [text, name];
+        make_directory(where + "/locks", 1);
+        chmod_file(where + "/locks", 448);
+        if (!write_file_lines(note, lines)) {
+            return 0;
+        }
+        chmod_file(note, 384);
+        if (list_find(taken, name) == 0) {
+            list_append(taken, name);
+        }
+        root = where;
+
+        return 0;
+    }
+
+
+    // Give the note of the file up when this process wrote it.
+    static void release(string path)
+    {
+        string name;
+        string note;
+        list held;
+        int at;
+
+        if (root == "" || path == "") {
+            return;
+        }
+        file_realpath(path, name);
+        at = list_find(taken, name);
+        if (at == 0) {
+            return;
+        }
+        note = note_name(root, name);
+        held = read_note(note);
+        if (list_count(held) == 2 && atoi(list_get(held, 1), 10) == inq_pid()) {
+            delete_file(note, 0);
+        }
+        list_remove(taken, at);
+    }
+
+
+    static void h_opened(int buffer, string path)
+    {
+        int other;
+        string name;
+
+        other = take(path);
+        if (other != 0) {
+            file_realpath(path, name);
+            message("%s is also open in another lmsb (process %d).", name,
+                    other);
+        }
+    }
+
+
+    static void h_closed(int buffer, string path)
+    {
+        release(path);
+    }
+
+
+    static void h_shutdown(void)
+    {
+        while (list_count(taken) > 0) {
+            release(list_get(taken, 1));
+        }
+    }
+
+
+    // Register the handlers of the events.  The program calls it at the
+    // start, from lmsb::user_keys.
+    void start(void)
+    {
+        taken = [];
+        root = "";
+        event_register("file_opened", "session_lock::h_opened");
+        event_register("file_closed", "session_lock::h_closed");
+        event_register("shutdown", "session_lock::h_shutdown");
+    }
+}

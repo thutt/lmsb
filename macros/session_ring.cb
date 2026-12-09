@@ -1,0 +1,561 @@
+/* Copyright (c) 2026 Logic Magicians Software */
+/*
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+
+/*
+ * The ring of the scrap: the last N scraps, newest first, kept by this module
+ * (docs/STATE-FORMAT.txt, section 12).  The scrap itself holds only the
+ * newest text; the ring remembers the ones it replaced.  The module follows
+ * the scrap: the event key (which is delivered after the key was handled) and
+ * every command of the ring look at the scrap and note it when the newest
+ * entry differs.
+ *
+ * Rules.  An empty scrap is never put in.  A scrap which is longer than the
+ * byte limit (scrap::ring_bytes, 65536 by default, at most 1048576) is not
+ * put in.  A scrap equal to an entry (same kind, same width for a column
+ * block, same bytes) moves that entry to the front.  More entries than
+ * scrap::ring (10 by default, at most 100) drop the oldest; a limit of zero
+ * turns the ring off and empties it.  The ring is written to ring.txt of the
+ * state directory when it changed: when the editor has been idle, when it
+ * ends and when the session is saved.
+ *
+ * The module is started by lmsb::user_keys (session_ring::start).  The
+ * commands are count, label, use and clear; macros/scrapper.cb shows the
+ * ring to the person.
+ */
+
+module session_ring {
+    list kinds;         // The kind of each entry: 1 stream, 2 column, 3 lines.
+    list texts;         // The bytes of each entry, newest first.
+    list widths;        // The width of each entry (0 unless a column block).
+    int ready;          // Whether the file was read.
+    int serial;         // Counts the changes of the ring.
+    int saved;          // The serial which is in the file.
+
+    static int limit(void)
+    {
+        string value;
+        int n;
+
+        config_get("scrap::ring", "10", value);
+        n = atoi(value, 10);
+        if (n < 0) {
+            n = 0;
+        }
+        if (n > 100) {
+            n = 100;
+        }
+
+        return n;
+    }
+
+
+    static int max_bytes(void)
+    {
+        string value;
+        int n;
+
+        config_get("scrap::ring_bytes", "65536", value);
+        n = atoi(value, 10);
+        if (n < 1) {
+            n = 1;
+        }
+        if (n > 1048576) {
+            n = 1048576;
+        }
+
+        return n;
+    }
+
+
+    // The width of the widest row of a column block, in bytes.
+    static int widest(string text)
+    {
+        list rows;
+        int at;
+        int most;
+        int n;
+
+        rows = list_split(text, "\n");
+        most = 0;
+        at = 1;
+        while (at <= list_count(rows)) {
+            n = strlen(list_get(rows, at));
+            if (n > most) {
+                most = n;
+            }
+            at = at + 1;
+        }
+
+        return most;
+    }
+
+
+    static void drop_last(void)
+    {
+        int n;
+
+        n = list_count(texts);
+        list_remove(kinds, n);
+        list_remove(texts, n);
+        list_remove(widths, n);
+    }
+
+
+    // Forget the entries which the limits do not allow.
+    static void trim(void)
+    {
+        while (list_count(texts) > limit()) {
+            drop_last();
+            serial = serial + 1;
+        }
+    }
+
+
+    // Put an entry at the front.  Returns 1 when the ring changed.
+    static int push(int kind, string text, int width)
+    {
+        int at;
+        int n;
+
+        n = strlen(text);
+        if (limit() == 0 || n == 0 || n > max_bytes() || kind < 1 ||
+            kind > 3) {
+            return 0;
+        }
+        at = 1;
+        while (at <= list_count(texts)) {
+            if (list_get(kinds, at) == kind && list_get(texts, at) == text &&
+                (kind != 2 || list_get(widths, at) == width)) {
+                if (at == 1) {
+                    return 0;
+                }
+                list_remove(kinds, at);
+                list_remove(texts, at);
+                list_remove(widths, at);
+                break;
+            }
+            at = at + 1;
+        }
+        list_insert(kinds, 1, kind);
+        list_insert(texts, 1, text);
+        list_insert(widths, 1, width);
+        serial = serial + 1;
+        trim();
+
+        return 1;
+    }
+
+
+    static string ring_file(void)
+    {
+        string root;
+
+        root = "";
+        state_dir(root);
+        if (root == "") {
+            return "";
+        }
+
+        return root + "/ring.txt";
+    }
+
+
+    // Move a file which cannot be used out of the way: NAME.bad, or
+    // NAME.bad.1 and so on for the first name which is free.
+    static string move_aside(string path)
+    {
+        string name;
+        int number;
+
+        number = 0;
+        while (number < 100) {
+            if (number == 0) {
+                name = path + ".bad";
+            } else {
+                sprintf(name, "%s.bad.%d", path, number);
+            }
+            if (!exist(name)) {
+                if (rename_file(path, name)) {
+                    return name;
+                }
+
+                return "";
+            }
+            number = number + 1;
+        }
+
+        return "";
+    }
+
+
+    // The text of an entry of the file, from the lines "text=" of it.  The
+    // list is the ring as it is read: the entries go to its end.
+    static void read_entry(int kind, int width, string text, int bad)
+    {
+        int n;
+
+        n = strlen(text);
+        if (bad || kind < 1 || kind > 3 || n == 0 || n > max_bytes() ||
+            list_count(texts) >= limit()) {
+            return;
+        }
+        list_insert(kinds, list_count(kinds) + 1, kind);
+        list_insert(texts, list_count(texts) + 1, text);
+        list_insert(widths, list_count(widths) + 1, width);
+    }
+
+
+    // Read the ring file into the empty ring.  A file which is not a ring
+    // file, or has a newer version, is moved aside with a message.
+    static void load(void)
+    {
+        string path;
+        list lines;
+        string line;
+        string value;
+        string chunk;
+        string aside;
+        string why;
+        int at;
+        int header;
+        int in_entry;
+        int kind;
+        int width;
+        int bad;
+        int newer;
+        int failed;
+        string text;
+
+        kinds = [];
+        texts = [];
+        widths = [];
+        path = ring_file();
+        if (path == "" || !exist(path)) {
+            return;
+        }
+        if (read_file_lines(path, lines) < 0) {
+            // A file which cannot be read at all is left alone.
+            message("%s: the ring file cannot be read.", path);
+
+            return;
+        }
+        header = 0;
+        in_entry = 0;
+        newer = 0;
+        failed = 0;
+        kind = 0;
+        width = 0;
+        bad = 0;
+        text = "";
+        at = 1;
+        while (at <= list_count(lines) && !failed) {
+            line = list_get(lines, at);
+            at = at + 1;
+            if (line != "") {
+                if (substr(line, strlen(line), 1) == "\r") {
+                    line = substr(line, 1, strlen(line) - 1);
+                }
+            }
+            if (line == "" || substr(line, 1, 1) == "#") {
+                // A blank line and a comment have no meaning.
+                bad = bad;
+            } else if (line == "[ring]") {
+                header = 1;
+            } else if (!header) {
+                failed = 1;
+            } else if (line == "[entry]") {
+                if (in_entry) {
+                    read_entry(kind, width, text, bad);
+                }
+                in_entry = 1;
+                kind = 0;
+                width = 0;
+                bad = 0;
+                text = "";
+            } else if (substr(line, 1, 8) == "version=") {
+                if (atoi(substr(line, 9, strlen(line)), 10) > 1) {
+                    newer = 1;
+                    failed = 1;
+                }
+            } else if (in_entry && substr(line, 1, 5) == "kind=") {
+                kind = atoi(substr(line, 6, strlen(line)), 10);
+            } else if (in_entry && substr(line, 1, 6) == "width=") {
+                width = atoi(substr(line, 7, strlen(line)), 10);
+            } else if (in_entry && substr(line, 1, 5) == "text=") {
+                if (string_unquote(substr(line, 6, strlen(line)), chunk)) {
+                    text = text + chunk;
+                } else {
+                    bad = 1;
+                }
+            }
+        }
+        if (!failed && in_entry) {
+            read_entry(kind, width, text, bad);
+        }
+        if (failed || !header) {
+            kinds = [];
+            texts = [];
+            widths = [];
+            if (newer) {
+                why = "of a newer version";
+            } else {
+                why = "not good";
+            }
+            aside = move_aside(path);
+            if (aside == "") {
+                message("%s: the ring file is %s and cannot be moved aside;"
+                        + " it is ignored.", path, why);
+            } else {
+                message("%s: the ring file is %s; moved to %s.", path, why,
+                        aside);
+            }
+        }
+    }
+
+
+    // Write the ring file when the ring changed since it was written; the
+    // file is removed when the ring is empty.
+    void save(void)
+    {
+        string path;
+        list lines;
+        string text;
+        int at;
+        int done;
+        int n;
+
+        if (!ready || serial == saved) {
+            return;
+        }
+        path = ring_file();
+        if (path == "") {
+            return;
+        }
+        if (list_count(texts) == 0) {
+            delete_file(path, 0);
+            saved = serial;
+
+            return;
+        }
+        lines = ["[ring]", "version=1"];
+        at = 1;
+        while (at <= list_count(texts)) {
+            text = list_get(texts, at);
+            list_append(lines, "");
+            list_append(lines, "[entry]");
+            sprintf(text, "kind=%d", list_get(kinds, at));
+            list_append(lines, text);
+            sprintf(text, "width=%d", list_get(widths, at));
+            list_append(lines, text);
+            text = list_get(texts, at);
+            n = strlen(text);
+            done = 0;
+            while (done < n) {
+                list_append(lines, "text=" +
+                            string_quote(substr(text, done + 1, 1000)));
+                done = done + 1000;
+            }
+            at = at + 1;
+        }
+        if (write_file_lines(path, lines)) {
+            chmod_file(path, 384);
+            saved = serial;
+        }
+    }
+
+
+    // Read the ring file at the first use.  With "startup" the scrap becomes
+    // the newest scrap of the ring, as the first command of a run does.
+    static void ensure(int startup)
+    {
+        string text;
+        int kind;
+
+        if (ready) {
+            return;
+        }
+        ready = 1;
+        load();
+        trim();
+        saved = serial;
+        if (list_count(texts) > 0) {
+            text = "";
+            kind = 0;
+            inq_scrap_text(text, kind);
+            if (startup || text == "") {
+                set_scrap_info(list_get(texts, 1), list_get(kinds, 1));
+            }
+        }
+    }
+
+
+    // Note the scrap in the ring when it is a new one.
+    void sync(void)
+    {
+        string text;
+        int kind;
+        int width;
+
+        ensure(0);
+        trim();
+        text = "";
+        kind = 0;
+        if (!inq_scrap_text(text, kind) || text == "" || kind == 0) {
+            return;
+        }
+        width = 0;
+        if (kind == 2) {
+            width = widest(text);
+        }
+        push(kind, text, width);
+    }
+
+
+    // The number of scraps in the ring.
+    int count(void)
+    {
+        sync();
+
+        return list_count(texts);
+    }
+
+
+    // The text of the scrap with the number (1 is the newest) for a list: its
+    // first line and its size.  Empty for a number out of range.
+    string label(int number)
+    {
+        string text;
+        string first;
+        string word;
+        int kind;
+        int end;
+        int n;
+
+        sync();
+        if (number < 1 || number > list_count(texts)) {
+            return "";
+        }
+        text = list_get(texts, number);
+        kind = list_get(kinds, number);
+        n = strlen(text);
+        end = index(text, "\n");
+        if (end > 0) {
+            first = substr(text, 1, end - 1);
+        } else {
+            first = text;
+        }
+        if (strlen(first) > 48) {
+            first = substr(first, 1, 48) + "...";
+        }
+        first = string_replace(first, "[[:cntrl:]]", " ", 1, 1);
+        if (kind == 2) {
+            word = "column";
+        } else if (kind == 3) {
+            word = "lines";
+        } else {
+            word = "chars";
+        }
+
+        sprintf(text, "%s  [%s, %d bytes]", first, word, n);
+
+        return text;
+    }
+
+
+    // Make the scrap with the number the scrap (it moves to the front).
+    // Returns 1, or 0 for a number out of range.
+    int use(int number)
+    {
+        string text;
+        int kind;
+        int width;
+
+        sync();
+        if (number < 1 || number > list_count(texts)) {
+            return 0;
+        }
+        text = list_get(texts, number);
+        kind = list_get(kinds, number);
+        width = list_get(widths, number);
+        set_scrap_info(text, kind);
+        push(kind, text, width);
+
+        return 1;
+    }
+
+
+    // Empty the ring and the scrap.  Returns how many scraps were in it.
+    int clear(void)
+    {
+        int n;
+
+        sync();
+        n = list_count(texts);
+        if (n > 0) {
+            serial = serial + 1;
+        }
+        kinds = [];
+        texts = [];
+        widths = [];
+        set_scrap_info("", 1);
+
+        return n;
+    }
+
+
+    static void on_key(string name)
+    {
+        sync();
+    }
+
+
+    static void on_idle(void)
+    {
+        sync();
+        save();
+    }
+
+
+    static void on_shutdown(void)
+    {
+        sync();
+        save();
+    }
+
+
+    static void on_startup(void)
+    {
+        ensure(1);
+    }
+
+
+    // Register the handlers of the events.  The program calls it at the
+    // start, from lmsb::user_keys.
+    void start(void)
+    {
+        kinds = [];
+        texts = [];
+        widths = [];
+        ready = 0;
+        serial = 0;
+        saved = 0;
+        event_register("key", "session_ring::on_key");
+        event_register("idle", "session_ring::on_idle");
+        event_register("shutdown", "session_ring::on_shutdown");
+        event_register("startup", "session_ring::on_startup");
+    }
+}
