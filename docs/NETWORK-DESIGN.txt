@@ -108,7 +108,7 @@ Questions (C167).  ssh asks, as it does in a shell: if a key is configured
 nothing is asked; if not, a password, a passphrase or the question about an
 unknown host key is put to the person.  The editor starts the module
 src/askpass.c at the start: a private directory (mkdtemp, mode 0700, in
-XDG_RUNTIME_DIR, TMPDIR or /tmp, the first with a name of at most 40 bytes,
+XDG_RUNTIME_DIR, TMPDIR or /tmp, the first with a name of at most 32 bytes,
 because a unix socket has 107 bytes for its name and ssh adds 17 to the name
 of its own) with a socket of questions "a".  ssh runs with the environment
 SSH_ASKPASS_REQUIRE=force, SSH_ASKPASS=lmsb-askpass (a small program of the
