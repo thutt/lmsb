@@ -6796,6 +6796,9 @@ buffer; "void" macros return nothing.)
       when the buffer has changes.
   url::read ()
       Ask for an address and read it into the buffer.
+  url::fetch (string address)
+      Read the address into a new buffer, with a job which runs curl.
+      Returns: 1 if the job started, else 0.
   mail::list_messages ()
   mail::fetch ()
       List the messages of a mailbox; read one message.

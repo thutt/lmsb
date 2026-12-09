@@ -24,32 +24,44 @@ buffer.  The transfer is made by the program {c:curl}, in the background: the
 window stays usable, and the buffer appears when the text has arrived.  The
 text is put in the buffer as it comes, with no conversion.
 
-The module has one command and no key.
+The module is written in the macro language, on the jobs of the editor
+({x:prog-primitives-jobs}).  It has two commands and no key.
 
 .h2 Commands [mac-url-commands]
 .table 22 14 24
 Command | Key | What it does
 {c:url::read} | none | Ask for an address and read it into a new
  | | buffer.
+{c:url::fetch} | none | Read the address which is given as the
+ | | argument into a new buffer.
 .end
 
 .h3 url::read [mac-url-read]
 The command asks "URL: ".  The line of the prompt is empty.  {k:Esc} gives
 the message "Cancelled." and reads nothing.
 
-The command starts the read with the primitive {c:url_read} and shows
-"Reading the address in the background."  When the text has arrived, a new
-buffer is made and shown in the current window.  Its name is the address, it
-is a scratch buffer (it can be left without a question about changes),
-and the message "Read N
-bytes from ADDRESS." is shown.  The buffer that was current stays as it was.
+The command goes on as {c:url::fetch} does with the address which was
+typed.
+
+.h3 url::fetch [mac-url-fetch]
+The command takes one argument, the address, and starts the read with a job of
+the editor which runs {c:curl}.  The address, which may hold a password, is
+given to {c:curl} as its configuration on the standard input, so it is never
+on the command line and never in a file.  The command shows "Reading the
+address in the background" and gives 1, or gives 0 after a message when the
+read cannot start.  When the text has arrived, a new buffer is made and shown
+in the current window.  Its name is the address, it is a scratch buffer (it
+can be left without a question about changes), and the message "Read N bytes
+from ADDRESS." is shown.  The buffer that was current stays as it was.  While
+the page comes, the new buffer is in the list of buffers and holds the part
+that has arrived; when the read fails the buffer is removed.
 
 The address must begin with {c:http://} or {c:https://}, has no blank and no
 control character, and names a host.  A redirect is followed, at most five
 times, and only to an http or https address.  A status of the server that
 means an error (404, for example) is an error of the read and gives no
 buffer.  A user name and password in the address do not appear in any
-message.  At most eight transfers of the network modules run at a time.
+message.  At most eight jobs run at a time; the others wait for a place.
 
 .h2 Settings [mac-url-settings]
 The module reads no setting.
@@ -67,8 +79,10 @@ Message | When it appears
 "The address has a blank or a | The address has a blank or a control
  control ..." | character.
 "The address is too long." | The address has more than 4095 bytes.
-"Too many network jobs are | Eight transfers are running.
- running." |
+"The program curl is not | {c:curl} is not in the PATH.
+ installed ..." |
+"ADDRESS: the answer is too | The page is larger than 16 MiB.
+ large." |
 "ADDRESS: curl: (22) ..." | The server answered with an error status.
 "ADDRESS: curl: (7) ..." | {c:curl} could not connect to the host.
 .end
