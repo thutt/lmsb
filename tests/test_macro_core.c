@@ -453,6 +453,12 @@ test_files(void)
         nanosleep(&pause, NULL);
     }
     CHECK(status == FILES_CHANGED);
+    run_steps(&env, "core_files", "named", 20);
+    CHECK(env.file.path != NULL && strcmp(env.file.path, "echo:src.txt") == 0);
+    run_steps(&env, "core_files", "readonly", 20);
+    CHECK(env.file.path != NULL && strcmp(env.file.path, "echo:ro.txt") == 0);
+    CHECK(buffer_read_only(env.buffer) != 0);
+    CHECK(env.file.identity.writable == 0);
     macro_core_free(&env.core);
     macro_engine_free(env.engine);
     macro_system_release(&env.editor);

@@ -161,6 +161,7 @@ struct core_fop {
     enum fop_kind kind;
     int buffer;                 /* The number of the buffer, or zero. */
     char *path;
+    char *name;                 /* The name the file takes at the end of an open. */
     char *text;                 /* Staged text (open), snapshot (save). */
     size_t length;
     size_t capacity;

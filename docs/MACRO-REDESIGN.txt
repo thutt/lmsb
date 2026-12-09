@@ -474,7 +474,10 @@ The command is called with the token as first argument after the fixed
 words.
 
   open      command TOKEN PATH
-  save      command TOKEN PATH FORCE      FORCE is 1 when the change check
+  save      command TOKEN PATH FORCE BACKUP ANYWAY
+                                          BACKUP 1: keep NAME.bak first;
+                                          ANYWAY 1: write a read only file.
+                                          FORCE is 1 when the change check
                                           is to be skipped.
   check     command TOKEN PATH            Is the file still the one that
                                           was read?
@@ -523,10 +526,11 @@ PATH is the whole name, with the prefix.
     list: the result of a directory listing, entries in the form
     "NAME" for a file and "NAME/" for a directory; file_op_done ends it.
     The caller of the listing is the editor primitive file_dir_list (6.5).
-  int file_op_set_path (int token, string path)
-    set_path / open with a changed name (a handler that resolves the
-    name, for example "/ssh:host:~/x" to its full path) stores the name the
-    file will have.
+  int file_op_name (int token, string name)
+    open: the name the file will have after the read (a handler that
+    resolves the name, for example "/ssh:host:~/x" to its full path).  The
+    open also makes the buffer read only when the identity says that the
+    file is not writable.
 
 All the primitives return 1, or 0 with a reason for a token that is not
 valid (the operation was cancelled, the buffer closed).  A token stops to

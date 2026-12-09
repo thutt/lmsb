@@ -125,6 +125,7 @@ static void
 fop_clear(struct core_fop *op)
 {
     free(op->path);
+    free(op->name);
     free(op->text);
     free(op->lines);
     free(op->callback);
@@ -359,8 +360,13 @@ backend_save(void *context, struct file *file, int force, char *message,
     op->capacity = op->length;
     op->changes = buffer_change_count(file->buffer);
     if (op->path == NULL || op->text == NULL ||
-        send_command(core, handler, FH_SAVE, op->token, file->path, 1,
-                     force != 0) != 0) {
+        macro_core_queue_values(core, handler->module,
+                                handler->command[FH_SAVE], "isiii",
+                                conv_long(op->token), file->path,
+                                conv_long(force != 0),
+                                conv_long(file->backup != 0 &&
+                                          file->saved_once == 0),
+                                conv_long(file->write_anyway != 0)) != 0) {
         fop_clear(op);
         snprintf(message, size, "%s: out of memory.", file->path);
 
@@ -685,6 +691,35 @@ prim_file_op_text_hex(struct macro_call *call)
 
 
 static int
+prim_file_op_name(struct macro_call *call)
+{
+    struct macro_core *core = macro_core_of(call);
+    struct core_fop *op;
+    const char *name = macro_arg_string(call, 1);
+    char *copy;
+
+    if (core == NULL) {
+        return 1;
+    }
+    op = op_arg(call, core, FOP_OPEN);
+    if (op == NULL) {
+        return macro_return_int(call, 0);
+    }
+    if (name[0] == '\0') {
+        return macro_fail(call, "file_op_name: the name is empty");
+    }
+    copy = copy_text(name);
+    if (copy == NULL) {
+        return macro_fail(call, "out of memory");
+    }
+    free(op->name);
+    op->name = copy;
+
+    return macro_return_int(call, 1);
+}
+
+
+static int
 prim_file_op_identity(struct macro_call *call)
 {
     struct macro_core *core = macro_core_of(call);
@@ -727,6 +762,7 @@ finish_open(struct macro_core *core, struct core_fop *op, int status,
     struct buffer *buffer = NULL;
     struct file *file = NULL;
     struct file_identity identity;
+    const char *name = op->name != NULL ? op->name : op->path;
     char text[PATH_MAX + 128];
 
     if (status == 2 || status < 0 || status > 4 || status > 1) {
@@ -761,18 +797,20 @@ finish_open(struct macro_core *core, struct core_fop *op, int status,
             identity.size = conv_i64(op->length);
         }
     }
-    if (adopt(core, file, op->path, &identity) != 0) {
-        snprintf(text, sizeof text, "%s: out of memory.", op->path);
+    if (adopt(core, file, name, &identity) != 0) {
+        snprintf(text, sizeof text, "%s: out of memory.", name);
         tell(core, 1, text);
 
         return;
     }
+    buffer_set_read_only(buffer, identity.settings != 0 &&
+                         identity.writable == 0);
     core->buffers->loaded(core->buffers->context, op->buffer);
     if (status == 1) {
-        snprintf(text, sizeof text, "%s: new file.", op->path);
+        snprintf(text, sizeof text, "%s: new file.", name);
     } else {
         snprintf(text, sizeof text, "Read %zu bytes from %s.", op->length,
-                 op->path);
+                 name);
     }
     tell(core, 0, text);
 }
@@ -1255,6 +1293,7 @@ static const struct macro_primitive primitives[] = {
     { "file_handler_unregister", "s", prim_file_handler_unregister },
     { "file_op_text", "is", prim_file_op_text },
     { "file_op_text_hex", "is", prim_file_op_text_hex },
+    { "file_op_name", "is", prim_file_op_name },
     { "file_op_identity", "iiiiiiiii", prim_file_op_identity },
     { "file_op_done", "iis", prim_file_op_done },
     { "file_op_text_get", "iii", prim_file_op_text_get },
