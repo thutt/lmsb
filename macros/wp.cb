@@ -15,12 +15,15 @@
  */
 
 /*
- * Word processing: the commands of the keys for the right margin, word wrap,
- * justification, the reformatting of paragraphs and the centering of a line.
- * The work is done by the primitives wrap_* (docs/WP-DESIGN.txt, and part 9
- * of docs/MACRO-REFERENCE.txt).  The settings belong to the buffer, so every
- * buffer has its own margin.  Word wrap itself runs from the key of every
- * typed character (lmsb::_invalid_key calls wrap_typed), not from this module.
+ * Word processing: the settings of a buffer (the right margin, word wrap and
+ * justification), the reformatting of paragraphs, the centering of a line,
+ * word wrap while typing and the commands of the keys for them
+ * (docs/WP-DESIGN.txt).  The work is done here, over the lines of the buffer
+ * (buffer_get_lines, buffer_set_lines) and the width of text in columns
+ * (string_columns); nothing of it is in the program.  The settings belong to
+ * the buffer, so every buffer has its own margin.  Word wrap itself runs from
+ * the key of every typed character (lmsb::_invalid_key calls wp::typed), not
+ * from the commands of this module.
  *
  * The keys are in the key table macros/keytables/default.keys.  Alt-F
  * reformats the paragraph, or the marked lines.  Alt-H centers the line.
@@ -36,7 +39,7 @@ module wp {
      */
     void paragraph_key(void)
     {
-        if (!wrap_paragraph()) {
+        if (!paragraph()) {
             message("There is no paragraph here.");
         }
     }
@@ -45,7 +48,7 @@ module wp {
     /* Center the cursor line between the first column and the margin. */
     void center_key(void)
     {
-        wrap_center_line();
+        center_line();
     }
 
 
@@ -69,7 +72,7 @@ module wp {
             error("The margin is a column from 2 to 1000.");
             return 0;
         }
-        wrap_set_margin(margin);
+        set_margin(margin);
         message("Right margin is column %d.", margin);
         return margin;
     }
@@ -94,10 +97,10 @@ module wp {
     {
         int now;
 
-        now = !wrap_inq_wrap();
-        wrap_set_wrap(now);
+        now = !inq_wrap();
+        set_wrap(now);
         if (now) {
-            message("Word wrap on, margin %d.", wrap_inq_margin());
+            message("Word wrap on, margin %d.", inq_margin());
         } else {
             message("Word wrap off.");
         }
@@ -110,13 +113,776 @@ module wp {
     {
         int now;
 
-        now = !wrap_inq_justify();
-        wrap_set_justify(now);
+        now = !inq_justify();
+        set_justify(now);
         if (now) {
             message("Justify on.");
         } else {
             message("Justify off.");
         }
         return now;
+    }
+
+
+    /*
+     * The word processing engine, written over the lines of the buffer
+     * (buffer_get_lines and buffer_set_lines) and over the width of a text in
+     * columns (string_columns).  Lines count from 1, as in the language, and
+     * so do the columns.  The functions below which have no leading
+     * underscore are the interface of the module; the keys call them through
+     * the commands above.
+     */
+
+    /* The number of the map which holds the settings of all the buffers. */
+    static int store;
+
+    /* The place where the blanks of the last break of a line end. */
+    static int break_end;
+
+
+    /* The key of a setting of the current buffer in the map. */
+    static string setting_key(string field)
+    {
+        string key;
+
+        sprintf(key, "%s%d", field, inq_buffer());
+
+        return key;
+    }
+
+
+    /*
+     * Make the settings of the current buffer when there are none: the
+     * defaults, with the margins of the configuration keys margins::right (a
+     * column from 2 to 1000) and margins::left (a column which is before the
+     * right margin).  Gives the number of the map.
+     */
+    static int settings(void)
+    {
+        string value;
+        int right, left;
+
+        if (store == 0) {
+            store = map_new();
+        }
+        if (map_has(store, setting_key("m"))) {
+            return store;
+        }
+        right = 70;
+        left = 0;
+        config_get("margins::right", "", value);
+        if (atoi(value, 10) >= 2 && atoi(value, 10) <= 1000) {
+            right = atoi(value, 10);
+        }
+        config_get("margins::left", "", value);
+        left = atoi(value, 10);
+        if (left <= 0 || left + 1 >= right) {
+            left = 0;
+        }
+        map_set(store, setting_key("m"), right);
+        map_set(store, setting_key("l"), left);
+        map_set(store, setting_key("w"), 0);
+        map_set(store, setting_key("j"), 0);
+
+        return store;
+    }
+
+
+    /* The value of a setting of the current buffer. */
+    static int setting(string field)
+    {
+        return map_get(settings(), setting_key(field));
+    }
+
+
+    /*
+     * End the macro with an error when a margin is not a column from 2 to
+     * 1000; who is the name of the function which was called.  The examples
+     * of the reference (tests/reference/wp_settings.cb and wp_text.cb) show
+     * the place of the call of raise_error below.
+     */
+    static void check_margin(string who, int margin)
+    {
+        if (margin < 2 || margin > 1000) {
+            raise_error(who + ": the margin is a column from 2 to 1000");
+        }
+    }
+
+
+    /* Set the right margin of the buffer; gives the old one. */
+    int set_margin(int column)
+    {
+        int old;
+
+        check_margin("wp::set_margin", column);
+        old = setting("m");
+        map_set(store, setting_key("m"), column);
+
+        return old;
+    }
+
+
+    /* The right margin of the buffer. */
+    int inq_margin(void)
+    {
+        return setting("m");
+    }
+
+
+    /* Turn word wrap on (any value but 0) or off; gives the old state. */
+    int set_wrap(int on)
+    {
+        int old;
+
+        old = setting("w");
+        map_set(store, setting_key("w"), on != 0);
+
+        return old;
+    }
+
+
+    /* Whether word wrap is on in the buffer. */
+    int inq_wrap(void)
+    {
+        return setting("w");
+    }
+
+
+    /* Turn justification on (any value but 0) or off; gives the old state. */
+    int set_justify(int on)
+    {
+        int old;
+
+        old = setting("j");
+        map_set(store, setting_key("j"), on != 0);
+
+        return old;
+    }
+
+
+    /* Whether justification is on in the buffer. */
+    int inq_justify(void)
+    {
+        return setting("j");
+    }
+
+
+    /* A string of count blanks. */
+    static string blanks(int count)
+    {
+        string result, piece;
+
+        result = "";
+        piece = " ";
+        while (count > 0) {
+            if ((count & 1) != 0) {
+                result += piece;
+            }
+            piece += piece;
+            count = count >> 1;
+        }
+
+        return result;
+    }
+
+
+    /* Whether the line is empty or has nothing but blanks. */
+    static int is_empty(string line)
+    {
+        list found;
+
+        return string_match(line, "[^ \t]", 1, 1, found) == 0;
+    }
+
+
+    /* The blanks at the start of a line. */
+    static string indent_of(string line)
+    {
+        list found;
+
+        string_match(line, "^[ \t]*", 1, 1, found);
+        if (list_count(found) == 0) {
+            return "";
+        }
+
+        return list_get(found, 1);
+    }
+
+
+    /*
+     * The width in columns of an indent.  A text which is not in a buffer
+     * (tabs8 is 1) has tab stops every 8 columns.
+     */
+    static int indent_columns(string indent, int tabs8)
+    {
+        int column, at, length;
+
+        if (tabs8 == 0) {
+            return string_columns(indent, 1);
+        }
+        column = 0;
+        length = strlen(indent);
+        at = 1;
+        while (at <= length) {
+            if (substr(indent, at, 1) == "\t") {
+                column = (column / 8 + 1) * 8;
+            } else {
+                column++;
+            }
+            at++;
+        }
+
+        return column;
+    }
+
+
+    /*
+     * The last line of the paragraph which starts at the line start of the
+     * list (the line is not empty), not beyond the line limit.  The second
+     * line gives the hanging indent, and the lines which have it follow.
+     */
+    static int paragraph_end(list lines, int start, int limit, int tabs8)
+    {
+        int hanging, end;
+
+        if (start >= limit || is_empty(list_get(lines, start + 1))) {
+            return start;
+        }
+        hanging = indent_columns(indent_of(list_get(lines, start + 1)),
+                                 tabs8);
+        end = start + 1;
+        while (end < limit && !is_empty(list_get(lines, end + 1)) &&
+               indent_columns(indent_of(list_get(lines, end + 1)),
+                              tabs8) == hanging) {
+            end++;
+        }
+
+        return end;
+    }
+
+
+    /*
+     * Put the words of the lines first to last of the list into new lines
+     * of at most margin columns, and give the list of the new lines.  The
+     * first line has the indent of the old first line and every other line
+     * the indent of the old second line.  With justify every line but the
+     * last is padded with blanks to end at the margin; the extra blanks go
+     * to the gaps on the right.
+     */
+    static list fill_paragraph(list lines, int first, int last, int margin,
+                               int justify, int tabs8)
+    {
+        list words, widths, result;
+        string line, rest, first_indent, second_indent, text;
+        int first_columns, second_columns, second;
+        int at, next, row, used, gaps, extra, spread, more, k, count;
+        int i;
+
+        i = first;
+        while (i <= last) {
+            line = list_get(lines, i);
+            rest = substr(line, strlen(indent_of(line)) + 1, strlen(line));
+            rest = trim(string_replace(rest, "[ \t]+", " ", 1, 1));
+            if (rest != "") {
+                words += list_split(rest, " ");
+            }
+            i++;
+        }
+        count = list_count(words);
+        i = 1;
+        while (i <= count) {
+            list_append(widths, string_columns(list_get(words, i), 1));
+            i++;
+        }
+        second = last > first ? first + 1 : first;
+        first_indent = indent_of(list_get(lines, first));
+        second_indent = indent_of(list_get(lines, second));
+        first_columns = indent_columns(first_indent, tabs8);
+        second_columns = indent_columns(second_indent, tabs8);
+        at = 1;
+        row = 0;
+        while (at <= count) {
+            used = (row == 0 ? first_columns : second_columns) +
+                list_get(widths, at);
+            next = at + 1;
+            while (next <= count &&
+                   used + 1 + list_get(widths, next) <= margin) {
+                used += 1 + list_get(widths, next);
+                next++;
+            }
+            text = row == 0 ? first_indent : second_indent;
+            gaps = next - at - 1;
+            extra = 0;
+            spread = 0;
+            more = 0;
+            if (justify != 0 && next <= count && gaps > 0 && used < margin) {
+                extra = margin - used;
+                spread = extra / gaps;
+                more = extra % gaps;
+            }
+            k = at;
+            while (k < next) {
+                if (k > at) {
+                    text += blanks(1 + spread +
+                                   (k - at - 1 >= gaps - more ? 1 : 0));
+                }
+                text += list_get(words, k);
+                k++;
+            }
+            list_append(result, text);
+            at = next;
+            row++;
+        }
+
+        return result;
+    }
+
+
+    /*
+     * The list of lines with every paragraph in it formatted.  A paragraph
+     * does not reach out of the list, and empty lines stay as they are.
+     */
+    static list format_lines(list lines, int margin, int justify, int tabs8)
+    {
+        list result;
+        int count, at, end;
+
+        count = list_count(lines);
+        at = 1;
+        while (at <= count) {
+            if (is_empty(list_get(lines, at))) {
+                list_append(result, list_get(lines, at));
+                at++;
+            } else {
+                end = paragraph_end(lines, at, count, tabs8);
+                result += fill_paragraph(lines, at, end, margin, justify,
+                                         tabs8);
+                at = end + 1;
+            }
+        }
+
+        return result;
+    }
+
+
+    /*
+     * Replace the lines of the buffer from the line first, which are those
+     * of the list old, by the lines of the list new.  The lines at both ends
+     * which are the same stay untouched.  Gives 1 if the buffer changed.
+     */
+    static int replace_lines(int first, list old, list new)
+    {
+        int same_head, same_tail, old_count, new_count;
+
+        old_count = list_count(old);
+        new_count = list_count(new);
+        same_head = 0;
+        while (same_head < old_count && same_head < new_count &&
+               list_get(old, same_head + 1) == list_get(new, same_head + 1)) {
+            same_head++;
+        }
+        if (same_head == old_count && same_head == new_count) {
+            return 0;
+        }
+        same_tail = 0;
+        while (same_tail < old_count - same_head &&
+               same_tail < new_count - same_head &&
+               list_get(old, old_count - same_tail) ==
+               list_get(new, new_count - same_tail)) {
+            same_tail++;
+        }
+        buffer_set_lines(first + same_head, old_count - same_head - same_tail,
+                         list_slice(new, same_head + 1,
+                                    new_count - same_head - same_tail));
+
+        return 1;
+    }
+
+
+    /* The first and the last line which paragraph_bounds found. */
+    static int bound_first;
+    static int bound_last;
+
+
+    /* The text of a line of the buffer (from 1), or "" past the end. */
+    static string line_at(int line)
+    {
+        list one;
+
+        if (buffer_get_lines(line, 1, one) == 0) {
+            return "";
+        }
+
+        return list_get(one, 1);
+    }
+
+
+    /*
+     * Find the paragraph which holds a line of the buffer: its first and
+     * last line go to bound_first and bound_last.  The run of lines which
+     * are not empty is found by going up, and it is cut into paragraphs from
+     * the top.  Gives 0 if the line is empty or does not exist.
+     */
+    static int paragraph_bounds(int line)
+    {
+        int count, start, end, hanging;
+
+        count = buffer_line_count();
+        if (line < 1 || line > count || is_empty(line_at(line))) {
+            return 0;
+        }
+        start = line;
+        while (start > 1 && !is_empty(line_at(start - 1))) {
+            start--;
+        }
+        while (1) {
+            end = start;
+            if (start < count && !is_empty(line_at(start + 1))) {
+                hanging = indent_columns(indent_of(line_at(start + 1)), 0);
+                end = start + 1;
+                while (end < count && !is_empty(line_at(end + 1)) &&
+                       indent_columns(indent_of(line_at(end + 1)), 0) ==
+                       hanging) {
+                    end++;
+                }
+            }
+            if (line <= end) {
+                bound_first = start;
+                bound_last = end;
+
+                return 1;
+            }
+            start = end + 1;
+        }
+
+        return 0;
+    }
+
+
+    /* The first and the last line of the mark, found by marked_lines. */
+    static int mark_first;
+    static int mark_last;
+
+
+    /*
+     * The lines which the mark covers go to mark_first and mark_last.  Gives
+     * 1 if there is a mark which covers a line, 0 if there is no mark and -1
+     * if the mark is empty.  A mark which is not inclusive does not take the
+     * line where it ends when it ends at the start of the line.
+     */
+    static int marked_lines(void)
+    {
+        int kind, first_line, first_column, last_line, last_column;
+
+        kind = inq_marked(first_line, first_column, last_line, last_column);
+        if (kind == 0) {
+            return 0;
+        }
+        if (kind == 4 && first_line == last_line &&
+            first_column == last_column) {
+            return -1;
+        }
+        mark_first = first_line;
+        mark_last = last_line;
+        if (kind == 4 && last_column == 1 && last_line > first_line) {
+            mark_last = last_line - 1;
+        }
+
+        return 1;
+    }
+
+
+    /*
+     * Put the cursor at the start of a line, or at the end of the last line
+     * when there is no such line.
+     */
+    static void cursor_after(int line)
+    {
+        int now, column;
+
+        move_abs(line, 1);
+        inq_position(now, column);
+        if (now < line) {
+            end_of_line();
+        }
+    }
+
+
+    /*
+     * Reformat the marked lines (every paragraph in them; the mark goes
+     * away), or the paragraph of the cursor line, with the margin and the
+     * justification of the buffer.  The cursor goes to the start of the line
+     * after the text.  The whole change is one step of undo.  Gives 1, or 0
+     * if there was no text to format (the line is empty, or the mark is).
+     */
+    int paragraph(void)
+    {
+        list old, new;
+        int marked, first, last, line, column, count;
+
+        marked = marked_lines();
+        if (marked < 0) {
+            raise_anchor();
+
+            return 0;
+        }
+        undo_boundary();
+        if (marked > 0) {
+            raise_anchor();
+            first = mark_first;
+            last = mark_last;
+        } else {
+            inq_position(line, column);
+            if (!paragraph_bounds(line)) {
+                return 0;
+            }
+            first = bound_first;
+            last = bound_last;
+        }
+        count = buffer_line_count();
+        if (last > count) {
+            last = count;
+        }
+        if (first > last) {
+            raise_error("wp::paragraph: the lines are not in the buffer");
+        }
+        buffer_get_lines(first, last - first + 1, old);
+        new = format_lines(old, setting("m"), setting("j"), 0);
+        replace_lines(first, old, new);
+        undo_boundary();
+        cursor_after(first + list_count(new));
+
+        return 1;
+    }
+
+
+    /*
+     * The text of a line centered between the column left, which stays
+     * empty, and the margin: no blanks at both ends and blanks in front of
+     * it (no tabs).  A line wider than that space has no indent, and a line
+     * of nothing but blanks becomes empty.
+     */
+    string center_text(string text, int left, int margin)
+    {
+        list found;
+        int first, end, width, indent;
+        string core;
+
+        check_margin("wp::center_text", margin);
+        first = string_match(text, "[^ \t]", 1, 1, found);
+        if (first == 0) {
+            return "";
+        }
+        end = string_match(text, "[ \t]*$", 1, first, found);
+        core = substr(text, first, end - first);
+        width = string_columns(core, 1);
+        indent = 0;
+        if (left == 0 && width < margin) {
+            indent = (margin - width) / 2;
+        } else if (left > 0 && left < margin && width < margin - left) {
+            indent = left + (margin - left - width) / 2;
+        }
+
+        return blanks(indent) + core;
+    }
+
+
+    /*
+     * The column of a place of the line after the centering.  The place was
+     * at the column before; the text was between the columns old_start and
+     * old_end and is now between new_start and new_end (all from 0).  In the
+     * blanks before the text or at its start the place goes to the start of
+     * the text, inside the text it moves with the text, and after its end it
+     * keeps its distance from the end.
+     */
+    static int centered_column(int column, int old_start, int old_end,
+                               int new_start, int new_end)
+    {
+        if (column <= old_start) {
+            return new_start;
+        }
+        if (column >= old_end) {
+            return new_end + (column - old_end);
+        }
+
+        return column - old_start + new_start;
+    }
+
+
+    /*
+     * Center the line of the cursor between the left margin (the key
+     * margins::left) and the right margin.  The cursor, and the anchor of a
+     * mark which stands in the line, keep their place in the text, so that
+     * the blanks which the centering adds are not inside a marked block
+     * unless the block really covers them.  Gives 1, or 0 if the cursor is
+     * not on a line.
+     */
+    int center_line(void)
+    {
+        list found, replacement;
+        string text, fresh;
+        int line, column, kind, first_line, first_column, last_line;
+        int last_column, anchored, anchor, first, end, old_start, old_end;
+        int new_start, new_end, blank;
+
+        inq_position(line, column);
+        if (line > buffer_line_count()) {
+            return 0;
+        }
+        kind = inq_marked(first_line, first_column, last_line, last_column);
+        anchored = kind != 0 && kind != 3 && first_line == line &&
+            last_line == line;
+        anchor = first_column == column ? last_column : first_column;
+        text = line_at(line);
+        first = string_match(text, "[^ \t]", 1, 1, found);
+        blank = first == 0;
+        if (blank) {
+            old_start = string_columns(text, 1);
+            old_end = old_start;
+        } else {
+            end = string_match(text, "[ \t]*$", 1, first, found);
+            old_start = string_columns(substr(text, 1, first - 1), 1);
+            old_end = string_columns(substr(text, 1, end - 1), 1);
+        }
+        fresh = center_text(text, setting("l"), setting("m"));
+        new_start = strlen(indent_of(fresh));
+        new_end = string_columns(fresh, 1);
+        undo_boundary();
+        if (fresh != text) {
+            list_append(replacement, fresh);
+            buffer_set_lines(line, 1, replacement);
+        }
+        undo_boundary();
+        if (anchored) {
+            raise_anchor();
+            move_abs(line, (blank ? new_start :
+                            centered_column(anchor - 1, old_start, old_end,
+                                            new_start, new_end)) + 1);
+            drop_anchor(kind);
+        }
+        move_abs(line, (blank ? new_start :
+                        centered_column(column - 1, old_start, old_end,
+                                        new_start, new_end)) + 1);
+
+        return 1;
+    }
+
+
+    /*
+     * Break a line which is wider than the margin at a blank, so that the
+     * first part fits, and go on with the rest (which has the indent of the
+     * line) while it is too wide.  The blanks where the line breaks go.  The
+     * break is the last one which leaves a first part that fits; if none
+     * does, the first one (a word which is wider than the margin stays
+     * whole).  Gives the list of the lines.
+     */
+    static list break_text(string text, int margin)
+    {
+        list result, found;
+        string rest;
+        int at, length, start, end, first_start, first_end, best_start;
+        int best_end;
+
+        rest = text;
+        while (string_columns(string_replace(rest, "[ \t]+$", "", 1, 0), 1) >
+               margin) {
+            length = strlen(rest);
+            at = strlen(indent_of(rest)) + 1;
+            first_start = 0;
+            best_start = 0;
+            while (at <= length) {
+                start = string_match(rest, "[ \t]+", 1, at, found);
+                if (start == 0) {
+                    break;
+                }
+                end = start + strlen(list_get(found, 1));
+                if (end > length) {
+                    break;
+                }
+                if (first_start == 0) {
+                    first_start = start;
+                    first_end = end;
+                }
+                if (string_columns(substr(rest, 1, start - 1), 1) > margin) {
+                    break;
+                }
+                best_start = start;
+                best_end = end;
+                at = end;
+            }
+            if (best_start == 0) {
+                best_start = first_start;
+                best_end = first_end;
+            }
+            if (best_start == 0) {
+                break;
+            }
+            list_append(result, substr(rest, 1, best_start - 1));
+            rest = indent_of(rest) + substr(rest, best_end, length);
+        }
+        list_append(result, rest);
+
+        return result;
+    }
+
+
+    /*
+     * Word wrap for typing: the key of a character which types calls it
+     * after the character was inserted.  When word wrap is on, the character
+     * is not a blank, it stands at the end of the line and the line is wider
+     * than the margin, the line is broken.  The cursor goes to the end of the
+     * last line made.  Gives the number of breaks made.
+     */
+    int typed(void)
+    {
+        list pieces;
+        string text, last;
+        int line, column, count;
+
+        if (setting("w") == 0) {
+            return 0;
+        }
+        inq_position(line, column);
+        if (line > buffer_line_count()) {
+            return 0;
+        }
+        text = line_at(line);
+        last = substr(text, strlen(text), 1);
+        if (text == "" || last == " " || last == "\t" ||
+            column != string_columns(text, 1) + 1) {
+            return 0;
+        }
+        pieces = break_text(text, setting("m"));
+        count = list_count(pieces);
+        if (count < 2) {
+            return 0;
+        }
+        buffer_set_lines(line, 1, pieces);
+        move_abs(line + count - 1, 1);
+        end_of_line();
+
+        return count - 1;
+    }
+
+
+    /*
+     * The text with every paragraph formatted, for a margin and
+     * justification given as arguments (the buffer is not used, and tab
+     * stops are every 8 columns).  The line ends are line feeds.
+     */
+    string format_text(string text, int margin, int justify)
+    {
+        list lines;
+        int ends;
+
+        check_margin("wp::format_text", margin);
+        lines = list_split(text, "\n");
+        ends = list_get(lines, list_count(lines)) == "";
+        if (ends) {
+            list_remove(lines, list_count(lines));
+        }
+
+        return list_join(format_lines(lines, margin, justify, 1), "\n") +
+            (ends && list_count(lines) > 0 ? "\n" : "");
     }
 }

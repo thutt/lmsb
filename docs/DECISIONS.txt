@@ -1896,3 +1896,31 @@ C179 (2026-12-08, farm writer): the configuration screen of every language.
     development-1-macro-redesign when the job began (the bundle of the base
     had no ref development-1).
   - To reverse any of these: remove the entry and the code named in it.
+
+2026-12-09  Word processing in macros (job macro-wp, item C195)
+  - The module wp (macros/wp.cb) has the whole of word processing: the
+    settings of the buffers (a map), the reformatting, the centering, the break
+    of a line while typing, and the text formatting.  The primitives wrap_*
+    and src/wrap.c, src/macro_wrap.c are gone; the functions are wp::set_margin
+    and the like.  Why: the order of the owner that the majority of the
+    functionality is in macro files.  To reverse: revert the commits of the
+    branch development-1-macro-redesign-wp.
+  - Two primitives were added, because a macro cannot make them: string_columns
+    (the width of a text by the column rule of the buffer, with its tab stops)
+    and raise_error (end the macro with a message).  Why: no macro can know
+    the width of a wide character or of a combining mark, and a macro which
+    is given a bad argument has no other way to end, as the tests of the margin
+    need.
+  - buffer_set_lines keeps the line ends of the buffer: the lines written end
+    as the line they replace, and a last line without an end stays without
+    one.  Why: the reformatting of a text with CR LF ends, or without a final
+    line end, must not change them.
+  - wp::typed takes the typed character from the end of the line instead of
+    from the key, so it can only be called by the macro of a key which types.
+    The test of the key End shows that a command key does not wrap.  Why: a
+    macro does not see the text of the key; the result is the same for the
+    keys.
+  - The line numbers of the error of the margin are part of the reference
+    examples (tests/reference/wp_settings.expect and wp_text.expect): they
+    name the place of raise_error in wp.cb.
+

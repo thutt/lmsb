@@ -127,6 +127,14 @@ Done
   compress               done.  Language library.  compress (s): each run of
                          blanks (spaces, tabs) becomes its last character;
                          the blanks at the end go (probe 54).
+  string_columns         done.  string_columns (text, column): the screen
+                         columns which the text takes when it starts at the
+                         column (from 1) of the current buffer, by the column
+                         rule of the buffer (wide characters, combining marks,
+                         the tab stops).  A column below 1 is an error.
+  raise_error            done.  raise_error (format, ...): ends the running
+                         macro with an error whose text is the formatted
+                         message.
   copy                   done. Marks and scrap (macro_marks.c). copy (append):
                          the marked block (or, with no mark, the line of the
                          cursor) goes into the scrap with its kind, and the
@@ -1283,37 +1291,40 @@ docs/WINDOW-DESIGN.txt.  Names marked (new) are not in the primitive list.
   inq_bookmark           done (new).  inq_bookmark (number, line, column,
                          buffer).  Where it is.  Returns 1 or 0.
   clear_bookmark         done (new).  clear_bookmark (number).  1, or 0.
-  wrap_set_margin        done.  wrap_set_margin (column): the right margin of
-                         the current buffer, a column from 2 to 1000 (70 at
-                         first).  Returns the old margin; another column is an
-                         error.
-  wrap_inq_margin        done.  wrap_inq_margin (): the right margin of the
+  wp::set_margin         done (C195, macros/wp.cb; was the primitive
+                         wrap_set_margin).  wp::set_margin (column): the right
+                         margin of the current buffer, a column from 2 to 1000
+                         (70 at first).  Returns the old margin; another column
+                         is an error.
+  wp::inq_margin         done.  wp::inq_margin (): the right margin of the
                          current buffer.
-  wrap_set_wrap          done.  wrap_set_wrap (on): word wrap on (not 0) or off
-                         for the current buffer (off at first).  Returns the old
-                         state.
-  wrap_inq_wrap          done.  wrap_inq_wrap (): 1 if word wrap is on in the
+  wp::set_wrap           done.  wp::set_wrap (on): word wrap on (not 0) or off
+                         for the current buffer (off at first).  Returns the
+                         old state.
+  wp::inq_wrap           done.  wp::inq_wrap (): 1 if word wrap is on in the
                          buffer.
-  wrap_set_justify       done.  wrap_set_justify (on): justification on or off
+  wp::set_justify        done.  wp::set_justify (on): justification on or off
                          for the buffer (off at first).  Returns the old state.
-  wrap_inq_justify       done.  wrap_inq_justify (): 1 if justification is on in
+  wp::inq_justify        done.  wp::inq_justify (): 1 if justification is on in
                          the buffer.
-  wrap_paragraph         done.  wrap_paragraph (): reformat the marked lines
+  wp::paragraph          done.  wp::paragraph (): reformat the marked lines
                          (the mark goes away) or the paragraph of the cursor
                          line, for the margin of the buffer; one step of undo.
                          The cursor goes to the start of the line after.
                          Returns 1, or 0 if there was nothing to reformat.  See
                          WP-DESIGN.txt.
-  wrap_center_line       done.  wrap_center_line (): center the text of the
+  wp::center_line        done.  wp::center_line (): center the text of the
                          cursor line between the first column and the margin.
                          Returns 1, or 0 beyond the last line.
-  wrap_typed             done.  wrap_typed (): after self_insert, break the line
+  wp::center_text        done.  wp::center_text (text, left, margin): the text
+                         of a line centered; nothing in the editor changes.
+  wp::typed              done.  wp::typed (): after self_insert, break the line
                          at the margin when word wrap is on (lmsb::_invalid_key
                          calls it).  Returns the number of breaks.
-  wrap_text              done.  wrap_text (text, margin, justify): the text with
-                         every paragraph reformatted for the margin; nothing in
-                         the editor changes.  A margin which is not from 2 to
-                         1000 is an error.
+  wp::format_text        done.  wp::format_text (text, margin, justify): the
+                         text with every paragraph reformatted for the margin;
+                         nothing in the editor changes.  A margin which is not
+                         from 2 to 1000 is an error.
   font_names             done.  font_names (names): puts the names of the
                          installed fonts of fixed pitch into the list
                          variable, sorted; returns how many (0 when the

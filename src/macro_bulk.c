@@ -135,10 +135,33 @@ add_item(struct macro_value *text, const struct macro_value *item)
 }
 
 
+/* The bytes of a line end. */
+static const char *
+end_bytes(enum line_end end)
+{
+    switch (end) {
+    case LINE_END_CRLF:
+        return "\r\n";
+
+    case LINE_END_CR:
+        return "\r";
+
+    case LINE_END_NONE:
+    case LINE_END_LF:
+    default:
+        return "\n";
+    }
+}
+
+
 /* buffer_set_lines (first, count, lines): replace "count" lines from the
  * line "first" by the lines of the list; with count 0 the lines are
- * inserted, with an empty list they are deleted.  Returns the number of
- * lines which were written. */
+ * inserted, with an empty list they are deleted.  The lines written end as
+ * the line at the place did (the first line replaced, or the line before
+ * which they go; the line before it, or the default end of the buffer, when
+ * that line has no end), and when the lines replaced include a last line
+ * without an end, the last line written has none either.
+ * Returns the number of lines which were written. */
 static int
 prim_buffer_set_lines(struct macro_call *call)
 {
@@ -153,6 +176,9 @@ prim_buffer_set_lines(struct macro_call *call)
     size_t cursor_line = view->line;
     size_t cursor_column = view->column;
     struct macro_value text;
+    enum line_end end = LINE_END_NONE;
+    const char *end_text;
+    int open_end = 0;
     size_t i;
     int rc = 0;
 
@@ -169,13 +195,27 @@ prim_buffer_set_lines(struct macro_call *call)
     if (remove > total - line) {
         remove = total - line;
     }
+    if (total > 0) {
+        end = buffer_line_end(buffer, line < total ? line : total - 1);
+        if (end == LINE_END_NONE && line > 0) {
+            end = buffer_line_end(buffer, line - 1);
+        }
+    }
+    if (end == LINE_END_NONE) {
+        end = buffer_default_end(buffer);
+    }
+    open_end = remove > 0 && line + remove == total &&
+        buffer_line_end(buffer, total - 1) == LINE_END_NONE;
+    end_text = end_bytes(end);
     memset(&text, 0, sizeof text);
     if (macro_value_set_string(&text, "") != 0) {
         return macro_fail(call, "out of memory");
     }
     for (i = 0; i < list->count && rc == 0; i++) {
-        rc = add_item(&text, &list->items[i]) != 0 ||
-            macro_string_append(&text, "\n", 1) != 0;
+        rc = add_item(&text, &list->items[i]) != 0;
+        if (rc == 0 && (open_end == 0 || i + 1 < list->count)) {
+            rc = macro_string_append(&text, end_text, strlen(end_text)) != 0;
+        }
     }
     if (rc != 0) {
         macro_value_clear(&text);
@@ -189,7 +229,9 @@ prim_buffer_set_lines(struct macro_call *call)
         return macro_return_int(call, 0);
     }
     if (list->count > 0 &&
-        buffer_insert_lines(buffer, line, text.s, strlen(text.s)) != 0) {
+        (open_end != 0 ?
+         buffer_insert(buffer, line, 0, text.s, strlen(text.s)) :
+         buffer_insert_lines(buffer, line, text.s, strlen(text.s))) != 0) {
         macro_value_clear(&text);
         view_validate(view);
 

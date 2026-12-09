@@ -94,7 +94,11 @@ Related: {c:buffer_append_hex}, {x:prog-primitives-general-buffer-append-hex}.
 .h3 buffer_set_lines [prog-primitives-general-buffer-set-lines]
 Replaces count lines from the line first (from 1) by the items of the list,
 each a line.  With count 0 the lines are inserted; with an empty list the
-lines are deleted.  The cursor stays where it was.
+lines are deleted.  The lines written end as the line at the place did (the
+first line replaced, or the line before which they go; the line before that
+one, or the default line end of the buffer, when it has none); when the lines
+replaced include a last line which has no line end, the last line written has
+none either.  The cursor stays where it was.
 .code
 buffer_set_lines (int first, int count, list lines)
 .end

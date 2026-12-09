@@ -798,6 +798,61 @@ test_strings(void)
 }
 
 
+struct ends_case {
+    const char *text;
+    const char *command;
+    const char *expected;
+};
+
+static const struct ends_case ends_cases[] = {
+    /* The lines written end as the line they replace did. */
+    { "a\nb\nc\n", "core_lineends::tail_two", "a\nx\ny\nc\n" },
+    { "a\r\nb\r\nc\r\n", "core_lineends::tail_two",
+      "a\r\nx\r\ny\r\nc\r\n" },
+    { "a\rb\rc\r", "core_lineends::tail_two", "a\rx\ry\rc\r" },
+    /* A line inserted has the default line end of the buffer. */
+    { "a\r\nb\r\n", "core_lineends::head_one", "n\r\na\r\nb\r\n" },
+    { "a\nb\n", "core_lineends::head_one", "n\na\nb\n" },
+    /* A last line which has no end keeps the text without an end. */
+    { "a\nb", "core_lineends::tail_two", "a\nx\ny" },
+    { "a\r\nb", "core_lineends::tail_two", "a\r\nx\r\ny" },
+    { "a\nb", "core_lineends::drop_last", "a\n" }
+};
+
+
+/* The line ends of the lines which buffer_set_lines writes. */
+static void
+test_line_ends(void)
+{
+    size_t i;
+
+    for (i = 0; i < sizeof ends_cases / sizeof ends_cases[0]; i++) {
+        const struct ends_case *test = &ends_cases[i];
+        struct env env;
+        size_t length = 0;
+        char *bytes;
+
+        env_start(&env, test->text);
+        if (load_module(env.engine, "core_lineends") == 0) {
+            run_module_command(env.engine, test->command);
+        }
+        bytes = buffer_to_bytes(env.buffer, &length);
+        CHECK(bytes != NULL);
+        if (bytes != NULL) {
+            if (length != strlen(test->expected) ||
+                memcmp(bytes, test->expected, length) != 0) {
+                printf("  line ends case %zu: got \"%.*s\"\n", i,
+                       conv_uint_to_int(length), bytes);
+            }
+            CHECK(length == strlen(test->expected));
+            CHECK(memcmp(bytes, test->expected, length) == 0);
+        }
+        free(bytes);
+        env_stop(&env);
+    }
+}
+
+
 static void
 test_engine(void)
 {
@@ -872,6 +927,7 @@ main(void)
     }
     test_engine();
     test_strings();
+    test_line_ends();
     test_jobs();
     test_files();
     test_secrets();

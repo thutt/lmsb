@@ -28,7 +28,10 @@
 
 #include "check.h"
 #include "editor.h"
+#include "conv.h"
 #include "keynames.h"
+#include <inttypes.h>
+#include <stdint.h>
 
 #ifndef LMSB_MACROS_SOURCE
 #error "the makefile defines LMSB_MACROS_SOURCE"
@@ -40,17 +43,17 @@ static const char probe_source[] =
     "module probe {\n"
     "    int a, b, c;\n"
     "    string text;\n"
-    "    void margin(void) { a = wrap_inq_margin(); }\n"
+    "    void margin(void) { a = wp::inq_margin(); }\n"
     "    void wrap_state(void)\n"
     "    {\n"
-    "        a = wrap_inq_wrap();\n"
-    "        b = wrap_inq_justify();\n"
+    "        a = wp::inq_wrap();\n"
+    "        b = wp::inq_justify();\n"
     "    }\n"
-    "    void set_margin_30(void) { a = wrap_set_margin(30); }\n"
-    "    void set_margin_5(void) { a = wrap_set_margin(5); }\n"
-    "    void set_margin_1(void) { a = wrap_set_margin(1); }\n"
-    "    void set_margin_1000(void) { a = wrap_set_margin(1000); }\n"
-    "    void wrap_on_2(void) { a = wrap_set_wrap(2); }\n"
+    "    void set_margin_30(void) { a = wp::set_margin(30); }\n"
+    "    void set_margin_5(void) { a = wp::set_margin(5); }\n"
+    "    void set_margin_1(void) { a = wp::set_margin(1); }\n"
+    "    void set_margin_1000(void) { a = wp::set_margin(1000); }\n"
+    "    void wrap_on_2(void) { a = wp::set_wrap(2); }\n"
     "    void marked(void)\n"
     "    {\n"
     "        int l1, c1, l2, c2;\n"
@@ -65,70 +68,118 @@ static const char probe_source[] =
     "        b = c1;\n"
     "        c = l1;\n"
     "    }\n"
+    "    void both_ends(void)\n"
+    "    {\n"
+    "        int l1, c1, l2, c2;\n"
+    "\n"
+    "        a = inq_marked(l1, c1, l2, c2);\n"
+    "        b = c1;\n"
+    "        c = c2;\n"
+    "    }\n"
     "    void typed_then_paragraph(void)\n"
     "    {\n"
     "        move_abs(1, 1);\n"
     "        insert(\"z\");\n"
-    "        wrap_paragraph();\n"
+    "        wp::paragraph();\n"
     "    }\n"
     "    void paragraph_then_typed(void)\n"
     "    {\n"
     "        move_abs(1, 1);\n"
-    "        wrap_paragraph();\n"
+    "        wp::paragraph();\n"
     "        insert(\"z\");\n"
     "    }\n"
-    "    void set_margin_big(void) { a = wrap_set_margin(1001); }\n"
-    "    void wrap_on(void) { a = wrap_set_wrap(1); }\n"
-    "    void wrap_off(void) { a = wrap_set_wrap(0); }\n"
-    "    void justify_on(void) { a = wrap_set_justify(7); }\n"
-    "    void justify_off(void) { a = wrap_set_justify(0); }\n"
-    "    void paragraph(void) { a = wrap_paragraph(); }\n"
-    "    void center(void) { a = wrap_center_line(); }\n"
-    "    void typed(void) { a = wrap_typed(); }\n"
-    "    void formatted(void) { text = wrap_text(\"aaa bbb ccc\\n\", 7, 0); }\n"
+    "    void set_margin_big(void) { a = wp::set_margin(1001); }\n"
+    "    void wrap_on(void) { a = wp::set_wrap(1); }\n"
+    "    void wrap_off(void) { a = wp::set_wrap(0); }\n"
+    "    void justify_on(void) { a = wp::set_justify(7); }\n"
+    "    void justify_off(void) { a = wp::set_justify(0); }\n"
+    "    void paragraph(void) { a = wp::paragraph(); }\n"
+    "    void center(void) { a = wp::center_line(); }\n"
+    "    void typed(void) { a = wp::typed(); }\n"
+    "    void format_all(void)\n"
+    "    {\n"
+    "        a = 0;\n"
+    "        if (buffer_line_count() == 0) {\n"
+    "            return;\n"
+    "        }\n"
+    "        top_of_buffer();\n"
+    "        drop_anchor(3);\n"
+    "        end_of_buffer();\n"
+    "        a = wp::paragraph();\n"
+    "    }\n"
+    "    void block(int first, int last)\n"
+    "    {\n"
+    "        move_abs(first, 1);\n"
+    "        drop_anchor(3);\n"
+    "        move_abs(last, 1);\n"
+    "        a = wp::paragraph();\n"
+    "    }\n"
+    "    void centered(string line, int left, int margin)\n"
+    "    {\n"
+    "        text = wp::center_text(line, left, margin);\n"
+    "    }\n"
+    "    void tail_two(void)\n"
+    "    {\n"
+    "        list l;\n"
+    "\n"
+    "        list_append(l, \"x\");\n"
+    "        list_append(l, \"y\");\n"
+    "        a = buffer_set_lines(2, 1, l);\n"
+    "    }\n"
+    "    void head_one(void)\n"
+    "    {\n"
+    "        list l;\n"
+    "\n"
+    "        list_append(l, \"n\");\n"
+    "        a = buffer_set_lines(1, 0, l);\n"
+    "    }\n"
+    "    void formatted(void)\n"
+    "    {\n"
+    "        text = wp::format_text(\"aaa bbb ccc\\n\", 7, 0);\n"
+    "    }\n"
     "    void formatted_justified(void)\n"
     "    {\n"
-    "        text = wrap_text(\"aa bb cc ddd\\n\", 11, 1);\n"
+    "        text = wp::format_text(\"aa bb cc ddd\\n\", 11, 1);\n"
     "    }\n"
-    "    void formatted_bad(void) { text = wrap_text(\"a\", 1, 0); }\n"
-    "    void formatted_empty(void) { text = wrap_text(\"\", 20, 0); }\n"
+    "    void formatted_bad(void) { text = wp::format_text(\"a\", 1, 0); }\n"
+    "    void formatted_empty(void) { text = wp::format_text(\"\", 20, 0); }\n"
     "    void two_buffers(void)\n"
     "    {\n"
     "        int first, second;\n"
     "\n"
     "        first = inq_buffer();\n"
-    "        wrap_set_margin(30);\n"
-    "        wrap_set_wrap(1);\n"
+    "        wp::set_margin(30);\n"
+    "        wp::set_wrap(1);\n"
     "        second = create_buffer(\"other\", \"\", 1);\n"
     "        set_buffer(second);\n"
-    "        a = wrap_inq_margin();\n"
-    "        b = wrap_inq_wrap();\n"
-    "        wrap_set_margin(40);\n"
+    "        a = wp::inq_margin();\n"
+    "        b = wp::inq_wrap();\n"
+    "        wp::set_margin(40);\n"
     "        set_buffer(first);\n"
-    "        c = wrap_inq_margin() * 100 + wrap_inq_wrap();\n"
+    "        c = wp::inq_margin() * 100 + wp::inq_wrap();\n"
     "        set_buffer(second);\n"
-    "        c = c * 100000 + wrap_inq_margin();\n"
+    "        c = c * 100000 + wp::inq_margin();\n"
     "        set_buffer(first);\n"
     "    }\n"
     "    void margin_from_answer(void)\n"
     "    {\n"
     "        a = wp::set_margin_from(\"  40 \");\n"
-    "        b = wrap_inq_margin();\n"
+    "        b = wp::inq_margin();\n"
     "    }\n"
     "    void margin_from_cursor(void)\n"
     "    {\n"
     "        a = wp::set_margin_from(\"\");\n"
-    "        b = wrap_inq_margin();\n"
+    "        b = wp::inq_margin();\n"
     "    }\n"
     "    void margin_from_bad(void)\n"
     "    {\n"
     "        a = wp::set_margin_from(\"abc\");\n"
-    "        b = wrap_inq_margin();\n"
+    "        b = wp::inq_margin();\n"
     "    }\n"
     "    void margin_from_one(void)\n"
     "    {\n"
     "        a = wp::set_margin_from(\"1\");\n"
-    "        b = wrap_inq_margin();\n"
+    "        b = wp::inq_margin();\n"
     "    }\n"
     "    void style(void)\n"
     "    {\n"
@@ -278,7 +329,7 @@ test_settings(void)
     run(&editor, "probe::margin");
     CHECK(probe_int(&editor, "a") == 5);
     CHECK(editor_command(&editor, "probe::set_margin_1") != 0);
-    CHECK(strstr(editor.message, "wrap_set_margin") != NULL);
+    CHECK(strstr(editor.message, "wp::set_margin") != NULL);
     CHECK(editor_command(&editor, "probe::set_margin_big") != 0);
     run(&editor, "probe::set_margin_1000");
     CHECK(probe_int(&editor, "a") == 5);
@@ -331,19 +382,19 @@ test_wrap_text(void)
     run(&editor, "probe::formatted_empty");
     CHECK_TEXT(probe_string(&editor, "text"), "");
     CHECK(editor_command(&editor, "probe::formatted_bad") != 0);
-    CHECK(strstr(editor.message, "wrap_text") != NULL);
+    CHECK(strstr(editor.message, "wp::format_text") != NULL);
     finish(&editor);
 }
 
 
-/* The primitive wrap_paragraph: the paragraph, the block, the cursor, undo. */
+/* The primitive wp::paragraph: the paragraph, the block, the cursor, undo. */
 static void
 test_paragraph(void)
 {
     struct editor editor;
 
     start(&editor, "aaa bbb\nccc\nddd\n\neee\nfff\n");
-    run(&editor, "wrap_set_margin 20");
+    run(&editor, "wp::set_margin 20");
     run(&editor, "probe::paragraph");
     CHECK(probe_int(&editor, "a") == 1);
     CHECK(buffer_is(&editor, "aaa bbb ccc ddd\n\neee\nfff\n"));
@@ -374,7 +425,7 @@ test_paragraph(void)
 
     /* A block of lines: the paragraphs in it, and only those; the mark goes. */
     start(&editor, "a\nb\n\nc\nd\ne\nf\n");
-    run(&editor, "wrap_set_margin 20");
+    run(&editor, "wp::set_margin 20");
     run(&editor, "move_abs 2 1");
     run(&editor, "mark 3");
     run(&editor, "move_abs 5 1");
@@ -399,28 +450,28 @@ test_paragraph(void)
      * place where it ends, when that is its start.  A column mark takes the
      * lines of its two ends. */
     start(&editor, "a\nb\nc\nd\n");
-    run(&editor, "wrap_set_margin 20");
+    run(&editor, "wp::set_margin 20");
     run(&editor, "mark 1");
     run(&editor, "move_abs 3 1");
     run(&editor, "probe::paragraph");
     CHECK(buffer_is(&editor, "a b c\nd\n"));
     finish(&editor);
     start(&editor, "a\nb\nc\nd\n");
-    run(&editor, "wrap_set_margin 20");
+    run(&editor, "wp::set_margin 20");
     run(&editor, "mark 1");
     run(&editor, "move_abs 2 2");
     run(&editor, "probe::paragraph");
     CHECK(buffer_is(&editor, "a b\nc\nd\n"));
     finish(&editor);
     start(&editor, "a\nb\nc\nd\n");
-    run(&editor, "wrap_set_margin 20");
+    run(&editor, "wp::set_margin 20");
     run(&editor, "mark 4");
     run(&editor, "move_abs 3 1");
     run(&editor, "probe::paragraph");
     CHECK(buffer_is(&editor, "a b\nc\nd\n"));
     finish(&editor);
     start(&editor, "a\nb\nc\nd\n");
-    run(&editor, "wrap_set_margin 20");
+    run(&editor, "wp::set_margin 20");
     run(&editor, "move_abs 2 1");
     run(&editor, "drop_anchor 2");
     run(&editor, "move_abs 3 1");
@@ -430,7 +481,7 @@ test_paragraph(void)
 
     /* An empty mark does nothing and goes away. */
     start(&editor, "a\nb\n");
-    run(&editor, "wrap_set_margin 20");
+    run(&editor, "wp::set_margin 20");
     run(&editor, "drop_anchor 4");
     run(&editor, "probe::paragraph");
     CHECK(probe_int(&editor, "a") == 0);
@@ -442,14 +493,14 @@ test_paragraph(void)
     /* The command is a step of undo of its own: the typing before it and the
      * typing after it do not join it. */
     start(&editor, "a\nb\n");
-    run(&editor, "wrap_set_margin 20");
+    run(&editor, "wp::set_margin 20");
     run(&editor, "probe::typed_then_paragraph");
     CHECK(buffer_is(&editor, "za b\n"));
     run(&editor, "undo 1");
     CHECK(buffer_is(&editor, "za\nb\n"));
     finish(&editor);
     start(&editor, "a\nb\n");
-    run(&editor, "wrap_set_margin 20");
+    run(&editor, "wp::set_margin 20");
     run(&editor, "probe::paragraph_then_typed");
     CHECK(buffer_is(&editor, "a b\nz"));
     run(&editor, "undo 1");
@@ -458,8 +509,8 @@ test_paragraph(void)
 
     /* The justify setting and the line ends are used. */
     start(&editor, "aa bb cc ddd\r\neee\r\n");
-    run(&editor, "wrap_set_margin 11");
-    run(&editor, "wrap_set_justify 1");
+    run(&editor, "wp::set_margin 11");
+    run(&editor, "wp::set_justify 1");
     run(&editor, "probe::paragraph");
     CHECK(buffer_is(&editor, "aa  bb   cc\r\nddd eee\r\n"));
     finish(&editor);
@@ -472,7 +523,7 @@ test_center(void)
     struct editor editor;
 
     start(&editor, "a\nabc\n");
-    run(&editor, "wrap_set_margin 11");
+    run(&editor, "wp::set_margin 11");
     run(&editor, "move_abs 2 3");
     run(&editor, "probe::center");
     CHECK(probe_int(&editor, "a") == 1);
@@ -544,7 +595,7 @@ test_center_cursor(void)
         char command[64];
 
         start(&editor, test->before);
-        snprintf(command, sizeof command, "wrap_set_margin %s", test->margin);
+        snprintf(command, sizeof command, "wp::set_margin %s", test->margin);
         run(&editor, command);
         snprintf(command, sizeof command, "move_abs 1 %d", test->column);
         run(&editor, command);
@@ -600,7 +651,7 @@ test_center_mark(void)
         char command[64];
 
         start(&editor, test->before);
-        run(&editor, "wrap_set_margin 11");
+        run(&editor, "wp::set_margin 11");
         snprintf(command, sizeof command, "move_abs 1 %d", test->column);
         run(&editor, command);
         snprintf(command, sizeof command, "mark %s", test->kind);
@@ -613,12 +664,29 @@ test_center_mark(void)
         finish(&editor);
     }
 
+    /* The cursor before the anchor: both ends move with the text. */
+    {
+        struct editor editor;
+
+        start(&editor, "abc\n");
+        run(&editor, "wp::set_margin 11");
+        run(&editor, "move_abs 1 3");
+        run(&editor, "mark 1");
+        run(&editor, "move_abs 1 1");
+        run(&editor, "probe::center");
+        run(&editor, "probe::both_ends");
+        CHECK(probe_int(&editor, "b") == 5);
+        CHECK(probe_int(&editor, "c") == 7);
+        CHECK(cursor_is(&editor, 0, 4));
+        finish(&editor);
+    }
+
     /* A mark in another line stays where it is. */
     {
         struct editor editor;
 
         start(&editor, "xyz\nabc\n");
-        run(&editor, "wrap_set_margin 11");
+        run(&editor, "wp::set_margin 11");
         run(&editor, "move_abs 1 2");
         run(&editor, "mark 1");
         run(&editor, "move_abs 2 30");
@@ -638,7 +706,7 @@ test_typing(void)
     struct editor editor;
 
     start(&editor, "");
-    run(&editor, "wrap_set_margin 10");
+    run(&editor, "wp::set_margin 10");
 
     /* Wrap off: the line grows. */
     type_text(&editor, "hello world foo bar");
@@ -647,8 +715,8 @@ test_typing(void)
     finish(&editor);
 
     start(&editor, "");
-    run(&editor, "wrap_set_margin 10");
-    run(&editor, "wrap_set_wrap 1");
+    run(&editor, "wp::set_margin 10");
+    run(&editor, "wp::set_wrap 1");
     type_text(&editor, "hello world foo bar");
     CHECK(buffer_is(&editor, "hello\nworld foo\nbar"));
     CHECK(cursor_is(&editor, 2, 3));
@@ -660,8 +728,8 @@ test_typing(void)
 
     /* The break when the last character crosses the margin. */
     start(&editor, "");
-    run(&editor, "wrap_set_margin 10");
-    run(&editor, "wrap_set_wrap 1");
+    run(&editor, "wp::set_margin 10");
+    run(&editor, "wp::set_wrap 1");
     type_text(&editor, "hello worl");
     CHECK(buffer_is(&editor, "hello worl"));
     type_text(&editor, "d");
@@ -672,8 +740,8 @@ test_typing(void)
 
     /* A blank typed past the margin does not break; the next letter does. */
     start(&editor, "");
-    run(&editor, "wrap_set_margin 5");
-    run(&editor, "wrap_set_wrap 1");
+    run(&editor, "wp::set_margin 5");
+    run(&editor, "wp::set_wrap 1");
     type_text(&editor, "abcde ");
     CHECK(buffer_is(&editor, "abcde "));
     type_text(&editor, "f");
@@ -682,16 +750,16 @@ test_typing(void)
 
     /* A word wider than the margin stays whole. */
     start(&editor, "");
-    run(&editor, "wrap_set_margin 4");
-    run(&editor, "wrap_set_wrap 1");
+    run(&editor, "wp::set_margin 4");
+    run(&editor, "wp::set_wrap 1");
     type_text(&editor, "abcdefgh");
     CHECK(buffer_is(&editor, "abcdefgh"));
     finish(&editor);
 
     /* The indent of the line goes on, UTF-8 counts one column. */
     start(&editor, "");
-    run(&editor, "wrap_set_margin 8");
-    run(&editor, "wrap_set_wrap 1");
+    run(&editor, "wp::set_margin 8");
+    run(&editor, "wp::set_wrap 1");
     type_text(&editor, "  \xc3\xa9\xc3\xa9\xc3\xa9 \xc3\xa0\xc3\xa0\xc3\xa0");
     CHECK(buffer_is(&editor,
                     "  \xc3\xa9\xc3\xa9\xc3\xa9\n  \xc3\xa0\xc3\xa0\xc3\xa0"));
@@ -699,8 +767,8 @@ test_typing(void)
 
     /* Text typed in the middle of a line is not wrapped. */
     start(&editor, "aaa bbb ccc ddd\n");
-    run(&editor, "wrap_set_margin 8");
-    run(&editor, "wrap_set_wrap 1");
+    run(&editor, "wp::set_margin 8");
+    run(&editor, "wp::set_wrap 1");
     run(&editor, "move_abs 1 2");
     type_text(&editor, "x");
     CHECK(buffer_is(&editor, "axaa bbb ccc ddd\n"));
@@ -709,8 +777,8 @@ test_typing(void)
     /* A blank typed at the end of a line which is too wide does not break
      * it; the next character does. */
     start(&editor, "aaa bbb ccc ddd\n");
-    run(&editor, "wrap_set_margin 8");
-    run(&editor, "wrap_set_wrap 1");
+    run(&editor, "wp::set_margin 8");
+    run(&editor, "wp::set_wrap 1");
     run(&editor, "move_abs 1 16");
     type_text(&editor, " ");
     CHECK(buffer_is(&editor, "aaa bbb ccc ddd \n"));
@@ -718,13 +786,13 @@ test_typing(void)
     CHECK(buffer_is(&editor, "aaa bbb\nccc ddd\ne\n"));
     finish(&editor);
 
-    /* The key of a command does not type, so it does not wrap. */
+    /* The key of a command does not type, so it does not wrap: only the
+     * macro of a key which types calls wp::typed. */
     start(&editor, "aaa bbb ccc\n");
-    run(&editor, "wrap_set_margin 8");
-    run(&editor, "wrap_set_wrap 1");
+    run(&editor, "wp::set_margin 8");
+    run(&editor, "wp::set_wrap 1");
     run(&editor, "end_of_line");
-    run(&editor, "probe::typed");
-    CHECK(probe_int(&editor, "a") == 0);
+    editor_key(&editor, "End", "", 0);
     CHECK(buffer_is(&editor, "aaa bbb ccc\n"));
     finish(&editor);
 }
@@ -737,7 +805,7 @@ test_module(void)
     struct editor editor;
 
     start(&editor, "aaa\nbbb\nccc\n");
-    run(&editor, "wrap_set_margin 20");
+    run(&editor, "wp::set_margin 20");
     press_alt(&editor, "Alt-f");
     CHECK(buffer_is(&editor, "aaa bbb ccc\n"));
     CHECK(cursor_is(&editor, 1, 0));
@@ -783,6 +851,675 @@ test_module(void)
     press_alt(&editor, "Alt-r");
     run(&editor, "probe::margin");
     CHECK(probe_int(&editor, "a") == 13);
+    finish(&editor);
+}
+
+
+/* A table of texts to reformat: the text, the margin, whether to justify and
+ * the text after.  Each case formats every paragraph of the buffer through
+ * the command of the key (a mark of lines over the whole text). */
+struct format_case {
+    const char *name;
+    const char *input;
+    int margin;
+    int justify;
+    const char *expected;
+};
+
+static const struct format_case format_cases[] = {
+    { "split", "aaa bbb ccc ddd\n", 8, 0, "aaa bbb\nccc ddd\n" },
+    { "join", "aaa\nbbb\nccc\n", 20, 0, "aaa bbb ccc\n" },
+    { "long word", "short extraordinarily x\n", 10, 0,
+      "short\nextraordinarily\nx\n" },
+    { "indent kept", "    one two three four five\n", 16, 0,
+      "    one two\n    three four\n    five\n" },
+    { "hanging indent", "- item one is long\n  continued here\n", 12, 0,
+      "- item one\n  is long\n  continued\n  here\n" },
+    { "hanging joins", "aaa\n  bbb\n  ccc\n", 40, 0, "aaa bbb ccc\n" },
+    { "hanging kept", "- aaa bbb ccc\n  ddd\n", 9, 0,
+      "- aaa bbb\n  ccc ddd\n" },
+    { "empty line ends", "a b\n\nc d\n", 20, 0, "a b\n\nc d\n" },
+    { "blank line ends", "a\n  \nb\n", 20, 0, "a\n  \nb\n" },
+    { "indent change starts", "aaa\nbbb\n  ccc\n", 40, 0,
+      "aaa bbb\n  ccc\n" },
+    { "indent change after hang", "aaa\n  bbb\nddd\n", 40, 0,
+      "aaa bbb\nddd\n" },
+    { "tab indent", "\tone two three\n", 20, 0, "\tone two\n\tthree\n" },
+    { "tabs between words", "a\t\tb\n", 20, 0, "a b\n" },
+    { "utf8 columns", "\xc3\xa9\xc3\xa9\xc3\xa9 \xc3\xa0\xc3\xa0\xc3\xa0 "
+      "\xc3\xa7\xc3\xa7\xc3\xa7\n", 7, 0,
+      "\xc3\xa9\xc3\xa9\xc3\xa9 \xc3\xa0\xc3\xa0\xc3\xa0\n"
+      "\xc3\xa7\xc3\xa7\xc3\xa7\n" },
+    { "utf8 four byte", "\xf0\x9f\x98\x80\xf0\x9f\x98\x80 b c\n", 3, 0,
+      "\xf0\x9f\x98\x80\xf0\x9f\x98\x80\nb c\n" },
+    { "invalid byte", "a\xff b\n", 3, 0, "a\xff\nb\n" },
+    { "margin two", "ab cd e\n", 2, 0, "ab\ncd\ne\n" },
+    { "word wider than margin", "abc d\n", 2, 0, "abc\nd\n" },
+    { "fits exactly", "aaaa bbbb\n", 9, 0, "aaaa bbbb\n" },
+    { "one short", "aaaa bbbb\n", 8, 0, "aaaa\nbbbb\n" },
+    { "indent as wide as margin", "    a b\n", 4, 0, "    a\n    b\n" },
+    { "trailing blanks go", "aaa   \nbbb  \n", 20, 0, "aaa bbb\n" },
+    { "crlf kept", "a b\r\nc d\r\n", 20, 0, "a b c d\r\n" },
+    { "crlf made", "a b c d\r\n", 3, 0, "a b\r\nc d\r\n" },
+    { "cr made", "a b c d\r", 3, 0, "a b\rc d\r" },
+    { "no final end", "aaa bbb ccc", 7, 0, "aaa bbb\nccc" },
+    { "empty", "", 10, 0, "" },
+    { "only empty lines", "\n\n", 10, 0, "\n\n" },
+    { "second paragraph", "aa bb\n\ncc dd ee\nff\n", 5, 0,
+      "aa bb\n\ncc dd\nee ff\n" },
+    { "text before and after", "x\n\naaa\nbbb\n\ny\n", 20, 0,
+      "x\n\naaa bbb\n\ny\n" },
+    { "justify exact", "aaa bbb ccc ddd eee\n", 11, 1,
+      "aaa bbb ccc\nddd eee\n" },
+    { "justify two words", "aaa bbb ccc ddd eee\n", 10, 1,
+      "aaa    bbb\nccc    ddd\neee\n" },
+    { "justify even", "aa bb cc dd\n", 10, 1, "aa  bb  cc\ndd\n" },
+    { "justify uneven", "aa bb cc ddd\n", 11, 1, "aa  bb   cc\nddd\n" },
+    { "justify one word", "aaaaaaaaa bb cc\n", 9, 1, "aaaaaaaaa\nbb cc\n" },
+    { "justify indent", "  aa bb cc dd\n", 12, 1, "  aa  bb  cc\n  dd\n" },
+    { "justify last line", "aa bb\n", 20, 1, "aa bb\n" },
+    { "justify long word", "aaaaaaaaaaaa bb\n", 5, 1, "aaaaaaaaaaaa\nbb\n" },
+    { "justify utf8", "\xc3\xa9\xc3\xa9 bb cc\n", 7, 1,
+      "\xc3\xa9\xc3\xa9   bb\ncc\n" }
+};
+
+
+/* Replace the text of the buffer and put the cursor at its start. */
+static void
+reload(struct editor *editor, const char *text)
+{
+    CHECK(buffer_load_bytes(editor->buffer, text, strlen(text)) == 0);
+    view_goto(&editor->view, 0, 0);
+}
+
+
+static void
+test_formats(void)
+{
+    struct editor editor;
+    size_t i;
+
+    start(&editor, "");
+    for (i = 0; i < sizeof format_cases / sizeof format_cases[0]; i++) {
+        const struct format_case *test = &format_cases[i];
+        char command[64];
+
+        reload(&editor, test->input);
+        snprintf(command, sizeof command, "wp::set_margin %d", test->margin);
+        run(&editor, command);
+        snprintf(command, sizeof command, "wp::set_justify %d", test->justify);
+        run(&editor, command);
+        run(&editor, "probe::format_all");
+        if (buffer_is(&editor, test->expected) == 0) {
+            printf("  case \"%s\"\n", test->name);
+        }
+        CHECK(buffer_is(&editor, test->expected));
+        /* A text which is formatted is not changed by formatting again,
+         * except by justification, which is not stable for the last line of
+         * a paragraph which was joined. */
+        if (test->justify == 0 &&
+            strncmp(test->name, "indent change", 13) != 0) {
+            unsigned long count = buffer_change_count(editor.buffer);
+
+            run(&editor, "probe::format_all");
+            CHECK(buffer_is(&editor, test->expected));
+            CHECK(buffer_change_count(editor.buffer) == count);
+        }
+    }
+    finish(&editor);
+}
+
+
+/* The paragraph of each line: the text after the command of the key, run on
+ * the line, shows which lines were the paragraph. */
+struct bounds_case {
+    const char *text;
+    int line;
+    int result;
+    const char *expected;
+};
+
+static const struct bounds_case bounds_cases[] = {
+    { "a\nb\n\nc\n  d\n  e\nf\n", 1, 1, "a b\n\nc\n  d\n  e\nf\n" },
+    { "a\nb\n\nc\n  d\n  e\nf\n", 2, 1, "a b\n\nc\n  d\n  e\nf\n" },
+    { "a\nb\n\nc\n  d\n  e\nf\n", 3, 0, "a\nb\n\nc\n  d\n  e\nf\n" },
+    { "a\nb\n\nc\n  d\n  e\nf\n", 4, 1, "a\nb\n\nc d e\nf\n" },
+    { "a\nb\n\nc\n  d\n  e\nf\n", 5, 1, "a\nb\n\nc d e\nf\n" },
+    { "a\nb\n\nc\n  d\n  e\nf\n", 6, 1, "a\nb\n\nc d e\nf\n" },
+    { "a\nb\n\nc\n  d\n  e\nf\n", 7, 1, "a\nb\n\nc\n  d\n  e\nf\n" },
+    { "a\nb\n\nc\n  d\n  e\nf\n", 8, 0, "a\nb\n\nc\n  d\n  e\nf\n" },
+    { "a\nb\n\nc\n  d\n  e\nf\n", 1000, 0, "a\nb\n\nc\n  d\n  e\nf\n" },
+    /* Lines which differ in indent are paragraphs of their own, also when
+     * they are in a run without an empty line. */
+    { "    a\nb\nc\n    d\n", 1, 1, "    a b c\n    d\n" },
+    { "    a\nb\nc\n    d\n", 3, 1, "    a b c\n    d\n" },
+    { "    a\nb\nc\n    d\n", 4, 1, "    a\nb\nc\n    d\n" },
+    /* The first line of a paragraph does not take the lines above it. */
+    { "x\n  y\n  z\nw\n", 2, 1, "x y z\nw\n" },
+    { "x\n  y\n  z\nw\n", 4, 1, "x\n  y\n  z\nw\n" }
+};
+
+
+static void
+test_bounds(void)
+{
+    struct editor editor;
+    size_t i;
+
+    start(&editor, "");
+    for (i = 0; i < sizeof bounds_cases / sizeof bounds_cases[0]; i++) {
+        const struct bounds_case *test = &bounds_cases[i];
+        char command[64];
+
+        reload(&editor, test->text);
+        run(&editor, "wp::set_margin 20");
+        snprintf(command, sizeof command, "move_abs %d 1", test->line);
+        run(&editor, command);
+        run(&editor, "probe::paragraph");
+        if (probe_int(&editor, "a") != test->result ||
+            buffer_is(&editor, test->expected) == 0) {
+            printf("  bounds case %zu\n", i);
+        }
+        CHECK(probe_int(&editor, "a") == test->result);
+        CHECK(buffer_is(&editor, test->expected));
+    }
+    finish(&editor);
+}
+
+
+/* Reformat the lines first to last (a mark of lines) of a text. */
+static void
+block(struct editor *editor, int first, int last)
+{
+    char command[64];
+
+    snprintf(command, sizeof command, "probe::block %d %d", first, last);
+    run(editor, command);
+}
+
+
+static void
+test_blocks(void)
+{
+    struct editor editor;
+
+    /* Only the lines of the range are used: a paragraph does not reach out
+     * of it. */
+    start(&editor, "a\nb\n\nc\nd\ne\n");
+    run(&editor, "wp::set_margin 20");
+    block(&editor, 1, 2);
+    CHECK(buffer_is(&editor, "a b\n\nc\nd\ne\n"));
+    CHECK(cursor_is(&editor, 1, 0));
+    block(&editor, 3, 4);
+    CHECK(buffer_is(&editor, "a b\n\nc d\ne\n"));
+
+    /* The range may be beyond the end: it is cut. */
+    block(&editor, 1, 100);
+    CHECK(buffer_is(&editor, "a b\n\nc d e\n"));
+    finish(&editor);
+
+    /* A range with several paragraphs, and lines which grow. */
+    start(&editor, "aaa bbb ccc\n\nddd eee fff\nggg\n");
+    run(&editor, "wp::set_margin 7");
+    block(&editor, 1, 4);
+    CHECK(buffer_is(&editor, "aaa bbb\nccc\n\nddd eee\nfff ggg\n"));
+    CHECK(cursor_is(&editor, 5, 0));
+    finish(&editor);
+
+    /* A range which ends at the first line of a paragraph does not take the
+     * lines after it. */
+    start(&editor, "a\nb\nc\n");
+    run(&editor, "wp::set_margin 20");
+    block(&editor, 1, 1);
+    CHECK(buffer_is(&editor, "a\nb\nc\n"));
+    block(&editor, 2, 2);
+    CHECK(buffer_is(&editor, "a\nb\nc\n"));
+    finish(&editor);
+
+    /* The command of an empty line does nothing. */
+    start(&editor, "aaa bbb\nccc\n\nddd\n");
+    run(&editor, "wp::set_margin 20");
+    run(&editor, "move_abs 3 1");
+    run(&editor, "probe::paragraph");
+    CHECK(probe_int(&editor, "a") == 0);
+    CHECK(buffer_is(&editor, "aaa bbb\nccc\n\nddd\n"));
+    finish(&editor);
+}
+
+
+/* A text which is formatted is not touched: the buffer does not change. */
+static void
+test_no_change(void)
+{
+    struct editor editor;
+    unsigned long count;
+
+    start(&editor, "aaa bbb\nccc\n\nddd\n");
+    count = buffer_change_count(editor.buffer);
+    run(&editor, "wp::set_margin 7");
+    run(&editor, "probe::format_all");
+    CHECK(buffer_change_count(editor.buffer) == count);
+    run(&editor, "wp::set_margin 20");
+    run(&editor, "move_abs 3 1");
+    run(&editor, "probe::center");
+    CHECK(buffer_change_count(editor.buffer) == count);
+    run(&editor, "wp::set_margin 11");
+    run(&editor, "probe::format_all");
+    CHECK(buffer_change_count(editor.buffer) != count);
+    finish(&editor);
+}
+
+
+struct center_case {
+    const char *input;
+    int margin;
+    const char *expected;
+};
+
+static const struct center_case center_cases[] = {
+    { "abc\n", 11, "    abc\n" },
+    { "abcd\n", 11, "   abcd\n" },
+    { "  abc  \n", 11, "    abc\n" },
+    { "\t abc\t\n", 11, "    abc\n" },
+    { "    abc\n", 11, "    abc\n" },
+    { "abcdefghijkl\n", 11, "abcdefghijkl\n" },
+    { "abcdefghijk\n", 11, "abcdefghijk\n" },
+    { "abcdefghij\n", 11, "abcdefghij\n" },
+    { "  abcdefghijkl  \n", 11, "abcdefghijkl\n" },
+    { "   \n", 11, "\n" },
+    { "\n", 11, "\n" },
+    { "a b  c\n", 12, "   a b  c\n" },
+    { "\xc3\xa9\xc3\xa9\n", 6, "  \xc3\xa9\xc3\xa9\n" },
+    { "x\r\n", 5, "  x\r\n" },
+    { "x", 5, "  x" },
+    { "a\n", 2, "a\n" },
+    { "\xe4\xb8\x96\n", 10, "    \xe4\xb8\x96\n" }
+};
+
+
+static void
+test_center_table(void)
+{
+    struct editor editor;
+    size_t i;
+
+    for (i = 0; i < sizeof center_cases / sizeof center_cases[0]; i++) {
+        const struct center_case *test = &center_cases[i];
+        char command[64];
+
+        start(&editor, test->input);
+        snprintf(command, sizeof command, "wp::set_margin %d", test->margin);
+        run(&editor, command);
+        run(&editor, "probe::center");
+        if (buffer_is(&editor, test->expected) == 0) {
+            printf("  center case %zu\n", i);
+        }
+        CHECK(buffer_is(&editor, test->expected));
+        finish(&editor);
+    }
+
+    /* Only the line is changed. */
+    start(&editor, "a\nb\nc\n");
+    run(&editor, "wp::set_margin 5");
+    run(&editor, "move_abs 2 1");
+    run(&editor, "probe::center");
+    CHECK(buffer_is(&editor, "a\n  b\nc\n"));
+    finish(&editor);
+}
+
+
+/* Centering between a left margin and the right margin. */
+static void
+test_center_between(void)
+{
+    struct editor editor;
+
+    start(&editor, "");
+
+    /* Left zero is the plain centering; the space is the columns 11 to 40, so
+     * "abc" goes to the offset 10 + (30 - 3) / 2 = 23. */
+    run(&editor, "probe::centered \"abc\" 10 40");
+    CHECK_TEXT(probe_string(&editor, "text"),
+               "                       abc");
+    run(&editor, "probe::centered \"abc\" 0 40");
+    CHECK_TEXT(probe_string(&editor, "text"), "                  abc");
+
+    /* A line as wide as the space or wider has no indent; a left margin
+     * which is not before the right margin is no margin. */
+    run(&editor, "probe::centered \"   abcdefghijklmnopqrstuvwxyzabcd   \" "
+        "10 40");
+    CHECK_TEXT(probe_string(&editor, "text"), "abcdefghijklmnopqrstuvwxyzabcd");
+    run(&editor, "probe::centered \"abcdefghijklmnopqrstuvwxyzabc\" 10 40");
+    CHECK_TEXT(probe_string(&editor, "text"),
+               "          abcdefghijklmnopqrstuvwxyzabc");
+    run(&editor, "probe::centered \"ab\" 40 40");
+    CHECK_TEXT(probe_string(&editor, "text"), "ab");
+    run(&editor, "probe::centered \"ab\" 50 40");
+    CHECK_TEXT(probe_string(&editor, "text"), "ab");
+    CHECK(editor_command(&editor, "probe::centered \"ab\" 10 1") != 0);
+    CHECK(strstr(editor.message, "wp::center_text") != NULL);
+
+    /* An empty line stays empty. */
+    run(&editor, "probe::centered \"\" 10 40");
+    CHECK_TEXT(probe_string(&editor, "text"), "");
+    finish(&editor);
+}
+
+
+struct break_case {
+    const char *input;
+    int margin;
+    int breaks;
+    const char *expected;
+};
+
+static const struct break_case break_cases[] = {
+    { "aaa bbb ccc\n", 7, 1, "aaa bbb\nccc\n" },
+    { "aaa bbb ccc\n", 11, 0, "aaa bbb ccc\n" },
+    { "aaa bbb ccc\n", 10, 1, "aaa bbb\nccc\n" },
+    { "aaa bbb ccc", 7, 1, "aaa bbb\nccc" },
+    { "    aaa bbb ccc\n", 9, 2, "    aaa\n    bbb\n    ccc\n" },
+    { "abcdefghijk\n", 5, 0, "abcdefghijk\n" },
+    { "abcdefghijk l\n", 5, 1, "abcdefghijk\nl\n" },
+    { "aaa   bbb ccc\n", 7, 1, "aaa\nbbb ccc\n" },
+    { "aaa bbb    ccc\n", 8, 1, "aaa bbb\nccc\n" },
+    { "aaa\tbbb\n", 7, 1, "aaa\nbbb\n" },
+    { "\taaa bbb\n", 11, 1, "\taaa\n\tbbb\n" },
+    { "aaa bbb \n", 7, 0, "aaa bbb \n" },
+    { "aaa bbb  x\r\n", 8, 1, "aaa bbb\r\nx\r\n" },
+    { "\xc3\xa9\xc3\xa9 \xc3\xa0\xc3\xa0 cc\n", 5, 1,
+      "\xc3\xa9\xc3\xa9 \xc3\xa0\xc3\xa0\ncc\n" },
+    { "aaaaaaaaa b c d e\n", 5, 2, "aaaaaaaaa\nb c d\ne\n" },
+    { "   \n", 2, 0, "   \n" }
+};
+
+
+/* The break of a line which was just typed (the macro of a key which types
+ * calls wp::typed after the character); here the cursor is put at the end of
+ * the line instead. */
+static void
+test_break(void)
+{
+    size_t i;
+
+    for (i = 0; i < sizeof break_cases / sizeof break_cases[0]; i++) {
+        const struct break_case *test = &break_cases[i];
+        struct editor editor;
+        char command[64];
+
+        start(&editor, test->input);
+        snprintf(command, sizeof command, "wp::set_margin %d", test->margin);
+        run(&editor, command);
+        run(&editor, "wp::set_wrap 1");
+        run(&editor, "move_abs 1 1000");
+        run(&editor, "end_of_line");
+        run(&editor, "probe::typed");
+        if (probe_int(&editor, "a") != test->breaks ||
+            buffer_is(&editor, test->expected) == 0) {
+            printf("  break case %zu: %" PRId64 " breaks\n", i,
+                   probe_int(&editor, "a"));
+        }
+        CHECK(probe_int(&editor, "a") == test->breaks);
+        CHECK(buffer_is(&editor, test->expected));
+        CHECK(test->breaks != 0 || editor.view.line == 0);
+        finish(&editor);
+    }
+}
+
+
+/* A generator of numbers which does not change from run to run. */
+static uint32_t seed = 12345;
+
+static uint32_t
+next_random(void)
+{
+    seed = seed * 1103515245u + 12345u;
+
+    return (seed >> 8) & 0xffffu;
+}
+
+
+/* A made up text: words of one to twelve letters (some are UTF-8), blanks of
+ * one to three characters, some tabs, line breaks, and empty lines. */
+static char *
+make_text(size_t words)
+{
+    static const char letters[] = "abcdefghijklmnopqrstuvwxyz";
+    size_t size = words * 20 + 16;
+    char *text = malloc(size);
+    size_t at = 0;
+    size_t i;
+
+    if (text == NULL) {
+        return NULL;
+    }
+    for (i = 0; i < words; i++) {
+        uint32_t length = 1 + next_random() % 12;
+        uint32_t k;
+        uint32_t pick = next_random() % 10;
+
+        for (k = 0; k < length; k++) {
+            if (next_random() % 7 == 0) {
+                memcpy(text + at, "\xc3\xa9", 2);
+                at += 2;
+            } else {
+                text[at++] = letters[next_random() % 26];
+            }
+        }
+        if (pick == 0) {
+            text[at++] = '\n';
+            text[at++] = '\n';
+        } else if (pick < 3) {
+            text[at++] = '\n';
+        } else if (pick == 3) {
+            text[at++] = '\t';
+        } else {
+            text[at++] = ' ';
+        }
+    }
+    text[at] = '\0';
+
+    return text;
+}
+
+
+/* The width of the text of a line which has no tab, in characters. */
+static size_t
+width_of(const char *text, size_t length)
+{
+    size_t width = 0;
+    size_t offset = 0;
+
+    while (offset < length) {
+        offset += buffer_char_length(text, length, offset);
+        width++;
+    }
+
+    return width;
+}
+
+
+/* The words of a text, joined by single spaces, which is what formatting must
+ * keep (the empty lines are kept by the paragraphs). */
+static char *
+squeeze(const char *text)
+{
+    size_t length = strlen(text);
+    char *out = malloc(length + 1);
+    size_t at = 0;
+    size_t i;
+    int pending = 0;
+
+    if (out == NULL) {
+        return NULL;
+    }
+    for (i = 0; i < length; i++) {
+        if (text[i] == ' ' || text[i] == '\t' || text[i] == '\n') {
+            pending = at > 0;
+        } else {
+            if (pending != 0) {
+                out[at++] = ' ';
+                pending = 0;
+            }
+            out[at++] = text[i];
+        }
+    }
+    out[at] = '\0';
+
+    return out;
+}
+
+
+/* The text of the buffer as a string which the caller frees. */
+static char *
+buffer_string(const struct editor *editor)
+{
+    size_t length = 0;
+    char *bytes = buffer_to_bytes(editor->buffer, &length);
+    char *text;
+
+    if (bytes == NULL) {
+        return calloc(1, 1);
+    }
+    text = realloc(bytes, length + 1);
+    if (text == NULL) {
+        free(bytes);
+
+        return NULL;
+    }
+    text[length] = '\0';
+
+    return text;
+}
+
+
+static void
+test_generated(void)
+{
+    static const int64_t margins[] = { 2, 3, 8, 20, 40, 79 };
+    struct editor editor;
+    size_t m;
+    int round;
+
+    start(&editor, "");
+    for (round = 0; round < 6; round++) {
+        char *text = make_text(400);
+
+        CHECK(text != NULL);
+        if (text == NULL) {
+            return;
+        }
+        for (m = 0; m < sizeof margins / sizeof margins[0]; m++) {
+            int justify;
+
+            for (justify = 0; justify < 2; justify++) {
+                char command[64];
+                char *out;
+                char *words_in = squeeze(text);
+                char *words_out;
+                const char *line;
+                int bad_width = 0;
+
+                reload(&editor, text);
+                snprintf(command, sizeof command, "wp::set_margin %d",
+                         conv_int(margins[m]));
+                run(&editor, command);
+                snprintf(command, sizeof command, "wp::set_justify %d",
+                         justify);
+                run(&editor, command);
+                run(&editor, "probe::format_all");
+                out = buffer_string(&editor);
+                words_out = squeeze(out);
+                CHECK(words_in != NULL && words_out != NULL);
+                if (words_in != NULL && words_out != NULL) {
+                    CHECK_TEXT(words_out, words_in);
+                }
+
+                /* No line is wider than the margin unless it is one word. */
+                line = out;
+                while (*line != '\0') {
+                    size_t n = strcspn(line, "\n");
+
+                    if (width_of(line, n) > conv_size(margins[m]) &&
+                        memchr(line, ' ', n) != NULL &&
+                        line[0] != ' ' && line[0] != '\t') {
+                        bad_width++;
+                    }
+                    line += line[n] == '\0' ? n : n + 1;
+                }
+                CHECK(bad_width == 0);
+                if (justify == 0) {
+                    run(&editor, "probe::format_all");
+                    CHECK(buffer_is(&editor, out));
+                }
+                free(words_in);
+                free(words_out);
+                free(out);
+            }
+        }
+        free(text);
+    }
+    finish(&editor);
+}
+
+
+/* A paragraph of three hundred thousand words takes a moment, not a minute. */
+static void
+test_big(void)
+{
+    size_t words = 300000;
+    size_t size = words * 4 + 1;
+    char *text = malloc(size);
+    struct editor editor;
+    size_t i;
+    size_t lines = 0;
+    char *out;
+
+    CHECK(text != NULL);
+    if (text == NULL) {
+        return;
+    }
+    for (i = 0; i < words; i++) {
+        memcpy(text + i * 4, "ab  ", 4);
+    }
+    text[size - 1] = '\0';
+    start(&editor, "");
+    reload(&editor, text);
+    run(&editor, "wp::set_margin 70");
+    run(&editor, "probe::format_all");
+    out = buffer_string(&editor);
+    CHECK(out != NULL);
+    if (out != NULL) {
+        for (i = 0; out[i] != '\0'; i++) {
+            if (out[i] == '\n') {
+                lines++;
+            }
+        }
+        CHECK(lines == 13043);
+    }
+    free(out);
+    free(text);
+    finish(&editor);
+}
+
+
+/* The margin counts columns: a wide character is two, a combining mark
+ * none. */
+static void
+test_wide_words(void)
+{
+    struct editor editor;
+
+    start(&editor, "\xe4\xb8\x96\xe4\xb8\x96 ab cd\n");
+    run(&editor, "wp::set_margin 6");
+    run(&editor, "probe::format_all");
+    CHECK(buffer_is(&editor, "\xe4\xb8\x96\xe4\xb8\x96\nab cd\n"));
+    finish(&editor);
+
+    start(&editor, "e\xcc\x81" "e\xcc\x81 ab cd\n");
+    run(&editor, "wp::set_margin 5");
+    run(&editor, "probe::format_all");
+    CHECK(buffer_is(&editor, "e\xcc\x81" "e\xcc\x81 ab\ncd\n"));
     finish(&editor);
 }
 
@@ -967,8 +1704,18 @@ main(void)
     }
     test_settings();
     test_wrap_text();
+    test_formats();
+    test_bounds();
+    test_blocks();
+    test_no_change();
     test_paragraph();
     test_center();
+    test_center_table();
+    test_center_between();
+    test_break();
+    test_generated();
+    test_big();
+    test_wide_words();
     test_center_cursor();
     test_center_mark();
     test_typing();
@@ -976,11 +1723,11 @@ main(void)
     test_copyright();
     tmp_remove_tree(root);
     if (failures != 0) {
-        printf("test_macro_wrap: %d checks failed\n", failures);
+        printf("test_macro_wp: %d checks failed\n", failures);
 
         return 1;
     }
-    printf("test_macro_wrap: all checks passed\n");
+    printf("test_macro_wp: all checks passed\n");
 
     return 0;
 }

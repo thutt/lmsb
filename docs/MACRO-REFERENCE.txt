@@ -2460,6 +2460,47 @@ bytes.  A character of UTF-8 which has more than one byte counts for each.
       run lib_compress::rest
       result "[a..b]"
 
+  string_columns (string text, int column)
+      The number of screen columns which text takes when it starts at the
+      column (from 1) of the current buffer.  The rule is the one of the
+      buffer: a character of East Asian width takes two columns, a combining
+      mark none, a tab goes to the next tab stop of the buffer and every other
+      character takes one; a byte which is not valid UTF-8 takes one.  A column
+      below 1 is an error.  A module which fills text to a width (the module
+      wp) uses it.
+
+  [lib_columns.cb]
+      module lib_columns {
+          // A letter takes one column, also when it has more than one byte, and
+          // a character of East Asian width takes two.
+          string widths(void)
+          {
+              string trail;
+
+              sprintf(trail, "%d %d %d", string_columns("abc", 1),
+                      string_columns("\xc3\xa9", 1),
+                      string_columns("\xe4\xb8\x96", 1));
+              return trail;
+          }
+
+          // A tab goes to the next tab stop of the buffer (every 8 columns at
+          // first), so its width depends on the column where the text starts.
+          string tabs(void)
+          {
+              string trail;
+
+              sprintf(trail, "%d %d", string_columns("\t", 1),
+                      string_columns("a\t", 5));
+              return trail;
+          }
+      }
+  [lib_columns.expect]
+      editor
+      run lib_columns::widths
+      result "3 1 2"
+      run lib_columns::tabs
+      result "8 4"
+
   upper (string s)
       s with the ASCII letters a to z made capitals.  Other bytes stay.
 
@@ -2672,6 +2713,27 @@ format".
   error (string format, ...)
       The same, marked as an error (the editor shows it as one).  The macro
       goes on.  Returns void.
+
+  raise_error (string format, ...)
+      Ends the running macro with an error whose text is the message of the
+      format (9.3), as an error of a primitive does: the commands which ran
+      from it stop, and the person sees the text with the place of the call.
+      The macro cannot go on.  Does not return.
+
+  [lib_raise_error.cb]
+      module lib_raise_error {
+          // The macro ends at the call, with the message as its error; the text
+          // after the call is not run.
+          int check(void)
+          {
+              raise_error("bad input %s", "x");
+              return 1;
+          }
+      }
+  [lib_raise_error.expect]
+      editor
+      run lib_raise_error::check
+      error lib_raise_error.cb:6:9: bad input x (in lib_raise_error::check)
 
   inq_message (out string text)
       The last message which was shown goes into text.  Returns 1 if there is
@@ -8264,8 +8326,8 @@ the module search (9.14).
 The design is in docs/WP-DESIGN.txt.  The settings of word processing belong
 to the buffer: the right margin (a column from 2 to 1000, counted from 1, 70
 at first; text may fill the columns 1 to the margin), word wrap (off at first)
-and justification (off at first).  The primitives act on the current buffer,
-the one the cursor is in.
+and justification (off at first).  The functions of the module wp (macros/wp.cb)
+act on the current buffer, the one the cursor is in.
 
 A paragraph is a run of lines which are not empty (an empty line has nothing
 but blanks).  It starts with a first line, and goes on with the lines which
@@ -8288,27 +8350,27 @@ at blanks.
 A command which changes the text is one step of undo, and ends the step
 before it, so that it does not join the typing before it.
 
-  wrap_set_margin (int column)
+  wp::set_margin (int column)
       Sets the margin of the buffer.  Returns the margin it had.  A column
       which is below 2 or above 1000 is an error.
 
-  wrap_inq_margin ()
+  wp::inq_margin ()
       The margin of the buffer.
 
-  wrap_set_wrap (int on)
+  wp::set_wrap (int on)
       Turns word wrap on (any value but 0) or off for the buffer.  Returns
       the old state, 0 or 1.
 
-  wrap_inq_wrap ()
+  wp::inq_wrap ()
       1 if word wrap is on in the buffer, else 0.
 
-  wrap_set_justify (int on)
+  wp::set_justify (int on)
       Turns justification on or off for the buffer; returns the old state.
 
-  wrap_inq_justify ()
+  wp::inq_justify ()
       1 if justification is on in the buffer, else 0.
 
-  wrap_paragraph ()
+  wp::paragraph ()
       Reformats the marked lines (every paragraph in them, the mark goes
       away; a mark of characters which ends at the start of a line does not
       take that line, a column mark takes the lines of its two ends), or, with
@@ -8317,7 +8379,7 @@ before it, so that it does not join the typing before it.
       last line.  Returns 1, or 0 if there was nothing to reformat (the
       cursor line is empty, or the mark is empty).
 
-  wrap_center_line ()
+  wp::center_line ()
       Centers the text of the cursor line between the first column and the
       margin: the blanks at its ends go and spaces (no tabs) are put in front;
       a line wider than the margin has no indent.  The cursor keeps its place
@@ -8326,7 +8388,7 @@ before it, so that it does not join the typing before it.
       The anchor of a mark of characters or a column mark in the line moves
       in the same way.  Returns 1, or 0 when the cursor is beyond the last line.
 
-  wrap_typed ()
+  wp::typed ()
       For the key of a typed character: call it after self_insert.  When word
       wrap is on, the character is not a blank, the cursor is at the end of
       its line and the text of the line is wider than the margin, the line is
@@ -8339,9 +8401,17 @@ before it, so that it does not join the typing before it.
       lmsb::_invalid_key calls it, so word wrap works for every key which
       types.
 
-  wrap_text (string text, int margin, int justify)
+  wp::format_text (string text, int margin, int justify)
       The text with every paragraph reformatted for the margin (tab stops
-      every 8 columns), with justification if justify is not 0.  Nothing in
+      every 8 columns), with justification if justify is not 0.  The line
+      ends of the text are line feeds.  Nothing in the editor changes.  A
+      margin which is not a column from 2 to 1000 is an error.
+
+  wp::center_text (string text, int left, int margin)
+      The text of a line centered between the column left, which stays empty
+      (0 for none), and the margin: the blanks at its ends go and spaces (no
+      tabs) are put in front.  A line which is as wide as the space, or wider,
+      has no indent, and a line of nothing but blanks is empty.  Nothing in
       the editor changes.  A margin which is not a column from 2 to 1000 is
       an error.
 
@@ -8355,34 +8425,35 @@ before it, so that it does not join the typing before it.
               return text;
           }
 
-          // wrap_text (text, margin, justify) gives the text with every
+          // wp::format_text (text, margin, justify) gives the text with every
           // paragraph put into lines of at most margin columns; the buffer and
           // the settings are not touched.  Here it is put into the buffer to
           // be seen.
           string formatted(void)
           {
-              insert("%s", wrap_text("one two three four\n", 9, 0));
-              return number(wrap_inq_margin());
+              insert("%s", wp::format_text("one two three four\n", 9, 0));
+              return number(wp::inq_margin());
           }
 
           // With justify not 0 every line of a paragraph but the last is
           // filled with spaces between the words to end at the margin.
           void justified(void)
           {
-              insert("%s", wrap_text("aa bb cc ddd\n", 11, 1));
+              insert("%s", wp::format_text("aa bb cc ddd\n", 11, 1));
           }
 
           // Empty lines stay, a paragraph ends at one; a word wider than the
           // margin has a line of its own.
           void paragraphs(void)
           {
-              insert("%s", wrap_text("a\nb\n\nlonger-than-that x\n", 6, 0));
+              insert("%s",
+                     wp::format_text("a\nb\n\nlonger-than-that x\n", 6, 0));
           }
 
           // The margin is a column from 2 to 1000.
           int bad_margin(void)
           {
-              return wrap_text("a b", 1, 0) == "";
+              return wp::format_text("a b", 1, 0) == "";
           }
       }
   [wp_text.expect]
@@ -8398,8 +8469,8 @@ before it, so that it does not join the typing before it.
       run wp_text::paragraphs
       buffer-is a b\n\nlonger-than-that\nx\n\n
       run wp_text::bad_margin
-      error wp_text.cb:37:16: wrap_text: the margin is a column from 2 to
-        1000 (in wp_text::bad_margin)
+      error wp.cb:207:13: wp::format_text: the margin is a column from 2 to
+        1000 (in wp::check_margin)
 
   [wp_settings.cb]
       module wp_settings {
@@ -8419,30 +8490,30 @@ before it, so that it does not join the typing before it.
           {
               string trail;
 
-              trail = number(wrap_set_margin(30));
-              trail += " " + number(wrap_inq_margin());
-              trail += " " + number(wrap_set_wrap(1));
-              trail += number(wrap_inq_wrap());
-              trail += " " + number(wrap_set_justify(5));
-              trail += number(wrap_inq_justify());
-              trail += " " + number(wrap_set_wrap(0));
-              trail += number(wrap_inq_wrap());
+              trail = number(wp::set_margin(30));
+              trail += " " + number(wp::inq_margin());
+              trail += " " + number(wp::set_wrap(1));
+              trail += number(wp::inq_wrap());
+              trail += " " + number(wp::set_justify(5));
+              trail += number(wp::inq_justify());
+              trail += " " + number(wp::set_wrap(0));
+              trail += number(wp::inq_wrap());
               return trail;
           }
 
           // A margin which is not a column is an error and changes nothing.
           int bad_margin(void)
           {
-              return wrap_set_margin(1001);
+              return wp::set_margin(1001);
           }
 
-          // wrap_typed is called by the key of a typed character, after the
+          // wp::typed is called by the key of a typed character, after the
           // character was inserted.  With nothing typed, as here, it does
           // nothing and gives 0, the number of breaks made.
           int typed(void)
           {
-              wrap_set_wrap(1);
-              return wrap_typed();
+              wp::set_wrap(1);
+              return wp::typed();
           }
       }
   [wp_settings.expect]
@@ -8450,8 +8521,8 @@ before it, so that it does not join the typing before it.
       run wp_settings::settings
       result "70 30 01 01 10"
       run wp_settings::bad_margin
-      error wp_settings.cb:32:16: wrap_set_margin: the margin is a column from
-        2 to 1000 (in wp_settings::bad_margin)
+      error wp.cb:207:13: wp::set_margin: the margin is a column from 2 to 1000
+        (in wp::check_margin)
       run wp_settings::typed
       result 0
 
@@ -8473,7 +8544,7 @@ before it, so that it does not join the typing before it.
               return number(line) + "," + number(column);
           }
 
-          // wrap_paragraph reformats the paragraph of the cursor line (it ends
+          // wp::paragraph reformats the paragraph of the cursor line (it ends
           // at an empty line or at a line of another indent) with the margin
           // of the buffer, and puts the cursor at the start of the line after
           // it.  It gives 1, or 0 when the line is empty.  The whole change is
@@ -8482,10 +8553,10 @@ before it, so that it does not join the typing before it.
           {
               string trail;
 
-              wrap_set_margin(20);
+              wp::set_margin(20);
               move_abs(2, 1);
-              trail = number(wrap_paragraph()) + " " + at();
-              trail += " " + number(wrap_paragraph());
+              trail = number(wp::paragraph()) + " " + at();
+              trail += " " + number(wp::paragraph());
               undo(1);
               return trail;
           }
@@ -8497,23 +8568,23 @@ before it, so that it does not join the typing before it.
               string trail;
               int first_line, first_column, last_line, last_column;
 
-              wrap_set_margin(20);
+              wp::set_margin(20);
               drop_anchor(3);
               move_abs(2, 1);
-              trail = number(wrap_paragraph()) + " " + at();
+              trail = number(wp::paragraph()) + " " + at();
               trail += " " + number(inq_marked(first_line, first_column,
                                                last_line, last_column));
               return trail;
           }
 
-          // wrap_center_line puts the text of the cursor line in the middle
+          // wp::center_line puts the text of the cursor line in the middle
           // between the first column and the margin.  The cursor
           // keeps its place: here it is two columns after the end of the text.
           string center(void)
           {
-              wrap_set_margin(11);
+              wp::set_margin(11);
               move_abs(1, 5);
-              return number(wrap_center_line()) + " " + at();
+              return number(wp::center_line()) + " " + at();
           }
       }
   [wp_edit.expect]
@@ -9868,8 +9939,13 @@ the reason.
   buffer_set_lines (int first, int count, list lines)
       Replaces count lines from the line first (from 1) by the items of the
       list, each a line.  With count 0 the lines are inserted; with an empty
-      list the lines are deleted.  The cursor stays where it was.  Returns:
-      The number of lines which were written, or 0 if the buffer refused.
+      list the lines are deleted.  The lines written end as the line at the
+      place did (the first line replaced, or the line before which they go;
+      the line before that one, or the default line end of the buffer, when it
+      has none); when the lines replaced include a last line which has no line
+      end, the last line written has none either.  The cursor stays where it
+      was.  Returns: The number of lines which were written, or 0 if the
+      buffer refused.
 
   buffer_set_listed (int id, int listed)
       Makes a buffer appear in the list of buffers (inq_buffer_count and
@@ -11149,6 +11225,7 @@ names, with the place where each is described.
   push_back                          9.15
   put_parm                           9.4
   raise_anchor                       9.8
+  raise_error                        9.3
   read                               9.6
   read_char                          9.15
   read_data_file                     9.15
@@ -11291,6 +11368,7 @@ names, with the place where each is described.
   static                             4.2
   stop_job                           9.13
   string                             3
+  string_columns                     9.1
   string_match                       9.27
   string_replace                     9.27
   strlen                             9.1
@@ -11363,21 +11441,22 @@ names, with the place where each is described.
   words::delete_next                 9.20
   words::delete_previous             9.20
   wp::center_key                     9.14
+  wp::center_line                    9.18
+  wp::center_text                    9.18
+  wp::format_text                    9.18
+  wp::inq_justify                    9.18
+  wp::inq_margin                     9.18
+  wp::inq_wrap                       9.18
   wp::justify_toggle                 9.14
   wp::margin_key                     9.14
+  wp::paragraph                      9.18
   wp::paragraph_key                  9.14
+  wp::set_justify                    9.18
+  wp::set_margin                     9.18
   wp::set_margin_from                9.14
+  wp::set_wrap                       9.18
+  wp::typed                          9.18
   wp::wrap_toggle                    9.14
-  wrap_center_line                   9.18
-  wrap_inq_justify                   9.18
-  wrap_inq_margin                    9.18
-  wrap_inq_wrap                      9.18
-  wrap_paragraph                     9.18
-  wrap_set_justify                   9.18
-  wrap_set_margin                    9.18
-  wrap_set_wrap                      9.18
-  wrap_text                          9.18
-  wrap_typed                         9.18
   write_block                        9.8
   write_buffer                       9.7
   write_file_lines                   9.27

@@ -1,0 +1,39 @@
+// Copyright (c) 2026 Logic Magicians Software
+//
+// lmsb is free software: you can redistribute it and/or modify it under
+// the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version.
+//
+// lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+// WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+// details.
+//
+// You should have received a copy of the GNU General Public License along
+// with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+module lib_columns {
+    // A letter takes one column, also when it has more than one byte, and
+    // a character of East Asian width takes two.
+    string widths(void)
+    {
+        string trail;
+
+        sprintf(trail, "%d %d %d", string_columns("abc", 1),
+                string_columns("\xc3\xa9", 1),
+                string_columns("\xe4\xb8\x96", 1));
+        return trail;
+    }
+
+    // A tab goes to the next tab stop of the buffer (every 8 columns at
+    // first), so its width depends on the column where the text starts.
+    string tabs(void)
+    {
+        string trail;
+
+        sprintf(trail, "%d %d", string_columns("\t", 1),
+                string_columns("a\t", 5));
+        return trail;
+    }
+}

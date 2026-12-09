@@ -344,6 +344,23 @@ Result: The old setting, 1 or 0.
 Messages: none.
 Related: {c:error}, {x:prog-primitives-strings-error}.
 
+.h3 raise_error [prog-primitives-strings-raise-error]
+Ends the running macro with an error whose text is the message of the format
+(see sprintf), as an error of a primitive does.  The commands which ran from
+it stop, and the person sees the text with the place of the call.
+.code
+raise_error (string format, ...)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:format} | a string
+Further values | Any number of values.
+.end
+Result: None; the macro ends and does not go on.
+Messages: the text of the error.
+Related: {c:error}, {x:prog-primitives-strings-error}.
+
 .h3 rindex [prog-primitives-strings-rindex]
 Returns the position (from 1) of the last place that needle occurs in s, or 0.
 .code
@@ -390,6 +407,25 @@ Further values | Any number of values.
 Result: None; the value is void.
 Messages: none.
 Related: {c:atoi}, {x:prog-primitives-strings-atoi}.
+
+.h3 string_columns [prog-primitives-strings-string-columns]
+Returns the number of screen columns which a text takes when it starts at a
+column of the current buffer.  The rule is the one of the buffer: a character of
+East Asian width takes two columns, a combining mark none, a tab goes to the
+next tab stop of the buffer and every other character takes one; a byte which
+is not valid UTF-8 takes one.
+.code
+string_columns (string text, int column)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:text} | a string
+{c:column} | an int, from 1
+.end
+Result: The number of columns which the text takes.
+Messages: the column is from 1.
+Related: {c:strlen}, {x:prog-primitives-strings-strlen}.
 
 .h3 strlen [prog-primitives-strings-strlen]
 Returns the number of bytes of s.

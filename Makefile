@@ -231,8 +231,7 @@ PROGRAM_OBJECTS = main args charwidth screen boxdraw ctldraw keynames buffer \
 	pattern \
 	search \
 	macro_search \
-	wrap \
-	macro_wrap \
+	macro_text \
 	complete \
 	picklist \
 	macro_path \
@@ -312,8 +311,7 @@ TESTS = test_screen test_keynames test_boxdraw test_buffer test_cursor \
 	test_pattern \
 	test_search \
 	test_macro_search \
-	test_wrap \
-	test_macro_wrap \
+	test_macro_wp \
 	test_macro_ui \
 	test_filetabs \
 	test_term \
@@ -503,8 +501,7 @@ CORE_OBJECTS = args charwidth screen keynames boxdraw ctldraw buffer cursor \
 	pattern \
 	search \
 	macro_search \
-	wrap \
-	macro_wrap \
+	macro_text \
 	complete \
 	picklist \
 	macro_path \

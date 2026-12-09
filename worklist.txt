@@ -2414,7 +2414,8 @@ C168 done    [R1 p3] Alt-H (center) leaves the cursor at the start of the
              blanks that the centering added.
              Done: wrap_center_line keeps the cursor in the text (blanks
              before the text: the start of the text; after the end: the same
-             distance from the end); tests in test_macro_wrap.c.
+             distance from the end); tests in test_macro_wp.c (it was
+             test_macro_wrap.c).
 C169 done    [R1 p1] Regression (owner, 2026-12-08): in an untitled file press
              Alt-H to center a line, then Enter.  The cursor returns to the
              column of the centered line, which is right, but the blanks of
@@ -3043,8 +3044,16 @@ C194 open    [R1 p3] Move the help into macros [M].  help.c and macro_help.c
              text properties (add buffer_prop_set and buffer_prop_get, P12, in
              this item).
 
-C195 open    [R1 p3] Move the word processing into macros [M].  wrap.c and
+C195 done    [R1 p3] Move the word processing into macros [M].  wrap.c and
              macro_wrap.c (about 1480 lines) over bulk text.
+             Done: the module wp (macros/wp.cb) has the settings of the
+             buffer, the reformatting, the centering, the word wrap while
+             typing and the text formatting, over buffer_get_lines and
+             buffer_set_lines.  C additions (small, general): string_columns
+             and raise_error (macro_text.c), and buffer_set_lines keeps the
+             line ends.  src/wrap.[ch], src/macro_wrap.[ch] and their tests
+             are removed; the tests of the macro version are in
+             tests/test_macro_wp.c.
 
 C196 open    [R1 p3] Move the routines, the scrap ring and the lock note into
              macros [M].  session_routines.c, session_ring.c, session_lock.c and

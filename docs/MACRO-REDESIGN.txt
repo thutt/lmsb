@@ -703,8 +703,12 @@ ints or strings.  64 maps at a time (MAP_MAX), 1048576 keys for each.
     out, without the line ends; returns how many were read.
   int buffer_set_lines (int first, int count, list lines)
     Replaces count lines from first by the lines of the list (count 0
-    inserts, an empty list deletes).  One undo group.  Returns the number
-    of lines written; honours read only.
+    inserts, an empty list deletes).  One undo group.  The lines written
+    end as the line at the place did (the first line replaced, or the line
+    before which they go; the line before that one, or the default line
+    end of the buffer, when it has none); when the lines replaced include
+    a last line which has no line end, the last line written has none
+    either.  Returns the number of lines written; honours read only.
   int read_file_lines (string path, list out)
     Reads a local file into out, one item for each line; returns the number
     of lines or -1 (inq_core_error () says why).  The limit is max_list.
