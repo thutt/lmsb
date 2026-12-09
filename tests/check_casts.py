@@ -33,7 +33,7 @@ import os
 import re
 import sys
 
-LIMIT = 19
+LIMIT = 18
 
 KEYWORDS = (r"(?:(?:unsigned|signed|long|short|int|char|double|float|void|"
             r"_Bool)(?:\s+(?:unsigned|signed|long|short|int|char|double))*)")
