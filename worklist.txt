@@ -3180,6 +3180,46 @@ C207 open    [R1 p1] Fix the in-editor manuals (owner, 2026-12-09: "Fix
              and checks the links, the width and the marks, and a window script
              for the key on three languages and the manual list.  The first
              observations of the owner, when he gives them, come first.
+             First observation (owner, 2026-12-09): in the manual of the module
+             dialog (docs/manual/macros/dialog.src, the table of commands) the
+             row of dialog::confirm reads "1 or 0 | Ask a question; 1 for Yes,
+             0 for No." and the row wraps badly in the text form ("Yes, 0 for
+             No." on a line of its own).  The result must be a boolean, and a
+             boolean is only true and false (item C208); the row is then "true
+             or false | Ask a question; true for yes, false for no" with the
+             continuation under the column of its text.  Check every table row of
+             every manual for the same wrapping fault (the widths of the columns
+             of the text form in scripts/docgen/mktext.py).
+
+C208 open    [R1 p2] A boolean type in the macro language (owner, 2026-12-09,
+             about dialog::confirm which returns "1 or 0": "This should be a
+             boolean value.  And boolean is only True and False.").  The macro
+             language has no boolean type: the primitives answer 0 or 1 and the
+             manuals say "1 or 0", "1 for Yes", "0 for No".  Decisions
+             (coordinator): (1) a type bool with the literals true and false;
+             the comparison and logical operators (== != < > <= >= && || !) give a
+             bool; a bool prints as true or false; a bool and an int are not the
+             same type (a conversion by an explicit function only).  (2) The
+             conditions of if, while, for and do take a bool; for the time of the
+             change an int is still accepted and reported by a lint of the
+             macro files (a warning with the file and line), and after the
+             macros of lmsb are converted the engine refuses an int in a
+             condition with an error ("a condition must be true or false"), as
+             the owner's C rule says.  (3) Every primitive and macro whose answer
+             is a yes or no returns a bool: find them in docs/MACRO-REFERENCE.txt
+             and the manuals (the answers "1 or 0", "1 for", "0 for"), and in the
+             code (macro_return_int (call, x != 0)); the others keep the int.
+             (4) The manuals say "true or false" and never "1 or 0", "yes or no"
+             or "on or off" for a boolean (a lint rule in checkeditorial for the
+             words).  (5) The settings of the configuration (true and false
+             already) and the languages data are not changed.  (6) The macros of
+             macros/ and tests/macros are converted (the conditions that use the
+             result of a function), with the tests green after each step; the
+             primitives that become bool are tested with the new type.  H.  It
+             touches the engine, the primitive tables and every module, so it is
+             a job of its own after the moves of the redesign; the first step
+             (the type, the literals, the operators and the lint) can start at
+             once.
 
 Modules to reimplement (details in the module notes)
 ------------------------------------------------------
