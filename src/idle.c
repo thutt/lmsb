@@ -21,6 +21,7 @@
 #include "idle.h"
 
 #include "conv.h"
+#include "macro_core.h"
 #include "macro_edit.h"
 
 #include <stdio.h>
@@ -48,11 +49,16 @@ idle_now_ms(void)
 
 
 int
-idle_add(struct idle *idle, const char *command, int buffer)
+idle_add(struct idle *idle, const char *command, int buffer,
+         const char *module)
 {
     size_t i;
 
-    if (command[0] == '\0' || strlen(command) >= IDLE_COMMAND) {
+    if (module == NULL) {
+        module = "";
+    }
+    if (command[0] == '\0' || strlen(command) >= IDLE_COMMAND ||
+        strlen(module) >= IDLE_MODULE) {
         return 0;
     }
     for (i = 0; i < IDLE_MAX; i++) {
@@ -64,6 +70,7 @@ idle_add(struct idle *idle, const char *command, int buffer)
             idle->next_id++;
             task->buffer = buffer;
             snprintf(task->command, sizeof task->command, "%s", command);
+            snprintf(task->module, sizeof task->module, "%s", module);
             idle->count++;
 
             return task->id;
@@ -177,7 +184,7 @@ prim_idle_task(struct macro_call *call)
     }
 
     return macro_return_int(call, idle_add(idle, macro_arg_string(call, 0),
-                                           buffer));
+                                           buffer, macro_core_module(call)));
 }
 
 

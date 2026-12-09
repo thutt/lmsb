@@ -2425,6 +2425,9 @@ bytes.  A character of UTF-8 which has more than one byte counts for each.
   ltrim (string s)
       s without the white space at its start.
 
+  strip (string s)
+      s without the white space at its start and at its end.
+
   compress (string s)
       s with every run of blanks (spaces and tabs) cut to its last character
       and the blanks at its end taken away; a string of blanks gives "".  The
@@ -2839,7 +2842,9 @@ format".
       during every slice, and the buffer which was current is current again
       afterwards, with the order of use of the buffers as it was.  At most 8
       tasks exist and the slices go round them.  No task gets a slice while a
-      macro waits for events in process ().  Returns the number of the
+      macro waits for events in process ().  The command is run as the
+      module of the macro which called idle_task, so it may name a static
+      macro of that module.  Returns the number of the
       task (from 1, not used again), or 0 when there are 8 tasks or the
       command is empty or longer than 255 bytes.  The guide to the macro
       language has a worked example (chapter 16).
@@ -9789,6 +9794,11 @@ argument gives 0, and inq_core_error gives the reason.
       job.  A job which waits is removed.  Returns: 1, or 0 if there is no
       such job.
 
+  job_busy ()
+      Returns how many jobs which wait or run are not daemons (flag 64 of
+      job_start).  0 means that all the jobs somebody waits for are done,
+      even when a daemon runs.  Returns: An int, the number of jobs.
+
   job_list ()
       Returns the numbers of the jobs which wait or run.  Returns: A list of
       ints.
@@ -9808,7 +9818,10 @@ argument gives 0, and inq_core_error gives the reason.
       a file whose bytes are written).  flags are added: 1 shell line, 2
       keep the input open for job_write, 4 give output one line at a time
       without the line end, 8 give output as hexadecimal text, 16 input is a
-      file name, 32 no input pipe.  limit is the most bytes of output which
+      file name, 32 no input pipe, 64 the job is a daemon: a service which
+      runs on (a master connection), which job_busy does not count and
+      which the loop of the editor reads every 100 milliseconds when no
+      other job runs.  limit is the most bytes of output which
       are given (0 means 16777216); the rest is read and dropped.  tag is an
       int, or a text which is not empty: it is given to every command of the
       job as its last argument, so that a module needs no table of its own
@@ -10759,6 +10772,7 @@ names, with the place where each is described.
   inq_mouse                          9.23
   inq_mouse_text                     9.23
   inq_system                         9.9
+  job_busy                           9.26
   job_close_input                    9.26
   job_kill                           9.26
   job_list                           9.26
@@ -11293,6 +11307,7 @@ names, with the place where each is described.
   string                             3
   string_match                       9.27
   string_replace                     9.27
+  strip                              9.1
   strlen                             9.1
   substr                             9.1
   swap_anchor                        9.8

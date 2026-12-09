@@ -43,6 +43,7 @@
 
 #define IDLE_MAX 8              /* Tasks at most. */
 #define IDLE_COMMAND 256        /* Bytes of the command, with its end. */
+#define IDLE_MODULE 64          /* Bytes of the module name, with its end. */
 #define IDLE_BUDGET_MS 20       /* The time of one slice. */
 #define IDLE_RUN_BUDGET_MS 200  /* The most time which a slice may take. */
 
@@ -50,6 +51,7 @@ struct idle_task {
     int id;                     /* From one, never used again; 0 is free. */
     int buffer;                 /* The number of its buffer, or 0 for none. */
     char command[IDLE_COMMAND];
+    char module[IDLE_MODULE];   /* The module which asked, or empty. */
     unsigned long runs;         /* How many slices were run. */
 };
 
@@ -72,10 +74,13 @@ long long
 idle_now_ms(void);
 
 
-/* Add a task.  Returns its number, or 0 if the command is empty or too long
- * or all IDLE_MAX places are used. */
+/* Add a task.  The command runs as a command of the module (NULL or "" for
+ * none), so that it may name a static macro of that module.  Returns its
+ * number, or 0 if the command is empty or too long or all IDLE_MAX places
+ * are used. */
 int
-idle_add(struct idle *idle, const char *command, int buffer);
+idle_add(struct idle *idle, const char *command, int buffer,
+         const char *module);
 
 
 /* End a task.  Returns 1, or 0 if there is no such task. */

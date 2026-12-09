@@ -56,6 +56,14 @@ module remote {
     }
 
 
+    /* The flags of the master connection of a host: a daemon (64), so that
+     * the jobs which somebody waits for (job_busy) do not include it. */
+    static int flags_master(void)
+    {
+        return 8 + 32 + 64;
+    }
+
+
     /* The most bytes of output of a job: a remote file is as large as a
      * local file may be. */
     static int output_limit(void)
@@ -457,7 +465,7 @@ module remote {
         host_set(host, 1);
         id = job_start(master_argv(host), askpass_env(str(n)), "",
                        ["remote::on_out", "remote::on_err", "remote::on_end"],
-                       "", flags_read(), output_limit(), n);
+                       "", flags_master(), output_limit(), n);
         if (id == 0) {
             host_set(host, 0);
             release(host, inq_core_error());
@@ -955,7 +963,7 @@ module remote {
 
     /* The text of a save goes to the job in slices, from idle slices, so that
      * the window is never held and a large file never fills the pipe. */
-    int pump(int n)
+    static int pump(int n)
     {
         int token;
         int id;
@@ -1084,8 +1092,10 @@ module remote {
     }
 
 
-    /* The number of operations on remote files which have not ended (the
-     * master connections of the hosts, which stay, do not count). */
+    /* The number of operations on remote files which have not ended.  The
+     * master connections of the hosts are not counted.  job_busy does not
+     * replace it, because an operation which waits for its login is not a
+     * job yet. */
     int pending(void)
     {
         return active;
