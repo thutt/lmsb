@@ -62,8 +62,10 @@ module buffers {
 
     /*
      * Make the keys of the buffer list once: Enter and a click of the left
-     * mouse button show the buffer of the line, Del deletes it.  Every key is
-     * a command, so that no key changes the text.
+     * mouse button show the buffer of the line, Del deletes it.  A quick
+     * second or third click on the same cell is counted as a double or triple
+     * click by the mouse code, so those keys do the same as a click.  Every
+     * key is a command, so that no key changes the text.
      */
     static void ensure_map(void)
     {
@@ -75,6 +77,8 @@ module buffers {
         assign_to_key("<Enter>", "buffers::choose_key");
         assign_to_key("<Keypad-Enter>", "buffers::choose_key");
         assign_to_key("<Mouse-1>", "buffers::click_key");
+        assign_to_key("<Double-1>", "buffers::click_key");
+        assign_to_key("<Triple-1>", "buffers::click_key");
         assign_to_key("<Del>", "buffers::remove_key");
         assign_to_key("<Keypad-Del>", "buffers::remove_key");
         keyboard_pop(0);

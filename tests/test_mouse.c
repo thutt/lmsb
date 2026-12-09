@@ -87,6 +87,7 @@ static const char *const probe_module =
     "\n"
     "        keyboard_push(map);\n"
     "        assign_to_key(\"<Mouse-1>\", \"mt::local_click\");\n"
+    "        assign_to_key(\"<Double-1>\", \"mt::local_click\");\n"
     "        keyboard_pop(0);\n"
     "        set_buffer_keyboard(map);\n"
     "    }\n"
@@ -1441,6 +1442,14 @@ test_buffer_map(void)
     release_at(2, 1, 1, 0);
     buffer_text(text, sizeof text);
     CHECK(strstr(text, "L") != NULL);
+
+    /* A quick second click on the same cell is a double click, which the
+     * list buffer takes as a click too. */
+    press_at(2, 1, 1, 0, 2);
+    release_at(2, 1, 1, 0);
+    buffer_text(text, sizeof text);
+    CHECK(strstr(text, "L") != NULL && strchr(strchr(text, 'L') + 1, 'L') !=
+          NULL);
     stop();
 }
 
