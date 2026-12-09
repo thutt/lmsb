@@ -57,8 +57,8 @@ Command | Key | What it does
  | | above.
 {c:windows::down_key} | {k:Shift-Ctrl-Down} | Go to the window
  | | below.
-{c:buffers::list_key} | {k:Alt-b} | List the buffers;
- | | choose or delete one.
+{c:buffers::list_key} | {k:Alt-b} | Make a buffer with the
+ | | list of the buffers.
 {c:buffers::switch_key} | {k:Ctrl-b} | Switch to a buffer by
  | | its name.
 {c:buffers::next_key} | {k:Alt-n} | Show the next buffer.
@@ -105,12 +105,13 @@ Key | What happens
 .end
 
 .h3 Buffers [mac-g1-keys-buffers]
-{k:Alt-b} opens the dialog {c:Buffers   (Del deletes)}, a list of the buffers
-with a filter: letters narrow the list to the buffers whose line contains
-them.  The line of a buffer is its name, then {c:*} when it has changes,
-{c:%} when it is read only, {c:(scratch)} for a buffer with no file, and its
-file.  The choice is shown in the current window.  {k:Del} or {k:Ctrl-minus}
-deletes the chosen buffer, after a question when it has changes.
+{k:Alt-b} makes the read only buffer {c:Buffers}, with a line for each edit
+buffer, and shows it in the current window.  The line of a buffer is its name,
+then {c:*} when it has changes, {c:%} when it is read only, {c:(scratch)} for
+a buffer with no file, and its file.  The cursor starts on the line of the
+buffer that was current.  {k:Enter} on a line, or a click on it, shows that
+buffer in the current window.  {k:Del} deletes the buffer of the line, after a
+question when it has changes.
 
 {k:Ctrl-b} asks "Buffer: " and shows the buffer with that name, with the
 names of the open buffers completed.  An empty answer shows the buffer that

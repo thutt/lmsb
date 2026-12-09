@@ -24,6 +24,9 @@
  */
 
 module buffers {
+    static int list_map;
+    static list listed;
+
     /*
      * The line of the buffer list for the buffer with this number: its name,
      * a star if it has changes, a percent sign if it is read only, the word
@@ -57,17 +60,43 @@ module buffers {
     }
 
 
-    /* The lines of the buffer list, in the order of use. */
-    static list lines(void)
+    /*
+     * Make the keys of the buffer list once: Enter and a click of the left
+     * mouse button show the buffer of the line, Del deletes it.  Every key is
+     * a command, so that no key changes the text.
+     */
+    static void ensure_map(void)
+    {
+        if (list_map != 0) {
+            return;
+        }
+        list_map = new_keyboard();
+        keyboard_push(list_map);
+        assign_to_key("<Enter>", "buffers::choose_key");
+        assign_to_key("<Keypad-Enter>", "buffers::choose_key");
+        assign_to_key("<Mouse-1>", "buffers::click_key");
+        assign_to_key("<Del>", "buffers::remove_key");
+        assign_to_key("<Keypad-Del>", "buffers::remove_key");
+        keyboard_pop(0);
+    }
+
+
+    /* The numbers of the edit buffers in the order of use, without the
+     * buffer with the number "skip". */
+    static list gather(int skip)
     {
         list items;
         int count;
         int at;
+        int id;
 
         count = inq_buffer_count();
         at = 1;
         while (at <= count) {
-            items += describe(inq_buffer_at(at));
+            id = inq_buffer_at(at);
+            if (id != skip) {
+                list_append(items, id);
+            }
             at = at + 1;
         }
 
@@ -75,36 +104,152 @@ module buffers {
     }
 
 
-    /* Alt-B: the list of the buffers, the current one first and then the
-     * others, the one used last first.  Letters typed narrow the list to the
-     * buffers whose line (name and file) contains them.  The one the person
-     * chooses is shown in the current window.  Del or Ctrl-minus delete the
-     * chosen buffer (asking first when it has changes), and the list comes
-     * back with the same filter and the choice at the same place.  Returns 1
-     * if a buffer was chosen. */
-    int list_key(void)
+    /*
+     * Make the buffer list again and show it in the current window.  The
+     * buffer "Buffers" is read only and a scratch buffer, and it is not one
+     * of its own lines.  The cursor goes to the line "line", or, when that
+     * is 0, to the line of the buffer which is current now (the first line
+     * when the list is current).  Returns 1 if the list is shown.
+     */
+    static int show_list(int line)
     {
-        string filter;
-        string typed;
-        int choice;
-        int first;
+        int at;
+        int id;
+        int current;
+        int old;
+        list items;
 
-        filter = "";
-        first = 1;
-        while (1) {
-            choice = choice_filter_delete("Buffers   (Del deletes)", lines(),
-                                          first, filter, typed);
-            if (choice >= 0) {
-                break;
-            }
-            filter = typed;
-            first = 0 - choice;
-            if (delete_buffer_ask(inq_buffer_at(first))) {
-                message("Buffer deleted.");
+        current = inq_buffer();
+        old = find_buffer("Buffers");
+        items = gather(old);
+        if (line == 0) {
+            line = list_find(items, current);
+        }
+        if (old != 0) {
+            set_buffer(old);
+            set_read_only(0);
+            delete_curr_buffer();
+            if (list_count(items) == 0) {
+                /* Deleting the last list made an empty buffer. */
+                items = gather(0);
             }
         }
+        listed = items;
+        id = create_buffer("Buffers", "", 1);
+        if (id == 0) {
+            error("There is no room for the list of the buffers.");
 
-        return show(choice);
+            return 0;
+        }
+        set_buffer(id);
+        ensure_map();
+        set_buffer_keyboard(list_map);
+        at = 1;
+        while (at <= list_count(listed)) {
+            insert("%s\n", describe(list_get(listed, at)));
+            at = at + 1;
+        }
+        if (line < 1) {
+            line = 1;
+        }
+        if (line > list_count(listed)) {
+            line = list_count(listed);
+        }
+        goto_line(line);
+        set_read_only(1);
+        message("The buffers: Enter or a click shows one, Del deletes it.");
+
+        return 1;
+    }
+
+
+    /* Alt-B: the list of the edit buffers in a buffer of its own. */
+    int list_key(void)
+    {
+        return show_list(0);
+    }
+
+
+    /* The buffer of the line of the cursor in the list, or 0. */
+    static int line_buffer(void)
+    {
+        int line;
+        int column;
+
+        if (find_buffer("Buffers") != inq_buffer()) {
+            return 0;
+        }
+        inq_position(line, column);
+        if (line < 1 || line > list_count(listed)) {
+            return 0;
+        }
+
+        return list_get(listed, line);
+    }
+
+
+    /* Show the buffer of the line of the cursor in the current window. */
+    static int choose_line(void)
+    {
+        int id;
+
+        id = line_buffer();
+        if (id == 0) {
+            message("There is no buffer on this line.");
+
+            return 0;
+        }
+        set_buffer(id);
+
+        return 1;
+    }
+
+
+    /* Enter in the list: show the buffer of the line. */
+    int choose_key(void)
+    {
+        return choose_line();
+    }
+
+
+    /* A click in the list: show the buffer of the line which was clicked. */
+    int click_key(void)
+    {
+        int line;
+        int column;
+
+        if (inq_mouse_text(line, column) != 1) {
+            return 0;
+        }
+        mouse_goto();
+
+        return choose_line();
+    }
+
+
+    /* Del in the list: delete the buffer of the line, asking first when it
+     * has changes, and make the list again with the cursor on the same line.
+     * Returns 1 if the buffer was deleted. */
+    int remove_key(void)
+    {
+        int id;
+        int line;
+        int column;
+
+        id = line_buffer();
+        if (id == 0) {
+            message("There is no buffer on this line.");
+
+            return 0;
+        }
+        inq_position(line, column);
+        if (!delete_buffer_ask(id)) {
+            return 0;
+        }
+        show_list(line);
+        message("Buffer deleted.");
+
+        return 1;
     }
 
 

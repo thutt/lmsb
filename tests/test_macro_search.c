@@ -552,6 +552,7 @@ test_buffer_list(void)
     struct fixture fx;
     int64_t first;
     int64_t second;
+    int64_t list;
 
     start(&fx, "one\n");
     first = go(&fx, "return inq_buffer();");
@@ -562,24 +563,32 @@ test_buffer_list(void)
     CHECK_TEXT(macro_key_command(fx.editor.engine, "<Alt-b>"),
                "buffers::list_key");
 
-    /* Down to the second item and Enter: the first buffer is current. */
-    script_reset(&fx.script);
-    script_key(&fx.script, "Down", "", 0);
-    script_key(&fx.script, "Enter", "\r", 0);
+    /* Alt-b makes the read only buffer "Buffers" and shows it; it has a
+     * line for each of the two buffers and none for itself. */
     press(&fx, "Alt-b", MOD_ALT);
+    list = go(&fx, "return inq_buffer();");
+    CHECK(list != first && list != second);
+    CHECK(go(&fx, "return inq_read_only();") == 1);
+    CHECK(go(&fx, "int l; int c; end_of_buffer(); inq_position(l, c); "
+             "top_of_buffer(); return l;") == 2);
+
+    /* Enter on the first line shows the buffer which was current, and the
+     * list stays a buffer. */
+    press(&fx, "Enter", 0);
+    CHECK(go(&fx, "return inq_buffer();") == second);
+    CHECK(go(&fx, "return find_buffer(\"Buffers\");") == list);
+
+    /* Down to the second line and Enter: the first buffer is current. */
+    press(&fx, "Alt-b", MOD_ALT);
+    press(&fx, "Down", 0);
+    press(&fx, "Enter", 0);
     CHECK(go(&fx, "return inq_buffer();") == first);
 
-    /* Enter on the first item keeps the current buffer. */
-    script_reset(&fx.script);
-    script_key(&fx.script, "Enter", "\r", 0);
+    /* The list is made again: the same buffer, with the buffers of now. */
     press(&fx, "Alt-b", MOD_ALT);
-    CHECK(go(&fx, "return inq_buffer();") == first);
-
-    /* Esc changes nothing. */
-    script_reset(&fx.script);
-    script_key(&fx.script, "Down", "", 0);
-    script_key(&fx.script, "Esc", "\033", 0);
-    press(&fx, "Alt-b", MOD_ALT);
+    CHECK(go(&fx, "int l; int c; end_of_buffer(); inq_position(l, c); "
+             "top_of_buffer(); return l;") == 2);
+    press(&fx, "Enter", 0);
     CHECK(go(&fx, "return inq_buffer();") == first);
     finish(&fx);
 }

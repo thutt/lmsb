@@ -542,16 +542,6 @@ seen_has(const char *text)
 }
 
 
-/* The place of a text in what was seen, or -1. */
-static ptrdiff_t
-seen_at(const char *text)
-{
-    const char *at = strstr(seen, text);
-
-    return at != NULL ? at - seen : -1;
-}
-
-
 /* The text of the current buffer, in a static copy. */
 static const char *
 text_now(void)
@@ -633,13 +623,13 @@ test_buffer_results(void)
     show_buffer(2);
     show_buffer(1);
     CHECK_STR(string_of("th::buffers"), "untitled,alpha");
-    queue("Enter");
     CHECK(value_of("buffers::list_key") == 1);
+    CHECK_STR(string_of("th::current"), "Buffers");
+    press("Enter");
     CHECK_STR(string_of("th::current"), "untitled");
-    queue("Esc");
-    CHECK(value_of("buffers::list_key") == 0);
-    queue("Down Enter");
     CHECK(value_of("buffers::list_key") == 1);
+    press("Down");
+    press("Enter");
     CHECK_STR(string_of("th::current"), "alpha");
     queue("Esc");
     CHECK(value_of("buffers::switch_key") == 0);
@@ -649,11 +639,59 @@ test_buffer_results(void)
 }
 
 
+/* Whether the text of the current buffer has the text. */
+static int
+text_has(const char *text)
+{
+    return strstr(text_now(), text) != NULL;
+}
+
+
+/* The place of a text in the current buffer, or -1. */
+static ptrdiff_t
+text_at(const char *text)
+{
+    const char *at = strstr(text_now(), text);
+
+    return at != NULL ? at - text_now() : -1;
+}
+
+
+/* The name of the buffer on the n-th line (from 1) of the current buffer, in
+ * a static copy: the text up to the first blank. */
+static const char *
+line_name(int n)
+{
+    static char name[64];
+    const char *at = text_now();
+    size_t length = 0;
+
+    while (n > 1 && at[0] != '\0') {
+        if (at[0] == '\n') {
+            n--;
+        }
+        at++;
+    }
+    while (at[length] != '\0' && at[length] != ' ' && at[length] != '\n' &&
+           length < sizeof name - 1) {
+        name[length] = at[length];
+        length++;
+    }
+    name[length] = '\0';
+
+    return name;
+}
+
+
 /* The buffer list and the keys Alt-B, Alt-N, Alt-minus, Ctrl-minus and
- * Ctrl-B. */
+ * Ctrl-B.  Alt-B makes the read only buffer "Buffers" with a line for each of
+ * the other edit buffers, in the order of use. */
 static void
 test_buffer_list(void)
 {
+    char wanted[64];
+    char marked[80];
+
     start();
     CHECK_STR(string_of("th::buffers"), "untitled");
     CHECK(new_buffer("alpha") == 2);
@@ -664,52 +702,71 @@ test_buffer_list(void)
     show_buffer(4);
     CHECK_STR(string_of("th::buffers"), "gamma,beta,alpha,untitled");
 
-    /* Alt-B lists the buffers, the one used last first. */
-    press_with("Alt-b", "Esc");
-    CHECK(seen_has("Buffers"));
-    CHECK(seen_at("gamma") >= 0);
-    CHECK(seen_at("gamma") < seen_at("beta"));
-    CHECK(seen_at("beta") < seen_at("alpha"));
-    CHECK(seen_at("alpha") < seen_at("untitled"));
+    /* Alt-B lists the buffers, the one used last first, and does not list
+     * itself; the list is read only. */
+    press("Alt-b");
+    CHECK_STR(string_of("th::current"), "Buffers");
+    CHECK(value_of("inq_read_only") == 1);
+    CHECK(text_at("gamma") == 0);
+    CHECK(text_at("gamma") < text_at("beta"));
+    CHECK(text_at("beta") < text_at("alpha"));
+    CHECK(text_at("alpha") < text_at("untitled"));
+    CHECK(!text_has("Buffers"));
+    CHECK(value_of("find_buffer \"Buffers\"") > 4);
+
+    /* Enter on the first line shows the buffer which was current, and the
+     * list stays a buffer. */
+    press("Enter");
     CHECK_STR(string_of("th::current"), "gamma");
-    CHECK_STR(string_of("th::buffers"), "gamma,beta,alpha,untitled");
+    CHECK(value_of("find_buffer \"Buffers\"") > 4);
 
     /* The second line of the list is the buffer which comes next in use. */
-    press_with("Alt-b", "Down Enter");
+    press("Alt-b");
+    press("Down");
+    press("Enter");
     CHECK_STR(string_of("th::current"), "beta");
-    CHECK_STR(string_of("th::buffers"), "beta,gamma,alpha,untitled");
 
-    /* End chooses the last, Home the first. */
-    press_with("Alt-b", "End Enter");
-    CHECK_STR(string_of("th::current"), "untitled");
-    press_with("Alt-b", "End Home Enter");
-    CHECK_STR(string_of("th::current"), "untitled");
-    press_with("Alt-b", "Up Enter");
-    CHECK_STR(string_of("th::current"), "untitled");
-    press_with("Alt-b", "Down Down Enter");
-    CHECK_STR(string_of("th::current"), "gamma");
-    press_with("Alt-b", "End End Up Enter");
-    CHECK_STR(string_of("th::current"), "beta");
-    press_with("Alt-b", "Down Down Down Down Enter");
-    CHECK_STR(string_of("th::current"), "alpha");
+    /* The list is made again at every call, in the order of use now: the
+     * current buffer is the first line. */
+    press("Alt-b");
+    CHECK_STR(line_name(1), "beta");
+    CHECK(text_at("beta") == 0);
+    CHECK(text_at("beta") < text_at("gamma"));
+    snprintf(wanted, sizeof wanted, "%s", line_name(4));
+    press("Down");
+    press("Down");
+    press("Down");
+    press("Enter");
+    CHECK_STR(string_of("th::current"), wanted);
 
-    /* Letters narrow the list to the buffers which contain them. */
-    press_with("Alt-b", "t:gam Enter");
-    CHECK_STR(string_of("th::current"), "gamma");
-    press_with("Alt-b", "t:BET Enter");
-    CHECK_STR(string_of("th::current"), "beta");
+    /* A line which is no buffer shows nothing and says so. */
+    press("Alt-b");
+    snprintf(wanted, sizeof wanted, "%s", line_name(4));
+    press("Down");
+    press("Down");
+    press("Down");
+    press("Down");
+    press("Enter");
+    CHECK_STR(string_of("th::current"), "Buffers");
+    CHECK_STR(last_message(), "There is no buffer on this line.");
+    press("Up");
+    press("Enter");
+    CHECK_STR(string_of("th::current"), wanted);
 
     /* A change is marked with a star in the list. */
     CHECK(run("insert \"text\"", NULL) == 0);
-    press_with("Alt-b", "Esc");
-    CHECK(seen_has("beta *"));
-    CHECK(!seen_has("alpha *"));
-    CHECK_STR(string_of("th::buffers"), "beta*,gamma,alpha,untitled");
+    press("Alt-b");
+    snprintf(marked, sizeof marked, "%s *", wanted);
+    CHECK(text_has(marked));
+    CHECK(text_at(marked) == 0);
+    press("Enter");
 
     /* A read only buffer is marked with a percent sign. */
     CHECK(value_of("set_read_only 1") == 0);
-    press_with("Alt-b", "Esc");
-    CHECK(seen_has("beta * %"));
+    press("Alt-b");
+    snprintf(marked, sizeof marked, "%s * %%", wanted);
+    CHECK(text_has(marked));
+    press("Enter");
     run("set_read_only 0", NULL);
     finish();
 }
@@ -723,8 +780,9 @@ buffer_count(void)
 }
 
 
-/* Del and Ctrl-minus in the list of Alt-B delete the chosen buffer, which asks
- * first when it has changes; the list comes back without it. */
+/* Del in the buffer list deletes the buffer of the line, which asks first
+ * when it has changes; the list comes back without it, with the cursor on
+ * the same line. */
 static void
 test_buffer_list_delete(void)
 {
@@ -743,44 +801,33 @@ test_buffer_list_delete(void)
     show_buffer(4);
     CHECK_STR(string_of("th::buffers"), "gamma,beta,alpha,untitled");
 
-    /* The list says the key.  Del deletes the chosen buffer, not the current
-     * one, and Esc then leaves the list. */
-    press_with("Alt-b", "Down Del Esc");
-    CHECK(seen_has("(Del deletes)"));
-    CHECK_STR(string_of("th::buffers"), "gamma,alpha,untitled");
-    CHECK_STR(string_of("th::current"), "gamma");
+    /* Del deletes the buffer of the line, not the current one. */
+    press("Alt-b");
+    press("Down");
+    press("Del");
+    CHECK(value_of("find_buffer \"beta\"") == 0);
+    CHECK(buffer_count() == 4);
+    CHECK_STR(string_of("th::current"), "Buffers");
     CHECK_STR(last_message(), "Buffer deleted.");
+    CHECK(text_at("gamma") == 0);
+    CHECK(text_at("gamma") < text_at("alpha"));
+    CHECK(!text_has("beta"));
 
-    /* The list stays open with the choice at the same place: Enter takes the
-     * buffer which came up to it. */
-    press_with("Alt-b", "Down Del Enter");
-    CHECK_STR(string_of("th::current"), "untitled");
-    CHECK_STR(string_of("th::buffers"), "untitled,gamma");
+    /* The cursor is on the same line: Enter takes the buffer which came up
+     * to it. */
+    press("Enter");
+    CHECK_STR(string_of("th::current"), "alpha");
 
-    /* Ctrl-minus does the same; the last line leaves the choice on the new
-     * last line. */
-    CHECK(new_buffer("one") != 0);
-    press_with("Alt-b", "End Ctrl-minus Enter");
-    CHECK(buffer_count() == 2);
-    CHECK_STR(string_of("th::buffers"), "one,untitled");
-    CHECK_STR(string_of("th::current"), "one");
-
-    /* The value of the list after a deletion and Esc is "nothing chosen". */
-    CHECK(new_buffer("two") != 0);
-    queue("End Del Esc");
-    CHECK(value_of("buffers::list_key") == 0);
-    CHECK(buffer_count() == 2);
-
-    /* The filter stays: after the deletion Enter takes the other match. */
-    CHECK(new_buffer("aa1") != 0);
-    CHECK(new_buffer("aa2") != 0);
-    press_with("Alt-b", "t:aa Del Enter");
-    CHECK(buffer_count() == 3);
-    CHECK(strncmp(string_of("th::current"), "aa", 2) == 0);
-
-    /* With no match there is nothing to delete. */
-    press_with("Alt-b", "t:zzz Del Ctrl-minus Esc");
-    CHECK(buffer_count() == 3);
+    /* A line with no buffer has nothing to delete. */
+    press("Alt-b");
+    press("Down");
+    press("Down");
+    press("Down");
+    press("Del");
+    CHECK_STR(last_message(), "There is no buffer on this line.");
+    CHECK(buffer_count() == 4);
+    press("Up");
+    press("Enter");
     finish();
 
     /* A buffer with changes asks.  Esc keeps it, and so does the list. */
@@ -790,14 +837,19 @@ test_buffer_list_delete(void)
     CHECK(run("insert \"changed\"", NULL) == 0);
     show_buffer(1);
     CHECK_STR(string_of("th::buffers"), "untitled,alpha*");
-    press_with("Alt-b", "Down Del Esc Esc");
+    press("Alt-b");
+    press("Down");
+    press_with("Del", "Esc");
     CHECK(seen_has("Buffer alpha has changes.  Write them? (y/n/Esc)"));
-    CHECK_STR(last_message(), "Cancelled.");
-    CHECK_STR(string_of("th::buffers"), "untitled,alpha*");
+    CHECK(value_of("find_buffer \"alpha\"") != 0);
+    CHECK(text_has("alpha *"));
 
-    /* The answer n drops the changes; the window keeps its buffer. */
-    press_with("Alt-b", "Down Del n Esc");
-    CHECK_STR(string_of("th::buffers"), "untitled");
+    /* The answer n drops the changes; the list comes back without it. */
+    press_with("Del", "n");
+    CHECK(value_of("find_buffer \"alpha\"") == 0);
+    CHECK_STR(string_of("th::current"), "Buffers");
+    CHECK(!text_has("alpha"));
+    press("Enter");
     CHECK_STR(string_of("th::current"), "untitled");
 
     /* The answer y writes the file of a buffer which is not shown. */
@@ -809,9 +861,10 @@ test_buffer_list_delete(void)
     run(command, NULL);
     CHECK(run("insert \"saved\"", NULL) == 0);
     show_buffer(1);
-    press_with("Alt-b", "Down Del y Esc");
+    press("Alt-b");
+    press("Down");
+    press_with("Del", "y");
     CHECK(value_of("find_buffer \"listed.txt\"") == 0);
-    CHECK_STR(string_of("th::current"), "untitled");
     stream = fopen(path, "rb");
     CHECK(stream != NULL);
     if (stream != NULL) {
@@ -820,14 +873,16 @@ test_buffer_list_delete(void)
         fclose(stream);
         CHECK(strncmp(text, "saved", 5) == 0);
     }
+    press("Enter");
+    CHECK_STR(string_of("th::current"), "untitled");
 
-    /* The current buffer can be deleted too, and the last one is replaced
-     * by an empty one. */
-    CHECK(new_buffer("beta") != 0);
-    press_with("Alt-b", "Del Del Del Esc");
-    CHECK(buffer_count() == 1);
-    CHECK(strncmp(string_of("th::buffers"), "untitled", 8) == 0);
-    CHECK(value_of("inq_modified") == 0);
+    /* The last edit buffer can be deleted too: it is replaced by an empty
+     * one. */
+    press("Alt-b");
+    press("Del");
+    CHECK(buffer_count() == 2);
+    CHECK_STR(string_of("th::current"), "Buffers");
+    CHECK(text_at("untitled") == 0);
 
     /* A number which is no buffer. */
     CHECK(value_of("delete_buffer_ask 999") == 0);

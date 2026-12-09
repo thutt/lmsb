@@ -950,20 +950,21 @@ Buffers.  A buffer is a text with its file, its marks, its undo history and
 its bookmarks.  lmsb holds up to 200 buffers.  A buffer takes the name of its
 file without the directory; a name in use gets <2>, <3>.
 
-  <Alt-b>                 The buffer list: name, whole path, and "*" for
-                          changes, the current buffer first and then the others,
-                          the one used last first.  Letters typed
-                          narrow the list to the buffers whose line contains
-                          them (case does not matter), Backspace widens it
-                          again, the first match is chosen, and Up, Down,
-                          PgUp, PgDn, Home and End move the choice.  The
-                          buffer chosen is shown in the current window.
-                          <Del> or <Ctrl-minus> delete the chosen buffer:
-                          one with changes asks "Buffer NAME has changes.
-                          Write them? (y/n/Esc)" (y writes it first, n
-                          drops the changes, Esc keeps the buffer), and the
-                          list comes back with the same filter and the
-                          choice at the same place.
+  <Alt-b>                 The buffer list: a new read only buffer named
+                          "Buffers", made again at every call and shown in
+                          the current window, with a line for each edit
+                          buffer (not for itself): name, whole path, and
+                          "*" for changes, the current buffer first and
+                          then the others, the one used last first.  The
+                          cursor starts on the line of the buffer which was
+                          current.  <Enter>, or a click of the left mouse
+                          button, on a line shows that buffer in the
+                          current window.  <Del> deletes the buffer of the
+                          line: one with changes asks "Buffer NAME has
+                          changes.  Write them? (y/n/Esc)" (y writes it
+                          first, n drops the changes, Esc keeps the
+                          buffer), and the list comes back with the cursor
+                          on the same line.
                           [buffers::list_key]
   <Ctrl-b>                Switch to a buffer by name.  The prompt "Buffer:"
                           lists, as the text is typed, up to eight buffers
