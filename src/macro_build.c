@@ -187,6 +187,57 @@ load_tools(struct macro_call *call, struct build *build)
 
 
 /*
+ * The primitive build_remote_rules (name) gives the rules of the build table
+ * which apply to a remote file: the directory of the file on the first
+ * line, then the number, the kind of the condition and its argument of each
+ * rule on a line, separated by tabs.  The macros test the conditions on the
+ * other computer and tell the answer with build_remote_answer.  Returns ""
+ * with a message when the name is not good.
+ */
+static int
+prim_build_remote_rules(struct macro_call *call)
+{
+    struct build *build = build_of(call);
+    char text[PATH_MAX * 8];
+    char message[BUILD_MESSAGE];
+
+    if (build == NULL) {
+        return macro_return_string(call, "");
+    }
+    load_tools(call, build);
+    if (build_remote_rules(build, macro_arg_string(call, 0), text,
+                           sizeof text, message, sizeof message) != 0) {
+        complain(call, message);
+
+        return macro_return_string(call, "");
+    }
+
+    return macro_return_string(call, text);
+}
+
+
+/*
+ * The primitive build_remote_answer (name, rule, directory) tells which rule
+ * of the table holds for a remote file (minus one: none) and the directory
+ * it runs in.  The next compile of that file uses it.  Returns 1, or 0 when
+ * there is no build.
+ */
+static int
+prim_build_remote_answer(struct macro_call *call)
+{
+    struct build *build = build_of(call);
+
+    if (build == NULL) {
+        return macro_return_int(call, 0);
+    }
+    build_remote_answer(build, macro_arg_string(call, 0),
+                        macro_arg_int(call, 1), macro_arg_string(call, 2));
+
+    return macro_return_int(call, 1);
+}
+
+
+/*
  * The primitive compile (command, modes) starts a build.  An empty command
  * is the command of the table for the file of the buffer.  The modes are the
  * sum of 1 (background: return at once) and 2 (warnings only: the list keeps
@@ -223,7 +274,6 @@ prim_compile(struct macro_call *call)
 
         return macro_return_int(call, 0);
     }
-    build->net = editor_of(call)->net;
     load_tools(call, build);
     if (command[0] == '\0') {
         if (build_plan_for(build, file_name(call), &plan, message,
@@ -769,6 +819,8 @@ prim_inq_cmd_line(struct macro_call *call)
 
 static const struct macro_primitive primitives[] = {
     { "compile", "si", prim_compile },
+    { "build_remote_rules", "s", prim_build_remote_rules },
+    { "build_remote_answer", "sis", prim_build_remote_answer },
     { "compile_status", "III", prim_compile_status },
     { "compile_output", "L", prim_compile_output },
     { "compile_command", "ss", prim_compile_command },

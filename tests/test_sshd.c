@@ -38,6 +38,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "macro_core.h"
+#include "build.h"
 #include "check.h"
 #include "conv.h"
 #include "editor.h"
@@ -1390,6 +1391,217 @@ test_list(void)
 }
 
 
+/* The changes of the module: rename, copy, delete, mkdir and chmod run on
+ * the other end as jobs, and the script of the build conditions. */
+static const char change_probe[] =
+    "module rchange {\n"
+    "    int code;\n"
+    "    string why;\n"
+    "    string output;\n"
+    "    static string sprintf_text(int n)\n"
+    "    {\n"
+    "        string t;\n"
+    "\n"
+    "        sprintf(t, \"%d\", n);\n"
+    "        return t;\n"
+    "    }\n"
+    "    void finished(int ok, string reason, string tag)\n"
+    "    {\n"
+    "        code = ok;\n"
+    "        why = reason;\n"
+    "    }\n"
+    "    void ran(int ok, string reason, string text, string tag)\n"
+    "    {\n"
+    "        code = ok;\n"
+    "        why = reason;\n"
+    "        output = text;\n"
+    "    }\n"
+    "    void run(string spec)\n"
+    "    {\n"
+    "        list parts;\n"
+    "\n"
+    "        code = -1;\n"
+    "        parts = list_split(spec, \"|\");\n"
+    "        remote::change(list_get(parts, 1), list_get(parts, 2),\n"
+    "                       list_get(parts, 3), \"rchange::finished\",\n"
+    "                       \"t\");\n"
+    "    }\n"
+    "    void script(string host)\n"
+    "    {\n"
+    "        code = -1;\n"
+    "        remote::exec(host, \"echo one; echo two >&2; exit 4\",\n"
+    "                     \"rchange::ran\", \"t\");\n"
+    "    }\n"
+    "    void probe(string name)\n"
+    "    {\n"
+    "        code = -1;\n"
+    "        remote::build_probe(name, \"rchange::finished\", \"t\");\n"
+    "    }\n"
+    "    string result(void)\n"
+    "    {\n"
+    "        return sprintf_text(code) + \":\" + why;\n"
+    "    }\n"
+    "}\n";
+
+
+/* Run a command of the module rchange and give "CODE:REASON". */
+static const char *
+change_of(const char *command)
+{
+    static char answer[TEXT_MAX];
+    struct macro_error error;
+    struct macro_value result;
+
+    memset(&result, 0, sizeof result);
+    if (macro_execute(ed.engine, command, &result, &error) != 0) {
+        printf("macro error: %s (%s:%d)\n", error.message, error.file,
+               error.line);
+        CHECK(0);
+    }
+    macro_value_clear(&result);
+    wait_jobs();
+    memset(&result, 0, sizeof result);
+    CHECK(macro_execute(ed.engine, "rchange::result", &result, &error) == 0);
+    answer[0] = '\0';
+    if (result.type == MACRO_STRING) {
+        snprintf(answer, sizeof answer, "%s", result.s);
+    }
+    macro_value_clear(&result);
+
+    return answer;
+}
+
+
+static void
+test_changes(void)
+{
+    struct macro_error error;
+    struct stat info;
+    char dir[PATH_MAX * 2];
+    char path[PATH_MAX * 2];
+    char other[PATH_MAX * 2];
+    char from[PATH_MAX * 2];
+    char to[PATH_MAX * 2];
+    char command[PATH_MAX * 5];
+
+    CHECK(macro_load_string(ed.engine, "rchange.cb", change_probe,
+                            strlen(change_probe), &error) == 0);
+    local_path(dir, sizeof dir, "changes");
+    CHECK(mkdir(dir, 0700) == 0);
+    path_in(path, sizeof path, dir, "a.txt");
+    write_file(path, "a\n", 2);
+    remote_name(from, sizeof from, "kplain", path);
+    path_in(other, sizeof other, dir, "b.txt");
+    remote_name(to, sizeof to, "kplain", other);
+
+    snprintf(command, sizeof command, "rchange::run copy|%s|%s", from, to);
+    CHECK(strcmp(change_of(command), "1:") == 0);
+    CHECK(file_is(other, "a\n"));
+    CHECK(file_is(path, "a\n"));
+    CHECK(strncmp(change_of(command), "0:", 2) == 0);
+    CHECK(strstr(change_of(command), "The target exists") != NULL);
+
+    path_in(other, sizeof other, dir, "c.txt");
+    remote_name(to, sizeof to, "kplain", other);
+    snprintf(command, sizeof command, "rchange::run rename|%s|%s", from, to);
+    CHECK(strcmp(change_of(command), "1:") == 0);
+    CHECK(file_is(other, "a\n"));
+    CHECK(access(path, F_OK) != 0);
+
+    path_in(path, sizeof path, dir, "sub");
+    remote_name(from, sizeof from, "kplain", path);
+    snprintf(command, sizeof command, "rchange::run mkdir|%s|", from);
+    CHECK(strcmp(change_of(command), "1:") == 0);
+    CHECK(stat(path, &info) == 0 && S_ISDIR(info.st_mode));
+    snprintf(command, sizeof command, "rchange::run chmod|%s|0750", from);
+    CHECK(strcmp(change_of(command), "1:") == 0);
+    CHECK(stat(path, &info) == 0 && (info.st_mode & 07777) == 0750);
+    snprintf(command, sizeof command, "rchange::run chmod|%s|9", from);
+    CHECK(strstr(change_of(command), "not an octal mode") != NULL);
+    snprintf(command, sizeof command, "rchange::run delete|%s|", from);
+    CHECK(strcmp(change_of(command), "1:") == 0);
+    CHECK(access(path, F_OK) != 0);
+
+    /* A directory with files in it goes with delete-tree only. */
+    path_in(path, sizeof path, dir, "tree");
+    CHECK(mkdir(path, 0700) == 0);
+    path_in(other, sizeof other, path, "f.txt");
+    write_file(other, "f\n", 2);
+    remote_name(from, sizeof from, "kplain", path);
+    snprintf(command, sizeof command, "rchange::run delete|%s|", from);
+    CHECK(strncmp(change_of(command), "0:", 2) == 0);
+    CHECK(access(other, F_OK) == 0);
+    snprintf(command, sizeof command, "rchange::run delete-tree|%s|", from);
+    CHECK(strcmp(change_of(command), "1:") == 0);
+    CHECK(access(path, F_OK) != 0);
+
+    /* Two computers in one change are refused before anything runs. */
+    remote_name(to, sizeof to, "kother", other);
+    snprintf(command, sizeof command, "rchange::run copy|%s|%s", from, to);
+    CHECK(strstr(change_of(command), "two different computers") != NULL);
+
+    /* A script of its own: the output, and the status of an error. */
+    CHECK(strncmp(change_of("rchange::script kplain"), "0:", 2) == 0);
+    CHECK(strstr(change_of("rchange::script kplain"), "two") != NULL);
+    CHECK(seen.count == 0);
+}
+
+
+/* The conditions of the build table are tested on the other end, and the
+ * answer is the plan of the build for the file. */
+static void
+test_build_conditions(void)
+{
+    struct build_plan plan;
+    char message[512];
+    char dir[PATH_MAX * 2];
+    char path[PATH_MAX * 2];
+    char name[PATH_MAX * 2];
+    char command[PATH_MAX * 3];
+
+    local_path(dir, sizeof dir, "project");
+    CHECK(mkdir(dir, 0700) == 0);
+    path_in(path, sizeof path, dir, "Makefile");
+    write_file(path, "all:\n", 5);
+    path_in(path, sizeof path, dir, "src");
+    CHECK(mkdir(path, 0700) == 0);
+    path_in(path, sizeof path, dir, "src/main.c");
+    write_file(path, "int x;\n", 7);
+    remote_name(name, sizeof name, "kplain", path);
+
+    /* Without the answer there is no plan: the editor cannot wait. */
+    CHECK(build_load(&ed.build, message, sizeof message) == 0);
+    CHECK(build_plan_for(&ed.build, name, &plan, message, sizeof message) !=
+          0);
+    CHECK(strstr(message, "have not been tested") != NULL);
+    snprintf(command, sizeof command, "rchange::probe %s", name);
+    CHECK(strcmp(change_of(command), "1:") == 0);
+    CHECK(build_plan_for(&ed.build, name, &plan, message, sizeof message) ==
+          0);
+    CHECK(strcmp(plan.command, "make") == 0);
+    CHECK(strcmp(plan.host, "kplain") == 0);
+    CHECK(strcmp(plan.directory, dir) == 0);
+
+    /* The answer is for one file: another name has none. */
+    path_in(path, sizeof path, dir, "other.c");
+    remote_name(name, sizeof name, "kplain", path);
+    CHECK(build_plan_for(&ed.build, name, &plan, message, sizeof message) !=
+          0);
+
+    /* A rule which always holds runs where the file is. */
+    path_in(path, sizeof path, dir, "src/tool.cb");
+    remote_name(name, sizeof name, "kplain", path);
+    snprintf(command, sizeof command, "rchange::probe %s", name);
+    CHECK(strcmp(change_of(command), "1:") == 0);
+    CHECK(build_plan_for(&ed.build, name, &plan, message, sizeof message) ==
+          0);
+    CHECK(strstr(plan.command, "lmsbcb") != NULL);
+    path_in(path, sizeof path, dir, "src");
+    CHECK(strcmp(plan.directory, path) == 0);
+}
+
+
+
 static void
 test_queue(void)
 {
@@ -1657,6 +1869,8 @@ main(void)
     test_read_only();
     test_large_and_long();
     test_list();
+    test_changes();
+    test_build_conditions();
     test_queue();
     test_passphrase();
     test_cancel();

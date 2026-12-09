@@ -40,6 +40,7 @@ module remote {
     int asking;         // Not zero when the question service runs.
     int asked;          // Whether the service was tried.
     int active;         // The operations on files which have not ended.
+    list found_unused;  // The groups of a pattern which is only tested.
     list waiting;       // Operations which wait for the connection of a host.
 
     /* The flags of job_start: the output as hexadecimal text, the input
@@ -349,6 +350,10 @@ module remote {
         }
         if (kind == "dir") {
             dir_over(n, 0, "", why);
+            return;
+        }
+        if (kind == "exec") {
+            exec_over(n, 0, why, "");
             return;
         }
         if (kind == "stat") {
@@ -898,6 +903,48 @@ module remote {
     }
 
 
+    /* Remember the home directory which a directory read with a tilde
+     * showed ("asked" has the tilde, "whole" the name which the other end
+     * made of it), so that expand can give it without a call. */
+    static void note_home(string asked, string whole)
+    {
+        string rest;
+        string whole_path;
+        string tail;
+        string part;
+        string home;
+        int slash;
+
+        rest = path_of(asked);
+        if (substr(rest, 1, 1) != "~") {
+            return;
+        }
+        slash = index(rest, "/");
+        part = rest;
+        tail = "";
+        if (slash != 0) {
+            part = substr(rest, 1, slash - 1);
+            tail = substr(rest, slash, strlen(rest));
+        }
+        while (strlen(tail) > 1 && substr(tail, strlen(tail), 1) == "/") {
+            tail = substr(tail, 1, strlen(tail) - 1);
+        }
+        if (tail == "/") {
+            tail = "";
+        }
+        whole_path = path_of(whole);
+        if (strlen(whole_path) < strlen(tail) ||
+            substr(whole_path, strlen(whole_path) - strlen(tail) + 1,
+                   strlen(tail)) != tail) {
+            return;
+        }
+        home = substr(whole_path, 1, strlen(whole_path) - strlen(tail));
+        if (home != "") {
+            map_set(hosts, "home:" + host_of(asked) + ":" + part, home);
+        }
+    }
+
+
     /* The output of the script of a directory: B-NAME, B-LIST and the
      * entries, or B-ERR and the reason.  The entries go to the cache of the
      * editor under the whole name, and under the name which was asked for
@@ -933,8 +980,39 @@ module remote {
         }
         if (whole != asked) {
             dircache_put(asked, text);
+            note_home(asked, whole);
         }
         dir_over(n, 1, whole, "");
+    }
+
+
+    /* A job of exec ended: tell the macro which asked, with 1 or 0, the
+     * reason, the output and the tag. */
+    static void exec_over(int n, int ok, string why, string out)
+    {
+        string command;
+        string tag;
+
+        command = get(n, "cb");
+        tag = get(n, "cbtag");
+        forget(n);
+        execute_macro(command, ok, why, out, tag);
+    }
+
+
+    static void end_exec(int n, int failed, string stdout_text)
+    {
+        string why;
+
+        why = tagged(stdout_text, "B-ERR");
+        if (failed != 0 || why != "") {
+            if (why == "") {
+                why = reason_of(n, stdout_text);
+            }
+            exec_over(n, 0, why, stdout_text);
+            return;
+        }
+        exec_over(n, 1, "", stdout_text);
     }
 
 
@@ -992,6 +1070,8 @@ module remote {
             end_master(n, stdout_text);
         } else if (get(n, "kind") == "dir") {
             end_dir(n, failed, stdout_text);
+        } else if (get(n, "kind") == "exec") {
+            end_exec(n, failed, stdout_text);
         } else if (get(n, "kind") == "open") {
             end_open(n, failed, "");
         } else if (get(n, "kind") == "stat") {
@@ -1232,6 +1312,259 @@ module remote {
         put(n, "cb", command);
         put(n, "cbtag", tag);
         submit(n);
+    }
+
+    /*
+     * The name with a leading tilde of its path made whole, from the home
+     * directories which reads of directories showed ("" when the other end
+     * has not told that home yet).  A name without a tilde is given back.
+     */
+    string expand(string name)
+    {
+        string rest;
+        string part;
+        string tail;
+        int slash;
+
+        if (is_name(name) == 0 || substr(path_of(name), 1, 1) != "~") {
+            return name;
+        }
+        if (ready == 0) {
+            return "";
+        }
+        rest = path_of(name);
+        slash = index(rest, "/");
+        part = rest;
+        tail = "";
+        if (slash != 0) {
+            part = substr(rest, 1, slash - 1);
+            tail = substr(rest, slash, strlen(rest));
+        }
+        if (map_has(hosts, "home:" + host_of(name) + ":" + part) == 0) {
+            return "";
+        }
+        return "/ssh:" + host_of(name) + ":" +
+            map_get(hosts, "home:" + host_of(name) + ":" + part) + tail;
+    }
+
+
+    /*
+     * Run a script on a host, as a job through the shared connection, and
+     * then call the macro command with four arguments: 1 or 0 (the script
+     * ended with status 0 and no B-ERR line), the reason when it did not,
+     * the output of the script as text, and the tag.  The command must be
+     * public.  This is the way a macro does something on the other
+     * computer which is not a file operation.
+     */
+    void exec(string host, string script, string command, string tag)
+    {
+        string why;
+        string name;
+        int n;
+
+        name = "/ssh:" + host + ":/";
+        why = check_name(name);
+        if (why != "") {
+            execute_macro(command, 0, why, "", tag);
+            return;
+        }
+        ensure_questions();
+        n = new_op("exec", 0, name, 0);
+        put(n, "script", script);
+        put(n, "cb", command);
+        put(n, "cbtag", tag);
+        submit(n);
+    }
+
+
+    /* Why a change cannot be made: the names must be good and on one host.
+     * "" when it can. */
+    static string change_problem(string from, string to, string kind)
+    {
+        string why;
+
+        why = check_name(from);
+        if (why != "") {
+            return why;
+        }
+        if (kind == "chmod") {
+            if (string_match(to, "^[0-7][0-7][0-7][0-7]?$", 1, 1,
+                             found_unused) == 0) {
+                return to + ": not an octal mode.";
+            }
+            return "";
+        }
+        if (to == "") {
+            return "";
+        }
+        why = check_name(to);
+        if (why != "") {
+            return why;
+        }
+        if (host_of(to) != host_of(from)) {
+            return "The files are on two different computers (" +
+                host_of(from) + " and " + host_of(to) + ").";
+        }
+        return "";
+    }
+
+
+    /* The directory of a name (the part before the last slash), for the
+     * cache. */
+    static string parent_name(string name)
+    {
+        int at;
+
+        at = rindex(name, "/");
+        if (at <= 1) {
+            return name;
+        }
+        return substr(name, 1, at - 1);
+    }
+
+
+    /* A change ended: the directories which the macros read before are not
+     * what is there now. */
+    void change_done(int ok, string why, string out, string tag)
+    {
+        list parts;
+        string command;
+        string cbtag;
+        string from;
+        string to;
+        string text;
+        string kind;
+
+        parts = list_split(tag, "\t");
+        kind = list_get(parts, 1);
+        from = list_get(parts, 2);
+        to = list_get(parts, 3);
+        command = list_get(parts, 4);
+        cbtag = list_get(parts, 5);
+        dircache_forget(parent_name(from));
+        dircache_forget(from);
+        if (to != "" && kind != "chmod") {
+            dircache_forget(parent_name(to));
+            dircache_forget(to);
+        }
+        text = why;
+        if (ok == 0) {
+            text = from + ": " + why;
+        }
+        execute_macro(command, ok, text, cbtag);
+    }
+
+
+    /*
+     * Change a file on the other end: kind is rename, copy, delete,
+     * delete-tree, mkdir or chmod; "from" is a remote name, and "to" the new
+     * name on the same host (for chmod the mode as octal digits, for the
+     * others "" when there is none).  Then the macro command is called with
+     * 1 or 0, the reason (when 0) and the tag, and the cache of the
+     * directories which hold the names is cleared.  The command must be
+     * public.
+     */
+    void change(string kind, string from, string to, string command,
+                string tag)
+    {
+        string why;
+        string script;
+        string second;
+        string what;
+
+        why = change_problem(from, to, kind);
+        if (why != "") {
+            execute_macro(command, 0, from + ": " + why, tag);
+            return;
+        }
+        second = to;
+        if (kind != "chmod" && to != "") {
+            second = quote(path_of(to));
+        }
+        script = remote_sh::change_script(kind, quote(path_of(from)), second);
+        what = kind + "\t" + from + "\t" + to + "\t" + command + "\t" + tag;
+        exec(host_of(from), script, "remote::change_done", what);
+    }
+
+
+    /*
+     * Test the conditions of the build table for the file of a remote name
+     * on the other end, and tell the editor (build_remote_answer) which rule
+     * holds, so that compile can plan the build.  The macro command is
+     * called with 1 or 0, the reason (when 0) and the tag.  The command must
+     * be public.
+     */
+    void build_probe(string name, string command, string tag)
+    {
+        list lines;
+        list numbers;
+        list kinds;
+        list arguments;
+        list found;
+        string text;
+        string why;
+        string script;
+        string directory;
+        int i;
+
+        why = check_name(name);
+        if (why != "") {
+            execute_macro(command, 0, why, tag);
+            return;
+        }
+        text = build_remote_rules(name);
+        if (text == "") {
+            execute_macro(command, 0, "There are no rules for " + name + ".",
+                          tag);
+            return;
+        }
+        lines = list_split(text, "\n");
+        directory = list_get(lines, 1);
+        numbers = [];
+        kinds = [];
+        arguments = [];
+        i = 2;
+        while (i <= list_count(lines)) {
+            if (string_match(list_get(lines, i),
+                             "^([0-9]+)\t([a-z]+)\t(.*)$", 1, 1, found)) {
+                numbers += list_get(found, 2);
+                kinds += list_get(found, 3);
+                arguments += quote(list_get(found, 4));
+            }
+            i++;
+        }
+        script = remote_sh::rules_script(quote(directory), numbers, kinds,
+                                         arguments);
+        exec(host_of(name), script, "remote::probe_done",
+             name + "\t" + command + "\t" + tag);
+    }
+
+
+    /* The answer of the other end about the conditions of the table. */
+    void probe_done(int ok, string why, string out, string tag)
+    {
+        list parts;
+        list found;
+        string answer;
+        string name;
+        string command;
+
+        parts = list_split(tag, "\t");
+        name = list_get(parts, 1);
+        command = list_get(parts, 2);
+        if (ok == 0) {
+            execute_macro(command, 0, why, list_get(parts, 3));
+            return;
+        }
+        answer = tagged(out, "B-RULE");
+        if (answer != "" && string_match(answer, "^([0-9]+) (.*)$", 1, 1,
+                                         found)) {
+            build_remote_answer(name, atoi(list_get(found, 2), 10),
+                                list_get(found, 3));
+        } else {
+            build_remote_answer(name, -1, "");
+        }
+        execute_macro(command, 1, "", list_get(parts, 3));
     }
 
 

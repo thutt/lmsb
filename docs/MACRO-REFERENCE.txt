@@ -6377,6 +6377,19 @@ of the file, collects its output and makes a list of errors from it by rules
 (macros/tools/*.fmt); macros jump through the list.  docs/BUILD-DESIGN.txt
 has the design.
 
+  build_remote_answer (string name, int rule, string directory)
+      Tells which rule of the build table holds for a remote file (the number
+      of the first one whose condition the macros found true on the other
+      system, or -1 for none) and the directory it runs in; the next
+      compile of that file uses it.  Returns 1, or 0 when there is no build.
+
+  build_remote_rules (string name)
+      The rules of the build table for the extension of a remote file: the
+      directory of the file on the first line, then a line for each rule in
+      the order of the table with its number, the kind of its condition
+      (always, file or program) and its argument, separated by tabs.  Returns
+      the text, or "" with a message for a name which is not a remote name.
+
   compile (string command, int modes)
       Starts a build.  An empty command is the command of the table
       tools/compile.txt for the extension of the file.  The modes add up: 1 is
@@ -6864,6 +6877,25 @@ buffer; "void" macros return nothing.)
       returns the number of lines changed.  The last two give the lines
       changed and the lines left as they are by the last run.  Nothing in the
       editor calls them by itself.
+  remote::exec (string host, string script, string command, string tag)
+      Runs a script of sh on the host as a job through the shared connection,
+      and then calls the macro command (public) with 1 or 0 (status 0 and no
+      B-ERR line), the reason, the output as text and the tag.
+  remote::change (string kind, string from, string to, string command,
+                  string tag)
+      Changes a file on the other system: kind is rename, copy, delete,
+      delete-tree, mkdir or chmod; to is the new remote name on the same host
+      (for chmod the mode in octal digits, for the others "" when none).
+      Calls the macro command (public) with 1 or 0, the reason and the tag,
+      and forgets the cached directories of the names.
+  remote::build_probe (string name, string command, string tag)
+      Tests the conditions of the build table for a remote file on the other
+      system and tells the result to compile (build_remote_answer); then calls
+      the macro command (public) with 1 or 0, the reason and the tag.
+  remote::expand (string name)
+      The name with the tilde of its path made whole from the home
+      directories which the reads of directories showed; "" when that home
+      has not been read.
   remote::open ()
       Ask for a remote name and read that file into the buffer; ask first
       when the buffer has changes.
@@ -10855,6 +10887,8 @@ names, with the place where each is described.
   buffer_mark_saved                  9.27
   buffer_set_lines                   9.27
   buffer_set_listed                  9.27
+  build_remote_answer                9.13
+  build_remote_rules                 9.13
   bytes_to_hex                       9.27
   cd                                 9.25
   chmod_file                         9.22
@@ -11335,6 +11369,10 @@ names, with the place where each is described.
   reformat::lines                    9.14
   reformat::lines_changed            9.14
   reformat::lines_left               9.14
+  remote::build_probe                9.14
+  remote::change                     9.14
+  remote::exec                       9.14
+  remote::expand                     9.14
   remote::open                       9.14
   remote::pending                    9.14
   remote::start                      9.14

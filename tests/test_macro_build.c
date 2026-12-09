@@ -1733,6 +1733,55 @@ test_table_errors(void)
 }
 
 
+/* The rules of a remote file are told to the macros, which test their
+ * conditions on the other computer; the answer chooses the rule. */
+static void
+test_remote_rules(void)
+{
+    struct build build;
+    struct build_plan plan;
+    char dirs[3][PATH_MAX];
+    char message[BUILD_MESSAGE];
+    char text[PATH_MAX * 2];
+
+    make_tools("r1", "xx file Makefile make -C %d\n"
+               "xx program nothing-like-this echo one\n"
+               "xx always echo %f\n");
+    tmp_path(dirs[0], PATH_MAX, "", "r1");
+    build_init(&build, NULL, NULL);
+    build_set_dirs(&build, dirs, 1);
+    CHECK(build_load(&build, message, sizeof message) == 0);
+    CHECK(build_remote_rules(&build, "/x/y.xx", text, sizeof text, message,
+                             sizeof message) != 0);
+    CHECK(build_remote_rules(&build, "/ssh:h:/a/b/y.xx", text, sizeof text,
+                             message, sizeof message) == 0);
+    CHECK_TEXT(text, "/a/b\n0\tfile\tMakefile\n1\tprogram\t"
+               "nothing-like-this\n2\talways\t\n");
+    CHECK(build_remote_rules(&build, "/ssh:h:/a/b/y.zz", text, sizeof text,
+                             message, sizeof message) == 0);
+    CHECK_TEXT(text, "/a/b\n");
+
+    /* No plan before the answer, then the rule which was told. */
+    CHECK(build_plan_for(&build, "/ssh:h:/a/b/y.xx", &plan, message,
+                         sizeof message) != 0);
+    CHECK(strstr(message, "have not been tested on h") != NULL);
+    build_remote_answer(&build, "/ssh:h:/a/b/y.xx", 2, "/a");
+    CHECK(build_plan_for(&build, "/ssh:h:/a/b/y.xx", &plan, message,
+                         sizeof message) == 0);
+    CHECK_TEXT(plan.directory, "/a");
+    CHECK_TEXT(plan.host, "h");
+    CHECK(strstr(plan.command, "echo ") == plan.command);
+    build_remote_answer(&build, "/ssh:h:/a/b/y.xx", -1, "");
+    CHECK(build_plan_for(&build, "/ssh:h:/a/b/y.xx", &plan, message,
+                         sizeof message) != 0);
+    CHECK(strstr(message, "There is no build command") != NULL);
+    CHECK(build_plan_for(&build, "/ssh:h:/other/y.xx", &plan, message,
+                         sizeof message) != 0);
+    CHECK(strstr(message, "have not been tested") != NULL);
+    build_free(&build);
+}
+
+
 static void
 test_format_errors_and_precedence(void)
 {
@@ -2281,6 +2330,7 @@ main(void)
     test_output_and_bytes();
     test_table_commands();
     test_table_commands_more();
+    test_remote_rules();
     test_start_failure();
     test_run_command();
     test_shell_and_environment();
