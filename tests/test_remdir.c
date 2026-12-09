@@ -1272,20 +1272,47 @@ test_commands(void)
 }
 
 
+/* The line which the macro module remote gives for a command on the other
+ * end (remote::command_line); "line" is from malloc.  Returns 0, or 1 when
+ * the module answers with a reason. */
+static int
+command_line(const char *directory, const char *command, int terminal,
+             char **line)
+{
+    struct macro_value result;
+    struct macro_error error;
+    char text[PATH_MAX * 3];
+    int failed;
+
+    snprintf(text, sizeof text, "remote::command_line \"kplain\" \"%s\" "
+             "\"%s\" %d", directory, command, terminal);
+    memset(&result, 0, sizeof result);
+    failed = macro_execute(ed.engine, text, &result, &error) != 0 ||
+        result.type != MACRO_STRING || result.s[0] == '!';
+    *line = failed == 0 ? malloc(strlen(result.s) + 1) : NULL;
+    if (*line != NULL) {
+        memcpy(*line, result.s, strlen(result.s) + 1);
+    } else if (failed == 0) {
+        failed = 1;
+    }
+    macro_value_clear(&result);
+
+    return failed;
+}
+
+
 /* The line of a terminal on the other end: ssh makes a terminal there, and
  * the program runs in the directory which was named. */
 static void
 test_terminal_line(void)
 {
-    char message[NET_MESSAGE];
     char answer[PATH_MAX];
     char *line = NULL;
     FILE *stream;
 
-    CHECK(remote_terminal_line(&ed.net, remote_fixture,
-                               "echo T-$SSH_CONNECTION; pwd", &line, message,
-                               sizeof message) == 0);
-    CHECK(line != NULL && strncmp(line, "exec ssh -tt ", 13) == 0);
+    CHECK(command_line(fixture, "echo T-$SSH_CONNECTION; pwd", 1, &line) ==
+          0);
+    CHECK(line != NULL && strncmp(line, "exec 'ssh' -tt ", 15) == 0);
     stream = line != NULL ? popen(line, "r") : NULL;
     CHECK(stream != NULL);
     answer[0] = '\0';
@@ -1516,8 +1543,7 @@ test_tilde(void)
         char got[PATH_MAX];
 
         got[0] = '\0';
-        CHECK(remote_command_line(&ed.net, "kplain", "~", "pwd -P", &line,
-                                  message, sizeof message) == 0);
+        CHECK(command_line("~", "pwd -P", 0, &line) == 0);
         if (line != NULL) {
             stream = popen(line, "r");
             CHECK(stream != NULL);

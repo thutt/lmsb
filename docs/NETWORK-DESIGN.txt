@@ -127,7 +127,7 @@ lmsb.
 The tilde (C177).  A path which is ~, or begins with ~/ or ~NAME/, is
 expanded on the other end, never here: the home directory is a fact of the
 other system.  The scripts of the read, the watch and the save, the directory
-scripts of src/remdir.c and the line of remote_command_line begin with the
+scripts of src/remdir.c and the line of remote::command_line begin with the
 shell function lmsb_tilde (the C string tilde_fn of src/remote.c, given by
 remote_tilde_function) which expands only the tilde prefix: for ~ it takes
 the name from "id -un" and the home from the shell (eval "h=~NAME" after the
@@ -355,19 +355,23 @@ Complete-Again to the prompt when the directory has been given, so that the
 name completes by itself.  The prompt of "Edit file" is the file dialog: its
 list is the one of complete_path.
 
-Commands.  remote_command_line (src/remote.c) makes sure that the connection
-is up (a remote_exec of ":") and then gives the line "exec ssh -T ... HOST
-'sh -c CD'" with ControlMaster=no and BatchMode=yes (the line of the watch),
-where CD is "cd DIR && COMMAND".  build_plan_for (src/build.c) takes a remote
-name apart: the rules of the table are tried in order, the conditions "file"
-and "program" run on the other end (remote_condition_holds: a search upward
-for the file, "command -v" for the program), and the plan has the host and
-the prefix.  build_start_remote starts the job with the line of ssh and the
-remote directory as the base of the error parser; error_parser_set_prefix
-makes every whole name of the output the name /ssh:HOST:/NAME.  run_command
-and dos (src/macro_build.c) use the same line for a remote buffer.  The
-terminal (src/macro_term.c) runs remote_terminal_line, which is the same line
-with ssh -tt.  The macro errors::go_current calls net_wait after edit_file of a
+Commands.  remote::command_line (macros/remote.cb) gives the line "exec ssh -T
+... HOST 'sh -c CD'" with the shared connection of the host, where CD is the
+script remote_sh::command_script ("cd DIR && COMMAND", the tilde of DIR
+expanded there); with the terminal flag it is -tt.  The code of the editor
+cannot wait for a connection, so the macro answers "!" and a reason when the
+connection of the host is not up, and makes it (with the questions of ssh) for
+the next call.  macro_remote_line (src/macro_build.c) calls the macro and
+gives the line to the build, to run_command, to dos and to the terminal.
+build_plan_for (src/build.c) takes a remote name apart: the rules of the table
+are tried in order, the conditions "file" and "program" run on the other end
+(remote_condition_holds: a search upward for the file, "command -v" for the
+program), and the plan has the host and the prefix.  build_start_remote starts
+the job with the line of ssh and the remote directory as the base of the error
+parser; error_parser_set_prefix makes every whole name of the output the name
+/ssh:HOST:/NAME.  run_command and dos (src/macro_build.c) use the same line
+for a remote buffer.  The terminal (src/macro_term.c) takes the same line with
+ssh -tt.  The macro errors::go_current calls net_wait after edit_file of a
 remote name, because the text of the file comes in the background.
 
 Session and recovery.  The tests of presence of the state code use

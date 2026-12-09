@@ -1156,6 +1156,47 @@ module remote {
 
 
     /*
+     * The line for the local shell which runs a command on the other end, in
+     * a directory (a tilde in it is expanded there), through the shared
+     * connection of the host; the program which makes a build, a shell
+     * command or a terminal starts it.  With terminal not zero ssh makes a
+     * terminal there (-tt).  The code of the editor calls it and cannot wait,
+     * so the connection must be up: when it is not, the line is "!" and the
+     * reason, and the connection is made (the questions of ssh are asked)
+     * for the next call.
+     */
+    string command_line(string host, string directory, string command,
+                        int terminal)
+    {
+        list argv;
+        string line;
+        int i;
+
+        ensure_questions();
+        if (asking != 0 && host_state(host) != 2) {
+            if (host_state(host) == 0) {
+                connect_host(host);
+            }
+            return "!The connection to " + host + " is being made; run the " +
+                "command again when it is up.";
+        }
+        argv = ssh_argv(host, remote_sh::command_script(quote(directory),
+                                                        command), 0);
+        line = "exec";
+        i = 1;
+        while (i <= list_count(argv)) {
+            if (terminal != 0 && i == 2) {
+                line += " -tt";
+            } else {
+                line += " " + quote(list_get(argv, i));
+            }
+            i++;
+        }
+        return line;
+    }
+
+
+    /*
      * Read a directory for the editor: its entries go to the cache which
      * dired, the completion of names and file_stat use (dircache_put), and
      * then the macro command is called with four arguments: 1 or 0 (the read

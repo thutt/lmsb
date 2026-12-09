@@ -23,6 +23,7 @@
 
 #include "macro_term.h"
 
+#include "macro_build.h"
 #include "macro_edit.h"
 #include "macro_marks.h"
 #include "remote.h"
@@ -74,14 +75,17 @@ prim_term_open(struct macro_call *call)
         return macro_return_int(call, 0);
     }
     if (remote_is_name(directory) != 0) {
-        const struct macro_editor *editor = macro_call_user(call);
         char *line = NULL;
         const char *shell[4];
+        char host[HOST_MAX];
+        char path[PATH_MAX];
 
         error[0] = '\0';
-        if (editor->net == NULL ||
-            remote_terminal_line(editor->net, directory, command, &line,
-                                 error, sizeof error) != 0) {
+        if (remote_parse(directory, host, sizeof host, path, sizeof path,
+                         error, sizeof error) != 0 ||
+            macro_remote_line(call, host, path, command[0] != '\0' ? command :
+                              "exec \"${SHELL:-/bin/sh}\"", 1, &line, error,
+                              sizeof error) != 0) {
             if (macro_out_string(call, 2, error) != 0) {
                 return 1;
             }

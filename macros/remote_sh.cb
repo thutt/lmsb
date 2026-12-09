@@ -413,6 +413,20 @@ module remote_sh {
     }
 
 
+    /* The script which runs a command in a directory (the quoted path, a
+     * tilde in it is expanded there) on the other end. */
+    string command_script(string quoted, string command)
+    {
+        string t;
+
+        t = tilde_function();
+        t += "lmsb_tilde " + quoted + " || { echo \"${lmsb_e}\" >&2; ";
+        t += "exit 3; }\n";
+        t += "cd \"${lmsb_r}\" && " + command;
+        return t;
+    }
+
+
     string list_script(string quoted)
     {
         string t;
