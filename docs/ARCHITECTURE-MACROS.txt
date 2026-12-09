@@ -1,0 +1,1021 @@
+Copyright (c) 2026 Logic Magicians Software
+
+lmsb is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option)
+any later version.
+
+lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+details.
+
+You should have received a copy of the GNU General Public License along
+with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+Architecture: what is core, what is a feature, and how to move features
+into the macro language
+=======================================================================
+
+Written for worklist item C183 (part 1, the audit), 2026-12-09.  The order
+of the owner is: "I want lmsb to be extensible without having to modify the
+source code.  Therefore, I want the majority of the functionality
+implemented IN the macro files, not in the core editor."  This document
+says where the code is today, what the macro language lacks to take the
+features, how fast the macro engine is, and in which order to move.
+
+Contents
+
+   1  Summary
+   2  How the counts were made
+   3  The table: core and feature, with sizes
+   4  What each feature needs
+   5  The smallest general set of new primitives
+   6  Measurement of the macro engine
+   7  What must change in the engine
+   8  The plan of moves
+   9  Limits of this audit
+  10  The benchmark macros and program
+
+
+1  Summary
+=========
+
+  - src/ has 111949 lines of C and C headers.  By the rules of
+    docs/DECISIONS.txt (the entry "Extensibility") 77804 lines (69.5
+    percent) are core and 34145 lines (30.5 percent) are features.  The
+    macros/ directory has 10332 lines of macro (447 macros, 278 of them
+    not static) and 7435 lines of data (languages, help, color schemes,
+    key tables, tools).  The C has 425 primitives.
+  - Moving every feature out of C would leave about 78000 lines of C.  So
+    "the majority in the macros" cannot be reached by lines of code, and
+    the owner should read it as "every command, list, dialog and rule is
+    written in macros, and C offers only the means".  The count that
+    matters is the size of the part of C which a person has to change to
+    add a feature: it has to go to zero.
+  - The macro language cannot take the features of today, because:
+      (1) The macro engine copies a whole list or string at each read,
+          write and call.  A list of 10000 items takes 0.27 ms for one
+          list_get, 1.1 ms for one list_set and 5.5 s to build.  Strings
+          grow at O(length) for each append.  (Section 6.)
+      (2) The editor never fires an event: register_macro and
+          macro_fire_event exist, and nothing in src/ calls
+          macro_fire_event.  A macro cannot learn that a file was opened,
+          saved or changed.
+      (3) A macro cannot start a process and hear its output and its end,
+          cannot be a file back end, cannot open a socket and cannot ask
+          for a secret.  These four are the C of the remote files, the
+          build, the mail, the url and the control server.
+      (4) A run is limited to one million steps (about 200000 loop
+          iterations), a string cannot hold a zero byte, there is no
+          pattern matching on a string, no sort and no map.
+  - The first group of moves (p2) therefore gives the macros means, and
+    moves nothing: speed of lists and strings (C184), events (C185),
+    general primitives for text, patterns, lists and sort (C186) and the
+    jobs, file back end and secret primitives (C182) and the timer and
+    the key layer (C187).
+    The moves (p3, C188 to C203) follow, the small and independent
+    features first.
+
+
+2  How the counts were made
+===========================
+
+  - The unit is the file pair NAME.c and NAME.h of src/.  Lines are counted
+    with wc -l (comments and blank lines are included, as in the figures
+    of the owner's order).  src/readme.txt (62 lines) is not counted.
+  - A file is classified by reading what it does and the primitives it
+    registers, not by its name.  Where a file mixes core and feature, the
+    functions of the feature were found by name and their sizes were
+    added (a function is counted from its first line to the next one).
+    Such a split is accurate to about 10 percent.  A header follows the
+    class of its .c file, and in a split file stays with the main class.
+  - Core is: the buffer, the screen, the file layer, the macro engine and
+    its primitives, the window system, the front ends, the terminal
+    emulation, and the config and state files.  Everything else is a
+    feature.
+  - The primitive layer (macro_edit.c, macro_windows.c and so on) is core
+    because it is the means which the macros use.  Only the commands,
+    logic and tables which sit in it for a feature are counted as
+    feature.
+  - "Feature (engine)" means a feature whose code is a general engine
+    which is better kept in C for speed (the indent analysis, the
+    scanner of languages, the pattern matcher), but which a macro gets
+    through a few primitives.  In the table the classes are only core and
+    feature; section 4 says which features stay as an engine.
+
+
+3  The table: core and feature, with sizes
+==========================================
+
+3.1  Totals
+
+  TOTALS core 77804 feature 34145 all 111949
+
+  CLASS core
+   11581  primitives
+            macro_colors2 macro_config macro_edit macro_files
+            macro_highlight macro_keys macro_marks macro_mouse macro_path
+            macro_search macro_system macro_term macro_ui macro_windows
+    9273  macro engine
+            lmsbcb macro macro_lex macro_lib macro_parse macro_value
+            macro_vm
+    7947  window system, input, jobs
+            bufferlist idle jobs keystroke keytable layer menu mouse
+            window
+    7896  language data and scanner
+            highlight lang lang_forms
+    7406  file layer, config, state
+            config files filewatch state statedir
+    5596  buffer
+            buffer cursor marks scrap undo
+    4960  screen
+            boxdraw charwidth colordraw ctldraw damage fontface matchmark
+            screen scrollbar statusrow windraw x11colors
+    4629  terminal emulation
+            pty term termkeys termwin
+    4229  pattern engine, buffer search
+            pattern search
+    3065  dialog engine
+            dialog
+    2464  X11 front end, common headers
+            buildtype conv frontend keynames oserr unused version xfront
+    2398  editor loop, start-up
+            args editor main
+    1935  color schemes
+            colors
+    1733  file system primitives
+            macro_dir
+    1388  dialog primitives
+            macro_dialog
+    1304  prompt line
+            prompt
+
+  CLASS feature
+    8532  language rules
+            lang_edit langreg macro_lang
+    5154  remote files
+            askdialog askpass askpass_main netbuf remdir remote
+    3768  build and error list
+            build buildkeys errors macro_build
+    3284  session: routines, scrap ring, lock
+            session_lock session_prims session_ring session_routines
+    2765  control server
+            ide
+    2027  help
+            help macro_help
+    1480  word processing
+            macro_wrap wrap
+    1358  lists and completion
+            complete picklist
+     954  mouse in text
+            mouse_text
+     847  color controls of dialog
+            dialog(part)
+     699  autosave
+            autosave
+     589  mail
+            mail
+     565  dired layout of macro_dir
+            macro_dir(part)
+     370  isearch and translate of macro_search
+            macro_search(part)
+     333  history and completion of prompt
+            prompt(part)
+     318  glue of server, remote, mail, url
+            macro_ide
+     249  url
+            url
+     242  color commands
+            rolepick
+     204  recovery, askpass and font menu of main
+            main(part)
+     130  bookmarks of macro_windows
+            macro_windows(part)
+     101  repeat prefix of macro_marks
+            macro_marks(part)
+      88  autosave primitives of macro_config
+            macro_config(part)
+      88  keystroke macros of macro_keys
+            macro_keys(part)
+
+  FILES
+  name                   c      h  class   group
+  args                 123     69  core    editor loop, start-up
+  askdialog            259     72  feature remote files
+  askpass              419    146  feature remote files
+  askpass_main         122      0  feature remote files
+  autosave             515    184  feature autosave
+  boxdraw              333     45  core    screen
+  buffer              1876    503  core    buffer
+  bufferlist           651    292  core    window system, input, jobs
+  build               1206    237  feature build and error list
+  buildkeys             87     77  feature build and error list
+  buildtype              0     53  core    X11 front end, common headers
+  charwidth            236     34  core    screen
+  colordraw            241     77  core    screen
+  colors              1488    447  core    color schemes
+  complete             606    185  feature lists and completion
+  config              1363    276  core    file layer, config, state
+  conv                   0    226  core    X11 front end, common headers
+  ctldraw              495     62  core    screen
+  cursor               691    229  core    buffer
+  damage               219    127  core    screen
+  dialog              3752    160  core    dialog engine
+      of which 847 lines are feature: color controls of dialog
+  editor              1024    235  core    editor loop, start-up
+  errors              1144    225  feature build and error list
+  files                978    311  core    file layer, config, state
+  filewatch            260     93  core    file layer, config, state
+  fontface              37     42  core    screen
+  frontend               0    194  core    X11 front end, common headers
+  help                1186    216  feature help
+  highlight            451    177  core    language data and scanner
+  ide                 2608    157  feature control server
+  idle                 251    106  core    window system, input, jobs
+  jobs                 886    213  core    window system, input, jobs
+  keynames             162     55  core    X11 front end, common headers
+  keystroke            339    140  core    window system, input, jobs
+  keytable            1225    296  core    window system, input, jobs
+  lang                5126    924  core    language data and scanner
+  lang_edit           5366      0  feature language rules
+  lang_forms          1101    117  core    language data and scanner
+  langreg             1443    252  feature language rules
+  layer                426    271  core    window system, input, jobs
+  lmsbcb               139      0  core    macro engine
+  macro                  0    489  core    macro engine
+  macro_build          750     42  feature build and error list
+  macro_colors2        665     73  core    primitives
+  macro_config        1647    171  core    primitives
+      of which 88 lines are feature: autosave primitives of macro_config
+  macro_dialog        1273    115  core    dialog primitives
+  macro_dir           2197    101  core    file system primitives
+      of which 565 lines are feature: dired layout of macro_dir
+  macro_edit          1094    140  core    primitives
+  macro_files          529     41  core    primitives
+  macro_help           575     50  feature help
+  macro_highlight      194     40  core    primitives
+  macro_ide            279     39  feature glue of server, remote, mail, url
+  macro_keys          1200    175  core    primitives
+      of which 88 lines are feature: keystroke macros of macro_keys
+  macro_lang          1367    104  feature language rules
+  macro_lex           1372    206  core    macro engine
+  macro_lib           1534      0  core    macro engine
+  macro_marks          884    129  core    primitives
+      of which 101 lines are feature: repeat prefix of macro_marks
+  macro_mouse          222     37  core    primitives
+  macro_parse         1778    234  core    macro engine
+  macro_path           104     39  core    primitives
+  macro_search        1065     72  core    primitives
+      of which 370 lines are feature: isearch and translate of macro_search
+  macro_system         554     45  core    primitives
+  macro_term           398     39  core    primitives
+  macro_ui             415     89  core    primitives
+  macro_value          178      0  core    macro engine
+  macro_vm            3112    231  core    macro engine
+  macro_windows       2211     86  core    primitives
+      of which 130 lines are feature: bookmarks of macro_windows
+  macro_wrap           547     54  feature word processing
+  mail                 484    105  feature mail
+  main                1151      0  core    editor loop, start-up
+      of which 204 lines are feature: recovery, askpass and font menu of main
+  marks                444    192  core    buffer
+  matchmark            122     92  core    screen
+  menu                 936    136  core    window system, input, jobs
+  mouse                248    210  core    window system, input, jobs
+  mouse_text           812    142  feature mouse in text
+  netbuf               234     54  feature remote files
+  oserr                  0     38  core    X11 front end, common headers
+  pattern             2696    175  core    pattern engine, buffer search
+  picklist             458    109  feature lists and completion
+  prompt              1278    359  core    prompt line
+      of which 333 lines are feature: history and completion of prompt
+  pty                  458    126  core    terminal emulation
+  remdir               644    135  feature remote files
+  remote              2646    423  feature remote files
+  rolepick             154     88  feature color commands
+  scrap                617    166  core    buffer
+  screen               409    268  core    screen
+  scrollbar            494    181  core    screen
+  search              1140    218  core    pattern engine, buffer search
+  session_lock         157     62  feature session: routines, scrap ring, lock
+  session_prims        908    117  feature session: routines, scrap ring, lock
+  session_ring         641    146  feature session: routines, scrap ring, lock
+  session_routines     971    282  feature session: routines, scrap ring, lock
+  state               2091    369  core    file layer, config, state
+  statedir            1448    217  core    file layer, config, state
+  statusrow            123     65  core    screen
+  term                1915    288  core    terminal emulation
+  termkeys             328      0  core    terminal emulation
+  termwin             1232    282  core    terminal emulation
+  undo                 710    168  core    buffer
+  unused                 0     29  core    X11 front end, common headers
+  url                  193     56  feature url
+  version                0     24  core    X11 front end, common headers
+  window               986    335  core    window system, input, jobs
+  windraw              447     61  core    screen
+  wrap                 719    160  feature word processing
+  x11colors            687     63  core    screen
+  xfront              1683      0  core    X11 front end, common headers
+
+3.2  Remarks on the classification
+
+  - Data which is compiled in: the list of languages and the sample
+    texts are NOT compiled in: they are data in macros/lang/*.lang
+    (74 files), read at run time.  What is compiled in for languages is
+    the detection by heuristics in langreg.c (lang_is_make_rule,
+    lang_is_fsharp_line, lang_is_systemc_include, lang_is_clause_line,
+    lang_interpreter and lang_registry_excluded: about 250 lines), and
+    the name "fsharp" in lang.c.  These are language rules and belong in
+    the .lang data (move C200).
+  - The fixed texts in C: the menus and dialogs are data (dialog_create
+    reads a text), the help is data (macros/help), the keys are data
+    (macros/keytables), the color schemes are data (macros/schemes).
+    The error rules of the build (macros/tools/*.fmt) are data.
+  - macros/ already holds the commands of: dired (1456 lines, over 565
+    lines of C layout code), the routines (689 over 3284 lines of C),
+    the help (709 over 2027), the word processing (122 over 1480 of C), the
+    search (358 over 370 of C), the build commands (compile.cb, errors.cb)
+    and others.  For these the move is the second half: take the C
+    which is left.
+  - The control server (ide.c) is a feature by the rule, because a
+    macro could be it given sockets (section 4).  It is the hardest
+    after the indent engine.
+  - Dialog.c holds the engine of dialogs (3065 lines in the core) and
+    controls which exist only for the color commands (the color grid,
+    the swatch, the sample and the role list, 847 lines).  The engine
+    should accept a control type registered by name.
+
+
+4  What each feature needs
+==========================
+
+For each feature: the lines of C, what the macro language lacks (the
+numbers are the primitives of section 5, P1 to P16) and the size of the
+move (S up to 500 lines of C moved, M up to 1500, L up to 3500, H more,
+or with a new engine).  "Ready after P1" means that the macro language
+can take it today, apart from the speed of lists and strings.
+
+  Feature (lines of C)           Lacks                          Size
+  -----------------------------  -----------------------------  ----
+  Mail (589 + glue)              P3 jobs (curl), P1, P5 text    S
+  Url (249 + glue)               P3 jobs (curl), P5 patterns    S
+  Autosave (699 + 88)            P2 events (change, idle,       M
+                                 save), P6 timer, P1; the file
+                                 write of a recovery file is a
+                                 primitive of the file layer
+                                 (state_file_put exists)
+  Bookmarks (130), repeat        Ready after P1.  Recovery      S
+  prefix (101), keystroke        needs P2 (start-up event) and
+  macros (88), recovery,         the askpass part needs P4
+  askpass and font menu of       (secret)
+  main.c (204)
+  Dired layout, pick and         P7 (bulk text), P10 (sort),    M
+  mark of macro_dir.c (565)      P1
+  Isearch and translate of       P11 (a macro key layer: a     M
+  macro_search.c (370)           modal key loop with draw
+                                 and key callbacks); the
+                                 search itself stays a
+                                 primitive
+  History and completion of      P1, P9 (map), P10 sort,        M
+  the prompt (333), lists and    P11 (key layer); the widget
+  completion (complete.c,        itself stays core
+  picklist.c: 1358)
+  Help (2027 + macro_help)       P1, P7 (bulk lines), P5        M
+                                 (patterns), P9 (map for the
+                                 index); links are a property
+                                 of text (P12)
+  Word processing (wrap.c,       P7 (bulk lines), P1; the      M
+  macro_wrap.c: 1480)            width of a character is
+                                 already a primitive
+  Mouse in text (mouse_text.c:   P2 (mouse event) and P11,      M
+  954)                           the click state machine
+                                 stays core (mouse.c)
+  Session: routines, scrap       P7, P5, P9, P6 (timer) and     M
+  ring, lock (3284)              P2 (buffer change events) to
+                                 keep the symbol list; the
+                                 ring is a list (P1, P9)
+  Build and error list           P3 (jobs), P5 (patterns for    L
+  (3768 + macro_build)           the rules of tools/*.err), P2
+                                 (job events), P9, P12
+                                 (text properties for the
+                                 marked line)
+  Remote files (5154)            P3 (jobs), P8 (file back       L
+                                 end), P4 (secret), P13 (zero
+                                 byte strings), P1; plans of
+                                 C182
+  Color controls of dialog       P14 (controls registered by    M
+  (847), rolepick (242)          name with draw and key
+                                 callbacks)
+  Language rules (8532)          The data is in .lang.  The     L
+                                 detection (250 lines) goes to
+                                 the data (words for make
+                                 rules, interpreter lines,
+                                 clause lines): S.  Comment
+                                 blocks, templates, brackets
+                                 and the routine list (about
+                                 1800 lines) could be macros
+                                 over P7 and the primitive
+                                 line_roles: M.  The indent
+                                 engine (about 4500 lines)
+                                 stays in C as an engine
+                                 behind calc_indent: H, not
+                                 planned.
+  Control server (2765 + 318)    P15 sockets and fd events,     H
+                                 P2, P13, P16 (JSON text), P7
+
+The order of the moves is in section 8.  It follows three rules: first
+what needs nothing new (after the speed), then the features which share a
+primitive, so that the cost of the primitive is paid once, then the large
+ones.
+
+
+5  The smallest general set of new primitives
+=============================================
+
+These are the primitives (and engine changes) which unlock the most
+features.  Each is small, general, and has no feature name in it, as rule
+11 of RULES-LMSB.txt asks.  P1 and P2 are the engine; the others are
+primitives of C.
+
+  P1  Values by reference.  A list and a string are shared and copied
+      only when written (a count of references; "copy on write").  The
+      list gets an amortised append and the string an append without a
+      copy.  This is a change of the engine, and no macro changes.
+      Unlocks the speed of every feature below.
+
+  P2  Events fired by the core.  The engine has register_macro (event,
+      command) for events 0 to 7; the core fires none.  Give the events
+      names and fire them: startup, shutdown, file_opened, file_saved,
+      file_closed, buffer_created, buffer_deleted, buffer_changed (the
+      range and the kind: insert or delete), language_set, idle, key,
+      mouse, resize, job_output, job_ended.  The command gets the buffer
+      and the facts as arguments.  Unlocks autosave, routines, history,
+      recovery, the mouse, the errors and the build.
+
+  P3  Jobs.  job_start (argv list, environment list, directory,
+      command-for-output, command-for-end) returns an id; job_write
+      (id, text); job_close_input; job_signal; job_status; the output
+      goes to the command by lines or in chunks, with the limits of
+      jobs.c today.  The jobs of today (jobs.c, 886 lines) are the base.
+      Unlocks mail, url, build and remote files.  This is C182 (b).
+
+  P4  A hidden prompt: read_secret (text) and the askpass service as a
+      library call.  Unlocks the ssh questions.  This is C182 (c).
+
+  P5  Patterns on strings.  string_match (string, pattern, syntax, start,
+      out list captures) and string_replace, with the pattern engine of
+      the editor (pattern.c).  Unlocks the error rules, url parsing,
+      language detection and completion.
+
+  P6  A timer: timer_start (milliseconds, command, repeat) and
+      timer_cancel.  Unlocks autosave, the keep-alive of remote
+      masters, the periodic scan of routines.
+
+  P7  Bulk text.  buffer_get_lines (first, count, out list), buffer_set_
+      lines (first, count, list), buffer_line_count, buffer_get_text
+      (range), buffer_replace (range, text) and read_file_lines (path,
+      out list) and write_file_lines.  One call instead of one call per
+      line.  Unlocks help, routines, dired, word processing and the
+      error list.
+
+  P8  A file back end.  file_handler (prefix, command-open, command-save,
+      command-check, command-identity, command-list-directory).  This is
+      C182 (a).  Unlocks the remote files.
+
+  P9  A map type: map_get, map_set, map_remove, map_keys; keys are
+      strings.  Unlocks every index (help topics, symbols, completion,
+      history by kind).
+
+  P10 list_sort (list, command-of-compare or a flag for text or number
+      order), list_unique, list_slice.  Unlocks lists, completion and
+      dired.
+
+  P11 A key layer: layer_push (key-command, draw-command, close-command)
+      and layer_pop.  A modal widget written in macros.  Unlocks isearch,
+      popup menus, the prompt and the mouse.
+
+  P12 Text properties: buffer_prop_set (range, name, value), buffer_prop_
+      get, with the properties of lines or characters kept with the
+      text.  Unlocks the marked line of an error, the links of help and
+      the marks of dired.
+
+  P13 Bytes.  A string holds no zero byte today (macro.h), and the remote
+      protocol uses it.  Give strings a length (zero bytes allowed), or
+      a primitive pair bytes_to_hex and hex_to_bytes.  Unlocks the
+      remote files and the control server.
+
+  P14 Control types of the dialog engine registered by name, with draw and
+      key commands.  Unlocks the color controls.
+
+  P15 Sockets: socket_listen (path), socket_accept, socket_connect, and
+      fd events (read ready, write ready, closed) given to a command.
+      Unlocks the control server, the askpass service and a future
+      language server client.
+
+  P16 JSON text: json_parse and json_build over lists and maps.  Unlocks
+      the control server and any client of a tool.
+
+The order of value: P1, P2, P3 (together they unlock mail, url,
+autosave, build, remote files, routines), then P7, P5, P9, P10 (unlock
+help, dired, word processing, lists, errors, history), then P4, P8, P13
+(remote files), then P6, P11, P12, P14, and last P15, P16.
+
+
+6  Measurement of the macro engine
+==================================
+
+Method.  A small test program (not part of the tree; it is the harness
+of tests/test_macro_search.c, which builds an editor with all macros
+loaded and calls a macro) was linked with the objects of the release
+build (gcc, -O2, -DLMSB_RELEASE, as lmsb-build -b release), on a virtual
+machine with 4 vCPUs, Ubuntu 26.04.  Each macro was run once with a
+parameter n, timed with CLOCK_MONOTONIC, with the limits of the engine
+raised (section 6.5 has the runs at the default limits).  The times are
+single runs; two runs of the same loop of 100000 iterations differed by a
+factor of two, so a time under 0.1 s is right in its order of magnitude
+only, and the long runs are the ones to trust.  Where a time is derived
+(a primitive inside a loop which also builds a list) the table says
+"derived" and the cost of the building is taken away.  The macros and the
+program are in section 10.
+
+Start-up: the load of all macros of macros/ (editor_startup) takes 14 ms.
+
+6.1  The language
+
+  Operation                      n         Total      Per operation
+  -----------------------------  --------  ---------  -------------
+  empty loop (while, i++)        1000000   0.12-0.25  0.12-0.25 us
+  loop with 4 operations         1000000   0.39-0.64  0.39-0.64 us
+  call of a macro, no work       200000    0.06-0.13  0.29-0.63 us
+  sprintf of an int and string   200000    0.13 s     0.65 us
+  substr                         200000    0.11 s     0.53 us
+  index                          200000    0.13 s     0.67 us
+
+The speed of the interpreter itself is good: 20 to 40 million steps a
+second (a loop turn is about 5 steps).  A call costs 0.3 to 0.6 us; the
+values vary by a factor of two between runs on this shared machine.
+
+6.2  Lists (every operation copies the list)
+
+  Operation                      List size   Total      Per operation
+  -----------------------------  ----------  ---------  -------------
+  list_append, to build          1000        0.07-0.10  70-100 us
+  list_append, to build          2000        0.20-0.40  100-200 us
+  list_append, to build          5000        2.0 s      400 us
+  list_append, to build          10000       5.5 s      546 us
+  list += [i], to build          2000        0.28 s     138 us
+  list += [i], to build          10000       3.9 s      395 us
+  list_insert at the front       2000        0.20 s     100 us
+  list_insert at the front       10000       5.6 s      561 us
+  list_get (derived)             10000       -          270 us
+  list_set (derived)             10000       -          1.07 ms
+  list_find in strings (derived) 1000        -          110 us
+  a list as an argument          10000       -          0.86 ms
+    (derived, per call)
+  list_split of 10000 words      10000       -          1.6 ms
+    (derived, per call; 0.16 us per item)
+
+An operation which names a list costs 25 to 110 ns for each item in it,
+so building a list of n items is O(n squared): 100000 items (the
+limit max_list) would take about 550 s.  The cause is in macro_vm.c: the
+read of a variable (macro_value_copy at the places which evaluate a
+variable and pass an argument) copies the value, and a primitive gets a
+copy.
+
+6.3  Strings
+
+  Operation                      Size at end Total      Per operation
+  -----------------------------  ----------  ---------  -------------
+  s += "x"                       10000       0.014 s    1.4 us
+  s += "x"                       100000      0.81 s     8.1 us
+  s = s + "0123456789"           100000      0.24 s     24 us
+  s = s + "0123456789"           500000      4.5 s      90 us
+
+A string append costs O(length), so a text of 1 MB (the limit) would be
+built in tens of seconds.
+
+6.4  Buffer and files
+
+  Operation                      Size        Total      Per operation
+  -----------------------------  ----------  ---------  -------------
+  insert of one line             20000 lines 0.059 s    2.9 us
+  insert of one line             200000      0.53 s     2.6 us
+  goto_line and read             20000       0.028 s    1.4 us
+  read, then down                200000      0.20 s     1.0 us
+  delete_line at the top         20000       0.090 s    4.5 us
+  delete_line at the top         200000      2.08 s     104 us
+  insert of "x", one char, in    20000       6.27 s     313 us
+    the same long line
+  dir_list of a directory        736 files   37 ms      50 us a file
+
+The buffer is fast for reads and appends (about 1 to 3 us a call).  Two
+cases are O(size): delete_line of the first line of a big buffer (the line
+table is moved) and insertion in a very long line (the line is rescanned
+for each character).  Neither is a limit of the macro language; both are
+the core, and should be looked at when a macro works on a big buffer.
+
+6.5  The limit of steps
+
+The limit is 1000000 steps for one run (macro_limits_default; the count
+is set to zero at each call from the editor).  Measured at that limit
+(release build):
+
+  - an empty loop runs up to between 100000 and 200000 iterations (about 5
+    steps for an iteration), that is 25 to 50 ms of work;
+  - the loop with 4 operations stops between 50000 and 100000 iterations;
+  - a loop which calls one macro stops before 100000 iterations;
+  - a loop which inserts one line stops before 100000 lines.
+
+The limit is a limit of steps, not of time.  It stops at 0.03 to 0.2 s of
+work, while the work of a feature (parsing a directory of a remote
+machine, the symbol list of a big buffer, an error list of 20000 lines)
+is more than that.  idle_task slices the work, but it is a burden for
+every writer.
+
+
+7  What must change in the engine
+=================================
+
+What must be faster, and the proposed change.  The target: no operation
+on a list, string or the buffer costs more than a few us at any size,
+and a slice of work runs for as long as it needs (up to a time budget).
+
+  E1  List and string by reference with copy on write (P1).  Make
+      struct macro_value hold a counted pointer to the string or list;
+      macro_value_copy adds one to the count, and a write (list_set,
+      list_append, +=, s += ) copies only when the count is above one.
+      An append to an owned list is amortised O(1) (capacity doubles
+      already: struct macro_list has a capacity).  list_get and the
+      other reads copy only the item.  Size: M, in macro_value.c and
+      macro_vm.c (about 600 lines changed); tests of aliasing (a list
+      passed to a macro and changed there stays unchanged at the caller;
+      the "out" parameters keep their meaning).  This is the single
+      most important change: all moves wait for it.
+
+  E2  A string builder.  With E1 the "s += t" of an owned string is an
+      amortised append (capacity doubling).  Size: S.
+
+  E3  A time budget instead of a step limit.  Keep max_steps as the limit
+      of a run called from a key, but count it per slice, and let a run
+      in idle_task and in a job event have a time budget (for example 50
+      ms for the slice, and no limit for the whole task), because the
+      work is cut and goes on in the next idle time.  A run from a key
+      keeps a limit (a runaway macro must stop): raise it to 100 million
+      steps (about 5 s) and give the person a key to stop it (this
+      audit did not check whether one exists).  Size: S.
+
+  E4  Bulk primitives (P7) so that a macro does not call the engine for
+      each line: buffer_get_lines and buffer_set_lines and read_file_lines
+      return or take a list, at the cost of one pass.  Size: S to M.
+
+  E5  Pattern matching on strings (P5) over pattern.c.  Size: S.
+
+  E6  Maps (P9): a hash table of strings to values, with the same
+      reference rules as E1.  Size: M.
+
+  E7  Cache of the lookup of macro names: a call costs 0.3 to 0.6 us now,
+      which is good; no change is needed.
+
+  E8  Core, not engine: delete_line of the first line and the insertion in
+      a long line are O(size) (6.4).  Look at the line table (use a gap
+      or a tree) and at the rescan of one line.  Size: M.  It is needed
+      only when a macro works on a very big buffer.
+
+With E1 and E3 a loop of 100000 list appends should take about 10 ms
+(0.1 us each) instead of about 550 s, and the macros could hold the data
+of a remote directory, a symbol list or the history without copies.
+
+
+8  The plan of moves
+====================
+
+The moves are written as items C184 to C203 of worklist.txt, in this
+order.  The size is S, M, L or H as in section 4.  Group A (priority p2)
+makes the macro language able; group B (priority p3) moves features.
+Nothing in group B starts before its group A items are done, and none
+starts without the order of the owner for the first move (C183 says so).
+
+Group A, the means (p2)
+
+  C184  [M]  Engine: values by reference, copy on write, string and list
+             append in O(1), a time budget for slices of idle and job
+             work, a raised limit of steps (E1, E2, E3).  First, because
+             every other move depends on it.
+  C185  [M]  Events fired by the core (P2), with a test and a manual
+             for each event.
+  C186  [M]  General primitives: bulk text (P7), patterns on strings
+             (P5), maps (P9), sort and slice of lists (P10), bytes (P13).
+  C182       (exists) jobs, file back end, secret (P3, P4, P8) and then
+             the remote files.  The parts (a), (b) and (c) are
+             group A; the move (d) is in group B as C189.
+  C187  [S]  Timer (P6) and the key layer (P11).
+
+Group B, the moves (p3), in the order of work
+
+  C188  [S]  Mail and url to macros, on the jobs of C182 (b).  The
+             smallest real move, to try the way: curl is run as a job.
+  C189  [L]  Remote files to macros (C182 part d).
+  C190  [S]  Bookmarks, repeat prefix, keystroke macros, recovery and
+             font menu: the small leftovers of macro_windows.c,
+             macro_marks.c, macro_keys.c and main.c.
+  C191  [M]  Autosave to macros (events, timer).
+  C192  [M]  Dired layout, pick and mark to macros (bulk text, sort).
+  C193  [M]  History and completion of the prompt, the lists and the
+             completion (complete.c, picklist.c) to macros.
+  C194  [M]  Help to macros (the loader of the help data, the search, the
+             links), over maps and text properties (P12 is part of this
+             item).
+  C195  [M]  Word processing (wrap.c) to macros, over bulk text.
+  C196  [M]  The routines, the scrap ring and the lock note to macros
+             (session_*.c).
+  C197  [M]  Isearch and the translate prompts to macros, on the key layer.
+  C198  [M]  Mouse in text (mouse_text.c) to macros.
+  C199  [L]  Build and error list to macros: jobs, patterns and the rules
+             of tools/ as data; the parser engine of errors.c goes to
+             macros over P5.
+  C200  [M]  The color controls of the dialog and the choice of roles:
+             control types by name (P14).  Language detection
+             heuristics (langreg.c, 250 lines) to .lang data words.
+  C201  [L]  Language rules in macros: comment blocks, templates, brackets
+             and the routine list (about 1800 lines).  The indent engine
+             stays in C.
+  C202  [H]  Control server in macros: sockets, JSON (P15, P16).
+  C203  [S]  Review after the moves: count again, make the table of
+             this document right, list the C which is left, and decide
+             with the owner what a "majority" means.
+
+The sizes count as: 4 items S (C187, C188, C190, C203), 12 items M (C184,
+C185, C186, C191 to C198 and C200), 3 items L (C189, C199, C201) and 1
+item H (C202).  The lines to move are those of the table, less what stays
+in C: the indent engine (about 4500 lines), the scanner and the pattern
+engine, which are counted as core or as engine.  The order inside group B
+can change when the owner wants a feature first.
+
+Each move follows rule 11 of RULES-LMSB.txt: the new C is only a
+primitive, hook, event or back end registration, small and general, with
+a test and a manual.  After a move the C of the feature is deleted in the
+same item, and the tests of the feature run over the macro.
+
+
+9  Limits of this audit
+=======================
+
+  - The class of a file comes from reading what it does and its function
+    list.  The split inside a file is by the names of its functions and
+    is about 10 percent accurate; the 34145 lines of feature are rounded
+    by that error.
+  - The measurements are from one virtual machine and single runs.  The
+    large times are certain in order of magnitude only.  The "derived"
+    values depend on the cost of building the list.
+  - The sizes S, M, L and H are estimates of the C removed and the macro
+    written, not of the time.
+  - The tests of the tree (test_*.c) hold part of the behaviour of each
+    feature; a move must keep them passing, and some tests are of the C
+    functions themselves and will have to become tests of the macro.
+  - Not examined: the X11 front end and the terminal emulation for
+    pieces of feature code (found none), the manuals (docs/manual) and
+    the Strata documents.
+
+
+10  The benchmark macros and program
+====================================
+
+The macros of section 6 (bench.cb), and the program which loads the
+macros of the editor and runs one of them (bench.c).  Build it after a
+release build with the objects of the build directory, except main.o,
+lmsbcb.o and askpass_main.o:
+
+  cc -std=c99 -O2 -Isrc -Itests -I/usr/include/freetype2 \
+     -DLMSB_MACROS_SOURCE='"SOURCE/macros"' -o bench bench.c OBJECTS \
+     -lXft -lX11 -lfontconfig -lfreetype
+  ./bench bench.cb list_app 2000 str_cat 100000 buf_insert 20000
+
+Set the environment variable BENCH_DEFAULT to run with the limits of the
+engine (section 6.5).  The macros of the buffer and the directory
+(buf_insert, buf_read, buf_read_sequential, buf_write_mid, buf_delete,
+rd_dir) run in one process in the order given on the command line, so
+buf_insert must come first.
+
+bench.cb
+
+    module bench {
+    int noop(int n) { return 0; }
+    int loop_empty(int n) { int i = 0; while (i < n) { i++; } return i; }
+    int loop_arith(int n) {
+        int i = 0; int t = 0;
+        while (i < n) { t = (t + i * 3) % 1000003; i++; }
+        return t;
+    }
+    int call_macro(int n) {
+        int i = 0;
+        while (i < n) { noop(i); i++; }
+        return i;
+    }
+    int list_app(int n) {
+        list l; int i = 0;
+        while (i < n) { list_append(l, i); i++; }
+        return list_count(l);
+    }
+    int list_plus(int n) {
+        list l; int i = 0;
+        while (i < n) { l += [i]; i++; }
+        return list_count(l);
+    }
+    int list_read(int n) {
+        list l; int i = 0; int t = 0;
+        while (i < n) { list_append(l, i); i++; }
+        i = 1;
+        while (i <= n) { t += list_get(l, i); i++; }
+        return t;
+    }
+    int list_write(int n) {
+        list l; int i = 0;
+        while (i < n) { list_append(l, i); i++; }
+        i = 1;
+        while (i <= n) { list_set(l, i, i + 1); i++; }
+        return i;
+    }
+    int list_front(int n) {
+        list l; int i = 0;
+        while (i < n) { list_insert(l, 1, i); i++; }
+        return list_count(l);
+    }
+    int list_arg_sub(list l) { return list_count(l); }
+    int list_pass(int n) {
+        list l; int i = 0;
+        while (i < 10000) { list_append(l, i); i++; }
+        i = 0;
+        while (i < n) { list_arg_sub(l); i++; }
+        return i;
+    }
+    int list_find_all(int n) {
+        list l; int i = 0;
+        while (i < 1000) { list_append(l, "item" + sprintf_s(i)); i++; }
+        i = 0;
+        while (i < n) { list_find(l, "item999"); i++; }
+        return i;
+    }
+    string sprintf_s(int i) { string t; sprintf(t, "%d", i); return t; }
+    int str_cat(int n) {
+        string s = ""; int i = 0;
+        while (i < n) { s += "x"; i++; }
+        return strlen(s);
+    }
+    int str_cat_long(int n) {
+        string s = ""; int i = 0;
+        while (i < n) { s = s + "0123456789"; i++; }
+        return strlen(s);
+    }
+    int str_sprintf(int n) {
+        string s; int i = 0;
+        while (i < n) { sprintf(s, "%d:%s", i, "abc"); i++; }
+        return strlen(s);
+    }
+    int str_substr(int n) {
+        string s = "the quick brown fox jumps over the lazy dog";
+        int i = 0; int t = 0;
+        while (i < n) { t += strlen(substr(s, 5, 5)); i++; }
+        return t;
+    }
+    int str_index(int n) {
+        string s = "the quick brown fox jumps over the lazy dog";
+        int i = 0; int t = 0;
+        while (i < n) { t += index(s, "lazy"); i++; }
+        return t;
+    }
+    int str_split(int n) {
+        string s = ""; int i = 0; list l;
+        while (i < 10000) { s += "word" + sprintf_s(i) + ","; i++; }
+        i = 0;
+        while (i < n) { l = list_split(s, ","); i++; }
+        return list_count(l);
+    }
+    int buf_insert(int n) {
+        int i = 0;
+        while (i < n) { insert("line number %d of the text\n    ", i); i++; }
+        return i;
+    }
+    int buf_read(int n) {
+        int i = 1; int t = 0;
+        while (i <= n) { goto_line(i); t += strlen(read(1000)); i++; }
+        return t;
+    }
+    int buf_read_sequential(int n) {
+        int i = 1; int t = 0;
+        goto_line(1);
+        while (i <= n) { t += strlen(read(1000)); down(); i++; }
+        return t;
+    }
+    int buf_write_mid(int n) {
+        int i = 0;
+        goto_line(n / 2);
+        while (i < n) { insert("x"); i++; }
+        return i;
+    }
+    int buf_delete(int n) {
+        int i = 0;
+        goto_line(1);
+        while (i < n) { delete_line(); i++; }
+        return i;
+    }
+    int rd_dir(int n) {
+        int i = 0; list la; list lb; list lc; list ld; list le;
+        while (i < n) {
+            dir_list("/usr/lib/x86_64-linux-gnu", la, lb, lc, ld, le, 0);
+            i++;
+        }
+        return list_count(la);
+    }
+}
+
+bench.c
+
+    /* Runs macros of bench.cb in an editor with all its macros loaded. */
+#define _POSIX_C_SOURCE 200809L
+#include "check.h"
+#include "editor.h"
+#include "conv.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include <limits.h>
+
+
+static double
+now(void)
+{
+    struct timespec t;
+
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (double) t.tv_sec + (double) t.tv_nsec / 1e9;
+}
+
+
+int
+main(int argc, char **argv)
+{
+    static struct editor ed;
+    static char src[100000];
+    char dirs[EDITOR_DIRS][PATH_MAX];
+    char message[EDITOR_MESSAGE];
+    struct macro_error error;
+    struct macro_limits lim;
+    FILE *f = fopen(argv[1], "r");
+    size_t len = fread(src, 1, sizeof src, f);
+    int i;
+    double t0;
+
+    fclose(f);
+    setvbuf(stdout, NULL, _IONBF, 0);
+    t0 = now();
+    if (editor_init(&ed, 80, 24) != 0) {
+        return 1;
+    }
+    snprintf(dirs[0], PATH_MAX, "%s", LMSB_MACROS_SOURCE);
+    editor_set_dirs(&ed, dirs, 1);
+    if (editor_startup(&ed, message, sizeof message) != 0) {
+        printf("startup: %s\n    ", message);
+        return 1;
+    }
+    printf("startup_all_macros_s %.4f\n    ", now() - t0);
+    macro_limits_default(&lim);
+    lim.max_steps = 4000000000ul;
+    lim.max_list = 10000000;
+    lim.max_string = 100000000;
+    if (getenv("BENCH_DEFAULT") == NULL) {
+        macro_set_limits(ed.engine, &lim);
+    }
+    if (macro_load_string(ed.engine, "bench.cb", src, len, &error) != 0) {
+        char t[300];
+
+        macro_error_format(&error, t, sizeof t);
+        printf("load: %s\n    ", t);
+        return 1;
+    }
+    for (i = 2; i + 1 < argc; i += 2) {
+        struct macro_value arg;
+        struct macro_value res;
+        char name[100];
+        double t;
+
+        memset(&arg, 0, sizeof arg);
+        memset(&res, 0, sizeof res);
+        arg.type = MACRO_INT;
+        arg.i = atol(argv[i + 1]);
+        snprintf(name, sizeof name, "bench::%s", argv[i]);
+        t = now();
+        if (macro_call(ed.engine, name, &arg, 1, &res, &error) != 0) {
+            char m[300];
+
+            macro_error_format(&error, m, sizeof m);
+            printf("%-18s n=%-8s ERROR %s\n    ", argv[i], argv[i + 1], m);
+        } else {
+            t = now() - t;
+            printf("%-18s n=%-8s %9.4f s  %9.3f us/iter\n    ", argv[i],
+                   argv[i + 1], t, t * 1e6 / (double) arg.i);
+        }
+    }
+    return 0;
+}
