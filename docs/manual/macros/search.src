@@ -151,6 +151,11 @@ window: "I-search: TEXT" (forward) or "I-search backward: TEXT", with " (any
 case)" after the word I-search while the case is off, "(failing)" when
 the text is not found and "   (wrapped)" when the search went round the end.
 The pattern is plain text.  The cursor goes to the match after each key.
+The commands are written in the macro language: a layer ({c:layer_push}) takes
+the keys and draws the line, and the search is {c:search_fwd},
+{c:search_back} and {c:search_again}.  The options of the search and the last
+pattern are put back when the search ends; the last match of
+{c:inq_search_match} is the last one which the incremental search showed.
 .table 20 40
 Key | Action
 Characters | Add to the text.

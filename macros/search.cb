@@ -19,7 +19,7 @@
  * The module search: the commands of searching and translating with their
  * prompts (item C10, M06).  The primitives are in src/macro_search.c
  * (search_fwd, search_back, search_again, translate, translate_again,
- * isearch and the ones which set and ask the options); the keys are
+ * and the ones which set and ask the options); the keys are
  * assigned by macros/s1_keys.cb.
  *
  *   forward, backward         Search forward or backward: ask for a pattern
@@ -312,20 +312,255 @@ module search {
     }
 
 
+    /* Incremental search: a layer on the key layer of the core.  The layer
+     * takes the keys and draws the prompt on the last row; the search
+     * itself is the primitives search_fwd, search_back and search_again,
+     * with the options and the last pattern which the person set saved
+     * and put back when the layer closes.  The trail keeps six numbers
+     * for each action (the length of the pattern, the line and the column
+     * of the cursor, the direction, found and failing) so that Backspace
+     * goes back one action. */
+    string is_pattern;
+    list is_trail;
+    int is_back;
+    int is_fold;
+    int is_found;
+    int is_failing;
+    int is_wrapped;
+    int is_accepted;
+    int is_line;
+    int is_column;
+    int is_saved_regexp;
+    int is_saved_wrap;
+    int is_saved_word;
+    int is_saved_block;
+    int is_saved_forward;
+    string is_saved_pattern;
+    string is_saved_translate;
+    string is_saved_replacement;
+
+    /* The longest pattern; the one of the primitives. */
+    static int is_limit(void)
+    {
+        return 255;
+    }
+
+
+    /* Keep the state before an action, for Backspace. */
+    static void is_push(void)
+    {
+        int line, column;
+
+        inq_position(line, column);
+        if (list_count(is_trail) >= 6 * 256) {
+            return;
+        }
+        list_append(is_trail, strlen(is_pattern));
+        list_append(is_trail, line);
+        list_append(is_trail, column);
+        list_append(is_trail, is_back);
+        list_append(is_trail, is_found);
+        list_append(is_trail, is_failing);
+    }
+
+
+    /* Search for the pattern so far from the cursor.  The cursor stays where
+     * it is if nothing is found. */
+    static void is_find(void)
+    {
+        int length;
+
+        if (is_pattern == "") {
+            is_found = 1;
+            is_failing = 0;
+            return;
+        }
+        if (is_back) {
+            is_found = search_back(is_pattern, 0, !is_fold, length, 0) != 0;
+        } else {
+            is_found = search_fwd(is_pattern, 0, !is_fold, length, 0) != 0;
+        }
+        is_failing = !is_found;
+    }
+
+
+    /* Ctrl-s and Ctrl-r: the next match.  After a failure the search goes on
+     * from the other end of the text. */
+    static void is_next(void)
+    {
+        int line, column;
+
+        if (is_pattern == "") {
+            return;
+        }
+        inq_position(line, column);
+        if (is_failing) {
+            if (is_back) {
+                end_of_buffer();
+            } else {
+                top_of_buffer();
+            }
+            is_find();
+            if (is_found) {
+                is_wrapped = 1;
+            } else {
+                move_abs(line, column);
+                is_found = 0;
+                is_failing = 1;
+            }
+            return;
+        }
+        set_search_pattern(is_pattern, is_saved_translate,
+                           is_saved_replacement);
+        set_search("forward", !is_back);
+        is_found = search_again() != 0;
+        is_failing = !is_found;
+    }
+
+
+    /* Backspace: go back one action. */
+    static void is_undo(void)
+    {
+        int at = list_count(is_trail) - 5;
+        int length;
+
+        if (at < 1) {
+            return;
+        }
+        length = list_get(is_trail, at);
+        is_pattern = substr(is_pattern, 1, length);
+        is_back = list_get(is_trail, at + 3);
+        is_found = list_get(is_trail, at + 4);
+        is_failing = list_get(is_trail, at + 5);
+        if (is_found) {
+            move_abs(list_get(is_trail, at + 1), list_get(is_trail, at + 2));
+            if (is_pattern != "") {
+                // Show the match again: a forward search from its start.
+                search_fwd(is_pattern, 0, !is_fold, length, 0);
+            }
+        }
+        while (list_count(is_trail) >= at) {
+            list_remove(is_trail, list_count(is_trail));
+        }
+    }
+
+
+    static void is_draw(int rows, int columns, int id)
+    {
+        string text;
+
+        text = "I-search";
+        if (is_back) {
+            text += " backward";
+        }
+        if (is_fold) {
+            text += " (any case)";
+        }
+        text += ": " + is_pattern;
+        if (is_failing) {
+            text += "   (failing)";
+        } else if (is_wrapped) {
+            text += "   (wrapped)";
+        }
+        layer_fill(0, 0, columns, 1, 3);
+        layer_text(0, 1, text, 3);
+    }
+
+
+    /* The keys of the layer.  Returns 0 when the search ends. */
+    static int is_key(string name, string text, int id)
+    {
+        if (name == "Esc") {
+            is_accepted = 0;
+            return 0;
+        }
+        if (name == "Enter" || name == "Keypad-Enter") {
+            is_accepted = 1;
+            return 0;
+        }
+        if (name == "Ctrl-s" || name == "Ctrl-S" ||
+            name == "Ctrl-r" || name == "Ctrl-R") {
+            is_push();
+            is_back = name == "Ctrl-r" || name == "Ctrl-R";
+            is_next();
+            return 1;
+        }
+        if (name == "Backspace") {
+            is_undo();
+            return 1;
+        }
+        if (text >= " " && text != "\x7f" &&
+            strlen(is_pattern) + strlen(text) <= is_limit()) {
+            is_push();
+            is_pattern += text;
+            is_find();
+        }
+        return 1;
+    }
+
+
+    /* The layer is over: put back the options and the last pattern, and
+     * take the cursor back to where the search began unless Enter kept the
+     * place. */
+    static void is_close(int id)
+    {
+        set_search_pattern(is_saved_pattern, is_saved_translate,
+                           is_saved_replacement);
+        set_search("regexp", is_saved_regexp);
+        set_search("wrap", is_saved_wrap);
+        set_search("word", is_saved_word);
+        set_search("block", is_saved_block);
+        set_search("forward", is_saved_forward);
+        if (is_accepted) {
+            message("Search completed.");
+        } else {
+            move_abs(is_line, is_column);
+        }
+    }
+
+
+    static void is_start(int back)
+    {
+        int rows, columns;
+
+        if (!inq_screen_size(rows, columns)) {
+            error("Incremental search needs a screen.");
+            return;
+        }
+        is_pattern = "";
+        is_trail = [];
+        is_back = back;
+        is_fold = !inq_search("case");
+        is_found = 1;
+        is_failing = 0;
+        is_wrapped = 0;
+        is_accepted = 0;
+        inq_position(is_line, is_column);
+        inq_search_pattern(is_saved_pattern, is_saved_translate,
+                           is_saved_replacement);
+        is_saved_regexp = set_search("regexp", 0);
+        is_saved_wrap = set_search("wrap", 0);
+        is_saved_word = set_search("word", 0);
+        is_saved_block = set_search("block", 0);
+        is_saved_forward = inq_search("forward");
+        if (!layer_push("search::is_key", "search::is_draw",
+                        "search::is_close", 0, rows - 1, columns, 1)) {
+            is_close(0);
+            error(inq_core_error());
+        }
+    }
+
+
     /* Alt-s on a key of its own: search as the person types. */
     void incremental(void)
     {
-        if (isearch(0)) {
-            message("Search completed.");
-        }
+        is_start(0);
     }
 
 
     void incremental_back(void)
     {
-        if (isearch(1)) {
-            message("Search completed.");
-        }
+        is_start(1);
     }
 
 

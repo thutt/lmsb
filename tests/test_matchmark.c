@@ -296,6 +296,22 @@ first_match(const struct screen *screen, int *column, int *row)
 }
 
 
+/* Send a key to the layers, as the front end does. */
+static void
+send_key(struct layer_stack *stack, struct editor *editor, const char *name,
+         const char *text)
+{
+    struct layer_event event;
+
+    memset(&event, 0, sizeof event);
+    event.type = LAYER_EVENT_KEY;
+    snprintf(event.name, sizeof event.name, "%s", name);
+    snprintf(event.text, sizeof event.text, "%s", text);
+    layer_stack_event(stack, &event);
+    macro_layers_poll(&editor->core);
+}
+
+
 /* Answer the next prompt for the pattern "needle" with the scripted keys. */
 static void
 answer_needle(struct script *script)
@@ -403,10 +419,13 @@ test_editor_flow(void)
 
     /* The incremental search (Alt-i): the match of what was typed. */
     view_goto(&editor.view, 0, 0);
-    script_reset(&script);
-    script_type(&script, "need");
-    script_key(&script, "Enter", "\r", 0);
+    macro_core_set_layers(&editor.core, &stack);
     editor_key(&editor, "Alt-i", "", MOD_ALT);
+    send_key(&stack, &editor, "n", "n");
+    send_key(&stack, &editor, "e", "e");
+    send_key(&stack, &editor, "e", "e");
+    send_key(&stack, &editor, "d", "d");
+    send_key(&stack, &editor, "Enter", "\r");
     CHECK(editor.view.line == 0 && editor.view.column == 8);
     windraw_draw(&editor.windows, screen);
     CHECK(match_cells(screen) == 3);
