@@ -633,8 +633,8 @@ test_block_and_cursor(void)
 }
 
 
-/* A brace which cannot be placed is left and counted, and the open buffers
- * of a language are reformatted and counted. */
+/* A brace which cannot be placed is left and counted, and a read only
+ * buffer is not changed. */
 static void
 test_counts(void)
 {
@@ -648,21 +648,21 @@ test_counts(void)
 
     start(&editor, "c", text);
     set_style(&editor, "c", "allman");
-    run_is(&editor, "reformat::open_buffers c", "1");
-    run_is(&editor, "reformat::total_changed", "1");
-    run_is(&editor, "reformat::total_left", "1");
+    run_is(&editor, "reformat::lines 1 5", "1");
+    run_is(&editor, "reformat::lines_changed", "1");
+    run_is(&editor, "reformat::lines_left", "1");
     text_is(&editor,
             "void f(void)\n{\n   g(1, {\n      2\n   });\n}\n",
             "left as it is");
     editor_free(&editor);
 
-    /* The others do not count: another language, and a read only buffer. */
+    /* A range of lines changes only those lines. */
     start(&editor, "c", text);
     set_style(&editor, "c", "allman");
-    run_is(&editor, "reformat::open_buffers java", "0");
-    text_is(&editor, text, "other language");
+    run_is(&editor, "reformat::lines 3 4", "0");
+    text_is(&editor, text, "range without a change");
     CHECK(editor_command(&editor, "set_read_only 1") == 0);
-    run_is(&editor, "reformat::open_buffers c", "0");
+    run_is(&editor, "reformat::buffer", "0");
     text_is(&editor, text, "read only");
     editor_free(&editor);
 }

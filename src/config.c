@@ -92,8 +92,7 @@ static const struct key_info known_keys[] = {
     { "highlight::limit", KEY_INT, 0, 1000000000 },
     { "terminal::min_contrast", KEY_INT, 0, 21 },
     { "prompt::ignore_case", KEY_BOOL, 0, 0 },
-    { "window::show_dir", KEY_BOOL, 0, 0 },
-    { "langcfg::reformat", KEY_BOOL, 0, 0 }
+    { "window::show_dir", KEY_BOOL, 0, 0 }
 };
 
 /* Every key "colors::role::NAME" is known. */

@@ -253,44 +253,6 @@ module langcfg {
     }
 
 
-    /* The line of the dialog for the check box which reformats the open
-     * buffers (item C180); "braces" is nonzero for a language with brace
-     * styles, which puts the box one row lower. */
-    static string reformat_field(int braces, int on)
-    {
-        string line;
-        int row;
-
-        row = 3;
-        if (braces) {
-            row = 9;
-        }
-        sprintf(line, "check reformat 24 %d \"&Reformat the open buffers of " +
-                "the language\"%s\n", row, on ? " on" : "");
-
-        return line;
-    }
-
-
-    /* Reformat the open buffers of the language by its new style (item
-     * C180); the words which go to the message, or "". */
-    static string reformat_note(string name)
-    {
-        string note;
-        int buffers;
-
-        buffers = reformat::open_buffers(name);
-        if (buffers == 0) {
-            return "";
-        }
-        sprintf(note, " Reformatted %d buffers: %d lines changed, %d left " +
-                "as they are.", buffers, reformat::total_changed(),
-                reformat::total_left());
-
-        return note;
-    }
-
-
     /* The command: edit the configuration of the language of the buffer.
      * Returns 1 if something was changed. */
     int edit(void)
@@ -315,11 +277,6 @@ module langcfg {
         int now;
         int done;
         int changed;
-        int shape;
-        int want;
-        int again;
-        string note;
-        string remembered;
         list lines;
 
         name = inq_language();
@@ -337,12 +294,9 @@ module langcfg {
             tab = atoi(tabs, 10);
         }
         use_tabs = language_setting("", "use-tabs") == "true";
-        config_get("langcfg::reformat", "true", remembered);
-        want = remembered == "true";
         handle = dialog_create(description(
             "Language " + name + " (" + language_setting("", "title") + ")",
-            classes, braces, style, indent, tab, use_tabs) +
-            reformat_field(braces, want));
+            classes, braces, style, indent, tab, use_tabs));
         number = 1;
         while (number <= 6) {
             if (has_word(classes, class_name(number))) {
@@ -372,7 +326,6 @@ module langcfg {
             }
         }
         new_use = dialog_get_int(handle, "usetabs");
-        again = dialog_get_int(handle, "reformat");
         changed = 0;
         dialog_get(handle, "style", new_style);
         if (braces && new_style != style) {
@@ -403,7 +356,6 @@ module langcfg {
             }
             changed = 1;
         }
-        shape = changed;
         number = 1;
         while (number <= 6) {
             if (has_word(classes, class_name(number))) {
@@ -417,14 +369,6 @@ module langcfg {
             number = number + 1;
         }
         dialog_free(handle);
-        if (again != want) {
-            if (again) {
-                config_set("langcfg::reformat", "true");
-            } else {
-                config_set("langcfg::reformat", "false");
-            }
-            config_save();
-        }
         if (changed == 0) {
             message("The language %s is not changed.", name);
 
@@ -432,11 +376,7 @@ module langcfg {
         }
         config_save();
         reapply_all(name);
-        note = "";
-        if (again && shape) {
-            note = reformat_note(name);
-        }
-        message("The language %s is configured.%s", name, note);
+        message("The language %s is configured.", name);
 
         return 1;
     }

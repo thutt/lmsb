@@ -37,10 +37,9 @@ module reformat {
     static int cur_line;
     static int cur_col;
 
-    /* What the last run did: lines changed, lines left, buffers done. */
+    /* What the last run did: lines changed and lines left. */
     static int changed;
     static int left_over;
-    static int buffers;
 
 
     /* Nonzero if the one-character string is a space or a tab. */
@@ -576,7 +575,9 @@ module reformat {
 
 
     /* Reformat the lines first to last; the message says what was done.
-     * Returns the number of lines changed. */
+     * Returns the number of lines changed; lines_left gives the number of
+     * lines which were left as they are.  Nothing in the editor calls it by
+     * itself: it runs on a key, from the command prompt or from a macro. */
     int lines(int first, int last)
     {
         changed = 0;
@@ -632,55 +633,15 @@ module reformat {
     }
 
 
-    /*
-     * Reformat every open buffer of the language, for the language editor
-     * (macros/langcfg.cb).  The numbers are returned by total_changed and
-     * total_left.  Returns the number of buffers which were reformatted.
-     */
-    int open_buffers(string name)
-    {
-        int start;
-        int count;
-        int done;
-        int total;
-        int total_left_over;
-
-        start = inq_buffer();
-        count = inq_buffer_count();
-        done = 0;
-        total = 0;
-        total_left_over = 0;
-        buffers = 0;
-        while (done < count) {
-            next_buffer();
-            if (inq_language() == name && inq_read_only() == 0) {
-                changed = 0;
-                left_over = 0;
-                if (reformat_lines(1, 1000000000)) {
-                    total = total + changed;
-                    total_left_over = total_left_over + left_over;
-                    buffers++;
-                }
-            }
-            done++;
-        }
-        set_buffer(start);
-        changed = total;
-        left_over = total_left_over;
-
-        return buffers;
-    }
-
-
-    /* The lines changed by the last open_buffers. */
-    int total_changed(void)
+    /* The lines which the last run changed. */
+    int lines_changed(void)
     {
         return changed;
     }
 
 
-    /* The lines left as they are by the last open_buffers. */
-    int total_left(void)
+    /* The lines which the last run left as they are. */
+    int lines_left(void)
     {
         return left_over;
     }

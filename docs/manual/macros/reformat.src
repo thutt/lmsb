@@ -85,19 +85,19 @@ line which both have a comment, and a brace after a preprocessor line.  The
 text of a line which starts inside a comment or a string is never changed.
 
 .h3 For macro writers [mac-reformat-macros]
-{c:reformat::lines} takes the numbers of the first and the last line and
-returns the number of lines changed.  {c:reformat::open_buffers} takes the
-name of a language, reformats each open buffer of it which is not read only
-and returns how many buffers it did; {c:reformat::total_changed} and
-{c:reformat::total_left} then give the lines changed and the lines left in
-all of them.  The language editor calls it when its check box
-{c:Reformat the open buffers of the language} is set.
+Nothing in the editor calls the module by itself: changing the style in the
+language editor does not reformat any text.  The work is a function which a person or a macro calls.  {c:reformat::lines} takes the
+numbers of the first and the last line to reformat and returns the number of
+lines changed; {c:reformat::lines_left} then gives the number of lines left
+as they are, and {c:reformat::lines_changed} the number changed again.  To
+reformat the whole buffer, call {c:reformat::buffer}, or {c:reformat::lines}
+with 1 and a number larger than the last line.  The command prompt
+({k:Shift-Alt-x}) takes them too, for example {c:reformat::lines 10 40}.
 
 .h2 Settings [mac-reformat-settings]
 The module reads no setting of its own.  The brace style, the indent step and
 the use of tabs are the parameters of the language ({c:brace-style},
-{c:indent-width}, {c:use-tabs}), which {x:mac-langcfg} changes; a change made
-there can reformat the open buffers at once.
+{c:indent-width}, {c:use-tabs}), which {x:mac-langcfg} changes.
 
 .h2 Messages [mac-reformat-messages]
 .table 24 36
@@ -110,15 +110,15 @@ The buffer is read only. | The command was given in a
 .end
 
 .h2 Example [mac-reformat-example]
-A C file has braces at the end of the line and the owner asks for the Allman
-style in the language editor.
+A C file has braces at the end of the line and the Allman style was chosen in
+the language editor, which changed no text.
 .code
-   Ctrl-F2         open the language editor, choose Allman, OK
    Shift-Ctrl-F8   every brace which ended a line goes to a line of its
                    own and the whole file has the indent of the style
    Ctrl-U          the file is as it was (one step of undo)
 .end
 
 .h2 Related [mac-reformat-related]
-{x:mac-langcfg} chooses the style, {x:mac-indent} indents lines and
-{x:mac-template} puts the braces of a template in the style.
+{x:mac-langcfg} chooses the style but reformats nothing, {x:mac-indent}
+indents lines and {x:mac-template} puts the braces of a template in the
+style.

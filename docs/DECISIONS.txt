@@ -1669,10 +1669,9 @@ The indent numbers of the original, P02 (2026-12-06, alien task 92)
   a return, break or continue is put one level out whatever it was; the
   engine cannot know better.  (7) The cursor is tracked by line and column
   while lines are split or joined, and is put back on the same text; a mark
-  follows as the editor moves marks for any edit.  (8) The check box of the
-  language editor starts on and its last state is the new key
-  langcfg::reformat; the reformat is done only if the style, indent, tab stop
-  or use of tabs changed, so a change of colors alone never touches a
-  buffer.  (9) Found and not fixed: calc_indent puts the line after the
+  follows as the editor moves marks for any edit.  (8) By the owner's amendment, the language editor does not reformat
+  and has no check box; nothing calls the engine by itself.  The function is
+  reformat::lines (first, last), which returns the lines changed, with
+  reformat::lines_left and reformat::lines_changed for the last run.  (9) Found and not fixed: calc_indent puts the line after the
   closing "};" of an initializer one level too deep (int a[] = { ... };
   followed by a statement).  To reverse: revert the commits of c180.
