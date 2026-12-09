@@ -2805,7 +2805,7 @@ test_limits(void)
     macro_limits_default(&limits);
     macro_set_limits(e, &limits);
     CHECK(limits.max_source == 16777216);
-    CHECK(limits.max_string == 1048576);
+    CHECK(limits.max_string == 16777216);
 
     /* Strings, lists and sources have limits too. */
     limits.max_string = 20;

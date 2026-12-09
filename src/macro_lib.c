@@ -905,50 +905,6 @@ prim_list_get(struct macro_call *call)
 }
 
 
-/* Build a copy of a list into a new value, so that it can be changed and
- * stored back.  "skip" is an item to leave out (counting from one) or 0, and
- * "extra" is put in before the item "at" (from one) or at the end if 0. */
-static int
-rebuild_list(struct macro_call *call, const struct macro_list *old,
-             size_t skip, const struct macro_value *extra, size_t at,
-             struct macro_value *result)
-{
-    size_t i;
-    size_t limit = call->engine->limits.max_list;
-
-    memset(result, 0, sizeof *result);
-    if (macro_value_set_list(result) != 0) {
-        return macro_fail(call, "out of memory");
-    }
-    for (i = 0; i <= old->count; i++) {
-        if (extra != NULL && (i + 1 == at || (at == 0 && i == old->count))) {
-            if (result->list->count >= limit ||
-                macro_list_append(result->list, extra) != 0) {
-                macro_value_clear(result);
-                return macro_fail(call, "list longer than %zu items",
-                                  limit);
-            }
-        }
-        if (i < old->count && i + 1 != skip &&
-            macro_list_append(result->list, &old->items[i]) != 0) {
-            macro_value_clear(result);
-            return macro_fail(call, "out of memory");
-        }
-    }
-    return 0;
-}
-
-
-static int
-store_list(struct macro_call *call, size_t out, struct macro_value *list)
-{
-    int rc = macro_out_value(call, out, list);
-
-    macro_value_clear(list);
-    return rc;
-}
-
-
 static int
 check_item(struct macro_call *call, size_t n)
 {
@@ -964,68 +920,105 @@ check_item(struct macro_call *call, size_t n)
 static int
 prim_list_append(struct macro_call *call)
 {
-    struct macro_value result;
-
-    if (check_item(call, 1) != 0 ||
-        rebuild_list(call, macro_arg_list(call, 0), 0,
-                     macro_arg_value(call, 1), 0, &result) != 0) {
+    if (check_item(call, 1) != 0) {
         return 1;
     }
-    return store_list(call, 0, &result);
+    return macro_out_list_append(call, 0, macro_arg_value(call, 1));
 }
 
 
 static int
 prim_list_insert(struct macro_call *call)
 {
-    struct macro_value result;
-    const struct macro_list *list = macro_arg_list(call, 0);
+    struct macro_list *list;
+    struct macro_value item;
+    size_t count = macro_arg_list(call, 0)->count;
     int64_t at = macro_arg_int(call, 1);
+    size_t pos;
 
     if (check_item(call, 2) != 0) {
         return 1;
     }
-    if (at < 1 || at > list_limit(list->count + 1)) {
+    if (at < 1 || at > list_limit(count + 1)) {
         return macro_fail(call, "list index %" PRId64 " is not from 1 to "
-                          "%zu", at, list->count + 1);
+                          "%zu", at, count + 1);
     }
-    if (rebuild_list(call, list, 0, macro_arg_value(call, 2), conv_size(at),
-                     &result) != 0) {
-        return 1;
+    if (count + 1 > call->engine->limits.max_list) {
+        return macro_fail(call, "list longer than %zu items",
+                          call->engine->limits.max_list);
     }
-    return store_list(call, 0, &result);
+    memset(&item, 0, sizeof item);
+    if (macro_value_copy(&item, macro_arg_value(call, 2)) != 0) {
+        return macro_fail(call, "out of memory");
+    }
+    if (macro_out_list_open(call, 0, &list) != 0 || list == NULL) {
+        macro_value_clear(&item);
+        return list == NULL ? 0 : 1;
+    }
+    pos = conv_size(at) - 1;
+    if (macro_list_append(list, &item) != 0) {
+        macro_value_clear(&item);
+        return macro_fail(call, "out of memory");
+    }
+    macro_value_clear(&item);
+    if (pos + 1 < list->count) {
+        struct macro_value last = list->items[list->count - 1];
+
+        memmove(&list->items[pos + 1], &list->items[pos],
+                (list->count - 1 - pos) * sizeof list->items[0]);
+        list->items[pos] = last;
+    }
+    return 0;
 }
 
 
 static int
 prim_list_remove(struct macro_call *call)
 {
-    struct macro_value result;
-    const struct macro_list *list = macro_arg_list(call, 0);
+    struct macro_list *list;
+    const struct macro_list *old = macro_arg_list(call, 0);
+    size_t pos;
 
-    if (list_item(call, list, macro_arg_int(call, 1)) == NULL ||
-        rebuild_list(call, list, conv_size(macro_arg_int(call, 1)), NULL, 0,
-                     &result) != 0) {
+    if (list_item(call, old, macro_arg_int(call, 1)) == NULL) {
         return 1;
     }
-    return store_list(call, 0, &result);
+    pos = conv_size(macro_arg_int(call, 1)) - 1;
+    if (macro_out_list_open(call, 0, &list) != 0 || list == NULL) {
+        return list == NULL ? 0 : 1;
+    }
+    macro_value_clear(&list->items[pos]);
+    memmove(&list->items[pos], &list->items[pos + 1],
+            (list->count - 1 - pos) * sizeof list->items[0]);
+    list->count--;
+    memset(&list->items[list->count], 0, sizeof list->items[0]);
+    return 0;
 }
 
 
 static int
 prim_list_set(struct macro_call *call)
 {
-    struct macro_value result;
-    const struct macro_list *list = macro_arg_list(call, 0);
+    struct macro_list *list;
+    struct macro_value item;
+    const struct macro_list *old = macro_arg_list(call, 0);
     int64_t at = macro_arg_int(call, 1);
+    size_t pos;
 
-    if (check_item(call, 2) != 0 || list_item(call, list, at) == NULL ||
-        rebuild_list(call, list, conv_size(at), macro_arg_value(call, 2),
-                     conv_size(at),
-                     &result) != 0) {
+    if (check_item(call, 2) != 0 || list_item(call, old, at) == NULL) {
         return 1;
     }
-    return store_list(call, 0, &result);
+    pos = conv_size(at) - 1;
+    memset(&item, 0, sizeof item);
+    if (macro_value_copy(&item, macro_arg_value(call, 2)) != 0) {
+        return macro_fail(call, "out of memory");
+    }
+    if (macro_out_list_open(call, 0, &list) != 0 || list == NULL) {
+        macro_value_clear(&item);
+        return list == NULL ? 0 : 1;
+    }
+    macro_value_clear(&list->items[pos]);
+    list->items[pos] = item;
+    return 0;
 }
 
 

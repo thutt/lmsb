@@ -249,7 +249,7 @@ PROGRAM_OBJECTS = main args charwidth screen boxdraw ctldraw keynames buffer \
 	help \
 	macro_help
 TESTS = test_screen test_keynames test_boxdraw test_buffer test_cursor \
-	test_macro test_args test_files \
+	test_macro test_macro_core test_args test_files \
 	test_macro_files test_prompt test_editor \
 	test_config \
 	test_state \

@@ -503,11 +503,17 @@ the place of every node for free.  Byte code would be faster, perhaps by 3 to
 choice, so a byte code compiler can replace macro_parse.c and the walk in
 macro_vm.c later.
 
-Cost of this choice, as it is now: a value is copied when read from a variable
-(a string is copied each time), arguments are allocated for each call, and the
-C stack is used in proportion to the depth of calls and of expressions; both
-depths are limited (section 16), which bounds the stack use.  Strings are
-the first thing to improve if speed matters (a shared, counted string).
+Cost of this choice, as it is now: arguments are allocated for each call, and
+the C stack is used in proportion to the depth of calls and of expressions;
+both depths are limited (section 16), which bounds the stack use.  Strings and
+lists are held by reference (a count of owners) and copied only when written
+("copy on write"), so reading a variable, passing a list to a macro and
+taking an item cost the same whatever the size, and "s += t", "l += x",
+list_append, list_set, list_insert and list_remove change a value in place
+when its variable is the only owner (amortised constant time for an append,
+the room of a string or list doubles).  The language keeps its value
+semantics: a copy never sees a later change of the other.  The
+arrangement is in src/macro_value.c and docs/MACRO-REDESIGN.txt section 3.
 
 Memory.  A unit owns an arena which holds its tree and its names; unloading
 frees it at once.  Variables, macros and values are freed when the engine is
@@ -635,9 +641,10 @@ All can be changed with macro_set_limits; the defaults come from
 macro_limits_default.
 
   max_depth           100        nested calls of macros
-  max_steps           1000000    steps of one top level run (see below)
-  max_string          1048576    bytes of one string
-  max_list            100000     items of one list
+  max_steps           100000000  steps of one top level run (see below)
+  max_string          16777216   bytes of one string
+  max_list            1048576    items of one list
+  max_run_ms          10000      milliseconds of one top level run
   max_source          16777216   bytes of one source text (16 MB)
   max_include_depth   16         nested #include
   max_parse_depth     100        nested statements and expressions
@@ -651,7 +658,13 @@ A step is one evaluation of a node of the tree and one round of a loop.  The
 count starts again at each top level run (macro_call, macro_execute,
 macro_fire_event, macro_load_string) and goes on through calls inside it, so a
 macro which never ends stops with the message "more than N steps (runaway
-macro?)".  A call too deep stops with "calls nested more than N deep (runaway
+macro?)".  Every 4096 steps the engine also looks at the clock and at a
+request to stop: a run which takes more than max_run_ms stops with "more than
+N ms of run time (runaway macro?)", and macro_request_stop (the one function
+which a signal handler may call) ends the run with the error "stopped".  A
+run which has a budget (macro_set_run_budget: a slice of an idle task, a job
+or a timer) is not limited in steps, only by its time: "slice budget of N ms
+exceeded".  A call too deep stops with "calls nested more than N deep (runaway
 recursion?)".
 
 The two depths together bound the C stack.  The worst case, which a test runs

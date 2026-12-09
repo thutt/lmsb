@@ -25,6 +25,8 @@
 #define MACRO_VM_H
 
 #include "macro.h"
+
+#include <signal.h>
 #include "macro_lex.h"
 #include "macro_parse.h"
 
@@ -116,6 +118,10 @@ struct macro_engine {
 
     size_t depth;
     unsigned long steps;
+    long long deadline_ms;              /* End of the run, 0 for none. */
+    unsigned long budget_ms;            /* Slice budget of the next run. */
+    unsigned long run_budget_ms;        /* The budget of this run, or 0. */
+    volatile sig_atomic_t stop_requested;
     struct macro_frame *frame;
     struct macro_error error;
     int failed;

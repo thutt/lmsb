@@ -1,0 +1,290 @@
+/*
+ * Copyright (c) 2026 Logic Magicians Software
+ *
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * Test of the engine (item C184): values by reference with copy on write,
+ * appends in place, and the speed of the operations.  The macro "run"
+ * returns an empty string when every check holds, else the name of the
+ * first check which failed.  The macros "bench_*" are timed by the program
+ * tests/test_macro_core.c, which holds the limits.
+ */
+
+module core_engine {
+    list big;
+    list kept;
+
+    /* Take a list, change it and give back the number of items it had. */
+    static int change(list l)
+    {
+        list_append(l, "more");
+        l += [1, 2];
+        list_set(l, 1, "changed");
+        return list_count(l);
+    }
+
+
+    /* Take a list and read one item: the cost must not depend on its size. */
+    static int touch(list l)
+    {
+        return list_count(l);
+    }
+
+
+    static string grow(string s)
+    {
+        s += "tail";
+        return s;
+    }
+
+
+    string run(void)
+    {
+        list a = [1, 2];
+        list b;
+        list c;
+        string s1 = "abc";
+        string s2;
+        string s3;
+        int n;
+
+        /* A copy of a list is independent of the original. */
+        b = a;
+        list_append(b, 3);
+        if (list_count(a) != 2 || list_count(b) != 3) {
+            return "copy of a list shares a change";
+        }
+        b = a;
+        b += 4;
+        if (list_count(a) != 2 || list_count(b) != 3) {
+            return "+= on a copy of a list changes the original";
+        }
+        b = a;
+        list_set(b, 1, "x");
+        if (list_get(a, 1) != 1 || list_get(b, 1) != "x") {
+            return "list_set on a copy changes the original";
+        }
+        b = a;
+        list_insert(b, 1, "first");
+        if (list_count(a) != 2 || list_get(b, 1) != "first" ||
+            list_count(b) != 3) {
+            return "list_insert on a copy changes the original";
+        }
+        b = a;
+        list_remove(b, 1);
+        if (list_count(a) != 2 || list_count(b) != 1 ||
+            list_get(b, 1) != 2) {
+            return "list_remove on a copy changes the original";
+        }
+
+        /* A list passed to a macro is unchanged at the caller. */
+        n = change(a);
+        if (n != 5 || list_count(a) != 2 || list_get(a, 1) != 1) {
+            return "a list changed in a macro changed at the caller";
+        }
+
+        /* A list in a module variable. */
+        kept = [1, 2, 3];
+        c = kept;
+        list_append(kept, 4);
+        if (list_count(c) != 3 || list_count(kept) != 4) {
+            return "module list shares a change with its copy";
+        }
+        kept += kept;
+        if (list_count(kept) != 8) {
+            return "list += the same list";
+        }
+
+        /* Strings. */
+        s2 = s1;
+        s1 += "def";
+        if (s2 != "abc" || s1 != "abcdef") {
+            return "string += changed a copy";
+        }
+        s3 = grow(s2);
+        if (s2 != "abc" || s3 != "abctail") {
+            return "string changed in a macro changed at the caller";
+        }
+        s2 = s1;
+        s2 += s2;
+        if (s2 != "abcdefabcdef" || s1 != "abcdef") {
+            return "string += itself";
+        }
+
+        /* An item taken from a list is a copy. */
+        a = ["p", "q"];
+        s3 = list_get(a, 1);
+        s3 += "z";
+        if (list_get(a, 1) != "p" || s3 != "pz") {
+            return "item of a list changed through a copy";
+        }
+
+        /* A list of one macro call stays the same after the call. */
+        b = [5, 6];
+        n = touch(b);
+        list_append(b, 7);
+        if (n != 2 || list_count(b) != 3) {
+            return "pass and append";
+        }
+        return "";
+    }
+
+
+    /* Build a list of n items with list_append. */
+    int bench_append(int n)
+    {
+        list l;
+        int i = 0;
+
+        while (i < n) {
+            list_append(l, i);
+            i++;
+        }
+        return list_count(l);
+    }
+
+
+    /* Build a list of n items with +=. */
+    int bench_plus_append(int n)
+    {
+        list l;
+        int i = 0;
+
+        while (i < n) {
+            l += i;
+            i++;
+        }
+        return list_count(l);
+    }
+
+
+    /* Prepare the list of 10000 items for the next benchmarks. */
+    int bench_prepare(int n)
+    {
+        int i = 0;
+
+        big = [];
+        while (i < n) {
+            big += i;
+            i++;
+        }
+        return list_count(big);
+    }
+
+
+    int bench_get(int n)
+    {
+        int i = 0;
+        int sum = 0;
+        int size = list_count(big);
+
+        while (i < n) {
+            sum += list_get(big, (i % size) + 1);
+            i++;
+        }
+        return sum;
+    }
+
+
+    int bench_set(int n)
+    {
+        int i = 0;
+        int size = list_count(big);
+
+        while (i < n) {
+            list_set(big, (i % size) + 1, i);
+            i++;
+        }
+        return list_count(big);
+    }
+
+
+    int bench_pass(int n)
+    {
+        int i = 0;
+        int sum = 0;
+
+        while (i < n) {
+            sum += touch(big);
+            i++;
+        }
+        return sum;
+    }
+
+
+    /* An empty loop, to take away the cost of the loop itself. */
+    int bench_loop(int n)
+    {
+        int i = 0;
+        int sum = 0;
+
+        while (i < n) {
+            sum += 1;
+            i++;
+        }
+        return sum;
+    }
+
+
+    int bench_string(int n)
+    {
+        string s = "";
+        int i = 0;
+
+        while (i < n) {
+            s += "x";
+            i++;
+        }
+        return strlen(s);
+    }
+
+
+    /*
+     * A listing of n lines, "-rw-r--r-- 1 user group 12345 Jan 01 12:00
+     * name-NNNNN", is built as one string, split into lines, parsed and
+     * turned into a completion list of the names.  This is the work of a
+     * directory listing of a remote machine.
+     */
+    int bench_listing(int n)
+    {
+        string text = "";
+        string line;
+        string name;
+        list lines;
+        list names;
+        int i = 0;
+        int p;
+
+        while (i < n) {
+            sprintf(line, "-rw-r--r-- 1 user group %d Jan 01 12:00 name-%05d\n",
+                    i * 7, i);
+            text += line;
+            i++;
+        }
+        lines = list_split(text, "\n");
+        i = 1;
+        while (i <= list_count(lines)) {
+            line = list_get(lines, i);
+            if (line != "") {
+                p = rindex(line, " ");
+                name = substr(line, p + 1, 200);
+                names += name;
+            }
+            i++;
+        }
+        return list_count(names);
+    }
+}
