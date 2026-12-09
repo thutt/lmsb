@@ -639,7 +639,7 @@ test_primitives(void)
     CHECK(editor_command(&editor, "remote_open \"/home/x\"") == 0);
     CHECK(strstr(editor.message, "not a remote name") != NULL);
     CHECK(editor.message_is_error != 0);
-    CHECK(editor_command(&editor, "url_read \"ftp://x/\"") == 0);
+    CHECK(editor_command(&editor, "url::fetch \"ftp://x/\"") == 0);
     CHECK(strstr(editor.message, "Only http and https") != NULL);
     snprintf(config, sizeof config, "%s/cfg/conf", root);
     setenv("LMSB_CONFIG", config, 1);

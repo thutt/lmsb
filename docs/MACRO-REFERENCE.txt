@@ -7439,16 +7439,11 @@ the mode of the socket (0600): whoever can connect can run any command.
 
   net_wait ()
       Waits until the jobs of the network have ended: the reads and saves of
-      remote files, URLs and mail.  The editor goes on while it waits (a
+      remote files and mail.  The editor goes on while it waits (a
       question of ssh is answered in its dialog).  A macro which opens a
       remote file and then moves to a line calls it between the two.  Returns
       1.
 
-  url_read (string url)
-      Reads an http or https address into a new scratch buffer named by the
-      address, with curl.  Returns 1
-      if the job started, 0 with a message if not (another kind of address:
-      "Only http and https addresses are read.").
 
   mail_list (string account, string mailbox)
       Lists the messages of the mailbox into a new scratch buffer named
@@ -7570,28 +7565,6 @@ they show the results which need none.
       run net_remote_open::bad_name
       result 0
       error-message no_such_form: not a remote name (use /ssh:user@host:/path).
-
-  [net_url_read.cb]
-      module net_url_read {
-          // url_read reads an http or https address with curl, in the
-          // background.  Another kind of address gives 0 and an error message.
-          int bad_url(void)
-          {
-              return url_read("gopher://example.invalid/");
-          }
-
-          int not_a_url(void)
-          {
-              return url_read("just words");
-          }
-      }
-  [net_url_read.expect]
-      editor
-      run net_url_read::bad_url
-      result 0
-      error-message Only http and https addresses are read.
-      run net_url_read::not_a_url
-      result 0
 
   [net_mail_list.cb]
       module net_mail_list {
@@ -11121,7 +11094,6 @@ names, with the place where each is described.
   up                                 9.6
   upper                              9.1
   url::read                          9.14
-  url_read                           9.16
   use_file_type_keyboard             9.15
   use_local_keyboard                 9.15
   use_tab_char                       9.6

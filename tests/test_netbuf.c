@@ -18,10 +18,9 @@
 /*
  * Unit test of the buffers of network text (src/netbuf.c and the hooks of
  * src/remote.c): with the table of buffers, a remote file gets a buffer of its
- * own when edit_file starts the read, and a URL gets a new scratch buffer when
- * its text arrives.  A real curl reads from a tiny HTTP server in Python on
- * localhost, and a fake ssh (a shell script first on the PATH) runs the remote
- * script on this computer.  Nothing uses the clock.
+ * own when edit_file starts the read.  A fake ssh (a shell script first on
+ * the PATH) runs the remote script on this computer.  Nothing uses the clock.
+ * The scratch buffer of a URL is tested by test_url.c.
  */
 
 #define _POSIX_C_SOURCE 200809L
@@ -36,22 +35,6 @@
 
 static struct editor editor;
 static char data[PATH_MAX * 2];
-
-static const char server_script[] =
-    "import http.server\n"
-    "class H(http.server.BaseHTTPRequestHandler):\n"
-    "    protocol_version = 'HTTP/1.0'\n"
-    "    def log_message(self, *args):\n"
-    "        pass\n"
-    "    def do_GET(self):\n"
-    "        body = b'hello\\nworld\\n' if self.path == '/hello' else b'no'\n"
-    "        self.send_response(200 if self.path == '/hello' else 404)\n"
-    "        self.send_header('Content-Length', str(len(body)))\n"
-    "        self.end_headers()\n"
-    "        self.wfile.write(body)\n"
-    "server = http.server.HTTPServer(('127.0.0.1', 0), H)\n"
-    "print(server.server_port, flush=True)\n"
-    "server.serve_forever()\n";
 
 static const char fake_ssh[] =
     "#!/bin/sh\n"
@@ -103,68 +86,6 @@ static void
 command(const char *text)
 {
     CHECK(editor_command(&editor, text) == 0);
-}
-
-
-static void
-test_url(int port)
-{
-    char url[128];
-    char line[256];
-    size_t before = bufferlist_count(&editor.buffers);
-    struct bufent *first = bufferlist_add(&editor.buffers, "first", 0);
-    struct bufent *made;
-    size_t i;
-
-    CHECK(first != NULL);
-    windows_attach(&editor.windows, editor.windows.current, first);
-    before = bufferlist_count(&editor.buffers);
-    CHECK(buffer_insert(first->buffer, 0, 0, "mine", 4) == 0);
-    snprintf(url, sizeof url, "http://127.0.0.1:%d/hello", port);
-    snprintf(line, sizeof line, "url_read \"%s\"", url);
-    command(line);
-    CHECK(bufferlist_count(&editor.buffers) == before);
-    net_wait(&editor.net);
-
-    /* The page is in a buffer of its own, named by the address; the buffer
-     * which was there keeps its text and its changes. */
-    CHECK(bufferlist_count(&editor.buffers) == before + 1);
-    made = editor.buffers.active;
-    CHECK(made != first);
-    CHECK(strcmp(made->name, url) == 0);
-    CHECK(made->scratch != 0);
-    CHECK(text_is(made, "hello\nworld\n"));
-    CHECK(buffer_modified(made->buffer) == 0);
-    CHECK(text_is(first, "mine"));
-    CHECK(buffer_modified(first->buffer) != 0);
-    CHECK(editor.view.line == 0 && editor.view.column == 0);
-    CHECK(strstr(editor.message, "Read 12 bytes") != NULL);
-    CHECK(windows_at(&editor.windows, 0)->entry == made);
-
-    /* The second page gets a second buffer, with a name which is not taken. */
-    command(line);
-    net_wait(&editor.net);
-    CHECK(bufferlist_count(&editor.buffers) == before + 2);
-    CHECK(editor.buffers.active != made);
-    CHECK(strncmp(editor.buffers.active->name, url, strlen(url)) == 0);
-    CHECK(strcmp(editor.buffers.active->name, url) != 0);
-    CHECK(text_is(editor.buffers.active, "hello\nworld\n"));
-
-    /* A page which fails makes no buffer. */
-    snprintf(line, sizeof line, "url_read \"http://127.0.0.1:%d/gone\"", port);
-    command(line);
-    net_wait(&editor.net);
-    CHECK(bufferlist_count(&editor.buffers) == before + 2);
-    CHECK(editor.message_is_error != 0);
-    CHECK(strstr(editor.message, "404") != NULL);
-
-    /* Several pages at once each get their own buffer. */
-    snprintf(line, sizeof line, "url_read \"%s\"", url);
-    for (i = 0; i < 3; i++) {
-        command(line);
-    }
-    net_wait(&editor.net);
-    CHECK(bufferlist_count(&editor.buffers) == before + 5);
 }
 
 
@@ -275,10 +196,6 @@ main(void)
     char script[PATH_MAX * 3];
     char path[98304];
     const char *old = getenv("PATH");
-    int pipe_fds[2];
-    pid_t server;
-    int status;
-    int port = 0;
 
     signal(SIGPIPE, SIG_IGN);
     if (tmp_make_root("netbuf") != 0) {
@@ -298,37 +215,6 @@ main(void)
     command("create_buffer \"spare\" \"\" 0");
 
     test_remote();
-    if (net_have_program("curl") != 0 && net_have_program("python3") != 0) {
-        snprintf(script, sizeof script, "%s/server.py", root);
-        write_file(script, server_script, sizeof server_script - 1);
-        CHECK(pipe(pipe_fds) == 0);
-        server = fork();
-        CHECK(server >= 0);
-        if (server == 0) {
-            close(pipe_fds[0]);
-            dup2(pipe_fds[1], 1);
-            execlp("python3", "python3", "-I", script, (char *) NULL);
-            _exit(127);
-        }
-        close(pipe_fds[1]);
-        {
-            char line[32];
-            ssize_t n = read(pipe_fds[0], line, sizeof line - 1);
-
-            line[n > 0 ? n : 0] = '\0';
-            port = atoi(line);
-        }
-        CHECK(port > 0);
-        if (port > 0) {
-            test_url(port);
-        }
-        kill(server, SIGTERM);
-        waitpid(server, &status, 0);
-        close(pipe_fds[0]);
-    } else {
-        printf("test_netbuf: curl or python3 is missing; the URL tests are "
-               "skipped.\n");
-    }
     editor_free(&editor);
     tmp_remove_tree(root);
 

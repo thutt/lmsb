@@ -24,8 +24,9 @@ buffer.  The transfer is made by the program {c:curl}, in the background: the
 window stays usable, and the buffer appears when the text has arrived.  The
 text is put in the buffer as it comes, with no conversion.
 
-The module is written in the macro language, on the jobs of the editor
-({x:prog-primitives-jobs}).  It has two commands and no key.
+The module is written in the macro language and runs {c:curl} as a job of the
+editor; {x:prog-primitives-jobs} describes the jobs.  It has two commands and
+no key.
 
 .h2 Commands [mac-url-commands]
 .table 22 14 24
@@ -79,7 +80,7 @@ Message | When it appears
 "The address has a blank or a | The address has a blank or a control
  control ..." | character.
 "The address is too long." | The address has more than 4095 bytes.
-"The program curl is not | {c:curl} is not in the PATH.
+"The program curl is not | {c:curl} is not found.
  installed ..." |
 "ADDRESS: the answer is too | The page is larger than 16 MiB.
  large." |

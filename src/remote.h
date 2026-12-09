@@ -15,10 +15,10 @@
  */
 
 /*
- * Remote files, and the background network jobs which URLs and mail share.
+ * Remote files, and the background network jobs which mail shares.
  *
  * Everything which goes over a network runs as a subprocess of the job runner
- * of jobs.h: ssh for the remote files, curl for URLs and mail.  No library is
+ * of jobs.h: ssh for the remote files, curl for mail.  No library is
  * linked, nothing blocks the window, and a result is delivered when the
  * process ends (net_poll, called from the idle loop of main.c): a text which
  * was read is put into the buffer then, and a message tells what happened.
@@ -38,11 +38,11 @@
  * Buffers.  A text which arrives goes into a buffer of the table of buffers
  * (bufferlist.h), through the hooks of struct net_buffers: the text of a
  * remote file goes into the buffer which was current when its read started
- * (the caller made a buffer of its own for it: netbuf.h); the text of a URL
- * or of a message goes into a new scratch buffer named by the address or the
- * message.  A buffer which was closed meanwhile gets nothing and a message
- * says so.  Without the hooks (a program with one fixed buffer, the tests)
- * every text goes into the buffer given to net_init.
+ * (the caller made a buffer of its own for it: netbuf.h); the text of a
+ * message goes into a new scratch buffer named by the message.  A buffer
+ * which was closed meanwhile gets nothing and a message says so.  Without the
+ * hooks (a program with one fixed buffer, the tests) every text goes into the
+ * buffer given to net_init.
  */
 
 #ifndef REMOTE_H
@@ -81,7 +81,6 @@ enum net_kind {
     NET_REMOTE_SAVE,
     NET_REMOTE_WATCH,
     NET_REMOTE_EXEC,
-    NET_URL,
     NET_MAIL_LIST,
     NET_MAIL_FETCH
 };

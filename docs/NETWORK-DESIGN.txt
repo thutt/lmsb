@@ -22,9 +22,10 @@ linked.  Nothing blocks the window: a primitive or a file function starts the
 job and returns; the idle loop (editor_poll, which calls net_poll) reads the
 output and, when the process has ended, delivers the result: a text which was
 read is put into the buffer and a message says what happened.  Jobs are in
-src/remote.[ch] (the shared part and the remote files), src/url.[ch] and
-src/mail.[ch]; tests/test_remote.c, test_url.c and test_mail.c test them
-without a real network.
+src/remote.[ch] (the shared part and the remote files) and src/mail.[ch] (with
+the curl helpers of src/url.[ch]); tests/test_remote.c and test_mail.c test them
+without a real network.  The URL reader is the macro module macros/url.cb,
+tested by tests/test_url.c.
 
 If a program is missing the message says which, and scripts/prereqs.list has
 ssh (openssh-client) and curl (curl) as optional programs: without them the
@@ -342,16 +343,20 @@ name which a buffer holds already is not read again: that buffer is shown.
 URLs
 ----
 
-Primitive url_read (url); macro url::read.  Only http and https addresses
-(no blank or control character, at most 4095 bytes).  curl is run as
-"curl --config FILE" where FILE is a private file (mode 0600, removed when the
-job ends) with the address and the options: silent, show-error, fail (an
-error status of the server is an error), location with at most 5 redirects,
-only http and https also after a redirect, connect timeout 30 s and total
-time 300 s.  A user name and password in the address are therefore never on a
-command line, and the messages show the address without them.  The body goes
-into a new scratch buffer named by the address, as it comes (bytes of any
-value).
+Macros url::read (it asks for the address) and url::fetch (address); there is
+no primitive and no C code: the module macros/url.cb runs curl as a job of the
+core (docs/MACRO-REDESIGN.txt, job_start).  Only http and https addresses (no
+blank or control character, at most 4095 bytes).  curl is run as "curl
+--config -" and the configuration is the input of the job, so the address is on
+no command line and in no file.  The configuration has the address and the
+options: silent, show-error, fail (an error status of the server is an error),
+location with at most 5 redirects, only http and https also after a redirect,
+connect timeout 30 s and total time 300 s.  A user name and password in the
+address are therefore never on a command line, and the messages show the
+address without them.  The body comes from the job as hexadecimal text and goes
+with buffer_append_hex into a new scratch buffer named by the address, as it
+comes (bytes of any value).  The buffer is shown when curl ended well and
+deleted when it failed.
 
 Mail
 ----

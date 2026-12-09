@@ -1154,15 +1154,14 @@ op_set_target(struct net_op *op, const struct file *file)
 static int
 op_is_text(const struct net_op *op)
 {
-    return op->kind == NET_URL || op->kind == NET_MAIL_LIST ||
-        op->kind == NET_MAIL_FETCH;
+    return op->kind == NET_MAIL_LIST || op->kind == NET_MAIL_FETCH;
 }
 
 
 /*
  * Put a text which arrived into its buffer.  Returns zero when it is there.
  * The text of a remote file goes into the buffer which was made for it; the
- * text of a URL or a message goes into a new scratch buffer which is shown.
+ * text of a message goes into a new scratch buffer which is shown.
  * The file of the buffer is left in op->file.
  */
 static int
@@ -1731,7 +1730,6 @@ op_done(void *context, int id, const struct job_result *result)
     case NET_REMOTE_WATCH:
         finish_watch(op, failed);
         break;
-    case NET_URL:
     case NET_MAIL_LIST:
     case NET_MAIL_FETCH:
         if (failed != 0) {
