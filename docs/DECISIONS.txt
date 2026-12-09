@@ -1640,3 +1640,24 @@ The indent numbers of the original, P02 (2026-12-06, alien task 92)
   does for the contrast).  (8) The button Set box of the Color dialog called
   dialog_get with two arguments and never worked; fixed.  To reverse: revert
   the commits of c175b.
+
+C179 (2026-12-08, farm writer): the configuration screen of every language.
+  (1) Cause: langcfg::edit set and read the field "style" for every language,
+  but the dialog has that field only for a language with brace styles; every
+  language without brace styles (29 of 40) stopped with "The dialog has no
+  field style" and no screen opened.  Further, the classes were taken from a
+  short list (any mark of a comment, any string, any character, any keyword,
+  number always, the preprocessor byte), so Ada, Batch, Lisp, Prolog and
+  others missed classes which they highlight, and plain text showed Number.
+  The example was only C-like, Python or a generic text.  (2) The classes are
+  now worked out in one place, lang_classes (src/lang.c), from the data of
+  the language: every mark, quote, escape, region, directive, symbol and
+  cell role that the scanner can paint.  Plain text, which the highlight does
+  not draw, has none.  (3) The example is data: the directive sample of each
+  .lang file (40 files), colored by line_roles of the language itself, so it
+  always shows what the highlight does.  A language which has no class shows
+  only the indent, tab and use-tabs parts, without a gap.  (4) A test
+  (tests/test_langclasses.c) compares, for every language of the registry,
+  the classes with the roles which the scanner gives to its example.  (5) The
+  sample of a dialog takes two backquotes as one backquote, so that Batch and
+  Verilog can show theirs.  To reverse: revert the commits of c179.

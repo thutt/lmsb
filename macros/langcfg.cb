@@ -85,36 +85,131 @@ module langcfg {
     }
 
 
-    /* The lines of the live example for the language, in the form of the
-     * lines of a template: a ">" for each step of the indent, and then the
-     * text, in which a backquote and a letter (c comment, s string, h
-     * character, k keyword, n number, p preprocessor, t text) start a class
-     * of the colors.  Braces are at the end of the line, so that the brace
-     * style can move them. */
-    static list sample_lines(string comment, int braces, string name)
+    /* The text of a line of the example with the marks of the classes: the
+     * scanner of the language gives the role of each byte of the code, and a
+     * backquote and a letter (c comment, s string, h character, k keyword,
+     * n number, p preprocessor, t text) start each run of a role.  The code
+     * has "steps" steps of indent, which are kept as ">" in front. */
+    static string marked_line(int line, int steps, string text)
+    {
+        string roles;
+        string result;
+        string role;
+        string last;
+        int length;
+        int at;
+
+        length = line_roles(line, roles);
+        result = "";
+        last = "";
+        at = 0;
+        while (at < steps) {
+            result = result + ">";
+            at = at + 1;
+        }
+        at = steps * 4;
+        while (at < length) {
+            role = substr(roles, at + 1, 1);
+            if (role == ".") {
+                role = "t";
+            }
+            if (role != last) {
+                result = result + "`" + role;
+                last = role;
+            }
+            if (substr(text, at + 1, 1) == "`") {
+                result = result + "`";
+            }
+            result = result + substr(text, at + 1, 1);
+            at = at + 1;
+        }
+
+        return result;
+    }
+
+
+    /* The number of the steps of indent of a line of the example: the
+     * leading ">" characters. */
+    static int sample_steps(string line)
+    {
+        int steps;
+
+        steps = 0;
+        while (substr(line, steps + 1, 1) == ">") {
+            steps = steps + 1;
+        }
+
+        return steps;
+    }
+
+
+    /* The lines of the live example of the language of the name, in the
+     * form of the lines of a template: a ">" for each step of the indent, and
+     * then the text, in which a backquote and a letter start a class of the
+     * colors.  The code is the example which the data of the language gives
+     * (the directive sample); the roles are those of the scanner of the
+     * language itself, so that the example shows what the highlight does.
+     * Braces are at the end of the line, so that the brace style can move
+     * them.  A language which has no example gets one line of text. */
+    static list sample_lines(string name)
     {
         list lines;
+        list steps;
+        list texts;
+        string line;
+        string pad;
+        string key;
+        int start;
+        int id;
+        int number;
+        int count;
+        int at;
 
-        if (braces) {
-            lines += "`p#define LIMIT 0";
-            lines += "`kint`t f(`kint`t n)";
-            lines += "{";
-            lines += ">`kif`t (n < LIMIT) {";
-            lines += ">>puts(`s\"bad\"`t); `c// error";
-            lines += ">}";
-            lines += ">`kreturn`t `h'x'`t + `n42`t;";
-            lines += "}";
-        } else if (name == "python") {
-            lines += "`c# A comment.";
-            lines += "`kdef`t f(n):";
-            lines += ">`kif`t n < `n0`t:";
-            lines += ">>`kreturn`t `s\"bad\"";
-            lines += ">`kreturn`t `h'x'`t + `n42";
-        } else {
-            lines += "`c" + comment + " A comment.";
-            lines += "`kkeyword`t name";
-            lines += ">`s\"A string\"`t `h'c'`t `n42";
+        number = 1;
+        sprintf(key, "sample-%d", number);
+        while (language_setting("", key) != "") {
+            number = number + 1;
+            sprintf(key, "sample-%d", number);
         }
+        count = number - 1;
+        if (count == 0) {
+            lines += "A line of text.";
+
+            return lines;
+        }
+        start = inq_buffer();
+        id = create_buffer("Language example", "", 1);
+        if (id == 0) {
+            lines += "A line of text.";
+
+            return lines;
+        }
+        set_buffer(id);
+        set_language(name);
+        number = 1;
+        while (number <= count) {
+            sprintf(key, "sample-%d", number);
+            line = language_setting(name, key);
+            steps += sample_steps(line);
+            pad = "";
+            at = 0;
+            while (at < sample_steps(line)) {
+                pad = pad + "    ";
+                at = at + 1;
+            }
+            line = pad + substr(line, sample_steps(line) + 1, 100);
+            texts += line;
+            insert("%s\n", line);
+            number = number + 1;
+        }
+        number = 1;
+        while (number <= count) {
+            lines += marked_line(number, list_get(steps, number),
+                                 list_get(texts, number));
+            number = number + 1;
+        }
+        set_buffer(start);
+        delete_buffer(id);
 
         return lines;
     }
@@ -133,9 +228,12 @@ module langcfg {
         int number;
         int row;
         int at;
+        int left;
 
         sprintf(source, "dialog 74 20 %s\n", dialog::quote(title));
-        source = source + "text 0 0 \"Colors:\"\n";
+        if (classes != "") {
+            source = source + "text 0 0 \"Colors:\"\n";
+        }
         row = 1;
         refs = "";
         number = 1;
@@ -155,30 +253,43 @@ module langcfg {
             number = number + 1;
         }
         at = 0;
+        left = 24;
+        if (classes == "") {
+            left = 0;
+        }
         if (braces) {
-            source = source + "text 24 0 \"Brace style:\"\n";
-            source = source + "radio style default 24 1 \"&Default\"\n";
-            source = source + "radio style knr 24 2 \"K&ernighan\"\n";
-            source = source + "radio style allman 24 3 \"&Allman\"\n";
-            source = source + "radio style whitesmiths 24 4 \"&Whitesmiths" +
-                "\"\n";
+            sprintf(line, "text %d 0 \"Brace style:\"\n", left);
+            source = source + line;
+            sprintf(line, "radio style default %d 1 \"&Default\"\n", left);
+            source = source + line;
+            sprintf(line, "radio style knr %d 2 \"K&ernighan\"\n", left);
+            source = source + line;
+            sprintf(line, "radio style allman %d 3 \"&Allman\"\n", left);
+            source = source + line;
+            sprintf(line, "radio style whitesmiths %d 4 \"&Whitesmiths\"\n",
+                    left);
+            source = source + line;
             at = 6;
         }
-        sprintf(line, "text 24 %d \"&Indent:\"\n", at);
+        sprintf(line, "text %d %d \"&Indent:\"\n", left, at);
         source = source + line;
-        sprintf(line, "edit indent 34 %d 4 int \"%d\"\n", at, indent);
+        sprintf(line, "edit indent %d %d 4 int \"%d\"\n", left + 10, at,
+                indent);
         source = source + line;
-        sprintf(line, "text 24 %d \"Ta&b stop:\"\n", at + 1);
+        sprintf(line, "text %d %d \"Ta&b stop:\"\n", left, at + 1);
         source = source + line;
-        sprintf(line, "edit tab 34 %d 4 int \"%d\"\n", at + 1, tab);
+        sprintf(line, "edit tab %d %d 4 int \"%d\"\n", left + 10, at + 1,
+                tab);
         source = source + line;
-        sprintf(line, "check usetabs 24 %d \"&Use tabs\"%s\n", at + 2,
+        sprintf(line, "check usetabs %d %d \"&Use tabs\"%s\n", left, at + 2,
                 use_tabs ? " on" : "");
         source = source + line;
         source = source + "text 0 9 \"Example:\"\n";
         source = source + "button ok 4 19 \"OK\" default\n";
         source = source + "button cancel 14 19 \"Cancel\" cancel\n";
-        source = source + "grid colors 42 0\n";
+        if (classes != "") {
+            source = source + "grid colors 42 0\n";
+        }
         field = "ok";
         if (braces) {
             field = "style";
@@ -192,8 +303,8 @@ module langcfg {
 
 
     /* The palette number of the color of a class for the language: its own
-     * color when it has one (the nearest entry of the color table), else the color which
-     * the role of the class has in the scheme. */
+     * color when it has one (the nearest entry of the color table), else the
+     * color which the role of the class has in the scheme. */
     static int class_number(string name, string cls)
     {
         string color;
@@ -305,8 +416,10 @@ module langcfg {
             }
             number = number + 1;
         }
-        dialog_set(handle, "style", style);
-        lines = sample_lines(language_setting("", "comment"), braces, name);
+        if (braces) {
+            dialog_set(handle, "style", style);
+        }
+        lines = sample_lines(name);
         dialog_set_items(handle, "sample", lines);
         done = 0;
         while (done == 0) {
@@ -327,7 +440,10 @@ module langcfg {
         }
         new_use = dialog_get_int(handle, "usetabs");
         changed = 0;
-        dialog_get(handle, "style", new_style);
+        new_style = style;
+        if (braces) {
+            dialog_get(handle, "style", new_style);
+        }
         if (braces && new_style != style) {
             keep(name, "brace-style", new_style);
             keep(name, "indent-open-brace",

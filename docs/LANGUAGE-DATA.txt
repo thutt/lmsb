@@ -195,6 +195,17 @@ Tabs and white space
                                the language (item C174, docs/CONFIG-FORMAT.txt
                                section 9); default false.  The style itself is
                                the parameter brace-style, in the configuration.
+  sample "LINE"                One line of the example which the configuration
+                               editor (Ctrl-F2, item C179) shows: plain code of
+                               the language, which the scanner of the language
+                               colors.  The directive stands once for each
+                               line, at most 14 lines of at most 63 bytes.
+                               Leading ">" characters are steps of indent
+                               (four columns each); a brace at the end of the
+                               line (" {") is moved by the brace style.  Every
+                               language has an example, and it must show each
+                               class which the language highlights and no other
+                               one (tests/test_langclasses.c).
   trim-on-save true|false      Remove the blanks at the end of the lines when
                               the file is written (not in a line which ends
                               inside a string).  Default false.

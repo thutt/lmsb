@@ -676,21 +676,25 @@ prim_language_setting(struct macro_call *call)
         join_words(&lang->line_comments, text, sizeof text);
     } else if (strcmp(key, "classes") == 0) {
         /* The classes whose color a person may choose (item C174). */
-        const int has[LANG_CLASS_COUNT] = {
-            lang->line_comments.count > 0 || lang->block_comment_count > 0,
-            lang->string_count > 0, lang->character_count > 0,
-            lang->keywords.count > 0, 1, lang->preprocessor != 0
-        };
+        const unsigned set = lang_classes(lang);
         size_t i;
 
         text[0] = '\0';
         for (i = 0; i < LANG_CLASS_COUNT; i++) {
-            if (has[i] != 0) {
+            if ((set & (1u << i)) != 0) {
                 size_t used = strlen(text);
 
                 snprintf(text + used, sizeof text - used, "%s%s",
                          used > 0 ? " " : "", lang_class_names[i]);
             }
+        }
+    } else if (strncmp(key, "sample-", 7) == 0) {
+        /* The line of the example whose number follows (from one), or an
+         * empty text after the last line (item C179). */
+        unsigned long number = strtoul(key + 7, NULL, 10);
+
+        if (number >= 1 && number <= lang->sample_count) {
+            snprintf(text, sizeof text, "%s", lang->sample[number - 1]);
         }
     } else if (strcmp(key, "case-sensitive") == 0) {
         snprintf(text, sizeof text, "%s",

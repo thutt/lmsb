@@ -35,14 +35,18 @@ Command | Key | What it does
 
 .h3 langcfg::edit [mac-langcfg-edit]
 The command opens a dialog titled with the language of the buffer, for
-example "Language c (C and C++)".  A buffer without a language gets the
-message "The buffer has no language." and no dialog.  The parts are these.
+example "Language c (C and C++)".  It opens for every language, whether it has
+syntax highlighting or not.  A buffer without a language gets the message
+"The buffer has no language." and no dialog.  The parts are these.
 .table 14 47
 Part | What it holds
-Colors | One field for each class which the language has: Comment, String,
- | Character, Keyword, Number and Preprocessor.  A field shows its color as
- | a patch.  The space bar or {k:Alt-G} goes to the grid of the 256
- | colors, the arrows move its cursor and {k:Enter} sets the field.
+Colors | One field for each class which the highlight of the language
+ | gives: Comment, String, Character, Keyword, Number and Preprocessor.
+ | A language which has no mark for a class shows no field for it (COBOL
+ | has no Character and no Preprocessor).  A field shows its color as a
+ | patch.  The space bar or {k:Alt-G} goes to the grid of the 256 colors,
+ | the arrows move its cursor and {k:Enter} sets the field.  The plain
+ | text language has no highlight, so it has no colors and no grid.
 Brace style | default, knr, allman and whitesmiths.  Only the
  | languages which have a choice show it (C, Java, JavaScript, Dart, PHP,
  | Perl, PowerShell, R, Swift, SystemC and Zig).
@@ -50,9 +54,18 @@ Indent | The step of the smart indent, 1 to 32.
 Tab stop | The tab interval, 1 to 32.
 Use tabs | Whether an indent is made of tab characters and the Tab key types
  | one.
-Example | A few lines of code of the language in the colors and the style
- | of the fields; it changes as a field changes.
+Example | A few lines of code of the language itself (the lines of the
+ | directive {c:sample} of its data file), in the colors and the style
+ | of the fields; it changes as a field changes.  The colors of the
+ | bytes are those which the highlight of the language gives them.
 .end
+Which parts a language has is decided from its data file: the classes from
+its marks, quotes, keywords and directives, the brace style from the line
+{c:brace-styles true}.  A part which a language does not have is not shown and
+leaves no gap.  A language without highlight and without brace styles, such as
+plain text, shows only the indent, the tab stop, the use of tabs and its
+example.
+
 The styles are these.
 .table 14 47
 Style | What it does
