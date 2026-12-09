@@ -2819,6 +2819,14 @@ C181 open    [R1 p5] Shift-Ctrl-G lists the routines of all open buffers
              never waits for a task; at most 8 tasks; a task ends by itself
              when the buffer it works on is closed; an error in a task ends
              that task and shows the message.  Both lists use it.
+             The owner confirmed (2026-12-08: "leave the idle_task.  That will
+             make background processing or large jobs better."): idle_task is
+             a general facility for any macro that has long work (a big
+             search, a reformat of a large buffer, a scan), not a part of the
+             lists only; its documentation (the macro language guide and
+             docs/MACRO-REFERENCE.txt) gives the pattern for a macro writer:
+             keep the state of the work in the module, do a slice, return 1
+             until done.
 
 Modules to reimplement (details in the module notes)
 ------------------------------------------------------
