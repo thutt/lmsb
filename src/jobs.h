@@ -88,6 +88,7 @@ struct job_spec {
     jobs_output_fn error_output;
     jobs_done_fn done;
     void *context;
+    int input;      /* Not zero: standard input is a pipe (jobs_input_fd). */
 };
 
 struct job {
@@ -95,6 +96,7 @@ struct job {
     pid_t pid;
     int fd;             /* The read end of the pipe, or -1 after the end. */
     int error_fd;       /* The read end of the error pipe, or -1. */
+    int input_fd;       /* The write end of the input pipe, or -1. */
     size_t bytes;
     size_t error_bytes;
     size_t limit;
@@ -135,6 +137,21 @@ jobs_start(struct jobs *jobs, const struct job_spec *spec, char *error,
  */
 size_t
 jobs_poll(struct jobs *jobs, int timeout_ms);
+
+
+/*
+ * The write end of the standard input of a job which was started with
+ * "input" set (non blocking), or -1 if there is none or it was closed.  The
+ * caller writes to it itself; jobs_close_input closes it.  Writing to a job
+ * which has ended raises SIGPIPE unless the caller ignores that signal.
+ */
+int
+jobs_input_fd(const struct jobs *jobs, int id);
+
+
+/* Close the standard input of a job (the job sees the end of its input). */
+void
+jobs_close_input(struct jobs *jobs, int id);
 
 
 /* The number of jobs which have not ended. */

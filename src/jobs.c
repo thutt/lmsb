@@ -63,6 +63,7 @@ struct start_report {
 struct launch {
     int out[2];
     int err[2];
+    int in[2];
     int report[2];
     char **argv;
     char **env;
@@ -210,6 +211,8 @@ launch_init(struct launch *launch)
     launch->out[1] = -1;
     launch->err[0] = -1;
     launch->err[1] = -1;
+    launch->in[0] = -1;
+    launch->in[1] = -1;
     launch->report[0] = -1;
     launch->report[1] = -1;
     launch->argv = NULL;
@@ -224,6 +227,8 @@ launch_release(struct launch *launch)
     close_descriptor(&launch->out[1]);
     close_descriptor(&launch->err[0]);
     close_descriptor(&launch->err[1]);
+    close_descriptor(&launch->in[0]);
+    close_descriptor(&launch->in[1]);
     close_descriptor(&launch->report[0]);
     close_descriptor(&launch->report[1]);
     free_vector(launch->argv);
@@ -286,9 +291,13 @@ child_run(const struct job_spec *spec, struct launch *launch)
     sigprocmask(SIG_SETMASK, &none, NULL);
     signal(SIGPIPE, SIG_DFL);
     signal(SIGCHLD, SIG_DFL);
-    null_fd = open("/dev/null", O_RDONLY);
-    if (null_fd >= 0) {
-        dup2(null_fd, 0);
+    if (launch->in[0] >= 0) {
+        dup2(launch->in[0], 0);
+    } else {
+        null_fd = open("/dev/null", O_RDONLY);
+        if (null_fd >= 0) {
+            dup2(null_fd, 0);
+        }
     }
     dup2(launch->out[1], 1);
     if (launch->err[1] >= 0) {
@@ -362,6 +371,7 @@ jobs_init(struct jobs *jobs)
     for (i = 0; i < JOBS_MAX; i++) {
         jobs->table[i].fd = -1;
         jobs->table[i].error_fd = -1;
+        jobs->table[i].input_fd = -1;
     }
     jobs->next_id = 1;
     if (sigaction(SIGCHLD, NULL, &action) == 0 &&
@@ -410,7 +420,8 @@ jobs_start(struct jobs *jobs, const struct job_spec *spec, char *error,
     errno = 0;
     if (launch.argv == NULL || launch.env == NULL ||
         make_pipe(launch.out) != 0 || make_pipe(launch.report) != 0 ||
-        (spec->error_output != NULL && make_pipe(launch.err) != 0)) {
+        (spec->error_output != NULL && make_pipe(launch.err) != 0) ||
+        (spec->input != 0 && make_pipe(launch.in) != 0)) {
         snprintf(error, size, "Cannot start a job: %s.",
                  errno != 0 ? strerror(errno) : "out of memory");
         launch_release(&launch);
@@ -432,6 +443,7 @@ jobs_start(struct jobs *jobs, const struct job_spec *spec, char *error,
     setpgid(pid, pid);
     close_descriptor(&launch.out[1]);
     close_descriptor(&launch.err[1]);
+    close_descriptor(&launch.in[0]);
     close_descriptor(&launch.report[1]);
     do {
         got = read(launch.report[0], &report, sizeof report);
@@ -451,6 +463,9 @@ jobs_start(struct jobs *jobs, const struct job_spec *spec, char *error,
     if (launch.err[0] >= 0) {
         fcntl(launch.err[0], F_SETFL, O_NONBLOCK);
     }
+    if (launch.in[1] >= 0) {
+        fcntl(launch.in[1], F_SETFL, O_NONBLOCK);
+    }
     slot->id = jobs->next_id;
     jobs->next_id++;
     slot->pid = pid;
@@ -458,6 +473,8 @@ jobs_start(struct jobs *jobs, const struct job_spec *spec, char *error,
     launch.out[0] = -1;
     slot->error_fd = launch.err[0];
     launch.err[0] = -1;
+    slot->input_fd = launch.in[1];
+    launch.in[1] = -1;
     slot->bytes = 0;
     slot->error_bytes = 0;
     slot->limit = spec->limit != 0 ? spec->limit : JOBS_DEFAULT_LIMIT;
@@ -597,6 +614,7 @@ service(struct job *job)
     id = job->id;
     close_descriptor(&job->fd);
     close_descriptor(&job->error_fd);
+    close_descriptor(&job->input_fd);
     job->id = 0;
     job->pid = 0;
     if (done != NULL) {
@@ -693,6 +711,28 @@ jobs_pid(const struct jobs *jobs, int id)
 
 
 int
+jobs_input_fd(const struct jobs *jobs, int id)
+{
+    const struct job *job = find_job(jobs, id);
+
+    return job != NULL ? job->input_fd : -1;
+}
+
+
+void
+jobs_close_input(struct jobs *jobs, int id)
+{
+    size_t i;
+
+    for (i = 0; i < JOBS_MAX; i++) {
+        if (id > 0 && jobs->table[i].id == id) {
+            close_descriptor(&jobs->table[i].input_fd);
+        }
+    }
+}
+
+
+int
 jobs_stop(struct jobs *jobs, int id, int force)
 {
     const struct job *job = find_job(jobs, id);
@@ -726,6 +766,7 @@ jobs_free(struct jobs *jobs)
             }
             close_descriptor(&job->fd);
             close_descriptor(&job->error_fd);
+            close_descriptor(&job->input_fd);
             job->id = 0;
             job->pid = 0;
         }

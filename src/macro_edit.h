@@ -52,6 +52,7 @@ struct windows;
 struct ide;
 struct net;
 struct macro_search;
+struct macro_core;
 struct macro_wrap;
 struct highlight;
 struct macro_ui;
@@ -95,6 +96,7 @@ struct macro_editor {
     struct windows *windows;    /* The windows, or NULL. */
     struct ide *ide;        /* The control server (ide.h), or NULL. */
     struct net *net;        /* Remote files, URLs, mail, or NULL. */
+    struct macro_core *core;    /* The core of the macros, or NULL. */
     struct macro_search *search;    /* The state of macro_search.c. */
     struct macro_wrap *wrap;    /* The settings of macro_wrap.c. */
     struct highlight *highlight;    /* Syntax highlighting, or NULL. */

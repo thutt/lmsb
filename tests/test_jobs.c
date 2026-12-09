@@ -38,6 +38,7 @@
 #include <poll.h>
 #include <signal.h>
 #include <sys/wait.h>
+#include <unistd.h>
 
 #define WATCHDOG_SECONDS 120
 
@@ -305,6 +306,52 @@ test_status_and_output(void)
     run_line("false", "", 1);
     run_line("exit 127", "", 127);
     run_line("cat; echo end", "end\n", 0);
+}
+
+
+/* A job which was started with "input" reads what the test writes to it, and
+ * sees the end of its input when the test closes the pipe. */
+static void
+test_input_pipe(void)
+{
+    struct jobs jobs;
+    struct job_spec spec;
+    struct collect c;
+    char error[300];
+    const char text[] = "to the job\n";
+    int id;
+    int fd;
+    ssize_t put;
+
+    jobs_init(&jobs);
+    collect_init(&c);
+    signal(SIGPIPE, SIG_IGN);
+    spec_init(&spec, "cat", &c);
+    spec.input = 1;
+    id = jobs_start(&jobs, &spec, error, sizeof error);
+    CHECK(id != 0);
+    fd = jobs_input_fd(&jobs, id);
+    CHECK(fd >= 0);
+    CHECK(jobs_input_fd(&jobs, id + 100) == -1);
+    put = write(fd, text, sizeof text - 1);
+    CHECK(put > 0 && conv_size(put) == sizeof text - 1);
+    wait_for_text(&jobs, &c, "to the job");
+    CHECK(c.done == 0);
+    jobs_close_input(&jobs, id);
+    CHECK(jobs_input_fd(&jobs, id) == -1);
+    wait_done(&jobs, &c);
+    CHECK(data_is(&c, "to the job\n"));
+    CHECK(c.result.status == 0);
+    collect_free(&c);
+
+    /* Without "input" the standard input is empty, and there is no pipe. */
+    collect_init(&c);
+    id = start(&jobs, "cat; echo end", &c);
+    CHECK(jobs_input_fd(&jobs, id) == -1);
+    wait_done(&jobs, &c);
+    CHECK(data_is(&c, "end\n"));
+    collect_free(&c);
+    jobs_free(&jobs);
 }
 
 
@@ -1156,6 +1203,7 @@ main(void)
     }
 
     test_status_and_output();
+    test_input_pipe();
     test_no_output();
     test_long_output();
     test_split_reads();

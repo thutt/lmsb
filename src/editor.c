@@ -248,6 +248,7 @@ monotonic_ms(void)
 void
 editor_poll(struct editor *editor)
 {
+    macro_core_poll(&editor->core);
     build_poll(&editor->build);
     ide_poll(&editor->ide);
     net_poll(&editor->net);
@@ -265,6 +266,10 @@ editor_wait_ms(const struct editor *editor)
     int wait = build_wait_ms(&editor->build);
     int other = ide_wait_ms(&editor->ide);
 
+    if (other >= 0 && (wait < 0 || other < wait)) {
+        wait = other;
+    }
+    other = macro_core_wait_ms(&editor->core);
     if (other >= 0 && (wait < 0 || other < wait)) {
         wait = other;
     }
@@ -368,6 +373,9 @@ editor_init(struct editor *editor, size_t width, size_t height)
     editor->engine = macro_engine_new();
     if (editor->engine == NULL ||
         macro_lib_register(editor->engine) != 0 ||
+        macro_core_init(&editor->core, editor->engine) != 0 ||
+        macro_core_register(editor->engine) != 0 ||
+        macro_general_register(editor->engine) != 0 ||
         macro_edit_register(editor->engine, &editor->macros) != 0 ||
         macro_config_register(editor->engine) != 0 ||
         macro_colors2_register(editor->engine) != 0 ||
@@ -396,6 +404,7 @@ editor_init(struct editor *editor, size_t width, size_t height)
 
         return 1;
     }
+    editor->macros.core = &editor->core;
     editor->macros.keys = &editor->keys;
     macro_keys_set_deliver(&editor->keys, deliver_key, editor);
     macro_set_loader(editor->engine, load_macro_file, editor);
@@ -410,6 +419,7 @@ editor_init(struct editor *editor, size_t width, size_t height)
 void
 editor_free(struct editor *editor)
 {
+    macro_core_free(&editor->core);
     if (editor->engine != NULL) {
         macro_engine_free(editor->engine);
         editor->engine = NULL;
@@ -833,6 +843,28 @@ editor_idle_run(struct editor *editor, int budget_ms)
     use_order_restore(editor, &order);
 
     return 1;
+}
+
+
+size_t
+editor_events_run(struct editor *editor, int budget_ms)
+{
+    size_t done;
+
+    if (editor->idle.current != 0 || editor->macros.process_depth != 0) {
+        return 0;
+    }
+    macro_marks_command(&editor->marks);
+    done = macro_core_deliver(&editor->core, budget_ms);
+    if (done > 0) {
+        bufferlist_sync_name(&editor->buffers);
+        session_prims_after_command(&editor->macros);
+        if (editor->macros.quit != 0) {
+            editor->quit = 1;
+        }
+    }
+
+    return done;
 }
 
 

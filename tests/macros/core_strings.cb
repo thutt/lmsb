@@ -1,0 +1,273 @@
+/*
+ * Copyright (c) 2026 Logic Magicians Software
+ *
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * Test of the general primitives of item C186: patterns on strings, sort,
+ * unique and slice of lists, maps, bytes as hexadecimal text, and bulk text
+ * (the lines of the buffer and of files).  The buffer holds "one", "two" and
+ * "three" when "run" starts, and the current directory is a directory of the
+ * test.
+ */
+
+module core_strings {
+    static string num(int n)
+    {
+        string t;
+
+        sprintf(t, "%d", n);
+        return t;
+    }
+
+
+    static string show(list l)
+    {
+        return list_join(l, ",");
+    }
+
+
+    static string patterns(void)
+    {
+        list caps;
+        int at;
+        string s;
+
+        at = string_match("abc123def", "([a-z]+)([0-9]+)", 1, 1, caps);
+        if (at != 1 || list_count(caps) != 3 || list_get(caps, 1) != "abc123" ||
+            list_get(caps, 2) != "abc" || list_get(caps, 3) != "123") {
+            return "posix match: " + show(caps) + " at " + num(at);
+        }
+        at = string_match("xx abc123 yy", "[0-9]+", 1, 1, caps);
+        if (at != 7 || list_get(caps, 1) != "123") {
+            return "match position " + num(at);
+        }
+        at = string_match("a1b2", "[0-9]", 1, 4, caps);
+        if (at != 4 || list_get(caps, 1) != "2") {
+            return "match from a start " + num(at);
+        }
+        at = string_match("a.b", ".", 2, 1, caps);
+        if (at != 2) {
+            return "literal match " + num(at);
+        }
+        at = string_match("abc", "[0-9]", 1, 1, caps);
+        if (at != 0 || list_count(caps) != 0) {
+            return "no match";
+        }
+        at = string_match("one\ntwo\nthree", "tw.", 1, 1, caps);
+        if (at != 5) {
+            return "match in the second line " + num(at);
+        }
+        s = string_replace("a1b22c", "[0-9]+", "<\\0>", 1, 1);
+        if (s != "a<1>b<22>c") {
+            return "replace all: " + s;
+        }
+        s = string_replace("a1b22c", "[0-9]+", "#", 1, 0);
+        if (s != "a#b22c") {
+            return "replace first: " + s;
+        }
+        s = string_replace("key=value", "([a-z]+)=([a-z]+)", "\\2=\\1", 1, 1);
+        if (s != "value=key") {
+            return "replace with groups: " + s;
+        }
+        s = string_replace("a.b.c", ".", "-", 2, 1);
+        if (s != "a-b-c") {
+            return "literal replace: " + s;
+        }
+        s = string_replace("abc", "x*", "-", 1, 1);
+        if (strlen(s) < 4) {
+            return "replace with an empty match: " + s;
+        }
+        return "";
+    }
+
+
+    static string lists(void)
+    {
+        list l = ["pear", "Apple", "fig", "apple", "fig"];
+        list n = [10, 9, "100", 2];
+        list m;
+        list s;
+
+        list_sort(l, 0);
+        if (show(l) != "Apple,apple,fig,fig,pear") {
+            return "sort text: " + show(l);
+        }
+        list_sort(l, 6);
+        if (show(l) != "pear,fig,fig,Apple,apple") {
+            return "sort descending, no case: " + show(l);
+        }
+        list_sort(n, 1);
+        if (show(n) != "2,9,10,100") {
+            return "sort numbers: " + show(n);
+        }
+        m = ["b\t2", "a\t3", "c\t1"];
+        list_sort(m, 8);
+        if (list_get(m, 1) != "c\t1" || list_get(m, 3) != "a\t3") {
+            return "sort by field";
+        }
+        l = ["fig", "pear", "fig", "pear", "kiwi", 3, 3, "3"];
+        list_unique(l);
+        if (show(l) != "fig,pear,kiwi,3,3") {
+            return "unique: " + show(l);
+        }
+        s = list_slice(l, 2, 2);
+        if (show(s) != "pear,kiwi" || list_count(list_slice(l, 4, 99)) != 2 ||
+            list_count(list_slice(l, 9, 1)) != 0) {
+            return "slice: " + show(s);
+        }
+        return "";
+    }
+
+
+    static string maps(void)
+    {
+        int a = map_new();
+        int b = map_new();
+        int i = 0;
+        string k;
+
+        if (a == 0 || b == 0 || a == b) {
+            return "map_new";
+        }
+        map_set(a, "x", 1);
+        map_set(a, "y", "text");
+        map_set(b, "x", 2);
+        if (map_get(a, "x") != 1 || map_get(a, "y") != "text" ||
+            map_get(b, "x") != 2 || map_has(a, "z") != 0 ||
+            map_has(a, "x") != 1 || map_count(a) != 2) {
+            return "set and get";
+        }
+        map_set(a, "x", "now text");
+        if (map_get(a, "x") != "now text" || map_count(a) != 2) {
+            return "replace a value";
+        }
+        if (map_remove(a, "x") != 1 || map_remove(a, "x") != 0 ||
+            map_has(a, "x") != 0 || map_count(a) != 1) {
+            return "remove";
+        }
+        while (i < 5000) {
+            sprintf(k, "key%d", i);
+            map_set(b, k, i);
+            i++;
+        }
+        i = 0;
+        while (i < 5000) {
+            sprintf(k, "key%d", i);
+            if (map_get(b, k) != i) {
+                return "many keys: " + k;
+            }
+            if (i % 2 == 0) {
+                map_remove(b, k);
+            }
+            i++;
+        }
+        if (map_count(b) != 2501 || map_has(b, "key4") != 0 ||
+            map_has(b, "key5") != 1 || list_count(map_keys(b)) != 2501) {
+            return "removal of many keys " + num(map_count(b));
+        }
+        if (list_get(map_keys(a), 1) != "y") {
+            return "map_keys";
+        }
+        map_free(a);
+        map_free(b);
+        return "";
+    }
+
+
+    static string bytes(void)
+    {
+        if (bytes_to_hex("AB\n") != "41420a") {
+            return "bytes_to_hex";
+        }
+        if (hex_to_bytes("48656c6c6f") != "Hello" ||
+            hex_to_bytes("48656C6C6F") != "Hello") {
+            return "hex_to_bytes";
+        }
+        if (hex_decode_ok("00") != 0 || hex_decode_ok("4g") != 0 ||
+            hex_decode_ok("414") != 0 || hex_decode_ok("4142") != 1) {
+            return "hex_decode_ok";
+        }
+        return "";
+    }
+
+
+    static string bulk(void)
+    {
+        list l;
+        int n = buffer_line_count();
+        int got;
+
+        got = buffer_get_lines(1, 3, l);
+        if (n < 3 || got != 3 || show(l) != "one,two,three") {
+            return "buffer_get_lines: " + show(l) + " of " + num(n);
+        }
+        got = buffer_get_lines(2, 100, l);
+        if (got != n - 1 || list_get(l, 1) != "two") {
+            return "buffer_get_lines past the end";
+        }
+        buffer_set_lines(2, 1, ["TWO", "2b"]);
+        buffer_get_lines(1, 4, l);
+        if (show(l) != "one,TWO,2b,three") {
+            return "buffer_set_lines replace: " + show(l);
+        }
+        buffer_set_lines(2, 2, []);
+        buffer_get_lines(1, 2, l);
+        if (show(l) != "one,three") {
+            return "buffer_set_lines delete: " + show(l);
+        }
+        buffer_set_lines(1, 0, ["zero", 5]);
+        buffer_get_lines(1, 4, l);
+        if (show(l) != "zero,5,one,three" ||
+            buffer_line_count() != n + 1) {
+            return "buffer_set_lines insert: " + show(l);
+        }
+        if (write_file_lines("lines.txt", ["alpha", "beta", 3]) != 1) {
+            return "write_file_lines: " + inq_core_error();
+        }
+        if (read_file_lines("lines.txt", l) != 3 || show(l) != "alpha,beta,3") {
+            return "read_file_lines: " + show(l);
+        }
+        if (read_file_lines("no-such-file.txt", l) != -1 ||
+            inq_core_error() == "") {
+            return "read_file_lines of a missing file";
+        }
+        return "";
+    }
+
+
+    string run(void)
+    {
+        string r;
+
+        r = patterns();
+        if (r != "") {
+            return r;
+        }
+        r = lists();
+        if (r != "") {
+            return r;
+        }
+        r = maps();
+        if (r != "") {
+            return r;
+        }
+        r = bytes();
+        if (r != "") {
+            return r;
+        }
+        return bulk();
+    }
+}

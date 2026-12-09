@@ -803,6 +803,7 @@ loop_step(struct state *state)
         /* No key and no mouse event waits: one slice of an idle task. */
         editor_idle_run(editor, IDLE_BUDGET_MS);
     }
+    editor_events_run(editor, CORE_BUDGET_MS);
     mouse_sync_clipboard(editor);
     scrollctl_tick(&state->scroll, &editor->windows, now_ms());
     editor_poll(editor);

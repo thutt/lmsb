@@ -62,6 +62,7 @@
 #include "idle.h"
 #include "ide.h"
 #include "macro.h"
+#include "macro_core.h"
 #include "macro_edit.h"
 #include "macro_keys.h"
 #include "macro_marks.h"
@@ -93,6 +94,7 @@ struct editor {
     struct mouse mouse;         /* The state of the mouse (mouse.h). */
     struct filewatch watch;     /* Files changed on disk (filewatch.h). */
     struct idle idle;           /* Tasks done in the idle time (idle.h). */
+    struct macro_core core;     /* Events and jobs of the macros. */
     struct macro_engine *engine;
     char message[EDITOR_MESSAGE];
     int message_is_error;
@@ -220,6 +222,12 @@ editor_wait_ms(const struct editor *editor);
  */
 int
 editor_idle_run(struct editor *editor, int budget_ms);
+
+
+/* Deliver the events which wait for the macros (jobs, timers, the events of
+ * the core), within "budget_ms".  Returns how many were delivered. */
+size_t
+editor_events_run(struct editor *editor, int budget_ms);
 
 
 /* The bits of statusrow_draw for the current buffer and the typing mode. */
