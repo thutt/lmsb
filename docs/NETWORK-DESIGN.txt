@@ -177,8 +177,10 @@ old code runs.  A successful local open or set_path puts the file back on the
 local code.
 
 Reading.  The job runs a small sh script on the other end: it prints the line
-"B-META size mtime" (the size and the modification time in seconds, links
-followed) and then the bytes of the file.  A file which does not exist gives
+"B-META size mtime mode owner group links writable" (the size and the
+modification time in seconds, links followed, and the settings of the file,
+see "Settings of a file" below) and then the bytes of the file.  A file
+which does not exist gives
 "B-NEW" (an empty buffer and the name is kept, as for a new local file); a
 directory or a file which is not regular is an error.  The size in the first
 line is compared with the bytes which arrived: a short read is an error.  The
@@ -191,8 +193,8 @@ Saving.  The bytes are written to a private temporary file on this computer
 The script on the other end follows a link first (readlink -f), compares the
 identity of the file with the one which lmsb read and stops with "B-CHANGED" if
 it differs (unless the save is forced), writes the bytes to a temporary name
-next to the file (mktemp .lmsb-save.XXXXXX), gives it the mode of the old file
-(a new file gets 0666 minus the umask), makes the backup NAME.bak before the
+next to the file (mktemp .lmsb-save.XXXXXX), gives it the settings of the old
+file (see "Settings of a file"), makes the backup NAME.bak before the
 first save of a session (cp -p; once, as in files.h), renames the temporary
 file over the file, and prints the new identity.  On any error the temporary
 file is removed and the file is as it was.  A save of a file waits for the
@@ -200,6 +202,45 @@ save of the same file which runs: the line of the job is made when it starts
 (make_line), so that the identity which it compares is the one which the
 save before it wrote, and the saves are done in the order they were asked.
 The size and the modification time come from stat (GNU or BSD forms).
+
+Settings of a file (item C178).  The read script tells, after the size and
+the time, the mode (four octal digits: setuid, setgid, sticky and the
+permissions), the owner and the group (numbers), the number of links and
+whether the login user may write the file ([ -w ]).  The settings come from
+stat in the GNU form (stat -L -c), else stat in the BSD form (stat -L -f), else
+ls -ldnL with a small awk program (the last resort); when none of them works
+the line has no settings and the file is taken to be writable.  They are
+kept in struct file_identity (settings, mode, owner, group, writable).  The
+save script asks for the settings of the file again (the file may have been
+changed by chmod since), and uses the kept ones only when it cannot.  For a
+file which exists, the temporary file is first a copy of the old file (cp
+--preserve=all, else cp -p) so that the owner, the group, the ACL and the
+extended attributes come along, the bytes are written into it, then the
+script gives it the owner (chown, when the login user is root and the owner
+differs) or the group (chgrp), the ACL (getfacl and setfacl, only when the old
+file has named entries), the SELinux context (chcon --reference, only when
+/sys/fs/selinux exists) and last the mode by number (chmod 2755, never
+--reference), and renames it over the file.  What cannot be restored is not an
+error of the save: the script prints a line "B-NOTE ..." and the message
+says it ("Wrote 5 bytes to NAME; the group could not be kept.").  A file with
+other hard links, or owned by another user when the login user is not root, is
+not replaced by rename (that would change what it is): the bytes are written
+into the file itself (after the backup) and the message says "written in
+place".  A new file gets 0666 less the umask of the other end (the script asks
+the shell of the same connection, "umask", at the save, so no extra call
+is needed) and the group of the directory when the directory has the setgid
+bit.  A file which the login user may not write is refused before the
+transfer (the script prints B-RO), unless the save is a "write anyway".
+
+A file which can be read and not written opens as it does locally: the
+buffer is read only (buffer_set_read_only, as src/files.c does with access(2)
+W_OK).  A save of such a buffer which the person lets through (the flag is
+switched off) returns FILES_READ_ONLY at once, with the text "NAME: the file
+is read only on the disk", from the kept "writable" and without a round
+trip, so that the macro asks "Write it anyway?" as for a local file;
+file_save_as_allowed passes "anyway" to the script.  A file which can be
+written in a directory which cannot is shown writable (as locally) and the
+save fails at the temporary file, with the file unchanged.
 
 What differs from a local file: the identity has no device and inode (the
 other end does not tell); the time has a resolution of one second; the

@@ -115,6 +115,15 @@ struct file_identity {
     ino_t inode;
     off_t size;
     struct timespec modified;
+    /* The settings of a remote file, as it was read (item C178); a local
+     * file leaves them zero.  "settings" is not zero when the other end
+     * told them: the mode (with setuid, setgid and sticky), the owner and
+     * the group by number, and whether the login user may write the file. */
+    int settings;
+    unsigned mode;
+    unsigned long owner;
+    unsigned long group;
+    int writable;
 };
 
 struct file;

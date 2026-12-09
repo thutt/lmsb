@@ -122,7 +122,11 @@ change.
 The other end needs a POSIX {c:sh} with {c:mktemp}, {c:stat}, {c:cat}, {c:cp},
 {c:mv}, {c:chmod} and {c:readlink}, in the GNU or the BSD form, and for the
 directories {c:find} or {c:ls} (see "What the other end needs").  The time of
-a remote file has a resolution of one second.
+a remote file has a resolution of one second.  A save keeps the mode, the
+owner, the group, the ACL and the SELinux context of the file as far as the
+other end allows, and a note in the message names what could not be kept.
+A file which can be read and not written opens read only, as a local file
+does.
 
 .h2 Remote directories [prog-network-directories]
 A remote directory works as a local one.  A name {c:/ssh:HOST:/DIR/} is a
@@ -266,10 +270,29 @@ Program | Why it is needed
  | step that cannot be half done.
 {c:cp} | Makes the backup {c:NAME.bak} before the first
  | save of a session, keeping the mode and the time.
-{c:chmod} | Gives the new file the mode of the old one.  The
- | form {c:--reference} is GNU only: on a system with
- | another {c:chmod} the mode of the old file is not
- | kept.
+{c:chmod} | Gives the new file the mode of the old one, as a
+ | number (the permissions with setuid, setgid and
+ | sticky), so that every {c:chmod} does it.  If it
+ | fails, the note "the mode could not be kept" ends the message.
+{c:stat}, {c:ls}, {c:awk} | The mode, the owner, the group and the number of
+ | links of the file are read with {c:stat} (GNU form
+ | {c:-c} or BSD form {c:-f}); if neither works, with
+ | {c:ls -ld} and {c:awk}.  If none is there the settings
+ | are not kept: a new file takes what the umask of
+ | the other end gives and no note is made.
+{c:chown}, {c:chgrp} | Give the new file the owner (only when the login
+ | user is {c:root}) and the group of the old one.  If
+ | it fails, a note in the message names the owner or the group
+ | as lost; the file is still saved.
+{c:getfacl}, {c:setfacl}, {c:chcon} | Restore the ACL and the SELinux
+ | context of the old file, only when the programs are
+ | there and the old file has them.  Without them they
+ | are skipped; {c:cp --preserve=all} (GNU) has copied
+ | them already.
+{c:id}, {c:umask} | The user of the login and the umask of the other
+ | end: a new file gets 0666 less that umask.  A file
+ | with other hard links or of another user is written
+ | in place, and a note in the message gives that.
 {c:readlink} | Follows a link, so that the save replaces the file
  | and not the link.  The form {c:-f} is GNU only;
  | without it the link itself is replaced.
