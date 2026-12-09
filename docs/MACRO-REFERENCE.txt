@@ -10065,6 +10065,7 @@ argument gives 0, and inq_core_error gives the reason.
       job.  The bytes may hold zero.  Returns: 1 if they were queued, else
       0.
 
+
 9.27  Maps, patterns, sorting, bytes and bulk text
 
 These primitives are small and general: tables, patterns on strings, sorting
@@ -10146,6 +10147,58 @@ the reason.
   hex_to_bytes (string hex)
       Returns the bytes which hexadecimal text stands for, as a string.
       Returns: The string.
+
+  json_count (int tree, list path)
+      How many members an object has or items an array has at a place of a
+      JSON tree.  Returns: An int, 0 for any other place.
+
+  json_free (int tree)
+      Frees a JSON tree.  Returns: 1, or 0 if there is no such tree.
+
+  json_get (int tree, list path)
+      The value at a place: a string, an int for a number, 1 for true, 0 for
+      false, an empty string for null or a place which is not there, the
+      JSON text for an object or an array.  A path is a list of keys
+      (strings) and places in arrays (ints, from 1).  Returns: An int or a
+      string.
+
+  json_keys (int tree, list path)
+      The keys of the object at a place, in the order of the text.  Returns:
+      A list of strings.
+
+  json_kind (int tree, list path)
+      The kind of the value at a place.  Returns: object, array, string,
+      number, true, false or null; an empty string if there is nothing.
+
+  json_new ()
+      Makes a JSON tree which holds null.  Returns: The number of the tree,
+      or 0 if 16 trees exist.
+
+  json_parse (string text, int depth)
+      Reads JSON text into a tree, with objects and arrays nested at most
+      depth levels (1 to 64) and at most 262144 values.  Returns: The number
+      of the tree, or 0 with the reason in inq_core_error.
+
+  json_quote (string text)
+      The text as a JSON string with its quotes; bytes which are not UTF-8
+      become U+FFFD.  Returns: A string.
+
+  json_remove (int tree, list path)
+      Removes the member or item at a place.  Returns: 1, or 0 if it is not
+      there.
+
+  json_set (int tree, list path, value v)
+      Sets the value at a place and makes what is missing on the way; an int
+      is a number, a string a string, a list an array.  Returns: 1, or 0
+      with the reason in inq_core_error.
+
+  json_set_kind (int tree, list path, string kind)
+      Sets a place to true, false, null, object (empty) or array (empty).
+      Returns: 1, or 0 with the reason in inq_core_error.
+
+  json_text (int tree, list path)
+      The value at a place as JSON text on one line.  Returns: A string;
+      empty if there is nothing.
 
   list_slice (list l, int first, int count)
       Returns a new list of at most count items from the item first (from
@@ -11076,6 +11129,18 @@ names, with the place where each is described.
   job_wait                           9.26
   job_write                          9.26
   job_write_hex                      9.26
+  json_count                         9.27
+  json_free                          9.27
+  json_get                           9.27
+  json_keys                          9.27
+  json_kind                          9.27
+  json_new                           9.27
+  json_parse                         9.27
+  json_quote                         9.27
+  json_remove                        9.27
+  json_set                           9.27
+  json_set_kind                      9.27
+  json_text                          9.27
   language_note_add                  9.12
   language_notes                     9.12
   language_param                     9.12

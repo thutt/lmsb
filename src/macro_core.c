@@ -213,6 +213,7 @@ void
 macro_general_free(struct macro_core *core)
 {
     macro_maps_free(core);
+    macro_json_free(core);
     macro_strings_free(core);
 }
 
@@ -519,6 +520,7 @@ int
 macro_general_register(struct macro_engine *engine)
 {
     return macro_maps_register(engine) != 0 ||
+        macro_json_register(engine) != 0 ||
         macro_strings_register(engine) != 0 ||
         macro_bulk_register(engine) != 0;
 }

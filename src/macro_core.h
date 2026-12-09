@@ -106,12 +106,20 @@ enum mjob_state {
     MJOB_ENDED
 };
 
+/* The JSON trees (json_parse): how many, values in one tree, the depth of
+ * nesting which a macro may allow, and bytes of one text. */
+#define JSON_MAX 16
+#define JSON_NODES 262144
+#define JSON_DEPTH 64
+#define JSON_TEXT_MAX 16777216
+
 /* The maps (map_new): how many, how many keys each. */
 #define MAP_MAX 64
 #define MAP_KEYS 1048576
 
 struct macro_core;
 struct re_pattern;
+struct core_jsons;
 
 /* The patterns of the primitives on strings which are kept compiled, so that
  * a macro which tries a few patterns on every line does not compile them
@@ -350,6 +358,7 @@ struct macro_core {
     int jobs_started;           /* The job layer is prepared. */
     struct core_job job[MJOB_TOTAL + MJOB_KEPT];
     int next_job;
+    struct core_jsons *json;        /* The JSON trees, made when first used. */
     struct core_map map[MAP_MAX];
     char error[200];            /* The reason of the last failure. */
     int delivering;             /* A command of an event is running. */
@@ -403,6 +412,15 @@ macro_core_register(struct macro_engine *engine);
  * of lists, bytes and bulk text.  They need the core too. */
 int
 macro_general_register(struct macro_engine *engine);
+
+
+/* The JSON trees (macro_json.c). */
+int
+macro_json_register(struct macro_engine *engine);
+
+
+void
+macro_json_free(struct macro_core *core);
 
 
 /* Free what the general primitives keep in the core. */

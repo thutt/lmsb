@@ -508,6 +508,20 @@ test_jobs(void)
 }
 
 
+/* The JSON primitives: parsing, paths, building, escapes, errors, limits. */
+static void
+test_json(void)
+{
+    struct env env;
+
+    env_start(&env, "");
+    if (load_module(env.engine, "core_json") == 0) {
+        run_module(env.engine, "core_json");
+    }
+    env_stop(&env);
+}
+
+
 static void
 test_modal(void)
 {
@@ -975,6 +989,7 @@ main(void)
     test_strings();
     test_line_ends();
     test_jobs();
+    test_json();
     test_modal();
     test_files();
     test_secrets();
