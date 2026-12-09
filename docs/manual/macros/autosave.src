@@ -18,13 +18,17 @@
 .h1 The autosave module [mac-autosave]
 .ix autosave module
 .ix Recovery file
-The module {c:autosave} switches the saving of recovery files on and off and
-writes one at once.  A buffer that has changes which are not saved is written
-to a recovery file, never to the file itself.  The program writes it when the
-person has not touched a key for the idle time, and in any case when the
-changes are older than the forced interval, even while the person keeps
-typing.  A buffer is written again only after a new change.  The status row
-shows "Autosave complete." after a write.
+The module {c:autosave} saves recovery files.  A buffer that has changes
+which are not saved is written to a recovery file, never to the file itself.
+The module writes it when the person has not touched a key for the idle time,
+and in any case when the changes are older than the forced interval, even
+while the person keeps typing.  A buffer is written again only after a new
+change, and after a failed write it is tried again after 30 seconds.  The
+status row shows "Autosave complete." after a write, and the session is saved
+with it.  The module does its work on the events of the editor
+({n:prog-primitives-events}) and by a timer which runs only while a buffer
+waits; it is started when the editor starts.  The commands below switch it on
+and off and write one recovery file at once.
 
 .h2 Commands [mac-autosave-commands]
 .table 24 8 28
@@ -36,6 +40,9 @@ Command | Key | What it does
  | | stay.
 {c:autosave::discard} | none | Remove the recovery file of the
  | | buffer.
+{c:autosave::status} | none | Give the settings as text: 1 or 0
+ | | for on or off, the idle time and
+ | | the forced interval.
 .end
 No key of the default key table runs these commands.  A key of the person
 or {k:Shift-Alt-x} ({n:mac-execute}) runs them, the latter only after a key
@@ -59,16 +66,17 @@ The command removes the recovery file of the current buffer and gives no
 message.
 
 .h3 The recovery after a crash [mac-autosave-recover]
-The program removes the recovery file after the buffer is saved and at a
-normal exit; after a crash it stays.  When a file is opened and a recovery
-file for it exists which is not older than the file, the status row asks
+The module removes the recovery file after the buffer is saved, when the
+buffer is deleted and at a normal exit; after a crash it stays.  When the
+editor starts, and when a file is opened later, and a recovery file exists for
+the file which is not older than the file, the status row asks
 "A recovery file exists for FILE.  Recover it? (y/n/Esc)".  The answer y puts
 its text into the buffer, which then counts as changed; n removes the
 recovery file; {k:Esc} leaves it for later.
 
 .h2 Settings [mac-autosave-settings]
-The commands read no setting themselves; the program reads these settings
-for the timer and the place of the recovery files.
+The module reads these settings when it first needs them; {c:autosave::on} and
+{c:autosave::off} change them for the session only.
 .table 22 14 24
 Setting | Default | Meaning
 {c:autosave} | true | Whether autosave is on.
@@ -86,8 +94,9 @@ directory that the environment variable {c:XDG_STATE_HOME} names, or
 {c:.local/state/lmsb/recovery} in the home directory of the person.  A
 recovery file is named by the whole path of the file, with each byte that is
 not a letter, a digit, a dot, a dash or an underscore written as %HH (a slash
-is %2F), and the ending .asv.  A buffer with no file name is written as
-unnamed-N.asv.
+is %2F), and the ending .asv; a name which would be longer than 200 bytes keeps
+its last part and ends with a hash of the whole path.  A buffer with no file
+name is written as unnamed-N.asv, where N is the number of the buffer.
 
 .h2 Messages [mac-autosave-messages]
 .table 32 28

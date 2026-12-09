@@ -525,9 +525,10 @@ Done
                                 block write and no prompt for a name; use
                                 output_file.
 
-Session, configuration, colors and autosave (G5; src/macro_config.c).  All
-arguments are required.  The modules macros/session.cb, colors.cb and
-autosave.cb wrap them.  These names are not in the primitive list.
+Session, configuration and colors (G5; src/macro_config.c).  All arguments are
+required.  The modules macros/session.cb and colors.cb wrap them.  These names
+are not in the primitive list.  (The autosave primitives were removed; the
+module macros/autosave.cb does the work on the events of the core.)
 
   config_get             done.  config_get (key, default, value): the value of
                          the key goes to the variable, or the default when the
@@ -649,18 +650,6 @@ autosave.cb wrap them.  These names are not in the primitive list.
                          the scheme with that number from zero ("default"
                          first, then the files NAME.scheme in order).  Returns
                          1, or 0 past the last.
-  autosave_now           done.  autosave_now (): write the recovery file of the
-                         buffer now if it has changes.  Returns the number
-                         written (0 or 1), or -1 after a failure (a message
-                         tells).  Item M14.
-  autosave_set           done.  autosave_set (enabled, idle, interval): switch
-                         autosave on or off and set the idle time and the
-                         forced interval in seconds (1 to 86400).  Returns 1,
-                         or 0 for a time out of range.
-  autosave_get           done.  autosave_get (enabled, idle, interval): the
-                         settings of autosave.  Returns 1.
-  autosave_discard       done.  autosave_discard (): remove the recovery file
-                         of the buffer.  Returns 1.
 
   The primitives of package G2 (dialogs, menus, prompts, messages), in
   macro_dialog.c.  The design is in docs/DIALOG-DESIGN.txt.  Everything the

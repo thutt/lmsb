@@ -401,8 +401,7 @@ editor_init(struct editor *editor, size_t width, size_t height)
     editor->macros.terms = &editor->terms;
     editor->windows.draw_term = terms_draw;
     editor->windows.term_context = &editor->terms;
-    bufferlist_set_hooks(&editor->buffers, NULL, NULL, editor_changed,
-                         editor);
+    bufferlist_set_hooks(&editor->buffers, editor_changed, editor);
     bufferlist_set_lifetime(&editor->buffers, editor_lifetime, editor);
     highlight_init(&editor->highlight, &editor->buffers, editor_languages,
                    editor);

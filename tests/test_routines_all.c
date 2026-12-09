@@ -133,8 +133,6 @@ start(void)
     places.directory = project;
     session_env_load_config(env, &places);
     session_env_start(env, &places, editor.dirs, editor.dir_count);
-    helper_path(top, "recovery", env->autosave.directory,
-                sizeof env->autosave.directory);
     macro_config_attach(env);
     CHECK(editor_startup(&editor, message_text, sizeof message_text) == 0);
     CHECK(macro_load_string(editor.engine, "probe.cb", probe_source,

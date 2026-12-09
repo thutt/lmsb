@@ -5419,21 +5419,6 @@ docs/STATE-FORMAT.txt.
       them.  Returns 1; 0, with the message "Invalid color: must be 0-255",
       for a number outside 0 to 255.
 
-  autosave_now ()
-      Writes the recovery file of the buffer now, if it has changes.  Returns
-      the number written (0 or 1), or -1 after a failure.
-
-  autosave_set (int enabled, int idle, int interval)
-      Switches autosave on or off and sets the idle time and the forced
-      interval in seconds (1 to 86400).  Returns 1, or 0 for a time out of
-      range.
-
-  autosave_get (out int enabled, out int idle, out int interval)
-      The settings.  Returns 1.
-
-  autosave_discard ()
-      Removes the recovery file of the buffer.  Returns 1.
-
 The tests of the examples start a session of their own (the line "session" of
 an .expect file) with its files in a directory made for the test.
 
@@ -5585,7 +5570,8 @@ an .expect file) with its files in a directory made for the test.
           int recovery(void)
           {
               insert("x");
-              return autosave_now() * 10 + autosave_discard();
+              autosave::discard();
+              return inq_modified();
           }
       }
   [config_more.expect]
@@ -5601,7 +5587,7 @@ an .expect file) with its files in a directory made for the test.
       run config_more::unknown
       result 1
       run config_more::recovery
-      result 11
+      result 1
 
   [state_files.cb]
       module state_files {
@@ -5655,13 +5641,8 @@ an .expect file) with its files in a directory made for the test.
       module autosave_demo {
           string settings(void)
           {
-              int enabled, idle, interval;
-              string text;
-
-              autosave_set(1, 30, 300);
-              autosave_get(enabled, idle, interval);
-              sprintf(text, "%d %d %d", enabled, idle, interval);
-              return text;
+              autosave::on(30, 300);
+              return autosave::status();
           }
       }
   [autosave_demo.expect]
@@ -6697,8 +6678,9 @@ buffer; "void" macros return nothing.)
   autosave::on (int idle, int interval)
   autosave::off ()
   autosave::discard ()
+  autosave::status ()
       Write the recovery file now; switch autosave on (seconds) or off;
-      remove the file.
+      remove the file; the settings as text "ENABLED IDLE INTERVAL".
   compile::build_key ()
   compile::build_now ()
   compile::build_ask ()
@@ -10014,6 +9996,13 @@ the reason.
       buffer) to be unmodified, as after a save or the read of a file.
       Returns: 1, or 0 for a buffer which is not there.
 
+  buffer_read_file (int id, string path)
+      Replaces the whole text of the buffer with the number id (0 is the
+      current buffer) by the bytes of a local file, as they are.  The undo
+      history is cleared and the buffer is not modified afterwards.  Returns:
+      1, or 0 for a file which cannot be read, a buffer which is not there or
+      is read only (the reason is in inq_core_error).
+
   buffer_set_lines (int first, int count, list lines)
       Replaces count lines from the line first (from 1) by the items of the
       list, each a line.  With count 0 the lines are inserted; with an empty
@@ -10031,9 +10020,27 @@ the reason.
       buffer which the person should not see in the list gives it 0 first.
       Returns: 1, or 0 if there is no such buffer.
 
+  buffer_write_file (int id, string path)
+      Writes the bytes of the buffer with the number id (0 is the current
+      buffer) to a local file, as they are, atomically; the directories above
+      the file are made when they are missing.  The name of the buffer and its
+      modified flag stay as they are.  Returns: 1, or 0 for a buffer which is
+      not there or a file which cannot be written (the reason is in
+      inq_core_error).
+
   bytes_to_hex (string s)
       Returns the bytes of a string as hexadecimal text, two lower case
       digits for each.  Returns: The text.
+
+  clock_ms ()
+      The milliseconds of a clock which never goes back, from an unspecified
+      start; only the difference of two values means something.  Returns: The
+      milliseconds.
+
+  file_mtime (string name, out int seconds, out int nanoseconds)
+      The time of the last change of a file: the seconds since the epoch and
+      the nanoseconds of that second.  Returns: 1, or 0 when there is no such
+      file.
 
   hex_decode_ok (string hex)
       Tells whether hex_to_bytes would succeed.  Returns: 1 or 0.
@@ -10844,19 +10851,18 @@ names, with the place where each is described.
   autosave::now                      9.14
   autosave::off                      9.14
   autosave::on                       9.14
-  autosave_discard                   9.11
-  autosave_get                       9.11
-  autosave_now                       9.11
-  autosave_set                       9.11
   beep                               9.25
   buffer_append_hex                  9.27
   buffer_get_lines                   9.27
   buffer_line_count                  9.27
   buffer_mark_saved                  9.27
+  buffer_read_file                   9.27
   buffer_set_lines                   9.27
   buffer_set_listed                  9.27
+  buffer_write_file                  9.27
   bytes_to_hex                       9.27
   cd                                 9.25
+  clock_ms                           9.27
   chmod_file                         9.22
   compress                           9.1
   copy_file                          9.22
@@ -10895,6 +10901,7 @@ names, with the place where each is described.
   file_op_text_get                   9.28
   file_op_text_get_hex               9.28
   file_op_text_hex                   9.28
+  file_mtime                         9.27
   file_pattern                       9.25
   file_stat                          9.22
   find_file                          9.25

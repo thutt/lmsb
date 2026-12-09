@@ -167,10 +167,6 @@ bufferlist_free(struct bufferlist *list)
     for (i = 0; i < list->count; i++) {
         struct bufent *entry = list->entries[i];
 
-        if (list->removed != NULL && entry != list->active) {
-            entry->proxy = entry->file;
-            list->removed(list->removed_context, &entry->proxy);
-        }
         entry_free(entry, entry != list->active);
     }
     for (i = 0; i < BUFFERLIST_BOOKMARKS; i++) {
@@ -186,12 +182,9 @@ bufferlist_free(struct bufferlist *list)
 
 
 void
-bufferlist_set_hooks(struct bufferlist *list, bufferlist_hook removed,
-                     void *removed_context, bufferlist_change changed,
+bufferlist_set_hooks(struct bufferlist *list, bufferlist_change changed,
                      void *changed_context)
 {
-    list->removed = removed;
-    list->removed_context = removed_context;
     list->changed = changed;
     list->changed_context = changed_context;
 }
@@ -285,10 +278,6 @@ bufferlist_remove(struct bufferlist *list, struct bufent *entry)
     if (list->lifetime != NULL) {
         list->lifetime(list->lifetime_context, entry->id, 0,
                        entry->file.path != NULL ? entry->file.path : "");
-    }
-    if (list->removed != NULL) {
-        entry->proxy = entry->file;
-        list->removed(list->removed_context, &entry->proxy);
     }
     for (; i + 1 < list->count; i++) {
         list->entries[i] = list->entries[i + 1];
@@ -519,29 +508,6 @@ bufferlist_touch(struct bufferlist *list, struct bufent *entry)
 {
     list->serial++;
     entry->used = list->serial;
-}
-
-
-size_t
-bufferlist_files(struct bufferlist *list, struct file **out, size_t max)
-{
-    size_t count = 0;
-    size_t i;
-
-    for (i = 0; i < list->count && count < max; i++) {
-        struct bufent *entry = list->entries[i];
-
-        entry->proxy = *bufferlist_file(list, entry);
-        if (entry == list->active) {
-            memmove(out + 1, out, count * sizeof *out);
-            out[0] = &entry->proxy;
-        } else {
-            out[count] = &entry->proxy;
-        }
-        count++;
-    }
-
-    return count;
 }
 
 

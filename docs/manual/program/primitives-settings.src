@@ -25,59 +25,6 @@ The primitives work on the session of the program.  When there is no session,
 each of them says so with a message and returns 0.
 
 .h2 The primitives [prog-primitives-settings-list]
-.h3 autosave_discard [prog-primitives-settings-autosave-discard]
-Removes the recovery file of the buffer.
-.code
-autosave_discard ()
-.end
-Arguments: none.
-Result: 1.
-Messages: none.
-Related: {c:autosave_get}, {x:prog-primitives-settings-autosave-get}.
-
-.h3 autosave_get [prog-primitives-settings-autosave-get]
-The settings.
-.code
-autosave_get (out int enabled, out int idle, out int interval)
-.end
-Arguments:
-.table 18 43
-Argument | Type
-{c:enabled} | a variable of type int, set by the primitive
-{c:idle} | a variable of type int, set by the primitive
-{c:interval} | a variable of type int, set by the primitive
-.end
-Result: 1.
-Messages: none.
-Related: {c:autosave_discard}, {x:prog-primitives-settings-autosave-discard}.
-
-.h3 autosave_now [prog-primitives-settings-autosave-now]
-Writes the recovery file of the buffer now, if it has changes.
-.code
-autosave_now ()
-.end
-Arguments: none.
-Result: The number written (0 or 1), or -1 after a failure.
-Messages: none.
-Related: {c:autosave_get}, {x:prog-primitives-settings-autosave-get}.
-
-.h3 autosave_set [prog-primitives-settings-autosave-set]
-Switches autosave on or off and sets the idle time and the forced interval in
-seconds (1 to 86400).
-.code
-autosave_set (int enabled, int idle, int interval)
-.end
-Arguments:
-.table 18 43
-Argument | Type
-{c:enabled} | an int
-{c:idle} | an int
-{c:interval} | an int
-.end
-Result: 1, or 0 for a time out of range.
-Messages: none.
-Related: {c:autosave_now}, {x:prog-primitives-settings-autosave-now}.
-
 .h3 color_get [prog-primitives-settings-color-get]
 The colors of a role as #rrggbb.
 .code

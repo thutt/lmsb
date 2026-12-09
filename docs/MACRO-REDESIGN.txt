@@ -709,6 +709,24 @@ ints or strings.  64 maps at a time (MAP_MAX), 1048576 keys for each.
     end of the buffer, when it has none); when the lines replaced include
     a last line which has no line end, the last line written has none
     either.  Returns the number of lines written; honours read only.
+  int buffer_write_file (int id, string path)
+    Writes the bytes of the buffer with the number id (0 is the current
+    buffer) to a local file as they are, atomically, and makes the
+    directories above it.  The name and the modified flag of the buffer are not
+    touched: it is a copy, not a save.  Returns 1, or 0 with the reason in
+    inq_core_error ().  Added by the job of the autosave module, which writes
+    recovery files in the format of the text of the buffer.
+  int buffer_read_file (int id, string path)
+    Replaces the whole text of the buffer with the bytes of a local file as they
+    are; the undo history is cleared and the buffer is not modified.  Returns
+    1, or 0 with the reason in inq_core_error ().  Added by the same job, to
+    put a recovery file back.
+  int file_mtime (string path, out int seconds, out int nanoseconds)
+    The time of the last change of a file.  Returns 1, or 0 for no such file.
+    Added by the same job: a recovery file older than its file is stale.
+  int clock_ms ()
+    Milliseconds of a clock which never goes back.  Added by the same job, for
+    the time since the first change of a buffer.
   int read_file_lines (string path, list out)
     Reads a local file into out, one item for each line; returns the number
     of lines or -1 (inq_core_error () says why).  The limit is max_list.

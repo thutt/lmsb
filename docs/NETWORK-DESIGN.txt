@@ -384,9 +384,9 @@ question was cancelled) leaves the buffer which was made for it with the name
 and no text (keep_name in src/remote.c: the file is adopted as a new file, so
 that a save asks when the file is there after all).  The recovery file of a
 remote buffer is the one of any file (the name is encoded in the name of the
-recovery file); main.c asks to recover the current remote file after its
-read has ended (recovery_wait), because the read would replace the recovered
-text.
+recovery file); the module autosave asks to recover a remote file when the
+event file_opened tells that its read has ended, because the read would
+replace the recovered text.
 
 Primitives: remote_open (name), and edit_file and write_buffer take remote
 names.  Macro: remote::open, which asks "Replace its text?" first when the

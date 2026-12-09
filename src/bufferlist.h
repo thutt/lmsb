@@ -40,12 +40,6 @@
  * Bookmarks.  A bookmark has a number from 0 to 99.  A number is held by one
  * buffer at a time (as in the original): dropping it again, in any buffer,
  * moves it.  A bookmark follows the changes of the text.
- *
- * Autosave.  The recovery files are made from struct file pointers which
- * must stay the same, so bufferlist_files gives for each buffer a pointer to
- * a copy ("proxy") which is renewed on every call and stays at its address as
- * long as the buffer exists.  A hook tells the owner of the pointers when a
- * buffer is removed.
  */
 
 #ifndef BUFFERLIST_H
@@ -87,7 +81,6 @@ struct bufent {
     char base[BUFFERLIST_NAME]; /* The file name which the name was made of. */
     struct buffer *buffer;
     struct file file;           /* Current only when the buffer is not. */
-    struct file proxy;          /* For autosave: see above. */
     struct marks marks;         /* As file. */
     struct undo *undo;          /* As file. */
     struct view last;           /* Where the cursor was last. */
@@ -96,8 +89,6 @@ struct bufent {
     struct hl_cache *hl;        /* Syntax highlighting (highlight.h). */
     int keymap;                 /* Key map of the buffer, 0 for none. */
 };
-
-typedef void (*bufferlist_hook)(void *context, const struct file *proxy);
 
 typedef void (*bufferlist_change)(void *context, struct bufent *entry,
                                   const struct change *change);
@@ -124,8 +115,6 @@ struct bufferlist {
     struct bufent *active;
     int next_id;
     unsigned long serial;
-    bufferlist_hook removed;
-    void *removed_context;
     bufferlist_change changed;
     void *changed_context;
     bufferlist_lifetime lifetime;
@@ -146,11 +135,10 @@ void
 bufferlist_free(struct bufferlist *list);
 
 
-/* Tell the table about the buffers which go away (the proxy of the entry) and
- * about every change of the current buffer (for the other windows). */
+/* Tell the table about every change of the current buffer (for the other
+ * windows). */
 void
-bufferlist_set_hooks(struct bufferlist *list, bufferlist_hook removed,
-                     void *removed_context, bufferlist_change changed,
+bufferlist_set_hooks(struct bufferlist *list, bufferlist_change changed,
                      void *changed_context);
 
 
@@ -256,12 +244,6 @@ bufferlist_sync_name(struct bufferlist *list);
 /* Note that the entry was used now (for the order of use). */
 void
 bufferlist_touch(struct bufferlist *list, struct bufent *entry);
-
-
-/* The pointers for autosave, current first; "max" at most.  Returns how
- * many. */
-size_t
-bufferlist_files(struct bufferlist *list, struct file **out, size_t max);
 
 
 /* The bookmarks of the table. */

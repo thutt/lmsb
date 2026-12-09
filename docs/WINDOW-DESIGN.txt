@@ -71,11 +71,9 @@ saved; at the start the entries whose file is not open wait ("pending") and
 become real when the file is opened (open_buffer, goto_bookmark opens the
 file).  A bookmark of a buffer which has no file is not saved.
 
-Autosave.  The recovery files are keyed by struct file pointers, which would
-change on every exchange of the slot.  bufferlist_files gives a copy
-("proxy") for each buffer which keeps its address while the buffer exists,
-and the owner is told when a buffer is removed (main.c discards the recovery
-file then).
+Autosave.  The module macros/autosave.cb keys its recovery files by the
+number of the buffer, and the events buffer_changed and buffer_deleted tell it
+what it needs; the table keeps no pointer for it.
 
 
 2. The windows

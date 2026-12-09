@@ -61,7 +61,6 @@ session_env_init(struct session_env *env)
     colors_activate(&env->scheme);
     state_init(&env->state);
     statedir_init(&env->dir);
-    autosave_init(&env->autosave, NULL, NULL);
 }
 
 
@@ -505,15 +504,6 @@ session_env_start(struct session_env *env, const struct session_places *places,
     if (macro_colors2_apply(env, message, sizeof message) != 0) {
         add_note(env, "colors: %s", message);
     }
-
-    if (autosave_default_directory(places->xdg_state, places->home,
-                                   env->recovery_default,
-                                   sizeof env->recovery_default) != 0) {
-        env->recovery_default[0] = '\0';
-    }
-    autosave_configure(&env->autosave, &env->config,
-                       env->recovery_default[0] != '\0' ?
-                       env->recovery_default : NULL);
 
     start_state(env, places);
 }
@@ -1330,96 +1320,6 @@ prim_color_scheme_name(struct macro_call *call)
 }
 
 
-/* ---- Autosave ---- */
-
-/* autosave_now (): write the recovery file of the buffer now, if it has
- * changes.  Returns the number of files written (0 or 1), or -1 after a
- * failure (a message tells). */
-static int
-prim_autosave_now(struct macro_call *call)
-{
-    struct session_env *env = need_env(call);
-    struct macro_editor *ed = editor_of(call);
-    struct file *files[1];
-    char message[PATH_MAX + 200];
-    int result;
-
-    if (env == NULL || ed->file == NULL) {
-        return macro_return_int(call, 0);
-    }
-    files[0] = ed->file;
-    result = autosave_now(&env->autosave, files, 1, message, sizeof message);
-    if (result < 0) {
-        complain(call, message);
-    } else if (message[0] != '\0') {
-        macro_call_message(call, 0, message);
-    }
-
-    return macro_return_int(call, result);
-}
-
-
-/* autosave_set (enabled, idle, interval): switch autosave on (not zero) or
- * off, and set the idle time and the forced interval in seconds (each at
- * least one).  Returns 1 or 0. */
-static int
-prim_autosave_set(struct macro_call *call)
-{
-    struct session_env *env = need_env(call);
-    int64_t idle = macro_arg_int(call, 1);
-    int64_t interval = macro_arg_int(call, 2);
-
-    if (env == NULL) {
-        return macro_return_int(call, 0);
-    }
-    if (idle < 1 || idle > 86400 || interval < 1 || interval > 86400) {
-        complain(call, "The times of autosave are from 1 to 86400 seconds.");
-
-        return macro_return_int(call, 0);
-    }
-    env->autosave.enabled = macro_arg_int(call, 0) != 0;
-    env->autosave.idle_ms = idle * 1000;
-    env->autosave.interval_ms = interval * 1000;
-
-    return macro_return_int(call, 1);
-}
-
-
-/* autosave_get (enabled, idle, interval): the settings of autosave, the times
- * in seconds.  Returns 1. */
-static int
-prim_autosave_get(struct macro_call *call)
-{
-    struct session_env *env = need_env(call);
-
-    if (env == NULL) {
-        return macro_return_int(call, 0);
-    }
-    if (macro_out_int(call, 0, env->autosave.enabled) != 0 ||
-        macro_out_int(call, 1, env->autosave.idle_ms / 1000) != 0 ||
-        macro_out_int(call, 2, env->autosave.interval_ms / 1000) != 0) {
-        return 1;
-    }
-
-    return macro_return_int(call, 1);
-}
-
-
-/* autosave_discard (): remove the recovery file of the buffer. */
-static int
-prim_autosave_discard(struct macro_call *call)
-{
-    struct session_env *env = need_env(call);
-    struct macro_editor *ed = editor_of(call);
-
-    if (env != NULL && ed->file != NULL) {
-        autosave_discard(&env->autosave, ed->file);
-    }
-
-    return macro_return_int(call, 1);
-}
-
-
 /* state_file_get (path, line, column, top): the record of a file, where it
  * was left.  Returns 1 if there is one, else 0 (the variables are not
  * changed). */
@@ -1631,11 +1531,7 @@ static const struct macro_primitive primitives[] = {
     { "color_get", "sSS", prim_color_get },
     { "color_palette", "iS", prim_color_palette },
     { "color_scheme", "s", prim_color_scheme },
-    { "color_scheme_name", "S", prim_color_scheme_name },
-    { "autosave_now", "", prim_autosave_now },
-    { "autosave_set", "iii", prim_autosave_set },
-    { "autosave_get", "III", prim_autosave_get },
-    { "autosave_discard", "", prim_autosave_discard }
+    { "color_scheme_name", "S", prim_color_scheme_name }
 };
 
 

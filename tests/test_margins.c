@@ -55,7 +55,6 @@ setup(const char *config_text)
     session_env_init(env);
     memset(&places, 0, sizeof places);
     places.config_override = config_path;
-    places.xdg_state = NULL;
     places.home = root;
     places.directory = project;
     session_env_load_config(env, &places);

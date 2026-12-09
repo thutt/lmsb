@@ -111,18 +111,7 @@ struct state {
     struct buildkeys buildkeys; /* Keys kept during a foreground build. */
     int quit;
     int close_pending;      /* Closed while a macro ran process. */
-    int recovery_wait;      /* A remote file is being read; ask after it. */
 };
-
-
-/* A buffer is removed: its recovery file goes with it. */
-static void
-buffer_removed(void *context, const struct file *proxy)
-{
-    struct state *state = context;
-
-    autosave_discard(&state->session->autosave, proxy);
-}
 
 
 /* The bell of the macro primitive beep. */
@@ -571,50 +560,6 @@ layer_size(void *context, int *columns, int *rows)
 }
 
 
-/* A recovery file may wait for the file which was opened; ask whether to
- * use it.  Yes puts its text into the buffer, no removes the recovery file,
- * and Esc leaves it for later. */
-static void
-offer_recovery(struct state *state)
-{
-    struct editor *editor = &state->editor;
-    struct session_env *session = state->session;
-    char recovery[PATH_MAX * 2];
-    char message[PATH_MAX + 200];
-    char question[PATH_MAX + 200];
-    int answer;
-
-    if (editor->file.path == NULL ||
-        autosave_pending(&session->autosave, editor->file.path, recovery,
-                         sizeof recovery) == 0) {
-        return;
-    }
-    if (remote_is_name(editor->file.path) != 0 &&
-        net_active(&editor->net) != 0) {
-        /* The text of a remote file has not arrived: the recovered text
-         * would be replaced by it.  Ask when the read is over. */
-        state->recovery_wait = 1;
-
-        return;
-    }
-    snprintf(question, sizeof question, "A recovery file exists for %s.  "
-             "Recover it? (y/n/Esc)", editor->file.path);
-    answer = editor->macros.ask != NULL ?
-        editor->macros.ask(editor->macros.hook_context, question, "yn") :
-        0;
-    if (answer == 'y') {
-        if (autosave_recover(&session->autosave, &editor->file, message,
-                             sizeof message) == 0) {
-            editor_message(editor, 0, "Recovered the autosaved text.");
-        } else {
-            editor_message(editor, 1, message);
-        }
-    } else if (answer == 'n') {
-        autosave_drop_pending(&session->autosave, editor->file.path);
-    }
-}
-
-
 /* The window system behind the keys of a foreground build (buildkeys.h). */
 static int
 build_read_event(void *context, struct event *event)
@@ -776,57 +721,19 @@ set_front_end_colors(struct frontend *fe, struct session_env *session)
 
 
 /* What is done when the program is idle, and after every event: draw again
- * with the colors if the scheme changed, and write the recovery file of a
- * buffer which is due. */
+ * with the colors if the scheme changed. */
 static void
 idle_work(struct state *state)
 {
-    terms_set_contrast(&state->editor.terms, &state->session->scheme,
-                       config_int(&state->session->config,
-                                  "terminal::min_contrast",
-                                  TERMS_MIN_CONTRAST));
     struct session_env *session = state->session;
-    struct file *files[BUFFERLIST_MAX];
-    char message[PATH_MAX + 200];
-    size_t count;
-    int result;
 
+    terms_set_contrast(&state->editor.terms, &session->scheme,
+                       config_int(&session->config, "terminal::min_contrast",
+                                  TERMS_MIN_CONTRAST));
     if (session->palette_serial != state->palette_seen) {
         set_front_end_colors(state->fe, session);
         state->palette_seen = session->palette_serial;
     }
-    count = bufferlist_files(&state->editor.buffers, files, BUFFERLIST_MAX);
-    result = autosave_poll(&session->autosave, files, count, message,
-                           sizeof message);
-    if (message[0] != '\0') {
-        editor_message(&state->editor, result < 0, message);
-    }
-    if (result > 0) {
-        /* The session is kept with the recovery files, not only at the
-         * exit; a failure shows as the message. */
-        editor_command(&state->editor,
-                       state->editor.builtin_keys == 0 ? "session::save_quiet"
-                       : "state_save");
-    }
-}
-
-
-/* The milliseconds which the loop may wait for an event: until the next
- * recovery file is due, or for ever (minus one). */
-static int
-wait_time(struct state *state)
-{
-    struct file *files[BUFFERLIST_MAX];
-    size_t count = bufferlist_files(&state->editor.buffers, files,
-                                    BUFFERLIST_MAX);
-    long long wait;
-
-    wait = autosave_next_ms(&state->session->autosave, files, count);
-    if (wait < 0) {
-        return -1;
-    }
-
-    return wait > INT_MAX ? INT_MAX : conv_int(wait);
 }
 
 
@@ -836,7 +743,6 @@ static void
 loop_step(struct state *state)
 {
     struct editor *editor = &state->editor;
-    struct session_env *session = state->session;
     struct event event;
     int wait;
     int build_wait;
@@ -845,11 +751,7 @@ loop_step(struct state *state)
         handle_event(state, &event);
     }
     draw(state);
-    wait = wait_time(state);
-    build_wait = editor_wait_ms(editor);
-    if (build_wait >= 0 && (wait < 0 || build_wait < wait)) {
-        wait = build_wait;
-    }
+    wait = editor_wait_ms(editor);
     build_wait = scrollctl_wait(&state->scroll, now_ms());
     if (build_wait >= 0 && (wait < 0 || build_wait < wait)) {
         wait = build_wait;
@@ -862,7 +764,6 @@ loop_step(struct state *state)
     }
     mouse_settings(state);
     if (fe_wait_event(state->fe, &event, wait) != 0) {
-        autosave_activity(&session->autosave);
         handle_event(state, &event);
         state->quiet_since = 0;
         state->idle_told = 0;
@@ -885,10 +786,6 @@ loop_step(struct state *state)
     mouse_sync_clipboard(editor);
     scrollctl_tick(&state->scroll, &editor->windows, now_ms());
     editor_poll(editor);
-    if (state->recovery_wait != 0 && net_active(&editor->net) == 0) {
-        state->recovery_wait = 0;
-        offer_recovery(state);
-    }
     {
         const struct screen *screen = fe_screen(state->fe);
 
@@ -1084,7 +981,6 @@ main(int argc, char **argv)
     state.session = session;
     memset(&places, 0, sizeof places);
     places.config_override = getenv("LMSB_CONFIG");
-    places.xdg_state = getenv("XDG_STATE_HOME");
     places.home = getenv("HOME");
     places.state_override = getenv("LMSB_STATE_DIR");
     places.directory = getcwd(directory, sizeof directory) != NULL ?
@@ -1116,8 +1012,7 @@ main(int argc, char **argv)
     session_env_start(session, &places, editor->dirs, editor->dir_count);
     macro_config_attach(session);
     keys_setup(&state, session);
-    bufferlist_set_hooks(&editor->buffers, buffer_removed, &state,
-                         editor_changed, editor);
+    bufferlist_set_hooks(&editor->buffers, editor_changed, editor);
     file_set_backup(&editor->file,
                     session_backup_policy(config_bool(&session->config,
                                                       "backup", 1),
@@ -1225,7 +1120,6 @@ main(int argc, char **argv)
     build_set_idle(&editor->build, buildkeys_idle, &state.buildkeys);
     set_front_end_colors(state.fe, session);
     state.palette_seen = session->palette_serial;
-    offer_recovery(&state);
 
     editor->macros.process = process_step;
     net_set_pump(&editor->net, process_step, &state);
@@ -1270,7 +1164,6 @@ main(int argc, char **argv)
     }
     macro_core_fire(&editor->core, EV_SHUTDOWN, "");
     macro_core_deliver(&editor->core, SHUTDOWN_BUDGET_MS);
-    autosave_discard_all(&session->autosave);
     macro_config_attach(NULL);
     editor->macros.bell = NULL;
     fe_close(state.fe);

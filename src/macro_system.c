@@ -168,6 +168,32 @@ prim_exist(struct macro_call *call)
 }
 
 
+/*
+ * file_mtime (name, seconds, nanoseconds): the time of the last change of a
+ * file, in the two out variables (the seconds since the epoch and the
+ * nanoseconds of the second), to tell which of two files is older.  Returns 1,
+ * or 0 when there is no such file.
+ */
+static int
+prim_file_mtime(struct macro_call *call)
+{
+    const char *name = macro_arg_string(call, 0);
+    char path[PATH_MAX];
+    struct stat info;
+
+    if (name[0] == '\0' || complete_expand(name, path, sizeof path) != 0 ||
+        stat(path, &info) != 0) {
+        return macro_return_int(call, 0);
+    }
+    if (macro_out_int(call, 1, info.st_mtim.tv_sec) != 0 ||
+        macro_out_int(call, 2, info.st_mtim.tv_nsec) != 0) {
+        return 1;
+    }
+
+    return macro_return_int(call, 1);
+}
+
+
 /* Whether the file is the one on the disk which "info" describes. */
 static int
 same_file(const struct file *file, const struct stat *info)
@@ -520,16 +546,41 @@ prim_process(struct macro_call *call)
 }
 
 
+/*
+ * clock_ms (): the milliseconds of a clock which never goes back, from an
+ * unspecified start, to measure a time which passed.  An editor which has a
+ * fixed time (the tests) gives that time in seconds, in milliseconds.
+ */
+static int
+prim_clock_ms(struct macro_call *call)
+{
+    const struct macro_editor *ed = editor_of(call);
+    struct timespec clock = { 0, 0 };
+
+    if (ed->clock != NULL) {
+        return macro_return_int(call, *ed->clock * 1000);
+    }
+    if (clock_gettime(CLOCK_MONOTONIC, &clock) != 0) {
+        return macro_return_int(call, 0);
+    }
+
+    return macro_return_int(call,
+                            clock.tv_sec * 1000 + clock.tv_nsec / 1000000);
+}
+
+
 static const struct macro_primitive primitives[] = {
     { "cd", "*", prim_cd },
     { "getwd", "S", prim_getwd },
     { "exist", "s", prim_exist },
+    { "file_mtime", "sII", prim_file_mtime },
     { "del", "s", prim_del },
     { "file_pattern", "s", prim_file_pattern },
     { "find_file", "*", prim_find_file },
     { "beep", "", prim_beep },
     { "date", "*", prim_date },
     { "time", "*", prim_time },
+    { "clock_ms", "", prim_clock_ms },
     { "version", "*", prim_version },
     { "process", "", prim_process }
 };

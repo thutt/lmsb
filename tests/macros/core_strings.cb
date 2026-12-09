@@ -244,6 +244,9 @@ module core_strings {
         list l;
         int n = buffer_line_count();
         int got;
+        int secs;
+        int nanos;
+        int clock;
 
         got = buffer_get_lines(1, 3, l);
         if (n < 3 || got != 3 || show(l) != "one,two,three") {
@@ -318,6 +321,58 @@ module core_strings {
         if (read_file_lines("no-such-file.txt", l) != -1 ||
             inq_core_error() == "") {
             return "read_file_lines of a missing file";
+        }
+
+        /* The copy of the buffer to a file and the read of a file into the
+         * buffer; neither touches the modified flag by itself. */
+        buffer_append_hex(0, "410d0a42");
+        buffer_mark_saved(0);
+        if (buffer_write_file(0, "copies/deep/buffer.txt") != 1 ||
+            inq_modified() != 0) {
+            return "buffer_write_file: " + inq_core_error();
+        }
+        n = buffer_line_count();
+        if (buffer_write_file(0, "copies/deep/buffer.txt") != 1 ||
+            file_mtime("copies/deep/buffer.txt", secs, nanos) != 1 ||
+            secs < 1000000000) {
+            return "buffer_write_file again or file_mtime";
+        }
+        if (file_mtime("copies/no-such-file.txt", secs, nanos) != 0) {
+            return "file_mtime of a missing file";
+        }
+        if (buffer_read_file(0, "lines.txt") != 1 ||
+            buffer_line_count() != 3 || inq_modified() != 0) {
+            return "buffer_read_file: " + inq_core_error();
+        }
+        buffer_get_lines(1, 3, l);
+        if (show(l) != "alpha,beta,3") {
+            return "buffer_read_file text: " + show(l);
+        }
+        if (buffer_read_file(0, "copies/deep/buffer.txt") != 1 ||
+            buffer_line_count() != n) {
+            return "buffer_read_file of the copy";
+        }
+        buffer_get_lines(n - 1, 2, l);
+        if (show(l) != "AA,B") {
+            return "the copy keeps the text: " + show(l);
+        }
+        if (buffer_write_file(0, "copies/deep/buffer.txt") != 1 ||
+            buffer_read_file(0, "copies/deep/buffer.txt") != 1 ||
+            buffer_line_count() != n) {
+            return "the copy is the same after another round";
+        }
+        if (buffer_read_file(0, "no-such-file.txt") != 0 ||
+            inq_core_error() == "") {
+            return "buffer_read_file of a missing file";
+        }
+        if (buffer_write_file(9999, "copies/none.txt") != 0 ||
+            buffer_read_file(9999, "lines.txt") != 0 ||
+            inq_core_error() == "") {
+            return "buffer_write_file or buffer_read_file of a missing buffer";
+        }
+        clock = clock_ms();
+        if (clock <= 0 || clock_ms() < clock) {
+            return "clock_ms goes back";
         }
         return "";
     }

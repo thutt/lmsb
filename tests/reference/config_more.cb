@@ -79,6 +79,7 @@ module config_more {
     int recovery(void)
     {
         insert("x");
-        return autosave_now() * 10 + autosave_discard();
+        autosave::discard();
+        return inq_modified();
     }
 }
