@@ -804,6 +804,13 @@ name of the file (part 6, "Languages").
                           the cursor was in the indent; a scrap of columns is
                           inserted as it is.
                           [indent::paste_key]
+  <Shift-Ctrl-F8>         Reformat the text for the language of the buffer:
+                          the whole buffer, or the marked block.  The braces
+                          go to the brace style of the language (knr, allman
+                          or whitesmiths) and the lines get the indent of the
+                          language; comments, strings and preprocessor lines
+                          are not changed.  One step of undo.
+                          [reformat::key]
   <Shift-F7>              Say which language the buffer has, how it was found
                           and its main parameters (tabs, indent step, indent
                           mode, removal of trailing blanks when writing).
@@ -1796,11 +1803,11 @@ user_keys, which the program runs after user.cb, loads the key file of the
 person. The modules which ship with lmsb are: autosave, bookmarks,
 brace, buffers, claude, colorcmd, colors, column, compile, copyright, cwd,
 dialog, dired, errors, execute, font, help, highlight, history, ide, indent,
-key, keys, langcfg, mail, mouse, popup, prompt, remote, repeat, routines,
-scrapper, scroll, search, session, session_files, startup, state, template,
-term, url, windows, words and wp.  The user's own modules go in a directory of
-LMSB_MACRO_PATH; the file user.cb next to the configuration file is run at
-the start (part 2).
+key, keys, langcfg, mail, mouse, popup, prompt, reformat, remote, repeat,
+routines, scrapper, scroll, search, session, session_files, startup, state,
+template, term, url, windows, words and wp.  The user's own modules go in a
+directory of LMSB_MACRO_PATH; the file user.cb next to the configuration file
+is run at the start (part 2).
 
 The module startup has the commands of the language of the buffer (Shift-F7,
 Ctrl-F3, Ctrl-F4, startup::choose_language NAME, startup::change KEY VALUE,

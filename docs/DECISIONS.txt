@@ -1712,3 +1712,38 @@ C179 (2026-12-08, farm writer): the configuration screen of every language.
     are passed as an argument of the format because a string constant of
     more than 4095 characters is not C99.
   To reverse: revert the commit of c178.
+
+2026-12-08  C180, a change of the style reformats the text.
+  Decisions of the writer.  (1) The engine is the new module reformat
+  (macros/reformat.cb), written in the macro language with the primitives
+  line_roles and indent_line; it needs no new C code.  Its test is
+  tests/test_reformat.c and the window script is scripts/xreformat.  (2) The
+  key is Shift-Ctrl-F8 (free); it runs reformat::key, the marked block or the
+  whole buffer.  reformat::block_key (marked block or cursor line) and
+  reformat::buffer have no key.  (3) knr puts every lone opening brace at the
+  end of the line before it, the brace of a function too (the style of the
+  language editor says braces at the end of the line), and joins a lone "}"
+  with a following else, catch or finally.  allman and whitesmiths split an
+  opening brace which ends a line, and "}" from a following else, catch or
+  finally; whitesmiths then gets its column from the three brace indent
+  numbers.  The style default moves no brace.  A "{" which begins a line with
+  code after it, and the braces inside a line, stay (initializers).  (4) A
+  head which ends in a comma, an equals sign, a colon or an open bracket, or
+  in the word return, or has an open bracket, is not split, and a brace after
+  such a line is not joined; the lines are counted as left.  (5) A line is
+  indented only when it is code: a blank line, a line whose first character is
+  in a comment, a string (at column 1) or a preprocessor line, and a line
+  inside a comment which began above, are not touched.  A whole line
+  comment is not re-indented either; the order says comments are never
+  changed.  (6) The language "text" and a language with the indent mode none
+  are not reformatted.  Python and the other languages without brace styles
+  get the indent only, by the same rules as Shift-F3, so a line which follows
+  a return, break or continue is put one level out whatever it was; the
+  engine cannot know better.  (7) The cursor is tracked by line and column
+  while lines are split or joined, and is put back on the same text; a mark
+  follows as the editor moves marks for any edit.  (8) By the owner's amendment, the language editor does not reformat
+  and has no check box; nothing calls the engine by itself.  The function is
+  reformat::lines (first, last), which returns the lines changed, with
+  reformat::lines_left and reformat::lines_changed for the last run.  (9) Found and not fixed: calc_indent puts the line after the
+  closing "};" of an initializer one level too deep (int a[] = { ... };
+  followed by a statement).  To reverse: revert the commits of c180.

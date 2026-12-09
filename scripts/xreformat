@@ -1,0 +1,254 @@
+#!/bin/bash
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+#
+# Shows that the reformat is a function and that nothing calls it by itself
+# (item C180), under a virtual display (Xvfb): a C file with ugly braces and
+# indent is opened with the style Allman in the configuration file; the key
+# Shift-Ctrl-F8 reformats the buffer (the brace of "if" goes to a line of its
+# own, every line gets the indent of the language), the file written with
+# Alt-W has exactly that text, an undo brings the old text back in one step,
+# OK in the language editor (Ctrl-F2) with the style Kernighan and Ritchie
+# changes no text, and the key then joins the braces.  It needs Xvfb, xdotool
+# and python3, and a DEBUG build in the build directory of the environment
+# (scripts/setup), because it reads the text of the screen which a debug
+# build writes to LMSB_SCREEN_DUMP.  Usage:
+#
+#     source scripts/setup -b debug /tmp/lmsb-build
+#     lmsb-build
+#     scripts/xreformat
+#
+# It exits with status 0 if all was as expected.  It makes a directory of its
+# own under TMPDIR, never touches the real configuration or state of the
+# user, stops only the processes which it started and removes the directory.
+#
+set -o pipefail;
+set -o nounset;
+set -o errexit;
+
+limit=300;
+readonly limit;
+work="";
+xvfb_pid="";
+lmsb_pid="";
+program="";
+
+
+function cleanup
+{
+    if [[ -n "${lmsb_pid}" ]] && kill -0 "${lmsb_pid}" 2>/dev/null; then
+        kill "${lmsb_pid}" 2>/dev/null || true;
+    fi;
+    if [[ -n "${xvfb_pid}" ]] && kill -0 "${xvfb_pid}" 2>/dev/null; then
+        kill "${xvfb_pid}" 2>/dev/null || true;
+    fi;
+    if [[ -n "${work}" ]]; then
+        rm -rf "${work}";
+    fi;
+}
+
+
+function fail
+{
+    echo "xreformat: FAILED: ${*}" >&2;
+    if [[ -f "${work}/screen.txt" ]]; then
+        cat "${work}/screen.txt" >&2;
+    fi;
+    if [[ -s "${work}/lmsb.err" ]]; then
+        cat "${work}/lmsb.err" >&2;
+    fi;
+    exit 1;
+}
+
+
+# Wait until the command succeeds, at most ${limit} tenths of a second.
+function wait_for
+{
+    local what="${1}";
+    local count=0;
+
+    shift;
+    until "${@}"; do
+        count=$((count + 1));
+        if (( count > limit )); then
+            fail "timed out waiting for ${what}";
+        fi;
+        sleep 0.1;
+    done;
+}
+
+
+function file_not_empty
+{
+    [[ -s "${1}" ]];
+}
+
+
+function screen_has
+{
+    grep -qF -- "${1}" "${work}/screen.txt" 2>/dev/null;
+}
+
+
+function screen_lacks
+{
+    ! grep -qF -- "${1}" "${work}/screen.txt" 2>/dev/null;
+}
+
+
+function has_exited
+{
+    ! kill -0 "${lmsb_pid}" 2>/dev/null;
+}
+
+
+function config_has
+{
+    grep -qF -- "${1}" "${LMSB_CONFIG}" 2>/dev/null;
+}
+
+
+function start_b
+{
+    rm -f "${work}/screen.txt";
+    (cd "${work}/proj" && exec "${program}" "${@}") 2> "${work}/lmsb.err" &
+    lmsb_pid=${!};
+}
+
+
+function exited_or_asked
+{
+    has_exited || screen_has "Write changes?";
+}
+
+
+function stop_b
+{
+    xdotool key alt+x;
+    wait_for "lmsb to exit or ask" exited_or_asked;
+    if ! has_exited; then
+        xdotool key n;
+    fi;
+    wait_for "lmsb to exit" has_exited;
+    wait "${lmsb_pid}" || fail "lmsb exited with a status which is not zero";
+    lmsb_pid="";
+}
+
+
+# The command has the key Ctrl-F2; it is sent by keycode (37 is the left Ctrl
+# and 68 is F2 on an evdev keyboard), as a real keyboard sends it.
+function open_editor
+{
+    xdotool keydown 37 key 68 keyup 37;
+    wait_for "the dialog" screen_has "Brace style:";
+}
+
+
+# Shift-Ctrl-F8 by keycode (37 left Ctrl, 50 left Shift, 74 is F8).
+function reformat_key
+{
+    xdotool keydown 37 keydown 50 key 74 keyup 50 keyup 37;
+}
+
+
+function file_is_allman
+{
+    [[ "$(cat "${work}/proj/demo.c")" == "${allman}" ]];
+}
+
+
+function main
+{
+    local ugly;
+    local allman;
+
+    if [[ -z "${LMSB_BUILD_DIR-}" || "${LMSB_BUILD_TYPE-}" != "debug" ]]; then
+        echo "xreformat: needs a debug build; run: source scripts/setup -b" \
+            "debug /tmp/lmsb-build" >&2;
+        exit 1;
+    fi;
+    program="${LMSB_BUILD_DIR}/lmsb";
+    [[ -x "${program}" ]] || fail "no program ${program}; run lmsb-build first";
+    command -v Xvfb >/dev/null || fail "Xvfb is not installed";
+    command -v xdotool >/dev/null || fail "xdotool is not installed";
+
+    work="$(mktemp -d "${TMPDIR:-/tmp}/brf.XXXXXX")";
+    trap cleanup EXIT;
+    export HOME="${work}/home";
+    export LMSB_CONFIG="${work}/config";
+    export LMSB_STATE_DIR="${work}/state";
+    export LMSB_SCREEN_DUMP="${work}/screen.txt";
+    unset LMSB_STATE XDG_CONFIG_HOME XDG_STATE_HOME LMSB_MACRO_PATH;
+    mkdir -p "${HOME}" "${work}/proj/.git";
+    ugly=$'int main(void) {\n        int i;\n  if (i) {\n i++;\n  }\n}\n';
+    allman=$'int main(void)\n{\n   int i;\n   if (i)\n   {\n      i++;\n'
+    allman+=$'   }\n}';
+    printf '%s' "${ugly}" > "${work}/proj/demo.c";
+    {
+        echo "window::columns = 80";
+        echo "window::rows = 30";
+        echo "autosave = false";
+        echo "backup = false";
+        echo "lang::c::brace-style = allman";
+    } > "${LMSB_CONFIG}";
+
+    Xvfb -screen 0 1280x800x24 -nolisten tcp -displayfd 3 \
+        3>"${work}/display" 2>"${work}/xvfb.log" &
+    xvfb_pid=${!};
+    wait_for "the display" file_not_empty "${work}/display";
+    export DISPLAY=":$(cat "${work}/display")";
+
+    start_b demo.c;
+    wait_for "the first screen" screen_has "int main(void) {";
+    xdotool mousemove 300 300;
+    sleep 2;
+
+    # 1. The key reformats the buffer in the style of the configuration.
+    reformat_key;
+    wait_for "the key to reformat" screen_has "Reformatted: ";
+    screen_lacks "int main(void) {" || fail "the brace stayed at the end";
+    xdotool key alt+w;
+    wait_for "the file to be written" file_is_allman;
+    echo "xreformat: Shift-Ctrl-F8 reformats the buffer in the style Allman";
+
+    # 2. Undo brings the ugly text back in one step.
+    xdotool key alt+u;
+    wait_for "the undo" screen_has "int main(void) {";
+    screen_has "        int i;" || fail "the undo was not the whole change";
+    echo "xreformat: the undo of the reformat is one step";
+
+    # 3. OK in the language editor changes the style and no text.
+    open_editor;
+    xdotool key alt+e;
+    sleep 1;
+    xdotool key Return;
+    wait_for "the style" config_has "lang::c::brace-style = knr";
+    sleep 1;
+    screen_has "int main(void) {" || fail "the editor changed the text";
+    screen_has "        int i;" || fail "the editor changed the indent";
+    echo "xreformat: OK in the language editor reformats nothing";
+
+    # 4. The key puts the text in the new style.
+    reformat_key;
+    wait_for "the knr text" screen_lacks "        int i;";
+    screen_has "if (i) {" || fail "the brace of if is not at the end";
+    echo "xreformat: the key puts the text in the style Kernighan";
+
+    stop_b;
+    echo "xreformat: all was as expected";
+}
+
+
+main;

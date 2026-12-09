@@ -104,6 +104,13 @@ The command gives each line of the block (or the cursor line) the indent that
 the language asks for, one line after the other, from the first.  The cursor
 stays.
 
+{c:indent::reindent_key} changes only the white space at the start of the
+lines.  To move the braces to the brace style of the language as well, and to
+do it for the whole buffer, use {c:reformat::key} ({k:Shift-Ctrl-F8}), which
+is described in {x:mac-reformat}.  The same work is the macro function
+{c:reformat::lines}, which takes the first and the last line and returns the
+number of lines changed.
+
 .h3 indent::paste_key [mac-indent-paste]
 The command pastes the scrap, like {c:paste}, and gives the pasted lines the
 indent of the language.  Only the blanks at the start of those lines change.
@@ -154,6 +161,7 @@ Indent a block of a C file again, and comment it out.
 .end
 
 .h2 Related [mac-indent-related]
+{x:mac-reformat} moves the braces to the style and indents the whole buffer,
 {x:mac-template} expands the templates of a language, {x:mac-startup} shows
 and changes the parameters of the language, {x:mac-brace} finds the partner
 of a bracket, and {x:lang-c} describes the language of the example.

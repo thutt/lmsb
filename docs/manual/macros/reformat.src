@@ -1,0 +1,125 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module reformat.
+.doc The reformat module
+.h1 The reformat module [mac-reformat]
+.ix reformat module
+.ix Reformat
+.ix Brace style
+The module {c:reformat} gives the text which is already in a buffer the brace
+style and the indent of the language of the buffer.  The language editor
+{x:mac-langcfg} and the indent commands of {x:mac-indent} change the way
+new text is made: what is typed later, the templates and the lines which are
+indented.  This module changes the text which is there.
+
+The module works on the whole buffer, on a marked block or on the cursor
+line.  It changes only code.  The highlight state of the language says what is
+a comment, a string or a preprocessor line, and those lines are never
+changed.  Nothing is joined or split except a brace and the line which it
+ends or begins: no statement is cut in two and no two statements are put on
+one line.
+
+.h2 Commands [mac-reformat-commands]
+.table 26 14 20
+Command | Key | What it does
+{c:reformat::key} | {k:Shift-Ctrl-F8} | Reformat the marked
+ | | block, or the whole
+ | | buffer.
+{c:reformat::block_key} | none | Reformat the marked
+ | | block, or the cursor
+ | | line.
+{c:reformat::buffer} | none | Reformat the whole
+ | | buffer.
+.end
+
+Each command says what it did in the message row: how many lines changed and
+how many were left as they are.  The whole change is one step of undo, the
+cursor stays on the same text and a mark follows the text.  A buffer which has
+no language, or whose language is plain text or has the indent mode
+{c:none}, is not changed, and a read only buffer is not changed either.
+
+.h3 What is done [mac-reformat-what]
+The braces come first, and only for a language which has brace styles, such
+as C, Java and JavaScript, and whose brace
+style is not {c:default}.  The list of the languages is in {x:mac-langcfg}.
+
+.table 20 40
+Style | The braces
+knr | A brace which stands alone on a line goes to the end of the line before
+ | it (a function brace too), and a closing brace which stands alone is
+ | joined with a following else, catch or finally.
+allman | An opening brace which ends a line goes to a line of its own, and a
+ | closing brace which is followed by else, catch or finally is split from
+ | it.
+whitesmiths | The same as allman; the indent of the next step puts each brace
+ | in the column of the code which it holds.
+.end
+
+Then every line of code gets the indent of the language, as
+{c:indent::reindent_key} gives it, see {x:mac-indent}.  The brace indent numbers
+of the style ({c:indent-open-brace}, {c:indent-close-brace} and
+{c:indent-function-braces}) put the braces in their column.  A language
+without brace styles, such as Python or Pascal, has only this second step:
+the indent by the rules of the language.  Where the end of a block is not in
+the text (Python), a line after a return, break or continue is placed one
+level out, as {k:Shift-F3} does, because nothing else is known.
+
+A line is left as it is when the engine cannot place it.  These lines are
+counted in the message: an opening brace after a line which ends in a comma,
+an equals sign or an open bracket (the brace of an initializer or of a
+bracket which is not closed), a head which ends in {c:return}, a brace and a
+line which both have a comment, and a brace after a preprocessor line.  The
+text of a line which starts inside a comment or a string is never changed.
+
+.h3 For macro writers [mac-reformat-macros]
+Nothing in the editor calls the module by itself: changing the style in the
+language editor does not reformat any text.  The work is a function which
+a person or a macro calls.  {c:reformat::lines} takes the
+numbers of the first and the last line to reformat and returns the number of
+lines changed; {c:reformat::lines_left} then gives the number of lines left
+as they are, and {c:reformat::lines_changed} the number changed again.  To
+reformat the whole buffer, call {c:reformat::buffer}, or {c:reformat::lines}
+with 1 and a number larger than the last line.  The command prompt
+({k:Shift-Alt-x}) takes them too, for example {c:reformat::lines 10 40}.
+
+.h2 Settings [mac-reformat-settings]
+The module reads no setting of its own.  The brace style, the indent step and
+the use of tabs are the parameters of the language ({c:brace-style},
+{c:indent-width}, {c:use-tabs}), which {x:mac-langcfg} changes.
+
+.h2 Messages [mac-reformat-messages]
+.table 24 36
+Message | When it appears
+Reformatted: N lines changed, M left as they are. | The command ran.
+The buffer has no language to reformat by. | The buffer has no language,
+ | or plain text.
+The buffer is read only. | The command was given in a
+ | read only buffer.
+.end
+
+.h2 Example [mac-reformat-example]
+A C file has braces at the end of the line and the Allman style was chosen in
+the language editor, which changed no text.
+.code
+   Shift-Ctrl-F8   every brace which ended a line goes to a line of its
+                   own and the whole file has the indent of the style
+   Ctrl-U          the file is as it was (one step of undo)
+.end
+
+.h2 Related [mac-reformat-related]
+{x:mac-langcfg} chooses the style but reformats nothing, {x:mac-indent}
+indents lines and {x:mac-template} puts the braces of a template in the
+style.
