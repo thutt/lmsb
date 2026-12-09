@@ -1071,23 +1071,30 @@ prim_keyboard_assignments(struct macro_call *call)
 
 
 /*
- * read_data_file (name, list): the lines of a data file found in the macro
- * path, without the empty lines and the lines which begin with a number sign,
- * go into the list (a variable); returns how many, or 0 if the file is not
- * there.
+ * The common part of read_data_file and read_data_lines: the lines of a data
+ * file found in the macro path go into the list argument 1.  With "all" zero
+ * the empty lines and the lines which begin with a number sign are left out
+ * and a carriage return at the end of a line is taken away; with "all"
+ * nonzero every line is given as it is.  Returns the number of lines, -1 if
+ * the file is not there, or DATA_LINES_FAILED after a macro error.
  */
-static int
-prim_read_data_file(struct macro_call *call)
+#define DATA_LINES_FAILED (-2)
+
+static int64_t
+data_lines(struct macro_call *call, int all)
 {
     struct macro_engine *engine = call->engine;
     char *text = NULL;
     size_t length = 0;
     size_t at = 0;
+    int64_t found = -1;
     struct macro_value list;
 
     memset(&list, 0, sizeof list);
     if (macro_value_set_list(&list) != 0) {
-        return macro_fail(call, "out of memory");
+        macro_fail(call, "out of memory");
+
+        return DATA_LINES_FAILED;
     }
     if (engine->loader != NULL &&
         engine->loader(engine->loader_context, macro_arg_string(call, 0), 0,
@@ -1096,7 +1103,7 @@ prim_read_data_file(struct macro_call *call)
             size_t end = at;
             char *line;
             struct macro_value piece;
-            int failed;
+            int failed = 0;
 
             while (end < length && text[end] != '\n') {
                 end++;
@@ -1105,18 +1112,18 @@ prim_read_data_file(struct macro_call *call)
             if (line == NULL) {
                 free(text);
                 macro_value_clear(&list);
+                macro_fail(call, "out of memory");
 
-                return macro_fail(call, "out of memory");
+                return DATA_LINES_FAILED;
             }
             memcpy(line, text + at, end - at);
             line[end - at] = '\0';
             memset(&piece, 0, sizeof piece);
-            failed = 0;
-            if (end > at && line[end - at - 1] == '\r') {
+            if (all == 0 && end > at && line[end - at - 1] == '\r') {
                 line[end - at - 1] = '\0';
             }
             at = end + 1;
-            if (line[0] != '\0' && line[0] != '#') {
+            if (all != 0 || (line[0] != '\0' && line[0] != '#')) {
                 failed = macro_value_set_string(&piece, line) != 0 ||
                     macro_list_append(list.list, &piece) != 0;
             }
@@ -1125,24 +1132,61 @@ prim_read_data_file(struct macro_call *call)
             if (failed != 0) {
                 free(text);
                 macro_value_clear(&list);
+                macro_fail(call, "out of memory");
 
-                return macro_fail(call, "out of memory");
+                return DATA_LINES_FAILED;
             }
         }
         free(text);
+        found = conv_i64(list.list->count);
     }
     if (macro_out_value(call, 1, &list) != 0) {
         macro_value_clear(&list);
 
+        return DATA_LINES_FAILED;
+    }
+    macro_value_clear(&list);
+
+    return found;
+}
+
+
+/*
+ * read_data_file (name, list): the lines of a data file found in the macro
+ * path, without the empty lines and the lines which begin with a number sign,
+ * go into the list (a variable); returns how many, or 0 if the file is not
+ * there.
+ */
+static int
+prim_read_data_file(struct macro_call *call)
+{
+    int64_t count = data_lines(call, 0);
+
+    if (count == DATA_LINES_FAILED) {
         return 1;
     }
-    {
-        int64_t count = conv_i64(list.list->count);
 
-        macro_value_clear(&list);
+    return macro_return_int(call, count < 0 ? 0 : count);
+}
 
-        return macro_return_int(call, count);
+
+/*
+ * read_data_lines (name, list): every line of a data file found in the macro
+ * path, as it is (empty lines, comments and a carriage return stay), goes
+ * into the list (a variable); returns how many, or -1 if the file is not
+ * there.  A last line without a line end counts; the end of the last line
+ * makes no empty line.
+ */
+static int
+prim_read_data_lines(struct macro_call *call)
+{
+    int64_t count = data_lines(call, 1);
+
+    if (count == DATA_LINES_FAILED) {
+        return 1;
     }
+
+    return macro_return_int(call, count);
 }
 
 
@@ -1179,7 +1223,8 @@ static const struct macro_primitive primitives[] = {
     { "reset_user_key", "s", prim_reset_user_key },
     { "user_keys_file", "", prim_user_keys_file },
     { "keyboard_assignments", "iL", prim_keyboard_assignments },
-    { "read_data_file", "sL", prim_read_data_file }
+    { "read_data_file", "sL", prim_read_data_file },
+    { "read_data_lines", "sL", prim_read_data_lines }
 };
 
 

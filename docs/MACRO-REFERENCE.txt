@@ -6979,6 +6979,12 @@ which is pushed back is handled after the command which pushed it.
       comments, go into the list.  Returns how many, 0 if the file is not
       there.
 
+  read_data_lines (string name, out list lines)
+      Every line of a data file of the macro path, as it is (blank lines,
+      comments and a carriage return stay), goes into the list.  Returns how
+      many, -1 if the file is not there.  A last line without a line end
+      counts; the end of the last line makes no empty line.
+
   user_keys_file ()
       The path of the key file of the user (in the configuration directory),
       or "".
@@ -7269,6 +7275,25 @@ which is pushed back is handled after the command which pushed it.
 
               return read_data_file("keytables/no_such.keys", found);
           }
+
+          // read_data_lines keeps the comments and the blank lines, and says
+          // -1 for a file which is not there.
+          int raw(void)
+          {
+              list found;
+              int count = read_data_lines("keytables/common.keys", found);
+              list kept;
+              int all = read_data_file("keytables/common.keys", kept);
+
+              return count > all && list_count(found) == count;
+          }
+
+          int raw_missing(void)
+          {
+              list found;
+
+              return read_data_lines("keytables/no_such.keys", found);
+          }
       }
   [keys_tables.expect]
       editor
@@ -7278,6 +7303,10 @@ which is pushed back is handled after the command which pushed it.
       result 1
       run keys_tables::missing
       result 0
+      run keys_tables::raw
+      result 1
+      run keys_tables::raw_missing
+      result -1
 
   [keys_user.cb]
       module keys_user {
@@ -7581,9 +7610,6 @@ they show the results which need none.
       run net_remote_open::bad_name
       result 0
       error-message no_such_form: not a remote name (use /ssh:user@host:/path).
-
-      result 0
-
 
 9.17  Search and translate
 
@@ -11128,6 +11154,7 @@ names, with the place where each is described.
   read                               9.6
   read_char                          9.15
   read_data_file                     9.15
+  read_data_lines                    9.15
   read_file_lines                    9.27
   read_string                        9.7
   reapply_language                   9.12
