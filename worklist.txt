@@ -2698,6 +2698,33 @@ C178 open    [R1 p2] A remote save restores the settings of the file (owner,
              group kept when the test user has two groups, and a script run
              with the BSD forms (a fake stat -f) so that both forms are tested.
 
+C179 open    [R1 p1] The language configuration screen for every language
+             that has syntax highlighting (owner, 2026-12-08: "The language
+             color configuration should be possible for every language.  If
+             there is no style, show no style.  But, if there is syntax
+             highlighting, then there must be a configure screen.").
+             Decisions (coordinator): Ctrl-F2 (langcfg::edit, C174) opens a
+             screen for every language that has syntax highlighting, without
+             exception (40 languages today; find the ones for which it does
+             not open, shows no colors, or shows the wrong classes).  The
+             colors part shows exactly the classes that the language
+             highlights (comment, string, character, keyword, number,
+             preprocessor, and any other class a language data file defines),
+             each with the color it has now.  The brace style part is shown
+             only for a language that has brace styles, and for the others
+             nothing is shown in its place ("show no style").  The live
+             example is made from the language itself (a sample in its own
+             syntax, from the sample files or the language data), not only
+             C-like, Python and a generic text, and shows the classes and the
+             colors.  A language without syntax highlighting but with indent
+             or tab settings gets the screen with only those parts; a buffer
+             with no language keeps the message.  The parts that a language
+             has are decided from its data (.lang), not from a list in the
+             macro.  Tests: a test that opens the screen for every language
+             of the registry and checks the classes shown against the
+             highlight data, and a window script that does it for three
+             languages of different kinds (C, Prolog, COBOL).
+
 Modules to reimplement (details in the module notes)
 ------------------------------------------------------
 "Probe" is how far the original has been observed.  Status is the state of
