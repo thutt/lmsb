@@ -2725,7 +2725,7 @@ C179 open    [R1 p1] The language configuration screen for every language
              highlight data, and a window script that does it for three
              languages of different kinds (C, Prolog, COBOL).
 
-C180 open    [R1 p1] Changing the style reformats the text (owner,
+C180 done    [R1 p1] Changing the style reformats the text (owner,
              2026-12-08: "Why isn't the file re-indent and re-braced if I
              change the style?").  Today OK in the language editor (C174)
              applies the new brace style, indent and tabs only to what is
@@ -2760,6 +2760,15 @@ C180 open    [R1 p1] Changing the style reformats the text (owner,
              indent only, Python).  Languages with their own style engine
              (indent by keywords, such as Pascal and COBOL) use the indent
              only.
+
+             Done: the module reformat (macros/reformat.cb, manual
+             docs/manual/macros/reformat.src) with the commands reformat::key
+             (Shift-Ctrl-F8), reformat::block_key and reformat::buffer; the
+             check box of langcfg::edit and the setting langcfg::reformat; the
+             tests tests/test_reformat.c (C and Java in every style, every
+             style into every other, a second run, Python, the block, the
+             cursor, undo, the counts) and the window script scripts/xreformat.
+             The decisions of the writer are in docs/DECISIONS.txt.
 
 Modules to reimplement (details in the module notes)
 ------------------------------------------------------
