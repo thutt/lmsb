@@ -314,7 +314,7 @@ TESTS = test_screen test_keynames test_boxdraw test_buffer test_cursor \
 	test_search \
 	test_macro_search \
 	test_wrap \
-	test_macro_wrap \
+	test_macro_wp \
 	test_macro_ui \
 	test_filetabs \
 	test_term \
