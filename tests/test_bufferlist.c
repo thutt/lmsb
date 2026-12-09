@@ -18,7 +18,7 @@
  * Unit test of the table of buffers (src/bufferlist.c): making, finding and
  * numbering buffers, the names, the order of use, the exchange of the slot
  * (every buffer keeps its own text, file, mark and history of undo), the
- * bookmarks, the proxies for autosave, and the freeing of everything.  The
+ * bookmarks, and the freeing of everything.  The
  * editor is used as a whole, so that the slot is the one of the program.  No
  * display is needed.
  */
@@ -34,9 +34,6 @@
 #include <string.h>
 
 static struct editor editor;
-static int removed_count;
-static char removed_path[256];
-static struct buffer *removed_buffer;
 
 
 static void
@@ -462,77 +459,6 @@ test_sync_name(void)
 }
 
 
-static void
-test_proxies(void)
-{
-    struct bufent *a;
-    struct bufent *first;
-    struct file *files[8];
-    struct file *again[8];
-    size_t count;
-
-    start();
-    first = editor.buffers.active;
-    a = bufferlist_add(&editor.buffers, "a", 0);
-    count = bufferlist_files(&editor.buffers, files, 8);
-    CHECK(count == 2);
-    CHECK(files[0] == &first->proxy && files[1] == &a->proxy);
-    CHECK(files[0]->buffer == first->buffer);
-    CHECK(files[1]->buffer == a->buffer);
-
-    /* The pointers stay when another buffer is current; it comes first. */
-    show(a);
-    CHECK(bufferlist_files(&editor.buffers, again, 8) == 2);
-    CHECK(again[0] == &a->proxy && again[1] == &first->proxy);
-
-    /* A short array. */
-    CHECK(bufferlist_files(&editor.buffers, again, 1) == 1);
-    stop();
-}
-
-
-static void
-note_removed(void *context, const struct file *proxy)
-{
-    LMSB_UNUSED(context);
-    removed_count++;
-    removed_buffer = proxy->buffer;
-    snprintf(removed_path, sizeof removed_path, "%s",
-             proxy->path != NULL ? proxy->path : "");
-}
-
-
-static void
-test_removed_hook(void)
-{
-    struct bufent *a;
-    struct bufent *b;
-    struct file *files[8];
-    char message[256];
-
-    start();
-    removed_count = 0;
-    removed_buffer = NULL;
-    removed_path[0] = '\0';
-    bufferlist_set_hooks(&editor.buffers, note_removed, NULL, windows_changed,
-                         &editor.windows);
-    a = bufferlist_add(&editor.buffers, "a", 0);
-    b = bufferlist_add(&editor.buffers, "b", 0);
-    bufferlist_files(&editor.buffers, files, 8);
-    file_set_path(&a->file, "/tmp/a-file.txt", message, sizeof message);
-    bufferlist_remove(&editor.buffers, a);
-    CHECK(removed_count == 1);
-    CHECK(removed_buffer != NULL);
-    CHECK(strcmp(removed_path, "/tmp/a-file.txt") == 0);
-    LMSB_UNUSED(b);
-
-    /* The freeing of the table tells about the buffers which remain, except
-     * the current one. */
-    stop();
-    CHECK(removed_count == 2);
-}
-
-
 static int changes_seen;
 static struct bufent *changes_entry;
 
@@ -557,7 +483,7 @@ test_change_hook(void)
     first = editor.buffers.active;
     a = bufferlist_add(&editor.buffers, "a", 0);
     changes_seen = 0;
-    bufferlist_set_hooks(&editor.buffers, NULL, NULL, note_change, NULL);
+    bufferlist_set_hooks(&editor.buffers, note_change, NULL);
     CHECK(editor_command(&editor, "insert \"x\"") == 0);
     CHECK(changes_seen == 1 && changes_entry == first);
     show(a);
@@ -619,8 +545,6 @@ main(void)
     test_bookmarks();
     test_pending_bookmarks();
     test_sync_name();
-    test_proxies();
-    test_removed_hook();
     test_change_hook();
     test_file_in_buffers();
     if (failures != 0) {

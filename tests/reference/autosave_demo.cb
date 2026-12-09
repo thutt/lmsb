@@ -16,12 +16,7 @@
 module autosave_demo {
     string settings(void)
     {
-        int enabled, idle, interval;
-        string text;
-
-        autosave_set(1, 30, 300);
-        autosave_get(enabled, idle, interval);
-        sprintf(text, "%d %d %d", enabled, idle, interval);
-        return text;
+        autosave::on(30, 300);
+        return autosave::status();
     }
 }

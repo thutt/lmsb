@@ -285,8 +285,6 @@ start_session(void)
     places.directory = root;
     session_env_load_config(session, &places);
     session_env_start(session, &places, editor.dirs, editor.dir_count);
-    snprintf(session->autosave.directory, sizeof session->autosave.directory,
-             "%.2000s/recovery", root);
     macro_config_attach(session);
 }
 

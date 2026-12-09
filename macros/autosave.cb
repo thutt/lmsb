@@ -38,17 +38,20 @@
  *
  * Life of a recovery file.  It is removed when the buffer is saved (event
  * file_saved), when it is no longer modified, when the buffer is deleted and
- * at a normal exit (event shutdown); after a crash it stays.  At the start,
- * when a recovery file waits for the file of the current buffer and is not
- * older than the file, the person is asked whether to recover it.
+ * at a normal exit (event shutdown); after a crash it stays.  At the start
+ * (event startup) and whenever a file is opened later (event file_opened),
+ * when a recovery file waits for the file and is not older than the file, the
+ * person is asked whether to recover it.
  *
- * The program calls start from lmsb::user_keys; start reads the settings and
- * registers the events.  The primitives buffer_write_file, buffer_read_file,
+ * The program calls start from lmsb::user_keys; start registers the events.
+ * The settings are read from the configuration when the module first needs
+ * them.  The primitives buffer_write_file, buffer_read_file,
  * clock_ms and file_mtime are the only C code which the module needs.
  */
 
 module autosave {
     int ready;              // Whether start has run.
+    int loaded;             // Whether the settings have been read.
     int enabled;            // The setting autosave.
     int idle;               // The setting autosave::idle, in seconds.
     int interval;           // The setting autosave::interval, in seconds.
@@ -59,6 +62,7 @@ module autosave {
                             // try after a failed write.
     int written;            // Map: number of a buffer to its recovery file.
     int timer;              // The number of the running timer, or 0.
+    int started;            // Whether the event startup has been delivered.
 
     /* The time after a failed write when the next try is made, in ms. */
     static int retry_ms(void)
@@ -101,11 +105,17 @@ module autosave {
     }
 
 
-    /* Take the settings from the configuration. */
+    /* Take the settings from the configuration, once: the first work of the
+     * module needs them, not the start (a program without a configuration
+     * can still start the module). */
     static void read_settings(void)
     {
         string value;
 
+        if (loaded != 0) {
+            return;
+        }
+        loaded = 1;
         config_get("autosave", "true", value);
         enabled = 0;
         if (value == "true") {
@@ -184,6 +194,7 @@ module autosave {
      * file is path; "" if there is no directory. */
     static string recovery_of(int id, string path)
     {
+        read_settings();
         if (dir == "") {
             return "";
         }
@@ -233,6 +244,7 @@ module autosave {
     /* Start the timer when a buffer waits, stop it when none does. */
     static void arm(void)
     {
+        read_settings();
         if (timer != 0 && (map_count(dirty) == 0 || enabled == 0 ||
                            dir == "")) {
             timer_cancel(timer);
@@ -274,6 +286,7 @@ module autosave {
      */
     static string visit(int id, int now)
     {
+        read_settings();
         string name;
         string file;
         string reason;
@@ -319,6 +332,7 @@ module autosave {
         int count;
         int done;
 
+        read_settings();
         now = clock_ms();
         ids = map_keys(dirty);
         count = list_count(ids);
@@ -424,29 +438,31 @@ module autosave {
 
 
     /*
-     * Act on the answer to the question about the recovery file of the
-     * current buffer: y (121) puts its text into the buffer, which then
+     * Act on the answer to the question about the recovery file of the buffer
+     * with the number id: y (121) puts its text into the buffer, which then
      * counts as modified, n (110) removes the recovery file, and any other
      * answer (Esc) leaves it for later.
      */
-    void answer(int key)
+    void answer(int id, int key)
     {
         string recovery;
-        int id;
+        int current;
 
-        id = inq_buffer();
         recovery = pending(id);
         if (recovery == "") {
             return;
         }
         if (key == 'y') {
-            if (buffer_read_file(id, recovery)) {
-                set_modified(1);
-                map_set(written, str(id), recovery);
-                message("Recovered the autosaved text.");
-            } else {
+            if (buffer_read_file(id, recovery) == 0) {
                 error("%s", inq_core_error());
+                return;
             }
+            current = inq_buffer();
+            attach_buffer(id);
+            set_modified(1);
+            attach_buffer(current);
+            map_set(written, str(id), recovery);
+            message("Recovered the autosaved text.");
         } else if (key == 'n') {
             delete_file(recovery, 0);
         }
@@ -454,8 +470,8 @@ module autosave {
 
 
     /* Ask whether to use the recovery file which waits for the file of the
-     * current buffer (see answer). */
-    static void offer(void)
+     * buffer with the number id (see answer). */
+    static void offer(int id)
     {
         string name;
         string file;
@@ -464,20 +480,47 @@ module autosave {
         int scratch;
         int views;
 
-        if (pending(inq_buffer()) == "") {
+        if (pending(id) == "") {
             return;
         }
-        inq_buffer_info(inq_buffer(), name, file, modified, scratch, views);
+        inq_buffer_info(id, name, file, modified, scratch, views);
         question = "A recovery file exists for " + file +
                    ".  Recover it? (y/n/Esc)";
-        answer(ask_key(question, "yn"));
+        if (strlen(question) > 79) {
+            // The whole path would push the keys off the status row.
+            question = "A recovery file exists for " + name +
+                       ".  Recover it? (y/n/Esc)";
+        }
+        answer(id, ask_key(question, "yn"));
     }
 
 
-    /* The event startup. */
+    /* The event startup: the question for the file which the editor was
+     * started with.  The text of a remote file has not arrived yet; the
+     * question for it is asked when the event file_opened tells that it has. */
     void on_startup(void)
     {
-        offer();
+        string name;
+        string file;
+        int modified;
+        int scratch;
+        int views;
+
+        started = 1;
+        inq_buffer_info(inq_buffer(), name, file, modified, scratch, views);
+        if (substr(file, 1, 5) != "/ssh:") {
+            offer(inq_buffer());
+        }
+    }
+
+
+    /* The event file_opened: a file which was opened after the start may have a
+     * recovery file too. */
+    void on_opened(int buffer, string path)
+    {
+        if (started != 0) {
+            offer(buffer);
+        }
     }
 
 
@@ -490,12 +533,12 @@ module autosave {
             retry = map_new();
             written = map_new();
             ready = 1;
-            read_settings();
             event_register("buffer_changed", "autosave::on_changed");
             event_register("file_saved", "autosave::on_saved");
             event_register("buffer_deleted", "autosave::on_deleted");
             event_register("shutdown", "autosave::on_shutdown");
             event_register("startup", "autosave::on_startup");
+            event_register("file_opened", "autosave::on_opened");
         }
     }
 
@@ -534,6 +577,7 @@ module autosave {
     void on(int idle_seconds, int interval_seconds)
     {
         start();
+        read_settings();
         if (idle_seconds < 1 || idle_seconds > 86400 ||
             interval_seconds < 1 || interval_seconds > 86400) {
             error("The times of autosave are from 1 to 86400 seconds.");
@@ -551,6 +595,7 @@ module autosave {
     void off(void)
     {
         start();
+        read_settings();
         enabled = 0;
         arm();
         message("Autosave is off.");
@@ -573,6 +618,7 @@ module autosave {
         string text;
 
         start();
+        read_settings();
         sprintf(text, "%d %d %d", enabled, idle, interval);
         return text;
     }

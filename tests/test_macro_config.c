@@ -17,7 +17,7 @@
 
 /*
  * Unit test of the session environment and of the primitives of the macro
- * language which use it (configuration, state, colors, autosave), run through
+ * language which use it (configuration, state, colors), run through
  * the engine of an editor, and of the modules session and colors
  * which lmsb ships (the files of the directory macros).  Also the choice of the
  * size of the window (config_window_size and screen_fit_size).  No display is
@@ -41,7 +41,6 @@
 static char root[PATH_MAX];
 static char config_path[PATH_MAX];
 static char project[PATH_MAX];
-static char recovery[PATH_MAX];
 static char state_root[PATH_MAX];
 static char dirs[2][PATH_MAX];
 static struct editor editor;
@@ -171,16 +170,6 @@ static const char helper_module[] =
     "        color_scheme_name(n);\n"
     "        return n;\n"
     "    }\n"
-    "    string settings(void)\n"
-    "    {\n"
-    "        int e;\n"
-    "        int i;\n"
-    "        int t;\n"
-    "        string r;\n"
-    "        autosave_get(e, i, t);\n"
-    "        sprintf(r, \"%d,%d,%d\", e, i, t);\n"
-    "        return r;\n"
-    "    }\n"
     "}\n";
 
 
@@ -259,17 +248,13 @@ setup(const char *config_text)
     env = malloc(sizeof *env);
     CHECK(env != NULL);
     session_env_init(env);
-    autosave_init(&env->autosave, helper_clock, NULL);
     memset(&places, 0, sizeof places);
     places.config_override = config_path;
-    places.xdg_state = NULL;
     places.home = root;
     places.state_override = state_root;
     places.directory = project;
     session_env_load_config(env, &places);
     session_env_start(env, &places, editor.dirs, editor.dir_count);
-    snprintf(env->autosave.directory, sizeof env->autosave.directory, "%s",
-             recovery);
     macro_config_attach(env);
     CHECK(macro_load_string(editor.engine, "t.cb", helper_module,
                             strlen(helper_module), &error) == 0);
@@ -298,7 +283,6 @@ test_unattached(void)
     CHECK(message_is_error() != 0);
     CHECK(run("state_restore") == 0 && int_result == 0);
     CHECK(run("color_scheme dark") == 0 && int_result == 0);
-    CHECK(run("autosave_now") == 0 && int_result == 0);
     editor_free(&editor);
 }
 
@@ -321,8 +305,6 @@ test_start(void)
     CHECK(strstr(env->notes, "line 7: the value of 'font::size'") != NULL);
     CHECK_TEXT(env->scheme.name, "light");
     CHECK(env->palette_serial >= 1);
-    CHECK(env->autosave.idle_ms == 5000);
-    CHECK(env->autosave.interval_ms == 300000);
     CHECK_TEXT(env->project, project);
     CHECK(run("t::cfg font::family none") == 0);
     CHECK_TEXT(text_result, "Test Mono");
@@ -1210,54 +1192,6 @@ test_state_settings(void)
 }
 
 
-static void
-test_autosave_primitives(void)
-{
-    char path[PATH_MAX * 2];
-    char note[512];
-    char want[PATH_MAX * 2];
-
-    CHECK(config_make_path(project) == 0);
-    make_text_file("auto.txt", 3);
-    helper_path(project, "auto.txt", path, sizeof path);
-    setup("autosave::idle = 3\nautosave::interval = 9\n");
-    CHECK(editor_open(&editor, path, note, sizeof note) != FILES_ERROR);
-    CHECK(run("t::settings") == 0);
-    CHECK_TEXT(text_result, "1,3,9");
-    CHECK(buffer_insert(editor.buffer, 0, 0, "new ", 4) == 0);
-    CHECK(autosave_recovery_path(&env->autosave, path, want, sizeof want) ==
-          0);
-    CHECK(helper_exists(want) == 0);
-    CHECK(run("autosave_now") == 0 && int_result == 1);
-    CHECK_TEXT(message_of(), "Autosave complete.");
-    CHECK(message_is_error() == 0);
-    CHECK(helper_exists(want) != 0);
-    CHECK(run("autosave_discard") == 0);
-    CHECK(helper_exists(want) == 0);
-
-    CHECK(run("autosave_set 1 7 20") == 0 && int_result == 1);
-    CHECK(run("t::settings") == 0);
-    CHECK_TEXT(text_result, "1,7,20");
-    CHECK(run("autosave_set 0 7 20") == 0 && int_result == 1);
-    CHECK(run("t::settings") == 0);
-    CHECK_TEXT(text_result, "0,7,20");
-    CHECK(env->autosave.enabled == 0);
-    CHECK(run("autosave_set 1 0 5") == 0 && int_result == 0);
-    CHECK(run("autosave_set 1 5 0") == 0 && int_result == 0);
-    CHECK(run("autosave_set 1 86401 5") == 0 && int_result == 0);
-    CHECK(run("autosave_set 5 86400 86400") == 0 && int_result == 1);
-    CHECK(run("t::settings") == 0);
-    CHECK_TEXT(text_result, "1,86400,86400");
-
-    /* A failure of the write is a message and the number -1. */
-    env->autosave.directory[0] = '\0';
-    CHECK(run("autosave_now") == 0 && int_result == -1);
-    CHECK(message_is_error() != 0);
-    CHECK(strstr(message_of(), "Autosave failed") != NULL);
-    teardown();
-}
-
-
 /* The tab stops of the extension of a file. */
 static void
 test_apply_tabs(void)
@@ -1427,7 +1361,6 @@ main(void)
     }
     helper_path(root, "config", config_path, sizeof config_path);
     helper_path(root, "proj", project, sizeof project);
-    helper_path(root, "rec", recovery, sizeof recovery);
     helper_path(root, "state", state_root, sizeof state_root);
     {
         char marker[PATH_MAX * 2];
@@ -1445,7 +1378,6 @@ main(void)
     test_session_cycle();
     test_state_directory();
     test_state_settings();
-    test_autosave_primitives();
     test_apply_tabs();
     test_window_size();
     test_fit_size();

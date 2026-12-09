@@ -1924,3 +1924,38 @@ C179 (2026-12-08, farm writer): the configuration screen of every language.
     examples (tests/reference/wp_settings.expect and wp_text.expect): they
     name the place of raise_error in wp.cb.
 
+
+2026-12-09  Autosave in macros (job macro-autosave, item C191)
+  - The module autosave (macros/autosave.cb) has the whole of autosave: the
+    settings, the names of the recovery files, the idle time and forced
+    interval, the retry after a failure, the removal after a save, a delete and
+    a normal exit, and the offer to recover.  src/autosave.[ch], the four
+    primitives autosave_now, autosave_set, autosave_get and autosave_discard,
+    the autosave calls of src/main.c (the poll in the idle step, the wake up
+    time of the loop, the activity note, the exit clean up, the question at the
+    start) and the proxy copies of struct file in the table of buffers
+    (bufferlist_files and the removal hook) are gone.  Why: the order of the
+    owner that the majority of the functionality is in macro files.  To
+    reverse: revert the commits of the branch
+    development-1-macro-redesign-autosave.
+  - Four small primitives were added, because a macro cannot make them:
+    buffer_write_file and buffer_read_file (a buffer to a file and a file into
+    a buffer, byte for byte, which the lines of write_file_lines and
+    buffer_get_lines cannot do), file_mtime (to tell if a recovery file is
+    older than its file; file_stat gives the time as text) and clock_ms (the
+    time since the first change of a buffer).
+  - The idle time is measured with inq_idle_time, whose unit is the second, so
+    the idle time is exact to a second; before it was exact to a millisecond.
+    A mouse movement is not a key, so it no longer delays the write.  The timer
+    of the module ticks once a second while a buffer waits, so a write comes up
+    to a second after it is due.
+  - The names of unnamed buffers are unnamed-N.asv with the number of the
+    buffer; they were numbered by the position in a table.
+  - The offer to recover is asked at the event startup for the file of the
+    current buffer, as before, and now also when the event file_opened tells
+    that a file was opened later (which the manual always said).  The file
+    of a remote name (the start /ssh:) is not asked at the event startup, but
+    when its text has arrived.  The age of the recovery file is still not
+    compared with the file on the other end.
+  - A program started with the built in keys only (no macro files found) has
+    no autosave, because the module is a macro file.

@@ -204,7 +204,6 @@ File | What it does
  old records.
 {c:session_ring.c} | The ring of the last scraps.
 {c:session_lock.c} | The notes that tell that a file is open in another lmsb.
-{c:autosave.c} | The recovery files of buffers with changes.
 .end
 
 .h3 Jobs and services [prog-architecture-files-jobs]
@@ -502,8 +501,8 @@ State | The state directory {c:HOME/.lms-b}: records of files, sessions of
  {c:state.c}, {c:session_ring.c} and {c:session_lock.c} write it.  See
  {x:prog-state-files} and {c:docs/STATE-FORMAT.txt}.
 Recovery files | {c:NAME.asv}, one for each buffer with changes.
- {c:autosave.c} writes them and removes them after a save and at a normal
- end.
+ The module {c:autosave.cb} writes them and removes them after a save and at
+ a normal end.
 Backups | {c:NAME.bak} and the numbered backups.  {c:files.c} writes them
  when a file is saved.  See {x:prog-files-backups}.
 Macro path | {c:macros/NAME.cb} and the data below {c:macros}: {c:lang},

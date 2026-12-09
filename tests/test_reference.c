@@ -568,8 +568,6 @@ start_session(struct run *run)
     session_env_load_config(run->session, &places);
     session_env_start(run->session, &places, run->editor.dirs,
                       run->editor.dir_count);
-    make_path(run->session->autosave.directory,
-              sizeof run->session->autosave.directory, root, "recovery", "");
     macro_config_attach(run->session);
 }
 

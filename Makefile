@@ -183,7 +183,6 @@ PROGRAM_OBJECTS = main args charwidth screen boxdraw ctldraw keynames buffer \
 	damage \
 	rolepick \
 	macro_colors2 \
-	autosave \
 	macro_config \
 	jobs \
 	errors \
@@ -258,7 +257,6 @@ TESTS = test_screen test_keynames test_boxdraw test_buffer test_cursor \
 	test_syntaxcolors \
 	test_colorcmd \
 	test_windowcolor \
-	test_autosave \
 	test_autosave_macro \
 	test_macro_config \
 	test_jobs \
@@ -453,7 +451,6 @@ CORE_OBJECTS = args charwidth screen keynames boxdraw ctldraw buffer cursor \
 	damage \
 	rolepick \
 	macro_colors2 \
-	autosave \
 	macro_config \
 	jobs \
 	errors \

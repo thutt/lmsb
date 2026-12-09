@@ -39,7 +39,6 @@
 #include "askpass.h"
 #include "check.h"
 #include "conv.h"
-#include "autosave.h"
 #include "complete.h"
 #include "editor.h"
 #include "macro_config.h"
@@ -729,10 +728,25 @@ static const char probe_source[] =
     "        inq_dir_error(s1);\n"
     "        return s1;\n"
     "    }\n"
+    "    int setdir(string dir)\n"
+    "    {\n"
+    "        config_set(\"autosave::dir\", dir);\n"
+    "        autosave::start();\n"
+    "        return 1;\n"
+    "    }\n"
     "    int asave(void)\n"
     "    {\n"
-    "        autosave_set(1, 1, 1);\n"
-    "        return autosave_now();\n"
+    "        autosave::now();\n"
+    "        return 1;\n"
+    "    }\n"
+    "    string pending(void)\n"
+    "    {\n"
+    "        return autosave::pending(inq_buffer());\n"
+    "    }\n"
+    "    int recover(void)\n"
+    "    {\n"
+    "        autosave::answer(inq_buffer(), 121);\n"
+    "        return 1;\n"
     "    }\n"
     "}\n";
 
@@ -761,8 +775,6 @@ start_editor(void)
     places.directory = project;
     session_env_load_config(env, &places);
     session_env_start(env, &places, ed.dirs, ed.dir_count);
-    path_in(env->autosave.directory, sizeof env->autosave.directory, root,
-            "recovery");
     macro_config_attach(env);
     CHECK(editor_startup(&ed, message_text, sizeof message_text) == 0);
     CHECK(macro_load_string(ed.engine, "rprobe.cb", probe_source,
@@ -1626,31 +1638,41 @@ test_recovery(void)
     char name[PATH_MAX];
     char path[PATH_MAX];
     char text[NET_MESSAGE];
-    char recovery[PATH_MAX];
+    char recovery[PATH_MAX * 4];
+    char directory[PATH_MAX];
+    char command[PATH_MAX * 3];
+
+    path_in(directory, sizeof directory, root, "recovery");
+    snprintf(command, sizeof command, "rprobe::setdir \"%s\"", directory);
 
     /* A remote buffer with changes is autosaved, and the recovery file is
      * not removed when the editor dies. */
     path_in(path, sizeof path, data, "r1.txt");
     write_file(path, "saved text\n", 11);
     remote_name(name, sizeof name, "kplain", path);
+    CHECK(run(command) == 1);
     open_buffer(name);
     wait_jobs();
     CHECK(buffer_insert(ed.buffer, 0, 0, "unsaved ", 8) == 0);
-    CHECK(run("rprobe::asave") >= 1);
-    CHECK(autosave_pending(&env->autosave, name, recovery,
-                           sizeof recovery) == 1);
+    CHECK(run("rprobe::asave") == 1);
+    snprintf(text, sizeof text, "autosave::recovery_path \"%s\"", name);
+    run(text);
+    snprintf(recovery, sizeof recovery, "%s", result_text);
+    CHECK(recovery[0] != '\0');
+    CHECK(file_is(recovery, "unsaved saved text\n"));
     stop_editor();
 
     /* The next start: the recovery file is found for the remote name, the
      * text is recovered into the buffer of the remote file once its text has
      * come, and a save goes to the other end. */
     start_editor();
+    CHECK(run(command) == 1);
     CHECK(editor_open(&ed, name, text, sizeof text) == FILES_PENDING);
     wait_jobs();
     CHECK(text_is("saved text\n"));
-    CHECK(autosave_pending(&env->autosave, ed.file.path, recovery,
-                           sizeof recovery) == 1);
-    CHECK(autosave_recover(&env->autosave, &ed.file, text, sizeof text) == 0);
+    run("rprobe::pending");
+    CHECK_TEXT(result_text, recovery);
+    CHECK(run("rprobe::recover") == 1);
     CHECK(text_is("unsaved saved text\n"));
     CHECK(buffer_modified(ed.buffer) != 0);
     CHECK(file_save(&ed.file, 0, text, sizeof text) == FILES_PENDING);

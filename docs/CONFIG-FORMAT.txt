@@ -17,8 +17,9 @@ The configuration of lmsb, color scheme files, autosave and window size
 =======================================================================
 
 Worklist items C13, C24, C25, C26 and M14.  The code is src/config.[ch],
-src/colors.[ch], src/autosave.[ch] and src/macro_config.[ch]; the tests are
-tests/test_config.c, test_colors.c, test_autosave.c and test_macro_config.c.
+src/colors.[ch] and src/macro_config.[ch], and the module macros/autosave.cb;
+the tests are tests/test_config.c, test_colors.c, test_autosave_macro.c and
+test_macro_config.c.
 
 
 1  The configuration file
@@ -283,8 +284,8 @@ error (the status row shows it) and the macro goes on.
         there is none.
 
 The macros of the modules session, colors and autosave (macros/session.cb,
-colors.cb and autosave.cb) call these and the primitives of the state, colors
-and autosave (docs/MACRO-PRIMITIVES.txt).
+colors.cb and autosave.cb) call these and the primitives of the state and
+colors (docs/MACRO-PRIMITIVES.txt).
 
 
 6  Color schemes (C24)
@@ -459,9 +460,10 @@ never to the file itself.
   - When: the person has not touched a key for autosave::idle seconds, and in
     any case when the changes are older than autosave::interval seconds, even
     while the person keeps typing.  A buffer is written again only after a
-    new change.  The program waits for events with a time limit which is the
-    time to the next write (autosave_next_ms), so it needs no timer thread and
-    no signal.  After a failed write the next try waits 30 seconds, and the
+    new change.  The macro module notes the first change of a buffer (event
+    buffer_changed) and runs a timer of one second only while some buffer
+    waits (timer_start), so it needs no thread and no signal.  After a failed
+    write the next try waits 30 seconds, and the
     message says "Autosave failed: ...".
   - Where: autosave::dir/NAME.asv where NAME is the whole path of the file
     with every byte which is not a letter, digit, dot, dash or underscore
@@ -470,20 +472,20 @@ never to the file itself.
     A buffer with no file name is written as unnamed-N.asv.
   - The write is atomic, through the file layer.
   - The message is "Autosave complete." on the status row.
-  - The recovery file is removed after a save (at the next look of the idle
-    hook, so at once in the program), by autosave_discard, and at a normal
-    exit.  It stays after a crash.
-  - At the next start, if a recovery file exists for the file which is opened
-    and is not older than the file (a later save replaced it), the status row
+  - The recovery file is removed after a save (event file_saved), when the
+    buffer is deleted (event buffer_deleted), by autosave::discard, and at a
+    normal exit (event shutdown).  It stays after a crash.
+  - At the next start, and when a file is opened later (event file_opened), if
+    a recovery file exists for the file and is not older than the file (a later
+    save replaced it), the status row
     asks "A recovery file exists for FILE.  Recover it? (y/n/Esc)".  y puts
     its text into the buffer, which then counts as modified; n removes the
     recovery file; Esc leaves it for later.
 
-The primitives: autosave_now () writes the recovery file of the buffer now
-(returns the number written, 0 or 1, or -1 after a failure); autosave_set
-(enabled, idle, interval) and autosave_get (enabled, idle, interval) change
-and read the settings (seconds); autosave_discard () removes the recovery file
-of the buffer.  The module autosave has now, on, off and discard.
+The module macros/autosave.cb does all of it, with the commands now, on, off,
+discard and status.  The C support is four small primitives which any module
+may use: buffer_write_file and buffer_read_file (a buffer to a file and back,
+byte for byte), file_mtime and clock_ms.
 
 
 9  The language configuration editor (C174)

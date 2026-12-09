@@ -18,7 +18,8 @@
  * Bulk text: many lines of the buffer or of a file in one call of a
  * primitive (buffer_line_count, buffer_get_lines, buffer_set_lines,
  * buffer_append_hex, buffer_mark_saved, buffer_write_file,
- * buffer_read_file, read_file_lines and write_file_lines).  See docs/MACRO-REDESIGN.txt section 8.4.
+ * buffer_read_file, read_file_lines and write_file_lines).  See
+ * docs/MACRO-REDESIGN.txt section 8.4.
  */
 
 #define _POSIX_C_SOURCE 200809L

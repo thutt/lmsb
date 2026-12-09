@@ -171,7 +171,6 @@ setup(const char *config_text)
     session_env_init(env);
     memset(&places, 0, sizeof places);
     places.config_override = config_path;
-    places.xdg_state = NULL;
     places.home = root;
     places.state_override = state_root;
     places.directory = project;
@@ -288,6 +287,20 @@ pending(void)
     CHECK(run("t::current") == 0);
     snprintf(command, sizeof command, "autosave::pending %d",
              conv_int(int_result));
+    CHECK(run(command) == 0);
+}
+
+
+/* Give the answer of the person (a key) to the question about the recovery
+ * file of the current buffer. */
+static void
+answer(int key)
+{
+    char command[64];
+
+    CHECK(run("t::current") == 0);
+    snprintf(command, sizeof command, "autosave::answer %d %d",
+             conv_int(int_result), key);
     CHECK(run(command) == 0);
 }
 
@@ -701,10 +714,10 @@ test_recover(void)
 
     /* An Esc leaves it for later, the answer y recovers the text, which is
      * then modified and is not written again at once. */
-    CHECK(run("autosave::answer 0") == 0);
+    answer(0);
     CHECK(helper_exists(recovery) != 0);
     CHECK(buffer_modified(editor.buffer) == 0);
-    CHECK(run("autosave::answer 121") == 0);
+    answer(121);
     CHECK_TEXT(message_of(), "Recovered the autosaved text.");
     bytes = buffer_to_bytes(editor.buffer, &length);
     CHECK(bytes != NULL && length == 19);
@@ -727,7 +740,7 @@ test_recover(void)
     type("b");
     CHECK(run("autosave::now") == 0);
     CHECK(helper_exists(recovery) != 0);
-    CHECK(run("autosave::answer 110") == 0);
+    answer(110);
     CHECK(helper_exists(recovery) == 0);
     teardown();
 }

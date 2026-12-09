@@ -19,12 +19,12 @@
  * The session environment of the editor and the primitives of the macro
  * language which use it: the configuration (config_get, config_set,
  * config_save and others), the session state (state_save, state_restore and
- * the parts), the colors (color_set, color_get, color_scheme and others) and
- * the autosave (autosave_now and others).  The list, the arguments and what
- * each returns are in docs/MACRO-PRIMITIVES.txt.
+ * the parts) and the colors (color_set, color_get, color_scheme and others).
+ * The list, the arguments and what each returns are in
+ * docs/MACRO-PRIMITIVES.txt.
  *
  * The environment (struct session_env) holds the configuration, the color
- * scheme, the state and the autosave of one editor.  The program makes one,
+ * scheme and the state of one editor.  The program makes one,
  * starts it (session_env_load_config, then session_env_start once the macro
  * directories are known) and attaches it with macro_config_attach; the
  * primitives, which editor_init registers, work on the attached one.  With
@@ -35,7 +35,6 @@
 #ifndef MACRO_CONFIG_H
 #define MACRO_CONFIG_H
 
-#include "autosave.h"
 #include "colors.h"
 #include "config.h"
 #include "files.h"
@@ -54,7 +53,6 @@ struct view;
  * the environment, a test gives its own.  Any may be NULL. */
 struct session_places {
     const char *config_override;    /* LMSB_CONFIG. */
-    const char *xdg_state;          /* XDG_STATE_HOME. */
     const char *home;               /* HOME. */
     const char *state_override;     /* LMSB_STATE_DIR. */
     const char *directory;          /* The working directory (a whole path). */
@@ -65,10 +63,8 @@ struct session_env {
     struct color_scheme scheme;
     struct session_state state;
     struct statedir dir;            /* The state directory. */
-    struct autosave autosave;
     char state_path[PATH_MAX];      /* The session file of the project. */
     char project[PATH_MAX];
-    char recovery_default[PATH_MAX];
     char (*dirs)[PATH_MAX];         /* The macro directories (not owned). */
     size_t dir_count;
     unsigned long palette_serial;   /* Counts the changes of the colors. */
@@ -76,8 +72,7 @@ struct session_env {
 };
 
 
-/* Make an empty environment with the default scheme and a real clock; the
- * clock of the autosave may be replaced (autosave_init) before the start. */
+/* Make an empty environment with the default scheme. */
 void
 session_env_init(struct session_env *env);
 
@@ -99,7 +94,7 @@ session_env_load_config(struct session_env *env,
 /*
  * Second part of the start, when the macro directories are known (they are
  * kept, and must stay valid): the color scheme named by the configuration, the
- * autosave settings, the project directory and the state file.  The state is
+ * project directory and the state file.  The state is
  * read; the notes get a line for each problem.
  */
 void

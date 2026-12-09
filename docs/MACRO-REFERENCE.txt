@@ -5414,21 +5414,6 @@ docs/STATE-FORMAT.txt.
       them.  Returns 1; 0, with the message "Invalid color: must be 0-255",
       for a number outside 0 to 255.
 
-  autosave_now ()
-      Writes the recovery file of the buffer now, if it has changes.  Returns
-      the number written (0 or 1), or -1 after a failure.
-
-  autosave_set (int enabled, int idle, int interval)
-      Switches autosave on or off and sets the idle time and the forced
-      interval in seconds (1 to 86400).  Returns 1, or 0 for a time out of
-      range.
-
-  autosave_get (out int enabled, out int idle, out int interval)
-      The settings.  Returns 1.
-
-  autosave_discard ()
-      Removes the recovery file of the buffer.  Returns 1.
-
 The tests of the examples start a session of their own (the line "session" of
 an .expect file) with its files in a directory made for the test.
 
@@ -5580,7 +5565,8 @@ an .expect file) with its files in a directory made for the test.
           int recovery(void)
           {
               insert("x");
-              return autosave_now() * 10 + autosave_discard();
+              autosave::discard();
+              return inq_modified();
           }
       }
   [config_more.expect]
@@ -5596,7 +5582,7 @@ an .expect file) with its files in a directory made for the test.
       run config_more::unknown
       result 1
       run config_more::recovery
-      result 11
+      result 1
 
   [state_files.cb]
       module state_files {
@@ -5650,13 +5636,8 @@ an .expect file) with its files in a directory made for the test.
       module autosave_demo {
           string settings(void)
           {
-              int enabled, idle, interval;
-              string text;
-
-              autosave_set(1, 30, 300);
-              autosave_get(enabled, idle, interval);
-              sprintf(text, "%d %d %d", enabled, idle, interval);
-              return text;
+              autosave::on(30, 300);
+              return autosave::status();
           }
       }
   [autosave_demo.expect]
@@ -6692,8 +6673,9 @@ buffer; "void" macros return nothing.)
   autosave::on (int idle, int interval)
   autosave::off ()
   autosave::discard ()
+  autosave::status ()
       Write the recovery file now; switch autosave on (seconds) or off;
-      remove the file.
+      remove the file; the settings as text "ENABLED IDLE INTERVAL".
   compile::build_key ()
   compile::build_now ()
   compile::build_ask ()
@@ -10854,10 +10836,6 @@ names, with the place where each is described.
   autosave::now                      9.14
   autosave::off                      9.14
   autosave::on                       9.14
-  autosave_discard                   9.11
-  autosave_get                       9.11
-  autosave_now                       9.11
-  autosave_set                       9.11
   beep                               9.25
   buffer_append_hex                  9.27
   buffer_get_lines                   9.27

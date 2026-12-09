@@ -80,13 +80,10 @@ setup(const char *config_text)
     session_env_init(env);
     memset(&places, 0, sizeof places);
     places.config_override = config_path;
-    places.xdg_state = NULL;
     places.home = root;
     places.directory = project;
     session_env_load_config(env, &places);
     session_env_start(env, &places, editor.dirs, editor.dir_count);
-    snprintf(env->autosave.directory, sizeof env->autosave.directory, "%s",
-             recovery);
     macro_config_attach(env);
 }
 

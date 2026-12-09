@@ -26,7 +26,7 @@ while the person keeps typing.  A buffer is written again only after a new
 change, and after a failed write it is tried again after 30 seconds.  The
 status row shows "Autosave complete." after a write, and the session is saved
 with it.  The module does its work on the events of the editor
-({x:prog-primitives-events}) and by a timer which runs only while a buffer
+({n:prog-primitives-events}) and by a timer which runs only while a buffer
 waits; it is started when the editor starts.  The commands below switch it on
 and off and write one recovery file at once.
 
@@ -67,15 +67,15 @@ message.
 
 .h3 The recovery after a crash [mac-autosave-recover]
 The module removes the recovery file after the buffer is saved, when the
-buffer is deleted and at a normal exit; after a crash it stays.  When the editor starts and a recovery
-file exists for the file of the current buffer which is not older than the
-file, the status row asks
+buffer is deleted and at a normal exit; after a crash it stays.  When the
+editor starts, and when a file is opened later, and a recovery file exists for
+the file which is not older than the file, the status row asks
 "A recovery file exists for FILE.  Recover it? (y/n/Esc)".  The answer y puts
 its text into the buffer, which then counts as changed; n removes the
 recovery file; {k:Esc} leaves it for later.
 
 .h2 Settings [mac-autosave-settings]
-The module reads these settings when it starts; {c:autosave::on} and
+The module reads these settings when it first needs them; {c:autosave::on} and
 {c:autosave::off} change them for the session only.
 .table 22 14 24
 Setting | Default | Meaning
