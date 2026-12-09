@@ -7759,6 +7759,18 @@ whole translate is one step of undo.
       not 0.  Returns the number of replacements.  The cursor ends after the
       last replacement.
 
+  set_translate_command (string command)
+      Sets the command which a translate in the mode 2 runs for each match to
+      ask whether to change it, with the cursor at the start of the match and
+      these arguments: the line and the column of the start of the match, the
+      line and the column of its end (from one) and the replacement as it was
+      given.  It answers with the number of a key: 121 (y) changes the match,
+      110 (n) leaves it, 103 (g) changes it and all the others, 111 (o)
+      changes it and stops; anything else, a failing command and no command
+      ("") stop the translate (status 5).  The command must not change the
+      text.  The first command is search::translate_choice.  Returns the
+      command which was set before.
+
   translate_again ()
       The last translate again, in its direction and mode.  Returns the
       number of replacements ("No previous translate pattern." if there was
@@ -11517,6 +11529,7 @@ names, with the place where each is described.
   set_search                         9.17
   set_search_pattern                 9.17
   set_top_left                       9.9
+  set_translate_command              9.17
   set_undo_limit                     9.8
   set_window                         9.9
   slide_in                           9.12

@@ -440,6 +440,37 @@ test_translate_prims(void)
     CHECK(strstr(fx.editor.message, "No block is marked") != NULL);
     finish(&fx);
 
+    /* A macro decides for each match (set_translate_command): the command
+     * gets the place of the match and the replacement, and answers with n
+     * at the second match and g at the fourth. */
+    start(&fx, "a a a a a\n");
+    {
+        static const char source[] =
+            "module tk { string seen; int count; "
+            "int pick(int l, int c, int el, int ec, string rep) { "
+            "count++; if (count == 1) { sprintf(seen, \"%d %d %d %d %s\", l, "
+            "c, el, ec, rep); } "
+            "if (count == 2) { return 110; } "
+            "if (count == 4) { return 103; } return 121; } "
+            "string first() { return seen; } }";
+        struct macro_error error;
+
+        CHECK(macro_load_string(fx.editor.engine, "tk.cb", source,
+                                strlen(source), &error) == 0);
+    }
+    CHECK(go(&fx, "return set_translate_command(\"tk::pick\") == "
+              "\"search::translate_choice\";") == 1);
+    CHECK(go(&fx, "return translate(\"a\", \"b\", 1, 1, 1, 0, 2);") == 4);
+    CHECK(buffer_is(&fx, "b a b b b\n"));
+    CHECK(go(&fx, "return tk::first() == \"1 1 1 2 b\";") == 1);
+    CHECK(go(&fx, "return set_translate_command(\"\") == \"tk::pick\";") ==
+          1);
+    run(&fx, "move_abs 1 1");
+    CHECK(go(&fx, "return translate(\"b\", \"c\", 1, 1, 1, 0, 2);") == 0);
+    CHECK(buffer_is(&fx, "b a b b b\n"));
+    CHECK(go(&fx, "string m; int w; return inq_search_status(m, w);") == 5);
+    finish(&fx);
+
     /* A block limits it: lines, then characters, then columns. */
     start(&fx, "aa\naa\naa\naa\n");
     run(&fx, "move_abs 3 1");

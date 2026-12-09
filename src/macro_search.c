@@ -22,8 +22,8 @@
 #include "macro_search.h"
 
 #include "cursor.h"
-#include "macro_dialog.h"
 #include "macro_marks.h"
+#include "macro_vm.h"
 #include "marks.h"
 #include "screen.h"
 #include "search.h"
@@ -35,6 +35,8 @@
 #include <string.h>
 
 #define MESSAGE_TEXT 160
+#define ASK_COMMAND_MAX 128
+#define ASK_COMMAND_DEFAULT "search::translate_choice"
 
 struct macro_search {
     int64_t regexp;             /* 0 plain text, 1 the syntax is on. */
@@ -52,6 +54,7 @@ struct macro_search {
     char replacement[SEARCH_PATTERN_MAX];
     int64_t forward;            /* 1: the last search went forward. */
     int64_t translate_mode;     /* 0 first, 1 all, 2 ask. */
+    char ask_command[ASK_COMMAND_MAX];  /* The command which asks (mode 2). */
     int translate_forward;
     int have_search;
     int have_translate;
@@ -89,6 +92,8 @@ state_of(struct macro_editor *editor)
         state->forward = 1;
         state->translate_forward = 1;
         state->translate_mode = 2;
+        snprintf(state->ask_command, sizeof state->ask_command, "%s",
+                 ASK_COMMAND_DEFAULT);
         editor->search = state;
     }
 
@@ -478,36 +483,78 @@ prim_search_string(struct macro_call *call)
 /* ---- translate ---- */
 
 struct ask_context {
+    struct macro_call *call;
     struct macro_editor *editor;
-    struct re_pos match_end;    /* The end of the match which is shown. */
+    const struct macro_search *state;
+    const char *replacement;    /* The replacement as it was given. */
 };
 
 
-static int
-ask_choice(struct macro_editor *editor, const char *question,
-           const char *choices)
-{
-    if (editor->dialogs != NULL && editor->dialogs->host != NULL) {
-        return macro_dialog_ask(editor->dialogs, question, choices);
-    }
-    if (editor->ask != NULL) {
-        return editor->ask(editor->hook_context, question, choices);
-    }
-
-    return 0;
-}
-
-
-/* The question of a translate: the cursor goes to the match first. */
+/*
+ * The question of a translate which asks for each match: the cursor goes to
+ * the start of the match, and then the command of the state is run with the
+ * start line and column and the end line and column of the match (from one)
+ * and the replacement text as it was given.  It answers with the number of
+ * a key: 'y' to change the match, 'n' to leave it, 'g' to change it and all
+ * the others, 'o' to change it and stop, or zero to cancel.  No command, a
+ * command which fails and any other answer cancel.
+ */
 static int
 translate_choice_hook(void *context, struct re_pos start, struct re_pos end)
 {
     struct ask_context *ask = context;
+    const struct buffer *buffer = buffer_of(ask->editor);
+    struct macro_value args[5];
+    struct macro_value result;
+    struct macro_error error;
+    int64_t answer = 0;
+    size_t i;
+    int rc;
 
-    ask->match_end = end;
     cursor_to(ask->editor, start);
+    if (ask->state->ask_command[0] == '\0') {
+        return 0;
+    }
+    memset(args, 0, sizeof args);
+    memset(&result, 0, sizeof result);
+    macro_value_set_int(&args[0], to_int(start.line, 1));
+    macro_value_set_int(&args[1], to_int(buffer_column_of_offset(
+        buffer, start.line, start.offset), 1));
+    macro_value_set_int(&args[2], to_int(end.line, 1));
+    macro_value_set_int(&args[3], to_int(
+        end.line < buffer_line_count(buffer) ?
+        buffer_column_of_offset(buffer, end.line, end.offset) : 0, 1));
+    rc = macro_value_set_string(&args[4], ask->replacement);
+    if (rc == 0 &&
+        macro_execute_args(ask->call->engine, NULL, ask->state->ask_command,
+                           args, sizeof args / sizeof args[0], &result,
+                           &error) != 0) {
+        char text[sizeof error + 64];
 
-    return ask_choice(ask->editor, "Change [Yes|No|Global|One]?", "yngo");
+        macro_error_format(&error, text, sizeof text);
+        complain(ask->call, text);
+    } else if (rc == 0 && result.type == MACRO_INT) {
+        answer = result.i;
+    }
+    macro_value_clear(&result);
+    for (i = 0; i < sizeof args / sizeof args[0]; i++) {
+        macro_value_clear(&args[i]);
+    }
+
+    switch (answer) {
+    case 'y':
+        return 'y';
+    case 'n':
+        return 'n';
+    case 'g':
+        return 'g';
+    case 'o':
+        return 'o';
+    default:
+        break;
+    }
+
+    return 0;
 }
 
 
@@ -547,8 +594,10 @@ run_translate(struct macro_call *call, struct macro_editor *editor,
 
         return 0;
     }
+    ask.call = call;
     ask.editor = editor;
-    ask.match_end = cursor_pos(editor);
+    ask.state = state;
+    ask.replacement = replacement;
     if (undo != NULL) {
         undo_break(undo);
     }
@@ -859,6 +908,35 @@ prim_set_search_pattern(struct macro_call *call)
 }
 
 
+/*
+ * set_translate_command (command): the command which a translate in the mode
+ * 2 runs for each match, to ask whether to change it (see
+ * translate_choice_hook).  An empty command cancels such a translate at the
+ * first match.  The first command is search::translate_choice.  Returns the
+ * command which was set before.
+ */
+static int
+prim_set_translate_command(struct macro_call *call)
+{
+    struct macro_editor *editor = editor_of(call);
+    struct macro_search *state = state_of(editor);
+    const char *command = macro_arg_string(call, 0);
+    char old[ASK_COMMAND_MAX];
+
+    if (state == NULL) {
+        return macro_fail(call, "Out of memory.");
+    }
+    if (strlen(command) >= sizeof state->ask_command) {
+        return macro_fail(call, "set_translate_command: the command is "
+                          "longer than 127 bytes");
+    }
+    snprintf(old, sizeof old, "%s", state->ask_command);
+    snprintf(state->ask_command, sizeof state->ask_command, "%s", command);
+
+    return macro_return_string(call, old);
+}
+
+
 /* inq_search_status (message, position): how the last search or translate
  * ended: 0 found, 1 not found, 2 bad pattern, 3 too many steps, 4 no block,
  * 5 cancelled.  The message and the character of the pattern (from one)
@@ -888,6 +966,7 @@ static const struct macro_primitive primitives[] = {
     { "search_string", "ssiiI", prim_search_string },
     { "translate", "ssiiiii", prim_translate },
     { "translate_again", "", prim_translate_again },
+    { "set_translate_command", "s", prim_set_translate_command },
     { "set_search", "si", prim_set_search },
     { "inq_search", "s", prim_inq_search },
     { "inq_search_match", "IIII", prim_inq_search_match },

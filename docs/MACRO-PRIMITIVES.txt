@@ -971,11 +971,17 @@ module macros/autosave.cb does the work on the events of the core.)
   set_search_pattern     done.  set_search_pattern (search, translate,
                          replacement): puts the last patterns back (a restored
                          session).  Returns 1.
+  set_translate_command  done.  C197.  set_translate_command (command): the
+                         macro command which the mode 2 of translate runs
+                         for each match (the place of the match, the
+                         replacement); it answers y n g o as a number, 0
+                         stops.  The first one is search::translate_choice.
+                         Returns the command set before.
   translate              done.  translate (pattern, replacement, regexp, case,
                          direction, block, mode): replaces the matches from
                          the cursor, forward if "direction" is not 0.  The mode
                          is 0 the first match only, 1 all of them, 2 ask for
-                         each (the question "Change [Yes|No|Global|One]?" with
+                         each (a macro asks "Change [Yes|No|Global|One]?" with
                          the keys y n g o; Esc stops).  The replacement has
                          \0 to \9, \c, \n, \t, \xHH, \\, \U, \L, \E.  Returns
                          the number of replacements.  One step of undo.  The
