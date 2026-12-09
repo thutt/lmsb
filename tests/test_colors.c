@@ -31,6 +31,9 @@
 #include "session_helpers.h"
 #include "x11colors.h"
 
+#include <stdio.h>
+#include <string.h>
+
 static char root[PATH_MAX];
 
 
@@ -573,6 +576,113 @@ test_shipped(void)
 }
 
 
+/* Whether two entries of the palette have the same color. */
+static int
+same_color(const struct rgb *palette, unsigned int first, unsigned int second)
+{
+    return memcmp(&palette[first], &palette[second], sizeof palette[0]) == 0;
+}
+
+
+/* The number of pairs of entries which the selector shows and which have the
+ * same color; the entries are compared one with the other, without the help
+ * of colors_selector_shows.  Each pair is written to the output. */
+static unsigned int
+selector_pairs(const struct color_scheme *scheme, const char *name)
+{
+    unsigned int pairs = 0;
+    unsigned int first;
+    unsigned int second;
+
+    for (first = 0; first < PALETTE_COUNT; first++) {
+        for (second = first + 1; second < PALETTE_COUNT; second++) {
+            if (colors_selector_shows(scheme->palette, first) != 0 &&
+                colors_selector_shows(scheme->palette, second) != 0 &&
+                same_color(scheme->palette, first, second)) {
+                printf("%s: selector shows %u and %u in one color\n", name,
+                       first, second);
+                pairs++;
+            }
+        }
+    }
+
+    return pairs;
+}
+
+
+/* The selector (the grid of the dialog Color, C170) shows no color twice, in
+ * the built-in scheme and in every scheme which lmsb ships; it shows all
+ * sixteen colors of the text modes and every number of the cube and the
+ * greys but one (231, the white which the text modes have); and only the
+ * numbers of the roles are left out where they copy another entry. */
+static void
+test_selector_distinct(void)
+{
+    static const char *const names[] = {
+        "brief", "contrast", "dark", "light"
+    };
+    char dirs[1][PATH_MAX];
+    char message[512];
+    struct color_scheme scheme;
+    struct color_scheme copy;
+    struct colors_report report;
+    size_t k;
+    unsigned int i;
+
+    snprintf(dirs[0], sizeof dirs[0], "%s", LMSB_MACROS_SOURCE);
+    for (k = 0; k <= sizeof names / sizeof names[0]; k++) {
+        const char *name = k == 0 ? "default" : names[k - 1];
+        unsigned int hidden = 0;
+
+        if (k == 0) {
+            colors_default(&scheme);
+        } else {
+            CHECK(colors_load(&scheme, dirs, 1, name, &report, message,
+                              sizeof message) == COLORS_OK);
+        }
+        CHECK(selector_pairs(&scheme, name) == 0);
+        for (i = 0; i < PALETTE_COUNT; i++) {
+            if (colors_selector_shows(scheme.palette, i) == 0) {
+                hidden++;
+                CHECK(i >= COLORS_ROLE_BASE + 2 * ROLE_COUNT ?
+                      i == 231 : (i >= COLORS_ROLE_BASE));
+            }
+        }
+        for (i = 0; i < COLORS_ROLE_BASE; i++) {
+            CHECK(colors_selector_shows(scheme.palette, i) != 0);
+        }
+        CHECK(hidden < 2 * ROLE_COUNT + 1);
+
+        /* The check can fail: two shown entries of one color are found. */
+        copy = scheme;
+        copy.palette[100] = copy.palette[101];
+        CHECK(colors_selector_shows(copy.palette, 100) != 0);
+        CHECK(colors_selector_shows(copy.palette, 101) == 0);
+        copy.palette[101] = scheme.palette[101];
+        copy.palette[20] = copy.palette[3];
+        CHECK(colors_selector_shows(copy.palette, 20) == 0);
+        CHECK(colors_selector_shows(copy.palette, 3) != 0);
+    }
+    /* The entries of the built-in palette outside the roles are all
+     * different, with the one exception named above. */
+    colors_default(&scheme);
+    for (i = 0; i < PALETTE_COUNT; i++) {
+        unsigned int j;
+
+        for (j = i + 1; j < PALETTE_COUNT; j++) {
+            int roles = (i >= COLORS_ROLE_BASE &&
+                         i < COLORS_ROLE_BASE + 2 * ROLE_COUNT) ||
+                        (j >= COLORS_ROLE_BASE &&
+                         j < COLORS_ROLE_BASE + 2 * ROLE_COUNT);
+
+            if (roles == 0 && same_color(scheme.palette, i, j)) {
+                CHECK(i == 15 && j == 231);
+            }
+        }
+    }
+}
+
+
 /* The colors of the button roles of a scheme which names none (worklist
  * C94): worked out from the roles dialog and selected, whatever they are. */
 static void
@@ -671,6 +781,7 @@ main(void)
     test_bad_scheme();
     test_find_and_load();
     test_shipped();
+    test_selector_distinct();
     helper_remove_tree(root);
     if (failures != 0) {
         printf("test_colors: %d checks failed\n", failures);

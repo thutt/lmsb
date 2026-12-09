@@ -76,6 +76,18 @@ come the colors of the roles of the scheme (numbers 16 to 73) and the 6 by 6
 by 6 cube and the greys, as the scheme has them.  The 16 names of the DOS
 colors, which the old list showed, are no longer in the dialog.
 
+No color twice (C170). The numbers 16 to 73 are the slots of the roles, which
+hold the colors of the roles, and in the built-in scheme these are copies of
+the 16 DOS colors (the block background of number 29 is the number 3,
+#00aaaa). The grid shows a number only when no entry of more weight has its
+color (colors_selector_shows: the DOS colors, then the cube and the greys,
+then the roles; the lower number wins among equals); the other cells are drawn
+as a light hatch on the background of the dialog. A cell cannot be made
+distinct by changing the slot, because a role needs its exact color, and no
+more slots exist (a cell holds 8 bits). tests/test_colors.c
+(test_selector_distinct) checks every pair of shown entries in the built-in
+scheme and in the shipped ones.
+
 The grid with the keyboard (C54).  The fields take typed numbers as before.
 Alt-G (the hot key of the text above the grid) goes to the grid, and so does
 Tab from the last button (the grid is the last control, so that Tab from the

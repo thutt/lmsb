@@ -261,6 +261,19 @@ colors_rgb(const struct color_scheme *scheme, unsigned int number);
 
 
 /*
+ * Whether the selector of colors (the grid of the dialog Color) shows the
+ * palette number.  It shows a number unless an entry of more weight has the
+ * same color, so that no color is shown twice.  The weight is: the sixteen
+ * colors of the text modes first, then the cube and the greys, then the
+ * numbers of the roles (COLORS_ROLE_BASE and up), which copy the colors of
+ * the others in the built-in scheme; between two entries of one kind the
+ * lower number wins.  "palette" has PALETTE_COUNT entries.
+ */
+int
+colors_selector_shows(const struct rgb *palette, unsigned int number);
+
+
+/*
  * Read a scheme from text (see docs/CONFIG-FORMAT.txt).  The scheme should
  * hold the default scheme before: a line sets one thing and the rest stays.
  * "report" may be NULL.  Returns the number of bad lines.

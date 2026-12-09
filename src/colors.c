@@ -93,6 +93,43 @@ colors_role_name(enum color_role role)
 }
 
 
+/* The kind of a palette number for the selector: 0 for the colors of the text
+ * modes, 1 for the cube and the greys, 2 for the numbers of the roles. */
+static unsigned int
+selector_kind(unsigned int number)
+{
+    if (number < COLORS_ROLE_BASE) {
+        return 0;
+    }
+    if (number < COLORS_ROLE_BASE + 2 * ROLE_COUNT) {
+        return 2;
+    }
+
+    return 1;
+}
+
+
+int
+colors_selector_shows(const struct rgb *palette, unsigned int number)
+{
+    unsigned int kind = selector_kind(number);
+    unsigned int other;
+
+    for (other = 0; other < PALETTE_COUNT; other++) {
+        unsigned int other_kind = selector_kind(other);
+
+        if (other != number &&
+            (other_kind < kind || (other_kind == kind && other < number)) &&
+            memcmp(&palette[other], &palette[number], sizeof palette[0]) ==
+            0) {
+            return 0;
+        }
+    }
+
+    return 1;
+}
+
+
 int
 colors_role_find(const char *name)
 {
