@@ -7582,8 +7582,6 @@ they show the results which need none.
       result 0
       error-message no_such_form: not a remote name (use /ssh:user@host:/path).
 
-      result 0
-
 
 9.17  Search and translate
 
@@ -9994,8 +9992,9 @@ as on local files.  The design is in docs/MACRO-REDESIGN.txt, section 6.
       file which is read only on the other end. A read puts the text into
       the buffer, takes the name and the identity of the file, marks the
       buffer as not changed and as read only when the identity says that the
-      login may not write the file; a save marks the buffer as saved if it was not
-      changed meanwhile.  Returns: 1, or 0 if there is no such operation.
+      login may not write the file; a save marks the buffer as saved if it
+      was not changed meanwhile.  Returns: 1, or 0 if there is no such
+      operation.
 
   file_op_identity (int token, int exists, int size, int mtime_sec,
                     int mtime_nsec, int mode, int owner, int group,
