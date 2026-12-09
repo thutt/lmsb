@@ -1,0 +1,101 @@
+/*
+ * Copyright (c) 2026 Logic Magicians Software
+ *
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * Test of the layers (item C187): a modal layer which a macro draws and
+ * which gets the keys.  The program tests/test_macro_core.c sends keys to the
+ * stack of layers and looks at what is drawn.
+ */
+
+module core_layers {
+    string typed;
+    int closes;
+    int pushed;
+
+    static void on_draw(int rows, int columns, int id)
+    {
+        layer_fill(0, 0, columns, rows, 0);
+        layer_text(0, 1, "Typed: " + typed, 1);
+        layer_text(1, 1, "Layer " + num(id), 2);
+    }
+
+
+    static string num(int n)
+    {
+        string t;
+
+        sprintf(t, "%d", n);
+        return t;
+    }
+
+
+    static int on_key(string name, string text, int id)
+    {
+        if (name == "Esc") {
+            return 0;
+        }
+        typed += text;
+        return 1;
+    }
+
+
+    static void on_close(int id)
+    {
+        closes++;
+    }
+
+
+    string start(void)
+    {
+        typed = "";
+        closes = 0;
+        pushed = layer_push("core_layers::on_key", "core_layers::on_draw",
+                            "core_layers::on_close", 2, 1, 20, 3);
+        if (pushed == 0) {
+            return "layer_push: " + inq_core_error();
+        }
+        return "";
+    }
+
+
+    int count_closes(void)
+    {
+        return closes;
+    }
+
+
+    string typed_text(void)
+    {
+        return typed;
+    }
+
+
+    // The layer is taken off by the macro.
+    string pop_test(void)
+    {
+        int id = layer_push("core_layers::on_key", "", "core_layers::on_close",
+                            0, 0, 5, 1);
+
+        if (id == 0) {
+            return "layer_push";
+        }
+        if (layer_pop() != 1 || layer_pop() != 0) {
+            return "layer_pop";
+        }
+        return "";
+    }
+}

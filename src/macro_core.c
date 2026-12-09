@@ -24,6 +24,7 @@
 
 #include "macro_core.h"
 #include "conv.h"
+#include "bufferlist.h"
 #include "macro_edit.h"
 #include "macro_vm.h"
 
@@ -221,6 +222,9 @@ macro_core_free(struct macro_core *core)
 {
     size_t i;
 
+    macro_layers_free(core);
+    macro_timers_free(core);
+    macro_events_free(core);
     macro_askpass_free(core);
     macro_filehandler_free(core);
     macro_jobs_free(core);
@@ -269,6 +273,22 @@ int
 macro_core_has_room(const struct macro_core *core)
 {
     return core->queue_count + 64 < CORE_QUEUE_MAX;
+}
+
+
+int
+macro_core_queue_timer(struct macro_core *core, int id, const char *module,
+                       const char *command, const struct macro_value *args,
+                       size_t count)
+{
+    int rc = macro_core_queue(core, module, command, args, count);
+
+    if (rc == 0) {
+        core->queue[(core->queue_head + core->queue_count - 1) %
+                    core->queue_capacity].timer = id;
+    }
+
+    return rc;
 }
 
 
@@ -347,6 +367,8 @@ size_t
 macro_core_poll(struct macro_core *core)
 {
     macro_askpass_poll(core);
+    macro_timers_poll(core);
+    macro_layers_poll(core);
 
     return macro_jobs_poll(core);
 }
@@ -358,6 +380,7 @@ macro_core_deliver(struct macro_core *core, int budget_ms)
     long long end = clock_ms() + budget_ms;
     size_t done = 0;
 
+    macro_core_flush_changes(core);
     if (core->delivering != 0 || macro_running(core->engine) != 0) {
         return 0;
     }
@@ -383,6 +406,9 @@ macro_core_deliver(struct macro_core *core, int budget_ms)
             macro_engine_message(core->engine, 1, text);
         }
         macro_value_clear(&result);
+        if (event.timer != 0) {
+            macro_timers_delivered(core, event.timer);
+        }
         event_clear(&event);
         done++;
         if (clock_ms() >= end) {
@@ -399,12 +425,27 @@ int
 macro_core_wait_ms(const struct macro_core *core)
 {
     int wait = macro_jobs_wait_ms(core);
+    int timers = macro_timers_wait_ms(core);
 
     if (core->queue_count > 0) {
         return 0;
     }
+    if (timers >= 0 && (wait < 0 || timers < wait)) {
+        wait = timers;
+    }
 
     return wait;
+}
+
+
+int
+macro_core_buffer_id(const struct macro_editor *editor)
+{
+    if (editor->buffers == NULL || editor->buffers->active == NULL) {
+        return 1;
+    }
+
+    return editor->buffers->active->id;
 }
 
 
@@ -466,7 +507,10 @@ macro_core_register(struct macro_engine *engine)
 
     return macro_jobs_register(engine) != 0 ||
         macro_filehandler_register(engine) != 0 ||
-        macro_askpass_register(engine) != 0;
+        macro_askpass_register(engine) != 0 ||
+        macro_events_register(engine) != 0 ||
+        macro_timers_register(engine) != 0 ||
+        macro_layers_register(engine) != 0;
 }
 
 

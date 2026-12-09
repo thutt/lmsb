@@ -287,4 +287,19 @@ module core_engine {
         }
         return list_count(names);
     }
+
+
+    // A macro which never ends: the engine stops it (budget, stop request).
+    int spin(int n)
+    {
+        int i = 0;
+
+        loop {
+            i++;
+            if (n != 0 && i == n) {
+                test_stop();
+            }
+        }
+        return i;
+    }
 }

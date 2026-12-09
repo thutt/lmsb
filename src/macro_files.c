@@ -25,7 +25,9 @@
 #include "bufferlist.h"
 #include "buffer.h"
 #include "files.h"
+#include "conv.h"
 #include "macro_config.h"
+#include "macro_core.h"
 #include "macro_lang.h"
 #include "macro_marks.h"
 #include "macro_ui.h"
@@ -133,6 +135,10 @@ save(struct macro_call *call, struct macro_editor *ed)
              buffer_size(ed->file->buffer), ed->file->path);
     macro_call_message(call, 0, line);
     macro_config_file_saved(ed->file->path, ed->view);
+    if (ed->core != NULL) {
+        macro_core_fire(ed->core, EV_FILE_SAVED, "is",
+                        conv_long(macro_core_buffer_id(ed)), ed->file->path);
+    }
 
     /* The undo point of the save. */
     if (ed->marks != NULL) {
@@ -238,6 +244,10 @@ prim_edit_file(struct macro_call *call)
     view_goto(ed->view, 0, 0);
     if (status == FILES_OK || status == FILES_NEW) {
         macro_config_file_opened(name, ed->view);
+        if (ed->core != NULL) {
+            macro_core_fire(ed->core, EV_FILE_OPENED, "is",
+                            conv_long(macro_core_buffer_id(ed)), name);
+        }
     }
     macro_ui_file_opened(ed);
     if (status == FILES_PENDING) {

@@ -28,6 +28,7 @@
 #include "lang.h"
 #include "langreg.h"
 #include "macro_config.h"
+#include "macro_core.h"
 #include "conv.h"
 #include "unused.h"
 
@@ -208,6 +209,11 @@ current_language(struct macro_editor *editor, struct macro_lang *state)
         state->detected = 1;
         if (found != state->current && found != NULL) {
             lang_apply_tabs(found, buffer);
+            if (editor->core != NULL) {
+                macro_core_fire(editor->core, EV_LANGUAGE_SET, "is",
+                                conv_long(macro_core_buffer_id(editor)),
+                                found->name);
+            }
         }
         state->current = found;
     }
@@ -542,6 +548,10 @@ prim_set_language(struct macro_call *call)
     state->explicit_choice = 1;
     state->source = LANG_SOURCE_CHOSEN;
     lang_apply_tabs(lang, editor->view->buffer);
+    if (editor->core != NULL) {
+        macro_core_fire(editor->core, EV_LANGUAGE_SET, "is",
+                        conv_long(macro_core_buffer_id(editor)), lang->name);
+    }
 
     return macro_return_int(call, 1);
 }

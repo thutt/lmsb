@@ -228,8 +228,20 @@ bufferlist_add(struct bufferlist *list, const char *name, int scratch)
     unique_name(list, NULL, name, entry->name, sizeof entry->name);
     list->entries[list->count] = entry;
     list->count++;
+    if (list->lifetime != NULL) {
+        list->lifetime(list->lifetime_context, entry->id, 1, "");
+    }
 
     return entry;
+}
+
+
+void
+bufferlist_set_lifetime(struct bufferlist *list, bufferlist_lifetime lifetime,
+                        void *context)
+{
+    list->lifetime = lifetime;
+    list->lifetime_context = context;
 }
 
 
@@ -269,6 +281,10 @@ bufferlist_remove(struct bufferlist *list, struct bufent *entry)
     }
     if (i == list->count) {
         return 1;
+    }
+    if (list->lifetime != NULL) {
+        list->lifetime(list->lifetime_context, entry->id, 0,
+                       entry->file.path != NULL ? entry->file.path : "");
     }
     if (list->removed != NULL) {
         entry->proxy = entry->file;

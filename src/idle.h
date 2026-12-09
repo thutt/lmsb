@@ -44,6 +44,7 @@
 #define IDLE_MAX 8              /* Tasks at most. */
 #define IDLE_COMMAND 256        /* Bytes of the command, with its end. */
 #define IDLE_BUDGET_MS 20       /* The time of one slice. */
+#define IDLE_RUN_BUDGET_MS 200  /* The most time which a slice may take. */
 
 struct idle_task {
     int id;                     /* From one, never used again; 0 is free. */

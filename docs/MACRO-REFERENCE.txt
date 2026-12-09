@@ -10084,6 +10084,58 @@ design is in docs/MACRO-REDESIGN.txt, section 5.
       Tells whether the person cancelled a question of the job with the tag.
       Returns: 1 or 0.
 
+9.30  Events of the core, timers and layers
+
+The editor fires events (a file was opened, a key was pressed, the editor is
+idle) for macros to listen to; timers run a command after a time; a layer is a
+modal rectangle which a macro draws and which gets the keys.  The design is in
+docs/MACRO-REDESIGN.txt, sections 7 and 9.
+
+  event_register (string event, string command)
+      Gives a command to an event of the editor (the names are in the table
+      above). Registered again, the same command stays once.  At most 16
+      commands for an event.  Returns: 1, or 0 if there are too many
+      commands for the event.
+
+  event_unregister (string event, string command)
+      Takes a command away from an event.  Returns: 1, or 0 if it was not
+      registered.
+
+  layer_fill (int row, int column, int width, int height, int role)
+      Fills an area of the layer with blanks in the role of the colors.
+      Returns: 1, or 0 if there is no layer.
+
+  layer_pop ()
+      Closes the layer of a macro which is on top.  Returns: 1, or 0 if
+      there is none.
+
+  layer_push (string key, string draw, string close, int x, int y, int width,
+              int height)
+      Puts a modal layer on the stack of layers, at the cell x, y of the
+      screen (from 0), with the size width and height.  The key command gets
+      each key as the arguments NAME TEXT ID and gives 1 to keep the layer
+      or 0 to close it.  The draw command gets ROWS COLUMNS ID, when the
+      layer is pushed and after each key, and draws with layer_text and
+      layer_fill.  The close command gets ID once, when the layer is closed
+      (by the key command, by layer_pop or after an error).  An empty
+      command means none.  Returns: The number of the layer, or 0 with the
+      reason in inq_core_error.
+
+  layer_text (int row, int column, string text, int role)
+      Writes text into the layer of a macro which is on top, at the row and
+      column of the layer (from 0), in the role of the colors (0 to 7).
+      Returns: 1, or 0 if there is no layer.
+
+  timer_cancel (int id)
+      Stops a timer.  An event of it which waits still runs.  Returns: 1, or
+      0 if there is no such timer.
+
+  timer_start (int ms, string command, int repeat)
+      Runs the command after ms milliseconds (from 10 to 86400000), with the
+      number of the timer as its only argument.  With repeat 1 the command
+      runs again after every period.  32 timers at a time.  Returns: The
+      number of the timer, or 0 with the reason in inq_core_error.
+
 10  Errors and limits
 =====================
 
@@ -10212,7 +10264,9 @@ the count starts again at each run from outside (a key, an event, a load)
 and goes on through the calls inside it.  The depth of the calls and the
 depth of the statements together bound the C stack, about 1 MB in the
 release build, 5 MB in the build which checks addresses; the usual stack of
-8 MB is enough.
+8 MB is enough.  The example which follows is run with the limit of one
+million steps, so that it ends at once in every build; the limit of the
+program is 100000000 steps and 10 seconds.
 
   [err_runaway.cb]
       module err_runaway {
@@ -10235,7 +10289,7 @@ release build, 5 MB in the build which checks addresses; the usual stack of
       }
   [err_runaway.expect]
       run err_runaway::spin
-      error err_runaway.cb:8:14: more than 100000000 steps (runaway macro?) (in
+      error err_runaway.cb:8:14: more than 1000000 steps (runaway macro?) (in
         err_runaway::spin)
       run err_runaway::deep 0
       error err_runaway.cb:16:16: calls nested more than 100 deep (runaway
@@ -10643,6 +10697,8 @@ names, with the place where each is described.
   dired::open                        9.22
   distance_to_tab                    9.6
   dos                                9.13
+  event_register                     9.30
+  event_unregister                   9.30
   exist                              9.25
   file_dir_list                      9.28
   file_handler_register              9.28
@@ -10724,6 +10780,10 @@ names, with the place where each is described.
   help_title                         9.24
   help_visit                         9.24
   inq_prior_command                  9.24
+  layer_fill                         9.30
+  layer_pop                          9.30
+  layer_push                         9.30
+  layer_text                         9.30
   list_slice                         9.27
   list_sort                          9.27
   list_unique                        9.27
@@ -11234,6 +11294,8 @@ names, with the place where each is described.
   term_text                         9.21
   term_title                        9.21
   time                               9.25
+  timer_cancel                       9.30
+  timer_start                        9.30
   top_of_buffer                      9.6
   top_of_window                      9.6
   transfer                           9.9

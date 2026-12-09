@@ -2765,8 +2765,12 @@ test_limits(void)
         CHECK_INT(run_int(e, source), 98 * 45);
     }
 
-    /* Runaway loops stop with an error, and the engine goes on. */
+    /* Runaway loops stop with an error, and the engine goes on.  The limit
+     * of steps is the one which the default was before the redesign (the
+     * default is 100 million steps and ten seconds, which a slow build
+     * reaches at the clock first). */
     macro_limits_default(&limits);
+    limits.max_steps = 1000000;
     macro_set_limits(e, &limits);
     expect_error(e, "void t() { while (1) { } }", "steps", 1, 0, "t");
     expect_error(e, "void t() { loop { } }", "steps", 1, 0, "t");

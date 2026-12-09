@@ -100,6 +100,11 @@ typedef void (*bufferlist_hook)(void *context, const struct file *proxy);
 typedef void (*bufferlist_change)(void *context, struct bufent *entry,
                                   const struct change *change);
 
+/* A buffer was made (created is 1) or is about to go (created is 0); "path"
+ * is the name of its file, or "". */
+typedef void (*bufferlist_lifetime)(void *context, int id, int created,
+                                    const char *path);
+
 /* A bookmark of the state file whose file is not open yet. */
 struct bookmark_pending {
     char *path;
@@ -121,6 +126,8 @@ struct bufferlist {
     void *removed_context;
     bufferlist_change changed;
     void *changed_context;
+    bufferlist_lifetime lifetime;
+    void *lifetime_context;
 };
 
 
@@ -143,6 +150,12 @@ void
 bufferlist_set_hooks(struct bufferlist *list, bufferlist_hook removed,
                      void *removed_context, bufferlist_change changed,
                      void *changed_context);
+
+
+/* Tell about the buffers which are made and which go away (NULL for none). */
+void
+bufferlist_set_lifetime(struct bufferlist *list, bufferlist_lifetime lifetime,
+                        void *context);
 
 
 /* Make an empty buffer with a name (made unique when it is taken) and put it
