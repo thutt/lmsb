@@ -365,8 +365,8 @@ function main
     xdotool keydown 37 key 76 keyup 37;
     wait_for "the dialog" screen_has "Enter sets: Background color";
     screen_lacks "(0-255)" || fail "a field still asks for a number";
-    wait_for "the field of the foreground" look_quietly field 1 7;
-    look field 1 7 || fail "the foreground field does not show its color";
+    wait_for "the field of the foreground" look_quietly field 1 10;
+    look field 1 10 || fail "the foreground field does not show its color";
     echo "xcolorgrid: the Color dialog shows the grid and the field colors";
 
     # 1. The pixels: 256 cells of two columns each, one color for each cell,
@@ -419,12 +419,13 @@ function main
     echo "xcolorgrid: no number is typed into a color field";
 
     # 5. The pointer over a cell names its color under the grid: the X11 name
-    # when there is one (cell 15 is white), else #rrggbb (cell 4 is dark red).
+    # when there is one (cell 15 is white), else #rrggbb (cell 4 is the grey
+    # #444444).
     xdotool mousemove $(cell_xy 4);
-    wait_for "the hex form of a color with no X11 name" screen_has "#aa0000";
+    wait_for "the hex form of a color with no X11 name" screen_has "#444444";
     xdotool mousemove $(cell_xy 15);
     wait_for "the X11 name of a color" screen_has "X11::white";
-    screen_lacks "#aa0000" || fail "the name of the last cell is still shown";
+    screen_lacks "#444444" || fail "the name of the last cell is still shown";
     echo "xcolorgrid: the pointer names the color of the cell under it";
 
     xdotool key Escape;

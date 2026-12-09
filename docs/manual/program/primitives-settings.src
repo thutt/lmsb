@@ -124,56 +124,6 @@ Messages: none.
 Related: {c:color_overrides_clear},
 {x:prog-primitives-settings-color-overrides-clear}.
 
-.h3 color_table [prog-primitives-settings-color-table]
-The color of entry 0 to 255 of the color table of the scheme as #rrggbb.  The
-table has 256 different colors, ordered by hue and lightness.
-.code
-color_table (int entry, out string color)
-.end
-Arguments:
-.table 18 43
-Argument | Type
-{c:entry} | an int
-{c:color} | a variable of type string, set by the primitive
-.end
-Result: 1, or 0 for an entry out of range.
-Messages: none.
-Related: {c:color_palette}, {x:prog-primitives-settings-color-palette}.
-
-.h3 color_table_set [prog-primitives-settings-color-table-set]
-Sets an entry of the color table to a color, so that any color can be chosen.
-The roles which use the entry have the new color and keep it in the
-configuration.
-.code
-color_table_set (int entry, string color)
-.end
-Arguments:
-.table 18 43
-Argument | Type
-{c:entry} | an int
-{c:color} | a string
-.end
-Result: 1, or 0 for a bad entry or color, or a color which another entry has.
-Messages: the reason of a refusal.
-Related: {c:color_table}, {x:prog-primitives-settings-color-table}.
-
-.h3 color_role_set [prog-primitives-settings-color-role-set]
-Gives a role two entries of the color table, keeps the choice in the
-configuration (the key colors::role::NAME) and draws again.
-.code
-color_role_set (string role, int foreground, int background)
-.end
-Arguments:
-.table 18 43
-Argument | Type
-{c:role} | a string
-{c:foreground} | an int
-{c:background} | an int
-.end
-Result: 1, or 0 for a bad role or an entry outside 0 to 255.
-Messages: "Invalid color: must be 0-255".
-Related: {c:color_table}, {x:prog-primitives-settings-color-table}.
-
 .h3 color_role_entry [prog-primitives-settings-color-role-entry]
 The entry of the color table (0 to 255) which a role uses for its foreground
 or for its background, so that a color can be taken from a role.
@@ -206,22 +156,22 @@ Result: 1, or 0 when there is no role with that number.
 Messages: none.
 Related: {c:color_role_entry}, {x:prog-primitives-settings-color-role-entry}.
 
-.h3 color_syntax_table [prog-primitives-settings-color-syntax-table]
-As {c:color_syntax_roles}, with entries of the color table for the background
-and the text color.
+.h3 color_role_set [prog-primitives-settings-color-role-set]
+Gives a role two entries of the color table, keeps the choice in the
+configuration (the key colors::role::NAME) and draws again.
 .code
-color_syntax_table (int background, int text)
+color_role_set (string role, int foreground, int background)
 .end
 Arguments:
 .table 18 43
 Argument | Type
+{c:role} | a string
+{c:foreground} | an int
 {c:background} | an int
-{c:text} | an int
 .end
-Result: 1, or 0 with a message.
+Result: 1, or 0 for a bad role or an entry outside 0 to 255.
 Messages: "Invalid color: must be 0-255".
-Related: {c:color_syntax_roles},
-{x:prog-primitives-settings-color-syntax-roles}.
+Related: {c:color_table}, {x:prog-primitives-settings-color-table}.
 
 .h3 color_scheme [prog-primitives-settings-color-scheme]
 Uses the scheme NAME.scheme of the macro path, or the built-in default,
@@ -370,6 +320,56 @@ Result: 1; 0, with the message "Invalid color: must be 0-255", for a number
 outside 0 to 255.
 Messages: "Invalid color: must be 0-255"
 Related: {c:color_set_role}, {x:prog-primitives-settings-color-set-role}.
+
+.h3 color_syntax_table [prog-primitives-settings-color-syntax-table]
+As {c:color_syntax_roles}, with entries of the color table for the background
+and the text color.
+.code
+color_syntax_table (int background, int text)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:background} | an int
+{c:text} | an int
+.end
+Result: 1, or 0 with a message.
+Messages: "Invalid color: must be 0-255".
+Related: {c:color_syntax_roles},
+{x:prog-primitives-settings-color-syntax-roles}.
+
+.h3 color_table [prog-primitives-settings-color-table]
+The color of entry 0 to 255 of the color table of the scheme as #rrggbb.  The
+table has 256 different colors, ordered by hue and lightness.
+.code
+color_table (int entry, out string color)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:entry} | an int
+{c:color} | a variable of type string, set by the primitive
+.end
+Result: 1, or 0 for an entry out of range.
+Messages: none.
+Related: {c:color_palette}, {x:prog-primitives-settings-color-palette}.
+
+.h3 color_table_set [prog-primitives-settings-color-table-set]
+Sets an entry of the color table to a color, so that any color can be chosen.
+The roles which use the entry have the new color and keep it in the
+configuration.
+.code
+color_table_set (int entry, string color)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:entry} | an int
+{c:color} | a string
+.end
+Result: 1, or 0 for a bad entry or color, or a color which another entry has.
+Messages: the reason of a refusal.
+Related: {c:color_table}, {x:prog-primitives-settings-color-table}.
 
 .h3 config_get [prog-primitives-settings-config-get]
 The value of the key, or the default when there is none or it is not a good

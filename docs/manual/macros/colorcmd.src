@@ -40,8 +40,8 @@ as a patch of its color: Background color, Foreground color, Title color,
 Message color and Error color.  Under them the dialog shows a sample of four
 rows (the text, the title, a message and an error) in the colors of the
 fields, and at the right a grid of all 256 colors of the color table.  The
-buttons are OK, Cancel, Set box and From role.  The fields start with the colors that the roles
-text, title, message and error have now.
+buttons are OK, Cancel, Set box and From role.  The fields start with the
+colors that the roles text, title, message and error have now.
 
 The fields are set from the grid.
 .table 24 36
@@ -64,10 +64,10 @@ Any entry can be set to any color: type the color in the field Box color
 ({c:#rrggbb}, {c:#rgb} or {c:X11::name}) and press Set box, and the entry under
 the cursor of the grid gets it (a color which another entry has is refused).
 
-The button From role (Alt-L) takes a color from a role: it asks which of the
-five colors is to be set, then a role, then its foreground or its background,
-and the field gets the entry of the table which that role uses.  So each of the
-five colors can be an index into any role.
+The button From role (Alt-L) takes a color from a role.  The person chooses
+which of the five colors is to be set, then a role, then its foreground or its
+background, and the field gets the entry of the table which that role uses.
+So each of the five colors can be an index into any role.
 
 When OK is pressed the colors are checked.
 .table 32 28
@@ -133,9 +133,9 @@ numbers; both write the configuration.
 The module reads no setting.  It writes the keys {c:colors::role::NAME} and
 {c:colors::scheme}, which {x:mac-colors} describes.  The numbers of the dialog
 Color and of the dialog of the roles are the entries 0 to 255 of the color
-table of the scheme.  The numbers of the terminal palette (color_palette,
-color_set_role, window_color) are different: 0 to 15 are 16 entries of the
-table which the scheme sets (0 black, 1 blue, 2 green, 3 cyan, 4 red, 5
+table of the scheme.  The numbers of the terminal palette ({c:color_palette},
+{c:color_set_role}, {c:window_color}) are different: 0 to 15 are 16 entries
+of the table which the scheme sets (0 black, 1 blue, 2 green, 3 cyan, 4 red, 5
 magenta, 6 brown, 7 grey, 8 dark grey, 9 to 14 the bright forms of 1 to 6 and
 15 white) and 16 to 255 are the entries nearest to the colors of the usual 256
 color palette.

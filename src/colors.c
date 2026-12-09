@@ -602,8 +602,11 @@ colors_set_palette(struct color_scheme *scheme, unsigned int number,
     found = colors_table_find(scheme, color);
     if (found >= 0) {
         scheme->palette_entry[number] = conv_uchar(found);
-    } else {
-        (void) colors_table_set(scheme, scheme->palette_entry[number], color);
+    } else if (colors_table_set(scheme, scheme->palette_entry[number],
+                                color) != 0) {
+        /* No other entry has the color (it was looked for above), so the
+         * table accepts it; this branch cannot be taken. */
+        return;
     }
     colors_resolve(scheme);
 }
