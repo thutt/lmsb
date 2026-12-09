@@ -1516,7 +1516,7 @@ module remote {
             execute_macro(command, 0, why, tag);
             return;
         }
-        text = build_remote_rules(name);
+        text = build::remote_rules(name);
         if (text == "") {
             execute_macro(command, 0, "There are no rules for " + name + ".",
                           tag);
@@ -1563,10 +1563,10 @@ module remote {
         answer = tagged(out, "B-RULE");
         if (answer != "" && string_match(answer, "^([0-9]+) (.*)$", 1, 1,
                                          found)) {
-            build_remote_answer(name, atoi(list_get(found, 2), 10),
+            build::remote_answer(name, atoi(list_get(found, 2), 10),
                                 list_get(found, 3));
         } else {
-            build_remote_answer(name, -1, "");
+            build::remote_answer(name, -1, "");
         }
         execute_macro(command, 1, "", list_get(parts, 3));
     }

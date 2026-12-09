@@ -305,6 +305,23 @@ Messages: none.
 Related: {c:language_for_extension},
 {x:prog-primitives-languages-language-for-extension}.
 
+.h3 inq_macro_dirs [prog-primitives-languages-inq-macro-dirs]
+The directories of the macro path, in the order in which a data file (a file
+of a language, of the keys or of the tools of the build) is looked for.  A
+macro uses it to find all the files of one kind, for example every file
+{c:tools/NAME.fmt} of the build.
+.code
+inq_macro_dirs (out list dirs)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:dirs} | a variable of type list, set by the primitive
+.end
+Result: How many directories.
+Messages: none.
+Related: {c:language_names}, {x:prog-primitives-languages-language-names}.
+
 .h3 lang_electric [prog-primitives-languages-lang-electric]
 After a key made its text: if it is one of the "electric" bytes of the
 language and the line is one whose indent depends on its text, the line gets

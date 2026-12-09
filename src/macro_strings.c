@@ -124,12 +124,17 @@ subject_offset(const struct subject *s, struct re_pos pos)
 void
 macro_strings_free(struct macro_core *core)
 {
-    if (core->pattern != NULL) {
-        re_free(core->pattern);
-        core->pattern = NULL;
+    size_t i;
+
+    for (i = 0; i < CORE_PATTERNS; i++) {
+        if (core->pattern[i].pattern != NULL) {
+            re_free(core->pattern[i].pattern);
+            core->pattern[i].pattern = NULL;
+        }
+        free(core->pattern[i].text);
+        core->pattern[i].text = NULL;
     }
-    free(core->pattern_text);
-    core->pattern_text = NULL;
+    core->pattern_next = 0;
 }
 
 
@@ -144,6 +149,8 @@ get_pattern(struct macro_call *call, struct macro_core *core,
     struct re_options options;
     struct re_error error;
     struct re_pattern *pattern;
+    struct core_pattern *slot;
+    size_t i;
     char *copy;
 
     if (syntax < 0 || syntax > 2) {
@@ -152,10 +159,12 @@ get_pattern(struct macro_call *call, struct macro_core *core,
 
         return NULL;
     }
-    if (core->pattern != NULL &&
-        core->pattern_syntax == conv_int(syntax_flags) &&
-        strcmp(core->pattern_text, text) == 0) {
-        return core->pattern;
+    for (i = 0; i < CORE_PATTERNS; i++) {
+        if (core->pattern[i].pattern != NULL &&
+            core->pattern[i].syntax == conv_int(syntax_flags) &&
+            strcmp(core->pattern[i].text, text) == 0) {
+            return core->pattern[i].pattern;
+        }
     }
     memset(&options, 0, sizeof options);
     options.dot_newline = one_line;
@@ -176,10 +185,15 @@ get_pattern(struct macro_call *call, struct macro_core *core,
         return NULL;
     }
     strcpy(copy, text);
-    macro_strings_free(core);
-    core->pattern = pattern;
-    core->pattern_text = copy;
-    core->pattern_syntax = conv_int(syntax_flags);
+    slot = &core->pattern[core->pattern_next];
+    core->pattern_next = (core->pattern_next + 1) % CORE_PATTERNS;
+    if (slot->pattern != NULL) {
+        re_free(slot->pattern);
+    }
+    free(slot->text);
+    slot->pattern = pattern;
+    slot->text = copy;
+    slot->syntax = conv_int(syntax_flags);
 
     return pattern;
 }
@@ -802,8 +816,54 @@ prim_hex_decode_ok(struct macro_call *call)
 }
 
 
+/*
+ * string_pattern (pattern, syntax): checks a pattern without matching it.
+ * Returns the number of groups of the pattern, or minus one with the reason
+ * in inq_core_error for a pattern which does not compile.
+ */
+static int
+prim_string_pattern(struct macro_call *call)
+{
+    struct macro_core *core = macro_core_of(call);
+    int64_t syntax_flags = macro_arg_int(call, 1);
+    int64_t syntax = syntax_flags & SYNTAX_MASK;
+    const char *text = macro_arg_string(call, 0);
+    struct re_options options;
+    struct re_error error;
+    struct re_pattern *pattern;
+    int64_t groups;
+
+    if (core == NULL) {
+        return 1;
+    }
+    if (syntax < 0 || syntax > 2) {
+        return macro_fail(call, "the syntax of a pattern is 0 (editor), 1 "
+                          "(posix) or 2 (literal), not %" PRId64, syntax);
+    }
+    memset(&options, 0, sizeof options);
+    options.dot_newline = (syntax_flags & SYNTAX_ONE_LINE) != 0;
+    options.syntax = syntax == 0 ? RE_BRIEF : syntax == 1 ? RE_POSIX :
+        RE_LITERAL;
+    pattern = re_compile(text, strlen(text), &options, &error);
+    if (pattern == NULL) {
+        macro_core_set_error(core, "%s (at %zu)", error.message,
+                             error.position);
+
+        return macro_return_int(call, -1);
+    }
+    groups = conv_i64(re_tag_count(pattern));
+    re_free(pattern);
+    if (syntax == 1 || syntax == 2) {
+        groups--;
+    }
+
+    return macro_return_int(call, groups);
+}
+
+
 static const struct macro_primitive primitives[] = {
     { "string_match", "ssiiL", prim_string_match },
+    { "string_pattern", "si", prim_string_pattern },
     { "string_replace", "sssii", prim_string_replace },
     { "list_sort", "Li", prim_list_sort },
     { "list_unique", "L", prim_list_unique },

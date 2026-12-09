@@ -1,0 +1,1952 @@
+/* Copyright (c) 2026 Logic Magicians Software */
+/*
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+
+/*
+ * The build and its error list, as a module (docs/BUILD-DESIGN.txt).  The
+ * module reads the table of commands (tools/compile.txt) and the forms of
+ * the messages of the tools (tools/NAME.fmt) from the macro path, makes the
+ * command for a file, runs it as a job of the core with one output event for
+ * each line, reads the error lines with the rules of the form files while the
+ * output comes in, and keeps the list of errors with its current one.  The
+ * commands and the keys which the person uses are in compile.cb and
+ * errors.cb.
+ *
+ * The state of the last build is in the variables of the module.  The
+ * kinds of an error are 1 (error), 2 (warning) and 3 (note), as for
+ * error_count.  A function which can fail returns the sentence of the reason
+ * (or "" when all is well) when it says so, and the others tell the person
+ * by message and error.
+ */
+
+module build {
+    /* The commands of the table, one item in each list for a rule. */
+    list rule_ext;
+    list rule_cond;     /* 0 always, 1 file, 2 program. */
+    list rule_arg;
+    list rule_cmd;
+
+    /* The commands which were set by compile_command, by extension. */
+    list over_ext;
+    list over_cmd;
+
+    /* The rules of the forms of messages, one item in each list for a rule.
+     * The group numbers are -1 when the rule has none. */
+    list p_tool;
+    list p_name;
+    /* The action: 0 emit, 1 hold, 2 finish, 3 attach, 4 enter, 5 leave. */
+    list p_action;
+    list p_regex;
+    list p_file;
+    list p_line;
+    list p_col;
+    list p_kind;
+    list p_text;
+    list p_dir;
+    list p_fixed;       /* 0 none, else the kind (1, 2 or 3) the rule gives. */
+    list p_open;
+
+    /* The error list. */
+    list e_file;
+    list e_line;
+    list e_col;
+    list e_kind;
+    list e_text;
+    list e_out;
+    int position;       /* The current error counted from 1, or 0. */
+    int found_error;    /* Everything seen, also what the list does not keep. */
+    int found_warning;
+    int found_note;
+
+    /* The state of the parser while an output is read. */
+    string base;
+    string prefix;
+    int warnings_only;
+    list dir_stack;
+    int held;
+    int held_kind;
+    string held_text;
+    int open_index;
+    int open_stored;
+    int open_pending;
+
+    /* The last build: 0 none, 1 running, 2 succeeded, 3 failed, 4 stopped. */
+    int state;
+    int job;
+    int exit_status;
+    int truncated;
+    int user_stopped;
+    int limit;          /* The most bytes of output; 0 for the default. */
+    int cut;            /* The foreground output was cut at the limit. */
+    list out;           /* The lines of the output. */
+    string command;
+    string directory;
+
+    /* The answer of the other computer for a remote file. */
+    string answer_path;
+    int answer_valid;
+    int answer_rule;
+    string answer_directory;
+
+    /* The plan of the last plan_for. */
+    string plan_command;
+    string plan_directory;
+    string plan_host;
+    string plan_prefix;
+
+    /* The results of status and current. */
+    int code;
+    int errors_found;
+    int warnings_found;
+    string cur_file;
+    int cur_line;
+    int cur_column;
+    int cur_kind;
+    string cur_text;
+
+    /* The message of the last load, "" when it went well. */
+    string load_message;
+    int loaded;
+
+    static int rules_max(void)
+    {
+        return 64;
+    }
+
+
+    static int search_levels(void)
+    {
+        return 64;
+    }
+
+
+    static int command_max(void)
+    {
+        return 1024;
+    }
+
+
+    static int line_max(void)
+    {
+        return 20480;
+    }
+
+
+    static int number_limit(void)
+    {
+        return 1000000000;
+    }
+
+
+    static string num(int n)
+    {
+        string t;
+
+        sprintf(t, "%d", n);
+        return t;
+    }
+
+
+    /* ---- Paths ---- */
+
+    /* The directory part of a path: "/a/b" gives "/a", "/a" gives "/". */
+    static string directory_of(string path)
+    {
+        int at;
+
+        at = rindex(path, "/");
+        if (at == 0) {
+            return ".";
+        }
+        if (at == 1) {
+            return "/";
+        }
+        return substr(path, 1, at - 1);
+    }
+
+
+    /* The extension (the text after the last dot of the last name) of a
+     * path, or "". */
+    static string extension_of(string path)
+    {
+        string name;
+        int at;
+
+        at = rindex(path, "/");
+        name = substr(path, at + 1, strlen(path));
+        at = rindex(name, ".");
+        if (at == 0) {
+            return "";
+        }
+        return substr(name, at + 1, strlen(name));
+    }
+
+
+    /* The path in its plain form: no empty parts, no "." parts, and a part
+     * followed by ".." taken out.  An absolute path stays absolute; a
+     * relative one stays relative, with leading ".." parts kept; an empty
+     * result is ".". */
+    string normalize(string path)
+    {
+        list parts;
+        list result;
+        string part;
+        string text;
+        int absolute;
+        int i;
+        int n;
+
+        absolute = substr(path, 1, 1) == "/";
+        parts = list_split(path, "/");
+        n = list_count(parts);
+        i = 0;
+        while (i < n) {
+            i++;
+            part = list_get(parts, i);
+            if (part == "..") {
+                if (list_count(result) > 0 &&
+                    list_get(result, list_count(result)) != "..") {
+                    list_remove(result, list_count(result));
+                } else if (absolute == 0) {
+                    list_append(result, "..");
+                }
+            } else if (part != "" && part != ".") {
+                list_append(result, part);
+            }
+        }
+        text = list_join(result, "/");
+        if (absolute) {
+            return "/" + text;
+        }
+        if (text == "") {
+            return ".";
+        }
+        return text;
+    }
+
+
+    /* The name of a path made whole and plain; "" if the working directory
+     * is not known. */
+    static string whole_path(string path)
+    {
+        string here;
+
+        if (substr(path, 1, 1) != "/") {
+            if (inq_cwd(here) == 0) {
+                return "";
+            }
+            path = here + "/" + path;
+        }
+        return normalize(path);
+    }
+
+
+    /* The directory of a file ("" for the working directory), whole and
+     * plain; "" if it cannot be found. */
+    string file_directory(string path)
+    {
+        string full;
+        string here;
+
+        if (path == "") {
+            if (inq_cwd(here) == 0) {
+                return "";
+            }
+            return here;
+        }
+        full = whole_path(path);
+        if (full == "") {
+            return "";
+        }
+        return directory_of(full);
+    }
+
+
+    /* Whether a program is found: by its path if the name has a slash, and
+     * in the directories of PATH if not. */
+    static int program_exists(string name)
+    {
+        list dirs;
+        list fields;
+        string candidate;
+        string dir;
+        int i;
+        int n;
+
+        if (index(name, "/") != 0) {
+            return is_program(name);
+        }
+        dirs = list_split(inq_environment("PATH"), ":");
+        n = list_count(dirs);
+        i = 0;
+        while (i < n) {
+            i++;
+            dir = list_get(dirs, i);
+            if (dir == "") {
+                dir = ".";
+            }
+            candidate = dir + "/" + name;
+            if (is_program(candidate)) {
+                return 1;
+            }
+        }
+        return 0;
+    }
+
+
+    /* Whether a path is a regular file which may be run. */
+    static int is_program(string path)
+    {
+        list fields;
+        string mode;
+
+        if (file_stat(path, fields) == 0) {
+            return 0;
+        }
+        if (list_get(fields, 8) != "-") {
+            return 0;
+        }
+        mode = list_get(fields, 3);
+        return substr(mode, 4, 1) == "x" || substr(mode, 7, 1) == "x" ||
+            substr(mode, 10, 1) == "x";
+    }
+
+
+    /* Look for a file in a directory and in the directories above it.
+     * Returns the directory where it was found, or "". */
+    static string search_upwards(string start, string name)
+    {
+        string dir;
+        string parent;
+        int level;
+
+        dir = start;
+        level = -1;
+        while (level < search_levels() - 1) {
+            level++;
+            if (exist(dir + "/" + name)) {
+                return dir;
+            }
+            if (dir == "/" || dir == ".") {
+                break;
+            }
+            parent = directory_of(dir);
+            dir = parent;
+        }
+        return "";
+    }
+
+
+    /* ---- The table of commands ---- */
+
+    /* Remove the blanks at the end of a line, and a carriage return. */
+    static string trim_end(string line)
+    {
+        return string_replace(line, "[ \t\r]+$", "", 1, 0);
+    }
+
+
+    /* Read one line of the table into the rules.  Returns what is wrong, or
+     * "". */
+    static string table_line(string line)
+    {
+        list found;
+        string extension;
+        string condition;
+        string argument;
+        string rest;
+        int kind;
+
+        if (string_match(line, "^([^ \t]*)[ \t]*([^ \t]*)[ \t]*(.*)$", 1, 1,
+                         found) == 0) {
+            return "a line has an extension, a condition and a command.";
+        }
+        extension = list_get(found, 2);
+        condition = list_get(found, 3);
+        rest = list_get(found, 4);
+        if (extension == "" || condition == "") {
+            return "a line has an extension, a condition and a command.";
+        }
+        if (strlen(extension) >= 16) {
+            return "the extension is too long.";
+        }
+        argument = "";
+        if (condition == "always") {
+            kind = 0;
+        } else if (condition == "file" || condition == "program") {
+            kind = 1;
+            if (condition == "program") {
+                kind = 2;
+            }
+            if (string_match(rest, "^([^ \t]+)[ \t]*(.*)$", 1, 1, found) == 0) {
+                return "the condition needs a name (at most 127 bytes).";
+            }
+            argument = list_get(found, 2);
+            rest = list_get(found, 3);
+            if (strlen(argument) >= 128) {
+                return "the condition needs a name (at most 127 bytes).";
+            }
+        } else {
+            return "the condition is always, file NAME or program NAME.";
+        }
+        if (rest == "" || strlen(rest) >= command_max()) {
+            return "the command is missing or too long.";
+        }
+        list_append(rule_ext, extension);
+        list_append(rule_cond, kind);
+        list_append(rule_arg, argument);
+        list_append(rule_cmd, rest);
+        return "";
+    }
+
+
+    /* Read the table of commands from its lines.  Returns the message of
+     * the first mistake, or "". */
+    static string parse_table(string name, list lines)
+    {
+        string line;
+        string what;
+        int i;
+        int n;
+
+        n = list_count(lines);
+        i = 0;
+        while (i < n) {
+            i++;
+            line = list_get(lines, i);
+            if (strlen(line) >= 1280) {
+                return name + ":" + num(i) + ": the line is too long.";
+            }
+            line = trim_end(line);
+            line = string_replace(line, "^[ \t]+", "", 1, 0);
+            if (line != "" && substr(line, 1, 1) != "#") {
+                if (list_count(rule_ext) >= rules_max()) {
+                    return name + ":" + num(i) + ": there are too many " +
+                        "lines.";
+                }
+                what = table_line(line);
+                if (what != "") {
+                    return name + ":" + num(i) + ": " + what;
+                }
+            }
+        }
+        return "";
+    }
+
+
+    /* ---- The forms of the messages ---- */
+
+    /* The rule which is being read. */
+    string q_tool;
+    string q_name;
+    int q_first;
+    string q_regex;
+    int q_has_regex;
+    int q_action;
+    int q_has_action;
+    int q_file;
+    int q_line;
+    int q_col;
+    int q_kind;
+    int q_text;
+    int q_dir;
+    int q_fixed;
+    int q_open;
+    int q_groups;
+
+
+    static void pending_start(string tool, string name, int line)
+    {
+        q_tool = tool;
+        q_name = name;
+        q_first = line;
+        q_regex = "";
+        q_has_regex = 0;
+        q_action = 0;
+        q_has_action = 0;
+        q_file = -1;
+        q_line = -1;
+        q_col = -1;
+        q_kind = -1;
+        q_text = -1;
+        q_dir = -1;
+        q_fixed = 0;
+        q_open = 0;
+    }
+
+
+    static string where(string name, int line)
+    {
+        return name + ":" + num(line) + ": ";
+    }
+
+
+    /* Check a finished rule and keep it.  Returns what is wrong, or "". */
+    static string pending_finish(string name)
+    {
+        int groups;
+
+        if (q_has_regex == 0) {
+            return where(name, q_first) + "the rule has no regex.";
+        }
+        if (q_has_action == 0) {
+            return where(name, q_first) + "the rule has no action.";
+        }
+        if (list_count(p_name) >= rules_max()) {
+            return where(name, q_first) + "there are too many rules.";
+        }
+        if ((q_action == 0 || q_action == 2) && (q_file < 0 || q_line < 0)) {
+            return where(name, q_first) + "this action needs a file and a " +
+                "line.";
+        }
+        if (q_action == 3 && q_text < 0) {
+            return where(name, q_first) + "attach needs a text.";
+        }
+        if ((q_action == 4 || q_action == 5) && q_dir < 0) {
+            return where(name, q_first) + "enter and leave need a dir.";
+        }
+        groups = string_pattern(q_regex, 1 + 16);
+        if (groups < 0) {
+            return where(name, q_first) + "the regex is wrong: " +
+                inq_core_error() + ".";
+        }
+        if (q_file > groups || q_line > groups || q_col > groups ||
+            q_kind > groups || q_text > groups || q_dir > groups) {
+            return where(name, q_first) + "a group number is larger than " +
+                "the groups of the regex.";
+        }
+        list_append(p_tool, q_tool);
+        list_append(p_name, q_name);
+        list_append(p_action, q_action);
+        list_append(p_regex, q_regex);
+        list_append(p_file, q_file);
+        list_append(p_line, q_line);
+        list_append(p_col, q_col);
+        list_append(p_kind, q_kind);
+        list_append(p_text, q_text);
+        list_append(p_dir, q_dir);
+        list_append(p_fixed, q_fixed);
+        list_append(p_open, q_open);
+        return "";
+    }
+
+
+    /* The kind a word names (1, 2 or 3), or 0. */
+    static int kind_from_word(string word)
+    {
+        if (word == "error") {
+            return 1;
+        }
+        if (word == "warning") {
+            return 2;
+        }
+        if (word == "note") {
+            return 3;
+        }
+        return 0;
+    }
+
+
+    /* Set a group number from a word "0" to "9"; -1 for a wrong word. */
+    static int group_from_word(string word)
+    {
+        if (strlen(word) != 1 || index("0123456789", word) == 0) {
+            return -1;
+        }
+        return atoi(word, 10);
+    }
+
+
+    /* Apply one line "key value" of a rule.  Returns what is wrong, or "". */
+    static string set_attribute(string key, string value)
+    {
+        int group;
+
+        if (key == "regex") {
+            if (strlen(value) >= 1024 || value == "") {
+                return "the regex is empty or too long.";
+            }
+            q_regex = value;
+            q_has_regex = 1;
+            return "";
+        }
+        if (key == "action") {
+            if (value == "emit") {
+                q_action = 0;
+            } else if (value == "hold") {
+                q_action = 1;
+            } else if (value == "finish") {
+                q_action = 2;
+            } else if (value == "attach") {
+                q_action = 3;
+            } else if (value == "enter") {
+                q_action = 4;
+            } else if (value == "leave") {
+                q_action = 5;
+            } else {
+                return "the action is not emit, hold, finish, attach, enter " +
+                    "or leave.";
+            }
+            q_has_action = 1;
+            return "";
+        }
+        if (key == "open") {
+            if (value != "true" && value != "false") {
+                return "open is true or false.";
+            }
+            q_open = value == "true";
+            return "";
+        }
+        if (key == "kind" && kind_from_word(value) > 0) {
+            q_fixed = kind_from_word(value);
+            q_kind = -1;
+            return "";
+        }
+        if (key != "file" && key != "line" && key != "column" &&
+            key != "kind" && key != "text" && key != "dir") {
+            return "the word at the start of the line is not known.";
+        }
+        group = group_from_word(value);
+        if (group < 0) {
+            return "a group is a number from 0 to 9 (kind may also be " +
+                "error, warning or note).";
+        }
+        if (key == "file") {
+            q_file = group;
+        } else if (key == "line") {
+            q_line = group;
+        } else if (key == "column") {
+            q_col = group;
+        } else if (key == "kind") {
+            q_kind = group;
+            q_fixed = 0;
+        } else if (key == "text") {
+            q_text = group;
+        } else {
+            q_dir = group;
+        }
+        return "";
+    }
+
+
+    /* Read the rules of a form file from its lines.  A line which ends with
+     * a backslash goes on in the next line (the backslash is dropped, and so
+     * are the blanks in front of the next line), so that a long expression
+     * can be written in parts.  Returns the message of the first mistake, or
+     * "". */
+    static string parse_format(string name, list lines)
+    {
+        list found;
+        string tool;
+        string line;
+        string key;
+        string value;
+        string what;
+        int open_rule;
+        int at;
+        int n;
+        int first;
+        int continued;
+        string more;
+
+        tool = name;
+        open_rule = 0;
+        n = list_count(lines);
+        at = 1;
+        while (at <= n) {
+            first = at;
+            line = "";
+            continued = 1;
+            while (continued) {
+                more = list_get(lines, at);
+                if (line != "") {
+                    more = string_replace(more, "^[ \t]+", "", 1, 0);
+                }
+                line += more;
+                at++;
+                line = trim_end(line);
+                continued = strlen(line) > 0 &&
+                    substr(line, strlen(line), 1) == "\\" && at <= n;
+                if (continued) {
+                    line = substr(line, 1, strlen(line) - 1);
+                }
+                if (strlen(line) >= 1088) {
+                    return where(name, first) + "the line is too long.";
+                }
+            }
+            line = string_replace(line, "^[ \t]+", "", 1, 0);
+            if (line != "" && substr(line, 1, 1) != "#" &&
+                string_match(line, "^([^ \t]*)[ \t]*(.*)$", 1, 1, found) != 0) {
+                key = list_get(found, 2);
+                value = list_get(found, 3);
+                if (key == "tool" || key == "rule") {
+                    if (open_rule) {
+                        what = pending_finish(name);
+                        if (what != "") {
+                            return what;
+                        }
+                    }
+                    open_rule = 0;
+                    if (value == "" || strlen(value) >= 32) {
+                        return where(name, first) + "a name is needed (at " +
+                            "most 31 bytes).";
+                    }
+                    if (key == "tool") {
+                        tool = value;
+                    } else {
+                        pending_start(tool, value, first);
+                        open_rule = 1;
+                    }
+                } else {
+                    if (open_rule == 0) {
+                        return where(name, first) + "a line of a rule " +
+                            "comes before any rule.";
+                    }
+                    what = set_attribute(key, value);
+                    if (what != "") {
+                        return where(name, first) + what;
+                    }
+                }
+            }
+        }
+        if (open_rule) {
+            return pending_finish(name);
+        }
+        return "";
+    }
+
+
+    /* ---- Loading ---- */
+
+    /* Read the data files again: the table of commands (the first directory
+     * of the macro path which has tools/compile.txt wins) and the form files
+     * (every name is used, and the first directory which has a name wins).
+     * Returns "" or the first mistake; what was good stays.  Nothing is read
+     * while a build runs. */
+    string load(void)
+    {
+        list dirs;
+        list names;
+        list modes;
+        list owners;
+        list sizes;
+        list times;
+        list formats;
+        list where_from;
+        list lines;
+        string message;
+        string text;
+        string path;
+        string name;
+        string file;
+        int i;
+        int j;
+        int n;
+        int count;
+        int found_table;
+        int known;
+
+        load_message = "";
+        if (state == 1) {
+            return "";
+        }
+        rule_ext = [];
+        rule_cond = [];
+        rule_arg = [];
+        rule_cmd = [];
+        p_tool = [];
+        p_name = [];
+        p_action = [];
+        p_regex = [];
+        p_file = [];
+        p_line = [];
+        p_col = [];
+        p_kind = [];
+        p_text = [];
+        p_dir = [];
+        p_fixed = [];
+        p_open = [];
+        message = "";
+        inq_macro_dirs(dirs);
+        n = list_count(dirs);
+        found_table = 0;
+        i = 0;
+        while (i < n && found_table == 0) {
+            i++;
+            path = list_get(dirs, i) + "/tools/compile.txt";
+            if (exist(path)) {
+                found_table = i;
+                if (read_file_lines(path, lines) < 0) {
+                    message = "Cannot read " + path + ".";
+                } else {
+                    message = parse_table(path, lines);
+                }
+            }
+        }
+        if (found_table == 0) {
+            message = "The table of build commands (tools/compile.txt) was " +
+                "not found in the macro directories.";
+        }
+        i = 0;
+        while (i < n) {
+            i++;
+            path = list_get(dirs, i) + "/tools";
+            count = dir_list(path, names, modes, owners, sizes, times, 1);
+            j = 0;
+            while (j < count) {
+                j++;
+                name = list_get(names, j);
+                known = list_find(formats, name);
+                if (strlen(name) > 4 && strlen(name) < 64 &&
+                    substr(name, strlen(name) - 3, 4) == ".fmt" &&
+                    known == 0 && list_count(formats) < 32) {
+                    list_append(formats, name);
+                    list_append(where_from, list_get(dirs, i));
+                }
+            }
+        }
+        // The form files are read in the order of their names.
+        count = list_count(formats);
+        i = 0;
+        while (i < count) {
+            i++;
+            known = i;
+            j = i + 1 - 1;
+            while (j < count) {
+                j++;
+                if (list_get(formats, j) < list_get(formats, known)) {
+                    known = j;
+                }
+            }
+            if (known != i) {
+                name = list_get(formats, i);
+                list_set(formats, i, list_get(formats, known));
+                list_set(formats, known, name);
+                name = list_get(where_from, i);
+                list_set(where_from, i, list_get(where_from, known));
+                list_set(where_from, known, name);
+            }
+        }
+        i = 0;
+        while (i < count) {
+            i++;
+            file = list_get(where_from, i) + "/tools/" + list_get(formats, i);
+            if (read_file_lines(file, lines) >= 0) {
+                text = parse_format(file, lines);
+                if (text != "" && message == "") {
+                    message = text;
+                }
+            }
+        }
+        loaded = 1;
+        load_message = message;
+        return message;
+    }
+
+
+    /* Use this command for files with this extension (no dot), before the
+     * table.  An empty command takes the choice back.  Returns 1 if it was
+     * set, 0 if there is no room or the text is too long. */
+    int set_command(string extension, string text)
+    {
+        int at;
+
+        if (strlen(extension) >= 16 || strlen(text) >= command_max()) {
+            error("The command cannot be kept: too many or too long.");
+            return 0;
+        }
+        at = list_find(over_ext, extension);
+        if (text == "") {
+            if (at != 0) {
+                list_remove(over_ext, at);
+                list_remove(over_cmd, at);
+            }
+            return 1;
+        }
+        if (at == 0) {
+            if (list_count(over_ext) >= 16) {
+                error("The command cannot be kept: too many or too long.");
+                return 0;
+            }
+            list_append(over_ext, extension);
+            list_append(over_cmd, text);
+            return 1;
+        }
+        list_set(over_cmd, at, text);
+        return 1;
+    }
+
+
+    /* ---- The plan ---- */
+
+    /* Whether a name is the one of a file on another computer. */
+    static int is_remote(string name)
+    {
+        return substr(name, 1, 5) == "/ssh:" &&
+            index(substr(name, 6, strlen(name)), ":") != 0;
+    }
+
+
+    /* Why a remote name cannot be used, or "".  The host, which is set, is
+     * made of letters, digits and . _ - @ + and has no dash first. */
+    static string remote_parts(string name, string host, string path)
+    {
+        list found;
+        string rest;
+
+        rest = substr(name, 6, strlen(name));
+        plan_host = substr(rest, 1, index(rest, ":") - 1);
+        plan_prefix = "/ssh:" + plan_host + ":";
+        path = substr(rest, index(rest, ":") + 1, strlen(rest));
+        if (strlen(plan_host) >= 200) {
+            return name + ": the host name is too long.";
+        }
+        if (string_match(plan_host, "^[A-Za-z0-9._+][A-Za-z0-9._@+-]*$", 1, 1,
+                         found) == 0) {
+            return name + ": the host is not good (letters, digits and " +
+                ". _ - @ + only, no dash first).";
+        }
+        if (path == "" || strlen(path) >= 4096) {
+            return name + ": there is no path, or it is too long.";
+        }
+        return "";
+    }
+
+
+    /* A text as one word for the shell: in single quotes, a quote as '\''. */
+    static string shell_quote(string text)
+    {
+        return "'" + string_replace(text, "'", "'\\''", 2, 1) + "'";
+    }
+
+
+    /* The directory of the program: the list of directories ends with the
+     * two defaults, and the first of them is the directory macros in the
+     * directory of the program. */
+    static string program_directory(void)
+    {
+        list dirs;
+        string dir;
+        int at;
+
+        inq_macro_dirs(dirs);
+        if (list_count(dirs) < 2) {
+            return ".";
+        }
+        dir = list_get(dirs, list_count(dirs) - 1);
+        at = rindex(dir, "/");
+        if (at == 0) {
+            return dir;
+        }
+        if (at == 1) {
+            return "/";
+        }
+        return substr(dir, 1, at - 1);
+    }
+
+
+    /* The command of a rule, with the words of it replaced: %f the name of
+     * the file (relative to the directory of the command, or whole), %F the
+     * whole name, %b the name without directory and extension, %d the
+     * directory of the command, %p the directory of the program, %% a percent
+     * sign.  Each is quoted for the shell.  Returns the command, or "!" and
+     * the reason. */
+    static string expand(string template, string full, string run)
+    {
+        string out;
+        string word;
+        string value;
+        string stem;
+        string relative;
+        string name;
+        int at;
+        int dot;
+        int n;
+
+        relative = full;
+        if (full != "" && run != "/" &&
+            substr(full, 1, strlen(run)) == run &&
+            substr(full, strlen(run) + 1, 1) == "/") {
+            relative = substr(full, strlen(run) + 2, strlen(full));
+        }
+        name = substr(full, rindex(full, "/") + 1, strlen(full));
+        dot = rindex(name, ".");
+        stem = name;
+        if (dot != 0) {
+            stem = substr(name, 1, dot - 1);
+        }
+        out = "";
+        n = strlen(template);
+        at = 0;
+        while (at < n) {
+            at++;
+            word = substr(template, at, 1);
+            if (word != "%") {
+                out += word;
+            } else {
+                at++;
+                word = substr(template, at, 1);
+                if (word == "%") {
+                    out += "%";
+                } else {
+                    if (word == "f" || word == "F" || word == "b") {
+                        if (full == "") {
+                            return "!The command needs a file name, and " +
+                                "there is none.";
+                        }
+                        if (word == "f") {
+                            value = relative;
+                        } else if (word == "F") {
+                            value = full;
+                        } else {
+                            value = stem;
+                        }
+                    } else if (word == "d") {
+                        value = run;
+                    } else if (word == "p") {
+                        value = program_directory();
+                    } else {
+                        if (word == "") {
+                            word = " ";
+                        }
+                        return "!The command has an unknown word %" + word +
+                            ".";
+                    }
+                    out += shell_quote(value);
+                }
+            }
+            if (strlen(out) >= line_max()) {
+                return "!The command is too long.";
+            }
+        }
+        return out;
+    }
+
+
+    /* Find the command for a file ("" for the working directory) and the
+     * directory to run it in: the rules of the extension are tried in order,
+     * and the first whose condition holds wins.  A "file" condition looks for
+     * the file in the directory of the file and in the directories above it,
+     * and the command runs where it is found.  Returns "", with the plan in
+     * plan_command, plan_directory, plan_host and plan_prefix, or the
+     * sentence which says why there is no command.  A file on another
+     * computer needs the answer of remote_answer. */
+    string plan_for(string path)
+    {
+        string full;
+        string dir;
+        string extension;
+        string run;
+        string what;
+        string rpath;
+        string template;
+        string text;
+        int pass;
+        int count;
+        int i;
+        int remote;
+        int number;
+        int holds;
+        int kind;
+        int ok;
+
+        full = "";
+        plan_host = "";
+        plan_prefix = "";
+        plan_command = "";
+        plan_directory = "";
+        extension = "";
+        remote = is_remote(path);
+        if (remote) {
+            what = remote_parts(path, plan_host, rpath);
+            rpath = substr(path, 6, strlen(path));
+            rpath = substr(rpath, index(rpath, ":") + 1, strlen(rpath));
+            if (what != "") {
+                plan_host = "";
+                plan_prefix = "";
+                return what;
+            }
+            if (substr(rpath, 1, 1) != "/") {
+                return "The remote file name is not whole.";
+            }
+            full = normalize(rpath);
+            dir = directory_of(full);
+            extension = extension_of(full);
+            if (answer_valid == 0 || answer_path != path) {
+                return "The conditions of the build table have not been " +
+                    "tested on " + plan_host + " yet.";
+            }
+        } else if (path != "") {
+            full = whole_path(path);
+            if (full == "") {
+                return "Cannot find the name of the file.";
+            }
+            dir = directory_of(full);
+            extension = extension_of(full);
+        } else {
+            if (inq_cwd(dir) == 0) {
+                return "Cannot find the working directory.";
+            }
+        }
+        number = 0;
+        pass = -1;
+        while (pass < 2 - 1) {
+            pass++;
+            count = list_count(rule_ext);
+            if (pass == 0) {
+                count = list_count(over_ext);
+            }
+            i = 0;
+            while (i < count) {
+                i++;
+                ok = 1;
+                if (pass == 0) {
+                    ok = list_get(over_ext, i) == extension;
+                    kind = 0;
+                    template = list_get(over_cmd, i);
+                } else {
+                    ok = list_get(rule_ext, i) == extension;
+                    kind = list_get(rule_cond, i);
+                    template = list_get(rule_cmd, i);
+                }
+                if (ok && remote) {
+                    holds = answer_rule == number;
+                    number++;
+                    run = answer_directory;
+                    ok = holds;
+                } else if (ok) {
+                    run = dir;
+                    if (kind == 1) {
+                        run = search_upwards(dir, list_get(rule_arg, i));
+                        ok = run != "";
+                    } else if (kind == 2) {
+                        ok = program_exists(list_get(rule_arg, i));
+                    }
+                }
+                if (ok) {
+                    text = expand(template, full, run);
+                    if (substr(text, 1, 1) == "!") {
+                        return substr(text, 2, strlen(text));
+                    }
+                    plan_command = text;
+                    plan_directory = run;
+                    return "";
+                }
+            }
+        }
+        if (extension != "") {
+            return "There is no build command for the extension " +
+                extension + ".";
+        }
+        return "There is no build command for files without one.";
+    }
+
+
+    /* The rules of the table which apply to the extension of a remote file,
+     * for the macros which test their conditions on the other computer: the
+     * first line is the directory of the file, then one line for each rule
+     * in the order plan_for tries them, with the number of the rule, the kind
+     * of the condition (always, file or program) and its argument, separated
+     * by tabs.  Returns "" with a message when the name is not good. */
+    string remote_rules(string path)
+    {
+        string text;
+        string full;
+        string extension;
+        string rpath;
+        string what;
+        string host;
+        string kind;
+        int number;
+        int pass;
+        int count;
+        int i;
+
+        if (is_remote(path) == 0) {
+            error("That is not a remote file name.");
+            return "";
+        }
+        load();
+        what = remote_parts(path, host, rpath);
+        rpath = substr(path, 6, strlen(path));
+        rpath = substr(rpath, index(rpath, ":") + 1, strlen(rpath));
+        if (what != "") {
+            error("%s", what);
+            return "";
+        }
+        if (substr(rpath, 1, 1) != "/") {
+            error("The remote file name is not whole.");
+            return "";
+        }
+        full = normalize(rpath);
+        extension = extension_of(full);
+        text = directory_of(full) + "\n";
+        number = 0;
+        pass = -1;
+        while (pass < 2 - 1) {
+            pass++;
+            count = list_count(rule_ext);
+            if (pass == 0) {
+                count = list_count(over_ext);
+            }
+            i = 0;
+            while (i < count) {
+                i++;
+                if (pass == 0 && list_get(over_ext, i) == extension) {
+                    text += num(number) + "\talways\t\n";
+                    number++;
+                } else if (pass == 1 && list_get(rule_ext, i) == extension) {
+                    kind = "always";
+                    if (list_get(rule_cond, i) == 1) {
+                        kind = "file";
+                    } else if (list_get(rule_cond, i) == 2) {
+                        kind = "program";
+                    }
+                    text += num(number) + "\t" + kind + "\t" +
+                        list_get(rule_arg, i) + "\n";
+                    number++;
+                }
+            }
+        }
+        return text;
+    }
+
+
+    /* Keep the answer of the other computer for a remote file: the number of
+     * the first rule whose condition holds (minus one when none does) and
+     * the directory it runs in.  plan_for uses it for that file. */
+    int remote_answer(string path, int rule, string dir)
+    {
+        answer_path = path;
+        answer_directory = dir;
+        answer_rule = rule;
+        answer_valid = 1;
+        return 1;
+    }
+
+
+    /* ---- The error list ---- */
+
+    /* Remove every error and forget the counts. */
+    int clear(void)
+    {
+        e_file = [];
+        e_line = [];
+        e_col = [];
+        e_kind = [];
+        e_text = [];
+        e_out = [];
+        position = 0;
+        found_error = 0;
+        found_warning = 0;
+        found_note = 0;
+        return 1;
+    }
+
+
+    /* Count a new error and keep it in the list if the mode wants it. */
+    static void add_entry(string file, int line, int column, int kind,
+                          string text, int output_line, int open)
+    {
+        if (kind == 1) {
+            found_error++;
+        } else if (kind == 2) {
+            found_warning++;
+        } else {
+            found_note++;
+        }
+        open_stored = 0;
+        open_pending = open;
+        if (warnings_only && kind != 2) {
+            return;
+        }
+        list_append(e_file, file);
+        list_append(e_line, line);
+        list_append(e_col, column);
+        list_append(e_kind, kind);
+        list_append(e_text, text);
+        list_append(e_out, output_line);
+        if (open) {
+            open_index = list_count(e_file);
+            open_stored = 1;
+        }
+    }
+
+
+    /* Start reading a new output.  "dir" is what relative names are resolved
+     * against (when make has not named another); with "only" the list keeps
+     * the warnings and nothing else (every one is still counted); "pre" goes
+     * before a whole name (the name of another computer). */
+    void parse_start(string dir, int only, string pre)
+    {
+        clear();
+        base = dir;
+        warnings_only = only;
+        prefix = pre;
+        dir_stack = [];
+        held = 0;
+        held_kind = 1;
+        held_text = "";
+        open_index = 0;
+        open_stored = 0;
+        open_pending = 0;
+    }
+
+
+    /* The name resolved against the directory make is in, or the base. */
+    static string resolve(string name)
+    {
+        string dir;
+
+        if (substr(name, 1, 1) != "/") {
+            dir = base;
+            if (list_count(dir_stack) > 0) {
+                dir = list_get(dir_stack, list_count(dir_stack));
+            }
+            if (dir != "") {
+                name = dir + "/" + name;
+            }
+        }
+        return normalize(name);
+    }
+
+
+    /* The name of a file as the list keeps it: with the prefix of the other
+     * computer when the build ran there. */
+    static string resolve_file(string name)
+    {
+        string plain;
+
+        plain = resolve(name);
+        if (prefix == "" || substr(plain, 1, 1) != "/") {
+            return plain;
+        }
+        return prefix + plain;
+    }
+
+
+    /* The kind which the words of a message name. */
+    static int classify(string text)
+    {
+        string low;
+
+        low = lower(text);
+        if (substr(low, 1, 4) == "warn") {
+            return 2;
+        }
+        if (substr(low, 1, 4) == "note" || substr(low, 1, 4) == "info" ||
+            substr(low, 1, 6) == "remark" || substr(low, 1, 4) == "help" ||
+            substr(low, 1, 4) == "hint") {
+            return 3;
+        }
+        return 1;
+    }
+
+
+    /* The text of a group of the last match: "" if there is none. */
+    static string group_text(list caps, int group)
+    {
+        if (group < 0 || group + 1 > list_count(caps)) {
+            return "";
+        }
+        return list_get(caps, group + 1);
+    }
+
+
+    /* The number in a group, 0 if there is none. */
+    static int group_number(list caps, int group)
+    {
+        string text;
+        list digits;
+
+        text = group_text(caps, group);
+        if (string_match(text, "^[0-9]+", 1, 1, digits) == 0) {
+            return 0;
+        }
+        text = list_get(digits, 1);
+        if (strlen(text) > 9) {
+            return number_limit();
+        }
+        return atoi(text, 10);
+    }
+
+
+    /* The kind a rule gives to a line, "other" when it says nothing. */
+    static int rule_kind(int rule, list caps, int other)
+    {
+        string word;
+
+        if (list_get(p_fixed, rule) > 0) {
+            return list_get(p_fixed, rule);
+        }
+        if (list_get(p_kind, rule) >= 0) {
+            word = group_text(caps, list_get(p_kind, rule));
+            if (word != "") {
+                return classify(word);
+            }
+        }
+        return other;
+    }
+
+
+    /* Look at one line of the output (the number of the line is kept in the
+     * errors it makes).  A line which is empty or longer than 4096 bytes
+     * is not looked at. */
+    void parse_line(string text, int output_line)
+    {
+        list caps;
+        string whole;
+        string name;
+        int length;
+        int i;
+        int n;
+        int action;
+        int kind;
+        int rule;
+
+        length = strlen(text);
+        if (length == 0 || length > 4096) {
+            return;
+        }
+        n = list_count(p_regex);
+        i = 1;
+        while (i <= n &&
+               string_match(text, list_get(p_regex, i), 17, 1, caps) == 0) {
+            i++;
+        }
+        if (i > n) {
+            return;
+        }
+        rule = i;
+        action = list_get(p_action, i);
+        if (action == 0) {
+            kind = rule_kind(rule, caps, 1);
+            add_entry(resolve_file(group_text(caps, list_get(p_file, i))),
+                      group_number(caps, list_get(p_line, i)),
+                      group_number(caps, list_get(p_col, i)), kind,
+                      group_text(caps, list_get(p_text, i)), output_line,
+                      list_get(p_open, i));
+        } else if (action == 1) {
+            held_text = group_text(caps, list_get(p_text, i));
+            held_kind = rule_kind(rule, caps, 1);
+            held = 1;
+        } else if (action == 2) {
+            if (held) {
+                add_entry(resolve_file(group_text(caps, list_get(p_file, i))),
+                          group_number(caps, list_get(p_line, i)),
+                          group_number(caps, list_get(p_col, i)),
+                          held_kind, held_text, output_line, 0);
+                held = 0;
+            }
+        } else if (action == 3) {
+            if (open_pending) {
+                kind = rule_kind(rule, caps, 1);
+                found_note--;
+                if (kind == 1) {
+                    found_error++;
+                } else if (kind == 2) {
+                    found_warning++;
+                } else {
+                    found_note++;
+                }
+                if (open_stored) {
+                    list_set(e_text, open_index,
+                             group_text(caps, list_get(p_text, i)));
+                    list_set(e_kind, open_index, kind);
+                }
+                open_stored = 0;
+                open_pending = 0;
+            }
+        } else if (action == 4) {
+            name = resolve(group_text(caps, list_get(p_dir, i)));
+            if (list_count(dir_stack) < 32) {
+                list_append(dir_stack, name);
+            }
+        } else {
+            if (list_count(dir_stack) > 0) {
+                list_remove(dir_stack, list_count(dir_stack));
+            }
+        }
+    }
+
+
+    /* Make the error list from the lines of the output of a tool.  The
+     * directory (empty for none) is what relative names are resolved against.
+     * Returns the number of errors in the list, or 0 with a message if a
+     * build is running. */
+    int parse_lines(list lines, string dir)
+    {
+        int i;
+        int n;
+
+        if (state == 1) {
+            error("A build is running; stop it first.");
+            return 0;
+        }
+        complain(load());
+        parse_start(dir, 0, "");
+        n = list_count(lines);
+        i = 0;
+        while (i < n) {
+            i++;
+            parse_line(list_join([list_get(lines, i)], ""), i - 1);
+        }
+        return list_count(e_file);
+    }
+
+
+    /* Show a message of the load, if there is one. */
+    static void complain(string text)
+    {
+        if (text != "") {
+            error("%s", text);
+        }
+    }
+
+
+    /* Move to the next error.  Returns 1 if there is one, else 0 and
+     * nothing changes.  From "no current error" it goes to the first. */
+    int next(void)
+    {
+        if (position < list_count(e_file)) {
+            position++;
+            return 1;
+        }
+        return 0;
+    }
+
+
+    /* Move to the previous error.  Returns 1 if there is one, else 0. */
+    int previous(void)
+    {
+        if (position > 1) {
+            position--;
+            return 1;
+        }
+        return 0;
+    }
+
+
+    /* Make the first error current.  Returns 1 if there is one, else 0. */
+    int first(void)
+    {
+        if (list_count(e_file) == 0) {
+            return 0;
+        }
+        position = 1;
+        return 1;
+    }
+
+
+    /* How many errors are in the list: kind 0 all, 1 errors, 2 warnings,
+     * 3 notes. */
+    int count(int kind)
+    {
+        int i;
+        int n;
+        int total;
+
+        if (kind < 0 || kind > 3) {
+            raise_error("error_count: the kind is 0 to 3.");
+        }
+        if (kind == 0) {
+            return list_count(e_file);
+        }
+        n = list_count(e_kind);
+        total = 0;
+        i = 0;
+        while (i < n) {
+            i++;
+            if (list_get(e_kind, i) == kind) {
+                total++;
+            }
+        }
+        return total;
+    }
+
+
+    /* Read the current error into cur_file, cur_line, cur_column, cur_kind
+     * and cur_text.  Returns its number in the list from 1, or 0 if there is
+     * none (the variables are then empty and zero). */
+    int current(void)
+    {
+        if (position == 0 || position > list_count(e_file)) {
+            cur_file = "";
+            cur_line = 0;
+            cur_column = 0;
+            cur_kind = 0;
+            cur_text = "";
+            return 0;
+        }
+        cur_file = list_get(e_file, position);
+        cur_line = list_get(e_line, position);
+        cur_column = list_get(e_col, position);
+        cur_kind = list_get(e_kind, position);
+        cur_text = list_get(e_text, position);
+        return position;
+    }
+
+
+    /* ---- The job ---- */
+
+    static string plural(int n)
+    {
+        if (n == 1) {
+            return "";
+        }
+        return "s";
+    }
+
+
+    /* Say how the build ended and keep the result. */
+    static void finish(int status, int signaled, int cut)
+    {
+        string text;
+        string more;
+        string counts;
+
+        job = 0;
+        truncated = cut;
+        exit_status = status;
+        more = "";
+        if (cut) {
+            more = "  The output was cut.";
+        }
+        counts = num(found_error) + " error" + plural(found_error) + ", " +
+            num(found_warning) + " warning" + plural(found_warning) + ".";
+        if (signaled && user_stopped) {
+            state = 4;
+            text = "Build stopped.";
+        } else if (signaled) {
+            state = 4;
+            text = "Build stopped: signal " + num(status) + ", " + counts +
+                more;
+        } else {
+            state = 2;
+            if (status != 0) {
+                state = 3;
+            }
+            text = "Build ended: exit status " + num(status) + ", " + counts +
+                more;
+        }
+        if (state != 2) {
+            error("%s", text);
+        } else {
+            message("%s", text);
+        }
+    }
+
+
+    /* The output of the job: one line. */
+    void on_out(int id, string text)
+    {
+        if (id != job) {
+            return;
+        }
+        list_append(out, text);
+        parse_line(text, list_count(out) - 1);
+    }
+
+
+    /* The end of the job. */
+    void on_end(int id, int status, int signaled, int cut)
+    {
+        if (id != job) {
+            return;
+        }
+        finish(status, signaled, cut);
+    }
+
+
+    /* Start the job.  "line" is what the shell runs, in "run_in" ("" for the
+     * working directory); "dir" is what the names of the errors are relative
+     * to, and "pre" goes before the whole names of the errors (the name of
+     * another computer, or ""); "foreground" runs it to its end at once.
+     * Returns "" or the sentence which says why it did not start. */
+    /* Keep the lines of an output as far as the limit of the bytes goes (a
+     * line counts with its line end); sets cut when something was dropped. */
+    static list cut_output(list lines)
+    {
+        list kept;
+        string text;
+        int used;
+        int i;
+        int n;
+
+        cut = 0;
+        used = 0;
+        n = list_count(lines);
+        i = 0;
+        while (i < n && cut == 0) {
+            i++;
+            text = list_get(lines, i);
+            if (used + strlen(text) > limit) {
+                cut = 1;
+                if (used < limit) {
+                    list_append(kept, substr(text, 1, limit - used));
+                }
+            } else {
+                list_append(kept, text);
+                used += strlen(text) + 1;
+            }
+        }
+        return kept;
+    }
+
+
+    static string start_job(string line, string run_in, string cmd,
+                            string dir, string pre, int only, int foreground)
+    {
+        list lines;
+        list caps;
+        string shell;
+        int id;
+        int status;
+        int i;
+        int n;
+
+        if (state == 1) {
+            return "A build is running; stop it first.";
+        }
+        if (foreground) {
+            if (run_in != "" && exist(run_in) == 0) {
+                return "Cannot change to the directory " + run_in +
+                    ": No such file or directory.";
+            }
+            shell = line;
+            if (run_in != "") {
+                shell = "cd " + shell_quote(run_in) + " && " + line;
+            }
+            out = [];
+            cut = 0;
+            parse_start(dir, only, pre);
+            state = 1;
+            exit_status = 0;
+            truncated = 0;
+            user_stopped = 0;
+            command = cmd;
+            directory = dir;
+            status = run_command(shell, lines);
+            if (status < 0) {
+                state = 0;
+                return inq_core_error();
+            }
+            if (limit > 0) {
+                lines = cut_output(lines);
+            }
+            out = lines;
+            n = list_count(lines);
+            i = 0;
+            while (i < n) {
+                i++;
+                parse_line(list_get(lines, i), i - 1);
+            }
+            if (status >= 256) {
+                finish(status - 256, 1, cut);
+            } else {
+                finish(status, 0, cut);
+            }
+            return "";
+        }
+        id = job_start([line], ["LC_MESSAGES=C", "TERM=dumb"], run_in,
+                       ["build::on_out", "", "build::on_end"], "", 1 + 4,
+                       limit, "");
+        if (id == 0) {
+            return inq_core_error();
+        }
+        out = [];
+        parse_start(dir, only, pre);
+        job = id;
+        state = 1;
+        exit_status = 0;
+        truncated = 0;
+        user_stopped = 0;
+        command = cmd;
+        directory = dir;
+        return "";
+    }
+
+
+    /* Start a build.  An empty command is the command of the table for the
+     * file "name".  The modes are the sum of 1 (background: return at once)
+     * and 2 (warnings only: the list keeps only the warnings).  Returns 0
+     * with a message if the build did not start, 1 for a background build
+     * which was started, and for any other the state in which it ended (2
+     * succeeded, 3 failed, 4 stopped). */
+    int compile_file(string name, string cmd, int flags)
+    {
+        string what;
+        string line;
+        string rpath;
+        string dir;
+        string run_in;
+        string host;
+        string prefix_text;
+        int at;
+
+        if (flags < 0 || flags > 3) {
+            raise_error("compile: the modes are 0 to 3.");
+        }
+        if (state == 1) {
+            error("A build is running; stop it first.");
+            return 0;
+        }
+        complain(load());
+        if (cmd == "") {
+            what = plan_for(name);
+            if (what != "") {
+                error("%s", what);
+                return 0;
+            }
+        } else {
+            plan_command = cmd;
+            plan_host = "";
+            plan_prefix = "";
+            if (name != "" && is_remote(name)) {
+                what = remote_parts(name, host, rpath);
+                rpath = substr(name, 6, strlen(name));
+                rpath = substr(rpath, index(rpath, ":") + 1, strlen(rpath));
+                if (what != "") {
+                    error("%s", what);
+                    return 0;
+                }
+                at = rindex(rpath, "/");
+                if (at == 0) {
+                    plan_directory = ".";
+                } else if (at == 1) {
+                    plan_directory = "/";
+                } else {
+                    plan_directory = substr(rpath, 1, at - 1);
+                }
+            } else {
+                plan_directory = file_directory(name);
+                if (plan_directory == "") {
+                    error("Cannot find the directory of the file.");
+                    return 0;
+                }
+            }
+        }
+        line = plan_command;
+        run_in = plan_directory;
+        prefix_text = plan_prefix;
+        dir = plan_directory;
+        if (plan_host != "") {
+            if (inq_macro("remote::command_line") == 0) {
+                error("Commands on another computer need the macro module " +
+                      "remote.");
+                return 0;
+            }
+            line = remote::command_line(plan_host, plan_directory,
+                                        plan_command, 0);
+            if (substr(line, 1, 1) == "!") {
+                error("%s", substr(line, 2, strlen(line)));
+                return 0;
+            }
+            run_in = "";
+        }
+        what = start_job(line, run_in, plan_command, dir, prefix_text,
+                         (flags & 2) != 0, (flags & 1) == 0);
+        if (what != "") {
+            error("%s", what);
+            return 0;
+        }
+        if (flags & 1) {
+            return 1;
+        }
+        return state;
+    }
+
+
+    /* The exit status of the last build (the number of the signal if it was
+     * stopped; zero while it runs) in code, and the numbers of errors and of
+     * warnings which the tool printed in errors_found and warnings_found.
+     * Returns the state: 0 no build yet, 1 running, 2 ended with status 0, 3
+     * ended with another status, 4 stopped by a signal. */
+    int status(void)
+    {
+        code = exit_status;
+        errors_found = found_error;
+        warnings_found = found_warning;
+        return state;
+    }
+
+
+    /* The output of the last build, as a list of lines (a line longer than
+     * 8192 bytes is cut in the list, and the list has at most 100000
+     * lines). */
+    list output_lines(void)
+    {
+        list lines;
+        string text;
+        int i;
+        int n;
+
+        n = list_count(out);
+        if (n > 100000) {
+            n = 100000;
+        }
+        i = 0;
+        while (i < n) {
+            i++;
+            text = list_get(out, i);
+            if (strlen(text) > 8192) {
+                text = substr(text, 1, 8192);
+            }
+            list_append(lines, text);
+        }
+        return lines;
+    }
+
+
+    /* The number of lines of the output of the last build. */
+    int output_count(void)
+    {
+        return list_count(out);
+    }
+
+
+    /* Ask the running build to end (SIGTERM, or SIGKILL when force is not
+     * zero).  Returns 1 if a build was running, else 0. */
+    int stop(int force)
+    {
+        if (state != 1 || job == 0) {
+            return 0;
+        }
+        return job_kill(job, force != 0);
+    }
+
+
+    /* Set the most bytes of output which a build keeps (0 for the default
+     * of the core). */
+    void set_limit(int bytes)
+    {
+        limit = bytes;
+    }
+
+
+    /* How many commands were set by set_command. */
+    int override_count(void)
+    {
+        return list_count(over_ext);
+    }
+
+
+    /* Whether a build runs. */
+    int running(void)
+    {
+        return state == 1;
+    }
+}

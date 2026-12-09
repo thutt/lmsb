@@ -113,6 +113,17 @@ enum mjob_state {
 struct macro_core;
 struct re_pattern;
 
+/* The patterns of the primitives on strings which are kept compiled, so that
+ * a macro which tries a few patterns on every line does not compile them
+ * again for each line. */
+#define CORE_PATTERNS 32
+
+struct core_pattern {
+    struct re_pattern *pattern;
+    char *text;
+    int syntax;
+};
+
 /* One event which waits for delivery: a command and the values to give it. */
 struct core_event {
     int timer;                  /* The timer which queued it, or zero. */
@@ -361,9 +372,8 @@ struct macro_core {
     int next_token;
     const struct file_buffers *buffers; /* How to reach the buffers. */
     int watch_ready;            /* An answer of a look at a file came. */
-    struct re_pattern *pattern; /* The last pattern compiled for a string. */
-    char *pattern_text;
-    int pattern_syntax;
+    struct core_pattern pattern[CORE_PATTERNS]; /* The patterns compiled. */
+    size_t pattern_next;        /* The slot which the next one replaces. */
 };
 
 
