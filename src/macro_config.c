@@ -28,6 +28,7 @@
 #include "buffer.h"
 #include "cursor.h"
 #include "files.h"
+#include "remdir.h"
 #include "macro_colors2.h"
 #include "macro_edit.h"
 #include "macro_windows.h"
@@ -789,7 +790,7 @@ prim_state_save(struct macro_call *call)
         whole_name(ed->file->path, name, sizeof name);
     }
     /* A file which was never written is not part of the session. */
-    if (name[0] != '\0' && ed->view != NULL && access(name, F_OK) == 0) {
+    if (name[0] != '\0' && ed->view != NULL && remdir_present(name) != 0) {
         if (state_file_note(&env->state, name, ed->view->top + 1,
                             ed->view->left + 1, ed->view->line + 1,
                             ed->view->column + 1) != 0 ||
@@ -854,7 +855,7 @@ prim_state_restore(struct macro_call *call)
         const struct state_file *entry = &env->state.files[i];
         enum files_status status;
 
-        if (access(entry->path, F_OK) != 0) {
+        if (remdir_present(entry->path) == 0) {
             if (missing[0] == '\0') {
                 snprintf(missing, sizeof missing, "%s", entry->path);
             }
@@ -862,6 +863,10 @@ prim_state_restore(struct macro_call *call)
         }
         view_other_command(ed->view);
         session_prims_restoring(1);
+        if (remote_is_name(entry->path) != 0 && ed->net != NULL) {
+            net_restore_view(ed->net, entry->line > 0 ? entry->line - 1 : 0,
+                             entry->column > 0 ? entry->column - 1 : 0);
+        }
         status = file_open(ed->file, entry->path, message, sizeof message);
         if (status == FILES_ERROR) {
             session_prims_restoring(0);

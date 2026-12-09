@@ -99,34 +99,131 @@ stays where it was; a buffer with changes asks "NAME changed on disk; reload
 change.
 
 The other end needs a POSIX {c:sh} with {c:mktemp}, {c:stat}, {c:cat}, {c:cp},
-{c:mv}, {c:chmod} and {c:readlink}, in the GNU or the BSD form.  The time of
-a remote file has a resolution of one second.  Remote directories are not
-provided yet.
+{c:mv}, {c:chmod} and {c:readlink}, in the GNU or the BSD form, and for the
+directories {c:find} or {c:ls} (see "What the other end needs").  The time of
+a remote file has a resolution of one second.
+
+.h2 Remote directories [prog-network-directories]
+A remote directory works as a local one.  A name {c:/ssh:HOST:/DIR/} is a
+directory wherever a local directory name is taken.
+.table 18 43
+Where | What happens
+{k:Alt-e} | At "Edit file:" the key {k:Tab} completes a remote
+ | name and lists the names which fit, as for a
+ | local name: the directories end with a slash,
+ | the names that start with a dot are listed only
+ | when the dot is typed, and {c:../} is offered.
+ | Typing {c:/ssh:HOST:/DIR/} and {k:Tab} browses the
+ | tree of the other end.
+The file prompts | The prompts of the other commands that take a
+ | file or a directory name (for example the
+ | prompt of {c:dired::open}) complete in the same
+ | way.
+{k:Alt-d} | In a buffer of a remote file, shows the directory of
+ | the file in a directory buffer of the same
+ | host, the cursor on the name of the file.
+dired | The buffer has the same lines, keys and sorts as
+ | for a local directory ({n:mac-dired}): the mode,
+ | the owner, the size, the time and the name, a
+ | link with its target, {c:../} first, and {k:Enter}
+ | goes into a directory (another {c:dired} buffer of
+ | the same host), up with {k:^}, or opens a file as a
+ | remote buffer.  The changes of dired ({k:R}, {k:C},
+ | {k:+}, {k:M} and the deletions of {k:d} and {k:x})
+ | work on files of one host.
+.end
+The list of a directory is made on the other end by one short script through
+the shared connection of the host, so that the question of {c:ssh} is asked
+once.  While the connection is made the editor goes on (the question is
+answered in its dialog); with the connection up the answer comes in a moment.
+A directory that cannot be read gives the message of the other end, such as
+"Not a directory" or "No such file or directory".  The list shows at most
+100000 entries.
+
+.h2 Commands on the remote system [prog-network-commands]
+When the file of the current buffer has a remote name, the commands that start
+a program run on the other end, in the directory of the file, through the
+shared connection.  The line is run as {c:cd DIR && COMMAND} by the {c:sh} of
+the other end, and its output, with the error output, comes back as it does
+for a local command.
+.table 22 39
+Command | What happens
+The shell command | {c:dos} and the macro primitive {c:run_command}
+ | run the line on the other end and show or
+ | return the output.
+The build | {k:Alt-F10}, {c:compile::build_ask} and
+ | {c:compile::build_now} run the command of the
+ | table of tools ({c:compile.txt}) on the other end.
+ | The condition {c:file} (a Makefile above the file)
+ | and the condition {c:program} (a program in the
+ | path) are looked at there, and the directory of
+ | the build is a directory of the other end.
+The error list | The names of the files in the output are taken
+ | relative to the directory of the build on the other
+ | end, and made whole with the host: {k:Ctrl-N} and
+ | {k:Ctrl-P} open {c:/ssh:HOST:/DIR/NAME} as a remote
+ | buffer (the text is waited for) and go to its line.
+ | A name that the tool gives as a whole path is a
+ | path of the other end too.
+The terminal | {k:Alt-F9} and {k:Ctrl-F7} open a terminal in
+ | which {c:ssh} runs the shell (or the command) of
+ | the other end, in the directory of the file.
+.end
+A command is stopped like a local one ({k:Esc} while a build is waited for,
+{c:compile::stop}); the process of {c:ssh} on this system ends at once, and
+what it started on the other end ends when it next writes.  Input to the
+command (a program that reads the keyboard) is not provided, except in the
+terminal.  The file is written first when the build asks for it, so that the
+tool reads what is in the buffer.  The tools which the table names must be
+installed on the other end; the command {c:%p/lmsbcb} of {c:.cb} files runs
+on this system only.
+
+.h2 The session and the recovery [prog-network-session]
+A remote name is part of the session as any other name: the open buffers, the
+cursor and the top line of each, the bookmarks and the recent files keep it.
+At the next start the first file of the session is opened through the
+connection, in the background, so that the editor does not wait for it: the
+question of {c:ssh}, when there is one, comes in its dialog after the window is
+there, and the cursor goes back to its place when the text arrives.  The other
+remote files of the session are read the same way.  When the host cannot be
+reached, or the file cannot be read, the buffer has the name and no text, and
+the message gives the reason: nothing is lost, the name stays in the session,
+and a save asks first when the file is there after all (the buffer is taken as
+a new file).
+
+The recovery file of a remote buffer is named by the whole remote name and is
+written on this system, as for a local file, when the buffer has changes
+that are not saved.  At the start the question "A recovery file exists for
+NAME.  Recover it?" is asked after the text of the remote file has arrived,
+because the recovered text would be replaced by it otherwise.  The recovered
+text is in the buffer with the name of the remote file, marked as changed,
+and {k:Alt-w} saves it back to the file on the other end.  A recovery file of
+a remote name is not compared with the age of the file on the other end.
 
 .h2 Limits of remote files [prog-network-limits]
 A remote buffer is edited like a local one, with the differences of this
 table.
 .table 18 43
 Limit | What happens
-Names | There is no list of the files of a remote
- | directory, no completion of a remote name
- | and no browsing: the whole name is typed.
 Identity | The time has a resolution of one second,
  | there is no device and no inode, and the
  | backup {c:NAME.bak} is a copy.
 The other end | A POSIX {c:sh} with {c:mktemp}, {c:stat}, {c:cat},
  | {c:cp}, {c:mv}, {c:chmod} and {c:readlink} is
- | needed.
-Local commands | The commands that start a program (build,
- | the error list, the shell commands) run on
- | this system, in a local directory, not on
- | the remote one.
+ | needed, and {c:find} or {c:ls} for the
+ | directories.  Without GNU {c:find} the list
+ | has the names and the kinds of the entries,
+ | but no mode, owner, size or time.
+Directories | The changes of dired work on one host: a
+ | file cannot be copied or moved between this
+ | system and another, or between two hosts.
+Commands | A command is not given input, except in the
+ | terminal; stopping it ends the {c:ssh} here.
 .end
 The questions of {c:ssh}, the notice of changes, the size of a file, the number
-of jobs, the number of saves and the length of a path are no longer limits: a
-remote file is edited as a local one.  The limits that are left are on the
-worklist as item C167, which also gives remote directories, the commands and
-the session file.
+of jobs, the number of saves, the length of a path, the list, the completion
+and the browsing of directories, the commands that start a program and the
+session file are no longer limits: a remote file is edited as a local one.
 
 .h2 What the other end needs [prog-network-needs]
 The read and the save run a short script of the POSIX {c:sh} on the other end.
@@ -155,7 +252,28 @@ Program | Why it is needed
 {c:readlink} | Follows a link, so that the save replaces the file
  | and not the link.  The form {c:-f} is GNU only;
  | without it the link itself is replaced.
+{c:find} | Lists a directory and gives the facts about a name:
+ | the type, the mode, the owner, the size, the time
+ | and the target of a link, in one call, with the
+ | action {c:-printf} (GNU) and the options
+ | {c:-mindepth} and {c:-maxdepth}.  The facts of a
+ | directory with a thousand files cost one call.
+{c:ls} | Gives the names, with a slash after a directory
+ | ({c:ls -A1p}), when the {c:find} of the other end has
+ | no {c:-printf} (BSD, busybox).  Then the list has no
+ | mode, owner, size or time, and a link is shown as
+ | a file.
+{c:mkdir}, {c:rmdir}, {c:rm} | The changes of dired: make a
+ | directory, delete a file or a directory.  The
+ | forms are the ones of POSIX.
+{c:dirname}, {c:test} | Find the Makefile above a file ({c:dirname}),
+ | and the tests {c:[ -d ]}, {c:[ -e ]} and {c:[ -L ]}
+ | of the shell; {c:command -v} looks for a program
+ | for the build.
 .end
+The commands of the build, the shell and the terminal need the {c:sh} of the
+other end and the programs that the person runs there; nothing else is needed
+for them.
 
 .h2 URLs [prog-network-url]
 The macro {c:url::read} asks "URL:" and reads an http or https address into a

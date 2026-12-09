@@ -25,6 +25,8 @@
 #include "macro_build.h"
 #include "macro_ide.h"
 #include "netbuf.h"
+#include "remdir.h"
+#include "complete.h"
 #include "macro_dialog.h"
 #include "macro_term.h"
 #include "macro_path.h"
@@ -322,6 +324,8 @@ editor_init(struct editor *editor, size_t width, size_t height)
              net_loaded, editor);
     editor->macros.ide = &editor->ide;
     editor->macros.net = &editor->net;
+    remdir_set_net(&editor->net);
+    complete_set_remote(remdir_complete, NULL);
     netbuf_attach(editor);
     if (macro_marks_init(&editor->marks, editor->buffer, &editor->view) != 0) {
         editor_free(editor);
@@ -410,6 +414,8 @@ editor_free(struct editor *editor)
     ide_stop(&editor->ide);
     bufferlist_free(&editor->buffers);
     net_free(&editor->net);
+    remdir_set_net(NULL);
+    complete_set_remote(NULL, NULL);
     macro_lang_release(&editor->macros);
     session_prims_free(&editor->macros);
     macro_search_release(&editor->macros);

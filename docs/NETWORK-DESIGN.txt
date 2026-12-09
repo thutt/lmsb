@@ -179,16 +179,77 @@ the person forces after "changed" is made through file_save with force, as
 for a local file.  A remote file which cannot be read gives an error message
 and the buffer and the name stay as they were.
 
-What is left of the limits of item C167 (the work of its second job; the
-section "Limits of remote files" of network.src lists it):
-  - No remote directories: no list, no completion, no browsing.
+What is left of the limits of item C167 (the section "Limits of remote files"
+of network.src lists it):
   - Identity of one second, no device and inode; the backup is a copy.
-  - Programs that commands start (build, error list, shell) run locally.
-  - Not yet tested against a real host: the session file and the recovery of
-    an autosave with a remote name.
+  - The changes of dired work on one host; no input for a command except in
+    the terminal; stopping a command ends the ssh here only.
 Gone with this work: the missing questions, the missing notice of changes,
-the limit of 16 MiB, the limit of 8 jobs, the single save and the path of
-1023 bytes.
+the limit of 16 MiB, the limit of 8 jobs, the single save, the path of 1023
+bytes, the missing directories, the local run of commands and the untested
+session file and recovery.
+
+Waiting for the other end (C167, second part).  remote_exec (src/remote.c)
+runs a script with sh on the other end as a job of the kind NET_REMOTE_EXEC
+and returns when it has ended, with its output, its status and the last line
+of its error output.  It goes through the same queue, host state and
+connector rule as every job, so the question of ssh is asked once.  While the
+connection of the host is not up it runs the loop of the editor (net_set_pump:
+main.c gives process_step), so that the dialog of the question is drawn and
+answered; with the connection up it only polls the jobs, so that no key
+event enters the editor in the middle of a completion or a macro.  The job
+stays in the table until the caller has taken its result (flags finished,
+failed, detached); a cancelled question or a failed connection gives the
+reason in the message.  net_finish (the primitive net_wait) waits for all the
+jobs with the loop of the editor running.
+
+Directories (src/remdir.[ch]).  remdir_list, remdir_stat, remdir_change and
+remdir_complete build a short script for sh, call remote_exec and read the
+answer.  A listing is the records "facts NUL name NUL" of find -printf (type,
+mode in octal, owner, size, time and link target separated by tabs), which
+holds any name but a NUL; without find -printf the script uses ls -A1p and the
+records carry only the type (directory or not).  The primitives of
+src/macro_dir.c take a name /ssh:HOST:/PATH in dir_list, dir_layout,
+file_stat, dir_absolute (the prefix stays, the dots are taken out of the path)
+and in the changes (rename_file, copy_file, make_directory, delete_file,
+chmod_file; one host only).  The entries come out of read_entries as for a
+local directory, with the owner as text; so the sort, the narrowing, the
+layout and the keys of dired are the same code.  dired.cb takes the parent of a
+remote name through dir_absolute.  complete_path (src/complete.c) asks the
+hook of complete_set_remote for a name which begins with /ssh: (the editor
+sets remdir_complete): the entries of the directory which start with the last
+part, a link to a directory with a slash, the dot names only when a dot is
+typed.  The prompt of "Edit file" is the file dialog: its list is the one of
+complete_path.
+
+Commands.  remote_command_line (src/remote.c) makes sure that the connection
+is up (a remote_exec of ":") and then gives the line "exec ssh -T ... HOST
+'sh -c CD'" with ControlMaster=no and BatchMode=yes (the line of the watch),
+where CD is "cd DIR && COMMAND".  build_plan_for (src/build.c) takes a remote
+name apart: the rules of the table are tried in order, the conditions "file"
+and "program" run on the other end (remote_condition_holds: a search upward
+for the file, "command -v" for the program), and the plan has the host and
+the prefix.  build_start_remote starts the job with the line of ssh and the
+remote directory as the base of the error parser; error_parser_set_prefix
+makes every whole name of the output the name /ssh:HOST:/NAME.  run_command
+and dos (src/macro_build.c) use the same line for a remote buffer.  The
+terminal (src/macro_term.c) runs remote_terminal_line, which is the same line
+with ssh -tt.  The macro errors::go_current calls net_wait after edit_file of a
+remote name, because the text of the file comes in the background.
+
+Session and recovery.  The tests of presence of the state code use
+remdir_present (a remote name is present; any other must exist).
+state_restore gives the cursor of the file to net_restore_view before it
+opens a remote name, and so does the restore of the other files of the
+session (src/macro_windows.c); the hook restore of netbuf.c puts the cursor
+there when the text has arrived.  A read which fails (the host is down, the
+question was cancelled) leaves the buffer which was made for it with the name
+and no text (keep_name in src/remote.c: the file is adopted as a new file, so
+that a save asks when the file is there after all).  The recovery file of a
+remote buffer is the one of any file (the name is encoded in the name of the
+recovery file); main.c asks to recover the current remote file after its
+read has ended (recovery_wait), because the read would replace the recovered
+text.
 
 Primitives: remote_open (name), and edit_file and write_buffer take remote
 names.  Macro: remote::open, which asks "Replace its text?" first when the
@@ -295,6 +356,28 @@ Decisions of this design
 
 Tests of C167
 -------------
+
+  tests/test_remdir.c       The second part, against the same kind of sshd:
+                            the list of a remote directory equals the list
+                            of the same local directory in every column and
+                            in the lines of the dired buffer; the facts about
+                            a name (file, link, dangling link, directory);
+                            the failures; dir_absolute with a host;
+                            completion (names, a dot, directories only, a
+                            link, a missing directory); browsing with dired
+                            (here, into a directory, up, open a file); the
+                            changes (mkdir with parents, copy, rename,
+                            chmod, delete, delete of a tree, and a refused
+                            overwrite); a shell command (the directory, the
+                            error output, the status, SSH_CONNECTION is set
+                            only through ssh, a local buffer runs here); a
+                            build with a command, with a whole name and a
+                            relative one; a build by the table (a Makefile on
+                            the other end) and the error list opening the
+                            remote file at its line; the line of a terminal;
+                            the session round trip (two remote files, the
+                            cursor, state_restore with net_wait, a host which
+                            cannot be reached); the recovery of an autosave.
 
   tests/test_askpass.c      The module of the questions and the real program
                             lmsb-askpass: the directory and its mode, a

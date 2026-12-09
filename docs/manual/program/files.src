@@ -193,6 +193,11 @@ the prompts whose answer is not a whole path (the language, the remote name,
 "Write block to file" and the questions of the directory editor, which start
 empty).
 
+A remote name {c:/ssh:HOST:/DIR/NAME} is completed as a local name: {k:Tab} on
+a directory of the other end lists its entries, and the directories end with a
+slash, so that the tree of the other end is browsed from the prompt (see
+{n:prog-network-directories}).
+
 The line starts with the current directory and a slash, as in
 "Edit file: /home/me/work/", so that the current directory is always in view.
 A name typed at once is added to it.  A first key that makes a slash, a tilde
@@ -237,7 +242,8 @@ letter key is a command; the cursor keys, the search, the scrolling, the marks
 of a block, the windows and the buffer list work as in any buffer.  A
 directory that is shown again reuses its buffer, drawn again from the disk.
 The command {c:dired::open} asks "Dired directory:" with the directory of the
-current file typed in; it has no key.  Remote directories are not provided.
+current file typed in; it has no key.  A remote directory ({c:/ssh:HOST:/DIR})
+is shown in the same way (see {n:prog-network-directories}).
 
 .h3 The layout [prog-files-dired-layout]
 Line 1 has the directory and the counts: "PATH  total N, M marked", with ",

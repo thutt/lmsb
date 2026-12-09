@@ -7308,6 +7308,13 @@ the mode of the socket (0600): whoever can connect can run any command.
       another form: "not a remote name").  edit_file and write_buffer take
       remote names too.
 
+  net_wait ()
+      Waits until the jobs of the network have ended: the reads and saves of
+      remote files, URLs and mail.  The editor goes on while it waits (a
+      question of ssh is answered in its dialog).  A macro which opens a
+      remote file and then moves to a line calls it between the two.  Returns
+      1.
+
   url_read (string url)
       Reads an http or https address into a new scratch buffer named by the
       address, with curl.  Returns 1
@@ -10551,6 +10558,7 @@ names, with the place where each is described.
   move_edge                          9.9
   move_rel                           9.6
   neighbor_window                    9.9
+  net_wait                           9.16
   new_keyboard                       9.15
   next_buffer                        9.9
   next_char                          9.6

@@ -84,6 +84,50 @@ file_name(const struct macro_call *call)
 }
 
 
+/*
+ * When the file of the buffer has a remote name (/ssh:HOST:/PATH), the line
+ * which runs "command" on the other computer, in the directory of the file,
+ * through the shared connection of the host (item C167); "line" is then from
+ * malloc.  For a local file the line stays NULL and the command runs here.
+ * Returns nonzero with a sentence in "message" if the line cannot be made.
+ */
+static int
+remote_line(struct macro_call *call, const char *command, char **line,
+            char *message, size_t size)
+{
+    const char *name = file_name(call);
+    struct macro_editor *editor = editor_of(call);
+    char host[HOST_MAX];
+    char path[PATH_MAX];
+    char *slash;
+
+    *line = NULL;
+    if (name == NULL || remote_is_name(name) == 0) {
+        return 0;
+    }
+    if (editor->net == NULL) {
+        snprintf(message, size, "There is no network for %s.", name);
+
+        return 1;
+    }
+    if (remote_parse(name, host, sizeof host, path, sizeof path, message,
+                     size) != 0) {
+        return 1;
+    }
+    slash = strrchr(path, '/');
+    if (slash == NULL) {
+        snprintf(path, sizeof path, ".");
+    } else if (slash == path) {
+        slash[1] = '\0';
+    } else {
+        *slash = '\0';
+    }
+
+    return remote_command_line(editor->net, host, path, command, line,
+                               message, size);
+}
+
+
 /* Read the data files again; a complaint is given, and the work goes on. */
 static void
 load_tools(struct macro_call *call, struct build *build)
@@ -133,6 +177,7 @@ prim_compile(struct macro_call *call)
 
         return macro_return_int(call, 0);
     }
+    build->net = editor_of(call)->net;
     load_tools(call, build);
     if (command[0] == '\0') {
         if (build_plan_for(build, file_name(call), &plan, message,
@@ -142,16 +187,60 @@ prim_compile(struct macro_call *call)
             return macro_return_int(call, 0);
         }
     } else {
+        const char *name = file_name(call);
+
         snprintf(plan.command, sizeof plan.command, "%s", command);
-        if (build_file_directory(file_name(call), plan.directory,
-                                 sizeof plan.directory) != 0) {
+        plan.host[0] = '\0';
+        plan.prefix[0] = '\0';
+        if (name != NULL && remote_is_name(name) != 0) {
+            char path[PATH_MAX];
+            char *slash;
+
+            if (remote_parse(name, plan.host, sizeof plan.host, path,
+                             sizeof path, message, sizeof message) != 0) {
+                complain(call, message);
+
+                return macro_return_int(call, 0);
+            }
+            snprintf(plan.prefix, sizeof plan.prefix, "/ssh:%s:", plan.host);
+            slash = strrchr(path, '/');
+            if (slash == NULL) {
+                snprintf(plan.directory, sizeof plan.directory, ".");
+            } else if (slash == path) {
+                snprintf(plan.directory, sizeof plan.directory, "/");
+            } else {
+                *slash = '\0';
+                snprintf(plan.directory, sizeof plan.directory, "%s", path);
+            }
+        } else if (build_file_directory(name, plan.directory,
+                                        sizeof plan.directory) != 0) {
             complain(call, "Cannot find the directory of the file.");
 
             return macro_return_int(call, 0);
         }
     }
-    if (build_start(build, plan.command, plan.directory, modes, message,
-                    sizeof message) != 0) {
+    if (plan.host[0] != '\0') {
+        char *line = NULL;
+        int failed;
+
+        if (remote_command_line(editor_of(call)->net, plan.host,
+                                plan.directory, plan.command, &line, message,
+                                sizeof message) != 0) {
+            complain(call, message);
+
+            return macro_return_int(call, 0);
+        }
+        failed = build_start_remote(build, line, plan.command, plan.directory,
+                                    plan.prefix, modes, message,
+                                    sizeof message);
+        free(line);
+        if (failed != 0) {
+            complain(call, message);
+
+            return macro_return_int(call, 0);
+        }
+    } else if (build_start(build, plan.command, plan.directory, modes,
+                           message, sizeof message) != 0) {
         complain(call, message);
 
         return macro_return_int(call, 0);
@@ -487,12 +576,21 @@ prim_run_command(struct macro_call *call)
 {
     struct linestore store;
     char message[BUILD_MESSAGE];
+    char *line = NULL;
     int status = 0;
     int rc;
 
+    if (remote_line(call, macro_arg_string(call, 0), &line, message,
+                    sizeof message) != 0) {
+        complain(call, message);
+
+        return macro_return_int(call, -1);
+    }
     lines_init(&store);
-    if (build_run(macro_arg_string(call, 0), NULL, 0, &store, &status, message,
-                  sizeof message) != 0) {
+    rc = build_run(line != NULL ? line : macro_arg_string(call, 0), NULL, 0,
+                   &store, &status, message, sizeof message);
+    free(line);
+    if (rc != 0) {
         lines_free(&store);
         complain(call, message);
 
@@ -546,13 +644,25 @@ prim_dos(struct macro_call *call)
 
         return macro_return_int(call, 0);
     }
-    lines_init(&store);
-    if (build_run(command, NULL, 0, &store, &status, message,
-                  sizeof message) != 0) {
-        lines_free(&store);
-        complain(call, message);
+    {
+        char *line = NULL;
+        int failed;
 
-        return macro_return_int(call, -1);
+        if (remote_line(call, command, &line, message, sizeof message) != 0) {
+            complain(call, message);
+
+            return macro_return_int(call, -1);
+        }
+        lines_init(&store);
+        failed = build_run(line != NULL ? line : command, NULL, 0, &store,
+                           &status, message, sizeof message);
+        free(line);
+        if (failed != 0) {
+            lines_free(&store);
+            complain(call, message);
+
+            return macro_return_int(call, -1);
+        }
     }
     for (i = 0; i < store.count; i++) {
         macro_call_message(call, 0, store.line[i]);

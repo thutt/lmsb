@@ -66,6 +66,14 @@ file name does not restore the session; at the end the file is added to the
 session, at the first place, and the other files of the session stay.  A
 session holds at most 100 files.
 
+A file with a remote name ({c:/ssh:HOST:/PATH}) is part of the session as any
+other: its place, its bookmarks and the recent files keep the name.  It is
+opened again through {c:ssh} in the background, so that the start does not wait
+for it: a question of {c:ssh} comes in its dialog, and the cursor goes to its
+place when the text has arrived.  When the host cannot be reached the buffer
+has the name and no text, with a message.  A remote file is not looked for on
+the disk, so it is never reported as missing (see {n:prog-network-session}).
+
 The session of a project holds the open files (the whole paths, the current one
 first), the layout of the windows with the cursor of each window and the zoom,
 the bookmarks, and the

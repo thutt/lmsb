@@ -1181,8 +1181,8 @@ test_keys(void)
     CHECK(value_of("th::marked") == 3);
 
     /* A key which has no command does nothing, and says nothing. */
-    CHECK_STR(string_of("th::assignment \"<Ctrl-F2>\""), "");
-    press("Ctrl-F2");
+    CHECK_STR(string_of("th::assignment \"<Shift-Alt-F12>\""), "");
+    press("Shift-Alt-F12");
     CHECK_STR(last_message(), "");
     CHECK(value_of("th::where") == 3006);
 

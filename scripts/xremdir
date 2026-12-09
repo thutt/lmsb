@@ -1,0 +1,328 @@
+#!/bin/bash
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+#
+#
+# Checks the remote directories, the commands on the other end and the session
+# in a real window of lmsb (worklist C167, second part): at the prompt "Edit
+# file" a remote name is completed with the question of ssh asked in a dialog
+# (the key of the test has a passphrase), the names of the other end are listed,
+# a remote file is opened from the list, the directory of the file is shown
+# by dired (Alt-d), the build (Alt-F10) runs on the other end and the error
+# list opens the remote file at its line, and the session of the next start
+# opens the remote file again at its place.  The sshd is one of this script,
+# on a private port of 127.0.0.1, with private keys and a private HOME; the
+# real ~/.ssh is never read.  It needs Xvfb, xdotool, sshd (package
+# openssh-server), ssh-keygen, make and python3, and a DEBUG build
+# (scripts/setup), because it reads the file which a debug build writes
+# (LMSB_SCREEN_DUMP).  Usage:
+#
+#     source scripts/setup -b debug /tmp/lmsb-build
+#     lmsb-build
+#     scripts/xremdir
+#
+# It prints what it saw and exits with status 0 if all was as expected.  It
+# makes a directory of its own under TMPDIR, stops only the processes which it
+# started, by process id, and removes the directory.
+#
+set -o pipefail;
+set -o nounset;
+set -o errexit;
+
+limit=400;
+readonly limit;
+passphrase="correct horse";
+readonly passphrase;
+work="";
+xvfb_pid="";
+lmsb_pid="";
+sshd_pid="";
+program="";
+
+
+function cleanup
+{
+    local pid;
+
+    for pid in "${lmsb_pid}" "${sshd_pid}" "${xvfb_pid}"; do
+        if [[ -n "${pid}" ]] && kill -0 "${pid}" 2>/dev/null; then
+            kill "${pid}" 2>/dev/null || true;
+        fi;
+    done;
+    if [[ -n "${work}" ]]; then
+        rm -rf "${work}";
+    fi;
+}
+
+
+function fail
+{
+    echo "xremdir: FAILED: ${*}" >&2;
+    if [[ -s "${work}/screen.txt" ]]; then
+        cat "${work}/screen.txt" >&2;
+    fi;
+    if [[ -s "${work}/lmsb.err" ]]; then
+        cat "${work}/lmsb.err" >&2;
+    fi;
+    exit 1;
+}
+
+
+# Wait until the command succeeds, at most ${limit} tenths of a second.
+function wait_for
+{
+    local what="${1}";
+    local count=0;
+
+    shift;
+    until "${@}"; do
+        count=$((count + 1));
+        if (( count > limit )); then
+            fail "timed out waiting for ${what}";
+        fi;
+        sleep 0.1;
+    done;
+}
+
+
+function file_not_empty
+{
+    [[ -s "${1}" ]];
+}
+
+
+function screen_has
+{
+    grep -qF -- "${1}" "${work}/screen.txt" 2>/dev/null;
+}
+
+
+function screen_lacks
+{
+    ! grep -qF -- "${1}" "${work}/screen.txt" 2>/dev/null;
+}
+
+
+function has_exited
+{
+    ! kill -0 "${lmsb_pid}" 2>/dev/null;
+}
+
+
+# The sshd of the script: a private host key, a key without and a key with a
+# passphrase, and a configuration of ssh which names them.
+function start_sshd
+{
+    local sshd;
+    local port;
+
+    sshd="$(command -v sshd || true)";
+    if [[ -z "${sshd}" && -x /usr/sbin/sshd ]]; then
+        sshd=/usr/sbin/sshd;
+    fi;
+    if [[ -z "${sshd}" ]] || ! command -v ssh-keygen >/dev/null; then
+        echo "xremdir: skipped (sshd or ssh-keygen is not installed)";
+        exit 0;
+    fi;
+    port="$(python3 -I -c 'import socket; s = socket.socket();
+s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')";
+    ssh-keygen -q -t ed25519 -N '' -f "${work}/host_key";
+    ssh-keygen -q -t ed25519 -N "${passphrase}" -f "${work}/user_key";
+    cp "${work}/user_key.pub" "${work}/authorized_keys";
+    {
+        echo "Port ${port}";
+        echo "ListenAddress 127.0.0.1";
+        echo "HostKey ${work}/host_key";
+        echo "PidFile ${work}/sshd.pid";
+        echo "AuthorizedKeysFile ${work}/authorized_keys";
+        echo "PasswordAuthentication no";
+        echo "KbdInteractiveAuthentication no";
+        echo "UsePAM no";
+        echo "StrictModes no";
+        echo "LogLevel ERROR";
+    } > "${work}/sshd_config";
+    {
+        echo "Host target";
+        echo "    HostName 127.0.0.1";
+        echo "    Port ${port}";
+        echo "    User $(id -un)";
+        echo "    IdentityFile ${work}/user_key";
+        echo "    IdentitiesOnly yes";
+        echo "    PreferredAuthentications publickey";
+        echo "    StrictHostKeyChecking ask";
+        echo "    UserKnownHostsFile ${work}/known_hosts";
+        echo "    GlobalKnownHostsFile /dev/null";
+        echo "    LogLevel ERROR";
+    } > "${work}/ssh_config";
+    "${sshd}" -D -e -f "${work}/sshd_config" 2> "${work}/sshd.log" &
+    sshd_pid=${!};
+    wait_for "sshd to listen" bash -c \
+        "exec 3<>/dev/tcp/127.0.0.1/${port}" 2>/dev/null;
+}
+
+
+# Start lmsb (with the file of the command line, if one is given).
+function start_lmsb
+{
+    rm -f "${work}/screen.txt" "${work}/known_hosts";
+    {
+        echo "window::columns = 100";
+        echo "window::rows = 30";
+        echo "autosave = false";
+    } > "${LMSB_CONFIG}";
+    (cd "${work}" && exec "${program}" "${@}") 2> "${work}/lmsb.err" &
+    lmsb_pid=${!};
+    xdotool mousemove 5 5;
+}
+
+
+function stop_lmsb
+{
+    xdotool key alt+x;
+    sleep 1;
+    if ! has_exited; then
+        xdotool key n;
+    fi;
+    wait_for "lmsb to exit" has_exited;
+    wait "${lmsb_pid}" || fail "lmsb exited with a status which is not zero";
+    lmsb_pid="";
+}
+
+
+# Nothing of the session is left: no ssh which has the private directory in
+# its name, and the directory is gone.
+function check_clean
+{
+    local count=0;
+
+    while ps -eo args | grep -F -- "${work}/r" | grep -vF grep \
+        > /dev/null; do
+        count=$((count + 1));
+        if (( count > 100 )); then
+            fail "a process of ssh is left";
+        fi;
+        sleep 0.1;
+    done;
+    if [[ -n "$(ls -A "${work}/r")" ]]; then
+        fail "the private directory of the questions is left";
+    fi;
+}
+
+
+function main
+{
+    if [[ -z "${LMSB_BUILD_DIR-}" || "${LMSB_BUILD_TYPE-}" != "debug" ]]; then
+        echo "xremdir: needs a debug build; run: source scripts/setup -b" \
+            "debug /tmp/lmsb-build" >&2;
+        exit 1;
+    fi;
+    program="${LMSB_BUILD_DIR}/lmsb";
+    [[ -x "${program}" ]] || fail "no program ${program}; run lmsb-build first";
+    [[ -x "${LMSB_BUILD_DIR}/lmsb-askpass" ]] ||
+        fail "no program lmsb-askpass; run lmsb-build first";
+    command -v Xvfb >/dev/null || fail "Xvfb is not installed";
+    command -v xdotool >/dev/null || fail "xdotool is not installed";
+    command -v make >/dev/null || fail "make is not installed";
+
+    work="$(mktemp -d "${TMPDIR:-/tmp}/xrd.XXXXXX")";
+    trap cleanup EXIT;
+    export HOME="${work}/home";
+    export LMSB_CONFIG="${work}/config";
+    export LMSB_STATE_DIR="${work}/state";
+    export LMSB_SCREEN_DUMP="${work}/screen.txt";
+    export LMSB_SSH_CONFIG="${work}/ssh_config";
+    export XDG_RUNTIME_DIR="${work}/r";
+    unset LMSB_STATE XDG_CONFIG_HOME XDG_STATE_HOME SSH_AUTH_SOCK \
+        SSH_ASKPASS SSH_ASKPASS_REQUIRE LMSB_ASKPASS_HELPER;
+    mkdir -p "${HOME}" "${work}/state" "${work}/r" "${work}/d/sub";
+    chmod 700 "${work}";
+    printf 'a local file\n' > "${work}/local.txt";
+    printf 'one\ntwo\nthree\n' > "${work}/d/y.c";
+    printf 'file one\n' > "${work}/d/file1.txt";
+    printf 'all:\n\t@echo "y.c:2:3: error: boom"; exit 1\n' \
+        > "${work}/d/Makefile";
+    start_sshd;
+
+    Xvfb -screen 0 1280x800x24 -nolisten tcp -displayfd 3 \
+        3>"${work}/display" 2>"${work}/xvfb.log" &
+    xvfb_pid=${!};
+    wait_for "the display" file_not_empty "${work}/display";
+    export DISPLAY=":$(cat "${work}/display")";
+
+    # The completion of a remote name asks the questions in their dialogs
+    # and lists the names of the other end.
+    start_lmsb "${work}/local.txt";
+    wait_for "the local file" screen_has "a local file";
+    xdotool key alt+e;
+    wait_for "the prompt" screen_has "Edit file:";
+    xdotool type --delay 20 "/ssh:target:${work}/d/";
+    xdotool key Tab;
+    wait_for "the host key question" screen_has "authenticity of host";
+    xdotool key Return;
+    wait_for "the question of the passphrase" screen_has "passphrase";
+    xdotool type --delay 40 "${passphrase}";
+    xdotool key Return;
+    wait_for "the names of the directory" screen_has "file1.txt";
+    screen_has "sub/" || fail "a directory has no slash in the list";
+    screen_has "Makefile" || fail "the Makefile is not listed";
+    echo "xremdir: the remote names were completed and listed";
+
+    # Open a file from the directory with a part of its name, and show the
+    # directory with Alt-d.
+    xdotool key Down;
+    xdotool key Return;
+    wait_for "the name picked" screen_has "d/file1.txt";
+    xdotool key Return;
+    wait_for "the text of the remote file" screen_has "file one";
+    xdotool key alt+d;
+    wait_for "the directory buffer" screen_has "dired: /ssh:target:${work}/d";
+    screen_has "file1.txt" || fail "the directory buffer has no file1.txt";
+    screen_has "sub/" || fail "the directory buffer has no sub/";
+    echo "xremdir: the directory was shown by dired";
+
+    # The build runs on the other end: the Makefile above y.c is found
+    # there; Ctrl-N opens the remote file at the line of the error.
+    xdotool key alt+e;
+    wait_for "the prompt" screen_has "Edit file:";
+    xdotool type --delay 20 "/ssh:target:${work}/d/y.c";
+    xdotool key Return;
+    wait_for "the text of y.c" screen_has "three";
+    xdotool key alt+F10;
+    wait_for "the end of the build" screen_has "Build ended: exit status 2";
+    xdotool key ctrl+n;
+    wait_for "the error" screen_has "boom";
+    wait_for "the line of the error" screen_has "Line: 2";
+    echo "xremdir: the build ran on the other end and the error was found";
+
+    # The session of the next start has the remote file, at its place.
+    xdotool key Down;
+    stop_lmsb;
+    check_clean;
+    start_lmsb;
+    wait_for "the window" screen_has "Line:";
+    wait_for "the host key question" screen_has "authenticity of host";
+    xdotool key Return;
+    wait_for "the passphrase" screen_has "passphrase";
+    xdotool type --delay 40 "${passphrase}";
+    xdotool key Return;
+    wait_for "the remote file again" screen_has "three";
+    wait_for "its place" screen_has "Line: 3";
+    stop_lmsb;
+    check_clean;
+    echo "xremdir: ok";
+}
+
+
+main "${@}";

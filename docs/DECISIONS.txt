@@ -1550,3 +1550,47 @@ The indent numbers of the original, P02 (2026-12-06, alien task 92)
   its language shows the topic Manuals.  The entries of the index (.ix) are
   topics "Index: TERM".  To reverse: remove the rule of manual-program.hlp
   from the Makefile, the lines of files.txt, the two keys and the two macros.
+
+2026-12-08  C167 decisions 5, 7 and 8 (job c167-r2): remote directories,
+  commands on the remote system, the session and the recovery.
+  The listing, the facts about a name, the changes of dired and the
+  completion go through one function, remote_exec (src/remote.c), which runs
+  a script with sh on the other end through the shared connection and waits;
+  src/remdir.c has the scripts.  Choices made by the writer:
+  - The wait runs the loop of the editor only while the connection has to be
+    made (a question of ssh needs the dialog); with the connection up the call
+    polls the jobs alone, so that a key typed during a completion cannot enter
+    the prompt a second time.  The price is a wait of one round trip for each
+    Tab or listing.
+  - The listing uses find -printf (GNU) and falls back to ls -A1p (names and
+    kinds only); a BSD stat form was left out because no BSD system was there
+    to test it.  Owners are names (the other end's), not uids.
+  - dired changes work on one host (mv, cp -pR, rm, mkdir -p, chmod); a copy
+    between hosts, or between the host and this computer, is refused with a
+    message.  A copy never replaces a file which is there.
+  - A command on the other end is "cd DIR && COMMAND" given to the sh of the
+    other end by ssh -T through the shared connection (ControlMaster=no,
+    BatchMode=yes after remote_exec made sure the connection is up).  The
+    build asks the conditions of the table (file Makefile, program gcc) on the
+    other end; the rule for .cb files (%p/lmsbcb) is a program of this
+    computer and so does not work there.  Stopping kills the ssh here; the
+    remote process ends when it writes next (no ssh -t, so no hangup).
+  - The error list takes the names relative to the remote directory and makes
+    them whole with the prefix /ssh:HOST: (a new field prefix of the parser);
+    the macro errors::go_current waits for the text of a remote file with a
+    new primitive net_wait before it moves to the line, because the read is
+    asynchronous.
+  - The terminal (Alt-F9, Ctrl-F7) of a remote buffer runs ssh -tt with the
+    same line; it needs no further work in term.c.
+  - The session keeps remote names (access() was the test of presence: now
+    remdir_present, which takes a remote name as present).  The cursor goes
+    back through net_restore_view when the text arrives.  A read which
+    fails leaves the buffer with the name and no text (the file is adopted as
+    new, so a save asks when the file is there).
+  - The recovery question for the current remote file is asked after its text
+    has arrived (main.c, recovery_wait), because the recovered text would be
+    replaced by the text of the read; the age of the recovery file is not
+    compared with the file on the other end.
+  - test_probe_commands fails at the base too (the key Ctrl-F2 has a command
+    now, the test wants none); it was not changed.
+  To reverse: revert the merge of c167-r2.

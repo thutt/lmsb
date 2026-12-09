@@ -87,6 +87,7 @@ struct state {
     struct buildkeys buildkeys; /* Keys kept during a foreground build. */
     int quit;
     int close_pending;      /* Closed while a macro ran process. */
+    int recovery_wait;      /* A remote file is being read; ask after it. */
 };
 
 
@@ -537,6 +538,14 @@ offer_recovery(struct state *state)
                          sizeof recovery) == 0) {
         return;
     }
+    if (remote_is_name(editor->file.path) != 0 &&
+        net_active(&editor->net) != 0) {
+        /* The text of a remote file has not arrived: the recovered text
+         * would be replaced by it.  Ask when the read is over. */
+        state->recovery_wait = 1;
+
+        return;
+    }
     snprintf(question, sizeof question, "A recovery file exists for %s.  "
              "Recover it? (y/n/Esc)", editor->file.path);
     answer = editor->macros.ask != NULL ?
@@ -780,6 +789,10 @@ loop_step(struct state *state)
     mouse_sync_clipboard(editor);
     scrollctl_tick(&state->scroll, &editor->windows, now_ms());
     editor_poll(editor);
+    if (state->recovery_wait != 0 && net_active(&editor->net) == 0) {
+        state->recovery_wait = 0;
+        offer_recovery(state);
+    }
     if (state->askpass_on != 0) {
         const struct screen *screen = fe_screen(state->fe);
 
@@ -1078,6 +1091,7 @@ main(int argc, char **argv)
     offer_recovery(&state);
 
     editor->macros.process = process_step;
+    net_set_pump(&editor->net, process_step, &state);
     editor->macros.process_context = &state;
     while (state.quit == 0) {
         loop_step(&state);

@@ -110,6 +110,19 @@ no account file ...").
 Messages: "mail ACCOUNT MAILBOX" "There is no account file ..."
 Related: {c:mail_fetch}, {x:prog-primitives-network-mail-fetch}.
 
+.h3 net_wait [prog-primitives-network-net-wait]
+Waits until the jobs of the network have ended: the reads and saves of remote
+files, URLs and mail.  The editor goes on while it waits, so that a question of
+{c:ssh} is answered in its dialog.  A macro that opens a remote file and then
+moves to a line calls it between the two, as the error list does.
+.code
+net_wait ()
+.end
+Arguments: none.
+Result: 1.
+Messages: none.
+Related: {c:remote_open}, {x:prog-primitives-network-remote-open}.
+
 .h3 remote_open [prog-primitives-network-remote-open]
 Reads the file of a name {c:/ssh:user@host:/path} into the current buffer,
 with {c:ssh} ({c:edit_file} makes a buffer of its own).

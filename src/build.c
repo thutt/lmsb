@@ -714,6 +714,59 @@ whole_path(const char *path, char *result, size_t size)
 }
 
 
+/* The same on the other end: the question is put to its sh.  Returns 1 and
+ * the directory where the file was found, or 0. */
+static int
+remote_condition_holds(struct build *build, const char *host,
+                       const struct build_rule *rule, const char *directory,
+                       char *run_directory, size_t size)
+{
+    char quoted_directory[PATH_MAX * 4 + 8];
+    char quoted_name[BUILD_ARGUMENT * 4 + 8];
+    char script[PATH_MAX * 4 + 1024];
+    char message[BUILD_MESSAGE];
+    char *output = NULL;
+    size_t length = 0;
+    int status = 0;
+    int found;
+
+    snprintf(run_directory, size, "%s", directory);
+    if (rule->condition == BUILD_ALWAYS) {
+        return 1;
+    }
+    if (build->net == NULL ||
+        net_quote(rule->argument, quoted_name, sizeof quoted_name) != 0 ||
+        net_quote(directory, quoted_directory, sizeof quoted_directory) != 0) {
+        return 0;
+    }
+    if (rule->condition == BUILD_PROGRAM) {
+        snprintf(script, sizeof script, "command -v %s >/dev/null 2>&1",
+                 quoted_name);
+    } else {
+        snprintf(script, sizeof script,
+                 "d=%s; n=0\n"
+                 "while [ $n -lt %d ]; do\n"
+                 "  if [ -e \"$d\"/%s ]; then printf \"%%s\" \"$d\"; "
+                 "exit 0; fi\n"
+                 "  if [ \"$d\" = / ] || [ \"$d\" = . ]; then break; fi\n"
+                 "  d=$(dirname \"$d\"); n=$((n + 1))\n"
+                 "done\n"
+                 "exit 1\n", quoted_directory, SEARCH_LEVELS, quoted_name);
+    }
+    if (remote_exec(build->net, host, script, &output, &length, &status,
+                    message, sizeof message) != 0) {
+        return 0;
+    }
+    found = status == 0;
+    if (found != 0 && rule->condition == BUILD_FILE && output[0] != '\0') {
+        snprintf(run_directory, size, "%s", output);
+    }
+    free(output);
+
+    return found;
+}
+
+
 /* Find the directory a rule runs in, or return 0 if its condition does not
  * hold. */
 static int
@@ -786,14 +839,38 @@ build_plan_for(struct build *build, const char *path, struct build_plan *plan,
     char stem[PATH_MAX];
     char run[PATH_MAX];
     char program[PATH_MAX];
+    char host[HOST_MAX];
+    char remote_path[PATH_MAX];
     const char *extension = "";
     struct words words;
     size_t i;
     size_t pass;
+    int remote = path != NULL && remote_is_name(path) != 0;
 
     message[0] = '\0';
     full[0] = '\0';
-    if (path != NULL && path[0] != '\0') {
+    plan->host[0] = '\0';
+    plan->prefix[0] = '\0';
+    if (remote != 0) {
+        if (remote_parse(path, host, sizeof host, remote_path,
+                         sizeof remote_path, message, size) != 0) {
+            return 1;
+        }
+        if (remote_path[0] != '/') {
+            snprintf(message, size, "The remote file name is not whole.");
+
+            return 1;
+        }
+        if (error_normalize_path(remote_path, full, sizeof full) != 0) {
+            snprintf(message, size, "Cannot find the name of the file.");
+
+            return 1;
+        }
+        directory_of(full, directory, sizeof directory);
+        extension = extension_of(full);
+        snprintf(plan->host, sizeof plan->host, "%s", host);
+        snprintf(plan->prefix, sizeof plan->prefix, "/ssh:%s:", host);
+    } else if (path != NULL && path[0] != '\0') {
         if (whole_path(path, full, sizeof full) != 0) {
             snprintf(message, size, "Cannot find the name of the file.");
 
@@ -813,7 +890,12 @@ build_plan_for(struct build *build, const char *path, struct build_plan *plan,
             const struct build_rule *rule = pass == 0 ? &build->override[i] :
                 &build->rule[i];
 
-            if (strcmp(rule->extension, extension) != 0 ||
+            if (strcmp(rule->extension, extension) != 0) {
+                continue;
+            }
+            if (remote != 0 ?
+                remote_condition_holds(build, host, rule, directory, run,
+                                       sizeof run) == 0 :
                 condition_holds(rule, directory, run, sizeof run) == 0) {
                 continue;
             }
@@ -906,15 +988,19 @@ on_done(void *context, int id, const struct job_result *result)
 }
 
 
-int
-build_start(struct build *build, const char *command, const char *directory,
-            int modes, char *message, size_t size)
+/* Start the job.  "shell" is the line which is run, in "run_in" (NULL: the
+ * working directory); "command" and "directory" are what the person sees and
+ * what the names of the errors are relative to, and "prefix" goes before the
+ * whole names of the errors (the name of another computer, or ""). */
+static int
+start_job(struct build *build, const char *shell, const char *run_in,
+          const char *command, const char *directory, const char *prefix,
+          int modes, char *message, size_t size)
 {
     static const char *const environment[] = {
         "LC_MESSAGES=C", "TERM=dumb", NULL
     };
     struct job_spec spec;
-    char here[PATH_MAX];
     int id;
 
     if (build->state == BUILD_RUNNING) {
@@ -922,17 +1008,9 @@ build_start(struct build *build, const char *command, const char *directory,
 
         return 1;
     }
-    if (directory == NULL || directory[0] == '\0') {
-        if (getcwd(here, sizeof here) == NULL) {
-            snprintf(message, size, "Cannot find the working directory.");
-
-            return 1;
-        }
-        directory = here;
-    }
     memset(&spec, 0, sizeof spec);
-    spec.shell = command;
-    spec.directory = directory;
+    spec.shell = shell;
+    spec.directory = run_in;
     spec.env = environment;
     spec.limit = build->limit;
     spec.output = on_output;
@@ -946,7 +1024,8 @@ build_start(struct build *build, const char *command, const char *directory,
     error_list_clear(&build->errors);
     build->parsed = 0;
     if (error_parser_start(&build->parser, directory,
-                           (modes & BUILD_WARNINGS_ONLY) != 0) != 0) {
+                           (modes & BUILD_WARNINGS_ONLY) != 0) != 0 ||
+        error_parser_set_prefix(&build->parser, prefix) != 0) {
         jobs_stop(&build->jobs, id, 1);
     }
     build->job = id;
@@ -958,6 +1037,36 @@ build_start(struct build *build, const char *command, const char *directory,
     snprintf(build->directory, sizeof build->directory, "%s", directory);
 
     return 0;
+}
+
+
+int
+build_start(struct build *build, const char *command, const char *directory,
+            int modes, char *message, size_t size)
+{
+    char here[PATH_MAX];
+
+    if (directory == NULL || directory[0] == '\0') {
+        if (getcwd(here, sizeof here) == NULL) {
+            snprintf(message, size, "Cannot find the working directory.");
+
+            return 1;
+        }
+        directory = here;
+    }
+
+    return start_job(build, command, directory, command, directory, "",
+                     modes, message, size);
+}
+
+
+int
+build_start_remote(struct build *build, const char *line, const char *command,
+                   const char *directory, const char *prefix, int modes,
+                   char *message, size_t size)
+{
+    return start_job(build, line, NULL, command, directory, prefix, modes,
+                     message, size);
 }
 
 

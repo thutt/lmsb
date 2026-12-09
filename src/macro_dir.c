@@ -30,6 +30,7 @@
 #include "macro_dir.h"
 
 #include "bufferlist.h"
+#include "remdir.h"
 #include "keytable.h"
 #include "macro_keys.h"
 #include "conv.h"
@@ -76,6 +77,9 @@ struct entry {
     long long size;
     time_t modified;
     int known;
+    int remote;                 /* Owner and target are text (item C167). */
+    char owner[REMDIR_OWNER];
+    char target[REMDIR_TARGET];
 };
 
 static char error_text[TEXT_SIZE];
@@ -155,6 +159,15 @@ static void
 set_reason(const char *path, const char *reason)
 {
     snprintf(error_text, sizeof error_text, "%s: %s", path, reason);
+}
+
+
+/* Keep a reason which came from the other end: the name and the text are cut
+ * so that both fit. */
+static void
+set_trimmed(const char *path, const char *text)
+{
+    snprintf(error_text, sizeof error_text, "%.3500s: %.400s", path, text);
 }
 
 
@@ -301,7 +314,9 @@ column_text(const struct entry *entry, int column, char *text, size_t size)
             snprintf(text, size, "?---------");
         }
     } else if (column == 2) {
-        if (entry->known != 0) {
+        if (entry->remote != 0) {
+            snprintf(text, size, "%s", entry->known != 0 ? entry->owner : "?");
+        } else if (entry->known != 0) {
             ops->owner(entry->user, text, size);
         } else {
             snprintf(text, size, "?");
@@ -426,6 +441,107 @@ fill_entry(struct entry *entry, const char *path, const char *name)
 }
 
 
+/* Put a remote entry into an entry of the lists. */
+static void
+take_remote(struct entry *entry, const struct remdir_entry *from)
+{
+    memset(entry, 0, sizeof *entry);
+    snprintf(entry->name, sizeof entry->name, "%s", from->name);
+    entry->type = from->type;
+    entry->mode = from->mode;
+    entry->size = from->size;
+    entry->modified = from->modified;
+    entry->known = from->known;
+    entry->remote = 1;
+    snprintf(entry->owner, sizeof entry->owner, "%s", from->owner);
+    snprintf(entry->target, sizeof entry->target, "%s", from->target);
+}
+
+
+/* Make a change on the other end; returns 1 for success, 0 with the reason
+ * kept. */
+static int
+remote_change(const char *kind, const char *from, const char *to)
+{
+    char message[512];
+
+    if (remdir_change(kind, from, to, message, sizeof message) != 0) {
+        set_trimmed(from, message);
+
+        return 0;
+    }
+
+    return 1;
+}
+
+
+/* Read a directory on another computer (item C167). */
+static int
+read_remote_entries(const char *path, int flags, struct entry **result,
+                    size_t *total)
+{
+    struct remdir list;
+    char message[512];
+    struct entry *entries;
+    size_t count = 0;
+    size_t i;
+    size_t room;
+
+    *result = NULL;
+    *total = 0;
+    if (remdir_list(path, &list, message, sizeof message) != 0) {
+        set_trimmed(path, message);
+
+        return 1;
+    }
+    room = list.count + 2;
+    if (room > MAX_ENTRIES) {
+        set_reason(path, "too many entries");
+        remdir_free(&list);
+
+        return 1;
+    }
+    entries = calloc(room, sizeof *entries);
+    if (entries == NULL) {
+        set_reason(path, "out of memory");
+        remdir_free(&list);
+
+        return 1;
+    }
+    if ((flags & FLAG_DOTS) != 0) {
+        size_t k;
+
+        for (k = 0; k < 2; k++) {
+            struct remdir_entry dot;
+
+            memset(&dot, 0, sizeof dot);
+            snprintf(dot.name, sizeof dot.name, "%s", k == 0 ? "." : "..");
+            dot.type = 'd';
+            dot.mode = S_IFDIR | 0755;
+            take_remote(&entries[count], &dot);
+            count++;
+        }
+    }
+    for (i = 0; i < list.count; i++) {
+        if (list.entry[i].name[0] == '.' &&
+            (flags & (FLAG_HIDDEN | FLAG_DOTS)) == 0) {
+            continue;
+        }
+        take_remote(&entries[count], &list.entry[i]);
+        count++;
+    }
+    remdir_free(&list);
+    sort_flags = flags;
+    if (count > 1) {
+        qsort(entries, count, sizeof *entries, compare_entries);
+    }
+    *result = entries;
+    *total = count;
+
+    return 0;
+}
+
+
 /* Read a directory into an array of entries (from malloc, to be freed).
  * Returns zero and the count, or nonzero with the reason kept. */
 static int
@@ -435,9 +551,13 @@ read_entries(const char *path, int flags, struct entry **result,
     struct entry *entries = NULL;
     size_t count = 0;
     size_t capacity = 0;
-    DIR *dir = ops->opendir(path);
+    DIR *dir;
     struct dirent *item;
 
+    if (remote_is_name(path) != 0) {
+        return read_remote_entries(path, flags, result, total);
+    }
+    dir = ops->opendir(path);
     *result = NULL;
     *total = 0;
     if (dir == NULL) {
@@ -697,7 +817,9 @@ add_parent(struct entry **entries, size_t *count, const char *path)
 {
     struct entry *bigger;
 
-    if (strcmp(path, "/") == 0) {
+    size_t prefix = remdir_prefix(path);
+
+    if (strcmp(path + prefix, "/") == 0) {
         return 0;
     }
     bigger = realloc(*entries, (*count + 1) * sizeof *bigger);
@@ -705,7 +827,23 @@ add_parent(struct entry **entries, size_t *count, const char *path)
         return 1;
     }
     memmove(bigger + 1, bigger, *count * sizeof *bigger);
-    fill_entry(&bigger[0], path, "..");
+    if (prefix != 0) {
+        struct remdir_entry up;
+        char joined[PATH_MAX * 2];
+        char lead = '?';
+        char reason[512];
+
+        snprintf(joined, sizeof joined, "%s/..", path);
+        if (remdir_stat(joined, &up, &lead, reason, sizeof reason) != 0) {
+            memset(&up, 0, sizeof up);
+            up.type = 'd';
+            up.mode = S_IFDIR | 0755;
+        }
+        snprintf(up.name, sizeof up.name, "..");
+        take_remote(&bigger[0], &up);
+    } else {
+        fill_entry(&bigger[0], path, "..");
+    }
     *entries = bigger;
     (*count)++;
 
@@ -917,7 +1055,12 @@ prim_dir_layout(struct macro_call *call)
         if (failed == 0 && entry->type == 'd') {
             failed = text_add_string(&lines, "/") != 0;
         }
-        if (failed == 0 && entry->type == 'l') {
+        if (failed == 0 && entry->type == 'l' && entry->remote != 0) {
+            if (entry->target[0] != '\0') {
+                failed = text_add_string(&lines, " -> ") != 0 ||
+                         text_add_shown(&lines, entry->target) != 0;
+            }
+        } else if (failed == 0 && entry->type == 'l') {
             char full[PATH_MAX];
             char target[PATH_MAX];
             ssize_t length;
@@ -1113,29 +1256,48 @@ prim_file_stat(struct macro_call *call)
 
         return macro_return_int(call, 0);
     }
-    if (ops->lstat(path, &info) != 0) {
+    memset(&entry, 0, sizeof entry);
+    leads[0] = '?';
+    if (remote_is_name(path) != 0) {
+        struct remdir_entry found;
+        char reason[512];
+        char lead = '?';
+
+        if (remdir_stat(path, &found, &lead, reason,
+                        sizeof reason) != 0) {
+            set_trimmed(path, reason);
+
+            return macro_return_int(call, 0);
+        }
+        take_remote(&entry, &found);
+        base_name(path, name, sizeof name);
+        snprintf(target, sizeof target, "%s", entry.target);
+        leads[0] = entry.type == 'l' ? lead : entry.type;
+    } else if (ops->lstat(path, &info) != 0) {
         set_error(path, errno);
 
         return macro_return_int(call, 0);
+    } else {
+        entry.known = 1;
+        entry.type = type_letter(info.st_mode);
+        entry.mode = info.st_mode;
+        entry.user = info.st_uid;
+        entry.size = info.st_size;
+        entry.modified = info.st_mtime;
+        base_name(path, name, sizeof name);
     }
-    memset(&entry, 0, sizeof entry);
-    entry.known = 1;
-    entry.type = type_letter(info.st_mode);
-    entry.mode = info.st_mode;
-    entry.user = info.st_uid;
-    entry.size = info.st_size;
-    entry.modified = info.st_mtime;
-    base_name(path, name, sizeof name);
     column_text(&entry, 3, size, sizeof size);
     column_text(&entry, 1, mode, sizeof mode);
     column_text(&entry, 2, owner, sizeof owner);
     column_text(&entry, 4, when, sizeof when);
     type[0] = entry.type;
     type[1] = '\0';
-    target[0] = '\0';
-    leads[0] = entry.type;
     leads[1] = '\0';
-    if (entry.type == 'l') {
+    if (entry.remote == 0) {
+        target[0] = '\0';
+        leads[0] = entry.type;
+    }
+    if (entry.type == 'l' && entry.remote == 0) {
         length = ops->readlink(path, target, sizeof target - 1);
         if (length < 0) {
             length = 0;
@@ -1177,8 +1339,16 @@ prim_dir_absolute(struct macro_call *call)
     char *part;
     char *save = NULL;
 
+    size_t prefix = remdir_prefix(path);
+
     clear_error();
-    if (path[0] == '/') {
+    if (prefix != 0 && path[prefix] == '/') {
+        snprintf(whole, sizeof whole, "%s", path + prefix);
+    } else if (prefix != 0) {
+        set_reason(path, "the remote path is not absolute");
+
+        return macro_return_string(call, "");
+    } else if (path[0] == '/') {
         snprintf(whole, sizeof whole, "%s", path);
     } else {
         char directory[PATH_MAX];
@@ -1219,6 +1389,14 @@ prim_dir_absolute(struct macro_call *call)
     }
     if (used == 0) {
         snprintf(result, sizeof result, "/");
+    }
+    if (prefix != 0) {
+        char joined[PATH_MAX * 3];
+
+        snprintf(joined, sizeof joined, "%.*s%s", conv_int(conv_i64(prefix)),
+                 path, result);
+
+        return macro_return_string(call, joined);
     }
 
     return macro_return_string(call, result);
@@ -1462,6 +1640,11 @@ prim_delete_file(struct macro_call *call)
         set_reason(path, "refused: that name is never deleted");
 
         return macro_return_int(call, 0);
+    }
+    if (remote_is_name(path) != 0) {
+        return macro_return_int(call, remote_change((flags &
+                                DELETE_RECURSIVE) != 0 ? "delete-tree" :
+                                "delete", path, NULL));
     }
     if (ops->lstat(path, &info) != 0) {
         set_error(path, errno);
@@ -1766,6 +1949,9 @@ prim_copy_file(struct macro_call *call)
 
         return macro_return_int(call, 0);
     }
+    if (remote_is_name(from) != 0 || remote_is_name(to) != 0) {
+        return macro_return_int(call, remote_change("copy", from, to));
+    }
 
     return macro_return_int(call, copy_tree(from, to, flags, 0, NULL) == 0);
 }
@@ -1795,6 +1981,9 @@ prim_rename_file(struct macro_call *call)
         set_reason(from, "refused: that name is never moved");
 
         return macro_return_int(call, 0);
+    }
+    if (remote_is_name(from) != 0 || remote_is_name(to) != 0) {
+        return macro_return_int(call, remote_change("rename", from, to));
     }
     if (ops->lstat(from, &info) != 0) {
         set_error(from, errno);
@@ -1854,6 +2043,9 @@ prim_make_directory(struct macro_call *call)
 
         return macro_return_int(call, 0);
     }
+    if (remote_is_name(path) != 0) {
+        return macro_return_int(call, remote_change("mkdir", path, NULL));
+    }
     snprintf(copy, sizeof copy, "%s", path);
     if (parents != 0) {
         for (i = 1; copy[i] != '\0'; i++) {
@@ -1898,6 +2090,13 @@ prim_chmod_file(struct macro_call *call)
         set_reason(path, "the mode must be from 0 to 07777");
 
         return macro_return_int(call, 0);
+    }
+    if (remote_is_name(path) != 0) {
+        char octal[16];
+
+        snprintf(octal, sizeof octal, "%o", conv_uint(mode & 07777));
+
+        return macro_return_int(call, remote_change("chmod", path, octal));
     }
     if (ops->chmod(path, mode & 07777) != 0) {
         set_error(path, errno);

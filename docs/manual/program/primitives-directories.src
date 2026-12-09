@@ -25,7 +25,13 @@ A failure of the file system is never an error of the macro: the primitive
 returns 0 ({c:dir_list} returns -1 and {c:dir_absolute} returns "") and keeps
 the reason, which {c:inq_dir_error} returns.  {c:delete_file} and
 {c:copy_file} never follow a symbolic link: the link is removed as a link and
-copied as a link.  Remote directories are not provided.
+copied as a link.  A name {c:/ssh:HOST:/PATH} is a directory of another
+system: {c:dir_list}, {c:dir_layout}, {c:file_stat} and {c:dir_absolute} work
+on it through {c:ssh}, and {c:rename_file}, {c:copy_file}, {c:make_directory},
+{c:delete_file} and {c:chmod_file} change it when the names are on one host
+(a copy keeps the modes; a target that exists is never replaced).  The owner
+is shown as a name, and without GNU {c:find} on the other end the list has no
+mode, owner, size or time (see {n:prog-network-directories}).
 
 The mode of an entry is ten characters, as {c:ls -l} writes them: the type
 ({c:d} directory, {c:l} link, {c:c} character device, {c:b} block device, {c:p}

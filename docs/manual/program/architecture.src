@@ -222,7 +222,11 @@ File | What it does
 {c:termwin.c} | Terminals in windows: the glue of the emulator, the pseudo
  terminal, the buffers and the windows.
 {c:remote.c} | Remote files through {c:ssh}, the shared connections, the
- queue of the network jobs and the look at an open remote file.
+ queue of the network jobs, the look at an open remote file, and the calls
+ which run a script or a command on the other end and wait for it.
+{c:remdir.c} | The directories of another system: the list, the facts about a
+ name, the changes of dired and the completion of a name, made by scripts of
+ {c:sh} run through {c:remote.c}.
 {c:askpass.c} | The private directory and the socket of the questions of
  {c:ssh} (a password, a passphrase, a host key).
 {c:askpass_main.c} | The program {c:lmsb-askpass}, which {c:ssh} runs to ask a

@@ -265,6 +265,8 @@ forget_state(struct error_parser *parser)
     parser->directory_count = 0;
     free(parser->base);
     parser->base = NULL;
+    free(parser->prefix);
+    parser->prefix = NULL;
     free(parser->held_text);
     parser->held_text = NULL;
     parser->held = 0;
@@ -874,6 +876,48 @@ resolve(const struct error_parser *parser, const char *name)
 }
 
 
+/* The name of a file as the list keeps it: with the prefix of the other
+ * computer when the build ran there. */
+static char *
+resolve_file(const struct error_parser *parser, const char *name)
+{
+    char *plain = resolve(parser, name);
+    char *joined;
+    size_t size;
+
+    if (plain == NULL || parser->prefix == NULL || plain[0] != '/') {
+        return plain;
+    }
+    size = strlen(parser->prefix) + strlen(plain) + 1;
+    joined = malloc(size);
+    if (joined == NULL) {
+        free(plain);
+
+        return NULL;
+    }
+    snprintf(joined, size, "%s%s", parser->prefix, plain);
+    free(plain);
+
+    return joined;
+}
+
+
+int
+error_parser_set_prefix(struct error_parser *parser, const char *prefix)
+{
+    free(parser->prefix);
+    parser->prefix = NULL;
+    if (prefix != NULL && prefix[0] != '\0') {
+        parser->prefix = strdup(prefix);
+        if (parser->prefix == NULL) {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+
 /* Count a new error and keep it in the list if the mode wants it. */
 static int
 add_entry(struct error_parser *parser, struct error_list *list,
@@ -906,7 +950,7 @@ apply_emit(struct error_parser *parser, struct error_list *list,
 {
     char *file = group_copy(line, groups, rule->file);
     char *text = group_copy(line, groups, rule->text);
-    char *whole = file != NULL ? resolve(parser, file) : NULL;
+    char *whole = file != NULL ? resolve_file(parser, file) : NULL;
     int failed = 0;
     int rc = 1;
     enum error_kind kind = rule_kind(rule, line, groups, ERROR_KIND_ERROR,
@@ -962,7 +1006,7 @@ apply_finish(struct error_parser *parser, struct error_list *list,
         return 0;
     }
     file = group_copy(line, groups, rule->file);
-    whole = file != NULL ? resolve(parser, file) : NULL;
+    whole = file != NULL ? resolve_file(parser, file) : NULL;
     if (whole != NULL) {
         rc = add_entry(parser, list, whole,
                        group_number(line, groups, rule->line),
