@@ -1,0 +1,402 @@
+/* Copyright (c) 2026 Logic Magicians Software */
+/*
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+
+/*
+ * A list of lines with an incremental filter, as a modal layer written in
+ * macros: the person types letters and the list narrows to the lines which
+ * contain them, without regard to the case of the letters; Backspace widens
+ * it again.  The chosen line stays the first of the matches while typing; Up,
+ * Down, PgUp, PgDn, Home and End move it, Enter takes it, and Esc gives up.
+ * A click on a line takes it, and the wheel moves it.  When the caller allows
+ * it, Del and Ctrl-minus end the list with the request to delete the chosen
+ * line.  The macros pick and pick_delete are the entry points; both wait
+ * until the list is closed (layer_wait).
+ */
+
+module picklist {
+    /* The most lines which the list shows at once, and the least width. */
+    static int rows_max = 15;
+    static int width_min = 40;
+    static int filter_max = 127;
+
+    static list lines;          // The lines which were given.
+    static list shown;          // The numbers of the lines which match.
+    static list typed;          // The characters of the filter.
+    static string filter;       // The filter, the typed characters joined.
+    static string title;
+    static int selected;        // An index into shown, from 1.
+    static int top;             // The index of the first line drawn.
+    static int body;            // The rows of the list.
+    static int columns;         // The width of the layer.
+    static int result;          // The number of the line chosen, or 0.
+    static int may_delete;
+    static int deleting;
+
+
+    /* Whether the line contains the filter, without regard to case. */
+    static int line_matches(string line)
+    {
+        if (filter == "") {
+            return 1;
+        }
+
+        return index(lower(line), lower(filter)) > 0;
+    }
+
+
+    /* Find the lines which match, and put the choice on the first. */
+    static void refilter(void)
+    {
+        int at;
+        int count;
+
+        shown = [];
+        count = list_count(lines);
+        at = 1;
+        while (at <= count) {
+            if (line_matches(list_get(lines, at))) {
+                list_append(shown, at);
+            }
+            at = at + 1;
+        }
+        selected = 1;
+        top = 1;
+    }
+
+
+    /* Keep the chosen line in sight. */
+    static void scroll_to_selected(void)
+    {
+        if (selected < top) {
+            top = selected;
+        }
+        if (selected >= top + body) {
+            top = selected - body + 1;
+        }
+    }
+
+
+    /* Move the choice to the index, which is kept within the matches. */
+    static void move(int to)
+    {
+        int count;
+
+        count = list_count(shown);
+        if (count == 0) {
+            return;
+        }
+        if (to < 1) {
+            to = 1;
+        }
+        if (to > count) {
+            to = count;
+        }
+        selected = to;
+        scroll_to_selected();
+    }
+
+
+    static void draw(int rows, int width, int id)
+    {
+        int row;
+        int at;
+        int role;
+
+        layer_fill(0, 0, width, 1, 3);
+        layer_text(0, 1, title, 3);
+        layer_fill(1, 0, width, 1, 6);
+        layer_text(1, 1, "Filter: " + filter + "_", 6);
+        row = 0;
+        while (row < body) {
+            at = top + row;
+            role = 6;
+            if (at == selected) {
+                role = 1;
+            }
+            layer_fill(row + 2, 0, width, 1, role);
+            if (at <= list_count(shown)) {
+                layer_text(row + 2, 1,
+                           list_get(lines, list_get(shown, at)), role);
+            }
+            row = row + 1;
+        }
+    }
+
+
+    static void finish(int line)
+    {
+        result = line;
+    }
+
+
+    /* The keys which ask to delete a line, also with Alt still down. */
+    static int is_delete_key(string name)
+    {
+        if (substr(name, 1, 4) == "Alt-") {
+            name = substr(name, 5, strlen(name));
+        }
+
+        return name == "Del" || name == "Keypad-Del" ||
+            name == "Ctrl-minus" || name == "Ctrl-Keypad-minus";
+    }
+
+
+    /* Whether the key makes a character for the filter. */
+    static int is_character(string name, string text)
+    {
+        if (substr(name, 1, 5) == "Ctrl-" || substr(name, 1, 4) == "Alt-") {
+            return 0;
+        }
+        if (text == "") {
+            return 0;
+        }
+
+        return substr(text, 1, 1) >= " " && substr(text, 1, 1) != "\x7f";
+    }
+
+
+    /* The key command of the layer: returns 0 when the list is closed. */
+    static int on_key(string name, string text, int id)
+    {
+        int page;
+        string plain;
+
+        page = body - 1;
+        if (page < 1) {
+            page = 1;
+        }
+
+        /* A person who keeps Alt down after Alt-B sends Alt-Down and
+         * Alt-Enter: the moving keys and Enter mean the same with Alt. */
+        plain = name;
+        if (substr(name, 1, 4) == "Alt-") {
+            plain = substr(name, 5, strlen(name));
+            if (plain != "Up" && plain != "Down" && plain != "PgUp" &&
+                plain != "PgDn" && plain != "Home" && plain != "End" &&
+                plain != "Enter" && plain != "Keypad-Enter") {
+                plain = name;
+            }
+        }
+        if (may_delete && is_delete_key(name)) {
+            if (list_count(shown) > 0) {
+                deleting = 1;
+                finish(list_get(shown, selected));
+
+                return 0;
+            }
+        } else if (plain == "Esc" || plain == "Ctrl-g") {
+            finish(0);
+
+            return 0;
+        } else if (plain == "Enter" || plain == "Keypad-Enter") {
+            if (list_count(shown) > 0) {
+                finish(list_get(shown, selected));
+            } else {
+                finish(0);
+            }
+
+            return 0;
+        } else if (plain == "Up") {
+            move(selected - 1);
+        } else if (plain == "Down") {
+            move(selected + 1);
+        } else if (plain == "PgUp") {
+            move(selected - page);
+        } else if (plain == "PgDn") {
+            move(selected + page);
+        } else if (plain == "Home") {
+            move(1);
+        } else if (plain == "End") {
+            move(list_count(shown));
+        } else if (plain == "Backspace") {
+            if (list_count(typed) > 0) {
+                list_remove(typed, list_count(typed));
+                filter = list_join(typed, "");
+                refilter();
+            }
+        } else if (is_character(name, text)) {
+            if (name == "space") {
+                text = " ";
+            }
+            if (strlen(filter) + strlen(text) <= filter_max) {
+                list_append(typed, text);
+                filter = list_join(typed, "");
+                refilter();
+            }
+        }
+
+        return 1;
+    }
+
+
+    /* A click on a line takes it; the wheel moves the choice. */
+    static int on_mouse(int action, int button, int row, int column,
+                        int clicks, int id)
+    {
+        int at;
+
+        if (button == 4) {
+            move(selected - 1);
+        } else if (button == 5) {
+            move(selected + 1);
+        } else if (button == 1 && row >= 2 && row - 2 < body) {
+            at = top + row - 2;
+            if (at <= list_count(shown)) {
+                finish(list_get(shown, at));
+
+                return 0;
+            }
+        }
+
+        return 1;
+    }
+
+
+    /* The closing of the layer by the front end (a window which closes)
+     * counts as giving up. */
+    static void on_close(int id)
+    {
+    }
+
+
+    /* Put the characters of the text into the filter. */
+    static void set_filter(string text)
+    {
+        list found;
+        string rest;
+
+        typed = [];
+        rest = text;
+        while (rest != "") {
+            if (!string_match(rest, "^.", 1, 1, found)) {
+                break;
+            }
+            list_append(typed, list_get(found, 1));
+            rest = substr(rest, strlen(list_get(found, 1)) + 1, strlen(rest));
+        }
+        filter = list_join(typed, "");
+    }
+
+
+    /* Show the list and wait.  Returns the number of the line which was
+     * chosen, counting from 1 in the list given, or 0.  The list starts with
+     * the filter "start", and the choice is on the first match which is at or
+     * after the line "first" (the last match if there is none). */
+    static int run(string heading, list items, int first, string start)
+    {
+        int rows;
+        int screen_columns;
+        int count;
+        int widest;
+        int at;
+        int wide;
+        int width;
+        int height;
+        int wanted;
+
+        count = list_count(items);
+        lines = items;
+        title = heading;
+        result = 0;
+        deleting = 0;
+        set_filter(start);
+        rows = 0;
+        screen_columns = 0;
+        inq_screen_size(rows, screen_columns);
+        if (rows < 3) {
+            return 0;
+        }
+        widest = 0;
+        at = 1;
+        while (at <= count) {
+            wide = string_columns(list_get(items, at), 1);
+            if (wide > widest) {
+                widest = wide;
+            }
+            at = at + 1;
+        }
+        width = widest + 4;
+        if (width < width_min) {
+            width = width_min;
+        }
+        if (width > screen_columns) {
+            width = screen_columns;
+        }
+        wanted = count;
+        if (wanted > rows_max) {
+            wanted = rows_max;
+        }
+        if (wanted > rows - 2) {
+            wanted = rows - 2;
+        }
+        body = 1;
+        if (wanted > 1) {
+            body = wanted;
+        }
+        height = body + 2;
+        columns = width;
+        refilter();
+        at = 1;
+        while (at < list_count(shown) && list_get(shown, at) < first) {
+            at = at + 1;
+        }
+        move(at);
+        if (layer_push("picklist::on_key", "picklist::draw",
+                       "picklist::on_close", (screen_columns - width) / 2,
+                       (rows - height) / 2, width, height) == 0) {
+            return 0;
+        }
+        layer_mouse("picklist::on_mouse");
+        layer_wait();
+
+        return result;
+    }
+
+
+    /* Choose one of the items.  Returns its number in the list, counting
+     * from 1, or 0 for Esc.  "first" is the item which starts chosen. */
+    int pick(string heading, list items, int first)
+    {
+        may_delete = 0;
+        if (first > list_count(items)) {
+            first = 1;
+        }
+
+        return run(heading, items, first, "");
+    }
+
+
+    /* As pick, but the list starts with the filter "start", and Del or
+     * Ctrl-minus end it with a request to delete the chosen item.  Returns
+     * the number of the item chosen with Enter; the number with a minus sign
+     * for an item to delete; or 0.  The filter at the end is put in the
+     * fifth argument (put_parm number 4), a variable. */
+    int pick_delete(string heading, list items, int first, string start,
+                    string end)
+    {
+        int line;
+
+        may_delete = 1;
+        line = run(heading, items, first, start);
+        put_parm(4, filter);
+        if (deleting && line > 0) {
+            line = 0 - line;
+        }
+
+        return line;
+    }
+}
