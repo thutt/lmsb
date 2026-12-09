@@ -18,7 +18,7 @@
 /*
  * Unit test of the session environment and of the primitives of the macro
  * language which use it (configuration, state, colors, autosave), run through
- * the engine of an editor, and of the modules session, colors and autosave
+ * the engine of an editor, and of the modules session and colors
  * which lmsb ships (the files of the directory macros).  Also the choice of the
  * size of the window (config_window_size and screen_fit_size).  No display is
  * needed, nothing waits and nothing depends on the clock.
@@ -1224,8 +1224,6 @@ test_autosave_primitives(void)
     CHECK(editor_open(&editor, path, note, sizeof note) != FILES_ERROR);
     CHECK(run("t::settings") == 0);
     CHECK_TEXT(text_result, "1,3,9");
-    CHECK(run("autosave::now") == 0);
-    CHECK_TEXT(message_of(), "Nothing to autosave.");
     CHECK(buffer_insert(editor.buffer, 0, 0, "new ", 4) == 0);
     CHECK(autosave_recovery_path(&env->autosave, path, want, sizeof want) ==
           0);
@@ -1234,15 +1232,13 @@ test_autosave_primitives(void)
     CHECK_TEXT(message_of(), "Autosave complete.");
     CHECK(message_is_error() == 0);
     CHECK(helper_exists(want) != 0);
-    CHECK(run("autosave::discard") == 0);
+    CHECK(run("autosave_discard") == 0);
     CHECK(helper_exists(want) == 0);
 
-    CHECK(run("autosave::on 7 20") == 0);
-    CHECK_TEXT(message_of(), "Autosave is on.");
+    CHECK(run("autosave_set 1 7 20") == 0 && int_result == 1);
     CHECK(run("t::settings") == 0);
     CHECK_TEXT(text_result, "1,7,20");
-    CHECK(run("autosave::off") == 0);
-    CHECK_TEXT(message_of(), "Autosave is off.");
+    CHECK(run("autosave_set 0 7 20") == 0 && int_result == 1);
     CHECK(run("t::settings") == 0);
     CHECK_TEXT(text_result, "0,7,20");
     CHECK(env->autosave.enabled == 0);

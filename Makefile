@@ -259,6 +259,7 @@ TESTS = test_screen test_keynames test_boxdraw test_buffer test_cursor \
 	test_colorcmd \
 	test_windowcolor \
 	test_autosave \
+	test_autosave_macro \
 	test_macro_config \
 	test_jobs \
 	test_errors \

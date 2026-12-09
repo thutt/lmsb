@@ -16,51 +16,564 @@
  */
 
 /*
- * The autosave module: the commands which switch the saving of recovery
- * files on and off and write one at once.  The primitives are in
- * src/macro_config.c; the timer itself is in the program, which writes a
- * recovery file of a changed buffer when the person has been idle, and in any
- * case after the forced interval.  The module is loaded by its name on its
- * first use.
+ * The autosave module.  A buffer with changes which are not saved is written
+ * to a recovery file, never to the file itself.
+ *
+ * When.  The event buffer_changed notes the time of the first change of a
+ * buffer after its last write.  While a buffer waits, a timer looks at it
+ * once a second: it is written when the person has not touched a key for the
+ * idle time (the setting autosave::idle, 30 seconds), and in any case when its
+ * first change is older than the forced interval (autosave::interval, 300
+ * seconds), even while the person keeps typing.  A buffer is written again
+ * only after a new change.  After a failed write the buffer is tried again
+ * after 30 seconds.  The timer runs only while some buffer waits.
+ *
+ * Where.  The recovery file of a file is DIRECTORY/NAME.asv.  The directory
+ * is the setting autosave::dir, or lmsb/recovery in XDG_STATE_HOME, or
+ * .local/state/lmsb/recovery in the home directory.  NAME is the whole path of
+ * the file with every byte which is not a letter, a digit, a dot, a dash or an
+ * underscore written as %HH (a slash is %2F); a name which would be too long
+ * keeps its last part and ends with a hash of the whole path.  A buffer
+ * without a file is written as unnamed-N.asv, with the number N of the buffer.
+ *
+ * Life of a recovery file.  It is removed when the buffer is saved (event
+ * file_saved), when it is no longer modified, when the buffer is deleted and
+ * at a normal exit (event shutdown); after a crash it stays.  At the start,
+ * when a recovery file waits for the file of the current buffer and is not
+ * older than the file, the person is asked whether to recover it.
+ *
+ * The program calls start from lmsb::user_keys; start reads the settings and
+ * registers the events.  The primitives buffer_write_file, buffer_read_file,
+ * clock_ms and file_mtime are the only C code which the module needs.
  */
 
 module autosave {
-    /* Write the recovery file of the buffer now. */
+    int ready;              // Whether start has run.
+    int enabled;            // The setting autosave.
+    int idle;               // The setting autosave::idle, in seconds.
+    int interval;           // The setting autosave::interval, in seconds.
+    string dir;             // The directory of the recovery files, or "".
+    int dirty;              // Map: number of a buffer to the time of its first
+                            // change since the last write, in milliseconds.
+    int retry;              // Map: number of a buffer to the time of the next
+                            // try after a failed write.
+    int written;            // Map: number of a buffer to its recovery file.
+    int timer;              // The number of the running timer, or 0.
+
+    /* The time after a failed write when the next try is made, in ms. */
+    static int retry_ms(void)
+    {
+        return 30000;
+    }
+
+
+    /* The longest name of a recovery file, without the ending. */
+    static int name_limit(void)
+    {
+        return 200;
+    }
+
+
+    static string str(int n)
+    {
+        string t;
+
+        sprintf(t, "%d", n);
+        return t;
+    }
+
+
+    /* The default directory of the recovery files; "" if there is no place
+     * to put them. */
+    static string default_dir(void)
+    {
+        string base;
+
+        base = inq_environment("XDG_STATE_HOME");
+        if (base != "") {
+            return base + "/lmsb/recovery";
+        }
+        base = inq_environment("HOME");
+        if (base != "") {
+            return base + "/.local/state/lmsb/recovery";
+        }
+        return "";
+    }
+
+
+    /* Take the settings from the configuration. */
+    static void read_settings(void)
+    {
+        string value;
+
+        config_get("autosave", "true", value);
+        enabled = 0;
+        if (value == "true") {
+            enabled = 1;
+        }
+        config_get("autosave::idle", "30", value);
+        idle = atoi(value, 10);
+        config_get("autosave::interval", "300", value);
+        interval = atoi(value, 10);
+        config_get("autosave::dir", "", dir);
+        if (dir == "") {
+            dir = default_dir();
+        }
+    }
+
+
+    /* The FNV-1a hash of the bytes of the text, 32 bits, as 8 hexadecimal
+     * digits. */
+    static string hash_text(string text)
+    {
+        string hex;
+        string digits;
+        int hash;
+        int at;
+        int count;
+
+        hex = bytes_to_hex(text);
+        count = strlen(text);
+        hash = 2166136261;
+        at = 1;
+        while (at <= count) {
+            hash = hash ^ atoi(substr(hex, 2 * at - 1, 2), 16);
+            hash = (hash * 16777619) & 0xffffffff;
+            at += 1;
+        }
+        sprintf(digits, "%08x", hash);
+        return digits;
+    }
+
+
+    /* The name of the recovery file of a path (without the directory and the
+     * ending): every byte which is not a letter, a digit, a dot, a dash or an
+     * underscore is %HH. */
+    static string encode(string path)
+    {
+        string allowed;
+        string hex;
+        string name;
+        string c;
+        int at;
+        int count;
+
+        allowed = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ" +
+                  "0123456789._-";
+        hex = bytes_to_hex(path);
+        count = strlen(path);
+        at = 1;
+        while (at <= count) {
+            c = substr(path, at, 1);
+            if (index(allowed, c) != 0) {
+                name += c;
+            } else {
+                name += "%" + upper(substr(hex, 2 * at - 1, 2));
+            }
+            at += 1;
+        }
+        if (strlen(name) > name_limit()) {
+            name = substr(name, strlen(name) - (name_limit() - 12) + 1,
+                          name_limit() - 12) + "-" + hash_text(path);
+        }
+        return name;
+    }
+
+
+    /* The path of the recovery file of the buffer with the number id, whose
+     * file is path; "" if there is no directory. */
+    static string recovery_of(int id, string path)
+    {
+        if (dir == "") {
+            return "";
+        }
+        if (path == "") {
+            return dir + "/unnamed-" + str(id) + ".asv";
+        }
+        return dir + "/" + encode(path) + ".asv";
+    }
+
+
+    /* The path of the recovery file of a path, or "" if the settings name no
+     * directory or the path is empty.  A relative path gets the working
+     * directory. */
+    string recovery_path(string path)
+    {
+        string cwd;
+
+        if (path == "") {
+            return "";
+        }
+        if (substr(path, 1, 1) != "/") {
+            getwd(cwd);
+            path = cwd + "/" + path;
+        }
+        return recovery_of(0, path);
+    }
+
+
+    /* Forget what is known of a buffer; remove its recovery file when
+     * the buffer made one. */
+    static void forget(int id, int remove)
+    {
+        string path;
+
+        if (map_has(written, str(id)) != 0) {
+            path = map_get(written, str(id));
+            if (remove != 0) {
+                delete_file(path, 0);
+            }
+            map_remove(written, str(id));
+        }
+        map_remove(dirty, str(id));
+        map_remove(retry, str(id));
+    }
+
+
+    /* Start the timer when a buffer waits, stop it when none does. */
+    static void arm(void)
+    {
+        if (timer != 0 && (map_count(dirty) == 0 || enabled == 0 ||
+                           dir == "")) {
+            timer_cancel(timer);
+            timer = 0;
+        }
+        if (timer == 0 && map_count(dirty) != 0 && enabled != 0 &&
+            dir != "") {
+            timer = timer_start(1000, "autosave::tick", 1);
+        }
+    }
+
+
+    /* Write the recovery file of a buffer.  Returns "" or the reason of the
+     * failure. */
+    static string write_recovery(int id, string file)
+    {
+        string path;
+
+        path = recovery_of(id, file);
+        if (path == "") {
+            return "Autosave failed: no recovery directory.";
+        }
+        if (buffer_write_file(id, path) == 0) {
+            return "Autosave failed: " + inq_core_error();
+        }
+        map_set(written, str(id), path);
+        map_remove(dirty, str(id));
+        map_remove(retry, str(id));
+        return "";
+    }
+
+
+    /*
+     * Look at one buffer of the waiting ones.  Returns "written" when its
+     * recovery file was written, the sentence of the failure when it could not
+     * be written, and "" for anything else.  The recovery file of a buffer
+     * which is not modified any more is removed, and a buffer which is gone is
+     * forgotten.
+     */
+    static string visit(int id, int now)
+    {
+        string name;
+        string file;
+        string reason;
+        int modified;
+        int scratch;
+        int views;
+        int idle_due;
+        int interval_due;
+        int retry_ok;
+
+        if (inq_buffer_info(id, name, file, modified, scratch, views) == 0 ||
+            modified == 0) {
+            forget(id, 1);
+            return "";
+        }
+        if (enabled == 0 || dir == "") {
+            return "";
+        }
+        idle_due = inq_idle_time() >= idle;
+        interval_due = now - map_get(dirty, str(id)) >= interval * 1000;
+        retry_ok = map_has(retry, str(id)) == 0 ||
+                   now >= map_get(retry, str(id));
+        if (retry_ok == 0 || (idle_due == 0 && interval_due == 0)) {
+            return "";
+        }
+        reason = write_recovery(id, file);
+        if (reason == "") {
+            return "written";
+        }
+        map_set(retry, str(id), now + retry_ms());
+        return reason;
+    }
+
+
+    /* The timer: write the recovery files which are due. */
+    void tick(int number)
+    {
+        list ids;
+        string result;
+        string failure;
+        int at;
+        int now;
+        int count;
+        int done;
+
+        now = clock_ms();
+        ids = map_keys(dirty);
+        count = list_count(ids);
+        at = 1;
+        while (at <= count) {
+            result = visit(atoi(list_get(ids, at), 10), now);
+            if (result == "written") {
+                done += 1;
+            } else if (result != "") {
+                failure = result;
+            }
+            at += 1;
+        }
+        if (failure != "") {
+            error("%s", failure);
+        } else if (done > 0) {
+            message("Autosave complete.");
+            session::save_quiet();
+        }
+        arm();
+    }
+
+
+    /* The event buffer_changed: note the time of the first change since the
+     * last write. */
+    void on_changed(int buffer, string kind, int line, int column, int length)
+    {
+        if (map_has(dirty, str(buffer)) == 0) {
+            map_set(dirty, str(buffer), clock_ms());
+            arm();
+        }
+    }
+
+
+    /* The event file_saved: the saved text makes the recovery file useless. */
+    void on_saved(int buffer, string path)
+    {
+        forget(buffer, 1);
+        arm();
+    }
+
+
+    /* The events buffer_deleted: the recovery file goes with the buffer. */
+    void on_deleted(int buffer)
+    {
+        forget(buffer, 1);
+        arm();
+    }
+
+
+    /* The event shutdown: a normal exit leaves no recovery file. */
+    void on_shutdown(void)
+    {
+        list ids;
+        int at;
+        int count;
+
+        ids = map_keys(written);
+        count = list_count(ids);
+        at = 1;
+        while (at <= count) {
+            forget(atoi(list_get(ids, at), 10), 1);
+            at += 1;
+        }
+        if (timer != 0) {
+            timer_cancel(timer);
+            timer = 0;
+        }
+    }
+
+
+    /* The recovery file which waits for the file of the buffer with the
+     * number id: it exists and is not older than the file.  Returns its path,
+     * or "" if none waits. */
+    string pending(int id)
+    {
+        string name;
+        string file;
+        string recovery;
+        int modified;
+        int scratch;
+        int views;
+        int secs;
+        int nsecs;
+        int file_secs;
+        int file_nsecs;
+
+        if (inq_buffer_info(id, name, file, modified, scratch, views) == 0 ||
+            file == "") {
+            return "";
+        }
+        recovery = recovery_of(id, file);
+        if (recovery == "" || file_mtime(recovery, secs, nsecs) == 0) {
+            return "";
+        }
+        if (file_mtime(file, file_secs, file_nsecs) != 0 &&
+            (secs < file_secs || (secs == file_secs &&
+                                  nsecs < file_nsecs))) {
+            return "";
+        }
+        return recovery;
+    }
+
+
+    /*
+     * Act on the answer to the question about the recovery file of the
+     * current buffer: y (121) puts its text into the buffer, which then
+     * counts as modified, n (110) removes the recovery file, and any other
+     * answer (Esc) leaves it for later.
+     */
+    void answer(int key)
+    {
+        string recovery;
+        int id;
+
+        id = inq_buffer();
+        recovery = pending(id);
+        if (recovery == "") {
+            return;
+        }
+        if (key == 'y') {
+            if (buffer_read_file(id, recovery)) {
+                set_modified(1);
+                map_set(written, str(id), recovery);
+                message("Recovered the autosaved text.");
+            } else {
+                error("%s", inq_core_error());
+            }
+        } else if (key == 'n') {
+            delete_file(recovery, 0);
+        }
+    }
+
+
+    /* Ask whether to use the recovery file which waits for the file of the
+     * current buffer (see answer). */
+    static void offer(void)
+    {
+        string name;
+        string file;
+        string question;
+        int modified;
+        int scratch;
+        int views;
+
+        if (pending(inq_buffer()) == "") {
+            return;
+        }
+        inq_buffer_info(inq_buffer(), name, file, modified, scratch, views);
+        question = "A recovery file exists for " + file +
+                   ".  Recover it? (y/n/Esc)";
+        answer(ask_key(question, "yn"));
+    }
+
+
+    /* The event startup. */
+    void on_startup(void)
+    {
+        offer();
+    }
+
+
+    /* Read the settings and register the events.  The program calls it at
+     * the start (lmsb::user_keys). */
+    void start(void)
+    {
+        if (ready == 0) {
+            dirty = map_new();
+            retry = map_new();
+            written = map_new();
+            ready = 1;
+            read_settings();
+            event_register("buffer_changed", "autosave::on_changed");
+            event_register("file_saved", "autosave::on_saved");
+            event_register("buffer_deleted", "autosave::on_deleted");
+            event_register("shutdown", "autosave::on_shutdown");
+            event_register("startup", "autosave::on_startup");
+        }
+    }
+
+
+    /* Write the recovery file of the buffer now.  A buffer which is not
+     * modified has none: its recovery file is removed. */
     void now(void)
     {
-        if (autosave_now() == 0) {
+        string name;
+        string file;
+        string reason;
+        int modified;
+        int scratch;
+        int views;
+        int id;
+
+        start();
+        id = inq_buffer();
+        inq_buffer_info(id, name, file, modified, scratch, views);
+        if (modified == 0) {
+            forget(id, 1);
             message("Nothing to autosave.");
+            return;
         }
+        reason = write_recovery(id, file);
+        if (reason != "") {
+            error("%s", reason);
+            return;
+        }
+        message("Autosave complete.");
     }
 
 
     /* Switch autosave on, with the idle time and the forced interval in
      * seconds. */
-    void on(int idle, int interval)
+    void on(int idle_seconds, int interval_seconds)
     {
-        if (autosave_set(1, idle, interval)) {
-            message("Autosave is on.");
+        start();
+        if (idle_seconds < 1 || idle_seconds > 86400 ||
+            interval_seconds < 1 || interval_seconds > 86400) {
+            error("The times of autosave are from 1 to 86400 seconds.");
+            return;
         }
+        enabled = 1;
+        idle = idle_seconds;
+        interval = interval_seconds;
+        arm();
+        message("Autosave is on.");
     }
 
 
     /* Switch autosave off and keep the times. */
     void off(void)
     {
-        int enabled;
-        int idle;
-        int interval;
-
-        autosave_get(enabled, idle, interval);
-        if (autosave_set(0, idle, interval)) {
-            message("Autosave is off.");
-        }
+        start();
+        enabled = 0;
+        arm();
+        message("Autosave is off.");
     }
 
 
     /* Remove the recovery file of the buffer. */
     void discard(void)
     {
-        autosave_discard();
+        start();
+        forget(inq_buffer(), 1);
+        arm();
+    }
+
+
+    /* The settings as text: "ENABLED IDLE INTERVAL", with the times in
+     * seconds and ENABLED 1 or 0. */
+    string status(void)
+    {
+        string text;
+
+        start();
+        sprintf(text, "%d %d %d", enabled, idle, interval);
+        return text;
     }
 }
