@@ -2941,6 +2941,128 @@ C183 open    [R1 p2] Extensibility without changing the source (owner,
              this item, because a move is useless if the macro is too slow.
              Nothing of the moves is started before the audit and the owner's
              order for the first move.
+             Part 1 (the audit), done 2026-12-09: docs/ARCHITECTURE-MACROS.txt
+             has the table of every file of src/ (core 77804 lines, 69.5
+             percent; feature 34145 lines, 30.5 percent), what each feature
+             lacks, the measurement of the engine and the plan.  Finding:
+             moving every feature leaves about 78000 lines of C, so the
+             majority cannot be measured by lines; the aim is that adding
+             a feature never needs a change of C.  Blockers: lists and
+             strings are copied at every read, write and call (list_get on
+             10000 items 0.27 ms, building 10000 items 5.5 s), the editor
+             fires no event, a macro has no jobs, file back end, secret or
+             socket, a run stops at one million steps (about 200000 loop
+             turns).  The moves are the items C184 to C203 (C184 to C187
+             and C182 give the means, p2; C188 to C203 move the features,
+             p3).  Open: part 2, the moves, which wait for the owner's
+             order for the first one.
+
+C184 open    [R1 p2] Engine: lists and strings by reference with copy on write
+             [M].  The macro engine copies a whole list or string at each read,
+             write and call (macro_vm.c, macro_value.c): list_get on a list of
+             10000 items takes 0.27 ms, building it 5.5 s, and a string append
+             is O(length).  Make a value hold a counted list or string and copy
+             only on write, make append amortised O(1), give runs from idle_task
+             and job events a time budget instead of the one million steps, and
+             raise the step limit of a run from a key to 100 million with a way
+             to stop it.  Tests of aliasing (a list given to a macro and changed
+             there, out parameters) and a manual.  Section 7 (E1, E2, E3) of
+             docs/ARCHITECTURE-MACROS.txt.  First: every move waits for it.
+
+C185 open    [R1 p2] Events fired by the core [M].  register_macro and
+             macro_fire_event exist but the editor never fires an event.  Name
+             the events and fire them with arguments: startup, shutdown,
+             file_opened, file_saved, file_closed, buffer_created,
+             buffer_deleted, buffer_changed (range and kind), language_set,
+             idle, key, mouse, resize, job_output, job_ended.  A test and a
+             manual for each (P2 of docs/ARCHITECTURE-MACROS.txt).
+
+C186 open    [R1 p2] General primitives: bulk text, patterns, maps, sort, bytes
+             [M].  buffer_get_lines, buffer_set_lines, buffer_line_count,
+             read_file_lines and write_file_lines (P7); string_match and
+             string_replace over pattern.c (P5); a map type (P9); list_sort,
+             list_unique and list_slice (P10); strings with zero bytes or
+             bytes_to_hex and hex_to_bytes (P13).  Small and general, with a
+             test and a manual each.
+
+C187 open    [R1 p2] Timer and key layer for macros [S].  timer_start and
+             timer_cancel (P6); layer_push and layer_pop with key, draw and
+             close commands, so a modal widget can be a macro (P11).  The jobs,
+             file back end and secret primitives (P3, P4, P8) are parts (a), (b)
+             and (c) of C182.
+
+C188 open    [R1 p3] Move the mail and the url into macros [S].  On the jobs of
+             C182 (b) and C186 (P5): run curl as a job, parse the replies in
+             macros.  Delete mail.c, url.c and their glue in macro_ide.c (about
+             840 lines of C).  The first and smallest real move, to try the way.
+
+C189 open    [R1 p3] Move the remote files into macros [L].  Part (d) of C182:
+             about 5150 lines of C (remote.c, remdir.c, askpass, askdialog,
+             netbuf) on the jobs, the file back end, the secret and the bytes.
+
+C190 open    [R1 p3] Move the small leftovers of the primitive files [S].  The
+             bookmarks of macro_windows.c, the repeat prefix of macro_marks.c,
+             the keystroke macros of macro_keys.c, and the recovery offer, the
+             askpass start and the font menu of main.c (about 520 lines of C)
+             into macros, on the events of C185.
+
+C191 open    [R1 p3] Move autosave into macros [M].  autosave.c and its
+             primitives (about 790 lines) on the events of C185 and the timer of
+             C187.
+
+C192 open    [R1 p3] Move the dired layout, pick and mark into macros [M].
+             dir_layout, dir_pick, dir_mark_match and the helpers of macro_dir.c
+             (about 565 lines) over bulk text and sort.
+
+C193 open    [R1 p3] Move the history, the completion and the lists into macros
+             [M].  The history and completion of prompt.c, complete.c and
+             picklist.c (about 1700 lines); the widget of the prompt line stays
+             in C.
+
+C194 open    [R1 p3] Move the help into macros [M].  help.c and macro_help.c
+             (about 2600 lines): loader, search, links over maps, bulk text and
+             text properties (add buffer_prop_set and buffer_prop_get, P12, in
+             this item).
+
+C195 open    [R1 p3] Move the word processing into macros [M].  wrap.c and
+             macro_wrap.c (about 1480 lines) over bulk text.
+
+C196 open    [R1 p3] Move the routines, the scrap ring and the lock note into
+             macros [M].  session_routines.c, session_ring.c, session_lock.c and
+             session_prims.c (about 3280 lines) over bulk text, maps, the timer
+             and the buffer events.
+
+C197 open    [R1 p3] Move isearch and the translate prompts into macros [M].
+             The isearch and translate parts of macro_search.c (about 370 lines)
+             on the key layer of C187; the search itself stays a primitive.
+
+C198 open    [R1 p3] Move the mouse in text into macros [M].  mouse_text.c
+             (about 950 lines) on the mouse event; the click state machine of
+             mouse.c stays.
+
+C199 open    [R1 p3] Move the build and the error list into macros [L].
+             build.c, buildkeys.c, errors.c and macro_build.c (about 3770 lines)
+             on jobs and string patterns; the rules stay data in macros/tools.
+
+C200 open    [R1 p3] Control types of the dialog by name; language detection as
+             data [M].  Register a control type of the dialog engine with draw
+             and key commands (P14) and move the color grid, swatch, sample and
+             role list (about 850 lines) and rolepick.c; move the detection
+             heuristics of langreg.c (about 250 lines: make rules, fsharp,
+             systemc, clause lines, interpreters) into words of the .lang data.
+
+C201 open    [R1 p3] Move the language rules into macros [L].  Comment blocks,
+             templates, brackets and the routine list of lang_edit.c and
+             macro_lang.c (about 1800 lines) over bulk text and line_roles.  The
+             indent engine (about 4500 lines) stays in C behind calc_indent.
+
+C202 open    [R1 p3] Move the control server into macros [H].  ide.c and its
+             glue (about 3080 lines) over sockets, fd events and JSON text (P15,
+             P16).
+
+C203 open    [R1 p3] Review after the moves [S].  Count again, make
+             docs/ARCHITECTURE-MACROS.txt right, list the C which is left, and
+             ask the owner what a majority means.
 
 Modules to reimplement (details in the module notes)
 ------------------------------------------------------
