@@ -107,6 +107,9 @@ reload(struct editor *editor, struct bufent *entry)
     size_t i;
 
     snprintf(path, sizeof path, "%s", file->path);
+    if (file->backend != NULL) {
+        net_restore_view(&editor->net, line, column);
+    }
     if (file_open(file, path, message, sizeof message) == FILES_ERROR) {
         editor_message(editor, 1, message);
 
@@ -132,8 +135,11 @@ reload(struct editor *editor, struct bufent *entry)
 }
 
 
-int
-filewatch_check(struct filewatch *watch, struct editor *editor)
+/* The look at the files.  A file of a back end is asked for through it
+ * (without waiting: the answer comes with a later look); new questions are
+ * started only when "start" is not zero. */
+static int
+look(struct filewatch *watch, struct editor *editor, int start)
 {
     size_t count = bufferlist_count(&editor->buffers);
     size_t i;
@@ -146,9 +152,16 @@ filewatch_check(struct filewatch *watch, struct editor *editor)
         struct filewatch_declined *declined;
         char text[BUFFERLIST_NAME + PATH_MAX + 100];
 
-        if (file->path == NULL || file->backend != NULL ||
-            file->identity.exists == 0 ||
-            disk_identity(file->path, &now) != 0) {
+        if (file->path == NULL || file->identity.exists == 0) {
+            continue;
+        }
+        if (file->backend != NULL) {
+            if (file->backend->identity == NULL ||
+                file->backend->identity(file->backend_context, file,
+                                        entry->id, start, &now) != 0) {
+                continue;
+            }
+        } else if (disk_identity(file->path, &now) != 0) {
             continue;
         }
         if (same_identity(&now, &file->identity) != 0) {
@@ -193,6 +206,20 @@ filewatch_check(struct filewatch *watch, struct editor *editor)
     }
 
     return reloaded;
+}
+
+
+int
+filewatch_check(struct filewatch *watch, struct editor *editor)
+{
+    return look(watch, editor, 1);
+}
+
+
+int
+filewatch_collect(struct filewatch *watch, struct editor *editor)
+{
+    return look(watch, editor, 0);
 }
 
 

@@ -29,6 +29,7 @@
 #include "args.h"
 #include "session_prims.h"
 #include "buffer.h"
+#include "askdialog.h"
 #include "buildkeys.h"
 #include "buildtype.h"
 #include "mouse_text.h"
@@ -77,6 +78,9 @@ struct state {
     struct layer_stack layers;
     struct layer_host host;
     struct macro_dialog dialogs;
+    struct askpass askpass;     /* The questions of ssh (askpass.h). */
+    struct askdialog askdialog;
+    int askpass_on;
     struct session_env *session;
     struct scrollctl scroll;    /* The button held on a scroll bar. */
     unsigned long palette_seen;
@@ -383,6 +387,50 @@ ui_set_font(void *context, const char *family, double size)
 }
 
 
+/* An event of the window in the form of layer.h.  Returns zero for an event
+ * which no layer wants. */
+static int
+layer_event_of(const struct event *event, struct layer_event *out)
+{
+    memset(out, 0, sizeof *out);
+    switch (event->type) {
+    case EVENT_KEY:
+        if (event->key.pressed == 0) {
+            return 0;
+        }
+        out->type = LAYER_EVENT_KEY;
+        snprintf(out->name, sizeof out->name, "%s", event->key.name);
+        snprintf(out->text, sizeof out->text, "%s", event->key.text);
+        out->mods = event->key.mods;
+        out->clicks = 0;
+
+        return 1;
+    case EVENT_MOUSE:
+        out->type = LAYER_EVENT_MOUSE;
+        out->action = event->mouse.action == MOUSE_PRESS ? LAYER_PRESS :
+            event->mouse.action == MOUSE_RELEASE ? LAYER_RELEASE :
+            event->mouse.action == MOUSE_HOVER ? LAYER_HOVER : LAYER_MOVE;
+        out->button = event->mouse.button;
+        out->column = event->mouse.column;
+        out->row = event->mouse.row;
+        out->mods = event->mouse.mods;
+        out->clicks = event->mouse.clicks;
+
+        return 1;
+    case EVENT_CLOSE:
+        out->type = LAYER_EVENT_CLOSE;
+
+        return 1;
+    case EVENT_RESIZE:
+    case EVENT_SELECTION_LOST:
+    default:
+        break;
+    }
+
+    return 0;
+}
+
+
 /*
  * The events for the layers (menus, dialogs and the prompt, which a primitive
  * opens and waits for): draw, wait for the next event of the window, and
@@ -405,40 +453,8 @@ layer_next_event(void *context, struct layer_event *out)
         if (fe_wait_event(state->fe, &event, -1) == 0) {
             return 0;
         }
-        switch (event.type) {
-        case EVENT_KEY:
-            if (event.key.pressed == 0) {
-                break;
-            }
-            out->type = LAYER_EVENT_KEY;
-            snprintf(out->name, sizeof out->name, "%s", event.key.name);
-            snprintf(out->text, sizeof out->text, "%s", event.key.text);
-            out->mods = event.key.mods;
-            out->clicks = 0;
-
+        if (layer_event_of(&event, out) != 0) {
             return 1;
-        case EVENT_MOUSE:
-            out->type = LAYER_EVENT_MOUSE;
-            out->action = event.mouse.action == MOUSE_PRESS ? LAYER_PRESS :
-                event.mouse.action == MOUSE_RELEASE ? LAYER_RELEASE :
-                event.mouse.action == MOUSE_HOVER ? LAYER_HOVER :
-                LAYER_MOVE;
-            out->button = event.mouse.button;
-            out->column = event.mouse.column;
-            out->row = event.mouse.row;
-            out->mods = event.mouse.mods;
-            out->clicks = event.mouse.clicks;
-
-            return 1;
-        case EVENT_CLOSE:
-            out->type = LAYER_EVENT_CLOSE;
-
-            return 1;
-        case EVENT_RESIZE:
-        case EVENT_SELECTION_LOST:
-            break;
-        default:
-            break;
         }
     }
 }
@@ -597,6 +613,17 @@ handle_event(struct state *state, const struct event *event)
 {
     struct editor *editor = &state->editor;
 
+    /* A dialog which the editor opened by itself (the question of ssh) has
+     * the events until it is finished. */
+    if (state->layers.count > 0) {
+        struct layer_event layer_event;
+
+        if (layer_event_of(event, &layer_event) != 0) {
+            layer_stack_event(&state->layers, &layer_event);
+        }
+
+        return;
+    }
     switch (event->type) {
     case EVENT_KEY:
         if (event->key.pressed == 0) {
@@ -753,6 +780,11 @@ loop_step(struct state *state)
     mouse_sync_clipboard(editor);
     scrollctl_tick(&state->scroll, &editor->windows, now_ms());
     editor_poll(editor);
+    if (state->askpass_on != 0) {
+        const struct screen *screen = fe_screen(state->fe);
+
+        askdialog_step(&state->askdialog, screen->columns, screen->rows);
+    }
     if (editor->quit != 0) {
         state->quit = 1;
     }
@@ -788,6 +820,75 @@ program_path(const char *argv0, char *path, size_t size)
         return;
     }
     path[length] = '\0';
+}
+
+
+/* The program which ssh runs to ask a question: LMSB_ASKPASS_HELPER, or
+ * lmsb-askpass in the directory of the editor. */
+static void
+askpass_helper_path(const char *program, char *path, size_t size)
+{
+    const char *given = getenv("LMSB_ASKPASS_HELPER");
+    const char *slash;
+
+    if (given != NULL && given[0] != '\0') {
+        snprintf(path, size, "%s", given);
+
+        return;
+    }
+    slash = strrchr(program, '/');
+    if (slash == NULL) {
+        path[0] = '\0';
+
+        return;
+    }
+    snprintf(path, size, "%.*s/lmsb-askpass", conv_int(slash - program),
+             program);
+}
+
+
+/* Let ssh ask its questions in a dialog (askpass.h, askdialog.h). */
+static void
+askpass_begin(struct state *state, const char *program)
+{
+    char helper[PATH_MAX];
+    char error[200];
+
+    askdialog_init(&state->askdialog, &state->askpass, &state->layers);
+    if (askpass_start(&state->askpass, NULL, askdialog_ask, &state->askdialog,
+                      error, sizeof error) != 0) {
+        fprintf(stderr, "lmsb: ssh will not ask questions: %s\n", error);
+
+        return;
+    }
+    state->askpass_on = 1;
+    askpass_helper_path(program, helper, sizeof helper);
+    net_set_askpass(&state->editor.net, &state->askpass, helper);
+    if (state->editor.net.askpass == NULL) {
+        askpass_stop(&state->askpass);
+        state->askpass_on = 0;
+    }
+}
+
+
+/* The questions are answered with a cancel before the editor ends, and the
+ * private directory goes after the shared connections are closed. */
+static void
+askpass_end_questions(struct state *state)
+{
+    if (state->askpass_on != 0) {
+        askdialog_free(&state->askdialog);
+    }
+}
+
+
+static void
+askpass_end(struct state *state)
+{
+    if (state->askpass_on != 0) {
+        askpass_stop(&state->askpass);
+        state->askpass_on = 0;
+    }
 }
 
 
@@ -860,6 +961,7 @@ main(int argc, char **argv)
     state.host.context = &state;
     macro_dialog_init(&state.dialogs, &state.host);
     macro_dialog_install(&editor->macros, &state.dialogs);
+    askpass_begin(&state, program);
     session_env_start(session, &places, editor->dirs, editor->dir_count);
     macro_config_attach(session);
     keys_setup(&state, session);
@@ -901,7 +1003,9 @@ main(int argc, char **argv)
         if (status == FILES_ERROR) {
             fprintf(stderr, "lmsb: cannot read %s\n", text);
             macro_dialog_free(&state.dialogs);
+            askpass_end_questions(&state);
             editor_free(editor);
+            askpass_end(&state);
             session_env_free(session);
             free(session);
 
@@ -946,7 +1050,9 @@ main(int argc, char **argv)
                                      START_SIZE));
     if (state.fe == NULL) {
         macro_dialog_free(&state.dialogs);
+        askpass_end_questions(&state);
         editor_free(editor);
+        askpass_end(&state);
         session_env_free(session);
         free(session);
 
@@ -1005,7 +1111,9 @@ main(int argc, char **argv)
     editor->macros.bell = NULL;
     fe_close(state.fe);
     macro_dialog_free(&state.dialogs);
+    askpass_end_questions(&state);
     editor_free(editor);
+    askpass_end(&state);
     session_env_free(session);
     free(session);
 

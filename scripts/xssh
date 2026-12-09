@@ -1,0 +1,301 @@
+#!/bin/bash
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+#
+#
+# Checks the questions of ssh in a real window of lmsb (worklist C167): a
+# remote file whose key has a passphrase is opened on the command line.  The
+# question about the host key shows in a dialog with the buttons Yes and No,
+# the passphrase is typed in a field which draws stars only (the text is
+# never on the screen), and the text of the file arrives while the editor
+# stays alive.  A second run cancels the question with Esc: the buffer stays
+# empty and the message says that the question was cancelled.  At the end no
+# process of ssh and no directory of the session are left.  The sshd is
+# one of this script, on a private port of 127.0.0.1, with private keys and a
+# private HOME; the real ~/.ssh is never read.  It needs Xvfb, xdotool, sshd
+# (package openssh-server), ssh-keygen and python3, and a DEBUG build
+# (scripts/setup), because it reads the file which a debug build writes
+# (LMSB_SCREEN_DUMP).  Usage:
+#
+#     source scripts/setup -b debug /tmp/lmsb-build
+#     lmsb-build
+#     scripts/xssh
+#
+# It prints what it saw and exits with status 0 if all was as expected.  It
+# makes a directory of its own under TMPDIR, stops only the processes which it
+# started, by process id, and removes the directory.
+#
+set -o pipefail;
+set -o nounset;
+set -o errexit;
+
+limit=400;
+readonly limit;
+passphrase="correct horse";
+readonly passphrase;
+work="";
+xvfb_pid="";
+lmsb_pid="";
+sshd_pid="";
+program="";
+
+
+function cleanup
+{
+    local pid;
+
+    for pid in "${lmsb_pid}" "${sshd_pid}" "${xvfb_pid}"; do
+        if [[ -n "${pid}" ]] && kill -0 "${pid}" 2>/dev/null; then
+            kill "${pid}" 2>/dev/null || true;
+        fi;
+    done;
+    if [[ -n "${work}" ]]; then
+        rm -rf "${work}";
+    fi;
+}
+
+
+function fail
+{
+    echo "xssh: FAILED: ${*}" >&2;
+    if [[ -s "${work}/screen.txt" ]]; then
+        cat "${work}/screen.txt" >&2;
+    fi;
+    if [[ -s "${work}/lmsb.err" ]]; then
+        cat "${work}/lmsb.err" >&2;
+    fi;
+    exit 1;
+}
+
+
+# Wait until the command succeeds, at most ${limit} tenths of a second.
+function wait_for
+{
+    local what="${1}";
+    local count=0;
+
+    shift;
+    until "${@}"; do
+        count=$((count + 1));
+        if (( count > limit )); then
+            fail "timed out waiting for ${what}";
+        fi;
+        sleep 0.1;
+    done;
+}
+
+
+function file_not_empty
+{
+    [[ -s "${1}" ]];
+}
+
+
+function screen_has
+{
+    grep -qF -- "${1}" "${work}/screen.txt" 2>/dev/null;
+}
+
+
+function screen_lacks
+{
+    ! grep -qF -- "${1}" "${work}/screen.txt" 2>/dev/null;
+}
+
+
+function has_exited
+{
+    ! kill -0 "${lmsb_pid}" 2>/dev/null;
+}
+
+
+# The sshd of the script: a private host key, a key without and a key with a
+# passphrase, and a configuration of ssh which names them.
+function start_sshd
+{
+    local sshd;
+    local port;
+
+    sshd="$(command -v sshd || true)";
+    if [[ -z "${sshd}" && -x /usr/sbin/sshd ]]; then
+        sshd=/usr/sbin/sshd;
+    fi;
+    if [[ -z "${sshd}" ]] || ! command -v ssh-keygen >/dev/null; then
+        echo "xssh: skipped (sshd or ssh-keygen is not installed)";
+        exit 0;
+    fi;
+    port="$(python3 -I -c 'import socket; s = socket.socket();
+s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')";
+    ssh-keygen -q -t ed25519 -N '' -f "${work}/host_key";
+    ssh-keygen -q -t ed25519 -N "${passphrase}" -f "${work}/user_key";
+    cp "${work}/user_key.pub" "${work}/authorized_keys";
+    {
+        echo "Port ${port}";
+        echo "ListenAddress 127.0.0.1";
+        echo "HostKey ${work}/host_key";
+        echo "PidFile ${work}/sshd.pid";
+        echo "AuthorizedKeysFile ${work}/authorized_keys";
+        echo "PasswordAuthentication no";
+        echo "KbdInteractiveAuthentication no";
+        echo "UsePAM no";
+        echo "StrictModes no";
+        echo "LogLevel ERROR";
+    } > "${work}/sshd_config";
+    {
+        echo "Host target";
+        echo "    HostName 127.0.0.1";
+        echo "    Port ${port}";
+        echo "    User $(id -un)";
+        echo "    IdentityFile ${work}/user_key";
+        echo "    IdentitiesOnly yes";
+        echo "    PreferredAuthentications publickey";
+        echo "    StrictHostKeyChecking ask";
+        echo "    UserKnownHostsFile ${work}/known_hosts";
+        echo "    GlobalKnownHostsFile /dev/null";
+        echo "    LogLevel ERROR";
+    } > "${work}/ssh_config";
+    "${sshd}" -D -e -f "${work}/sshd_config" 2> "${work}/sshd.log" &
+    sshd_pid=${!};
+    wait_for "sshd to listen" bash -c \
+        "exec 3<>/dev/tcp/127.0.0.1/${port}" 2>/dev/null;
+}
+
+
+# Start lmsb on the remote file.
+function start_lmsb
+{
+    rm -f "${work}/screen.txt" "${work}/known_hosts";
+    {
+        echo "window::columns = 100";
+        echo "window::rows = 30";
+        echo "autosave = false";
+    } > "${LMSB_CONFIG}";
+    (cd "${work}" && exec "${program}" "/ssh:target:${work}/remote.txt") \
+        2> "${work}/lmsb.err" &
+    lmsb_pid=${!};
+    xdotool mousemove 5 5;
+}
+
+
+function stop_lmsb
+{
+    xdotool key alt+x;
+    sleep 1;
+    if ! has_exited; then
+        xdotool key n;
+    fi;
+    wait_for "lmsb to exit" has_exited;
+    wait "${lmsb_pid}" || fail "lmsb exited with a status which is not zero";
+    lmsb_pid="";
+}
+
+
+# Nothing of the session is left: no ssh which has the private directory in
+# its name, and the directory is gone.
+function check_clean
+{
+    local count=0;
+
+    while ps -eo args | grep -F -- "${work}/run" | grep -vF grep \
+        > /dev/null; do
+        count=$((count + 1));
+        if (( count > 100 )); then
+            fail "a process of ssh is left";
+        fi;
+        sleep 0.1;
+    done;
+    if [[ -n "$(ls -A "${work}/run")" ]]; then
+        fail "the private directory of the questions is left";
+    fi;
+}
+
+
+function main
+{
+    if [[ -z "${LMSB_BUILD_DIR-}" || "${LMSB_BUILD_TYPE-}" != "debug" ]]; then
+        echo "xssh: needs a debug build; run: source scripts/setup -b debug" \
+            "/tmp/lmsb-build" >&2;
+        exit 1;
+    fi;
+    program="${LMSB_BUILD_DIR}/lmsb";
+    [[ -x "${program}" ]] || fail "no program ${program}; run lmsb-build first";
+    [[ -x "${LMSB_BUILD_DIR}/lmsb-askpass" ]] ||
+        fail "no program lmsb-askpass; run lmsb-build first";
+    command -v Xvfb >/dev/null || fail "Xvfb is not installed";
+    command -v xdotool >/dev/null || fail "xdotool is not installed";
+
+    work="$(mktemp -d "${TMPDIR:-/tmp}/xssh.XXXXXX")";
+    trap cleanup EXIT;
+    export HOME="${work}/home";
+    export LMSB_CONFIG="${work}/config";
+    export LMSB_STATE_DIR="${work}/state";
+    export LMSB_SCREEN_DUMP="${work}/screen.txt";
+    export LMSB_SSH_CONFIG="${work}/ssh_config";
+    export XDG_RUNTIME_DIR="${work}/run";
+    unset LMSB_STATE XDG_CONFIG_HOME XDG_STATE_HOME SSH_AUTH_SOCK \
+        SSH_ASKPASS SSH_ASKPASS_REQUIRE LMSB_ASKPASS_HELPER;
+    mkdir -p "${HOME}" "${work}/state" "${work}/run";
+    chmod 700 "${work}";
+    printf 'hello from the other end\nsecond line\n' > "${work}/remote.txt";
+    start_sshd;
+
+    Xvfb -screen 0 1280x800x24 -nolisten tcp -displayfd 3 \
+        3>"${work}/display" 2>"${work}/xvfb.log" &
+    xvfb_pid=${!};
+    wait_for "the display" file_not_empty "${work}/display";
+    export DISPLAY=":$(cat "${work}/display")";
+
+    # First run: the host key (Yes), then the passphrase.
+    start_lmsb;
+    wait_for "the host key question" screen_has "authenticity of host";
+    screen_has "Yes" || fail "no button Yes";
+    screen_has "No" || fail "no button No";
+    xdotool key Return;
+    wait_for "the question of the passphrase" screen_has "passphrase";
+    xdotool type --delay 40 "${passphrase}";
+    sleep 1;
+    screen_has "*************" || fail "the field shows no stars";
+    screen_lacks "correct" || fail "the passphrase is on the screen";
+    screen_lacks "horse" || fail "the passphrase is on the screen";
+    xdotool key Return;
+    wait_for "the text of the file" screen_has "hello from the other end";
+    wait_for "the message" screen_has "Read 37 bytes";
+    echo "xssh: the questions were asked and the file was read";
+
+    # The connection is shared: a second read and a save ask nothing.
+    xdotool key ctrl+End;
+    xdotool type "added ";
+    xdotool key alt+w;
+    wait_for "the save" screen_has "Wrote 43 bytes";
+    screen_lacks "passphrase" || fail "a second question was asked";
+    grep -q "^second lineadded " "${work}/remote.txt" || fail "the file was not saved";
+    stop_lmsb;
+    check_clean;
+    echo "xssh: the save used the shared connection; nothing is left";
+
+    # Second run: the question is cancelled with Esc.
+    start_lmsb;
+    wait_for "the host key question" screen_has "authenticity of host";
+    xdotool key Escape;
+    wait_for "the message of the cancel" screen_has "cancelled";
+    screen_lacks "hello from the other end" ||
+        fail "text arrived after a cancel";
+    stop_lmsb;
+    check_clean;
+    echo "xssh: ok";
+}
+
+
+main "${@}";

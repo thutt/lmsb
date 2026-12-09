@@ -27,9 +27,10 @@ socket.
 .h2 How network jobs work [prog-network-jobs]
 Everything that goes over a network runs as a program that lmsb starts, so the
 window is never blocked: a job starts, the editor goes on, and a message shows
-when the text has arrived.  At most 8 network jobs run at a time, and a ninth
-is refused with a message.  At most 16 MiB of output is taken from one job; a
-larger answer is an error and nothing is loaded.  The programs {c:ssh} and
+when the text has arrived.  At most 8 network jobs run at a time; a ninth and
+every later one wait in a queue and are not refused.  At most 16 MiB of output
+is taken from a job of a URL or of mail; a larger answer is an error and
+nothing is loaded.  A remote file has no such limit.  The programs {c:ssh} and
 {c:curl} must be installed.  When one is missing, the message names it and
 nothing else is lost.  When lmsb ends, the jobs are killed.
 
@@ -52,13 +53,24 @@ A file name {c:/ssh:USER@HOST:/PATH} or {c:/ssh:HOST:/PATH}, given to
 {k:Alt-e} or to the macro {c:remote::open} (which asks for the name), is read
 through {c:ssh}.  The host has letters, digits and the characters {c:.}, {c:_},
 {c:-}, {c:@} and {c:+}, and does not begin with a dash.  The path is everything
-after the second colon, at most 1023 bytes.  The port, the keys and the jump
-hosts are those of the {c:ssh} configuration of the person.
+after the second colon, as long as a path of this system (4095 bytes on
+Linux).  The port, the keys and the jump hosts are those of the {c:ssh}
+configuration of the person.
 
-{c:ssh} runs with the options {c:-T -o BatchMode=yes -o ConnectTimeout=20}, so
-no question is asked and a key, an {c:ssh} agent and the host key must be
-arranged first (run {c:ssh} once to accept the host key).  The error message of
-{c:ssh} is shown in lmsb.
+{c:ssh} works as it does in a shell.  When a key is configured, nothing is
+asked.  When not, the question for a password or a passphrase, or whether to
+trust an unknown host key, comes in a dialog of lmsb: the answer to a password
+or a passphrase is not shown (a star stands for each character), the question
+about a host key has the buttons Yes and No, and {k:Esc} cancels.  The
+editor stays usable while the question is open: the other work goes on.
+Nothing that is typed is stored.  A cancel ends the job with a message, and
+the jobs of the same host that wait for it end with it, so the question is
+not asked again for each.  The program {c:lmsb-askpass}, which is installed
+with lmsb, carries the question from {c:ssh} to the editor.  The editor
+keeps one connection for each host while it runs ({c:ControlMaster}), so the
+question is asked once, and every read, save, check and later job of the
+session uses that connection.  The connections are closed when the editor
+ends.  The error message of {c:ssh} is shown in lmsb.
 
 The buffer is made and shown at once, and is filled when the text arrives:
 "Read N bytes from NAME." is shown.  The buffer that was shown before keeps its
@@ -75,33 +87,28 @@ read, the save is refused with a message that the file was changed on the
 other end after it was read, and the file is not written.  The
 backup {c:NAME.bak} is made as a copy before the first save of a session.  On
 any error the temporary file is removed and the file is as it was, for example
-"NAME: cannot make a temporary file".  Only one remote save runs at a time.
+"NAME: cannot make a temporary file".  A second save of a file waits for the
+save before it, and is not refused.
+
+A remote file is looked at while its buffer is open, exactly as a local file
+is: every two seconds the other end is asked for the size and the time of the
+file, through the same connection and without waiting.  A buffer without
+changes is read again when the file changed on the other end, and the cursor
+stays where it was; a buffer with changes asks "NAME changed on disk; reload
+(y/n)?" and keeps its text on {k:n}.  A save of your own is not taken for a
+change.
 
 The other end needs a POSIX {c:sh} with {c:mktemp}, {c:stat}, {c:cat}, {c:cp},
 {c:mv}, {c:chmod} and {c:readlink}, in the GNU or the BSD form.  The time of
 a remote file has a resolution of one second.  Remote directories are not
-provided.
+provided yet.
 
 .h2 Limits of remote files [prog-network-limits]
 A remote buffer is edited like a local one, with the differences of this
 table.
 .table 18 43
 Limit | What happens
-No question | {c:ssh} runs with {c:BatchMode=yes}, so it
- | asks for no password, no passphrase and no
- | host key.  Such a host can be used only
- | after the key and the host key are
- | arranged in a shell.
-No notice of changes | A remote file is not looked at while it
- | is open.  A change on the other end is
- | found at the save, which is refused.  The
- | question to read the file again is not
- | asked.
-Whole files | A read or a save moves the whole file, up
- | to 16 MiB.  Eight network jobs run at
- | most, and one remote save at a time.
-Names | A path has at most 1023 bytes.  There is
- | no list of the files of a remote
+Names | There is no list of the files of a remote
  | directory, no completion of a remote name
  | and no browsing: the whole name is typed.
 Identity | The time has a resolution of one second,
@@ -115,8 +122,11 @@ Local commands | The commands that start a program (build,
  | this system, in a local directory, not on
  | the remote one.
 .end
-These limits are on the worklist as item C167, which also makes {c:ssh} ask
-for a password and gives a remote buffer the checks of a local one.
+The questions of {c:ssh}, the notice of changes, the size of a file, the number
+of jobs, the number of saves and the length of a path are no longer limits: a
+remote file is edited as a local one.  The limits that are left are on the
+worklist as item C167, which also gives remote directories, the commands and
+the session file.
 
 .h2 What the other end needs [prog-network-needs]
 The read and the save run a short script of the POSIX {c:sh} on the other end.
@@ -126,8 +136,9 @@ Program | Why it is needed
 {c:sh} | Runs the script; the text of the script is sent
  | in the {c:ssh} command.
 {c:stat} | Gives the size and the time of the file, which is
- | the identity that the save compares, so that a
- | change on the other end is found.
+ | the identity that the save compares and that the
+ | look at an open file asks for every two seconds,
+ | so that a change on the other end is found.
 {c:cat} | Sends the bytes of the file at a read, and takes
  | the bytes of a save from the connection.
 {c:mktemp} | Makes a new private file next to the file for the

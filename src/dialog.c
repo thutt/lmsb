@@ -99,7 +99,8 @@ enum edit_kind {
     EDIT_FILE,
     EDIT_INT,
     EDIT_NONBLANK,
-    EDIT_CHOICE
+    EDIT_CHOICE,
+    EDIT_PASSWORD
 };
 
 struct control {
@@ -568,7 +569,8 @@ static const struct {
     { "file", EDIT_FILE },
     { "int", EDIT_INT },
     { "nonblank", EDIT_NONBLANK },
-    { "list", EDIT_CHOICE }
+    { "list", EDIT_CHOICE },
+    { "password", EDIT_PASSWORD }
 };
 
 
@@ -1454,6 +1456,16 @@ draw_edit(const struct dialog *dialog, int index)
                                   conv_size(room), NULL);
         memcpy(shown, line->text + at, used);
         shown[used] = '\0';
+        if (control->kind == EDIT_PASSWORD) {
+            /* The text is never drawn: one star for each column of it. */
+            size_t stars = buffer_text_columns(shown, used);
+
+            if (stars >= sizeof shown) {
+                stars = sizeof shown - 1;
+            }
+            memset(shown, '*', stars);
+            shown[stars] = '\0';
+        }
         if (control->session.select_all != 0) {
             screen_text(surface, x, y, shown, bg, LAYER_FIELD_FG);
         } else {

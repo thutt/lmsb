@@ -25,8 +25,11 @@
  * buffer which was changed in the editor asks "NAME changed on disk; reload
  * (y/n)?": y reads the file again and loses the changes, n keeps the text and
  * the question is not asked again until the file changes once more.  A file
- * which was removed is left alone.  Buffers without a file and remote files
- * are not looked at.
+ * which was removed is left alone.  Buffers without a file are not looked
+ * at.  A remote file is looked at in the same way, through the shared
+ * connection of its host: the other end is asked for the identity (size and
+ * time) without waiting, and the answer is used at the next look (or at once
+ * when it arrives, filewatch_collect).
  *
  * The time is given by the caller (the main loop gives the monotonic clock),
  * so that a test never waits.  See docs/TERMINAL-DESIGN.txt.
@@ -74,6 +77,13 @@ filewatch_poll(struct filewatch *watch, struct editor *editor,
  * buffers which were read again. */
 int
 filewatch_check(struct filewatch *watch, struct editor *editor);
+
+
+/* Look at the answers which the files of a back end (remote files) gave
+ * since the last look, without asking again.  Returns the number of buffers
+ * which were read again. */
+int
+filewatch_collect(struct filewatch *watch, struct editor *editor);
 
 
 /* The milliseconds until the next look is due (zero when it is due now). */
