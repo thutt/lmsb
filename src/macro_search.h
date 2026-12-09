@@ -18,7 +18,7 @@
 /*
  * The primitives of the macro language for searching: search_fwd,
  * search_back, search_string, translate, search_again, translate_again,
- * isearch, and the ones which set and ask the options and the last pattern.
+ * and the ones which set and ask the options and the last pattern.
  * The list, the arguments and the results are in docs/MACRO-PRIMITIVES.txt,
  * the design in docs/SEARCH-DESIGN.txt.
  *
@@ -53,20 +53,5 @@ macro_search_release(struct macro_editor *editor);
 int
 macro_search_match(const struct macro_editor *editor, size_t *line,
                    size_t *offset, size_t *end_line, size_t *end_offset);
-
-
-/* The layer of an incremental search on the last row of a screen of
- * "columns" by "rows" cells; it moves the cursor of the editor as keys come.
- * When the layer is finished, macro_search_isearch_accepted tells if the
- * person kept the place (Enter) or not.  The prompt primitive isearch makes
- * and runs it; the test uses it without a display.  Free it with
- * layer_free. */
-struct layer *
-macro_search_isearch_layer(struct macro_editor *editor, int backward,
-                           int columns, int rows);
-
-
-int
-macro_search_isearch_accepted(const struct layer *layer);
 
 #endif

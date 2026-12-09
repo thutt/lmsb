@@ -47,9 +47,6 @@
  * case may also keep the case of the text it replaces ("keep_case").  Every
  * edit is made with buffer_replace, so the caller's observers (marks, undo)
  * see ordinary changes; the caller makes them one step of undo.
- *
- * Incremental search is a small state machine (struct isearch) which a
- * primitive drives key by key.
  */
 
 #ifndef SEARCH_H
@@ -163,56 +160,5 @@ search_translate(struct buffer *buffer, const struct search_options *options,
                  const struct mark_block *block, enum translate_mode mode,
                  translate_choice choice, void *context,
                  struct translate_result *result);
-
-
-/* Incremental search.  The pattern is plain text (the characters of the
- * syntax are not special).  Keys: text adds to the pattern, Backspace takes
- * a character off, Ctrl-S and Ctrl-R find the next match forward or backward
- * (a second press after a failure wraps), Backspace goes back one action (a
- * character or a search for the next), Enter ends and keeps the place, Escape
- * ends and returns to where the search began. */
-enum isearch_event {
-    ISEARCH_CONTINUE,
-    ISEARCH_ACCEPT,
-    ISEARCH_CANCEL
-};
-
-#define ISEARCH_HISTORY 256
-
-/* What Backspace goes back to: the pattern, the match and the direction as
- * they were before the last action (a character or a search for the next). */
-struct isearch_state {
-    size_t length;
-    struct re_pos at;
-    struct re_pos end;
-    int backward;
-    int found;
-    int failing;
-};
-
-struct isearch {
-    char pattern[SEARCH_PATTERN_MAX];
-    size_t length;
-    int backward;
-    int fold;
-    int failing;                /* The last search found nothing. */
-    int wrapped;
-    struct re_pos origin;       /* Where the search began. */
-    struct re_pos at;           /* The start of the match now shown. */
-    struct re_pos end;          /* Its end. */
-    int found;
-    struct isearch_state trail[ISEARCH_HISTORY];    /* Before each action. */
-    size_t trail_count;
-};
-
-
-void
-isearch_start(struct isearch *is, struct re_pos origin, int backward,
-              int fold);
-
-
-enum isearch_event
-isearch_key(struct isearch *is, const struct buffer *buffer, const char *name,
-            const char *text);
 
 #endif

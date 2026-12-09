@@ -264,14 +264,17 @@ that a single typed character before it never joins its step.
 5  Incremental search
 ---------------------
 
-The primitive isearch (backward) puts a one row layer on the last row of the
-screen, "I-search: text", and moves the cursor to the match after each key.
+The commands search::incremental and search::incremental_back (macros/search.cb)
+put a one row layer on the last row of the screen, "I-search: text", with
+layer_push, and move the cursor to the match after each key.
 The pattern is plain text (the original ignores the characters of the syntax
 here too).  Keys: text adds, Backspace goes back one action, Ctrl-s and Ctrl-r
 find the next match forward or backward (a second press after "failing"
 wraps), Enter keeps the place and Esc returns to where the search began.  Case
-follows the case option.  The logic is a state machine (struct isearch in
-search.h) which the test drives without a screen.
+follows the case option.  The logic is in the macro module: the search is
+search_fwd, search_back and search_again, and the options which the
+person set and the last pattern are saved when the layer opens and put back
+when it closes.
 
 
 6  Primitives
@@ -280,7 +283,7 @@ search.h) which the test drives without a screen.
 See docs/MACRO-PRIMITIVES.txt: search_fwd, search_back, search_again,
 search_string, translate, translate_again, set_search, inq_search,
 inq_search_match, inq_search_tag, inq_search_pattern, set_search_pattern,
-inq_search_status, isearch.  Every argument is given.  search_fwd and
+inq_search_status.  Every argument is given.  search_fwd and
 search_back return the length of the match in characters (1 for an empty
 match, whose length variable is 0) or 0 and never raise an error for a bad
 pattern (a message, and inq_search_status says what happened); a bad code is

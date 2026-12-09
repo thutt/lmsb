@@ -6914,7 +6914,9 @@ buffer; "void" macros return nothing.)
       Switch the case sensitivity, the syntax and the block search.
   search::incremental ()
   search::incremental_back ()
-      Incremental search forward and backward (isearch).
+      Incremental search forward and backward: a layer on the last row
+      which takes the keys, written in the macro language with the
+      primitives layer_push, search_fwd, search_back and search_again.
   search::save_state ()
   search::restore_state ()
       Keep the last patterns and the options in the session state; put them
@@ -7797,14 +7799,6 @@ whole translate is one step of undo.
       For a bad pattern the message says what is wrong and position is the
       place in the pattern (from 1).
 
-  isearch (int backward)
-      Searches as the person types: the last row shows "I-search: text" and the
-      cursor goes to the match after each key (Ctrl-s and Ctrl-r find the next
-      one forward or backward, Backspace goes back, Enter keeps the place,
-      Esc returns to where the search began).  Returns 1 if the person kept
-      the place, 0 for Esc or when there is no screen.  The examples have no
-      screen, so they show only that result.
-
 The keys: F5 and Alt-s search forward, Alt-p backward, Shift-F5 search again
 (in the direction of the last search), Alt-period search again forward,
 Alt-comma search again backward, Ctrl-F5 the case toggle; F6 and Alt-t
@@ -8306,28 +8300,6 @@ the module search (9.14).
       result "find me|old|new"
       run find_patterns::again
       result "two"
-
-  [find_isearch.cb]
-      module find_isearch {
-          // isearch (backward) asks the person for the pattern as it is typed.
-          // It gives 1 if the person kept the place with Enter, and 0 for Esc
-          // or when there is no screen.
-          int incremental(void)
-          {
-              return isearch(0);
-          }
-
-          int back(void)
-          {
-              return isearch(1);
-          }
-      }
-  [find_isearch.expect]
-      buffer one two\n
-      run find_isearch::incremental
-      result 0
-      run find_isearch::back
-      result 0
 
 
 9.18  Word processing
@@ -11284,7 +11256,6 @@ names, with the place where each is described.
   insert_mode                        9.15
   int                                3
   int_to_key                         9.15
-  isearch                            9.17
   key::capture                       9.14
   key::describe                      9.14
   key::show                          9.14
