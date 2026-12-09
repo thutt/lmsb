@@ -1,0 +1,109 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+
+# The manual of the module mail_send.
+.doc The mail_send module
+.h1 The mail_send module [mac-mail-send]
+.ix mail_send module
+.ix SMTP
+.ix Sending mail
+The module {c:mail_send} writes a message in a buffer and sends it through
+SMTP with the program {c:curl}, in the background.  The server and the
+sender are keys of the account file of {x:mac-mail} ({c:smtp_host},
+{c:smtp_port}, {c:smtp_protocol} and {c:from}; {n:prog-mail-accounts}).
+The module has two commands and no key.
+
+.h2 Commands [mac-mail-send-commands]
+.table 24 36
+Command | What it does
+{c:mail_send::compose} | Ask for an account and open a buffer to write a
+ | message.
+{c:mail_send::send} | Send the message of the current buffer.
+{c:mail_send::compose_for} | The same as compose, for an account which a
+ | macro gives.
+{c:mail_send::send_buffer} | The same as send, with an account which a
+ | macro gives (an empty one is the account of
+ | compose).
+.end
+
+.h3 mail_send::compose [mac-mail-send-compose]
+The command asks "Mail account: " ({k:Esc} gives "Cancelled.") and makes the
+scratch buffer {c:mail compose} with the lines {c:To: }, {c:Cc: } and
+{c:Subject: }, an empty line and an empty line for the body.  The cursor is at
+the end of the first line.  The buffer is an ordinary buffer: edit it as any
+text.  The headers end at the first empty line.  The header {c:Bcc} may be
+added; its addresses get the message and the header is not sent.
+
+.h3 mail_send::send [mac-mail-send-send]
+The command reads the buffer and sends the message with the account which
+{c:mail_send::compose} gave it.  The recipients are the addresses of the
+headers {c:To}, {c:Cc} and {c:Bcc}, separated by commas; an address may be
+written {c:Name <address>}.  The message gets the header {c:From} (the key
+{c:from} of the account, else the user name if it is an address), the headers
+{c:To}, {c:Cc} and {c:Subject} as they were written, the headers of a plain
+text in UTF-8 and the body.  Each line ends with CR and LF on the wire and a
+line of the body that begins with a dot is protected, as the protocol needs
+({c:curl} does both).
+
+The message is written to a file in a directory of {c:TMPDIR} (else
+{c:/tmp}) which only the person can enter, and the file and the directory are
+removed when the job has ended; the password or the token goes to {c:curl} in
+its standard input, as for reading.  The command shows "Sending the message
+in the background.", and, when the server has taken the message, "mail NAME
+send: sent to N recipients."  A failure shows the error of {c:curl} (a wrong
+password, a server that does not answer) as an error with the same beginning.
+A message which was being sent when the editor ended stays in its directory.
+
+The header {c:Date} is not made (a server of submission adds it).  A subject
+or a name with bytes above 127 is sent as it is, not as an encoded word.
+There is no attachment and no signature.
+
+.h2 Settings [mac-mail-send-settings]
+The module reads no setting of the configuration file; see
+{x:prog-mail-accounts} for the keys of the account file.
+
+.h2 Messages [mac-mail-send-messages]
+.table 28 32
+Message | When it appears
+"Cancelled." | {k:Esc} in the question.
+"Sending the message in the | The job has started.
+ background." |
+"mail NAME send: sent to N | The server has taken the message.
+ recipients." |
+"There is no recipient." | No address in To, Cc and Bcc.
+"The account NAME has no | The account file has no key {c:smtp_host}.
+ ..." |
+"The account NAME has no | No from, and the user is not an address.
+ sender ..." |
+"The sender, a recipient or | An address has a blank or a bracket, the
+ the account settings are not | server or the port is not good, or {c:tls}
+ usable." | is {c:none} for another host.
+"This is not a message from | {c:send} in a buffer that {c:compose} did
+ ..." | not make.
+"mail NAME send: ..." | The error of {c:curl}.
+.end
+
+.h2 Example [mac-mail-send-example]
+Write a message with the account {c:work} and send it.
+.code
+   Shift-Alt-x   mail_send::compose   Enter
+   work   Enter                          the buffer "mail compose"
+   bob@example.org   Down   Down        fill the headers, then the body
+   Shift-Alt-x   mail_send::send   Enter
+.end
+
+.h2 Related [mac-mail-send-related]
+{x:mac-mail} reads mail, {x:mac-mail-browse} shows it as a list.

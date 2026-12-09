@@ -54,13 +54,23 @@ Key | Value
 {c:token} | An OAuth bearer token, for a server that takes no password.  lmsb
  does not fetch or renew a token: the person, or a script, writes it here.
 {c:tls} | {c:required}, or {c:none}.  Default {c:required}.
+{c:smtp_host} | The server to send with.  Needed only for sending.
+{c:smtp_port} | Its port, of digits only.  Default: the port of the protocol.
+{c:smtp_protocol} | {c:smtps} (the default) or {c:smtp}.
+{c:from} | The sender of the mail: an address, or {c:Name <address>}.  Default:
+ the user name, if it is an address.
 .end
 Either {c:password} or {c:token} is needed; when both are given, the token is
 used.  The value {c:none} of {c:tls} is accepted only when the host is
 {c:localhost} or {c:127.0.0.1}.  A protocol without the {c:s} at its end
 ({c:imap}, {c:pop3}) is made to use TLS, unless {c:tls} is {c:none}.  The field
 sizes are 15 bytes for {c:protocol}, 255 for {c:host}, {c:user} and
-{c:password}, 7 for {c:port}, 2047 for {c:token} and 15 for {c:tls}.
+{c:password}, 7 for {c:port}, 2047 for {c:token}, 15 for {c:tls}, 255 for
+{c:smtp_host} and {c:from}, 7 for {c:smtp_port} and 15 for {c:smtp_protocol}.
+The password and the token of the account are those of the SMTP server too.
+With {c:tls = none} the {c:smtp_host} must be {c:localhost} or {c:127.0.0.1}
+as well; {c:smtp_protocol = smtp} is made to use TLS unless {c:tls} is
+{c:none}.
 
 For IMAP, an empty mailbox name lists the mailboxes of the account; a mailbox
 name lists its messages, as the answer of the server to a request for the flags
@@ -99,7 +109,7 @@ not fit, and the fourth for a bad {c:tls}.
 The account name is not good (letters, digits and . _ - only).
 The account file FILE must be a file of yours with mode 0600 (chmod 600).
 FILE: line N is not good (key = value; keys are protocol, host, port, user,
-password, token, tls).
+password, token, tls, smtp_host, smtp_port, smtp_protocol, from).
 FILE: tls is required, or none for a server on this computer (localhost or
 127.0.0.1).
 .end

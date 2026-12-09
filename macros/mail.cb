@@ -47,6 +47,10 @@ module mail {
     string account_port;
     string account_user;
     string account_tls;
+    string account_smtp_host;
+    string account_smtp_port;
+    string account_smtp_protocol;
+    string account_from;
     string secret_password;
     string secret_token;
     string load_error;      /* The sentence of the last failure, no secret. */
@@ -93,6 +97,10 @@ module mail {
         account_port = "";
         account_user = "";
         account_tls = "";
+        account_smtp_host = "";
+        account_smtp_port = "";
+        account_smtp_protocol = "";
+        account_from = "";
         secret_password = "";
         secret_token = "";
     }
@@ -178,6 +186,14 @@ module mail {
             secret_token = value;
         } else if (name == "tls" && size < 16) {
             account_tls = value;
+        } else if (name == "smtp_host" && size < 256) {
+            account_smtp_host = value;
+        } else if (name == "smtp_port" && size < 8) {
+            account_smtp_port = value;
+        } else if (name == "smtp_protocol" && size < 16) {
+            account_smtp_protocol = value;
+        } else if (name == "from" && size < 256) {
+            account_from = value;
         } else {
             return 0;
         }
@@ -267,7 +283,8 @@ module mail {
         if (bad != 0) {
             sprintf(load_error, "%s: line %d is not good (key = value; keys "
                     + "are protocol, host, port, user, password, token, "
-                    + "tls).", path, bad);
+                    + "tls, smtp_host, smtp_port, smtp_protocol, from).",
+                    path, bad);
             wipe();
 
             return 0;
@@ -569,6 +586,11 @@ module mail {
         map_remove(label_map, key(id) + "k");
         map_remove(out_map, key(id));
         map_remove(err_map, key(id));
+        if (kind == 2) {
+            end_send(label, mailbox, number, status, signaled, problem);
+
+            return;
+        }
         if (status != 0 || signaled != 0) {
             if (problem == "") {
                 sprintf(problem, "curl ended with status %d.", status);
@@ -606,6 +628,258 @@ module mail {
         set_modified(0);
         top_of_buffer();
         message("Read %d bytes from %s.", strlen(text), label);
+    }
+
+
+    /* The end of a job which sent a message: remove the private directory
+     * with the message (mailbox), and tell how it went. */
+    static void end_send(string label, string directory, int count, int status,
+                         int signaled, string problem)
+    {
+        if (directory != "") {
+            delete_file(directory, 1);
+        }
+        if (status != 0 || signaled != 0) {
+            if (problem == "") {
+                sprintf(problem, "curl ended with status %d.", status);
+            }
+            error("%s: %s", label, problem);
+
+            return;
+        }
+        message("%s: sent to %d recipients.", label, count);
+    }
+
+
+    /* Whether the text is the address of a mailbox: no blank, no quote, no
+     * bracket and no separator in the part before the @, and a host name
+     * after it. */
+    static int address_is_good(string address)
+    {
+        list captures;
+
+        return strlen(address) < 255 && index(address, "\n") == 0 &&
+            string_match(address, "^[^ <>\",;:()\\\\]+@[A-Za-z0-9._-]+$", 1, 1,
+                         captures) != 0;
+    }
+
+
+    /* The text of the curl settings which send a message: the address of the
+     * server of the account, the sender, the recipients, the credentials,
+     * the file with the message and the usual limits.  "" if the account or
+     * an address is not usable. */
+    static string smtp_config(string sender, list recipients, string file)
+    {
+        string protocol = account_smtp_protocol;
+        string port = "";
+        string config;
+        string who;
+        list captures;
+        int n = 1;
+
+        quote_bad = 0;
+        if (protocol == "") {
+            protocol = "smtps";
+        }
+        if (!host_is_good(account_smtp_host) ||
+            (protocol != "smtp" && protocol != "smtps") ||
+            !address_is_good(sender)) {
+            return "";
+        }
+        if (account_smtp_port != "") {
+            if (index(account_smtp_port, "\n") != 0 ||
+                string_match(account_smtp_port, "^[0-9]+$", 1, 1,
+                             captures) == 0) {
+                return "";
+            }
+            port = ":" + account_smtp_port;
+        }
+        if (account_tls == "none" && account_smtp_host != "localhost" &&
+            account_smtp_host != "127.0.0.1") {
+            return "";
+        }
+        config = "url = " + quote(protocol + "://" + account_smtp_host + port)
+            + "\n";
+        config += "mail-from = " + quote("<" + sender + ">") + "\n";
+        while (n <= list_count(recipients)) {
+            if (!address_is_good(list_get(recipients, n))) {
+                return "";
+            }
+            config += "mail-rcpt = " + quote("<" + list_get(recipients, n)
+                                             + ">") + "\n";
+            n++;
+        }
+        if (secret_token != "") {
+            config += "user = " + quote(account_user) + "\n";
+            config += "oauth2-bearer = " + quote(secret_token) + "\n";
+        } else {
+            who = account_user + ":" + secret_password;
+            config += "user = " + quote(who) + "\n";
+            who = "";
+        }
+        config += "upload-file = " + quote(file) + "\ncrlf\n";
+        config += "silent\nshow-error\nfail\nconnect-timeout = 30\n";
+        config += "max-time = 300\n";
+        if (protocol == "smtp" && account_tls != "none") {
+            config += "ssl-reqd\n";
+        }
+        if (quote_bad != 0) {
+            return "";
+        }
+
+        return config;
+    }
+
+
+    /* Make a directory which only the person can enter, in the temporary
+     * directory, for the file of a message to send.  Returns its name, or ""
+     * with the reason in load_error. */
+    static string private_directory(void)
+    {
+        string base = inq_environment("TMPDIR");
+        string name;
+        int n = 0;
+
+        if (base == "") {
+            base = "/tmp";
+        }
+        while (n < 100) {
+            sprintf(name, "%s/lmsb-mail-%s-%d", base,
+                    string_replace(time(), ":", "", 2, 1), n);
+            if (make_directory(name, 0)) {
+                if (chmod_file(name, 448)) {
+                    return name;
+                }
+                delete_file(name, 1);
+                load_error = "Cannot make a private directory in " + base
+                    + ".";
+
+                return "";
+            }
+            n++;
+        }
+        load_error = "Cannot make a private directory in " + base + ".";
+
+        return "";
+    }
+
+
+    /* Send a message with the SMTP server of the account.  The sender is the
+     * sender, "" for the key "from" of the account file (else the user name
+     * if it is an address); a sender may be "Name <address>", and the envelope
+     * has the address only; the recipients are a list of
+     * addresses; the text is the whole message, the headers, an empty line and
+     * the body, with line feeds as the line ends.  The message goes to curl in
+     * a file of a directory which only the person can enter; the credentials
+     * go in its standard input, as for reading.  The job ends in on_end. */
+    void send_message(string account, string sender, list recipients,
+                      string text)
+    {
+        string directory = config_directory();
+        string tmpdir;
+        string file;
+        string config;
+        string label;
+        string reason;
+        string envelope;
+        list captures;
+        list lines;
+        int id;
+
+        init();
+        if (directory == "") {
+            error("No configuration directory is known (LMSB_CONFIG and "
+                  + "HOME are not set).");
+
+            return;
+        }
+        if (!load_account(directory, account)) {
+            error("%s", load_error);
+
+            return;
+        }
+        if (account_smtp_host == "") {
+            wipe();
+            error("The account %s has no smtp_host: add the server to send "
+                  + "with to the account file.", account);
+
+            return;
+        }
+        if (sender == "") {
+            sender = account_from;
+        }
+        if (sender == "" && index(account_user, "@") != 0) {
+            sender = account_user;
+        }
+        if (sender == "") {
+            wipe();
+            error("The account %s has no sender: add from = ADDRESS to the "
+                  + "account file.", account);
+
+            return;
+        }
+        if (list_count(recipients) == 0) {
+            wipe();
+            error("There is no recipient.");
+
+            return;
+        }
+        if (lower(substr(text, 1, 5)) != "from:") {
+            text = "From: " + sender + "\n" + text;
+        }
+        tmpdir = private_directory();
+        if (tmpdir == "") {
+            wipe();
+            error("%s", load_error);
+
+            return;
+        }
+        file = tmpdir + "/message";
+        envelope = sender;
+        if (string_match(sender, "<([^<>]*)>", 1, 1, captures) != 0) {
+            envelope = list_get(captures, 2);
+        }
+        config = smtp_config(envelope, recipients, file);
+        if (config == "") {
+            wipe();
+            delete_file(tmpdir, 1);
+            error("The sender, a recipient or the account settings are not "
+                  + "usable.");
+
+            return;
+        }
+        lines = list_split(text, "\n");
+        if (text == "" || substr(text, strlen(text), 1) == "\n") {
+            lines = list_slice(lines, 1, list_count(lines) - 1);
+        }
+        if (write_file_lines(file, lines) != 1) {
+            reason = inq_core_error();
+            wipe();
+            delete_file(tmpdir, 1);
+            error("Cannot write the message: %s", reason);
+
+            return;
+        }
+        id = job_start(["curl", "--config", "-"], [], "",
+                       ["mail::on_output", "mail::on_error", "mail::on_end"],
+                       config, 0, 0);
+        reason = inq_core_error();
+        config = "";
+        wipe();
+        if (id == 0) {
+            delete_file(tmpdir, 1);
+            error("The program curl is not installed or cannot be run (%s).",
+                  reason);
+
+            return;
+        }
+        sprintf(label, "mail %s send", account);
+        map_set(label_map, key(id), label);
+        map_set(label_map, key(id) + "a", account);
+        map_set(label_map, key(id) + "m", tmpdir);
+        map_set(label_map, key(id) + "n", list_count(recipients));
+        map_set(label_map, key(id) + "k", 2);
+        message("Sending the message in the background.");
     }
 
 

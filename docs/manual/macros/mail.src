@@ -23,12 +23,12 @@
 The module {c:mail} lists the messages of a mailbox and reads one message
 into a buffer.  The module reads mail through IMAP or POP3 with the program
 {c:curl}, in the background: the window stays usable.  The module does not
-send mail.  The text that the server sends is put in the buffer as the
-server gave it.
+send mail (the module {c:mail_send} does).  The text that the server sends
+is put in the buffer as the server gave it.
 
 The module has two commands for a person and two for a macro, and no key.
 {x:mac-mail-browse} describes a list of messages that opens a message, and
-{x:mac-mail-mbox} local mail.
+{x:mac-mail-mbox} local mail, and {x:mac-mail-send} sending.
 The account (server, user, password or token) is kept in a file of the
 configuration directory, see {x:mac-mail-account}, and goes to {c:curl} in its
 standard input: it is not in a file of its own, in a message or on a command

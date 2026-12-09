@@ -53,6 +53,11 @@ static const char fake_curl[] =
     "cfg=\"${FAKE_LOG}.cfg\"\n"
     "cat > \"${cfg}\"\n"
     "url=$(grep '^url' \"${cfg}\")\n"
+    "file=$(sed -n 's/^upload-file = \"\\(.*\\)\"$/\\1/p' \"${cfg}\")\n"
+    "if [ -n \"${file}\" ]; then\n"
+    "    cp \"${file}\" \"${FAKE_LOG}.msg\"\n"
+    "    stat -c '%a' \"$(dirname \"${file}\")\" > \"${FAKE_LOG}.dirmode\"\n"
+    "fi\n"
     "case \"${url}\" in\n"
     "    *login-fail*)\n"
     "        echo 'curl: (67) Access denied: LOGIN failed' >&2\n"
@@ -127,6 +132,10 @@ clear_log(void)
     snprintf(path, sizeof path, "%s.args", fake_log);
     unlink(path);
     snprintf(path, sizeof path, "%s.cfg", fake_log);
+    unlink(path);
+    snprintf(path, sizeof path, "%s.msg", fake_log);
+    unlink(path);
+    snprintf(path, sizeof path, "%s.dirmode", fake_log);
     unlink(path);
 }
 
@@ -597,6 +606,109 @@ test_large_list(void)
     CHECK(line_has(2000, "Subject 2000"));
 }
 
+
+/* Run a command of the module mail_send in the buffer which holds the text. */
+static size_t
+send_text(const char *account, const char *text)
+{
+    char command[512];
+
+    CHECK(buffer_load_bytes(editor.buffer, text, strlen(text)) == 0);
+    snprintf(command, sizeof command, "mail_send::send_buffer \"%s\"",
+             account);
+
+    return run(command);
+}
+
+
+static void
+test_send(void)
+{
+    char *msg;
+    char *cfg;
+    char *mode;
+
+    account_file("mx", "host = mail.example.com\nuser = me@example.com\n"
+                 "password = HUNTER2\nsmtp_host = smtp.example.com\n", 0600);
+    account_file("mx587", "host = mail.example.com\nuser = me\n"
+                 "password = HUNTER2\nsmtp_host = smtp.example.com\n"
+                 "smtp_port = 587\nsmtp_protocol = smtp\n"
+                 "from = Me <me@example.com>\n", 0600);
+    account_file("mxfail", "host = mail.example.com\nuser = me@example.com\n"
+                 "password = HUNTER2\nsmtp_host = login-fail.example.com\n",
+                 0600);
+    account_file("mxtok", "host = mail.example.com\nuser = me@example.com\n"
+                 "token = tok.en\nsmtp_host = smtp.example.com\n", 0600);
+
+    /* The settings of curl for a message: the server, the sender (the user
+     * name, as it is an address), the recipients, the credentials in the
+     * input, the file in a directory which only the person can enter. */
+    CHECK(send_text("mx", "To: a@example.org, B <b@example.org>\n"
+                    "Cc: c@example.org\nSubject: Hi\n\nBody\n.dot\n") == 0);
+    CHECK(last_is_error == 0);
+    CHECK(strstr(last_text, "mail mx send: sent to 3 recipients") != NULL);
+    CHECK(config_has("url = \"smtps://smtp.example.com\"\n"));
+    CHECK(config_has("mail-from = \"<me@example.com>\"\n"));
+    CHECK(config_has("mail-rcpt = \"<a@example.org>\"\n"
+                     "mail-rcpt = \"<b@example.org>\"\n"
+                     "mail-rcpt = \"<c@example.org>\"\n"));
+    CHECK(config_has("user = \"me@example.com:HUNTER2\"\n"));
+    CHECK(config_has("upload-file = \""));
+    CHECK(config_has("/message\"\ncrlf\n"));
+    CHECK(config_has("ssl-reqd") == 0);
+    CHECK(config_has("HUNTER2") != 0);
+    msg = read_log(".msg");
+    CHECK_TEXT(msg, "From: me@example.com\n"
+               "To: a@example.org, B <b@example.org>\n"
+               "Cc: c@example.org\nSubject: Hi\n"
+               "MIME-Version: 1.0\n"
+               "Content-Type: text/plain; charset=UTF-8\n"
+               "Content-Transfer-Encoding: 8bit\n\nBody\n.dot\n");
+    free(msg);
+    mode = read_log(".dirmode");
+    CHECK(atoi(mode) == 700);
+    free(mode);
+    CHECK(count_matching(tmp, "") == 2);
+
+    /* A port and a protocol which must change to TLS, a sender with a name,
+     * the key from. */
+    CHECK(send_text("mx587", "To: a@example.org\n\nBody\n") == 0);
+    CHECK(config_has("url = \"smtp://smtp.example.com:587\"\n"));
+    CHECK(config_has("ssl-reqd\n"));
+    CHECK(config_has("mail-from = \"<me@example.com>\"\n"));
+    msg = read_log(".msg");
+    CHECK(strncmp(msg, "From: Me <me@example.com>\nTo: a@example.org\n", 42) ==
+          0);
+    free(msg);
+    cfg = read_log(".args");
+    CHECK_TEXT(cfg, "--config -\n");
+    free(cfg);
+
+    /* A token. */
+    CHECK(send_text("mxtok", "To: a@example.org\n\nBody\n") == 0);
+    CHECK(config_has("user = \"me@example.com\"\n"
+                     "oauth2-bearer = \"tok.en\"\n"));
+
+    /* A failure of the server: the words of curl, no secret, nothing left. */
+    CHECK(send_text("mxfail", "To: a@example.org\n\nBody\n") == 0);
+    CHECK(last_is_error != 0);
+    CHECK(strstr(last_text, "Access denied") != NULL);
+    CHECK(strstr(last_text, "HUNTER2") == NULL);
+    CHECK(count_matching(tmp, "") == 2);
+
+    /* Refusals: nothing is started and nothing is left. */
+    CHECK(send_text("mx", "To: \n\nBody\n") == 0);
+    CHECK(strstr(last_text, "no recipient") != NULL);
+    CHECK(send_text("mx", "To: a b@example.org\n\nBody\n") == 0);
+    CHECK(strstr(last_text, "not usable") != NULL);
+    CHECK(send_text("work", "To: a@example.org\n\nBody\n") == 0);
+    CHECK(strstr(last_text, "no smtp_host") != NULL);
+    CHECK(send_text("nobody", "To: a@example.org\n\nBody\n") == 0);
+    CHECK(strstr(last_text, "no account file") != NULL);
+    CHECK(log_exists(".cfg") == 0);
+    CHECK(count_matching(tmp, "") == 2);
+}
+
 int
 main(void)
 {
@@ -634,6 +746,7 @@ main(void)
     test_config_text();
     test_jobs();
     test_large_list();
+    test_send();
     test_directory();
     editor_free(&editor);
     tmp_remove_tree(root);

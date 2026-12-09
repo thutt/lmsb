@@ -363,7 +363,8 @@ mail::fetch_message (account, mailbox, number) do the work.  There is no C
 code of the mail: the module reads the account file (read_file_lines,
 file_stat), starts curl with job_start, collects the answer in its handlers
 and makes the buffer.  The one C addition is the primitive set_modified, which
-clears the modified flag of the new buffer.  Sending is not part of this work.
+clears the modified flag of the new buffer.  Sending is in the module
+macros/mail_send.cb (see Sending, below).
 
 Reading in a better form (worklist C110 to C114, macros only).  The module
 macros/mail_browse.cb shows a mailbox as a list (read only, a line for each
@@ -380,6 +381,25 @@ tests/test_mailserver.c (the list, Enter, a message, POP3, a failure, against
 the test server), test_mail.c (a list of 2000 messages in a debug build) and
 tests/test_mailmbox.c.  Not done: MIME (multipart, base64, quoted-printable,
 encoded words), a click in a window test, flags (marking a message read).
+
+Sending (worklist C113, macros only).  The macro mail::send_message (account,
+sender, recipients, text) runs curl with the settings url = "smtps://HOST"
+(or smtp:// with ssl-reqd), mail-from, one mail-rcpt for each recipient, the
+credentials, upload-file and crlf.  The settings go to curl in its standard
+input, as for reading; the message cannot, because upload-file reads a file
+(upload-file = - would need the same input), so it is written with
+write_file_lines to a file in a directory which make_directory and chmod_file
+make with mode 0700 in TMPDIR (a name which exists is skipped, so another user
+cannot own it); the end handler deletes the directory.  The account file gets
+the keys smtp_host, smtp_port, smtp_protocol (smtps or smtp) and from.  The
+module macros/mail_send.cb opens a buffer with To, Cc and Subject
+(mail_send::compose) and sends it (mail_send::send): the recipients are To,
+Cc and Bcc, the header Bcc is not sent.  The test server answers SMTP too
+(EHLO, AUTH PLAIN, MAIL, RCPT, DATA with the dot of a line undone) and keeps
+the messages; tests/test_mailserver.c sends through it with the real curl
+(the commands, the message with CRLF, the dot line, Bcc, a wrong password,
+no file left) and tests/test_mail.c checks the settings and the file with the
+fake curl.  Not done: Date and Message-ID headers, encoded words, attachments.
 
 The account is in the file mail-NAME in the configuration directory (the
 directory of the file which LMSB_CONFIG or ~/.lmsb/config names).  The file
@@ -411,7 +431,8 @@ The test server.  tests/mailserver.py is a small IMAP and POP3 server for
 the tests: two ports of 127.0.0.1, plain text, one mailbox of three messages,
 the account tester with a password which has a blank in it.  It knows what
 curl sends: for IMAP CAPABILITY, LOGIN, SELECT, LIST, FETCH and LOGOUT, for
-POP3 CAPA, USER, PASS, LIST, RETR and QUIT.  tests/test_mailserver.c runs the
+POP3 CAPA, USER, PASS, LIST, RETR and QUIT (it speaks SMTP too, on a third
+port, see Sending).  tests/test_mailserver.c runs the
 macros mail::list_mailbox and mail::fetch_message (with the real curl) against
 it, with the main loop of the editor driven by hand, and checks
 the buffers, the commands the server saw, a wrong password, a message which

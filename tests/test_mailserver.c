@@ -35,11 +35,13 @@
 #include "mail_fixture.h"
 #include "test_tmp.h"
 
+#include <dirent.h>
 #include <signal.h>
 #include <sys/wait.h>
 
 static struct editor editor;
 static char log_path[PATH_MAX * 2];
+static char sent_path[PATH_MAX * 2];
 static char last_text[1024];
 static int last_is_error;
 
@@ -68,6 +70,24 @@ account(const char *name, const char *protocol, int port, const char *password)
     snprintf(text, sizeof text, "protocol = %s\nhost = 127.0.0.1\nport = %d\n"
              "user = tester\npassword = %s\ntls = none\n", protocol, port,
              password);
+    write_file(path, text, 0600);
+}
+
+
+/* An account which has the SMTP server of the test: the keys of the sending
+ * and, with a sender, the key from. */
+static void
+smtp_account(const char *name, int port, const char *password, int sender)
+{
+    char path[PATH_MAX * 3];
+    char text[768];
+
+    snprintf(path, sizeof path, "%s/cfg/mail-%s", root, name);
+    snprintf(text, sizeof text, "protocol = imap\nhost = 127.0.0.1\n"
+             "user = tester\npassword = %s\ntls = none\n"
+             "smtp_host = 127.0.0.1\nsmtp_port = %d\nsmtp_protocol = smtp\n"
+             "%s", password, port,
+             sender != 0 ? "from = tester@example.org\n" : "");
     write_file(path, text, 0600);
 }
 
@@ -318,6 +338,115 @@ test_browse(void)
 }
 
 
+
+/* The text of a file, or "" (at most 8 KiB). */
+static const char *
+file_text(const char *path)
+{
+    static char text[8192];
+    FILE *stream = fopen(path, "rb");
+    size_t got = 0;
+
+    if (stream != NULL) {
+        got = fread(text, 1, sizeof text - 1, stream);
+        fclose(stream);
+    }
+    text[got] = '\0';
+
+    return text;
+}
+
+
+/* Replace the text of the message which is being written. */
+static void
+set_message_text(const char *text)
+{
+    CHECK(buffer_load_bytes(editor.buffer, text, strlen(text)) == 0);
+}
+
+
+/* The number of names in the temporary directory which begin with the
+ * prefix. */
+static int
+count_names(const char *prefix)
+{
+    DIR *dir = opendir(root);
+    struct dirent *entry;
+    int count = 0;
+
+    if (dir == NULL) {
+        return -1;
+    }
+    while ((entry = readdir(dir)) != NULL) {
+        if (strncmp(entry->d_name, prefix, strlen(prefix)) == 0) {
+            count++;
+        }
+    }
+    closedir(dir);
+
+    return count;
+}
+
+
+static void
+test_send(void)
+{
+    const char *sent;
+
+    /* Write and send a message: To, Cc and Bcc get it, Bcc is not in it. */
+    CHECK(run("mail_send::compose_for \"smtp\"") == 1);
+    CHECK(strcmp(editor.buffers.active->name, "mail compose") == 0);
+    CHECK(text_has(editor.buffers.active, "To: \nCc: \nSubject: \n"));
+    CHECK(buffer_modified(editor.buffer) == 0);
+    set_message_text("To: Bob <bob@example.org>, carol@example.org\n"
+                     "Cc: dave@example.org\nBcc: hidden@example.org\n"
+                     "Subject: Hello there\n\nFirst line\n.dot line\nLast\n");
+    CHECK(run("mail_send::send") == 0);
+    CHECK(last_is_error == 0);
+    CHECK(strstr(last_text, "mail smtp send: sent to 4 recipients") != NULL);
+    CHECK(log_has("smtp AUTH PLAIN") != 0);
+    CHECK(log_has("smtp MAIL FROM:<tester@example.org>") != 0);
+    CHECK(log_has("smtp RCPT TO:<bob@example.org>") != 0);
+    CHECK(log_has("smtp RCPT TO:<carol@example.org>") != 0);
+    CHECK(log_has("smtp RCPT TO:<dave@example.org>") != 0);
+    CHECK(log_has("smtp RCPT TO:<hidden@example.org>") != 0);
+    CHECK(log_has("smtp DATA") != 0);
+    sent = file_text(sent_path);
+    CHECK(strstr(sent, "From: tester@example.org\r\nTo: Bob <bob@example.org>,"
+                  " carol@example.org\r\nCc: dave@example.org\r\n"
+                  "Subject: Hello there\r\n") == sent);
+    CHECK(strstr(sent, "Content-Transfer-Encoding: 8bit\r\n\r\n"
+                 "First line\r\n.dot line\r\nLast\r\n=====") != NULL);
+    CHECK(strstr(sent, "Bcc") == NULL && strstr(sent, "hidden") == NULL);
+    CHECK(log_has("s3cret") == 0);
+    CHECK(count_names("lmsb-mail-") == 0);
+
+    /* The refusals which start nothing. */
+    CHECK(run("mail_send::send_buffer \"smtpnofrom\"") == 0);
+    CHECK(strstr(last_text, "no sender") != NULL && last_is_error != 0);
+    set_message_text("To: \nSubject: none\n\nBody\n");
+    CHECK(run("mail_send::send") == 0);
+    CHECK(strstr(last_text, "no recipient") != NULL);
+    set_message_text("To: bad address@example.org\n\nBody\n");
+    CHECK(run("mail_send::send") == 0);
+    CHECK(strstr(last_text, "not usable") != NULL);
+    CHECK(run("mail_send::compose_for \"imap\"") == 1);
+    set_message_text("To: bob@example.org\n\nBody\n");
+    CHECK(run("mail_send::send") == 0);
+    CHECK(strstr(last_text, "no smtp_host") != NULL);
+    CHECK(count_names("lmsb-mail-") == 0);
+
+    /* A wrong password: the error of curl, no secret, no file left. */
+    CHECK(run("mail_send::compose_for \"smtpwrong\"") == 1);
+    set_message_text("To: bob@example.org\n\nBody\n");
+    CHECK(run("mail_send::send") == 0);
+    CHECK(last_is_error != 0);
+    CHECK(strstr(last_text, "mail smtpwrong send") != NULL);
+    CHECK(strstr(last_text, "s3cret") == NULL);
+    CHECK(strstr(last_text, "not the password") == NULL);
+    CHECK(count_names("lmsb-mail-") == 0);
+}
+
 static void
 test_failures(void)
 {
@@ -357,6 +486,7 @@ main(void)
     int status;
     int imap_port = 0;
     int pop_port = 0;
+    int smtp_port = 0;
 
     signal(SIGPIPE, SIG_IGN);
     if (tmp_make_root("mailsrv") != 0) {
@@ -374,6 +504,7 @@ main(void)
     setenv("LMSB_CONFIG", path, 1);
     setenv("TMPDIR", root, 1);
     snprintf(log_path, sizeof log_path, "%s/server.log", root);
+    snprintf(sent_path, sizeof sent_path, "%s/sent.txt", root);
     snprintf(script, sizeof script, "%s/../tests/mailserver.py",
              LMSB_MACROS_SOURCE);
     CHECK(pipe(in_pipe) == 0 && pipe(out_pipe) == 0);
@@ -384,7 +515,8 @@ main(void)
         close(out_pipe[0]);
         dup2(in_pipe[0], 0);
         dup2(out_pipe[1], 1);
-        execlp("python3", "python3", "-I", script, log_path, (char *) NULL);
+        execlp("python3", "python3", "-I", script, log_path, sent_path,
+               (char *) NULL);
         _exit(127);
     }
     close(in_pipe[0]);
@@ -394,7 +526,8 @@ main(void)
         ssize_t n = read(out_pipe[0], line, sizeof line - 1);
 
         line[n > 0 ? n : 0] = '\0';
-        CHECK(sscanf(line, "%d %d", &imap_port, &pop_port) == 2);
+        CHECK(sscanf(line, "%d %d %d", &imap_port, &pop_port,
+                     &smtp_port) == 3);
     }
     if (imap_port > 0 && pop_port > 0) {
         CHECK(editor_init(&editor, 80, 10) == 0);
@@ -403,9 +536,13 @@ main(void)
         account("pop", "pop3", pop_port, "s3cret pw");
         account("wrong", "imap", imap_port, "not the password");
         account("wrongpop", "pop3", pop_port, "not the password");
+        smtp_account("smtp", smtp_port, "s3cret pw", 1);
+        smtp_account("smtpnofrom", smtp_port, "s3cret pw", 0);
+        smtp_account("smtpwrong", smtp_port, "not the password", 1);
         test_imap();
         test_pop();
         test_browse();
+        test_send();
         test_failures();
         editor_free(&editor);
     }
