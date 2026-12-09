@@ -628,6 +628,52 @@ test_key_login(void)
 }
 
 
+/* Item C177: a tilde at the start of the path is expanded on the other end,
+ * and the buffer has the name of the file.  Nothing is written in the home
+ * directory of the person who runs the test. */
+static void
+test_tilde(void)
+{
+    struct passwd *pw = getpwuid(getuid());
+    char home[PATH_MAX];
+    char name[PATH_MAX * 2];
+    char expect[PATH_MAX * 2];
+    char text[NET_MESSAGE];
+    size_t length;
+
+    CHECK(pw != NULL);
+    if (pw == NULL) {
+        return;
+    }
+    snprintf(home, sizeof home, "%s", pw->pw_dir);
+    length = strlen(home);
+    while (length > 1 && home[length - 1] == '/') {
+        home[length - 1] = '\0';
+        length--;
+    }
+    CHECK(remote_expand(&ed.net, "/ssh:kplain:~/a.txt", name, sizeof name,
+                        text, sizeof text) == 0);
+    snprintf(expect, sizeof expect, "/ssh:kplain:%s/a.txt", home);
+    CHECK(strcmp(name, expect) == 0);
+    CHECK(remote_expand(&ed.net, "/ssh:kplain:~nosuchuser_c177/a.txt", name,
+                        sizeof name, text, sizeof text) != 0);
+    CHECK(strstr(text, "unknown user nosuchuser_c177") != NULL);
+
+    /* The file is not there: a new file with the whole name. */
+    CHECK(editor_open(&ed, "/ssh:kplain:~/c177-not-there.txt", text,
+                      sizeof text) == FILES_PENDING);
+    wait_jobs();
+    snprintf(expect, sizeof expect, "/ssh:kplain:%s/c177-not-there.txt",
+             home);
+    CHECK(ed.file.path != NULL && strcmp(ed.file.path, expect) == 0);
+    CHECK(message_has("new file"));
+    CHECK(editor_open(&ed, "/ssh:kplain:~nosuchuser_c177/x", text,
+                      sizeof text) == FILES_ERROR);
+    CHECK(strstr(text, "unknown user") != NULL);
+    CHECK(seen.count == 0);
+}
+
+
 static void
 test_large_and_long(void)
 {
@@ -922,6 +968,7 @@ main(void)
     filewatch_init(&watch);
 
     test_key_login();
+    test_tilde();
     test_large_and_long();
     test_queue();
     test_passphrase();

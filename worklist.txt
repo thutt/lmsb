@@ -2639,7 +2639,7 @@ C176 done    [R1 p1] Shift-Ctrl-F7 puts the list of the manuals in a read-only
              manual); the click in a map of a buffer is tested by
              tests/test_mouse.c (C172).
 
-C177 open    [R1 p1] ssh editing expands ~ (owner, 2026-12-08: "ssh-based
+C177 done    [R1 p1] ssh editing expands ~ (owner, 2026-12-08: "ssh-based
              editing must expand ~ using the login name.").  A name such as
              /ssh:HOST:~/notes.txt or /ssh:USER@HOST:~/notes.txt opens the
              file in the home directory of the login user of that
@@ -2664,6 +2664,15 @@ C177 open    [R1 p1] ssh editing expands ~ (owner, 2026-12-08: "ssh-based
              Tests: against the private sshd of tests/test_sshd.c (a home
              directory of the test user), for ~, ~/x, ~NAME/x, an unknown
              user, and the completion.
+             Done: the shell function lmsb_tilde (src/remote.c, tilde_fn) is
+             in the read, watch and save scripts, the directory scripts
+             (src/remdir.c) and remote_command_line; remote_expand makes the
+             whole name before the buffer is made (netbuf_open, remote_open,
+             backend_set_path) and dir_absolute expands for dired and the
+             file dialog.  Tests: test_tilde in tests/test_remdir.c and
+             tests/test_sshd.c; scripts/xssh and scripts/xremdir.  See
+             docs/DECISIONS.txt, docs/NETWORK-DESIGN.txt and the manuals
+             network.src, remote.src and prompt.src.
 
 C178 open    [R1 p2] A remote save restores the settings of the file (owner,
              2026-12-08: "The umask of the original file can be determined

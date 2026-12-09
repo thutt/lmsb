@@ -117,6 +117,21 @@ remdir_prefix(const char *name)
 }
 
 
+int
+remdir_expand(const char *name, char *out, size_t size, char *message,
+              size_t message_size)
+{
+    if (current == NULL) {
+        snprintf(message, message_size, "%s: remote directories are not "
+                 "available.", name);
+
+        return 1;
+    }
+
+    return remote_expand(current, name, out, size, message, message_size);
+}
+
+
 /* Split a remote name; returns nonzero with a sentence if it is not good. */
 static int
 split(const char *name, char *host, size_t host_size, char *path,
@@ -146,12 +161,16 @@ make_script(const char *variable, const char *path, const char *tail)
     if (net_quote(path, quoted, sizeof quoted) != 0) {
         return NULL;
     }
-    size = strlen(variable) + strlen(quoted) + strlen(tail) + 8;
+    size = strlen(remote_tilde_function()) + strlen(variable) * 2 +
+        strlen(quoted) + strlen(tail) + 128;
     script = malloc(size);
     if (script == NULL) {
         return NULL;
     }
-    snprintf(script, size, "%s=%s\n%s", variable, quoted, tail);
+    snprintf(script, size, "%s%s=%s\n"
+             "lmsb_tilde \"${%s}\" || { echo \"${lmsb_e}\" >&2; exit 3; }\n"
+             "%s=${lmsb_r}\n%s", remote_tilde_function(), variable, quoted,
+             variable, variable, tail);
 
     return script;
 }
@@ -450,14 +469,17 @@ remdir_change(const char *kind, const char *from, const char *to,
 
         return 1;
     }
-    room = strlen(tail) + strlen(quoted) + sizeof second * 4 + 32;
+    room = strlen(remote_tilde_function()) + strlen(tail) + strlen(quoted) +
+        sizeof second * 4 + 256;
     script = malloc(room);
     if (script == NULL) {
         snprintf(message, size, "Out of memory.");
 
         return 1;
     }
-    snprintf(script, room, "f=%s\n", quoted);
+    snprintf(script, room, "%sf=%s\n"
+             "lmsb_tilde \"${f}\" || { echo \"${lmsb_e}\" >&2; exit 3; }\n"
+             "f=${lmsb_r}\n", remote_tilde_function(), quoted);
     if (second[0] != '\0') {
         char more[PATH_MAX * 4 + 8];
 
@@ -471,6 +493,13 @@ remdir_change(const char *kind, const char *from, const char *to,
         }
         length = strlen(script);
         snprintf(script + length, room - length, "t=%s\n", more);
+        if (strcmp(kind, "chmod") != 0) {
+            length = strlen(script);
+            snprintf(script + length, room - length,
+                     "lmsb_tilde \"${t}\" || "
+                     "{ echo \"${lmsb_e}\" >&2; exit 3; }\n"
+                     "t=${lmsb_r}\n");
+        }
     }
     length = strlen(script);
     snprintf(script + length, room - length, "%s", tail);
@@ -550,6 +579,19 @@ remdir_complete(void *context, const char *text, int dirs_only,
     completion->items = NULL;
     completion->count = 0;
     completion->fold = ignore_case != 0;
+
+    /* A lone tilde completes to the home directory (the part after it is
+     * listed when the person goes on). */
+    if (remdir_prefix(text) != 0 &&
+        strcmp(text + remdir_prefix(text), "~") == 0) {
+        if (completion_add(completion, text, "/") != 0) {
+            completion_free(completion);
+
+            return 1;
+        }
+
+        return 0;
+    }
     if (prefix == 0 || prefix >= sizeof directory ||
         prefix <= remdir_prefix(text)) {
         return 0;

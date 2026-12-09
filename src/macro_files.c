@@ -212,8 +212,8 @@ prim_edit_file(struct macro_call *call)
         struct bufent *entry = NULL;
         int existing = 0;
 
-        status = netbuf_open(ed->buffers, ed->windows, name, 1, &entry,
-                             &existing, message, sizeof message);
+        status = netbuf_open(ed->buffers, ed->windows, ed->net, name, 1,
+                             &entry, &existing, message, sizeof message);
         if (status == FILES_ERROR) {
             complain(call, message);
 

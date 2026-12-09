@@ -1335,13 +1335,27 @@ prim_dir_absolute(struct macro_call *call)
     const char *path = macro_arg_string(call, 0);
     char whole[PATH_MAX * 2];
     char result[PATH_MAX * 2];
+    char expanded[PATH_MAX];
     size_t used = 0;
     char *part;
     char *save = NULL;
-
     size_t prefix = remdir_prefix(path);
 
     clear_error();
+
+    /* A tilde of a remote path is the home directory on the other end. */
+    if (prefix != 0 && path[prefix] == '~') {
+        char reason[512];
+
+        if (remdir_expand(path, expanded, sizeof expanded, reason,
+                          sizeof reason) != 0) {
+            set_trimmed(path, reason);
+
+            return macro_return_string(call, "");
+        }
+        path = expanded;
+        prefix = remdir_prefix(path);
+    }
     if (prefix != 0 && path[prefix] == '/') {
         snprintf(whole, sizeof whole, "%s", path + prefix);
     } else if (prefix != 0) {

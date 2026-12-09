@@ -1661,3 +1661,26 @@ C179 (2026-12-08, farm writer): the configuration screen of every language.
   the classes with the roles which the scanner gives to its example.  (5) The
   sample of a dialog takes two backquotes as one backquote, so that Batch and
   Verilog can show theirs.  To reverse: revert the commits of c179.
+
+2026-12-08  C177, ssh editing expands ~ on the other end.
+  - A path of a remote name which is ~, or begins with ~/ or ~NAME/, is
+    expanded by the shell of the other end (the function lmsb_tilde in the
+    scripts of the read, the watch, the save, the directories and the command
+    line), never on this computer.  Only the tilde prefix is expanded: ~ with
+    the login name from id -un, ~NAME with the password database; NAME must
+    hold only letters, digits and . _ - and must not be "-".  An unknown user
+    gives the message "NAME: unknown user X" and opens nothing.
+  - The whole name is made before the buffer is, by remote_expand (a call
+    which waits, as the calls of the directories do), so the buffer, the list
+    of buffers, the session, the recovery and the check of two spellings of
+    one file only ever see the whole name; the typed name is not kept.  The
+    scripts expand too (a name which still has a tilde, from a directory
+    listing or a command, works the same).
+  - netbuf_open takes the net as a new argument (for remote_expand).
+  - Completion at the prompt: ~ completes to ~/ and ~/DIR/ lists the
+    directory; ~NAME is not completed (the user names are not listed).
+  - The tests do not write in the home directory of the person who runs
+    them: they read the listing, make names, run a command and open a file
+    that does not exist.
+  To reverse: revert the commit of C177 (the signature of netbuf_open comes
+  back with it).

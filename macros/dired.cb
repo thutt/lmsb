@@ -426,6 +426,14 @@ module dired {
             return dir_absolute(answer);
         }
 
+        /* A tilde of a name typed in a directory of another computer is
+         * the home directory there (dir_absolute expands it). */
+        if (substr(answer, 1, 1) == "~" && substr(dir, 1, 5) == "/ssh:") {
+            return dir_absolute(substr(dir, 1, 5 +
+                                       index(substr(dir, 6, strlen(dir) - 5),
+                                             ":")) + answer);
+        }
+
         return dir_absolute(path_of(dir, answer));
     }
 
