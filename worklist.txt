@@ -2875,25 +2875,36 @@ C181 done    [R1 p5] Shift-Ctrl-G lists the routines of all open buffers
              a big buffer, a language read by words), test_session.c,
              test_session_prims.c and scripts/xroutines.
 
-C182 open    [R2 p3] Move the glue of the remote files into the macro language
-             (owner, 2026-12-09: "I would expect it to be mostly implemented
-             in the macro language.  Why is it not?").  Today the remote files
-             are about 4400 lines of C (src/remote.c, remdir.c, netbuf.c,
-             askpass.c, askpass_main.c, askdialog.c) and 49 lines of macro
-             (macros/remote.cb).  What must stay in C: the file back end of
-             the file layer (src/files.c, so that edit_file, Alt-w, the
-             session, the autosave and the change watch work for every
-             command), the jobs and the queue of the main loop, the socket and
-             the hidden dialog of the questions of ssh.  What can move to
-             macros, on a small set of C primitives (start a job on a host
-             with a script and get its output as events or a list, the file
-             back end hooks): the expansion of ~, the remote directory list
-             and the completion, the line of a remote command, the parsing of
-             a remote name, the texts of the scripts, the messages.  Not
-             started: the code works and is verified, so the move is a
-             refactor with no new function, and waits for the owner's order
-             and for the macro engine to copy lists less (the cost found in
-             C181).
+C182 open    [R2 p3] Give the macro language what tramp needs, then write the
+             remote files in it (owner, 2026-12-09: "I would expect it to be
+             mostly implemented in the macro language.  Why is it not?" and
+             "If emacs can do it in elisp for tramp, why can't it be done in
+             the macro language here?").  Emacs can because its C core gives
+             elisp (1) file name handlers: every file function of the core
+             asks a handler by the name (file-name-handler-alist), so elisp
+             is the back end; (2) asynchronous processes with filters and
+             sentinels (make-process); (3) timers and idle functions; (4) a
+             reader for a secret (read-passwd).  Here (3) exists since C181
+             (idle_task); (1), (2) and (4) are C only: file_set_backend_hook
+             in src/files.c, the jobs of src/remote.c, the dialog of
+             src/askdialog.c.
+             Plan: (a) a primitive to register a file handler for a name
+             prefix, with macro commands for open, save, check, identity and
+             list of a directory, called by the file layer with the work in
+             slices (the file layer stays C); (b) job primitives: start a
+             process with arguments and a script, a queue, and the output and
+             the end given to a macro command as events (no blocking, with
+             the limits of the jobs of today); (c) a primitive that asks for a
+             secret with the hidden dialog, and the askpass helper and socket
+             as a library call; (d) then the remote module in macros:
+             names, ~, scripts, directories, completion, commands, session
+             and recovery, on those primitives; the C of the remote files
+             shrinks to the three primitive families.  Costs to settle: the
+             copies of lists by the macro engine (C181), the limit of one
+             million steps for a run (a handler call is short, so it is
+             fine), the speed of parsing a big directory in macros.  Not
+             started: the code works and has passed the verify, so this is a
+             refactor with new primitives, and waits for the owner's order.
 
 Modules to reimplement (details in the module notes)
 ------------------------------------------------------
