@@ -10203,22 +10203,29 @@ the reason.
       (strings) and places in arrays (ints, from 1).  Returns: An int or a
       string.
 
+  json_get_hex (int tree, list path)
+      The bytes of the string at a place exactly, as hexadecimal text (a zero
+      byte too); for another value the bytes of its JSON text.  Returns: A
+      string.
+
   json_keys (int tree, list path)
       The keys of the object at a place, in the order of the text.  Returns:
       A list of strings.
 
   json_kind (int tree, list path)
       The kind of the value at a place.  Returns: object, array, string,
-      number, true, false or null; an empty string if there is nothing.
+      integer (a whole number of at most 18 digits), number, true, false or
+      null; an empty string if there is nothing.
 
   json_new ()
       Makes a JSON tree which holds null.  Returns: The number of the tree,
       or 0 if 16 trees exist.
 
-  json_parse (string text, int depth)
+  json_parse (string text, int depth, int flags)
       Reads JSON text into a tree, with objects and arrays nested at most
-      depth levels (1 to 64) and at most 262144 values.  Returns: The number
-      of the tree, or 0 with the reason in inq_core_error.
+      depth levels (1 to 64) and at most 262144 values; flags 1 makes a
+      surrogate without its pair an error.  Returns: The number of the
+      tree, or 0 with the reason in inq_core_error.
 
   json_quote (string text)
       The text as a JSON string with its quotes; bytes which are not UTF-8
@@ -10231,6 +10238,10 @@ the reason.
   json_set (int tree, list path, value v)
       Sets the value at a place and makes what is missing on the way; an int
       is a number, a string a string, a list an array.  Returns: 1, or 0
+      with the reason in inq_core_error.
+
+  json_set_hex (int tree, list path, string hex)
+      Sets a place to a string given as hexadecimal text.  Returns: 1, or 0
       with the reason in inq_core_error.
 
   json_set_kind (int tree, list path, string kind)
@@ -11173,6 +11184,7 @@ names, with the place where each is described.
   json_count                         9.27
   json_free                          9.27
   json_get                           9.27
+  json_get_hex                       9.27
   json_keys                          9.27
   json_kind                          9.27
   json_new                           9.27
@@ -11180,6 +11192,7 @@ names, with the place where each is described.
   json_quote                         9.27
   json_remove                        9.27
   json_set                           9.27
+  json_set_hex                       9.27
   json_set_kind                      9.27
   json_text                          9.27
   language_note_add                  9.12

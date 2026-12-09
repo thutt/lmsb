@@ -29,15 +29,16 @@ module core_json {
         string doc;
 
         doc = "{\"cmd\":\"insert\",\"id\":7,\"flag\":true,\"no\":false," +
-            "\"nothing\":null,\"text\":\"a\\\"b\\\\c\\n\\u00e9\\ud83d\\ude00\"," +
+            "\"nothing\":null," +
+            "\"text\":\"a\\\"b\\\\c\\n\\u00e9\\ud83d\\ude00\"," +
             "\"n\":-12,\"f\":1.5,\"big\":12345678901234567890," +
             "\"arr\":[1,\"x\",{\"k\":\"v\"}],\"obj\":{\"a\":{\"b\":2}}}";
-        t = json_parse(doc, 8);
+        t = json_parse(doc, 8, 0);
         if (t == 0) {
             return "parse: " + inq_core_error();
         }
         if (json_kind(t, []) != "object" || json_kind(t, ["cmd"]) != "string" ||
-            json_kind(t, ["id"]) != "number" ||
+            json_kind(t, ["id"]) != "integer" ||
             json_kind(t, ["flag"]) != "true" ||
             json_kind(t, ["no"]) != "false" ||
             json_kind(t, ["nothing"]) != "null" ||
@@ -140,16 +141,38 @@ module core_json {
             return "an invalid byte: " + number(strlen(json_quote(bad)));
         }
         // A lone surrogate is U+FFFD too.
-        t = json_parse("\"\\ud800\"", 1);
+        t = json_parse("\"\\ud800\"", 1, 0);
         if (t == 0 || strlen(json_get(t, [])) != 3) {
             return "a lone surrogate";
         }
         json_free(t);
         // A zero in a string is given as a question mark and written again.
-        t = json_parse("\"a\\u0000b\"", 1);
+        t = json_parse("\"a\\u0000b\"", 1, 0);
         if (t == 0 || json_get(t, []) != "a?b" ||
             json_text(t, []) != "\"a\\u0000b\"") {
             return "a zero byte";
+        }
+        json_free(t);
+        // A key which occurs twice: the first one counts.
+        t = json_parse("{\"a\":1,\"a\":2,\"b\":1.5,\"c\":12}", 1, 0);
+        if (t == 0 || json_get(t, ["a"]) != 1 ||
+            json_kind(t, ["b"]) != "number" ||
+            json_kind(t, ["c"]) != "integer") {
+            return "a key which occurs twice, or the kind of a number";
+        }
+        json_free(t);
+        // Strict text: a surrogate without its pair is an error.
+        if (json_parse("\"\\ud800\"", 1, 1) != 0 ||
+            json_parse("\"\\udc00\"", 1, 1) != 0 ||
+            json_parse("\"\\ud83d\\ude00\"", 1, 1) == 0) {
+            return "strict surrogates";
+        }
+        // Bytes as hexadecimal text, a zero byte too.
+        t = json_new();
+        json_set_hex(t, ["x"], "6100ff62");
+        if (json_text(t, []) != "{\"x\":\"a\\u0000" + hex_to_bytes("efbfbd") +
+            "b\"}" || json_get_hex(t, ["x"]) != "6100ff62") {
+            return "hexadecimal strings: " + json_text(t, []);
         }
         json_free(t);
         return "";
@@ -158,21 +181,24 @@ module core_json {
 
     static string error_checks(void)
     {
-        if (json_parse("{", 4) != 0 ||
+        if (json_parse("{", 4, 0) != 0 ||
             index(inq_core_error(), "JSON error") == 0) {
             return "an unfinished object: " + inq_core_error();
         }
-        if (json_parse("[1,]", 4) != 0 || json_parse("{\"a\":1} x", 4) != 0 ||
-            json_parse("01", 4) != 0 || json_parse("", 4) != 0 ||
-            json_parse("{\"a\" 1}", 4) != 0 || json_parse("\"\n\"", 4) != 0 ||
-            json_parse("[tru]", 4) != 0 || json_parse("\"\\x\"", 4) != 0) {
+        if (json_parse("[1,]", 4, 0) != 0 ||
+            json_parse("{\"a\":1} x", 4, 0) != 0 ||
+            json_parse("01", 4, 0) != 0 || json_parse("", 4, 0) != 0 ||
+            json_parse("{\"a\" 1}", 4, 0) != 0 ||
+            json_parse("\"\n\"", 4, 0) != 0 ||
+            json_parse("[tru]", 4, 0) != 0 ||
+            json_parse("\"\\x\"", 4, 0) != 0) {
             return "bad text was accepted";
         }
-        if (json_parse("[[[1]]]", 2) != 0 ||
+        if (json_parse("[[[1]]]", 2, 0) != 0 ||
             index(inq_core_error(), "too deep") == 0) {
             return "the depth: " + inq_core_error();
         }
-        if (json_parse("[[1]]", 2) == 0) {
+        if (json_parse("[[1]]", 2, 0) == 0) {
             return "the depth which is allowed";
         }
         return "";
@@ -209,7 +235,7 @@ module core_json {
             return "a long string";
         }
         json_free(t);
-        t = json_parse(json_quote(big), 1);
+        t = json_parse(json_quote(big), 1, 0);
         if (t == 0 || strlen(json_get(t, [])) != strlen(big)) {
             return "a long string read again";
         }

@@ -123,6 +123,9 @@ enum mjob_state {
 #define JSON_DEPTH 64
 #define JSON_TEXT_MAX 16777216
 
+/* The flag of json_parse: a surrogate without its pair is an error. */
+#define JSON_STRICT 1
+
 /* The flag of socket_listen and socket_connect: give input by lines. */
 #define SOCK_LINES 1
 

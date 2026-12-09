@@ -276,6 +276,7 @@ struct parser {
     const char *end;
     size_t depth_max;
     size_t *nodes;
+    int strict;                 /* A lone surrogate is an error. */
     const char *reason;
 };
 
@@ -472,6 +473,11 @@ parse_string(struct parser *parser, char **text, size_t *length)
                 }
             } else if (high >= 0xdc00 && high <= 0xdfff) {
                 code = 0xfffd;
+            }
+            if (code == 0xfffd && high != 0xfffd && parser->strict != 0) {
+                free(out);
+
+                return parse_fail(parser, "a surrogate without its pair");
             }
             used += encode_utf8(code, out + used);
             break;
@@ -759,8 +765,8 @@ node_at(struct jtree *tree, const struct macro_list *path,
             if (node->kind != JK_OBJECT) {
                 return 0;
             }
-            for (k = node->count; k > 0; k--) {
-                struct jnode *child = &node->child[k - 1];
+            for (k = 0; k < node->count; k++) {
+                struct jnode *child = &node->child[k];
 
                 if (child->key_length == length &&
                     memcmp(child->key, item->s, length) == 0) {
@@ -843,14 +849,15 @@ node_return(struct macro_call *call, const struct jnode *node)
 }
 
 
-/* json_parse (text, depth): a tree, or 0 with the reason in the error of the
- * core. */
+/* json_parse (text, depth, flags): a tree, or 0 with the reason in the error
+ * of the core. */
 static int
 prim_json_parse(struct macro_call *call)
 {
     struct macro_core *core = macro_core_of(call);
     const char *text = macro_arg_string(call, 0);
     int64_t depth = macro_arg_int(call, 1);
+    int64_t flags = macro_arg_int(call, 2);
     struct jtree *tree;
     struct parser parser;
     int id = 0;
@@ -862,11 +869,15 @@ prim_json_parse(struct macro_call *call)
         return macro_fail(call, "json_parse: the depth is from 1 to %d",
                           JSON_DEPTH);
     }
+    if (flags < 0 || flags > JSON_STRICT) {
+        return macro_fail(call, "json_parse: bad flags");
+    }
     tree = tree_new(core, &id);
     if (tree == NULL) {
         return macro_return_int(call, 0);
     }
     memset(&parser, 0, sizeof parser);
+    parser.strict = (flags & JSON_STRICT) != 0;
     parser.start = text;
     parser.p = text;
     parser.end = text + strlen(text);
@@ -962,6 +973,10 @@ prim_json_kind(struct macro_call *call)
     }
     if (lookup(call, core, &node) != 0) {
         return 1;
+    }
+
+    if (node != NULL && node->kind == JK_NUMBER && node->is_int != 0) {
+        return macro_return_string(call, "integer");
     }
 
     return macro_return_string(call, node == NULL ? "" :
@@ -1080,6 +1095,49 @@ prim_json_text(struct macro_call *call)
 }
 
 
+/* json_get_hex (tree, path): the bytes of a string exactly, as hexadecimal
+ * text (a zero byte too); for any other value the bytes of its JSON text. */
+static int
+prim_json_get_hex(struct macro_call *call)
+{
+    struct macro_core *core = macro_core_of(call);
+    struct jnode *node;
+    struct sb sb;
+    char *hex;
+    int rc;
+
+    if (core == NULL) {
+        return 1;
+    }
+    if (lookup(call, core, &node) != 0) {
+        return 1;
+    }
+    if (node == NULL) {
+        return macro_return_string(call, "");
+    }
+    memset(&sb, 0, sizeof sb);
+    if (node->kind == JK_STRING) {
+        sb_add(&sb, node->text != NULL ? node->text : "", node->length);
+    } else {
+        node_write(&sb, node);
+    }
+    if (sb.failed != 0) {
+        free(sb.data);
+
+        return macro_fail(call, "the JSON text is too long");
+    }
+    hex = core_hex_encode(sb.data != NULL ? sb.data : "", sb.length);
+    free(sb.data);
+    if (hex == NULL) {
+        return macro_fail(call, "out of memory");
+    }
+    rc = macro_return_string(call, hex);
+    free(hex);
+
+    return rc;
+}
+
+
 static int
 prim_json_quote(struct macro_call *call)
 {
@@ -1132,10 +1190,10 @@ node_make(struct jtree *tree, const struct macro_list *path,
 
                 return NULL;
             }
-            for (k = node->count; k > 0; k--) {
-                if (node->child[k - 1].key_length == length &&
-                    memcmp(node->child[k - 1].key, item->s, length) == 0) {
-                    next = &node->child[k - 1];
+            for (k = 0; k < node->count; k++) {
+                if (node->child[k].key_length == length &&
+                    memcmp(node->child[k].key, item->s, length) == 0) {
+                    next = &node->child[k];
                     break;
                 }
             }
@@ -1356,8 +1414,46 @@ prim_json_remove(struct macro_call *call)
 }
 
 
+/* json_set_hex (tree, path, hex): set a string from bytes given as
+ * hexadecimal text; a zero byte is kept. */
+static int
+prim_json_set_hex(struct macro_call *call)
+{
+    struct macro_core *core = macro_core_of(call);
+    struct jtree *tree;
+    struct jnode *node;
+    const char *reason = NULL;
+    char *bytes;
+    size_t length;
+
+    if (core == NULL) {
+        return 1;
+    }
+    tree = tree_find(core, macro_arg_int(call, 0));
+    if (tree == NULL) {
+        return macro_fail(call, "there is no such JSON tree");
+    }
+    if (core_hex_decode(macro_arg_string(call, 2), &bytes, &length) != 0) {
+        return macro_fail(call, "json_set_hex: not hexadecimal text");
+    }
+    node = node_make(tree, macro_arg_list(call, 1), &reason);
+    if (node == NULL) {
+        free(bytes);
+        macro_core_set_error(core, "json_set_hex: %s.", reason);
+
+        return macro_return_int(call, 0);
+    }
+    node_reset(node);
+    node->kind = JK_STRING;
+    node->text = bytes;
+    node->length = length;
+
+    return macro_return_int(call, 1);
+}
+
+
 static const struct macro_primitive primitives[] = {
-    { "json_parse", "si", prim_json_parse },
+    { "json_parse", "sii", prim_json_parse },
     { "json_new", "", prim_json_new },
     { "json_free", "i", prim_json_free },
     { "json_kind", "il", prim_json_kind },
@@ -1365,6 +1461,8 @@ static const struct macro_primitive primitives[] = {
     { "json_count", "il", prim_json_count },
     { "json_keys", "il", prim_json_keys },
     { "json_text", "il", prim_json_text },
+    { "json_get_hex", "il", prim_json_get_hex },
+    { "json_set_hex", "ils", prim_json_set_hex },
     { "json_quote", "s", prim_json_quote },
     { "json_set", "ilv", prim_json_set },
     { "json_set_kind", "ils", prim_json_set_kind },
