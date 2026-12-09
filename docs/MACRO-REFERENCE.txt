@@ -7478,13 +7478,6 @@ the mode of the socket (0600): whoever can connect can run any command.
       The number of programs connected to the server; 0 when it does not
       run.
 
-  remote_open (string name)
-      Reads the file of a name /ssh:user@host:/path into the current buffer,
-      with ssh (edit_file makes a buffer of its own).  Returns 1 if the job
-      started, 0 with a message if not (a name of
-      another form: "not a remote name").  edit_file and write_buffer take
-      remote names too.
-
   net_wait ()
       Waits until the jobs of the network have ended: the reads and saves of
       remote files.  The editor goes on while it waits (a
@@ -7584,22 +7577,6 @@ they show the results which need none.
       editor
       run net_ide_stop::stopping "@TMP@/stop.sock"
       result "010"
-
-  [net_remote_open.cb]
-      module net_remote_open {
-          // remote_open reads a file of the form /ssh:user@host:/path with ssh,
-          // in the background.  A name which is not of that form gives 0 and an
-          // error message.
-          int bad_name(void)
-          {
-              return remote_open("no_such_form");
-          }
-      }
-  [net_remote_open.expect]
-      editor
-      run net_remote_open::bad_name
-      result 0
-      error-message no_such_form: not a remote name (use /ssh:user@host:/path).
 
 
 9.17  Search and translate
@@ -10063,10 +10040,11 @@ as on local files.  The design is in docs/MACRO-REDESIGN.txt, section 6.
       number of lines (0 if the token is not that of a save).
 
   file_op_name (int token, string name)
-      Gives the name which the file has after a read, for a handler which
-      resolves a name (for example one with a tilde for the home directory
-      of the other end).  Call it before file_op_done.  An empty name is an
-      error.  Returns: 1, or 0 if the token is not that of a read.
+      Gives the name which the file has after a read or a write, for a
+      handler which resolves a name (for example one with a tilde for the
+      home directory of the other end).  Call it before file_op_done.  An
+      empty name is an error.  Returns: 1, or 0 if the token is not that of
+      a read or of a write.
 
   file_op_text (int token, string text)
       Appends text to the contents of a file which is being read.  The
@@ -11210,7 +11188,6 @@ names, with the place where each is described.
   remote::open                       9.14
   remote::pending                    9.14
   remote::start                      9.14
-  remote_open                        9.16
   remote_sh::list_script             9.14
   remote_sh::read_script             9.14
   remote_sh::save_script             9.14

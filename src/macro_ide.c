@@ -123,33 +123,6 @@ net_of(struct macro_call *call)
 
 
 /*
- * The primitive remote_open (name) reads the remote file /ssh:user@host:/path
- * into the buffer in the background.  Returns 1 if the job started, and 0,
- * with a message, if it did not.  The text appears when it arrives, and a
- * message says so.
- */
-static int
-prim_remote_open(struct macro_call *call)
-{
-    struct net *net = net_of(call);
-    char message[NET_MESSAGE];
-
-    if (net == NULL) {
-        return macro_return_int(call, 0);
-    }
-    if (remote_open(net, macro_arg_string(call, 0), message,
-                    sizeof message) != 0) {
-        complain(call, message);
-
-        return macro_return_int(call, 0);
-    }
-    macro_call_message(call, 0, "Reading the remote file in the background.");
-
-    return macro_return_int(call, 1);
-}
-
-
-/*
  * The primitive net_wait () waits until the jobs of the network have ended:
  * the reads and saves of remote files and URLs.  The editor goes on
  * working while it waits (a question of ssh is answered in its dialog).
@@ -173,7 +146,6 @@ static const struct macro_primitive primitives[] = {
     { "ide_start", "sS", prim_ide_start },
     { "ide_stop", "", prim_ide_stop },
     { "ide_clients", "", prim_ide_clients },
-    { "remote_open", "s", prim_remote_open },
     { "net_wait", "", prim_net_wait }
 };
 

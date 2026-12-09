@@ -797,6 +797,7 @@ module remote {
         string name;
         string line;
         string note;
+        string resolved;
         list found;
         int bytes;
 
@@ -804,6 +805,14 @@ module remote {
         name = get(n, "name");
         bytes = file_op_bytes(token);
         line = tagged(stdout_text, "B-CHANGED");
+
+        // The script expanded a tilde of the name: the buffer gets the whole
+        // name (file_op_name), and what is kept of the file uses it.
+        resolved = tagged(stdout_text, "B-NAME");
+        if (resolved != "" && path_of(name) != resolved &&
+            substr(path_of(name), 1, 1) == "~") {
+            name = "/ssh:" + get(n, "host") + ":" + resolved;
+        }
         if (status == 5 || line != "") {
             if (string_match(line, "^([0-9]+) ([0-9]+)$", 1, 1, found) != 0) {
                 map_set(files, name + "|id", list_get(found, 2) + " " +
@@ -820,6 +829,9 @@ module remote {
             return;
         } else if (string_match(stdout_text, "B-META ([0-9]+) ([0-9]+)", 1, 1,
                                 found) != 0) {
+            if (name != get(n, "name")) {
+                file_op_name(token, name);
+            }
             identity(token, name, atoi(list_get(found, 2), 10),
                      atoi(list_get(found, 3), 10),
                      map_has(files, name + "|set") != 0 ?
@@ -1272,25 +1284,26 @@ module remote {
 
 
     /*
-     * Ask for a remote name, and read that file into the buffer.  A buffer
-     * with changes is replaced only after a "y" to the question.
+     * Ask for a remote name, and open that file in a buffer of its own (as
+     * Alt-e does, for a name which is checked first).
      */
     void open(void)
     {
         string name;
+        string why;
 
-        if (inq_modified()) {
-            if (!prompt::yes_no("The buffer has changes.  Replace its text?")) {
-                error("Cancelled.");
-
-                return;
-            }
-        }
-        if (prompt_read("Remote file (/ssh:user@host:/path): ", "remote",
-                        "none", "", name)) {
-            remote_open(name);
-        } else {
+        if (!prompt_read("Remote file (/ssh:user@host:/path): ", "remote",
+                         "none", "", name)) {
             error("Cancelled.");
+
+            return;
         }
+        why = check_name(name);
+        if (why != "") {
+            error("%s", why);
+
+            return;
+        }
+        edit_file(name);
     }
 }
