@@ -2388,13 +2388,17 @@ C168 done    [R1 p3] Alt-H (center) leaves the cursor at the start of the
              Done: wrap_center_line keeps the cursor in the text (blanks
              before the text: the start of the text; after the end: the same
              distance from the end); tests in test_macro_wrap.c.
-C169 open    [R1 p1] Regression (owner, 2026-12-08): in an untitled file press
+C169 done    [R1 p1] Regression (owner, 2026-12-08): in an untitled file press
              Alt-H to center a line, then Enter.  The cursor returns to the
              column of the centered line, which is right, but the blanks of
              the fill are drawn in a color such as #00aaaa, which is not one
              of the five colors that can be chosen for a selection.  Find
              which color the fill takes and why, and give it the color of the
              text background.
+             Done: the fill was inside the marked block (color of the role
+             block, #00aaaa in the default scheme): the line is replaced as a
+             whole and the anchor of a mark in it fell to column 0.
+             wrap_center_line now moves the anchor like the cursor.
 C170 open    [R1 p1] The color palette selector shows the same color twice
              (owner, 2026-12-08): position (0, 3) is #00aaaa and position
              (1, 13) is the same color, which defeats the purpose of the

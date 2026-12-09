@@ -130,7 +130,10 @@ spaces, so the space on the right is the larger when the difference is odd.
 A line which is wider than the margin gets no indent.  An empty line becomes
 empty.  The cursor keeps its place: before the text it goes to the start of
 the text, inside the text it moves with it, after the end it keeps its
-distance from the end of the text.  With a left margin L (the
+distance from the end of the text.  The anchor of a mark (not of a line
+mark) in the line is moved by the same rule, because the line is replaced
+as a whole and a mark in it would otherwise fall to the start of the line
+and take the new blanks into the block (C169).  With a left margin L (the
 configuration key margins::left, used when it is less than the right margin
 minus one) the text is put at the column L + (margin - L - width) / 2, and a
 line which is as wide as the space between the margins or wider has no

@@ -373,11 +373,32 @@ text_span(const char *text, size_t length, size_t *first, size_t *end)
 }
 
 
+/* The column of a place of the line after the centering.  The place was at
+ * "column" before; the text was between the columns old_start and old_end
+ * and is now between new_start and new_end.  In the blanks before the text
+ * or at its start the place goes to the start of the text, inside the text
+ * it moves with the text, and after the end of the text it keeps its
+ * distance from the end. */
+static size_t
+centered_column(size_t column, size_t old_start, size_t old_end,
+                size_t new_start, size_t new_end)
+{
+    if (column <= old_start) {
+        return new_start;
+    }
+    if (column >= old_end) {
+        return new_end + (column - old_end);
+    }
+
+    return column - old_start + new_start;
+}
+
+
 /* The primitive wrap_center_line: center the line of the cursor between the
- * first column and the margin.  The cursor keeps its place in the text: in
- * the blanks before the text or at its start it goes to the start of the
- * text, inside the text it moves with the text, and after the end of the text
- * it keeps its distance from the end.  Returns 1. */
+ * first column and the margin.  The cursor and the anchor of a mark which
+ * stands in the line keep their place in the text (centered_column), so that
+ * the blanks which the centering adds are not inside a marked block unless
+ * the block really covers them.  Returns 1. */
 static int
 prim_center_line(struct macro_call *call)
 {
@@ -394,7 +415,10 @@ prim_center_line(struct macro_call *call)
     size_t new_start;
     size_t new_end;
     size_t column = editor->view->column;
-    size_t target;
+    size_t anchor_line = 0;
+    size_t anchor_column = 0;
+    enum mark_kind kind = MARK_NONE;
+    int anchored = 0;
 
     if (setting == NULL) {
         return no_memory(call);
@@ -402,6 +426,12 @@ prim_center_line(struct macro_call *call)
     view_other_command(editor->view);
     if (line >= buffer_line_count(buffer)) {
         return macro_return_int(call, 0);
+    }
+    if (editor->marks != NULL) {
+        kind = marks_kind(&editor->marks->marks);
+        anchored = kind != MARK_NONE && kind != MARK_LINE &&
+            marks_anchor(&editor->marks->marks, &anchor_line,
+                         &anchor_column) == 0 && anchor_line == line;
     }
     text = buffer_line_text(buffer, line, &length);
     text_span(text, length, &first, &end);
@@ -418,14 +448,16 @@ prim_center_line(struct macro_call *call)
     text_span(text, length, &first, &end);
     new_start = buffer_column_of_offset(buffer, line, first);
     new_end = buffer_column_of_offset(buffer, line, end);
-    if (first == end || column <= old_start) {
-        target = new_start;
-    } else if (column >= old_end) {
-        target = new_end + (column - old_end);
-    } else {
-        target = column - old_start + new_start;
+    if (anchored != 0) {
+        marks_drop(&editor->marks->marks, kind, line,
+                   first == end ? new_start :
+                   centered_column(anchor_column, old_start, old_end,
+                                   new_start, new_end));
     }
-    view_goto(editor->view, line, target);
+    view_goto(editor->view, line,
+              first == end ? new_start :
+              centered_column(column, old_start, old_end, new_start,
+                              new_end));
 
     return macro_return_int(call, 1);
 }

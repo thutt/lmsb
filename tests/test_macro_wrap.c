@@ -57,6 +57,14 @@ static const char probe_source[] =
     "\n"
     "        a = inq_marked(l1, c1, l2, c2);\n"
     "    }\n"
+    "    void first_end(void)\n"
+    "    {\n"
+    "        int l1, c1, l2, c2;\n"
+    "\n"
+    "        a = inq_marked(l1, c1, l2, c2);\n"
+    "        b = c1;\n"
+    "        c = l1;\n"
+    "    }\n"
     "    void typed_then_paragraph(void)\n"
     "    {\n"
     "        move_abs(1, 1);\n"
@@ -548,6 +556,81 @@ test_center_cursor(void)
 }
 
 
+/* The anchor of a mark in the centered line keeps its place in the text, as
+ * the cursor does (C169): the blanks which the centering adds must not fall
+ * into a marked block which starts at the text.  Each case is the text, the
+ * kind of the mark, the column of the anchor and the column after (both from
+ * one).  The cursor is far to the right, so that the anchor is the first
+ * end. */
+struct center_mark_case {
+    const char *before;
+    const char *kind;
+    int column;
+    int after;
+};
+
+static const struct center_mark_case center_mark_cases[] = {
+    /* At the start of the text, inside it, at its end, beyond its end. */
+    { "abc\n", "1", 1, 5 },
+    { "abc\n", "1", 3, 7 },
+    { "abc\n", "1", 4, 8 },
+    { "abc\n", "1", 7, 11 },
+    /* In the blanks before the text. */
+    { "  abc\n", "1", 2, 5 },
+    { "      abc\n", "1", 4, 5 },
+    /* The other kinds of mark which have a column. */
+    { "abc\n", "4", 1, 5 },
+    { "abc\n", "2", 3, 7 },
+    /* A line wider than the margin: no indent, the anchor moves left. */
+    { "   abcdefghijkl\n", "1", 6, 3 },
+    /* A line of blanks: the anchor goes to the start. */
+    { "    \n", "1", 3, 1 },
+};
+
+
+static void
+test_center_mark(void)
+{
+    size_t i;
+
+    for (i = 0; i < sizeof center_mark_cases / sizeof center_mark_cases[0];
+         i++) {
+        const struct center_mark_case *test = &center_mark_cases[i];
+        struct editor editor;
+        char command[64];
+
+        start(&editor, test->before);
+        run(&editor, "wrap_set_margin 11");
+        snprintf(command, sizeof command, "move_abs 1 %d", test->column);
+        run(&editor, command);
+        snprintf(command, sizeof command, "mark %s", test->kind);
+        run(&editor, command);
+        run(&editor, "move_abs 1 30");
+        run(&editor, "probe::center");
+        run(&editor, "probe::first_end");
+        CHECK(probe_int(&editor, "c") == 1);
+        CHECK(probe_int(&editor, "b") == test->after);
+        finish(&editor);
+    }
+
+    /* A mark in another line stays where it is. */
+    {
+        struct editor editor;
+
+        start(&editor, "xyz\nabc\n");
+        run(&editor, "wrap_set_margin 11");
+        run(&editor, "move_abs 1 2");
+        run(&editor, "mark 1");
+        run(&editor, "move_abs 2 30");
+        run(&editor, "probe::center");
+        run(&editor, "probe::first_end");
+        CHECK(probe_int(&editor, "c") == 1);
+        CHECK(probe_int(&editor, "b") == 2);
+        finish(&editor);
+    }
+}
+
+
 /* Word wrap while typing, through the start-up file. */
 static void
 test_typing(void)
@@ -887,6 +970,7 @@ main(void)
     test_paragraph();
     test_center();
     test_center_cursor();
+    test_center_mark();
     test_typing();
     test_module();
     test_copyright();
