@@ -52,11 +52,17 @@ module search {
      * part of it, as in the original. */
     static string question(string what, string tail)
     {
+        string text;
+
+        text = what;
         if (inq_search("regexp") == 0) {
-            return what + " (RE off)" + tail;
+            text = text + " (RE off)";
+        }
+        if (inq_search("block") != 0) {
+            text = text + " (block)";
         }
 
-        return what + tail;
+        return text + tail;
     }
 
 
@@ -330,8 +336,7 @@ module search {
 
         inq_search_pattern(pattern, last_translate, replacement);
         state_search_set(pattern, replacement, inq_search("regexp"),
-                         inq_search("case"), inq_search("block"),
-                         !inq_search("forward"));
+                         inq_search("case"), 0, !inq_search("forward"));
     }
 
 
@@ -346,7 +351,7 @@ module search {
             set_search_pattern(pattern, "", replacement);
             set_search("regexp", regexp);
             set_search("case", sensitive);
-            set_search("block", block);
+            set_search("block", 0);
             set_search("forward", !backward);
         }
     }

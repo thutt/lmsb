@@ -61,7 +61,9 @@ Command | Key | What it does
 
 .h3 search::forward and search::backward [mac-search-forward]
 The commands ask "Search for: " and go to the first match.  While the
-regular expressions are off the prompt reads "Search (RE off) for: ".  The
+regular expressions are off the prompt reads "Search (RE off) for: ", and
+while the block search is on it has " (block)" added.  The block search is
+off at every start of lmsb: it is not kept in the state directory.  The
 answer is added to the history "search".  An empty answer takes the last
 pattern; when there is none, the message "No previous search pattern." is an
 error.  Esc gives the error "Cancelled.".
@@ -86,8 +88,9 @@ previous search pattern." is shown.  The result is reported as for
 
 .h3 search::translate_forward and translate_backward [mac-search-translate]
 The commands ask for a pattern ("Pattern: ", with " (RE off)" added while
-the regular expressions are off), then for a replacement ("Replacement: "),
-and replace the matches from the cursor in the direction of the command.  An
+the regular expressions are off, and " (block)" while the block search is on),
+then for a replacement ("Replacement: "), and replace the matches from the
+cursor in the direction of the command.  An
 empty answer takes the last pattern or the last replacement; without a last
 pattern the error "No previous translate pattern." is shown.  The patterns go
 to the history "translate" and the replacements to the history "replace".
@@ -186,7 +189,7 @@ With the regular expressions off, every character stands for itself.
 
 .h2 Settings [mac-search-settings]
 The module reads no setting of the configuration file.  The case, the regular
-expressions, the block search and the direction of the last search, the last
+expressions and the direction of the last search, the last
 pattern and the last replacement are kept in the state directory when lmsb
 ends, and the histories "search", "translate" and "replace" are kept there
 too; {c:state::history_lines} gives the number of lines kept in each

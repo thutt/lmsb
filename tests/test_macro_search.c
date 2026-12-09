@@ -912,10 +912,11 @@ test_state(void)
             "string a, b, c; inq_search_pattern(a, b, c); "
             "if (a != \"b\") { return 100; } "
             "return inq_search(\"regexp\") * 100 + inq_search(\"block\") * 10 "
-            "+ inq_search(\"case\");") == 11);
+            "+ inq_search(\"case\");") == 1);
     CHECK(env->state.has_search != 0);
     CHECK_TEXT(env->state.search_pattern, "b");
-    CHECK(env->state.search_regex == 0 && env->state.search_block == 1);
+    /* The block search is not kept: it is off after the restore. */
+    CHECK(env->state.search_regex == 0 && env->state.search_block == 0);
     macro_config_attach(NULL);
     finish(&fx);
     session_env_free(env);
