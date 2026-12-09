@@ -821,8 +821,6 @@ module macros/autosave.cb does the work on the events of the core.)
                          int, 0 if there is none; it stays in the queue.
   inq_keyboard           done.  inq_keyboard (): the map on top of the stack
                          (1 if the stack is empty).
-  inq_keystroke_macro    done.  inq_keystroke_macro (): 0 idle, 1 recording, 2
-                         playing back.
   inq_local_keyboard     done.  inq_local_keyboard (): the local map, 0 if none.
   insert_mode            done.  insert_mode (): 1 inserting, 0 overwriting.
                          insert_mode (n) sets the mode (0 overwrite) and
@@ -849,10 +847,6 @@ module macros/autosave.cb does the work on the events of the core.)
                          (16) is full.
   keyboard_typeables     done.  keyboard_typeables (): assigns self_insert to
                          every character key in the map on top.
-  playback               changed.  playback (times): plays the recording; the
-                         result is 0, or 1 a key failed, 2 nothing recorded, 3
-                         recording or too deep, 4 a bad count (with an error
-                         message).  The original has no count.
   push_back              done.  push_back (key): puts the key (an int) at the
                          front of the queue.  Returns 1, or 0 for a bad int.
   push_keys              done (new).  push_keys (keys): puts keys into the
@@ -861,8 +855,6 @@ module macros/autosave.cb does the work on the events of the core.)
                          returns how many, 0 for a bad name (none pushed).
   read_char              done.  read_char (): the next key as an int, from the
                          queue or from the window; 0 if it cannot be read.
-  save_keystroke_macro   done.  save_keystroke_macro (file): 1, or 0 with an
-                         error message.
   set_ctrl_state         done.  set_ctrl_state (n): stores n, returns the old
                          value; nothing else (guess).
   use_local_keyboard     done.  use_local_keyboard (map): the local map; 0 for
@@ -876,8 +868,6 @@ module macros/autosave.cb does the work on the events of the core.)
                          found in the macro path into the global map; returns
                          the number of lines which were wrong (the first is the
                          message).  A file which is not found is an error.
-  load_keystroke_macro   done.  load_keystroke_macro (file): 1, or 0 with an
-                         error message.
   load_user_keys         done.  load_user_keys (): reads the key file of the
                          user, if there is one; returns the number of bad lines.
   new_keyboard           done.  new_keyboard (): an empty map; its id.
@@ -889,8 +879,6 @@ module macros/autosave.cb does the work on the events of the core.)
                          of a data file found in the macro path, as it is,
                          into the list (a variable); returns how many, -1 if
                          the file is not there.  Added for the help data.
-  remember               done.  remember (): starts or stops the recording of a
-                         keystroke macro; returns 1 while recording.
   remove_user_key        done.  remove_user_key (key): takes the key away and
                          keeps that in the key file of the user.  1, or 0 with
                          a message.
