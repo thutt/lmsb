@@ -97,13 +97,15 @@ All of them need the speed of the engine (3).
 
 A "command" is a string in the form of execute_macro: a macro name
 (module::name, or a plain primitive name) with fixed arguments, separated
-by blanks.  Every primitive in this document which takes a command stores
-the string and the name of the module of the macro which called it; later
+by blanks.  A macro is named in full (module::name, a static macro of the
+module too); a plain name in a command string is the name of a primitive, as
+for execute_macro.  Every primitive in this document which takes a command
+stores the string and the name of the module of the macro which called it; later
 the engine runs the command AS THAT MODULE (so a static macro of the module
 may be named), with the arguments which the event gives appended after the
-fixed ones.  An empty string means "no command".  A command which names a
-macro that does not exist is an error at the time of the call of the
-primitive (it is checked with macro_exists).
+fixed ones.  An empty string means "no command".  The name is not checked
+when the primitive is called: a command which names a macro that does not
+exist gives an error message when the event is delivered.
 
 2.2  When a command runs, and the window
 
@@ -124,10 +126,12 @@ same place where idle tasks run, so that:
     like any macro does, and the editor restores the state afterwards (as
     for idle tasks).
 
-The queue holds at most 4096 events.  When it is full, new job output
-events are not queued, the job is suspended (its pipe is not read) until
-the queue has room, and an event of another kind is dropped with a
-message "Event queue full: NAME dropped."
+The pipes of the jobs are read only while fewer than 4032 events wait (the
+size of the queue is CORE_QUEUE_MAX, 4096), so a job with a slow handler is
+held back by its full pipe and no text is lost.  The queue grows beyond that
+only by the events which one read of a pipe makes (for example the lines of a
+chunk) up to 65536; further events are dropped and counted (the field dropped
+of struct macro_core).
 
 2.3  Errors
 
@@ -333,7 +337,16 @@ MJOB_TOTAL); a job which waits has the state 1.
     are still read (the processes do not block), up to the limit; the
     handlers run later (2.2).
 
-Status: not built yet.
+Status: built (src/macro_jobs.c, tests/macros/core_jobs.cb, the manual
+prog-primitives-jobs).  As built: the primitives are those above; the output
+limit is the argument "limit"; a program which cannot start makes job_start
+give 0 at once (the reason is in inq_core_error), but a job which waits in
+the queue and then cannot start gets its error text on the error handler (or
+the output handler) and an end event with the status 127; an input file which
+cannot be read gives the status 126.  macro_core_poll (called from
+editor_poll in every turn of the loop) reads the pipes and writes the queued
+input; editor_events_run (called after each key, mouse event and idle slice)
+delivers the events.
 
 
 5  Questions and secrets (part C)
@@ -576,7 +589,7 @@ Status: not built yet.
     list) is set to the text of the whole match followed by the text of
     each group (empty strings for groups that did not match), and to an
     empty list when there is no match.  syntax is 0 for the regular
-    expression of the editor, 1 for a literal.
+    expression of the editor, 1 for POSIX extended style, 2 for a literal.
   string string_replace (string subject, string pattern, string
                          replacement, int syntax, int all)
     Replaces the first match (or all, when all is 1) and returns the new
@@ -636,7 +649,9 @@ A string never holds a zero byte.  Bytes are kept as hexadecimal text.
                                       use hex_decode_ok first.
   int hex_decode_ok (string hex)      1 if hex_to_bytes would succeed.
 
-Status: not built yet.
+Status: built (src/macro_strings.c, macro_maps.c, macro_bulk.c,
+tests/macros/core_strings.cb, the manual prog-primitives-general).  Not built:
+string_find_last.  The primitives are registered by macro_general_register.
 
 
 9  Timers and layers (C187)

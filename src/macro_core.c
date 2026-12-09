@@ -240,7 +240,7 @@ queue_slot(struct macro_core *core)
         struct core_event *bigger;
         size_t i;
 
-        if (core->queue_count >= CORE_QUEUE_MAX) {
+        if (core->queue_count >= CORE_QUEUE_MAX * 16) {
             return NULL;
         }
         bigger = calloc(capacity, sizeof *bigger);
