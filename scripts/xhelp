@@ -180,6 +180,8 @@ function main
     [[ -x "${program}" ]] || fail "no program ${program}; run lmsb-build first";
     [[ -s "${LMSB_BUILD_DIR}/macros/help/generated.hlp" ]] ||
         fail "no generated help file; run lmsb-build first";
+    [[ -s "${LMSB_BUILD_DIR}/macros/help/manual-index.hlp" ]] ||
+        fail "no manuals in the text form; run lmsb-build first";
     command -v Xvfb >/dev/null || fail "Xvfb is not installed";
     command -v xdotool >/dev/null || fail "xdotool is not installed";
     command -v xwd >/dev/null || fail "xwd is not installed (x11-apps)";
@@ -201,14 +203,17 @@ function main
 
     # A display driven by xdotool delivers the function keys with the Alt
     # state (item C31), so the four help keys are tried on keys of letters
-    # which the key file of the person gives; the real keys (Shift-Ctrl-F2, Shift-Ctrl-F3,
-    # Shift-Ctrl-F4, Shift-Ctrl-F5) are tested through the editor by test_macro_help.
+    # which the key file of the person gives; the real keys (Shift-Ctrl-F2,
+    # Shift-Ctrl-F3, Shift-Ctrl-F4, Shift-Ctrl-F5, Shift-Ctrl-F6 and
+    # Shift-Ctrl-F7) are tested through the editor by test_macro_help.
     {
         echo "map global";
         echo "<Ctrl-Alt-c> help::context";
         echo "<Ctrl-Alt-i> help::topics";
         echo "<Ctrl-Alt-k> help::key_lookup";
         echo "<Ctrl-Alt-m> help::command_lookup";
+        echo "<Ctrl-Alt-f> help::manual_language";
+        echo "<Ctrl-Alt-l> help::manual_index";
     } > "${work}/keys.txt";
 
     Xvfb -screen 0 1280x800x24 -nolisten tcp -displayfd 3 \
@@ -282,6 +287,48 @@ function main
     xdotool key Return;
     wait_for "the message" last_row_has "write_buffer runs: <Alt-w>";
     echo "xhelp: the command lookup and a name tell its keys";
+
+    # 6. The manual of the language of the buffer (item C173): a text file
+    # shows the manual of the language text, and a Forth file, in a second
+    # session, the manual of Forth, whose reference leads to another manual.
+    xdotool key ctrl+alt+f;
+    wait_for "the manual of text" screen_has "Manual: The language Plain text";
+    screen_has "====" || fail "the manual has no underline";
+    screen_has "Group: [[Manuals]]" || fail "the manual has no group link";
+    echo "xhelp: the manual key shows the manual of the language of the text";
+    picture "manual-text";
+    xdotool key q;
+    wait_for "the text again" screen_lacks "Manual: The language Plain text";
+    stop_b;
+    printf ": square dup * ;\n" > "${work}/proj/f.fs";
+    (cd "${work}/proj" && exec "${program}" f.fs) 2> "${work}/lmsb2.err" &
+    lmsb_pid=${!};
+    wait_for "the Forth file" screen_has "f.fs";
+    xdotool key ctrl+alt+f;
+    wait_for "the manual of Forth" screen_has "Manual: The language Forth";
+    screen_has "The language forth is the set of rules" ||
+        fail "the manual of Forth has no text";
+    screen_has "1.1 How the language is chosen" ||
+        fail "the manual of Forth has no numbered section";
+    echo "xhelp: the manual key shows the manual of Forth in a Forth file";
+    picture "manual-forth";
+    xdotool key q;
+    wait_for "the Forth file again" screen_lacks "Manual: The language Forth";
+    xdotool key ctrl+alt+l;
+    wait_for "the list of the manuals" screen_has "Filter:";
+    screen_has "Program manual" || fail "the list has no program manual";
+    type_text "forth";
+    wait_for "the filter" screen_lacks "Program manual";
+    screen_has "Language manual" || fail "the filter lost the Forth manual";
+    xdotool key Return;
+    wait_for "the manual chosen" screen_has "Manual: The language Forth";
+    echo "xhelp: the list of the manuals has a filter and shows the manual";
+    picture "manual-list";
+    xdotool key q;
+    if [[ -s "${work}/lmsb2.err" ]] &&
+        grep -qv "^lmsb: font " "${work}/lmsb2.err"; then
+        fail "lmsb wrote on the standard error: $(cat "${work}/lmsb2.err")";
+    fi;
 
     stop_b;
     if grep -qv "^lmsb: font " "${work}/lmsb.err"; then

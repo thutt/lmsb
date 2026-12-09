@@ -182,6 +182,9 @@ function verify
     python3 -I -B "${source_tree}/tests/check_strata_docs.py" --selftest;
     python3 -I -B "${source_tree}/tests/check_lang_texts.py" \
         "${source_tree}";
+    python3 -I -B "${source_tree}/tests/check_manual_text.py" \
+        "${source_tree}";
+    python3 -I -B "${source_tree}/tests/check_manual_text.py" --selftest;
     echo "== license notices";
     python3 -I -B "${source_tree}/tests/check_notices.py" "${source_tree}";
     echo "== program name";

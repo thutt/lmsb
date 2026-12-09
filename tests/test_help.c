@@ -865,6 +865,11 @@ test_shipped(void)
              ".help' '%s'", tree, tree, tree, macros, path);
     status = system(command);
     CHECK(status == 0);
+    snprintf(command, sizeof command,
+             "python3 -I -B %s/scripts/docgen/mktext.py %s/docs/manual "
+             "%s", tree, tree, root);
+    status = system(command);
+    CHECK(status == 0);
 
     snprintf(path, sizeof path, "%s/help/files.txt", macros);
     manifest = read_all(path);
@@ -900,6 +905,15 @@ test_shipped(void)
     CHECK(help_find(&help, "strlen", &number) == 0);
     CHECK(help_find(&help, "font::size", &number) == 0);
     CHECK(help_find(&help, "Language files", &number) == 0);
+
+    /* The manuals in the text form (item C173). */
+    CHECK(help_find(&help, "Manuals", &number) == 0);
+    CHECK(help_find(&help, "Manual index", &number) == 0);
+    CHECK(help_find(&help, "Manual: The language Forth", &number) == 0);
+    CHECK(help_find(&help, "manual lang-forth", &number) == 0);
+    CHECK(help_find(&help, "manual prog-keys", &number) == 0);
+    CHECK(help_find(&help, "manual mac-help", &number) == 0);
+    CHECK(help_find(&help, "Index: forth language", &number) == 0);
     CHECK(help_for_command(&help, "write_buffer", &number) == 0);
     CHECK(help_for_command(&help, "mark 3", &number) == 0);
     CHECK(help_for_command(&help, "help::key_lookup", &number) == 0);
