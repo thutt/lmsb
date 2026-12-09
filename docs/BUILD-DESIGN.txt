@@ -37,6 +37,28 @@ Contents
  14  Open questions
 
 
+Update of 2026-12-09 (item C199): the build and the error list are now the
+macro module build (macros/build.cb), by the order that a feature is a macro
+and C has only what a macro cannot do.  The files src/build.[ch],
+src/errors.[ch] and src/buildkeys.[ch] are gone; src/macro_build.c keeps only
+run_command, dos, inq_environment and inq_cmd_line.  The module reads the
+table and the format files through read_file_lines, dir_list and the new
+primitive inq_macro_dirs, checks the expressions of the format files with the
+new primitive string_pattern, matches each line with string_match, runs a
+background build with job_start (one event for each line, parsed in the
+slice of the event) and keeps the list of errors in lists of the module.  A
+build which waits for its end uses run_command; the keys of the foreground
+build (buildkeys, decision 16) are not kept, so Esc does not stop it.  The
+primitives compile, compile_status, compile_output, compile_command, stop_job,
+next_error, previous_error, first_error, error_count, error_current,
+error_clear, error_parse, build_remote_rules and build_remote_answer are
+now the macros compile::run, build::status, build::output_lines,
+build::set_command, build::stop, build::next, build::previous, build::first,
+build::count, build::current, build::clear, build::parse_lines,
+build::remote_rules and build::remote_answer.  The text of this file below
+describes the design; where it names the C files or the primitives, read the
+macros above.
+
 1  Parts and files
 -------------------
 

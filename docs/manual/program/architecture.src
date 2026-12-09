@@ -217,10 +217,6 @@ File | What it does
 {c:macro_strings.c} | The patterns on strings, the sort of lists and the bytes
  as hexadecimal text.
 {c:macro_bulk.c} | The lines of a buffer and of a file as a list.
-{c:errors.c} | The error list and the parser of the output of tools.
-{c:build.c} | The build: the command of a file type, the job and the error
- list.
-{c:buildkeys.c} | The keys during a build that holds the editor.
 {c:pty.c} | Pseudo terminals.
 {c:term.c} | The terminal emulator: bytes in, a grid of cells out.
 {c:termkeys.c} | The bytes that a terminal gets for the keys of the editor and
@@ -276,7 +272,8 @@ File | What it does
 {c:macro_colors2.c} | More primitives for colors.
 {c:macro_dialog.c} | Dialogs, menus, prompts and messages.
 {c:macro_ui.c} | The font of the window, the names of commands and words.
-{c:macro_build.c} | The build and the error list.
+{c:macro_build.c} | The shell line of a macro ({c:run_command} and {c:dos}) and
+ the environment.
 {c:macro_term.c} | Terminals.
 {c:macro_ide.c} | The control server and the network.
 {c:macro_help.c} | The primitive of the help system which tells the command that
@@ -324,7 +321,7 @@ File | What it does
 
 .h2 The editor and its loop [prog-architecture-loop]
 One structure holds an editor: the current buffer, its view and its file, the
-table of buffers, the windows, the marks, the key table, the build, the
+table of buffers, the windows, the marks, the key table, the
 terminals, the control server, the network jobs, the mouse, the file watch
 and the macro engine.  The structure is made by {c:editor_init} in
 {c:editor.c}, which also registers the primitives with the engine and gives
@@ -347,15 +344,14 @@ status row and never ends the editor.
 
 {c:main.c} runs the loop.  One turn of it does these steps in this order:
 .code
-1. Handle the events that a build, which holds the editor, kept back.
-2. Draw a frame (below).
-3. Wait for an event, up to the time of the next piece of work.
-4. Handle the event: a key goes to the editor, a mouse event to the
+1. Draw a frame (below).
+2. Wait for an event, up to the time of the next piece of work.
+3. Handle the event: a key goes to the editor, a mouse event to the
    terminals, the scroll bar and the mouse commands, and a close request
    runs the command exit.
-5. Poll the build, the control server, the network jobs, the terminals
-   and the file watch.
-6. Write a recovery file that is due, and save the session when one was
+4. Poll the jobs of the core, the control server, the network jobs, the
+   terminals and the file watch.
+5. Write a recovery file that is due, and save the session when one was
    written.
 .end
 A frame is drawn in this order: the windows ({c:windraw.c}), the marked block
@@ -473,8 +469,8 @@ index that the front end turns into a color through the table entries of the
 role and the color table that {c:fe_set_colors} gave; a color scheme changes
 the table and the roles and the core does not know it.
 
-The core and the front end share the types of the events.  {c:mouse.h} and
-{c:buildkeys.h} include {c:frontend.h} for them.  {c:main.c} is the only file
+The core and the front end share the types of the events.  {c:mouse.h} includes
+{c:frontend.h} for them.  {c:main.c} is the only file
 that calls the functions of the front end.  It gives the font to the
 primitives through the hooks of {c:macro_ui.h} and the selections to the mouse
 through the hooks of {c:mouse.h}, so that the editor and the macro language
