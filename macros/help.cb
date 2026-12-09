@@ -302,6 +302,72 @@ module help {
     }
 
 
+    /*
+     * Shift-Ctrl-F6: the manual of the language of the buffer, in a read
+     * only buffer.  A buffer with no language, or a language with no manual,
+     * shows the topic Manuals, which lists all the manuals.
+     */
+    void manual_language(void)
+    {
+        string language;
+        int topic;
+
+        ensure();
+        language = inq_language();
+        topic = 0;
+        if (language != "") {
+            topic = help_find("manual lang-" + language);
+        }
+        if (topic == 0) {
+            topic = help_find("Manuals");
+        }
+        if (topic == 0) {
+            error("The manuals were not found in the help files.");
+            return;
+        }
+        show(topic);
+    }
+
+
+    /*
+     * Shift-Ctrl-F7: every manual in a list with a filter, as the index of
+     * the topics has one; the manual chosen is shown.  The manuals are the
+     * topics whose names start with "Manual: ".
+     */
+    void manual_index(void)
+    {
+        list items;
+        list numbers;
+        string line;
+        string name;
+        int count;
+        int chosen;
+        int i;
+
+        ensure();
+        count = help_count();
+        i = 1;
+        while (i <= count) {
+            name = help_name(i);
+            if (starts_with(name, "Manual: ")) {
+                sprintf(line, "%-22s %s", help_title(i),
+                        substr(name, 9, strlen(name) - 8));
+                list_append(items, line);
+                list_append(numbers, i);
+            }
+            i++;
+        }
+        if (list_count(items) == 0) {
+            error("The manuals were not found in the help files.");
+            return;
+        }
+        chosen = dialog::pick_filter("Manuals", items);
+        if (chosen != 0) {
+            show(list_get(numbers, chosen));
+        }
+    }
+
+
     /* The keys which run a command, as a list of key names. */
     list keys_of(string command)
     {

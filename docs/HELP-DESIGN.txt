@@ -39,6 +39,10 @@ What it offers
   - The topics are shown in a normal read only buffer, with links (Enter),
     going back (Backspace) and a history of the topics seen.
 
+The manuals of lmsb are in the help too (item C173): Shift-Ctrl-F6 shows the
+manual of the language of the buffer, and Shift-Ctrl-F7 lists all manuals (see
+"The manuals in the text form" below).
+
 Shift-F1 and Shift-Ctrl-F1 stay as they are: they list the key bindings in two
 forms (keys::bindings, keys::bindings_full). F1 stays "next window" and Alt-h
 stays "center line"; the help keys are Shift-Ctrl-F2, Shift-Ctrl-F3,
@@ -57,6 +61,7 @@ The parts
                           Help buffer.
   macros/help/files.txt   The list of the help files.
   macros/help/*.hlp       The topics which are written by hand.
+  scripts/docgen/mktext.py  Makes help/manual-*.hlp from docs/manual.
   scripts/mkhelp.py       Makes help/generated.hlp from the manuals.
   macros/keytables/default.help   The short titles and the groups of the
                           commands (also used by the list of key bindings).
@@ -135,6 +140,65 @@ keys".  The makefile runs it when one of the manuals changes; the test
 exits with status 1 and a message when a manual has not the shape it expects,
 so that a change of the manuals which would silently empty the help stops the
 build.
+
+The manuals in the text form
+----------------------------
+
+The manuals of docs/manual (the sources *.src which scripts/docgen/mkmanual.py
+turns into Strata documents, in the order of docs/manual/master.txt) are also
+made as help topics, by scripts/docgen/mktext.py, so that a person reads them
+in the Help buffer: in a Forth file, Shift-Ctrl-F6 shows the manual of the
+language Forth.  The text of the manuals is not written a second time: both
+forms come from the same sources.
+
+  - The program writes four files into macros/help of the build directory:
+    manual-index.hlp (the index of the manuals, the topics Manuals and
+    Manual index, the entries of the index), manual-program.hlp,
+    manual-macros.hlp and manual-languages.hlp.  They are listed in files.txt
+    with a question mark.  There are four because the program reads a macro
+    file of 1000000 bytes at most.
+  - There is a topic "Manual: TITLE" for every manual (TITLE is the title of
+    its line of master.txt), with the alias "manual BASENAME" (manual
+    lang-forth, manual prog-keys, manual mac-help), the group Manuals and the
+    title "Program manual", "Macro module manual", "Language manual" or
+    "Index of the manuals".  The macro help::manual_language finds the manual
+    of a buffer by the alias "manual lang-NAME", NAME being inq_language.
+  - The text is set in lines of at most 78 columns: paragraphs wrapped, lists
+    with their marks (a counted list is numbered), code blocks as they are
+    (indented by up to 4), notes with their lead word, and the headlines as
+    "N.M Title" with an underline, numbered as the Strata documents number
+    them.  A line which would start with a number sign or a percent sign gets
+    a backslash.  A pair of square brackets of the text is written "[ [" so
+    that it is no link.
+  - A table is set in plain columns of the widths of the source, narrowed to
+    fit the line, with a line of dashes under the heading row and an empty
+    line between rows when a cell has more than one line.  A table whose
+    columns cannot fit (a link in a narrow column) is set as a list: the
+    first cell, then the others each with the words of its heading.
+  - A keycap {k:KEY} is <KEY>; the commands of the program font, of bold,
+    italic and underlined text give the words only.  A reference {x:label}
+    is "section N.M (Title)" and {n:label} "section N.M";
+    for a section of another manual they are followed by "of" and a link to
+    the topic of that manual, and a reference to a whole manual is the link
+    alone.  Enter follows the link (the topic of the manual, not the
+    section: the page is the whole manual), Backspace goes back.
+  - The topic Manuals links to every manual; the topic Manual index links to
+    one topic "Index: TERM" for every entry (.ix line) of the sources, and
+    that topic links to the manual and names the section.
+  - help::manual_index (Shift-Ctrl-F7) lists the manuals with a filter
+    (dialog::pick_filter) as the topic index does: the kind of the manual and
+    its title, so that "language" or a name narrows the list.
+
+The program is deterministic: two runs make the same bytes.  The makefile runs
+it when the program, the generator of the Strata documents (it uses its
+reading of cells) or a source changes.  tests/check_manual_text.py (part of
+lmsb-build verify) checks that the text is made without an error, that two
+runs agree, that every line has at most 78 columns, that every manual and
+every language has its topic and alias, that every link, "see" and group is a
+topic and that no file is too large.  test_help loads the files with the
+others and checks every link; test_macro_help presses Shift-Ctrl-F6 in a
+Forth buffer and follows the links; scripts/xhelp does it under a virtual
+display.
 
 Lookup, the filter, the page
 ----------------------------

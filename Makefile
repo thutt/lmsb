@@ -342,11 +342,17 @@ MACRO_SOURCES := $(wildcard \
 	macros/keytables/*.keys macros/keytables/*.help \
 	macros/tools/*.fmt macros/tools/*.txt \
 	macros/help/*.hlp macros/help/*.txt)
-MACRO_FILES = $(MACRO_SOURCES:%=$(O)/%) $(O)/macros/help/generated.hlp
+MANUAL_TEXT_FILES = $(O)/macros/help/manual-index.hlp \
+	$(O)/macros/help/manual-program.hlp \
+	$(O)/macros/help/manual-macros.hlp \
+	$(O)/macros/help/manual-languages.hlp
+MACRO_FILES = $(MACRO_SOURCES:%=$(O)/%) $(O)/macros/help/generated.hlp \
+	$(MANUAL_TEXT_FILES)
 
 # Where an older build put the same files: beside the program.  A build
 # directory which was used before is cleaned of them.
-OLD_MACRO_FILES = $(MACRO_SOURCES:macros/%=$(O)/%) $(O)/help/generated.hlp
+OLD_MACRO_FILES = $(MACRO_SOURCES:macros/%=$(O)/%) $(O)/help/generated.hlp \
+	$(MANUAL_TEXT_FILES:$(O)/macros/%=$(O)/%)
 OLD_MACRO_DIRS = $(O)/lang $(O)/schemes $(O)/keytables $(O)/tools $(O)/help
 REMOVE_OLD_MACROS = rm -f $(OLD_MACRO_FILES); \
 	for d in $(OLD_MACRO_DIRS); do \
@@ -401,6 +407,21 @@ $(O)/macros/help/generated.hlp: scripts/mkhelp.py docs/MACRO-REFERENCE.txt \
 	@mkdir -p $(@D)
 	python3 -I -B scripts/mkhelp.py docs/MACRO-REFERENCE.txt \
 		docs/PROGRAM-REFERENCE.txt macros/keytables/default.help $@
+
+# The manuals in the text form of the help system (worklist C173) are made
+# from the same sources as the Strata documents, by scripts/docgen/mktext.py,
+# and are installed with the macros.  They are not kept in the repository.
+$(O)/macros/help/manual-program.hlp: scripts/docgen/mktext.py \
+	scripts/docgen/mkmanual.py docs/manual/master.txt \
+	$(sort $(wildcard docs/manual/program/*.src docs/manual/macros/*.src \
+	docs/manual/languages/*.src docs/manual/index.src))
+	@mkdir -p $(@D)
+	python3 -I -B scripts/docgen/mktext.py docs/manual $(@D)
+
+# The program makes all four files at once; the others wait for the first.
+$(filter-out $(O)/macros/help/manual-program.hlp,$(MANUAL_TEXT_FILES)): \
+	$(O)/macros/help/manual-program.hlp
+	@test -f $@
 
 $(O)/lmsb: $(PROGRAM_OBJECTS:%=$(OBJ)/%.o)
 	$(CC) $(LDFLAGS_ALL) -o $@ $^ $(LIBS)
