@@ -1,0 +1,56 @@
+/*
+ * Copyright (c) 2026 Logic Magicians Software
+ *
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * Test of the line ends which buffer_set_lines writes.  The commands are run
+ * by test_line_ends of tests/test_macro_core.c on buffers with different line
+ * ends, and the test looks at the bytes of the buffer afterwards.
+ */
+
+module core_lineends {
+    // Replaces the second line by two lines.
+    string tail_two(void)
+    {
+        if (buffer_set_lines(2, 1, ["x", "y"]) != 2) {
+            return "buffer_set_lines did not write two lines";
+        }
+
+        return "";
+    }
+
+
+    // Inserts a line before the first line.
+    string head_one(void)
+    {
+        if (buffer_set_lines(1, 0, ["n"]) != 1) {
+            return "buffer_set_lines did not write a line";
+        }
+
+        return "";
+    }
+
+
+    // Deletes the last line.
+    string drop_last(void)
+    {
+        if (buffer_set_lines(buffer_line_count(), 1, []) != 0) {
+            return "buffer_set_lines wrote a line";
+        }
+
+        return "";
+    }
+}

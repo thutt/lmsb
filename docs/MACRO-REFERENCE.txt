@@ -9856,8 +9856,13 @@ the reason.
   buffer_set_lines (int first, int count, list lines)
       Replaces count lines from the line first (from 1) by the items of the
       list, each a line.  With count 0 the lines are inserted; with an empty
-      list the lines are deleted.  The cursor stays where it was.  Returns:
-      The number of lines which were written, or 0 if the buffer refused.
+      list the lines are deleted.  The lines written end as the line at the
+      place did (the first line replaced, or the line before which they go;
+      the line before that one, or the default line end of the buffer, when it
+      has none); when the lines replaced include a last line which has no line
+      end, the last line written has none either.  The cursor stays where it
+      was.  Returns: The number of lines which were written, or 0 if the
+      buffer refused.
 
   buffer_set_listed (int id, int listed)
       Makes a buffer appear in the list of buffers (inq_buffer_count and
