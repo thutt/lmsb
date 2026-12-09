@@ -38,7 +38,6 @@
 #ifndef DIRCACHE_H
 #define DIRCACHE_H
 
-#include "complete.h"
 
 #include <limits.h>
 #include <stddef.h>
@@ -127,20 +126,19 @@ void
 dircache_set_want(dircache_want_fn function, void *context);
 
 
+/* Tell the want function that a call needed the directory and did not find
+ * it, and remember that a person waits for it: dircache_take_ready then says
+ * so when a directory has been given.  Without a want function nothing
+ * happens. */
+void
+dircache_miss(const char *directory);
+
+
 /* A person who waits at a prompt for the completion of a name which asked for
- * a directory (dircache_complete found it missing) is told when a directory
- * has been given since: this returns nonzero once for each such change and
- * clears it. */
+ * a directory (the macro complete::path found it missing) is told when a
+ * directory has been given since: this returns nonzero once for each such
+ * change and clears it. */
 int
 dircache_take_ready(void);
-
-
-/* Completion of a name as complete_path does it for a local one: the
- * entries of the directory of the text which start with its last part.  The
- * hook for complete_set_remote.  When the directory is not there, the want
- * function is called and the answer is empty. */
-int
-dircache_complete(void *context, const char *text, int dirs_only,
-                  int ignore_case, struct completion *completion);
 
 #endif

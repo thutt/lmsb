@@ -50,6 +50,7 @@ struct fixture {
     struct layer_host host;
     struct script script;
     struct macro_dialog dialogs;
+    struct session_env *session;        /* Keeps the history of the prompts. */
 };
 
 
@@ -68,6 +69,10 @@ start(struct fixture *fx, const char *text)
     script_reset(&fx->script);
     macro_dialog_init(&fx->dialogs, &fx->host);
     macro_dialog_install(&fx->editor.macros, &fx->dialogs);
+    fx->session = malloc(sizeof *fx->session);
+    CHECK(fx->session != NULL);
+    session_env_init(fx->session);
+    macro_config_attach(fx->session);
     CHECK(editor_startup(&fx->editor, message, sizeof message) == 0);
     CHECK(buffer_load_bytes(fx->editor.buffer, text, strlen(text)) == 0);
     view_goto(&fx->editor.view, 0, 0);
@@ -78,6 +83,10 @@ static void
 finish(struct fixture *fx)
 {
     macro_dialog_free(&fx->dialogs);
+    macro_config_attach(NULL);
+    session_env_free(fx->session);
+    free(fx->session);
+    fx->session = NULL;
     editor_free(&fx->editor);
 }
 
@@ -670,7 +679,7 @@ test_keys(void)
     press(&fx, "F5", 0);
     CHECK(cursor_is(&fx, 1, 5));
 
-    CHECK(go(&fx, "return history_count(\"search\");") >= 3);
+    CHECK(go(&fx, "return prompt::history_count(\"search\");") >= 3);
 
     /* The toggles. */
     press(&fx, "Ctrl-F5", MOD_CTRL);
@@ -780,9 +789,9 @@ test_translate_keys(void)
     script_type(&fx.script, "g");
     press(&fx, "F6", 0);
     CHECK(buffer_is(&fx, "a\nb\na\n"));
-    CHECK(go(&fx, "return history_count(\"translate\");") == 1);
-    CHECK(go(&fx, "return history_count(\"replace\");") == 1);
-    CHECK(go(&fx, "return history_count(\"search\");") == 0);
+    CHECK(go(&fx, "return prompt::history_count(\"translate\");") == 1);
+    CHECK(go(&fx, "return prompt::history_count(\"replace\");") == 1);
+    CHECK(go(&fx, "return prompt::history_count(\"search\");") == 0);
     CHECK(go(&fx, "return state_history_count(\"translate\");") == 1);
     CHECK(go(&fx, "return state_history_count(\"replace\");") == 1);
     CHECK(go(&fx, "return state_history_count(\"search\");") == 0);

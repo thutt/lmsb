@@ -299,171 +299,34 @@ prompt_choice(const char *choices, const char *name, const char *text)
 }
 
 
-/* The history. */
-
-void
-history_init(struct history *history, size_t limit)
-{
-    memset(history, 0, sizeof *history);
-    history->limit = limit > 0 ? limit : 1;
-}
-
-
-void
-history_free(struct history *history)
-{
-    size_t i;
-    size_t j;
-
-    for (i = 0; i < history->count; i++) {
-        for (j = 0; j < history->lists[i].count; j++) {
-            free(history->lists[i].entries[j]);
-        }
-        free(history->lists[i].entries);
-    }
-    history->count = 0;
-}
-
-
-/* The list of the kind, or NULL if there is none.  With "create" a list is
- * made if need be (NULL when there is no room). */
-static struct history_list *
-find_list(struct history *history, const char *kind, int create)
-{
-    size_t i;
-
-    for (i = 0; i < history->count; i++) {
-        if (strncmp(history->lists[i].name, kind, HISTORY_NAME - 1) == 0) {
-            return &history->lists[i];
-        }
-    }
-    if (create == 0 || history->count >= HISTORY_KINDS) {
-        return NULL;
-    }
-    memset(&history->lists[history->count], 0, sizeof history->lists[0]);
-    snprintf(history->lists[history->count].name, HISTORY_NAME, "%s", kind);
-    history->count++;
-
-    return &history->lists[history->count - 1];
-}
-
-
-int
-history_add(struct history *history, const char *kind, const char *text)
-{
-    struct history_list *list;
-    char *copy;
-    char **entries;
-    size_t i;
-
-    if (text[0] == '\0') {
-        return 0;
-    }
-    list = find_list(history, kind, 1);
-    if (list == NULL) {
-        return 1;
-    }
-    for (i = 0; i < list->count; i++) {
-        if (strcmp(list->entries[i], text) == 0) {
-            char *same = list->entries[i];
-
-            memmove(list->entries + i, list->entries + i + 1,
-                    (list->count - i - 1) * sizeof *list->entries);
-            list->entries[list->count - 1] = same;
-
-            return 0;
-        }
-    }
-    copy = malloc(strlen(text) + 1);
-    if (copy == NULL) {
-        return 1;
-    }
-    strcpy(copy, text);
-    if (list->count >= history->limit) {
-        free(list->entries[0]);
-        memmove(list->entries, list->entries + 1,
-                (list->count - 1) * sizeof *list->entries);
-        list->entries[list->count - 1] = copy;
-
-        return 0;
-    }
-    entries = realloc(list->entries, (list->count + 1) * sizeof *entries);
-    if (entries == NULL) {
-        free(copy);
-
-        return 1;
-    }
-    list->entries = entries;
-    list->entries[list->count] = copy;
-    list->count++;
-
-    return 0;
-}
-
-
-size_t
-history_count(const struct history *history, const char *kind)
-{
-    size_t i;
-
-    for (i = 0; i < history->count; i++) {
-        if (strncmp(history->lists[i].name, kind, HISTORY_NAME - 1) == 0) {
-            return history->lists[i].count;
-        }
-    }
-
-    return 0;
-}
-
-
-const char *
-history_entry(const struct history *history, const char *kind, size_t index)
-{
-    size_t i;
-
-    for (i = 0; i < history->count; i++) {
-        if (strncmp(history->lists[i].name, kind, HISTORY_NAME - 1) == 0) {
-            if (index < history->lists[i].count) {
-                return history->lists[i].entries[index];
-            }
-
-            return NULL;
-        }
-    }
-
-    return NULL;
-}
-
-
-size_t
-history_kind_count(const struct history *history)
-{
-    return history->count;
-}
-
-
-const char *
-history_kind_name(const struct history *history, size_t index)
-{
-    if (index >= history->count) {
-        return NULL;
-    }
-
-    return history->lists[index].name;
-}
-
-
 /* A session. */
+
+static const struct prompt_services *default_services;
+
+
+void
+prompt_set_default_services(const struct prompt_services *services)
+{
+    default_services = services;
+}
+
+
+const struct prompt_services *
+prompt_default_services(void)
+{
+    return default_services;
+}
+
 
 void
 prompt_session_start(struct prompt_session *session, const char *initial,
-                     struct history *history, const char *kind,
+                     const struct prompt_services *services, const char *kind,
                      enum prompt_completion completion,
                      char *const *names, size_t name_count)
 {
     memset(session, 0, sizeof *session);
     prompt_start(&session->line, initial);
-    session->history = history;
+    session->services = services;
     snprintf(session->kind, sizeof session->kind, "%s", kind);
     session->completion = completion;
     session->names = names;
@@ -475,6 +338,7 @@ void
 prompt_session_free(struct prompt_session *session)
 {
     completion_free(&session->choices);
+    completion_free(&session->lines);
     free(session->ranked);
     session->ranked = NULL;
 }
@@ -502,11 +366,13 @@ live_update(struct prompt_session *session)
     session->selected = 0;
     session->moved = 0;
     session->matches = 0;
-    if (session->ranked != NULL) {
-        session->matches = complete_buffers(session->line.text,
-                                            session->buffers,
-                                            session->buffer_count,
-                                            session->ranked);
+    if (session->ranked != NULL && session->services != NULL &&
+        session->services->buffer_rank != NULL &&
+        session->services->buffer_rank(session->services->context,
+                                       session->line.text, session->buffers,
+                                       session->buffer_count, session->ranked,
+                                       &session->matches) != 0) {
+        session->matches = 0;
     }
 }
 
@@ -538,16 +404,31 @@ prompt_live_label(const struct complete_buffer *buffer, char *out,
 }
 
 
+/* Ask the services for the lines of the history, once for each session. */
+static void
+load_history(struct prompt_session *session)
+{
+    if (session->loaded != 0) {
+        return;
+    }
+    session->loaded = 1;
+    if (session->services != NULL && session->services->history_load != NULL &&
+        session->services->history_load(session->services->context,
+                                        session->kind,
+                                        &session->lines) != 0) {
+        completion_free(&session->lines);
+    }
+}
+
+
 /* Walk the history: older (direction one) or newer (zero). */
 static void
 walk_history(struct prompt_session *session, int older)
 {
     size_t count;
 
-    if (session->history == NULL) {
-        return;
-    }
-    count = history_count(session->history, session->kind);
+    load_history(session);
+    count = session->lines.count;
     if (older != 0) {
         if (count == 0) {
             return;
@@ -561,8 +442,7 @@ walk_history(struct prompt_session *session, int older)
             session->walk++;
         }
         prompt_start(&session->line,
-                     history_entry(session->history, session->kind,
-                                   count - 1 - session->walk));
+                     session->lines.items[count - 1 - session->walk]);
 
         return;
     }
@@ -577,8 +457,7 @@ walk_history(struct prompt_session *session, int older)
     }
     session->walk--;
     prompt_start(&session->line,
-                 history_entry(session->history, session->kind,
-                               count - 1 - session->walk));
+                 session->lines.items[count - 1 - session->walk]);
 }
 
 
@@ -619,10 +498,14 @@ complete_buffer_name(struct prompt_session *session)
     char text[PROMPT_MAX];
     size_t i;
 
-    if (session->matches == 0 ||
-        complete_buffer_text(session->line.text, session->buffers,
-                             session->ranked, session->matches, text,
-                             sizeof text) != 0) {
+    text[0] = '\0';
+    if (session->matches == 0 || session->services == NULL ||
+        session->services->buffer_text == NULL ||
+        session->services->buffer_text(session->services->context,
+                                       session->line.text, session->buffers,
+                                       session->buffer_count, session->ranked,
+                                       session->matches, text,
+                                       sizeof text) != 0) {
         session->tabbed = 0;
 
         return;
@@ -677,15 +560,17 @@ complete(struct prompt_session *session)
     found.items = NULL;
     found.count = 0;
     found.fold = 0;
-    if (session->completion == PROMPT_COMPLETE_FILES ||
-        session->completion == PROMPT_COMPLETE_DIRS) {
-        rc = complete_path(word, session->completion == PROMPT_COMPLETE_DIRS,
-                           session->ignore_case, &found);
-    } else if (strchr(word, ' ') != NULL) {
+    if (session->services == NULL || session->services->complete == NULL) {
+        rc = 0;
+    } else if (session->completion == PROMPT_COMPLETE_NAMES &&
+               strchr(word, ' ') != NULL) {
         rc = 0;
     } else {
-        rc = completion_names(word, session->names, session->name_count,
-                              &found);
+        rc = session->services->complete(session->services->context,
+                                         session->completion, word,
+                                         session->ignore_case,
+                                         session->names, session->name_count,
+                                         &found);
     }
     if (rc != 0 || found.count == 0) {
         session->tabbed = 0;
@@ -825,8 +710,10 @@ prompt_session_key(struct prompt_session *session, const char *name,
             prompt_start(&session->line, expanded);
         }
     }
-    if (state == PROMPT_DONE && session->history != NULL) {
-        history_add(session->history, session->kind, session->line.text);
+    if (state == PROMPT_DONE && session->services != NULL &&
+        session->services->history_add != NULL) {
+        session->services->history_add(session->services->context,
+                                       session->kind, session->line.text);
     }
     if (state == PROMPT_EDITING &&
         strcmp(before_text, session->line.text) != 0) {

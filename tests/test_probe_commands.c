@@ -35,8 +35,10 @@
 #include "check.h"
 #include "editor.h"
 #include "events.h"
+#include "macro_config.h"
 #include "macro_dialog.h"
 #include "macro_keys.h"
+#include "session_prims.h"
 #include "test_tmp.h"
 
 #include <inttypes.h>
@@ -319,12 +321,19 @@ static const char helper_module[] =
     "}\n";
 
 
+/* The environment of the session, which keeps the history of the prompts. */
+static struct session_env *session;
+
+
 /* Start a fresh editor with the whole library. */
 static void
 start(void)
 {
     char message[EDITOR_MESSAGE];
     struct macro_error error;
+    struct session_places places;
+    char config_path[PATH_MAX * 2];
+    char state_path[PATH_MAX * 2];
 
     CHECK(tmp_make_root("probe") == 0);
     snprintf(user_path, sizeof user_path, "%s/keys.txt", root);
@@ -338,6 +347,19 @@ start(void)
     script_reset(&script);
     macro_dialog_init(&dialogs, &host);
     macro_dialog_install(&editor.macros, &dialogs);
+    session = malloc(sizeof *session);
+    CHECK(session != NULL);
+    session_env_init(session);
+    snprintf(config_path, sizeof config_path, "%s/config", root);
+    snprintf(state_path, sizeof state_path, "%s/state", root);
+    memset(&places, 0, sizeof places);
+    places.config_override = config_path;
+    places.home = root;
+    places.state_override = state_path;
+    places.directory = root;
+    session_env_load_config(session, &places);
+    session_env_start(session, &places, editor.dirs, editor.dir_count);
+    macro_config_attach(session);
     CHECK(editor_startup(&editor, message, sizeof message) == 0);
     CHECK(macro_load_string(editor.engine, "th.cb", helper_module,
                             strlen(helper_module), &error) == 0);
@@ -351,6 +373,10 @@ static void
 finish(void)
 {
     macro_dialog_free(&dialogs);
+    macro_config_attach(NULL);
+    session_env_free(session);
+    free(session);
+    session = NULL;
     editor_free(&editor);
     tmp_remove_tree(root);
 }
@@ -1554,7 +1580,7 @@ test_execute(void)
     /* Up brings the last line back. */
     press_with("Shift-Alt-x", "Up Up Up Enter");
     CHECK(value_of("th::where") == 1004);
-    CHECK(value_of("history_count \"command\"") == 3);
+    CHECK(value_of("prompt::history_count \"command\"") == 3);
 
     /* A macro by its full name. */
     press("Home");
@@ -1727,7 +1753,7 @@ static void
 test_prompt_history(void)
 {
     start();
-    CHECK(value_of("history_count \"probe\"") == 0);
+    CHECK(value_of("prompt::history_count \"probe\"") == 0);
 
     /* A line which ends with Enter is kept; one which ends with Esc is not;
      * an empty line is not kept. */
@@ -1739,51 +1765,51 @@ test_prompt_history(void)
     string_of("th::ask \"Q: \" \"probe\" \"none\" \"\"");
     queue("Enter");
     string_of("th::ask \"Q: \" \"probe\" \"none\" \"\"");
-    CHECK(value_of("history_count \"probe\"") == 2);
+    CHECK(value_of("prompt::history_count \"probe\"") == 2);
 
     /* Up walks to the older lines.  A line which is used moves to the end
      * of the history, so each walk below starts from a history of the
      * order one, two (history_add does the same move). */
     queue("Up Enter");
     CHECK_STR(string_of("th::ask \"Q: \" \"probe\" \"none\" \"\""), "two");
-    CHECK(value_of("history_add \"probe\" \"one\"") == 1);
-    CHECK(value_of("history_add \"probe\" \"two\"") == 1);
+    CHECK(value_of("prompt::history_add \"probe\" \"one\"") == 1);
+    CHECK(value_of("prompt::history_add \"probe\" \"two\"") == 1);
     queue("Up Up Enter");
     CHECK_STR(string_of("th::ask \"Q: \" \"probe\" \"none\" \"\""), "one");
 
     /* Up stops at the oldest line. */
-    CHECK(value_of("history_add \"probe\" \"one\"") == 1);
-    CHECK(value_of("history_add \"probe\" \"two\"") == 1);
+    CHECK(value_of("prompt::history_add \"probe\" \"one\"") == 1);
+    CHECK(value_of("prompt::history_add \"probe\" \"two\"") == 1);
     queue("Up Up Up Up Enter");
     CHECK_STR(string_of("th::ask \"Q: \" \"probe\" \"none\" \"\""), "one");
 
     /* Down goes back to the newer lines, and past the newest to the empty
      * line which was being typed. */
-    CHECK(value_of("history_add \"probe\" \"one\"") == 1);
-    CHECK(value_of("history_add \"probe\" \"two\"") == 1);
+    CHECK(value_of("prompt::history_add \"probe\" \"one\"") == 1);
+    CHECK(value_of("prompt::history_add \"probe\" \"two\"") == 1);
     queue("Up Up Down Enter");
     CHECK_STR(string_of("th::ask \"Q: \" \"probe\" \"none\" \"\""), "two");
-    CHECK(value_of("history_add \"probe\" \"one\"") == 1);
-    CHECK(value_of("history_add \"probe\" \"two\"") == 1);
+    CHECK(value_of("prompt::history_add \"probe\" \"one\"") == 1);
+    CHECK(value_of("prompt::history_add \"probe\" \"two\"") == 1);
     queue("Up Down Enter");
     CHECK_STR(string_of("th::ask \"Q: \" \"probe\" \"none\" \"\""), "");
-    CHECK(value_of("history_count \"probe\"") == 2);
+    CHECK(value_of("prompt::history_count \"probe\"") == 2);
 
     /* Down past the newest line brings back the text which was typed. */
-    CHECK(value_of("history_add \"probe\" \"one\"") == 1);
+    CHECK(value_of("prompt::history_add \"probe\" \"one\"") == 1);
     queue("t:xy Up Up Down Down Enter");
     CHECK_STR(string_of("th::ask \"Q: \" \"probe\" \"none\" \"\""), "xy");
 
     /* The history of another kind of prompt is another history. */
-    CHECK(value_of("history_count \"other\"") == 0);
+    CHECK(value_of("prompt::history_count \"other\"") == 0);
     queue("Up Enter");
     CHECK_STR(string_of("th::ask \"Q: \" \"other\" \"none\" \"\""), "");
 
     /* The line which Up brought can be edited. */
-    CHECK(value_of("history_add \"probe\" \"one\"") == 1);
+    CHECK(value_of("prompt::history_add \"probe\" \"one\"") == 1);
     queue("Up t:s Enter");
     CHECK_STR(string_of("th::ask \"Q: \" \"probe\" \"none\" \"\""), "ones");
-    CHECK(value_of("history_count \"probe\"") == 4);
+    CHECK(value_of("prompt::history_count \"probe\"") == 4);
     finish();
 }
 

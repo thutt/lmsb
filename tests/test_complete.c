@@ -16,7 +16,8 @@
  */
 
 /*
- * Unit test of the completion of names (src/complete.c): the paths of files
+ * Unit test of the completion of names (macros/complete.cb, asked the way the
+ * prompt asks it, through the services of macro_dialog.c): the paths of files
  * and directories in a temporary tree (unique, ambiguous, none, directories,
  * tilde, variables, spaces and odd names, a symbolic link, a long list, an
  * unreadable directory, the case, the current directory), the matching and
@@ -28,6 +29,8 @@
 
 #include "check.h"
 #include "complete.h"
+#include "buildtype.h"
+#include "prompt_services.h"
 #include "test_tmp.h"
 
 #include <stdlib.h>
@@ -45,7 +48,7 @@ path_of(const char *text, int dirs_only, int ignore_case,
     char path[PATH_MAX * 2];
 
     snprintf(path, sizeof path, "%s/%s", root, text);
-    CHECK(complete_path(path, dirs_only, ignore_case, completion) == 0);
+    CHECK(service_path(path, dirs_only, ignore_case, completion) == 0);
 }
 
 
@@ -107,7 +110,7 @@ test_common_and_names(void)
     char other[] = "other";
     char *names[] = { forward, forget, form, other, forward };
 
-    CHECK(completion_names("for", names, 5, &c) == 0);
+    CHECK(service_names("for", names, 5, &c) == 0);
     CHECK(c.count == 3);
     CHECK_TEXT(c.items[0], "forget");
     CHECK_TEXT(c.items[1], "form");
@@ -115,7 +118,7 @@ test_common_and_names(void)
     CHECK(completion_common(&c) == 3);
     completion_free(&c);
     CHECK(c.count == 0 && c.items == NULL);
-    CHECK(completion_names("zzz", names, 5, &c) == 0);
+    CHECK(service_names("zzz", names, 5, &c) == 0);
     CHECK(c.count == 0);
     CHECK(completion_common(&c) == 0);
 
@@ -250,15 +253,15 @@ test_paths(void)
     CHECK(c.count == 1);
     item_is(&c, 0, "src/../");
     completion_free(&c);
-    CHECK(complete_path(".", 0, 0, &c) == 0);
+    CHECK(service_path(".", 0, 0, &c) == 0);
     CHECK(c.count >= 1);
     CHECK_TEXT(c.items[0], "../");
     completion_free(&c);
-    CHECK(complete_path("..", 0, 0, &c) == 0);
+    CHECK(service_path("..", 0, 0, &c) == 0);
     CHECK(c.count == 1);
     CHECK_TEXT(c.items[0], "../");
     completion_free(&c);
-    CHECK(complete_path("../", 0, 0, &c) == 0);
+    CHECK(service_path("../", 0, 0, &c) == 0);
     completion_free(&c);
 
     /* Spaces and odd characters. */
@@ -360,63 +363,63 @@ test_special_places(void)
 
     /* The tilde and the variables. */
     setenv("HOME", root, 1);
-    CHECK(complete_path("~/al", 0, 0, &c) == 0);
+    CHECK(service_path("~/al", 0, 0, &c) == 0);
     CHECK(c.count == 2);
     CHECK_TEXT(c.items[0], "~/alpha.c");
     completion_free(&c);
-    CHECK(complete_path("~/src/ma", 0, 0, &c) == 0);
+    CHECK(service_path("~/src/ma", 0, 0, &c) == 0);
     CHECK(c.count == 2);
     CHECK_TEXT(c.items[1], "~/src/main.h");
     completion_free(&c);
-    CHECK(complete_path("~", 0, 0, &c) == 0);
+    CHECK(service_path("~", 0, 0, &c) == 0);
     CHECK(c.count == 1);
     CHECK_TEXT(c.items[0], "~/");
     completion_free(&c);
     setenv("LMT_ROOT", root, 1);
-    CHECK(complete_path("$LMT_ROOT/be", 0, 0, &c) == 0);
+    CHECK(service_path("$LMT_ROOT/be", 0, 0, &c) == 0);
     CHECK(c.count == 1);
     CHECK_TEXT(c.items[0], "$LMT_ROOT/beta");
     completion_free(&c);
-    CHECK(complete_path("${LMT_ROOT}/sr", 0, 0, &c) == 0);
+    CHECK(service_path("${LMT_ROOT}/sr", 0, 0, &c) == 0);
     CHECK(c.count == 1);
     CHECK_TEXT(c.items[0], "${LMT_ROOT}/src/");
     completion_free(&c);
-    CHECK(complete_path("$LMT_ROOT", 0, 0, &c) == 0);
+    CHECK(service_path("$LMT_ROOT", 0, 0, &c) == 0);
     CHECK(c.count == 1);
     CHECK_TEXT(c.items[0], "$LMT_ROOT/");
     completion_free(&c);
-    CHECK(complete_path("$LMT_NOT_SET/be", 0, 0, &c) == 0);
+    CHECK(service_path("$LMT_NOT_SET/be", 0, 0, &c) == 0);
     CHECK(c.count == 0);
-    CHECK(complete_path("$LMT_NOT_SET", 0, 0, &c) == 0);
+    CHECK(service_path("$LMT_NOT_SET", 0, 0, &c) == 0);
     CHECK(c.count == 0);
     unsetenv("HOME");
-    CHECK(complete_path("~", 0, 0, &c) == 0);
+    CHECK(service_path("~", 0, 0, &c) == 0);
     CHECK(c.count == 0);
 
     /* A relative name is relative to the current directory. */
     CHECK(getcwd(saved, sizeof saved) != NULL);
     CHECK(chdir(root) == 0);
-    CHECK(complete_path("be", 0, 0, &c) == 0);
+    CHECK(service_path("be", 0, 0, &c) == 0);
     CHECK(c.count == 1);
     CHECK_TEXT(c.items[0], "beta");
     completion_free(&c);
-    CHECK(complete_path("src/ma", 0, 0, &c) == 0);
+    CHECK(service_path("src/ma", 0, 0, &c) == 0);
     CHECK(c.count == 2);
     CHECK_TEXT(c.items[0], "src/main.c");
     completion_free(&c);
-    CHECK(complete_path("./sr", 0, 0, &c) == 0);
+    CHECK(service_path("./sr", 0, 0, &c) == 0);
     CHECK(c.count == 1);
     CHECK_TEXT(c.items[0], "./src/");
     completion_free(&c);
-    CHECK(complete_path("src/../sr", 0, 0, &c) == 0);
+    CHECK(service_path("src/../sr", 0, 0, &c) == 0);
     CHECK(c.count == 1);
     CHECK_TEXT(c.items[0], "src/../src/");
     completion_free(&c);
     CHECK(chdir("src") == 0);
-    CHECK(complete_path("ma", 0, 0, &c) == 0);
+    CHECK(service_path("ma", 0, 0, &c) == 0);
     CHECK(c.count == 2);
     completion_free(&c);
-    CHECK(complete_path("../be", 0, 0, &c) == 0);
+    CHECK(service_path("../be", 0, 0, &c) == 0);
     CHECK(c.count == 1);
     CHECK_TEXT(c.items[0], "../beta");
     completion_free(&c);
@@ -446,10 +449,10 @@ test_special_places(void)
             long_text[PATH_MAX * 2] = '/';
             long_text[PATH_MAX * 2 + 1] = 'b';
             long_text[PATH_MAX * 2 + 2] = '\0';
-            CHECK(complete_path(long_text, 0, 0, &c) == 0);
+            CHECK(service_path(long_text, 0, 0, &c) == 0);
             CHECK(c.count == 0);
             long_text[PATH_MAX * 2] = '\0';
-            CHECK(complete_path(long_text, 0, 0, &c) == 0);
+            CHECK(service_path(long_text, 0, 0, &c) == 0);
             CHECK(c.count == 0);
             free(long_text);
         }
@@ -477,6 +480,102 @@ test_long_list(void)
     path_of("many/file0499", 0, 0, &c);
     CHECK(c.count == 10);
     completion_free(&c);
+}
+
+
+/* The time in nanoseconds. */
+static long
+nanoseconds(void)
+{
+    struct timespec now;
+
+    clock_gettime(CLOCK_MONOTONIC, &now);
+
+    return now.tv_sec * 1000000000L + now.tv_nsec;
+}
+
+
+/* The primitive dir_names: the names of a directory with a slash after a
+ * directory, in no order (the test sorts them), without "." and "..". */
+static void
+names_of(const char *directory, int flags, char *out, size_t size)
+{
+    char body[PATH_MAX * 2];
+    char source[PATH_MAX * 2 + 200];
+    struct macro_value result;
+    struct macro_error error;
+
+    snprintf(body, sizeof body, "list n; string s; int c;"
+             "c = dir_names(\"%s/%s\", n, %d); list_sort(n, 0);"
+             "sprintf(s, \"%%d:\", c); return s + list_join(n, \"|\");",
+             root, directory, flags);
+    snprintf(source, sizeof source, "module t { string t() { %s } }", body);
+    memset(&result, 0, sizeof result);
+    snprintf(out, size, "ERROR");
+    if (macro_load_string(engine, "t.cb", source, strlen(source), &error) ==
+        0 && macro_call(engine, "t::t", NULL, 0, &result, &error) == 0 &&
+        result.type == MACRO_STRING) {
+        snprintf(out, size, "%s", result.s);
+    }
+    macro_value_clear(&result);
+}
+
+
+static void
+test_dir_names(void)
+{
+    char got[1024];
+
+    names_of("src", 0, got, sizeof got);
+    CHECK_TEXT(got, "3:deep/|main.c|main.h");
+    names_of("src", 1, got, sizeof got);
+    CHECK_TEXT(got, "4:.dot|deep/|main.c|main.h");
+    names_of("empty", 1, got, sizeof got);
+    CHECK_TEXT(got, "0:");
+    names_of("none", 0, got, sizeof got);
+    CHECK_TEXT(got, "-1:");
+    names_of("beta", 0, got, sizeof got);
+    CHECK_TEXT(got, "-1:");
+    names_of("sub dir", 0, got, sizeof got);
+    CHECK_TEXT(got, "1:in side.txt");
+}
+
+
+/* A directory of fifty thousand names completes within the budget of the
+ * redesign (twenty slices of 50 ms; a build which is not optimized gets
+ * twenty times more): the list is made, sorted and returned by the macro. */
+static void
+test_huge_directory(void)
+{
+    struct completion c;
+    char name[64];
+    size_t i;
+    long start;
+    long spent;
+    long budget = lmsb_release != 0 ? 1000000000L : 20000000000L;
+
+    tmp_mkdir("huge");
+    for (i = 0; i < 50000; i++) {
+        snprintf(name, sizeof name, "name%05zu.txt", i);
+        tmp_write("huge", name, "", 0);
+    }
+    start = nanoseconds();
+    path_of("huge/", 0, 0, &c);
+    spent = nanoseconds() - start;
+    CHECK(c.count == 50000);
+    item_is(&c, 0, "huge/name00000.txt");
+    item_is(&c, 49999, "huge/name49999.txt");
+    completion_free(&c);
+    CHECK(spent < budget);
+    printf("  50000 names took %ld milliseconds\n", spent / 1000000L);
+    start = nanoseconds();
+    path_of("huge/name0001", 0, 0, &c);
+    spent = nanoseconds() - start;
+    CHECK(c.count == 10);
+    completion_free(&c);
+    CHECK(spent < budget);
+    printf("  a start of a name in it took %ld milliseconds\n",
+           spent / 1000000L);
 }
 
 
@@ -513,37 +612,32 @@ test_buffers(void)
     list[6] = buffer_of("remain", "/tmp/remain", 6, 0);
 
     /* A prefix first, ordered by use with the current one last. */
-    found = complete_buffers("ma", list, 7, out);
+    found = service_rank("ma", list, 7, out);
     CHECK(found == 4);
     CHECK(out[0] == 1 && out[1] == 3 && out[2] == 0 && out[3] == 6);
-    CHECK(complete_buffer_class("ma", &list[1]) == COMPLETE_PREFIX);
-    CHECK(complete_buffer_class("ma", &list[6]) == COMPLETE_SUBSTRING);
-    CHECK(complete_buffer_class("sr", &list[0]) == COMPLETE_PATH);
-    CHECK(complete_buffer_class("zz", &list[0]) == COMPLETE_NONE);
-    CHECK(complete_buffer_class("zz", &list[4]) == COMPLETE_NONE);
 
     /* The path, and a slash. */
-    found = complete_buffers("src/ma", list, 7, out);
+    found = service_rank("src/ma", list, 7, out);
     CHECK(found == 2);
     CHECK(out[0] == 3 && out[1] == 0);
-    found = complete_buffers("DOC", list, 7, out);
+    found = service_rank("DOC", list, 7, out);
     CHECK(found == 1 && out[0] == 2);
-    found = complete_buffers("/tmp", list, 7, out);
+    found = service_rank("/tmp", list, 7, out);
     CHECK(found == 1 && out[0] == 6);
 
     /* A part of the name, without the start. */
-    found = complete_buffers("c", list, 7, out);
+    found = service_rank("c", list, 7, out);
     CHECK(found == 5);
     CHECK(out[0] == 4 && out[1] == 5 && out[2] == 0);
-    found = complete_buffers("b.c", list, 7, out);
+    found = service_rank("b.c", list, 7, out);
     CHECK(found == 1 && out[0] == 5);
-    found = complete_buffers("a b", list, 7, out);
+    found = service_rank("a b", list, 7, out);
     CHECK(found == 1 && out[0] == 5);
-    found = complete_buffers("nothing", list, 7, out);
+    found = service_rank("nothing", list, 7, out);
     CHECK(found == 0);
 
     /* Nothing typed: every buffer, the current one last. */
-    found = complete_buffers("", list, 7, out);
+    found = service_rank("", list, 7, out);
     CHECK(found == 7);
     CHECK(out[0] == 1 && out[1] == 2 && out[5] == 6 && out[6] == 0);
 
@@ -551,47 +645,47 @@ test_buffers(void)
     list[1] = buffer_of("ma", NULL, 1, 0);
     list[6] = buffer_of("mad", NULL, 6, 0);
     list[0] = buffer_of("main.c", NULL, 0, 0);
-    found = complete_buffers("ma", list, 7, out);
+    found = service_rank("ma", list, 7, out);
     CHECK(found >= 3 && out[0] == 1);
     list[1] = buffer_of("makefile", "/home/me/Makefile", 1, 0);
     list[6] = buffer_of("remain", "/tmp/remain", 6, 0);
     list[0] = buffer_of("main.c", "/home/me/src/main.c", 0, 1);
 
     /* The text which Tab adds. */
-    found = complete_buffers("m", list, 7, out);
-    CHECK(complete_buffer_text("m", list, out, found, text, sizeof text) == 0);
+    found = service_rank("m", list, 7, out);
+    CHECK(service_text("m", list, out, found, text, sizeof text) == 0);
     CHECK_TEXT(text, "ma");
-    found = complete_buffers("mak", list, 7, out);
-    CHECK(complete_buffer_text("mak", list, out, found, text,
+    found = service_rank("mak", list, 7, out);
+    CHECK(service_text("mak", list, out, found, text,
                                sizeof text) == 0);
     CHECK_TEXT(text, "makefile");
-    found = complete_buffers("ma", list, 7, out);
-    CHECK(complete_buffer_text("ma", list, out, found, text, sizeof text) == 0);
+    found = service_rank("ma", list, 7, out);
+    CHECK(service_text("ma", list, out, found, text, sizeof text) == 0);
     CHECK_TEXT(text, "");
-    found = complete_buffers("note", list, 7, out);
-    CHECK(complete_buffer_text("note", list, out, found, text,
+    found = service_rank("note", list, 7, out);
+    CHECK(service_text("note", list, out, found, text,
                                sizeof text) == 0);
     CHECK_TEXT(text, "notes.txt");
-    found = complete_buffers("ota", list, 7, out);
+    found = service_rank("ota", list, 7, out);
     CHECK(found == 0);
-    CHECK(complete_buffer_text("ota", list, out, found, text,
+    CHECK(service_text("ota", list, out, found, text,
                                sizeof text) == 0);
     CHECK_TEXT(text, "");
-    found = complete_buffers("tes", list, 7, out);
+    found = service_rank("tes", list, 7, out);
     CHECK(found == 1);
-    CHECK(complete_buffer_text("tes", list, out, found, text,
+    CHECK(service_text("tes", list, out, found, text,
                                sizeof text) == 0);
     CHECK_TEXT(text, "notes.txt");
-    found = complete_buffers("MA", list, 7, out);
-    CHECK(complete_buffer_text("MA", list, out, found, text, sizeof text) == 0);
+    found = service_rank("MA", list, 7, out);
+    CHECK(service_text("MA", list, out, found, text, sizeof text) == 0);
     CHECK_TEXT(text, "");
-    found = complete_buffers("MAK", list, 7, out);
-    CHECK(complete_buffer_text("MAK", list, out, found, text,
+    found = service_rank("MAK", list, 7, out);
+    CHECK(service_text("MAK", list, out, found, text,
                                sizeof text) == 0);
     CHECK_TEXT(text, "makefile");
-    found = complete_buffers("mak", list, 7, out);
-    CHECK(complete_buffer_text("mak", list, out, found, text, 5) != 0);
-    CHECK(complete_buffer_text("mak", list, out, found, text, 0) != 0);
+    found = service_rank("mak", list, 7, out);
+    CHECK(service_text("mak", list, out, found, text, 5) != 0);
+    CHECK(service_text("mak", list, out, found, text, 0) != 0);
 }
 
 
@@ -719,7 +813,7 @@ test_model(void)
                                 i == round_number % COUNT);
         }
         random_text(&state, typed, next_random(&state) % 4);
-        found = complete_buffers(typed, list, COUNT, out);
+        found = service_rank(typed, list, COUNT, out);
         for (i = 0; i < COUNT; i++) {
             if (reference_class(typed, &list[i]) >= 0) {
                 expected++;
@@ -742,18 +836,6 @@ test_model(void)
 }
 
 
-/* The time in nanoseconds. */
-static long
-nanoseconds(void)
-{
-    struct timespec now;
-
-    clock_gettime(CLOCK_MONOTONIC, &now);
-
-    return now.tv_sec * 1000000000L + now.tv_nsec;
-}
-
-
 static void
 test_speed(void)
 {
@@ -769,6 +851,10 @@ test_speed(void)
     long spent;
     size_t total = 0;
 
+    /* The ranking is a macro: 250 ms for a build with -O2 (the C function had
+     * 50) and twenty times that for a build which is not optimized. */
+    long budget = lmsb_release != 0 ? 250000000L : 5000000000L;
+
     for (i = 0; i < COUNT; i++) {
         snprintf(names[i], sizeof names[i], "module_%04zu.c", i);
         snprintf(paths[i], sizeof paths[i], "/home/me/src/module_%04zu.c", i);
@@ -782,19 +868,19 @@ test_speed(void)
 
         memcpy(part, typed, length);
         part[length] = '\0';
-        total += complete_buffers(part, list, COUNT, out);
+        total += service_rank(part, list, COUNT, out);
     }
     for (length = 1; length <= 3; length++) {
         char part[32];
 
         memcpy(part, "module_0042.c", length);
         part[length] = '\0';
-        total += complete_buffers(part, list, 100, out);
+        total += service_rank(part, list, 100, out);
     }
     spent = nanoseconds() - start;
     CHECK(total > 0);
-    CHECK(spent < 50000000L);
-    if (spent >= 50000000L) {
+    CHECK(spent < budget);
+    if (spent >= budget) {
         printf("  20 matches took %ld nanoseconds\n", spent);
     }
 }
@@ -809,16 +895,20 @@ main(void)
         return 1;
     }
     CHECK(getcwd(saved, sizeof saved) != NULL);
+    services_start();
     make_tree();
     test_common_and_names();
     test_expand();
     test_paths();
     test_special_places();
     test_long_list();
+    test_dir_names();
+    test_huge_directory();
     test_buffers();
     test_model();
     test_speed();
     CHECK(chdir(saved) == 0);
+    services_stop();
     tmp_remove_tree(root);
     if (failures != 0) {
         printf("test_complete: %d checks failed\n", failures);

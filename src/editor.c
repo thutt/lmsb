@@ -345,7 +345,6 @@ editor_init(struct editor *editor, size_t width, size_t height)
     editor->macros.file = &editor->file;
     ide_init(&editor->ide, editor);
     editor->macros.ide = &editor->ide;
-    complete_set_remote(dircache_complete, NULL);
     dircache_set_want(macro_dir_want, &editor->core);
     if (macro_marks_init(&editor->marks, editor->buffer, &editor->view) != 0) {
         editor_free(editor);
@@ -439,7 +438,6 @@ editor_free(struct editor *editor)
     windows_free(&editor->windows);
     ide_stop(&editor->ide);
     bufferlist_free(&editor->buffers);
-    complete_set_remote(NULL, NULL);
     dircache_set_want(NULL, NULL);
     dircache_forget_all();
     macro_dir_unwant();

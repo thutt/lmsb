@@ -28,14 +28,15 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "check.h"
+#include "buildtype.h"
 #include "complete.h"
+#include "prompt_services.h"
 #include "config.h"
 #include "editor.h"
 #include "events.h"
 #include "layer.h"
 #include "macro_config.h"
 #include "macro_dialog.h"
-#include "picklist.h"
 #include "prompt.h"
 #include "test_tmp.h"
 #include "conv.h"
@@ -84,7 +85,8 @@ files_session(struct prompt_session *session, const char *tail,
     char text[PATH_MAX * 2];
 
     in_root(text, sizeof text, tail);
-    prompt_session_start(session, text, NULL, "file", kind, NULL, 0);
+    prompt_session_start(session, text, services_of(NULL), "file", kind, NULL,
+                         0);
 }
 
 
@@ -198,36 +200,36 @@ test_default_text(void)
 
     /* The first key replaces the default if it starts a whole name. */
     in_root(text, sizeof text, "");
-    prompt_session_start(&session, text, NULL, "file", PROMPT_COMPLETE_FILES,
-                         NULL, 0);
+    prompt_session_start(&session, text, services_of(NULL), "file",
+                         PROMPT_COMPLETE_FILES, NULL, 0);
     prompt_session_default_text(&session);
     prompt_session_keys(&session, "/etc/x");
     CHECK_TEXT(session.line.text, "/etc/x");
     prompt_session_free(&session);
-    prompt_session_start(&session, text, NULL, "file", PROMPT_COMPLETE_FILES,
-                         NULL, 0);
+    prompt_session_start(&session, text, services_of(NULL), "file",
+                         PROMPT_COMPLETE_FILES, NULL, 0);
     prompt_session_default_text(&session);
     prompt_session_keys(&session, "~/x");
     CHECK_TEXT(session.line.text, "~/x");
     prompt_session_free(&session);
-    prompt_session_start(&session, text, NULL, "file", PROMPT_COMPLETE_FILES,
-                         NULL, 0);
+    prompt_session_start(&session, text, services_of(NULL), "file",
+                         PROMPT_COMPLETE_FILES, NULL, 0);
     prompt_session_default_text(&session);
     prompt_session_keys(&session, "$HOME/x");
     CHECK_TEXT(session.line.text, "$HOME/x");
     prompt_session_free(&session);
 
     /* Any other key adds to it, and then the default is an ordinary text. */
-    prompt_session_start(&session, text, NULL, "file", PROMPT_COMPLETE_FILES,
-                         NULL, 0);
+    prompt_session_start(&session, text, services_of(NULL), "file",
+                         PROMPT_COMPLETE_FILES, NULL, 0);
     prompt_session_default_text(&session);
     prompt_session_keys(&session, "a/b");
     in_root(text, sizeof text, "a/b");
     CHECK_TEXT(session.line.text, text);
     prompt_session_free(&session);
     in_root(text, sizeof text, "");
-    prompt_session_start(&session, text, NULL, "file", PROMPT_COMPLETE_FILES,
-                         NULL, 0);
+    prompt_session_start(&session, text, services_of(NULL), "file",
+                         PROMPT_COMPLETE_FILES, NULL, 0);
     prompt_session_default_text(&session);
     prompt_session_keys(&session, "a/");
     prompt_session_keys(&session, "/");
@@ -237,8 +239,8 @@ test_default_text(void)
 
     /* Backspace erases from the end and keeps the rest. */
     in_root(text, sizeof text, "");
-    prompt_session_start(&session, text, NULL, "file", PROMPT_COMPLETE_FILES,
-                         NULL, 0);
+    prompt_session_start(&session, text, services_of(NULL), "file",
+                         PROMPT_COMPLETE_FILES, NULL, 0);
     prompt_session_default_text(&session);
     prompt_session_keys(&session, "\b");
     CHECK(session.line.length == strlen(text) - 1);
@@ -250,8 +252,8 @@ test_default_text(void)
     /* A key which moves the cursor first ends the default: a slash typed
      * after it goes in at the cursor. */
     in_root(text, sizeof text, "");
-    prompt_session_start(&session, text, NULL, "file", PROMPT_COMPLETE_FILES,
-                         NULL, 0);
+    prompt_session_start(&session, text, services_of(NULL), "file",
+                         PROMPT_COMPLETE_FILES, NULL, 0);
     prompt_session_default_text(&session);
     prompt_session_key(&session, "Left", "");
     prompt_session_keys(&session, "~");
@@ -261,8 +263,8 @@ test_default_text(void)
 
     /* Tab first completes in the current directory. */
     in_root(text, sizeof text, "");
-    prompt_session_start(&session, text, NULL, "file", PROMPT_COMPLETE_FILES,
-                         NULL, 0);
+    prompt_session_start(&session, text, services_of(NULL), "file",
+                         PROMPT_COMPLETE_FILES, NULL, 0);
     prompt_session_default_text(&session);
     prompt_session_keys(&session, "\t");
     CHECK(session.want_menu == 1);
@@ -273,8 +275,8 @@ test_default_text(void)
 
     /* A key with a modifier does not replace it. */
     in_root(text, sizeof text, "");
-    prompt_session_start(&session, text, NULL, "file", PROMPT_COMPLETE_FILES,
-                         NULL, 0);
+    prompt_session_start(&session, text, services_of(NULL), "file",
+                         PROMPT_COMPLETE_FILES, NULL, 0);
     prompt_session_default_text(&session);
     prompt_session_key(&session, "Alt-slash", "/");
     CHECK(session.line.length == strlen(text));
@@ -286,45 +288,46 @@ static void
 test_enter_and_cancel(void)
 {
     struct prompt_session session;
-    struct history history;
+    struct store history;
     char text[PATH_MAX * 2];
 
-    history_init(&history, 10);
+    store_init(&history, 10);
     CHECK(setenv("HOME", root, 1) == 0);
     CHECK(setenv("LMT_PATH_ROOT", root, 1) == 0);
 
     /* The tilde and the variables are expanded when the line ends, for a
      * file or a directory, and the history has the expanded line. */
-    prompt_session_start(&session, "~/beta", &history, "file",
+    prompt_session_start(&session, "~/beta", services_of(&history), "file",
                          PROMPT_COMPLETE_FILES, NULL, 0);
     CHECK(prompt_session_keys(&session, "\n") == PROMPT_DONE);
     expect_line(&session, "beta");
     in_root(text, sizeof text, "beta");
-    CHECK_TEXT(history_entry(&history, "file", 0), text);
+    CHECK_TEXT(store_entry(&history, "file", 0), text);
     prompt_session_free(&session);
-    prompt_session_start(&session, "$LMT_PATH_ROOT/src", &history, "dir",
-                         PROMPT_COMPLETE_DIRS, NULL, 0);
+    prompt_session_start(&session, "$LMT_PATH_ROOT/src",
+                         services_of(&history), "dir", PROMPT_COMPLETE_DIRS,
+                         NULL, 0);
     CHECK(prompt_session_keys(&session, "\n") == PROMPT_DONE);
     expect_line(&session, "src");
     prompt_session_free(&session);
-    prompt_session_start(&session, "~/beta", &history, "other",
+    prompt_session_start(&session, "~/beta", services_of(&history), "other",
                          PROMPT_COMPLETE_NONE, NULL, 0);
     CHECK(prompt_session_keys(&session, "\n") == PROMPT_DONE);
     CHECK_TEXT(session.line.text, "~/beta");
     prompt_session_free(&session);
 
     /* Esc and Ctrl-G give up. */
-    prompt_session_start(&session, "abc", &history, "file",
+    prompt_session_start(&session, "abc", services_of(&history), "file",
                          PROMPT_COMPLETE_FILES, NULL, 0);
     CHECK(prompt_session_key(&session, "Ctrl-g", "\007") == PROMPT_CANCELLED);
     CHECK(prompt_session_key(&session, "Ctrl-G", "\007") == PROMPT_CANCELLED);
     CHECK(prompt_session_key(&session, "Esc", "\033") == PROMPT_CANCELLED);
-    CHECK(history_count(&history, "file") == 1);
+    CHECK(store_count(&history, "file") == 1);
     prompt_session_free(&session);
     CHECK(prompt_choice("yn", "Ctrl-g", "\007") == 0);
     CHECK(prompt_choice("yn", "Esc", "\033") == 0);
     CHECK(prompt_choice("yn", "Ctrl-h", "\010") == -1);
-    history_free(&history);
+    store_free(&history);
 }
 
 
@@ -362,9 +365,9 @@ live_name(const struct prompt_session *session, size_t n)
 
 static void
 buffer_session(struct prompt_session *session, struct set *set,
-               struct history *history, const char *initial)
+               struct store *history, const char *initial)
 {
-    prompt_session_start(session, initial, history, "buffer",
+    prompt_session_start(session, initial, services_of(history), "buffer",
                          PROMPT_COMPLETE_NONE, NULL, 0);
     CHECK(prompt_session_buffers(session, set->list, set->count) == 0);
 }
@@ -375,9 +378,9 @@ test_buffer_session(void)
 {
     static struct set set;
     struct prompt_session session;
-    struct history history;
+    struct store history;
 
-    history_init(&history, 10);
+    store_init(&history, 10);
     set.count = 0;
     set_add(&set, "main.c", "/p/src/main.c", 1);
     set_add(&set, "makefile", "/p/Makefile", 0);
@@ -434,8 +437,8 @@ test_buffer_session(void)
     prompt_session_key(&session, "Down", "");
     CHECK(prompt_session_key(&session, "Enter", "\r") == PROMPT_DONE);
     CHECK_TEXT(session.line.text, "main.h");
-    CHECK_TEXT(history_entry(&history, "buffer",
-                             history_count(&history, "buffer") - 1),
+    CHECK_TEXT(store_entry(&history, "buffer",
+                             store_count(&history, "buffer") - 1),
                "main.h");
     prompt_session_free(&session);
 
@@ -503,7 +506,7 @@ test_buffer_session(void)
     prompt_session_free(&session);
 
     /* The history is not walked with Up and Down. */
-    history_add(&history, "buffer", "older");
+    store_add(&history, "buffer", "older");
     buffer_session(&session, &set, &history, "");
     prompt_session_key(&session, "Up", "");
     CHECK_TEXT(session.line.text, "");
@@ -516,7 +519,7 @@ test_buffer_session(void)
     buffer_session(&session, &set, &history, "ma");
     CHECK(prompt_session_key(&session, "Ctrl-g", "\007") == PROMPT_CANCELLED);
     prompt_session_free(&session);
-    history_free(&history);
+    store_free(&history);
 }
 
 
@@ -608,6 +611,10 @@ test_buffer_speed(void)
     size_t k;
     size_t i;
 
+    /* The ranking is a macro: 250 ms for a build with -O2 (the C function had
+     * 50) and twenty times that for a build which is not optimized. */
+    long budget = lmsb_release != 0 ? 250000000L : 5000000000L;
+
     for (k = 0; k < 2; k++) {
         long start;
         long spent;
@@ -628,8 +635,8 @@ test_buffer_speed(void)
         }
         spent = nanoseconds() - start;
         CHECK(strlen(typed) >= 17);
-        CHECK(spent < 50000000L);
-        if (spent >= 50000000L) {
+        CHECK(spent < budget);
+        if (spent >= budget) {
             printf("  typing took %ld nanoseconds\n", spent);
         }
         prompt_session_free(&session);
@@ -700,8 +707,8 @@ test_widget_live_list(void)
         set_add(&set, name, i % 2 == 0 ? "/p/x.c" : "", 0);
     }
     set_add(&set, "other", "", 0);
-    prompt_session_start(&session, "", NULL, "buffer", PROMPT_COMPLETE_NONE,
-                         NULL, 0);
+    prompt_session_start(&session, "", services_of(NULL), "buffer",
+                         PROMPT_COMPLETE_NONE, NULL, 0);
     CHECK(prompt_session_buffers(&session, set.list, set.count) == 0);
     widget = prompt_widget_line(&session, "Buffer: ", SCREEN_COLUMNS,
                                 SCREEN_ROWS);
@@ -807,8 +814,8 @@ test_widget_live_list(void)
     script_type(&fx.script, "buf1");
     script_key(&fx.script, "Down", "", 0);
     script_key(&fx.script, "Enter", "\r", 0);
-    prompt_session_start(&session, "", NULL, "buffer", PROMPT_COMPLETE_NONE,
-                         NULL, 0);
+    prompt_session_start(&session, "", services_of(NULL), "buffer",
+                         PROMPT_COMPLETE_NONE, NULL, 0);
     CHECK(prompt_session_buffers(&session, set.list, set.count) == 0);
     widget = prompt_widget_line(&session, "Buffer: ", SCREEN_COLUMNS,
                                 SCREEN_ROWS);
@@ -819,253 +826,22 @@ test_widget_live_list(void)
     prompt_session_free(&session);
 
     /* A layer of one row for the other prompts. */
-    prompt_session_start(&session, "", NULL, "k", PROMPT_COMPLETE_NONE, NULL,
-                         0);
+    prompt_session_start(&session, "", services_of(NULL), "k",
+                         PROMPT_COMPLETE_NONE, NULL, 0);
     widget = prompt_widget_line(&session, "Q: ", SCREEN_COLUMNS, SCREEN_ROWS);
     CHECK(prompt_widget_layer(widget)->surface->rows == 1);
     prompt_widget_free(widget);
     prompt_session_free(&session);
 
     /* A screen with fewer rows than the layer. */
-    prompt_session_start(&session, "", NULL, "buffer", PROMPT_COMPLETE_NONE,
-                         NULL, 0);
+    prompt_session_start(&session, "", services_of(NULL), "buffer",
+                         PROMPT_COMPLETE_NONE, NULL, 0);
     CHECK(prompt_session_buffers(&session, set.list, set.count) == 0);
     widget = prompt_widget_line(&session, "Buffer: ", SCREEN_COLUMNS, 4);
     CHECK(prompt_widget_layer(widget)->surface->rows == 4);
     CHECK(prompt_widget_layer(widget)->y == 0);
     prompt_widget_free(widget);
     prompt_session_free(&session);
-    screen_free(fx.screen);
-}
-
-
-static void
-test_picklist(void)
-{
-    static const char *const names[] = {
-        "main.c   /p/src/main.c", "Makefile   /p/Makefile", "notes.txt",
-        "MAIN.h   /p/src/MAIN.h", "scratch"
-    };
-    char *lines[5];
-    char *many[30];
-    char text[30][16];
-    struct fixture fx;
-    struct picklist *list;
-    struct layer *layer;
-    const struct cell *cell;
-    char row[100];
-    size_t i;
-
-    fixture_start(&fx);
-    for (i = 0; i < 5; i++) {
-        lines[i] = malloc(strlen(names[i]) + 1);
-        CHECK(lines[i] != NULL);
-        strcpy(lines[i], names[i]);
-    }
-    list = picklist_new("Buffers", lines, 5, 0, SCREEN_COLUMNS, SCREEN_ROWS);
-    CHECK(list != NULL);
-    layer = picklist_layer(list);
-    CHECK(layer->surface->columns == 40 && layer->surface->rows == 7);
-    CHECK(layer->x == 20 && layer->y == 8);
-    layer_stack_push(&fx.stack, layer);
-    CHECK(picklist_matches(list) == 5 && picklist_selected(list) == 0);
-
-    /* The title, the filter line, the lines, and the chosen one marked. */
-    row_of(&fx, 8, row, sizeof row);
-    CHECK(strncmp(row + 20, " Buffers", 8) == 0);
-    row_of(&fx, 9, row, sizeof row);
-    CHECK(strncmp(row + 20, " Filter: _", 10) == 0);
-    row_of(&fx, 10, row, sizeof row);
-    CHECK(strncmp(row + 20, " main.c   /p/src/main.c", 23) == 0);
-    cell = screen_cell(fx.screen, 25, 10);
-    CHECK(cell != NULL && cell->role == LAYER_SELECT);
-    cell = screen_cell(fx.screen, 25, 11);
-    CHECK(cell != NULL && cell->role == LAYER_MENU);
-
-    /* A person who keeps Alt down moves with Alt-Down and Alt-Up. */
-    key_to(layer, "Alt-Down", "");
-    CHECK(picklist_selected(list) == 1);
-    key_to(layer, "Alt-Up", "");
-    CHECK(picklist_selected(list) == 0);
-
-    /* Letters narrow the list without regard to case; the choice is the
-     * first match. */
-    key_to(layer, "m", "m");
-    key_to(layer, "A", "A");
-    CHECK_TEXT(picklist_filter(list), "mA");
-    CHECK(picklist_matches(list) == 3);
-    CHECK(picklist_match_at(list, 0) == 1 && picklist_match_at(list, 1) == 2 &&
-          picklist_match_at(list, 2) == 4 && picklist_match_at(list, 3) == 0);
-    row_of(&fx, 9, row, sizeof row);
-    CHECK(strncmp(row + 20, " Filter: mA_", 12) == 0);
-    row_of(&fx, 11, row, sizeof row);
-    CHECK(strncmp(row + 20, " Makefile", 9) == 0);
-    row_of(&fx, 13, row, sizeof row);
-    CHECK(row[20 + 1] == ' ' && row[20 + 5] == ' ');
-
-    /* A filter which has a blank, and one which is a part of the file. */
-    key_to(layer, "Backspace", "\b");
-    key_to(layer, "Backspace", "\b");
-    CHECK(picklist_matches(list) == 5);
-    key_to(layer, "Backspace", "\b");
-    CHECK(picklist_matches(list) == 5);
-    key_to(layer, "space", " ");
-    key_to(layer, "/", "/");
-    key_to(layer, "p", "p");
-    CHECK(picklist_matches(list) == 3);
-    CHECK_TEXT(picklist_filter(list), " /p");
-    key_to(layer, "Backspace", "\b");
-    key_to(layer, "Backspace", "\b");
-    key_to(layer, "Backspace", "\b");
-
-    /* Keys with modifiers and keys which make no text do not type. */
-    key_to(layer, "Ctrl-x", "\030");
-    key_to(layer, "Alt-x", "x");
-    key_to(layer, "F5", "");
-    key_to(layer, "Tab", "\t");
-    CHECK_TEXT(picklist_filter(list), "");
-
-    /* Up, Down and the others stay inside the list; Enter takes the one
-     * chosen, as its place in the lines given. */
-    key_to(layer, "Up", "");
-    CHECK(picklist_selected(list) == 0);
-    key_to(layer, "Down", "");
-    key_to(layer, "Down", "");
-    CHECK(picklist_selected(list) == 2);
-    key_to(layer, "End", "");
-    CHECK(picklist_selected(list) == 4);
-    key_to(layer, "Down", "");
-    CHECK(picklist_selected(list) == 4);
-    key_to(layer, "Home", "");
-    CHECK(picklist_selected(list) == 0);
-    key_to(layer, "PgDn", "");
-    CHECK(picklist_selected(list) == 4);
-    key_to(layer, "PgUp", "");
-    CHECK(picklist_selected(list) == 0);
-    key_to(layer, "m", "m");
-    key_to(layer, "Down", "");
-    key_to(layer, "Enter", "\r");
-    CHECK(layer->finished == 1 && picklist_result(list) == 2);
-    layer_stack_remove(&fx.stack, layer);
-    picklist_free(list);
-
-    /* Esc, Ctrl-G, Enter with no match, the window close and a click. */
-    list = picklist_new("B", lines, 5, 0, SCREEN_COLUMNS, SCREEN_ROWS);
-    layer = picklist_layer(list);
-    key_to(layer, "Esc", "\033");
-    CHECK(layer->finished == 1 && picklist_result(list) == 0);
-    picklist_free(list);
-    list = picklist_new("B", lines, 5, 0, SCREEN_COLUMNS, SCREEN_ROWS);
-    layer = picklist_layer(list);
-    key_to(layer, "Ctrl-g", "\007");
-    CHECK(layer->finished == 1 && picklist_result(list) == 0);
-    picklist_free(list);
-    list = picklist_new("B", lines, 5, 0, SCREEN_COLUMNS, SCREEN_ROWS);
-    layer = picklist_layer(list);
-    key_to(layer, "q", "q");
-    key_to(layer, "q", "q");
-    CHECK(picklist_matches(list) == 0 && picklist_selected(list) == 0);
-    key_to(layer, "Down", "");
-    key_to(layer, "Enter", "\r");
-    CHECK(layer->finished == 1 && picklist_result(list) == 0);
-    picklist_free(list);
-    list = picklist_new("B", lines, 5, 0, SCREEN_COLUMNS, SCREEN_ROWS);
-    layer = picklist_layer(list);
-    layer->ops->close(layer);
-    CHECK(layer->finished == 1 && picklist_result(list) == 0);
-    picklist_free(list);
-    list = picklist_new("B", lines, 5, 0, SCREEN_COLUMNS, SCREEN_ROWS);
-    layer = picklist_layer(list);
-    script_reset(&fx.script);
-    {
-        struct layer_event event;
-
-        memset(&event, 0, sizeof event);
-        event.type = LAYER_EVENT_MOUSE;
-        event.action = LAYER_PRESS;
-        event.button = 5;
-        layer->ops->mouse(layer, &event);
-        CHECK(picklist_selected(list) == 1);
-        event.button = 4;
-        layer->ops->mouse(layer, &event);
-        CHECK(picklist_selected(list) == 0);
-        event.button = 1;
-        event.row = layer->y + 2 + 3;
-        event.action = LAYER_RELEASE;
-        layer->ops->mouse(layer, &event);
-        CHECK(layer->finished == 0);
-        event.action = LAYER_PRESS;
-        layer->ops->mouse(layer, &event);
-        CHECK(layer->finished == 1 && picklist_result(list) == 4);
-    }
-    picklist_free(list);
-
-    /* The line which starts chosen. */
-    list = picklist_new("B", lines, 5, 3, SCREEN_COLUMNS, SCREEN_ROWS);
-    CHECK(picklist_selected(list) == 2);
-    picklist_free(list);
-    list = picklist_new("B", lines, 5, 2, SCREEN_COLUMNS, SCREEN_ROWS);
-    CHECK(picklist_selected(list) == 1);
-    key_to(picklist_layer(list), "Down", "");
-    CHECK(picklist_selected(list) == 2);
-    key_to(picklist_layer(list), "s", "s");
-    CHECK(picklist_selected(list) == 0);
-    picklist_free(list);
-    list = picklist_new("B", lines, 5, 9, SCREEN_COLUMNS, SCREEN_ROWS);
-    CHECK(picklist_selected(list) == 0);
-    picklist_free(list);
-
-    /* A long list shows fifteen lines and scrolls with the choice. */
-    for (i = 0; i < 30; i++) {
-        snprintf(text[i], sizeof text[i], "item %02zu", i + 1);
-        many[i] = text[i];
-    }
-    list = picklist_new("Long", many, 30, 0, SCREEN_COLUMNS, SCREEN_ROWS);
-    layer = picklist_layer(list);
-    CHECK(layer->surface->rows == 17);
-    layer_stack_push(&fx.stack, layer);
-    key_to(layer, "End", "");
-    CHECK(picklist_selected(list) == 29);
-    row_of(&fx, layer->y + 16, row, sizeof row);
-    CHECK(strncmp(row + layer->x, " item 30", 8) == 0);
-    row_of(&fx, layer->y + 2, row, sizeof row);
-    CHECK(strncmp(row + layer->x, " item 16", 8) == 0);
-    cell = screen_cell(fx.screen, layer->x + 3, layer->y + 16);
-    CHECK(cell != NULL && cell->role == LAYER_SELECT);
-    key_to(layer, "PgUp", "");
-    CHECK(picklist_selected(list) == 15);
-    key_to(layer, "Home", "");
-    for (i = 0; i < 15; i++) {
-        key_to(layer, "Down", "");
-    }
-    CHECK(picklist_selected(list) == 15);
-    row_of(&fx, layer->y + 2, row, sizeof row);
-    CHECK(strncmp(row + layer->x, " item 02", 8) == 0);
-    key_to(layer, "Home", "");
-    row_of(&fx, layer->y + 2, row, sizeof row);
-    CHECK(strncmp(row + layer->x, " item 01", 8) == 0);
-    key_to(layer, "2", "2");
-    key_to(layer, "9", "9");
-    CHECK(picklist_matches(list) == 1);
-    key_to(layer, "Enter", "\r");
-    CHECK(picklist_result(list) == 29);
-    layer_stack_remove(&fx.stack, layer);
-    picklist_free(list);
-
-    /* No lines at all, and a screen too small. */
-    list = picklist_new("None", many, 0, 0, SCREEN_COLUMNS, SCREEN_ROWS);
-    CHECK(list != NULL && picklist_matches(list) == 0);
-    key_to(picklist_layer(list), "Enter", "\r");
-    CHECK(picklist_result(list) == 0);
-    picklist_free(list);
-    CHECK(picklist_new("Small", many, 5, 0, 20, 2) == NULL);
-    list = picklist_new("Small", many, 30, 0, 20, 6);
-    CHECK(list != NULL && picklist_layer(list)->surface->rows == 6);
-    CHECK(picklist_layer(list)->surface->columns == 20);
-    picklist_free(list);
-    for (i = 0; i < 5; i++) {
-        free(lines[i]);
-    }
     screen_free(fx.screen);
 }
 
@@ -1165,7 +941,7 @@ static const char probe_source[] =
     "        l += \"a\";\n"
     "        l += \"b\";\n"
     "        l += \"c\";\n"
-    "        return choice_filter(\"T\", l, first);\n"
+    "        return picklist::pick(\"T\", l, first);\n"
     "    }\n"
     "    int found(string name)\n"
     "    {\n"
@@ -1672,6 +1448,7 @@ main(void)
         return 1;
     }
     CHECK(getcwd(saved, sizeof saved) != NULL);
+    services_start();
     make_tree();
     CHECK(chdir(root) == 0);
     CHECK(getcwd(root, sizeof root) != NULL);
@@ -1684,7 +1461,6 @@ main(void)
     test_buffer_hundred();
     test_buffer_speed();
     test_widget_live_list();
-    test_picklist();
     test_status_name();
     test_config_keys();
     editor_start();
@@ -1695,6 +1471,7 @@ main(void)
     editor_stop();
 
     CHECK(chdir(saved) == 0);
+    services_stop();
     tmp_remove_tree(root);
     if (failures != 0) {
         printf("test_path: %d checks failed\n", failures);

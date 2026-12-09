@@ -631,6 +631,7 @@ static char probe_dirs[1][PATH_MAX];
 static char message_text[EDITOR_MESSAGE];
 static struct session_env *env;
 
+
 static const char probe_source[] =
     "module rprobe {\n"
     "    string s1;\n"
@@ -1141,6 +1142,39 @@ test_list(void)
 }
 
 
+/* The choices which complete the text, from the macro of the editor which
+ * the prompt asks (complete::path). */
+static int
+macro_choices(const char *text, int dirs_only, int ignore_case,
+              struct completion *found)
+{
+    struct macro_value args[3];
+    struct macro_value result;
+    struct macro_error error;
+    size_t i;
+
+    memset(args, 0, sizeof args);
+    memset(&result, 0, sizeof result);
+    memset(found, 0, sizeof *found);
+    CHECK(macro_value_set_string(&args[0], text) == 0);
+    macro_value_set_int(&args[1], dirs_only);
+    macro_value_set_int(&args[2], ignore_case);
+    if (macro_call(ed.engine, "complete::path", args, 3, &result, &error) !=
+        0) {
+        macro_value_clear(&args[0]);
+
+        return 1;
+    }
+    for (i = 0; result.type == MACRO_LIST && i < result.list->count; i++) {
+        CHECK(completion_add(found, result.list->items[i].s, "") == 0);
+    }
+    macro_value_clear(&args[0]);
+    macro_value_clear(&result);
+
+    return 0;
+}
+
+
 /* The names which complete a text, as one string. */
 static char completed[8192];
 
@@ -1155,11 +1189,11 @@ complete_text(const char *text, int dirs_only)
     /* A directory which the cache does not have is asked for by the first
      * call, and the macros read it; the answer is in the second call. */
     if (strncmp(text, "/ssh:", 5) == 0) {
-        CHECK(complete_path(text, dirs_only, 0, &found) == 0);
+        CHECK(macro_choices(text, dirs_only, 0, &found) == 0);
         completion_free(&found);
         wait_jobs();
     }
-    CHECK(complete_path(text, dirs_only, 0, &found) == 0);
+    CHECK(macro_choices(text, dirs_only, 0, &found) == 0);
     for (i = 0; i < found.count; i++) {
         size_t used = strlen(completed);
 

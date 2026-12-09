@@ -678,8 +678,8 @@ parse_edit(struct dialog *dialog, struct control *control, struct scan *scan,
         if (found != 2 && initial[0] != '\0') {
             return fail(message, "the initial text is not one of the choices");
         }
-        prompt_session_start(&control->session, "", NULL, "",
-                             PROMPT_COMPLETE_NONE, NULL, 0);
+        prompt_session_start(&control->session, "", prompt_default_services(),
+                             "", PROMPT_COMPLETE_NONE, NULL, 0);
         choice_show(control);
 
         return 0;
@@ -696,9 +696,10 @@ parse_edit(struct dialog *dialog, struct control *control, struct scan *scan,
         initial[0] != '\0') {
         return fail(message, "the initial text is not a number");
     }
-    prompt_session_start(&control->session, initial, NULL, "",
-                         control->kind == EDIT_FILE ? PROMPT_COMPLETE_FILES :
-                         PROMPT_COMPLETE_NONE, NULL, 0);
+    prompt_session_start(&control->session, initial, prompt_default_services(),
+                         "", control->kind == EDIT_FILE ?
+                         PROMPT_COMPLETE_FILES : PROMPT_COMPLETE_NONE, NULL,
+                         0);
     if (select_text != 0) {
         prompt_session_select_all(&control->session);
     }

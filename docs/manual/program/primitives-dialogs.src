@@ -93,59 +93,7 @@ Argument | Type
 .end
 Result: The letter as a number (121 for y), or 0.
 Messages: none.
-Related: {c:choice_filter}, {x:prog-primitives-dialogs-choice-filter}.
-
-.h3 choice_filter [prog-primitives-dialogs-choice-filter]
-A list of the items with a filter line.  Letters typed narrow the list to the
-items which contain them (case does not matter), Backspace widens it again,
-and the first match is chosen.  Up, Down, PgUp, PgDn, Home and End move the
-choice, Enter takes it, Esc gives up. first is the item which starts chosen
-(from 1).  The macro {c:dialog::pick_filter} (title, items) is the same with
-first 1.
-.code
-choice_filter (string title, list items, int first)
-.end
-Arguments:
-.table 18 43
-Argument | Type
-{c:title} | a string
-{c:items} | a list
-{c:first} | an int
-.end
-Result: The place of the item chosen in the list as it was given, from 1,
-or 0.
-Messages: none.
-Related: {c:choice_filter_delete},
-{x:prog-primitives-dialogs-choice-filter-delete}.
-
-.h3 choice_filter_delete [prog-primitives-dialogs-choice-filter-delete]
-Shows the list of {c:choice_filter}, with items that can be deleted.  The
-choice starts with the filter given, and with the match chosen which is the
-item first or the next one after it (else the last match).  Del or Ctrl-minus
-end it with the request to delete the chosen item; nothing is deleted by the
-primitive.
-.code
-choice_filter_delete (string title,
-                      list items,
-                      int first,
-                      string filter,
-                      out string filter_now)
-.end
-Arguments:
-.table 18 43
-Argument | Type
-{c:title} | a string
-{c:items} | a list
-{c:first} | an int
-{c:filter} | a string
-{c:filter_now} | a variable of type string, set by the primitive
-.end
-Result: The place of the item chosen with Enter, from 1; the place with a
-minus sign for an item to delete; or 0 for Esc.  {c:filter_now} gets the
-filter as it was at the end, so that a macro can show the list again as it
-was.
-Messages: none.
-Related: {c:choice_filter}, {x:prog-primitives-dialogs-choice-filter}.
+Related: {c:choice_list}, {x:prog-primitives-dialogs-choice-list}.
 
 .h3 choice_list [prog-primitives-dialogs-choice-list]
 A dialog with a list box, OK and Cancel.  An int in the list is shown as a
@@ -162,8 +110,7 @@ Argument | Type
 .end
 Result: The item chosen, from 1, or 0 for Cancel.
 Messages: none.
-Related: {c:choice_filter_delete},
-{x:prog-primitives-dialogs-choice-filter-delete}.
+Related: {c:menu_run}, {x:prog-primitives-dialogs-menu-run}.
 
 .h3 dialog_create [prog-primitives-dialogs-dialog-create]
 Makes the dialog.
@@ -328,52 +275,6 @@ Argument | Type
 Result: 1.
 Messages: none.
 Related: {c:dialog_set_int}, {x:prog-primitives-dialogs-dialog-set-int}.
-
-.h3 history_add [prog-primitives-dialogs-history-add]
-Adds a line to the history of a kind of prompt (an empty line is not kept; a
-line which is there goes to the end).
-.code
-history_add (string kind, string text)
-.end
-Arguments:
-.table 18 43
-Argument | Type
-{c:kind} | a string
-{c:text} | a string
-.end
-Result: 1.
-Messages: none.
-Related: {c:history_count}, {x:prog-primitives-dialogs-history-count}.
-
-.h3 history_count [prog-primitives-dialogs-history-count]
-Returns the number of lines of that history.
-.code
-history_count (string kind)
-.end
-Arguments:
-.table 18 43
-Argument | Type
-{c:kind} | a string
-.end
-Result: The number of lines of that history.
-Messages: none.
-Related: {c:history_add}, {x:prog-primitives-dialogs-history-add}.
-
-.h3 history_get [prog-primitives-dialogs-history-get]
-Line n of the history, from 1 (the oldest).
-.code
-history_get (string kind, int n, out string text)
-.end
-Arguments:
-.table 18 43
-Argument | Type
-{c:kind} | a string
-{c:n} | an int
-{c:text} | a variable of type string, set by the primitive
-.end
-Result: 1, or 0 if there is none.
-Messages: none.
-Related: {c:history_count}, {x:prog-primitives-dialogs-history-count}.
 
 .h3 menu_run [prog-primitives-dialogs-menu-run]
 A pop-up menu in the middle of the screen.  The entries are strings: & marks

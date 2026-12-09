@@ -2827,11 +2827,12 @@ format".
           {
               string first, last;
 
-              history_add("search", "alpha");
-              history_add("search", "beta");
-              history_add("search", "alpha");     // Moves to the end.
-              history_get("search", 1, first);
-              history_get("search", history_count("search"), last);
+              prompt::history_add("search", "alpha");
+              prompt::history_add("search", "beta");
+              prompt::history_add("search", "alpha");     // Moves to the end.
+              prompt::history_get("search", 1, first);
+              prompt::history_get("search", prompt::history_count("search"),
+                                  last);
               return first + " " + last;
           }
 
@@ -2853,7 +2854,7 @@ format".
           }
       }
   [history_demo.expect]
-      editor
+      session
       run history_demo::lines
       result "beta alpha"
       run history_demo::levels
@@ -4875,25 +4876,27 @@ primitive which waits for the person returns 0.
       as a number.  first is the item which starts selected (from 1).
       Returns the item chosen, from 1, or 0 for Cancel.
 
-  choice_filter (string title, list items, int first)
-      A list of the items with a filter line.  Letters typed narrow the list to
-      the items which contain them (case does not matter), Backspace widens it
-      again, and the first match is chosen.  Up, Down, PgUp, PgDn, Home and
-      End move the choice, Enter takes it, Esc gives up.  first is the item
-      which starts chosen (from 1).  Returns the place of the item chosen in
-      the list as it was given, from 1, or 0.  The macro dialog::pick_filter
-      (title, items) is the same with first 1.
+  picklist::pick (string title, list items, int first)
+      A list of the items with a filter line, a modal layer written in macros
+      (macros/picklist.cb) which waits with layer_wait.  Letters typed narrow
+      the list to the items which contain them (case does not matter),
+      Backspace widens it again, and the first match is chosen.  Up, Down,
+      PgUp, PgDn, Home and End move the choice, Enter takes it, a click on an
+      item takes it, the wheel moves the choice, Esc gives up.  first is the
+      item which starts chosen (from 1).  Returns the place of the item
+      chosen in the list as it was given, from 1, or 0.  The macro
+      dialog::pick_filter (title, items) is the same with first 1.
 
-  choice_filter_delete (string title, list items, int first, string filter,
-                        out string filter_now)
-      Like choice_filter, for a list whose items can be deleted: it starts
-      with the filter given, and with the match chosen which is the item
+  picklist::pick_delete (string title, list items, int first, string start,
+                         out string filter)
+      Like picklist::pick, for a list whose items can be deleted: it starts
+      with the filter start, and with the match chosen which is the item
       first or the next one after it (else the last match).  Del or
       Ctrl-minus end it with the request to delete the chosen item; nothing
-      is deleted by the primitive.  Returns the place of the item chosen with
+      is deleted by the macro.  Returns the place of the item chosen with
       Enter, from 1; the place with a minus sign for an item to delete; or 0
-      for Esc.  filter_now gets the filter as it was at the end, so that a
-      macro can show the list again as it was.
+      for Esc.  filter gets the filter as it was at the end, so that a macro
+      can show the list again as it was.
 
   ask_key (string question, string choices)
       A question of one key on the command line.  The choices are the
@@ -4923,16 +4926,27 @@ primitive which waits for the person returns 0.
       The list of names which Tab completes in a prompt with the completion
       "name".  Returns 1.
 
-  history_add (string kind, string text)
-      Adds a line to the history of a kind of prompt (an empty line is not
-      kept; a line which is there goes to the end).  Returns 1.
+  prompt::history_add (string kind, string text)
+      Adds a line to the history of a kind of prompt, kept in the state of the
+      session (macros/prompt.cb).  An empty line is not kept; a line which is
+      there goes to the end.  Returns 1, or 0 when the state refuses it (a
+      kind whose name says it holds secrets, a line with a line end).
 
-  history_count (string kind)
+  prompt::history_count (string kind)
       The number of lines of that history.
 
-  history_get (string kind, int n, out string text)
+  prompt::history_get (string kind, int n, out string text)
       Line n of the history, from 1 (the oldest).  Returns 1, or 0 if there
       is none.
+
+  prompt::history_lines (string kind)
+      The lines of that history as a list, the oldest first.  The prompt asks
+      for it when the person walks the history with Up and Down.
+
+  prompt::history_name (string kind)
+      The name under which the history of the kind is kept in the state: the
+      letters in lower case and an underscore for every character which a name
+      of the state cannot have.
 
   [dialog_demo.cb]
       module dialog_demo {
@@ -5007,8 +5021,8 @@ primitive which waits for the person returns 0.
               string text;
               int chosen;
 
-              chosen = choice_filter_delete("Pick", ["alpha", "beta"], 1, "al",
-                                            filter);
+              chosen = picklist::pick_delete("Pick", ["alpha", "beta"], 1,
+                                             "al", filter);
               sprintf(text, "%d %s", chosen, filter);
               return text;
           }
@@ -5017,7 +5031,7 @@ primitive which waits for the person returns 0.
           // gives 0 when no person is there to answer.
           int waiting(void)
           {
-              return choice_filter("Pick", ["alpha", "beta"], 1);
+              return picklist::pick("Pick", ["alpha", "beta"], 1);
           }
       }
   [pick_demo.expect]
@@ -5127,11 +5141,12 @@ primitive which waits for the person returns 0.
           {
               string first, last;
 
-              history_add("search", "alpha");
-              history_add("search", "beta");
-              history_add("search", "alpha");     // Moves to the end.
-              history_get("search", 1, first);
-              history_get("search", history_count("search"), last);
+              prompt::history_add("search", "alpha");
+              prompt::history_add("search", "beta");
+              prompt::history_add("search", "alpha");     // Moves to the end.
+              prompt::history_get("search", 1, first);
+              prompt::history_get("search", prompt::history_count("search"),
+                                  last);
               return first + " " + last;
           }
 
@@ -9122,6 +9137,17 @@ is "YYYY-MM-DD HH:MM" in the local time of the file.
       taken out by the text alone (links are not looked at; ".." at the root
       stays there).  Returns "" and keeps the reason if the name is too long.
 
+  dir_names (string path, out list names, int flags)
+      The names of a directory, in no order, with a slash after the name of a
+      directory (a link to a directory too), and nothing else about them.  It
+      is made for the macros which only need the names, such as the completion
+      of a name: it does not look at the files, so a directory of fifty
+      thousand names takes about the time of one read of it, where dir_list
+      takes seconds.  Flag 1 lists the names which start with a dot (not "."
+      and ".."); a name /ssh:HOST:/PATH reads the entries which the macros of
+      the remote files gave to dircache_put.  Returns the number of names, or
+      -1 with the reason kept (inq_dir_error); names is then empty.
+
   dir_match (string pattern, string name)
       1 if the name matches.  A pattern with one of the characters * ? [ is a
       shell pattern for the whole name (case matters); any other pattern
@@ -9132,6 +9158,12 @@ is "YYYY-MM-DD HH:MM" in the local time of the file.
       text.  Relative names of every primitive, the terminal window and the
       build are relative to it.  Returns 1, or 0 with the reason kept (the
       directory was removed, say).
+
+  path_expand (string text, out string expanded)
+      Expands a leading tilde and $NAME or ${NAME} of the text, as a prompt
+      does before it uses a name.  A variable which is not set, and a tilde
+      when HOME is not set, stay as they are.  Returns 1, or 0 when the
+      result is too long (expanded is then not changed).
 
   set_cwd (string path)
       Makes the path the current directory.  A leading tilde and $NAME or
@@ -9218,6 +9250,12 @@ is "YYYY-MM-DD HH:MM" in the local time of the file.
       directory and of its parent.  "!" and a sentence says that the
       directory cannot be read.  Eight directories are kept.  Returns 1, or
       0 with the reason kept.
+
+  dircache_miss (string directory)
+      Tells the editor that the completion of a name needed the directory and
+      did not find it in the cache: the command of dircache_want is queued
+      with the name, and the prompt which waits for the completion is told
+      when a directory has been given.  Returns 1.
 
   dircache_want (string command)
       The macro command which is queued, with the whole name of a directory,
@@ -10369,6 +10407,15 @@ docs/MACRO-REDESIGN.txt, sections 7 and 9.
       Fills an area of the layer with blanks in the role of the colors.
       Returns: 1, or 0 if there is no layer.
 
+  layer_mouse (string command)
+      Gives the layer which is on top a command for the mouse: it gets each
+      press of a button and each step of the wheel as the arguments ACTION
+      BUTTON ROW COLUMN CLICKS ID, with the place relative to the layer (from
+      0), and gives 1 to keep the layer or 0 to close it.  The button is 1
+      left, 2 middle, 3 right, 4 wheel up and 5 wheel down; a wheel step is
+      dropped when the wheel is turned off.  An empty command takes it away.
+      Returns: 1, or 0 if there is no layer.
+
   layer_pop ()
       Closes the layer of a macro which is on top.  Returns: 1, or 0 if
       there is none.
@@ -10389,6 +10436,13 @@ docs/MACRO-REDESIGN.txt, sections 7 and 9.
       Writes text into the layer of a macro which is on top, at the row and
       column of the layer (from 0), in the role of the colors (0 to 7).
       Returns: 1, or 0 if there is no layer.
+
+  layer_wait ()
+      Gives the keys to the layer which is on top until it is closed, as a
+      dialog does, and returns when it is closed and gone.  The macro which
+      called it waits; the events of the core run as in any modal wait.
+      Returns: 1, or 0 with the reason in inq_core_error when there is no
+      layer or the editor has no front end.
 
   timer_cancel (int id)
       Stops a timer.  An event of it which waits still runs.  Returns: 1, or
@@ -10956,9 +11010,11 @@ names, with the place where each is described.
   dir_list                           9.22
   dir_mark_match                     9.22
   dir_match                          9.22
+  dir_names                          9.22
   dir_pick                           9.22
   dircache_forget                    9.22
   dircache_has                       9.22
+  dircache_miss                      9.22
   dircache_put                       9.22
   dircache_want                      9.22
   dired::here                        9.22
@@ -11066,9 +11122,11 @@ names, with the place where each is described.
   helpdata::visit                  9.24
   inq_prior_command                  9.24
   layer_fill                         9.30
+  layer_mouse                        9.30
   layer_pop                          9.30
   layer_push                         9.30
   layer_text                         9.30
+  layer_wait                         9.30
   list_slice                         9.27
   list_sort                          9.27
   list_unique                        9.27
@@ -11096,8 +11154,6 @@ names, with the place where each is described.
   case                               7.3
   change_window                      9.9
   check_brackets                     9.12
-  choice_filter                      9.10
-  choice_filter_delete               9.10
   choice_list                        9.10
   claude::run                       9.21
   claude::send_location             9.21
@@ -11223,9 +11279,6 @@ names, with the place where each is described.
   highlight_role                     9.19
   highlight_set                      9.19
   highlight_set_limit                9.19
-  history_add                        9.10
-  history_count                      9.10
-  history_get                        9.10
   ide::start                         9.14
   ide::start_at                      9.14
   ide::status                        9.14
@@ -11381,7 +11434,10 @@ names, with the place where each is described.
   page_down                          9.6
   page_up                            9.6
   paste                              9.8
+  path_expand                        9.22
   pause_on_error                     9.3
+  picklist::pick                     9.10
+  picklist::pick_delete              9.10
   pid_alive                          9.25
   playback                           9.15
   popup::load                        9.14
@@ -11393,6 +11449,11 @@ names, with the place where each is described.
   process                            9.25
   prompt::command                    9.14
   prompt::file                       9.14
+  prompt::history_add                9.10
+  prompt::history_count              9.10
+  prompt::history_get                9.10
+  prompt::history_lines              9.10
+  prompt::history_name               9.10
   prompt::line                       9.14
   prompt::yes_no                     9.14
   prompt_names                       9.10

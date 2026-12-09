@@ -29,6 +29,7 @@
 
 #include "check.h"
 #include "dircache.h"
+#include "prompt_services.h"
 #include "unused.h"
 
 #include <stdio.h>
@@ -65,7 +66,7 @@ complete(const char *text, int dirs_only, char *out, size_t size)
     size_t i;
 
     out[0] = '\0';
-    CHECK(dircache_complete(NULL, text, dirs_only, 0, &found) == 0);
+    CHECK(service_path(text, dirs_only, 0, &found) == 0);
     for (i = 0; i < found.count; i++) {
         size_t used = strlen(out);
 
@@ -208,13 +209,42 @@ test_complete(void)
 }
 
 
+static void
+test_miss(void)
+{
+    char message[256];
+
+    /* A call which needs a directory that is not there asks for it, and the
+     * person who waits is told once, after a directory has been given. */
+    dircache_set_want(want, NULL);
+    wanted_count = 0;
+    dircache_take_ready();
+    CHECK(dircache_take_ready() == 0);
+    dircache_miss("/ssh:h:/missing/");
+    CHECK(wanted_count == 1);
+    CHECK(strcmp(wanted, "/ssh:h:/missing/") == 0);
+    CHECK(dircache_take_ready() == 0);
+    CHECK(dircache_put("/ssh:h:/missing/", listing, message,
+                       sizeof message) == 0);
+    CHECK(dircache_take_ready() == 1);
+    CHECK(dircache_take_ready() == 0);
+    dircache_set_want(NULL, NULL);
+    dircache_miss("/ssh:h:/nobody/");
+    CHECK(wanted_count == 1);
+    CHECK(dircache_take_ready() == 0);
+}
+
+
 int
 main(void)
 {
+    services_start();
     test_put_and_stat();
     test_errors_and_forget();
     test_oldest_is_dropped();
     test_complete();
+    test_miss();
+    services_stop();
     if (failures != 0) {
         printf("test_dircache: %d checks failed\n", failures);
 

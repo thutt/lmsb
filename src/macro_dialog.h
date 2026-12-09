@@ -19,14 +19,16 @@
  * The primitives of the macro language for dialogs, menus, prompts and
  * messages: dialog_create, dialog_run, dialog_get, dialog_get_int,
  * dialog_set, dialog_set_int, dialog_set_items, dialog_free, menu_run,
- * choice_list, prompt_read, ask_key, prompt_names, history_add,
- * history_count, history_get, and the message primitives inq_message,
- * inq_msg_level, set_msg_level and pause_on_error.  What each takes and
+ * choice_list, prompt_read, ask_key, prompt_names, and the message primitives
+ * inq_message, inq_msg_level, set_msg_level and pause_on_error.  The history
+ * of the prompts and the choices of their completion are not here: the
+ * modules prompt and complete (macros/prompt.cb, macros/complete.cb) make
+ * them, and the state holds the services which ask them.  What each takes and
  * returns is in docs/MACRO-PRIMITIVES.txt.
  *
  * The state is a struct macro_dialog, which the program makes and installs
  * in the struct macro_editor of macro_edit.h.  It holds the front end of the
- * layers (layer.h), the history of the prompts, the dialogs which a macro has
+ * layers (layer.h), the services of the prompts, the dialogs which a macro has
  * made, and the settings of the messages.  Installing it also fills the two
  * hooks of the macro editor (ask and prompt) with the widgets of prompt.h, so
  * that edit_file, exit and the other primitives which ask a question use the
@@ -54,7 +56,7 @@ struct macro_editor;
 
 struct macro_dialog {
     struct layer_host *host;            /* NULL when there is no display. */
-    struct history history;
+    struct prompt_services services;    /* The history and the completion. */
     struct dialog *dialogs[MACRO_DIALOG_MAX];
     char **names;                       /* The names for completion. */
     size_t name_count;

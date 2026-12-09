@@ -35,6 +35,7 @@
 #include "conv.h"
 #include "mouse.h"
 #include "prompt.h"
+#include "prompt_services.h"
 #include "rolepick.h"
 
 #include <dirent.h>
@@ -3122,6 +3123,8 @@ main(void)
         return 1;
     }
     CHECK(getcwd(saved, sizeof saved) != NULL);
+    services_start();
+    prompt_set_default_services(&dialogs.services);
     make_file("alpha.txt");
     make_file("alpha.c");
     make_file("beta");
@@ -3176,6 +3179,8 @@ main(void)
     test_controls();
 
     CHECK(chdir(saved) == 0);
+    prompt_set_default_services(NULL);
+    services_stop();
     remove_tree(root);
     if (failures != 0) {
         printf("test_dialog: %d checks failed\n", failures);

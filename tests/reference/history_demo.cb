@@ -19,11 +19,12 @@ module history_demo {
     {
         string first, last;
 
-        history_add("search", "alpha");
-        history_add("search", "beta");
-        history_add("search", "alpha");     // Moves to the end.
-        history_get("search", 1, first);
-        history_get("search", history_count("search"), last);
+        prompt::history_add("search", "alpha");
+        prompt::history_add("search", "beta");
+        prompt::history_add("search", "alpha");     // Moves to the end.
+        prompt::history_get("search", 1, first);
+        prompt::history_get("search", prompt::history_count("search"),
+                            last);
         return first + " " + last;
     }
 

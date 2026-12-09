@@ -23,11 +23,13 @@
 #include "config.h"
 #include "dialog.h"
 #include "macro_config.h"
+#include "macro_core.h"
 #include "macro_edit.h"
 #include "macro_ui.h"
+#include "macro_vm.h"
 #include "menu.h"
-#include "picklist.h"
 #include "conv.h"
+#include "unused.h"
 
 #include <inttypes.h>
 #include <limits.h>
@@ -42,12 +44,346 @@
 #define PAUSE_CHOICES " \r\n"
 
 
+/*
+ * The services of the prompt: the history of the lines and the choices of
+ * the completion come from macros (the modules prompt and complete), which
+ * the prompt asks while a person types.  The engine is the one which the
+ * primitives were registered with.
+ */
+static struct macro_engine *service_engine;
+
+
+/* Run the command with the values as its arguments.  Returns zero and the
+ * result, or nonzero after writing the message of the error. */
+static int
+service_run(const char *command, const struct macro_value *args, size_t count,
+            struct macro_value *result)
+{
+    struct macro_error error;
+
+    memset(result, 0, sizeof *result);
+    if (service_engine == NULL) {
+        return 1;
+    }
+    if (macro_execute_args(service_engine, NULL, command, args, count, result,
+                           &error) != 0) {
+        char text[sizeof error + 64];
+
+        macro_error_format(&error, text, sizeof text);
+        macro_engine_message(service_engine, 1, text);
+
+        return 1;
+    }
+
+    return 0;
+}
+
+
+/* The strings of the list value as the items of the completion. */
+static int
+list_to_completion(const struct macro_value *list, struct completion *out)
+{
+    size_t i;
+
+    if (list->type != MACRO_LIST) {
+        return 0;
+    }
+    for (i = 0; i < list->list->count; i++) {
+        const struct macro_value *item = &list->list->items[i];
+
+        if (item->type == MACRO_STRING &&
+            completion_add(out, item->s, "") != 0) {
+            completion_free(out);
+
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+
+/* A list value of the strings of the array, which has "count" of them. */
+static int
+strings_to_list(struct macro_value *value, char *const *strings, size_t count)
+{
+    size_t i;
+
+    macro_value_set_list(value);
+    if (value->list == NULL) {
+        return 1;
+    }
+    for (i = 0; i < count; i++) {
+        struct macro_value item;
+
+        memset(&item, 0, sizeof item);
+        if (macro_value_set_string(&item, strings[i]) != 0 ||
+            macro_list_append(value->list, &item) != 0) {
+            macro_value_clear(&item);
+
+            return 1;
+        }
+        macro_value_clear(&item);
+    }
+
+    return 0;
+}
+
+
+static int
+service_history_load(void *context, const char *kind,
+                     struct completion *lines)
+{
+    struct macro_value args[1];
+    struct macro_value result;
+    int rc;
+
+    LMSB_UNUSED(context);
+    memset(args, 0, sizeof args);
+    if (macro_value_set_string(&args[0], kind) != 0) {
+        return 1;
+    }
+    rc = service_run("prompt::history_lines", args, 1, &result);
+    if (rc == 0) {
+        rc = list_to_completion(&result, lines);
+    }
+    macro_value_clear(&args[0]);
+    macro_value_clear(&result);
+
+    return rc;
+}
+
+
+static int
+service_history_add(void *context, const char *kind, const char *text)
+{
+    struct macro_value args[2];
+    struct macro_value result;
+    int rc;
+
+    LMSB_UNUSED(context);
+    memset(args, 0, sizeof args);
+    if (macro_value_set_string(&args[0], kind) != 0 ||
+        macro_value_set_string(&args[1], text) != 0) {
+        macro_value_clear(&args[0]);
+        macro_value_clear(&args[1]);
+
+        return 1;
+    }
+    rc = service_run("prompt::history_add", args, 2, &result);
+    macro_value_clear(&args[0]);
+    macro_value_clear(&args[1]);
+    macro_value_clear(&result);
+
+    return rc;
+}
+
+
+static int
+service_complete(void *context, enum prompt_completion kind, const char *text,
+                 int ignore_case, char *const *names, size_t name_count,
+                 struct completion *out)
+{
+    struct macro_value args[3];
+    struct macro_value result;
+    int rc;
+
+    LMSB_UNUSED(context);
+    memset(args, 0, sizeof args);
+    out->fold = ignore_case != 0;
+    if (macro_value_set_string(&args[0], text) != 0) {
+        return 1;
+    }
+    if (kind == PROMPT_COMPLETE_NAMES) {
+        if (strings_to_list(&args[1], names, name_count) != 0) {
+            macro_value_clear(&args[0]);
+            macro_value_clear(&args[1]);
+
+            return 1;
+        }
+        rc = service_run("complete::names", args, 2, &result);
+    } else if (kind == PROMPT_COMPLETE_FILES || kind == PROMPT_COMPLETE_DIRS) {
+        macro_value_set_int(&args[1], kind == PROMPT_COMPLETE_DIRS);
+        macro_value_set_int(&args[2], ignore_case != 0);
+        rc = service_run("complete::path", args, 3, &result);
+    } else {
+        macro_value_clear(&args[0]);
+
+        return 0;
+    }
+    if (rc == 0) {
+        rc = list_to_completion(&result, out);
+    }
+    macro_value_clear(&args[0]);
+    macro_value_clear(&args[1]);
+    macro_value_clear(&result);
+
+    return rc;
+}
+
+
+/* The names, the paths and the places in the order of use of the buffers as
+ * three lists, for the macros; "orders" may be NULL. */
+static int
+buffer_lists(const struct complete_buffer *buffers, size_t count,
+             struct macro_value *names, struct macro_value *paths,
+             struct macro_value *orders, int64_t *current)
+{
+    size_t i;
+
+    macro_value_set_list(names);
+    macro_value_set_list(paths);
+    if (orders != NULL) {
+        macro_value_set_list(orders);
+    }
+    *current = 0;
+    if (names->list == NULL || paths->list == NULL ||
+        (orders != NULL && orders->list == NULL)) {
+        return 1;
+    }
+    for (i = 0; i < count; i++) {
+        struct macro_value name;
+        struct macro_value path;
+        struct macro_value order;
+        int bad;
+
+        memset(&name, 0, sizeof name);
+        memset(&path, 0, sizeof path);
+        memset(&order, 0, sizeof order);
+        macro_value_set_int(&order, conv_i64(buffers[i].order));
+        bad = macro_value_set_string(&name, buffers[i].name) != 0 ||
+            macro_value_set_string(&path, buffers[i].path != NULL ?
+                                   buffers[i].path : "") != 0 ||
+            macro_list_append(names->list, &name) != 0 ||
+            macro_list_append(paths->list, &path) != 0 ||
+            (orders != NULL && macro_list_append(orders->list, &order) != 0);
+        macro_value_clear(&name);
+        macro_value_clear(&path);
+        if (bad != 0) {
+            return 1;
+        }
+        if (buffers[i].current != 0) {
+            *current = conv_i64(i) + 1;
+        }
+    }
+
+    return 0;
+}
+
+
+static int
+service_buffer_rank(void *context, const char *typed,
+                    const struct complete_buffer *buffers, size_t count,
+                    size_t *out, size_t *matches)
+{
+    struct macro_value args[5];
+    struct macro_value result;
+    int64_t current;
+    size_t i;
+    int rc = 1;
+
+    LMSB_UNUSED(context);
+    memset(args, 0, sizeof args);
+    *matches = 0;
+    if (macro_value_set_string(&args[0], typed) == 0 &&
+        buffer_lists(buffers, count, &args[1], &args[2], &args[3],
+                     &current) == 0) {
+        macro_value_set_int(&args[4], current);
+        rc = service_run("complete::buffer_rank", args, 5, &result);
+    }
+    if (rc == 0 && result.type == MACRO_LIST) {
+        for (i = 0; i < result.list->count && i < count; i++) {
+            const struct macro_value *item = &result.list->items[i];
+
+            if (item->type == MACRO_INT && item->i >= 1 &&
+                conv_size(item->i) <= count) {
+                out[*matches] = conv_size(item->i) - 1;
+                (*matches)++;
+            }
+        }
+    }
+    macro_value_clear(&args[0]);
+    macro_value_clear(&args[1]);
+    macro_value_clear(&args[2]);
+    macro_value_clear(&args[3]);
+    if (rc == 0) {
+        macro_value_clear(&result);
+    }
+
+    return rc;
+}
+
+
+static int
+service_buffer_text(void *context, const char *typed,
+                    const struct complete_buffer *buffers, size_t count,
+                    const size_t *ranked, size_t matches, char *out,
+                    size_t size)
+{
+    struct macro_value args[3];
+    struct macro_value result;
+    int64_t current;
+    size_t i;
+    int rc = 1;
+
+    LMSB_UNUSED(context);
+    if (size == 0) {
+        return 1;
+    }
+    memset(args, 0, sizeof args);
+    memset(&result, 0, sizeof result);
+    out[0] = '\0';
+    if (macro_value_set_string(&args[0], typed) == 0 &&
+        buffer_lists(buffers, count, &args[1], &args[2], NULL,
+                     &current) == 0) {
+        macro_value_clear(&args[2]);
+        macro_value_set_list(&args[2]);
+        rc = args[2].list == NULL;
+        for (i = 0; rc == 0 && i < matches; i++) {
+            struct macro_value item;
+
+            memset(&item, 0, sizeof item);
+            macro_value_set_int(&item, conv_i64(ranked[i]) + 1);
+            rc = macro_list_append(args[2].list, &item);
+        }
+        if (rc == 0) {
+            rc = service_run("complete::buffer_text", args, 3, &result);
+        }
+    }
+    if (rc == 0 && result.type == MACRO_STRING) {
+        if (strlen(result.s) + 1 > size) {
+            rc = 1;
+        } else {
+            snprintf(out, size, "%s", result.s);
+        }
+    }
+    macro_value_clear(&args[0]);
+    macro_value_clear(&args[1]);
+    macro_value_clear(&args[2]);
+    macro_value_clear(&result);
+
+    return rc;
+}
+
+
+static void
+prompt_services_init(struct macro_dialog *state)
+{
+    state->services.context = state;
+    state->services.history_load = service_history_load;
+    state->services.history_add = service_history_add;
+    state->services.complete = service_complete;
+    state->services.buffer_rank = service_buffer_rank;
+    state->services.buffer_text = service_buffer_text;
+}
+
+
 void
 macro_dialog_init(struct macro_dialog *state, struct layer_host *host)
 {
     memset(state, 0, sizeof *state);
     state->host = host;
-    history_init(&state->history, HISTORY_LIMIT);
+    prompt_services_init(state);
     state->msg_level = MESSAGE_LEVEL_ALL;
 }
 
@@ -76,7 +412,9 @@ macro_dialog_free(struct macro_dialog *state)
         state->dialogs[i] = NULL;
     }
     names_clear(state);
-    history_free(&state->history);
+    if (prompt_default_services() == &state->services) {
+        prompt_set_default_services(NULL);
+    }
 }
 
 
@@ -87,6 +425,14 @@ macro_dialog_install(struct macro_editor *editor, struct macro_dialog *state)
     editor->hook_context = state;
     editor->ask = macro_dialog_ask;
     editor->prompt = macro_dialog_prompt;
+    prompt_set_default_services(&state->services);
+
+    /* The layers which macros make (layer_push) go on the stack of the same
+     * front end, and a macro which waits for one (layer_wait) uses its host. */
+    if (editor->core != NULL && state->host != NULL) {
+        macro_core_set_layers(editor->core, state->host->stack);
+        macro_core_set_host(editor->core, state->host);
+    }
 }
 
 
@@ -231,7 +577,7 @@ ignores_case(void)
  * which the first key may replace, see prompt_session_default_text). */
 static void
 start_path_session(struct prompt_session *session, const char *initial,
-                   struct history *history, const char *kind,
+                   const struct prompt_services *services, const char *kind,
                    enum prompt_completion completion, int with_default)
 {
     char directory[PROMPT_MAX];
@@ -253,7 +599,7 @@ start_path_session(struct prompt_session *session, const char *initial,
         }
         is_default = 1;
     }
-    prompt_session_start(session, start, history, kind, completion, NULL, 0);
+    prompt_session_start(session, start, services, kind, completion, NULL, 0);
     session->ignore_case = ignores_case();
     if (is_default != 0) {
         prompt_session_default_text(session);
@@ -274,7 +620,7 @@ macro_dialog_prompt(void *context, const char *prompt, const char *initial,
         return 1;
     }
     kind_of(prompt, kind, sizeof kind);
-    start_path_session(&session, initial, &state->history, kind,
+    start_path_session(&session, initial, &state->services, kind,
                        completion_of_prompt(prompt), 1);
     rc = run_line(state, &session, prompt);
     if (rc == 0) {
@@ -888,94 +1234,6 @@ buffers_of(struct macro_call *call, size_t *count)
 
 
 /*
- * choice_filter (title, items, first): a list of the items with a filter
- * line.  The letters typed narrow the list to the items which contain them
- * (case does not matter), Backspace widens it, Up and Down choose, Enter
- * takes the chosen item and Esc gives up.  Returns the place of the item
- * chosen in the list given, counting from 1, or 0.
- */
-static int
-prim_choice_filter(struct macro_call *call)
-{
-    struct macro_dialog *state = state_of(call);
-    const struct macro_list *list = macro_arg_list(call, 1);
-    struct picklist *pick;
-    char **strings;
-    int columns;
-    int rows;
-    int64_t result = 0;
-
-    if (state == NULL || list_strings(call, list, &strings) != 0) {
-        return 1;
-    }
-    if (state->host != NULL) {
-        screen_size(state, &columns, &rows);
-        pick = picklist_new(macro_arg_string(call, 0), strings, list->count,
-                            conv_size(macro_arg_int(call, 2)), columns, rows);
-        if (pick != NULL) {
-            if (layer_host_run(state->host, picklist_layer(pick)) == 0) {
-                result = conv_i64(picklist_result(pick));
-            }
-            picklist_free(pick);
-        }
-    }
-    free_strings(strings, list->count);
-
-    return macro_return_int(call, result);
-}
-
-
-/*
- * choice_filter_delete (title, items, first, filter, out filter_now): like
- * choice_filter, but the list starts with the filter given, and Del or
- * Ctrl-minus end it with a request to delete the chosen item.  Returns the
- * place of the item chosen with Enter, from 1; the place with a minus sign
- * for an item to delete; or 0.  "filter_now" gets the filter at the end.
- */
-static int
-prim_choice_filter_delete(struct macro_call *call)
-{
-    struct macro_dialog *state = state_of(call);
-    const struct macro_list *list = macro_arg_list(call, 1);
-    struct picklist *pick;
-    char filter[PICKLIST_FILTER];
-    char **strings;
-    int columns;
-    int rows;
-    int64_t result = 0;
-
-    if (state == NULL || list_strings(call, list, &strings) != 0) {
-        return 1;
-    }
-    snprintf(filter, sizeof filter, "%s", macro_arg_string(call, 3));
-    if (state->host != NULL) {
-        screen_size(state, &columns, &rows);
-        pick = picklist_new(macro_arg_string(call, 0), strings, list->count,
-                            0, columns, rows);
-        if (pick != NULL) {
-            picklist_allow_delete(pick);
-            picklist_restore(pick, filter,
-                             conv_size(macro_arg_int(call, 2)));
-            if (layer_host_run(state->host, picklist_layer(pick)) == 0) {
-                result = conv_i64(picklist_result(pick));
-                if (picklist_deleting(pick) != 0) {
-                    result = -result;
-                }
-            }
-            snprintf(filter, sizeof filter, "%s", picklist_filter(pick));
-            picklist_free(pick);
-        }
-    }
-    free_strings(strings, list->count);
-    if (macro_out_string(call, 4, filter) != 0) {
-        return 1;
-    }
-
-    return macro_return_int(call, result);
-}
-
-
-/*
  * prompt_read (question, history, completion, initial, answer).  The
  * completion is "none", "file", "relative" (like "file", but the line does
  * not start with the current directory: for a name which is relative to
@@ -1028,7 +1286,7 @@ prim_prompt_read(struct macro_call *call)
             return macro_fail(call, "Out of memory.");
         }
         prompt_session_start(&session, macro_arg_string(call, 3),
-                             &state->history, macro_arg_string(call, 1),
+                             &state->services, macro_arg_string(call, 1),
                              PROMPT_COMPLETE_NONE, NULL, 0);
         if (prompt_session_buffers(&session, buffers, buffer_count) != 0) {
             prompt_session_free(&session);
@@ -1039,11 +1297,11 @@ prim_prompt_read(struct macro_call *call)
     } else if (kind == PROMPT_COMPLETE_FILES ||
                kind == PROMPT_COMPLETE_DIRS) {
         start_path_session(&session, macro_arg_string(call, 3),
-                           &state->history, macro_arg_string(call, 1), kind,
+                           &state->services, macro_arg_string(call, 1), kind,
                            with_default);
     } else {
         prompt_session_start(&session, macro_arg_string(call, 3),
-                             &state->history, macro_arg_string(call, 1), kind,
+                             &state->services, macro_arg_string(call, 1), kind,
                              engine_names != NULL ? engine_names :
                              state->names,
                              engine_names != NULL ? engine_count :
@@ -1093,75 +1351,6 @@ prim_prompt_names(struct macro_call *call)
     names_clear(state);
     state->names = strings;
     state->name_count = list->count;
-
-    return macro_return_int(call, 1);
-}
-
-
-static int
-prim_history_add(struct macro_call *call)
-{
-    struct macro_dialog *state = state_of(call);
-
-    if (state == NULL) {
-        return 1;
-    }
-
-    return macro_return_int(call, history_add(&state->history,
-                                              macro_arg_string(call, 0),
-                                              macro_arg_string(call, 1)) == 0);
-}
-
-
-static int
-prim_history_count(struct macro_call *call)
-{
-    struct macro_dialog *state = state_of(call);
-    size_t count;
-    int64_t number = 0;
-
-    if (state == NULL) {
-        return 1;
-    }
-    count = history_count(&state->history, macro_arg_string(call, 0));
-    while (count > 0) {
-        number++;
-        count--;
-    }
-
-    return macro_return_int(call, number);
-}
-
-
-/* The primitive history_get (kind, number, text) gives the line of the kind,
- * from 1 for the oldest.  It returns 1 if there is such a line. */
-static int
-prim_history_get(struct macro_call *call)
-{
-    struct macro_dialog *state = state_of(call);
-    const char *kind = macro_arg_string(call, 0);
-    int64_t number = macro_arg_int(call, 1);
-    const char *line = NULL;
-    int64_t position = 1;
-    size_t count;
-    size_t i;
-
-    if (state == NULL) {
-        return 1;
-    }
-    count = history_count(&state->history, kind);
-    for (i = 0; i < count; i++) {
-        if (position == number) {
-            line = history_entry(&state->history, kind, i);
-        }
-        position++;
-    }
-    if (line == NULL) {
-        return macro_return_int(call, 0);
-    }
-    if (macro_out_string(call, 2, line) != 0) {
-        return 1;
-    }
 
     return macro_return_int(call, 1);
 }
@@ -1250,14 +1439,9 @@ static const struct macro_primitive primitives[] = {
     { "dialog_free", "i", prim_dialog_free },
     { "menu_run", "sl", prim_menu_run },
     { "choice_list", "sli", prim_choice_list },
-    { "choice_filter", "sli", prim_choice_filter },
-    { "choice_filter_delete", "slisS", prim_choice_filter_delete },
     { "prompt_read", "ssssS", prim_prompt_read },
     { "ask_key", "ss", prim_ask_key },
     { "prompt_names", "l", prim_prompt_names },
-    { "history_add", "ss", prim_history_add },
-    { "history_count", "s", prim_history_count },
-    { "history_get", "siS", prim_history_get },
     { "inq_message", "S", prim_inq_message },
     { "inq_msg_level", "", prim_inq_msg_level },
     { "set_msg_level", "i", prim_set_msg_level },
@@ -1268,6 +1452,8 @@ static const struct macro_primitive primitives[] = {
 int
 macro_dialog_register(struct macro_engine *engine)
 {
+    service_engine = engine;
+
     return macro_register_primitives(engine, primitives,
                                      sizeof primitives / sizeof primitives[0]);
 }

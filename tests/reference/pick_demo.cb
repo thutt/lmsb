@@ -22,8 +22,8 @@ module pick_demo {
         string text;
         int chosen;
 
-        chosen = choice_filter_delete("Pick", ["alpha", "beta"], 1, "al",
-                                      filter);
+        chosen = picklist::pick_delete("Pick", ["alpha", "beta"], 1,
+                                       "al", filter);
         sprintf(text, "%d %s", chosen, filter);
         return text;
     }
@@ -32,6 +32,6 @@ module pick_demo {
     // gives 0 when no person is there to answer.
     int waiting(void)
     {
-        return choice_filter("Pick", ["alpha", "beta"], 1);
+        return picklist::pick("Pick", ["alpha", "beta"], 1);
     }
 }

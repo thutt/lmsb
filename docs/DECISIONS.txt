@@ -2071,3 +2071,51 @@ The build and the error list are macros (C199, 2026-12-09)
   output are read in about 12 seconds in a debug build (about 60 microseconds
   for a line with about a dozen rules), in slices of the events of the core
   of at most 100 ms.
+
+2026-12-09  History, completion and lists of the prompt in macros (job
+            macro-prompt, item C193)
+  - The list with a filter is the module picklist (macros/picklist.cb) on
+    layer_push, layer_mouse and layer_wait; the history and the completion of
+    the prompt are the modules prompt (the history) and complete (macros/
+    complete.cb).  The widget of the line (editing, keys, drawing, the menu of
+    the choices, the live list of the buffers) stays in C and asks the macros
+    through struct prompt_services (src/prompt.h), which macro_dialog.c fills
+    with macro_execute_args.  src/picklist.[ch], the primitives choice_filter,
+    choice_filter_delete, history_add, history_count and history_get, the C
+    history of prompt.c, complete_path, completion_files, completion_names,
+    complete_buffers, complete_buffer_text, complete_set_remote and
+    dircache_complete are gone.  What stays of complete.c is what the widget
+    and the status row need: struct completion, completion_common,
+    complete_expand and complete_status_name.  Why: the order of the owner
+    that a feature is a macro.  To reverse: revert the commits of the branch
+    development-1-macro-redesign-prompt.
+  - Four small primitives were added, because a macro cannot make them:
+    layer_wait (a macro layer gives its answer as the result of a call, as the
+    C dialogs do), layer_mouse (a macro layer gets the mouse), path_expand (the
+    expansion of the tilde and of the variables of a name, which the prompt
+    also uses in C) and dircache_miss (a completion tells that it needs a
+    directory which is not in the cache, so that the remote names complete as
+    the local ones).  macro_dialog_install puts the stack and the host of the
+    layers into the core of the editor so that every program which has
+    dialogs has macro layers.
+  - The history of a prompt is kept in the state of the session (the
+    functions state_history_*), not in a C table which was copied to the state
+    at the end.  Two visible changes follow.  The name of a history must be a
+    name of the state: prompt::history_name makes it of the text of the prompt
+    (lower case, an underscore for anything else, 32 bytes), so the history of
+    a prompt such as "Edit file" now lasts between sessions; and a kind whose
+    name says it holds a secret keeps no history at all (before, it was kept
+    in the session and left out when the state was saved).  The number of
+    lines is the one of the setting state::history_lines, not 50.
+  - The classes of the buffers in the ranking (a prefix, a part of the name, a
+    part of the path) are in the macro as the order of the keys, and the C
+    function which gave the class as a number is gone with its four checks;
+    the checks of the order and the model test stay.
+  - In a build which is not optimized the checks of speed of the completion
+    of buffers have 20 times the time, as the checks of the core have.  The
+    completion of a directory of fifty thousand names is checked in
+    tests/test_complete.c against the budget of the redesign, 20 slices of
+    50 ms: 416 ms in a release build, with the primitive dir_names (the
+    names without the owner, time and sort of dir_list, which took 1800 ms).
+  - dir_names is a fifth small primitive, added for that speed: a macro
+    cannot skip the work which dir_list does for every file.

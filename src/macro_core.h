@@ -279,6 +279,7 @@ struct core_layer {
     struct macro_core *core;
     char *module;
     char *command[3];           /* Key, draw and close. */
+    char *mouse;                /* The mouse command, or NULL. */
     struct layer *layer;
     int width;
     int height;
@@ -359,6 +360,7 @@ struct macro_core {
     struct core_layer mlayer[MLAYER_MAX];
     int next_mlayer;
     struct layer_stack *layers;
+    const struct layer_host *host;      /* For layer_wait, or NULL. */
     struct core_ev_handler ev[EV_COUNT][EV_HANDLERS];
     size_t ev_count[EV_COUNT];
     struct core_change change;
@@ -636,6 +638,11 @@ macro_layers_register(struct macro_engine *engine);
 /* The stack of layers of the front end, where the layers of macros go. */
 void
 macro_core_set_layers(struct macro_core *core, struct layer_stack *stack);
+
+
+/* The host which runs the layers while a macro waits for one (layer_wait). */
+void
+macro_core_set_host(struct macro_core *core, const struct layer_host *host);
 
 
 /* Free the layers which were finished or taken off, and the open ones. */

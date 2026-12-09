@@ -3034,10 +3034,18 @@ C192 open    [R1 p3] Move the dired layout, pick and mark into macros [M].
              dir_layout, dir_pick, dir_mark_match and the helpers of macro_dir.c
              (about 565 lines) over bulk text and sort.
 
-C193 open    [R1 p3] Move the history, the completion and the lists into macros
+C193 done    [R1 p3] Move the history, the completion and the lists into macros
              [M].  The history and completion of prompt.c, complete.c and
              picklist.c (about 1700 lines); the widget of the prompt line stays
              in C.
+             Done: the modules picklist (the list with a filter, on the layer
+             primitives), prompt (the history, in the state of the session) and
+             complete (the names of files and directories, local and remote,
+             of commands and of buffers).  The widget asks them through struct
+             prompt_services.  C additions (small, general): layer_wait,
+             layer_mouse, path_expand, dircache_miss and dir_names.  src/picklist.[ch],
+             the C history and the C completion are removed.  The entry of
+             docs/DECISIONS.txt of 2026-12-09 has the details.
 
 C194 done    [R1 p3] Move the help into macros [M].  help.c and macro_help.c
              (about 2600 lines): loader, search, links over maps, bulk text and

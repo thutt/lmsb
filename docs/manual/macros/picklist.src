@@ -1,0 +1,106 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module picklist.
+.doc The picklist module
+.h1 The picklist module [mac-picklist]
+.ix picklist module
+.ix Pick list
+.ix Filtered list
+The module {c:picklist} shows a list of lines with a line for a filter and
+waits until the person has chosen one.  A person does not run the module: it
+has no command and no key.  Other modules open its list, for example the list
+of the scrap ring, the list of the recent files, the help topics and the list
+of the buffers.  {x:mac-dialog} gives the macro {c:dialog::pick_filter}, which
+calls it.  The list is a modal layer written in the macro language, on the
+primitives {c:layer_push}, {c:layer_mouse} and {c:layer_wait} of
+{x:prog-primitives-events}.
+
+.h2 Commands [mac-picklist-commands]
+No key runs the module and a person does not run a function of it by name.
+The functions below are for macros; each returns a number.
+
+.h3 Functions for macros [mac-picklist-functions]
+.table 22 14 24
+Function | Returns | What it does
+{c:picklist::pick} | number or 0 | Choose one line of a list.
+{c:picklist::pick_delete} | number or 0 | The same, with a request to delete
+ | | the line which is chosen.
+.end
+
+.h3 picklist::pick [mac-picklist-pick]
+{c:picklist::pick(title, items, first)} shows the title, a line "Filter:" and
+the items below it, in a layer which is as wide as the longest item needs (at
+least 40 columns) and as high as the items need (at most 15 lines), in the
+middle of the screen.  The letters that the person types narrow the list to
+the items that contain them, in any case; {k:Backspace} widens it again.  The
+chosen item is the first of those shown after each change.  The keys move the
+choice and end the list:
+.table 22 38
+Key | Result
+{k:Up}, {k:Down} | Move the choice by one item.
+{k:PgUp}, {k:PgDn} | Move the choice by a page.
+{k:Home}, {k:End} | Move the choice to the first or last item.
+{k:Enter} | Take the item chosen.
+{k:Esc}, {k:Ctrl-G} | Give up.
+.end
+A click on an item takes it, and the wheel of the mouse moves the choice (the
+wheel only when the setting {c:mouse::enable} allows it).  The function returns
+the number of the item in the list that the macro gave (not in the narrowed
+list), counting from 1, or 0 after {k:Esc}, after {k:Enter} on an empty list or
+when no person is there to answer.  {c:first} is the item which starts chosen,
+counting from 1; a number which is not an item of the list is 1.
+
+.h3 picklist::pick_delete [mac-picklist-pick-delete]
+{c:picklist::pick_delete(title, items, first, start, filter)} is
+{c:picklist::pick} for a list from which a line can be deleted.  The list
+starts with the filter {c:start}, and the choice is the first item shown which
+is item {c:first} or after it (the last one shown if there is none).  The keys
+{k:Del} and {k:Ctrl-minus} end the list with the request to delete the item
+chosen: nothing is deleted by the function.  It returns the number of the item
+chosen with {k:Enter}; the number with a minus sign for an item to delete; or 0
+after {k:Esc}.  The last argument is a variable: the function puts the filter
+as it was at the end in it, so that the macro can show the list again as it
+was after it has deleted the item.
+
+.h2 Settings [mac-picklist-settings]
+The module reads the setting {c:mouse::enable}: with false the wheel does not
+move the choice.
+
+.h2 Messages [mac-picklist-messages]
+The module gives no message of its own.
+
+.h2 Example [mac-picklist-example]
+A macro which shows three names and says which one was chosen.  Run it by
+name with {k:Shift-Alt-x}.
+.code
+module demo {
+    void choose(void)
+    {
+        int n;
+
+        n = picklist::pick("Names", ["Ann", "Bob", "Cy"], 1);
+        message("Chosen: %d.", n);
+    }
+}
+.end
+Press {k:Shift-Alt-x}, type {c:demo::choose} and press {k:Enter}.  The list
+shows the title, the filter and the three names.  {c:b} and {k:Enter} give the
+message "Chosen: 2."; {k:Esc} gives the message "Chosen: 0.".
+
+.h2 Related [mac-picklist-related]
+{x:mac-dialog} has the dialogs of the other kinds.  {x:mac-prompt} describes
+the questions on the bottom row, and {x:mac-complete} the choices which
+{k:Tab} shows in them.

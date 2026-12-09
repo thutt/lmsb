@@ -17,10 +17,12 @@
 /*
  * Unit test of the prompt: the editing of a line (the cursor keys, Del,
  * Backspace, Ctrl-U, words, Enter and Esc, the keys which are ignored,
- * UTF-8, the limit of the length), the answers of one key, the history, the
- * completion of file names and of command names, the session which joins
- * them, the message line, and the widgets which show a line or a question
- * on the bottom row (their keys, the mouse and the menu of the choices).
+ * UTF-8, the limit of the length), the answers of one key, the session which
+ * walks a history and completes file names and command names through the
+ * services of the prompt (the history and the completion are macros, tested
+ * with their own functions in test_complete.c and test_macro_dialog.c), the
+ * message line, and the widgets which show a line or a question on the bottom
+ * row (their keys, the mouse and the menu of the choices).
  * The files for the completion are made in a directory which mkdtemp makes
  * inside TMPDIR, and it is removed at the end.  No display is needed.
  */
@@ -33,6 +35,7 @@
 #include "events.h"
 #include "layer.h"
 #include "prompt.h"
+#include "prompt_services.h"
 #include "unused.h"
 
 #include <dirent.h>
@@ -373,97 +376,6 @@ test_edit_keys(void)
 }
 
 
-static void
-test_history(void)
-{
-    struct history history;
-    char name[100];
-    size_t i;
-
-    history_init(&history, 3);
-    CHECK(history_count(&history, "file") == 0);
-    CHECK(history_entry(&history, "file", 0) == NULL);
-    CHECK(history_kind_count(&history) == 0);
-    CHECK(history_kind_name(&history, 0) == NULL);
-
-    /* An empty line is not kept. */
-    CHECK(history_add(&history, "file", "") == 0);
-    CHECK(history_count(&history, "file") == 0);
-    CHECK(history_kind_count(&history) == 0);
-
-    CHECK(history_add(&history, "file", "a") == 0);
-    CHECK(history_add(&history, "file", "b") == 0);
-    CHECK(history_add(&history, "search", "x") == 0);
-    CHECK(history_count(&history, "file") == 2);
-    CHECK(history_count(&history, "search") == 1);
-    CHECK(history_count(&history, "other") == 0);
-    CHECK_TEXT(history_entry(&history, "file", 0), "a");
-    CHECK_TEXT(history_entry(&history, "file", 1), "b");
-    CHECK(history_entry(&history, "file", 2) == NULL);
-    CHECK(history_entry(&history, "other", 0) == NULL);
-    CHECK(history_kind_count(&history) == 2);
-    CHECK_TEXT(history_kind_name(&history, 0), "file");
-    CHECK_TEXT(history_kind_name(&history, 1), "search");
-    CHECK(history_kind_name(&history, 2) == NULL);
-
-    /* A line which is there goes to the end. */
-    CHECK(history_add(&history, "file", "a") == 0);
-    CHECK(history_count(&history, "file") == 2);
-    CHECK_TEXT(history_entry(&history, "file", 0), "b");
-    CHECK_TEXT(history_entry(&history, "file", 1), "a");
-    CHECK(history_add(&history, "file", "a") == 0);
-    CHECK(history_count(&history, "file") == 2);
-
-    /* The oldest goes at the limit. */
-    CHECK(history_add(&history, "file", "c") == 0);
-    CHECK(history_add(&history, "file", "d") == 0);
-    CHECK(history_count(&history, "file") == 3);
-    CHECK_TEXT(history_entry(&history, "file", 0), "a");
-    CHECK_TEXT(history_entry(&history, "file", 1), "c");
-    CHECK_TEXT(history_entry(&history, "file", 2), "d");
-    CHECK(history_add(&history, "file", "e") == 0);
-    CHECK_TEXT(history_entry(&history, "file", 0), "c");
-    CHECK_TEXT(history_entry(&history, "search", 0), "x");
-
-    /* A line which is there goes to the end also at the limit. */
-    CHECK(history_add(&history, "file", "c") == 0);
-    CHECK_TEXT(history_entry(&history, "file", 0), "d");
-    CHECK_TEXT(history_entry(&history, "file", 2), "c");
-
-    /* A name which is too long is cut, and is the same list. */
-    memset(name, 'n', sizeof name);
-    name[sizeof name - 1] = '\0';
-    CHECK(history_add(&history, name, "q") == 0);
-    CHECK(strlen(history_kind_name(&history, 2)) == HISTORY_NAME - 1);
-    CHECK(history_count(&history, name) == 1);
-    CHECK(history_add(&history, name, "r") == 0);
-    CHECK(history_count(&history, name) == 2);
-    history_free(&history);
-
-    /* Too many kinds. */
-    history_init(&history, 5);
-    for (i = 0; i < HISTORY_KINDS; i++) {
-        char kind[16];
-
-        snprintf(kind, sizeof kind, "kind%zu", i);
-        CHECK(history_add(&history, kind, "x") == 0);
-    }
-    CHECK(history_add(&history, "one more", "x") != 0);
-    CHECK(history_add(&history, "kind3", "y") == 0);
-    CHECK(history_count(&history, "kind3") == 2);
-    CHECK(history_kind_count(&history) == HISTORY_KINDS);
-    history_free(&history);
-
-    /* A limit of zero keeps one line. */
-    history_init(&history, 0);
-    history_add(&history, "k", "1");
-    history_add(&history, "k", "2");
-    CHECK(history_count(&history, "k") == 1);
-    CHECK_TEXT(history_entry(&history, "k", 0), "2");
-    history_free(&history);
-}
-
-
 static char root[PATH_MAX];
 
 
@@ -535,6 +447,22 @@ make_tree(void)
 }
 
 
+/* The choices which complete the text, as the macros give them. */
+static int
+choices_files(const char *text, struct completion *completion)
+{
+    return service_path(text, 0, 0, completion);
+}
+
+
+static int
+choices_names(const char *text, char *const *names, size_t count,
+                 struct completion *completion)
+{
+    return service_names(text, names, count, completion);
+}
+
+
 /* The completion of "root/" followed by the text. */
 static void
 files(const char *text, struct completion *completion)
@@ -542,7 +470,7 @@ files(const char *text, struct completion *completion)
     char path[PATH_MAX * 2];
 
     snprintf(path, sizeof path, "%s/%s", root, text);
-    CHECK(completion_files(path, completion) == 0);
+    CHECK(choices_files(path, completion) == 0);
 }
 
 
@@ -561,7 +489,7 @@ check_item(const struct completion *completion, size_t index, const char *name,
 
 
 static void
-test_completion_files(void)
+test_choices_files(void)
 {
     struct completion c;
     char path[PATH_MAX * 2];
@@ -647,11 +575,11 @@ test_completion_files(void)
 
         snprintf(old, sizeof old, "%s", home != NULL ? home : "");
         setenv("HOME", root, 1);
-        CHECK(completion_files("~/al", &c) == 0);
+        CHECK(choices_files("~/al", &c) == 0);
         CHECK(c.count == 2);
         CHECK_TEXT(c.items[0], "~/alpha.c");
         completion_free(&c);
-        CHECK(completion_files("~/dir1/in", &c) == 0);
+        CHECK(choices_files("~/dir1/in", &c) == 0);
         CHECK(c.count == 2);
         CHECK_TEXT(c.items[1], "~/dir1/inner.txt");
         completion_free(&c);
@@ -665,11 +593,11 @@ test_completion_files(void)
     /* A name with no directory is looked for in the working directory. */
     CHECK(getcwd(saved, sizeof saved) != NULL);
     CHECK(chdir(root) == 0);
-    CHECK(completion_files("al", &c) == 0);
+    CHECK(choices_files("al", &c) == 0);
     CHECK(c.count == 2);
     CHECK_TEXT(c.items[0], "alpha.c");
     completion_free(&c);
-    CHECK(completion_files("", &c) == 0);
+    CHECK(choices_files("", &c) == 0);
     CHECK(c.count == 8);
     completion_free(&c);
     CHECK(chdir(saved) == 0);
@@ -677,7 +605,7 @@ test_completion_files(void)
 
 
 static void
-test_completion_names(void)
+test_choices_names(void)
 {
     static char n1[] = "edit_file";
     static char n2[] = "exit";
@@ -689,7 +617,7 @@ test_completion_names(void)
     struct completion c;
     char text[16];
 
-    CHECK(completion_names("e", names, 6, &c) == 0);
+    CHECK(choices_names("e", names, 6, &c) == 0);
     CHECK(c.count == 3);
     CHECK_TEXT(c.items[0], "edit_buffer");
     CHECK_TEXT(c.items[1], "edit_file");
@@ -697,30 +625,30 @@ test_completion_names(void)
     CHECK(completion_common(&c) == 1);
     completion_free(&c);
 
-    CHECK(completion_names("ed", names, 6, &c) == 0);
+    CHECK(choices_names("ed", names, 6, &c) == 0);
     CHECK(c.count == 2);
     CHECK(completion_common(&c) == strlen("edit_"));
     completion_free(&c);
 
-    CHECK(completion_names("", names, 6, &c) == 0);
+    CHECK(choices_names("", names, 6, &c) == 0);
     CHECK(c.count == 5);
     CHECK_TEXT(c.items[0], "Edit_x");
     completion_free(&c);
 
     /* Case matters. */
-    CHECK(completion_names("Ed", names, 6, &c) == 0);
+    CHECK(choices_names("Ed", names, 6, &c) == 0);
     CHECK(c.count == 1);
     completion_free(&c);
-    CHECK(completion_names("q", names, 6, &c) == 0);
+    CHECK(choices_names("q", names, 6, &c) == 0);
     CHECK(c.count == 0 && c.items == NULL);
     completion_free(&c);
-    CHECK(completion_names("e", names, 0, &c) == 0);
+    CHECK(choices_names("e", names, 0, &c) == 0);
     CHECK(c.count == 0);
     completion_free(&c);
 
     /* A name which is the text itself is the only choice of a full name. */
     snprintf(text, sizeof text, "exit");
-    CHECK(completion_names(text, names, 6, &c) == 0);
+    CHECK(choices_names(text, names, 6, &c) == 0);
     CHECK(c.count == 1);
     CHECK(completion_common(&c) == 4);
     completion_free(&c);
@@ -729,9 +657,9 @@ test_completion_names(void)
 
 static enum prompt_state
 session_run(struct prompt_session *session, const char *initial,
-            struct history *history, const char *keys)
+            struct store *history, const char *keys)
 {
-    prompt_session_start(session, initial, history, "kind",
+    prompt_session_start(session, initial, services_of(history), "kind",
                          PROMPT_COMPLETE_NONE, NULL, 0);
 
     return prompt_session_keys(session, keys);
@@ -741,26 +669,26 @@ session_run(struct prompt_session *session, const char *initial,
 static void
 test_session_history(void)
 {
-    struct history history;
+    struct store history;
     struct prompt_session session;
 
-    history_init(&history, 10);
+    store_init(&history, 10);
 
     /* An accepted line is kept, a line which was given up is not. */
     CHECK(session_run(&session, "", &history, "one\n") == PROMPT_DONE);
-    CHECK(history_count(&history, "kind") == 1);
+    CHECK(store_count(&history, "kind") == 1);
     CHECK(session_run(&session, "", &history, "two\033") ==
           PROMPT_CANCELLED);
-    CHECK(history_count(&history, "kind") == 1);
+    CHECK(store_count(&history, "kind") == 1);
     CHECK(session_run(&session, "", &history, "\n") == PROMPT_DONE);
-    CHECK(history_count(&history, "kind") == 1);
+    CHECK(store_count(&history, "kind") == 1);
     CHECK(session_run(&session, "", &history, "two\n") == PROMPT_DONE);
     CHECK(session_run(&session, "", &history, "three\n") == PROMPT_DONE);
-    CHECK(history_count(&history, "kind") == 3);
+    CHECK(store_count(&history, "kind") == 3);
     prompt_session_free(&session);
 
     /* Up goes back, Down forward, and Down at the end gives back the text. */
-    prompt_session_start(&session, "", &history, "kind",
+    prompt_session_start(&session, "", services_of(&history), "kind",
                          PROMPT_COMPLETE_NONE, NULL, 0);
     prompt_session_keys(&session, "typed");
     prompt_session_key(&session, "Up", "");
@@ -802,18 +730,18 @@ test_session_history(void)
 
     /* A recalled line which is accepted goes to the end of the history. */
     CHECK(prompt_session_keys(&session, "\n") == PROMPT_DONE);
-    CHECK_TEXT(history_entry(&history, "kind", 2), "two");
-    CHECK_TEXT(history_entry(&history, "kind", 1), "three");
+    CHECK_TEXT(store_entry(&history, "kind", 2), "two");
+    CHECK_TEXT(store_entry(&history, "kind", 1), "three");
     prompt_session_free(&session);
 
     /* Other kinds have their own lines. */
-    prompt_session_start(&session, "", &history, "search",
+    prompt_session_start(&session, "", services_of(&history), "search",
                          PROMPT_COMPLETE_NONE, NULL, 0);
     prompt_session_key(&session, "Up", "");
     CHECK_TEXT(session.line.text, "");
     prompt_session_keys(&session, "pattern\n");
-    CHECK(history_count(&history, "search") == 1);
-    CHECK(history_count(&history, "kind") == 3);
+    CHECK(store_count(&history, "search") == 1);
+    CHECK(store_count(&history, "kind") == 3);
     prompt_session_free(&session);
 
     /* No history: Up and Down do nothing. */
@@ -826,14 +754,14 @@ test_session_history(void)
     prompt_session_free(&session);
 
     /* An empty history for the kind. */
-    prompt_session_start(&session, "abc", &history, "none yet",
+    prompt_session_start(&session, "abc", services_of(&history), "none yet",
                          PROMPT_COMPLETE_NONE, NULL, 0);
     prompt_session_key(&session, "Up", "");
     CHECK_TEXT(session.line.text, "abc");
     prompt_session_key(&session, "Down", "");
     CHECK_TEXT(session.line.text, "abc");
     prompt_session_free(&session);
-    history_free(&history);
+    store_free(&history);
 }
 
 
@@ -844,8 +772,8 @@ test_session_files(void)
     char full[PROMPT_MAX];
 
     /* One file is completed. */
-    prompt_session_start(&session, "be", NULL, "file", PROMPT_COMPLETE_FILES,
-                         NULL, 0);
+    prompt_session_start(&session, "be", services_of(NULL), "file",
+                         PROMPT_COMPLETE_FILES, NULL, 0);
     CHECK(prompt_session_keys(&session, "\t") == PROMPT_EDITING);
     CHECK_TEXT(session.line.text, "beta");
     CHECK(session.line.cursor == 4);
@@ -857,8 +785,8 @@ test_session_files(void)
 
     /* Several are completed as far as they agree; a second Tab asks for the
      * menu. */
-    prompt_session_start(&session, "al", NULL, "file", PROMPT_COMPLETE_FILES,
-                         NULL, 0);
+    prompt_session_start(&session, "al", services_of(NULL), "file",
+                         PROMPT_COMPLETE_FILES, NULL, 0);
     prompt_session_keys(&session, "\t");
     CHECK_TEXT(session.line.text, "alpha.");
     CHECK(session.want_menu == 0 && session.tabbed == 1);
@@ -877,8 +805,8 @@ test_session_files(void)
     prompt_session_free(&session);
 
     /* After another key a Tab which can add nothing shows the menu at once. */
-    prompt_session_start(&session, "al", NULL, "file", PROMPT_COMPLETE_FILES,
-                         NULL, 0);
+    prompt_session_start(&session, "al", services_of(NULL), "file",
+                         PROMPT_COMPLETE_FILES, NULL, 0);
     prompt_session_keys(&session, "\t");
     prompt_session_key(&session, "Left", "");
     prompt_session_key(&session, "Right", "");
@@ -887,8 +815,8 @@ test_session_files(void)
     prompt_session_free(&session);
 
     /* A directory is completed with its slash, and the next Tab goes in. */
-    prompt_session_start(&session, "di", NULL, "file", PROMPT_COMPLETE_FILES,
-                         NULL, 0);
+    prompt_session_start(&session, "di", services_of(NULL), "file",
+                         PROMPT_COMPLETE_FILES, NULL, 0);
     prompt_session_keys(&session, "\t");
     CHECK_TEXT(session.line.text, "dir");
     CHECK(session.want_menu == 0);
@@ -903,7 +831,7 @@ test_session_files(void)
     prompt_session_free(&session);
 
     /* Nothing to complete: the line stays. */
-    prompt_session_start(&session, "zzz", NULL, "file",
+    prompt_session_start(&session, "zzz", services_of(NULL), "file",
                          PROMPT_COMPLETE_FILES, NULL, 0);
     prompt_session_keys(&session, "\t\t");
     CHECK_TEXT(session.line.text, "zzz");
@@ -911,7 +839,7 @@ test_session_files(void)
     prompt_session_free(&session);
 
     /* The text after the cursor stays. */
-    prompt_session_start(&session, "beXX", NULL, "file",
+    prompt_session_start(&session, "beXX", services_of(NULL), "file",
                          PROMPT_COMPLETE_FILES, NULL, 0);
     prompt_session_key(&session, "Left", "");
     prompt_session_key(&session, "Left", "");
@@ -921,8 +849,8 @@ test_session_files(void)
     prompt_session_free(&session);
 
     /* No completion: Tab does nothing. */
-    prompt_session_start(&session, "be", NULL, "file", PROMPT_COMPLETE_NONE,
-                         NULL, 0);
+    prompt_session_start(&session, "be", services_of(NULL), "file",
+                         PROMPT_COMPLETE_NONE, NULL, 0);
     prompt_session_keys(&session, "\t");
     CHECK_TEXT(session.line.text, "be");
     prompt_session_free(&session);
@@ -933,7 +861,7 @@ test_session_files(void)
     full[0] = 'b';
     full[1] = 'e';
     full[PROMPT_MAX - 2] = '\0';
-    prompt_session_start(&session, full, NULL, "file",
+    prompt_session_start(&session, full, services_of(NULL), "file",
                          PROMPT_COMPLETE_FILES, NULL, 0);
     prompt_line_place(&session.line, 2);
     prompt_session_key(&session, "Tab", "\t");
@@ -941,7 +869,7 @@ test_session_files(void)
     CHECK(session.line.length == PROMPT_MAX - 2);
     prompt_session_free(&session);
     full[PROMPT_MAX - 3] = '\0';
-    prompt_session_start(&session, full, NULL, "file",
+    prompt_session_start(&session, full, services_of(NULL), "file",
                          PROMPT_COMPLETE_FILES, NULL, 0);
     prompt_line_place(&session.line, 2);
     prompt_session_key(&session, "Tab", "\t");
@@ -961,7 +889,7 @@ test_session_names(void)
     char *names[] = { n1, n2, n3 };
     struct prompt_session session;
 
-    prompt_session_start(&session, "ed", NULL, "command",
+    prompt_session_start(&session, "ed", services_of(NULL), "command",
                          PROMPT_COMPLETE_NAMES, names, 3);
     prompt_session_keys(&session, "\t");
     CHECK_TEXT(session.line.text, "edit_");
@@ -973,21 +901,21 @@ test_session_names(void)
     prompt_session_free(&session);
 
     /* One name is completed whole. */
-    prompt_session_start(&session, "ex", NULL, "command",
+    prompt_session_start(&session, "ex", services_of(NULL), "command",
                          PROMPT_COMPLETE_NAMES, names, 3);
     prompt_session_keys(&session, "\t");
     CHECK_TEXT(session.line.text, "exit");
     prompt_session_free(&session);
 
     /* Only the first word is a name. */
-    prompt_session_start(&session, "edit_file ex", NULL, "command",
+    prompt_session_start(&session, "edit_file ex", services_of(NULL), "command",
                          PROMPT_COMPLETE_NAMES, names, 3);
     prompt_session_keys(&session, "\t");
     CHECK_TEXT(session.line.text, "edit_file ex");
     prompt_session_free(&session);
 
     /* An unknown name stays. */
-    prompt_session_start(&session, "zz", NULL, "command",
+    prompt_session_start(&session, "zz", services_of(NULL), "command",
                          PROMPT_COMPLETE_NAMES, names, 3);
     prompt_session_keys(&session, "\t\t");
     CHECK_TEXT(session.line.text, "zz");
@@ -995,7 +923,7 @@ test_session_names(void)
     prompt_session_free(&session);
 
     /* An empty line offers every name. */
-    prompt_session_start(&session, "", NULL, "command",
+    prompt_session_start(&session, "", services_of(NULL), "command",
                          PROMPT_COMPLETE_NAMES, names, 3);
     prompt_session_keys(&session, "\t\t");
     CHECK(session.want_menu == 1 && session.choices.count == 3);
@@ -1112,8 +1040,8 @@ test_widget_line(void)
     const struct cell *cell;
 
     widget_setup(&fx);
-    prompt_session_start(&session, "ab", NULL, "k", PROMPT_COMPLETE_NONE,
-                         NULL, 0);
+    prompt_session_start(&session, "ab", services_of(NULL), "k",
+                         PROMPT_COMPLETE_NONE, NULL, 0);
     widget = prompt_widget_line(&session, "Edit file: ", SCREEN_COLUMNS,
                                 SCREEN_ROWS);
     CHECK(widget != NULL);
@@ -1150,8 +1078,8 @@ test_widget_line(void)
 
     /* Esc gives up. */
     script_reset(&fx.script);
-    prompt_session_start(&session, "ab", NULL, "k", PROMPT_COMPLETE_NONE,
-                         NULL, 0);
+    prompt_session_start(&session, "ab", services_of(NULL), "k",
+                         PROMPT_COMPLETE_NONE, NULL, 0);
     widget = prompt_widget_line(&session, "Q: ", SCREEN_COLUMNS, SCREEN_ROWS);
     script_type(&fx.script, "x");
     script_key(&fx.script, "Esc", "\033", 0);
@@ -1164,8 +1092,8 @@ test_widget_line(void)
 
     /* The window closes. */
     script_reset(&fx.script);
-    prompt_session_start(&session, "", NULL, "k", PROMPT_COMPLETE_NONE, NULL,
-                         0);
+    prompt_session_start(&session, "", services_of(NULL), "k",
+                         PROMPT_COMPLETE_NONE, NULL, 0);
     widget = prompt_widget_line(&session, "Q: ", SCREEN_COLUMNS, SCREEN_ROWS);
     script_close(&fx.script);
     CHECK(layer_host_run(&fx.host, prompt_widget_layer(widget)) == 0);
@@ -1175,8 +1103,8 @@ test_widget_line(void)
 
     /* The events end: the widget is not done. */
     script_reset(&fx.script);
-    prompt_session_start(&session, "", NULL, "k", PROMPT_COMPLETE_NONE, NULL,
-                         0);
+    prompt_session_start(&session, "", services_of(NULL), "k",
+                         PROMPT_COMPLETE_NONE, NULL, 0);
     widget = prompt_widget_line(&session, "Q: ", SCREEN_COLUMNS, SCREEN_ROWS);
     script_type(&fx.script, "abc");
     CHECK(layer_host_run(&fx.host, prompt_widget_layer(widget)) == 0);
@@ -1195,7 +1123,7 @@ test_widget_scroll_and_mouse(void)
     struct prompt_session session;
     struct prompt_widget *widget;
     struct layer *layer;
-    struct history history;
+    struct store history;
     char row[100];
     char text[200];
     int i;
@@ -1207,8 +1135,8 @@ test_widget_scroll_and_mouse(void)
         text[i] = "0123456789"[i % 10];
     }
     text[100] = '\0';
-    prompt_session_start(&session, text, NULL, "k", PROMPT_COMPLETE_NONE,
-                         NULL, 0);
+    prompt_session_start(&session, text, services_of(NULL), "k",
+                         PROMPT_COMPLETE_NONE, NULL, 0);
     widget = prompt_widget_line(&session, "Name: ", SCREEN_COLUMNS,
                                 SCREEN_ROWS);
     layer = prompt_widget_layer(widget);
@@ -1275,11 +1203,11 @@ test_widget_scroll_and_mouse(void)
     prompt_session_free(&session);
 
     /* The wheel walks the history. */
-    history_init(&history, 10);
-    history_add(&history, "k", "first");
-    history_add(&history, "k", "second");
-    prompt_session_start(&session, "", &history, "k", PROMPT_COMPLETE_NONE,
-                         NULL, 0);
+    store_init(&history, 10);
+    store_add(&history, "k", "first");
+    store_add(&history, "k", "second");
+    prompt_session_start(&session, "", services_of(&history), "k",
+                         PROMPT_COMPLETE_NONE, NULL, 0);
     widget = prompt_widget_line(&session, "Q: ", SCREEN_COLUMNS, SCREEN_ROWS);
     layer = prompt_widget_layer(widget);
     layer_stack_push(&fx.stack, layer);
@@ -1304,7 +1232,7 @@ test_widget_scroll_and_mouse(void)
     layer_stack_remove(&fx.stack, layer);
     prompt_widget_free(widget);
     prompt_session_free(&session);
-    history_free(&history);
+    store_free(&history);
     screen_free(fx.screen);
 }
 
@@ -1321,8 +1249,8 @@ test_widget_menu(void)
 
     /* Tab, Tab: the menu of the choices over the row; Down and Enter choose
      * the second one. */
-    prompt_session_start(&session, "al", NULL, "file", PROMPT_COMPLETE_FILES,
-                         NULL, 0);
+    prompt_session_start(&session, "al", services_of(NULL), "file",
+                         PROMPT_COMPLETE_FILES, NULL, 0);
     widget = prompt_widget_line(&session, "File: ", SCREEN_COLUMNS,
                                 SCREEN_ROWS);
     script_key(&fx.script, "Tab", "\t", 0);
@@ -1339,8 +1267,8 @@ test_widget_menu(void)
 
     /* The menu is above the row, and Esc leaves the line as it is. */
     script_reset(&fx.script);
-    prompt_session_start(&session, "al", NULL, "file", PROMPT_COMPLETE_FILES,
-                         NULL, 0);
+    prompt_session_start(&session, "al", services_of(NULL), "file",
+                         PROMPT_COMPLETE_FILES, NULL, 0);
     widget = prompt_widget_line(&session, "File: ", SCREEN_COLUMNS,
                                 SCREEN_ROWS);
     layer_stack_push(&fx.stack, prompt_widget_layer(widget));
@@ -1392,8 +1320,8 @@ test_widget_menu(void)
     prompt_session_free(&session);
 
     /* The menu is not opened when the layer is on no stack. */
-    prompt_session_start(&session, "al", NULL, "file", PROMPT_COMPLETE_FILES,
-                         NULL, 0);
+    prompt_session_start(&session, "al", services_of(NULL), "file",
+                         PROMPT_COMPLETE_FILES, NULL, 0);
     widget = prompt_widget_line(&session, "File: ", SCREEN_COLUMNS,
                                 SCREEN_ROWS);
     {
@@ -1500,9 +1428,8 @@ test_completion_remote(void)
 
     dircache_forget_all();
     asked_count = 0;
-    complete_set_remote(dircache_complete, NULL);
     dircache_set_want(note_want, NULL);
-    prompt_session_start(&session, "/ssh:h:/d/al", NULL, "file",
+    prompt_session_start(&session, "/ssh:h:/d/al", services_of(NULL), "file",
                          PROMPT_COMPLETE_FILES, NULL, 0);
     prompt_session_keys(&session, "\t");
     CHECK_TEXT(session.line.text, "/ssh:h:/d/al");
@@ -1514,7 +1441,6 @@ test_completion_remote(void)
     prompt_session_key(&session, "Complete-Again", "");
     CHECK_TEXT(session.line.text, "/ssh:h:/d/alpha.txt");
     prompt_session_free(&session);
-    complete_set_remote(NULL, NULL);
     dircache_set_want(NULL, NULL);
     dircache_forget_all();
 }
@@ -1534,14 +1460,14 @@ main(void)
         return 1;
     }
     make_tree();
+    services_start();
 
     test_line();
     test_limit();
     test_choice();
     test_edit_keys();
-    test_history();
-    test_completion_files();
-    test_completion_names();
+    test_choices_files();
+    test_choices_names();
     test_session_history();
     test_message_line();
     test_widget_choice();
@@ -1557,6 +1483,7 @@ main(void)
     test_widget_menu();
     CHECK(chdir(saved) == 0);
 
+    services_stop();
     remove_tree(root);
     if (failures != 0) {
         printf("test_prompt: %d checks failed\n", failures);

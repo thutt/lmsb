@@ -662,6 +662,171 @@ prim_dir_list(struct macro_call *call)
 }
 
 
+/* Add the name to the list, with a slash after it for a directory. */
+static int
+append_name(struct macro_value *list, const char *name, int is_dir)
+{
+    struct macro_value item;
+    char text[NAME_MAX + 2];
+    int rc;
+
+    snprintf(text, sizeof text, "%s%s", name, is_dir != 0 ? "/" : "");
+    memset(&item, 0, sizeof item);
+    rc = macro_value_set_string(&item, text) != 0 ||
+        macro_list_append(list->list, &item) != 0;
+    macro_value_clear(&item);
+
+    return rc;
+}
+
+
+/* Whether the entry of a local directory is a directory, a link to one
+ * included: the type which readdir gave is enough unless it is a link or
+ * unknown. */
+static int
+entry_is_directory(const char *path, const struct dirent *item)
+{
+    char full[PATH_MAX];
+    struct stat info;
+
+#ifdef DT_DIR
+    if (item->d_type == DT_DIR) {
+        return 1;
+    }
+    if (item->d_type != DT_LNK && item->d_type != DT_UNKNOWN) {
+        return 0;
+    }
+#endif
+
+    return join(full, sizeof full, path, item->d_name) == 0 &&
+        ops->stat(full, &info) == 0 && S_ISDIR(info.st_mode) != 0;
+}
+
+
+/* The names of a directory on another computer, from its cache. */
+static int
+remote_names(const char *path, int flags, struct macro_value *list)
+{
+    const struct dircache_dir *cached = dircache_get(path);
+    size_t i;
+
+    if (cached == NULL) {
+        set_reason(path, "the directory has not been read yet");
+
+        return 1;
+    }
+    if (cached->error[0] != '\0') {
+        set_trimmed(path, cached->error);
+
+        return 1;
+    }
+    for (i = 0; i < cached->count; i++) {
+        const struct dircache_entry *entry = &cached->entry[i];
+
+        if (strcmp(entry->name, ".") == 0 || strcmp(entry->name, "..") == 0 ||
+            (entry->name[0] == '.' && (flags & FLAG_HIDDEN) == 0)) {
+            continue;
+        }
+        if (append_name(list, entry->name, entry->type == 'd' ||
+                        (entry->type == 'l' && entry->followed == 'd')) != 0) {
+            set_reason(path, "out of memory");
+
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+
+/* The names of a local directory. */
+static int
+local_names(const char *path, int flags, struct macro_value *list)
+{
+    DIR *dir = ops->opendir(path);
+    struct dirent *item;
+
+    if (dir == NULL) {
+        set_error(path, errno);
+
+        return 1;
+    }
+    for (;;) {
+        errno = 0;
+        item = ops->readdir(dir);
+        if (item == NULL) {
+            break;
+        }
+        if (strcmp(item->d_name, ".") == 0 || strcmp(item->d_name, "..") == 0 ||
+            (item->d_name[0] == '.' && (flags & FLAG_HIDDEN) == 0)) {
+            continue;
+        }
+        if (list->list->count >= MAX_ENTRIES) {
+            set_reason(path, "too many entries");
+            ops->closedir(dir);
+
+            return 1;
+        }
+        if (append_name(list, item->d_name,
+                        entry_is_directory(path, item)) != 0) {
+            set_reason(path, "out of memory");
+            ops->closedir(dir);
+
+            return 1;
+        }
+    }
+    if (errno != 0) {
+        set_error(path, errno);
+        ops->closedir(dir);
+
+        return 1;
+    }
+    ops->closedir(dir);
+
+    return 0;
+}
+
+
+/*
+ * dir_names (path, out names, flags): the names of a directory, in no
+ * order, with a slash after the name of a directory (a link to one too), and
+ * nothing else about them, for the macros which only need the names (the
+ * completion of a name).  Flag 1 lists the names which start with a dot (not
+ * "." and ".."). Returns the number of names or -1 with the reason kept.  It
+ * is much faster than dir_list, which looks at every file.
+ */
+static int
+prim_dir_names(struct macro_call *call)
+{
+    struct macro_value list;
+    int flags = small_arg(call, 2, 255);
+    const char *path = macro_arg_string(call, 0);
+    int failed;
+    int rc;
+
+    clear_error();
+    memset(&list, 0, sizeof list);
+    if (macro_value_set_list(&list) != 0) {
+        return macro_fail(call, "Out of memory.");
+    }
+    failed = remote_is_name(path) != 0 ? remote_names(path, flags, &list) :
+        local_names(path, flags, &list);
+    if (failed != 0) {
+        macro_value_clear(&list);
+        memset(&list, 0, sizeof list);
+        macro_value_set_list(&list);
+    }
+    rc = macro_out_value(call, 1, &list);
+    if (rc == 0) {
+        rc = macro_return_int(call, failed != 0 ? -1 :
+                              conv_i64(list.list->count));
+    }
+    macro_value_clear(&list);
+
+    return rc;
+}
+
+
 /* Set the variable "n" to a list made of the given strings. */
 static int
 out_strings(struct macro_call *call, size_t n, const char *const *texts,
@@ -2251,12 +2416,28 @@ prim_dircache_want(struct macro_call *call)
 }
 
 
+/*
+ * dircache_miss (directory): a completion found the directory missing in the
+ * cache.  The command of dircache_want is queued with the name, and the
+ * prompt which waits is told when a directory has been given.  Returns 1.
+ */
+static int
+prim_dircache_miss(struct macro_call *call)
+{
+    dircache_miss(macro_arg_string(call, 0));
+
+    return macro_return_int(call, 1);
+}
+
+
 static const struct macro_primitive primitives[] = {
     { "dircache_put", "ss", prim_dircache_put },
+    { "dircache_miss", "s", prim_dircache_miss },
     { "dircache_forget", "s", prim_dircache_forget },
     { "dircache_has", "s", prim_dircache_has },
     { "dircache_want", "s", prim_dircache_want },
     { "dir_list", "sLLLLLi", prim_dir_list },
+    { "dir_names", "sLi", prim_dir_names },
     { "file_stat", "sL", prim_file_stat },
     { "dir_absolute", "s", prim_dir_absolute },
     { "dir_match", "ss", prim_dir_match },

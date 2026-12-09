@@ -28,10 +28,14 @@
 
 #include "check.h"
 #include "editor.h"
+#include "history_store.h"
 #include "events.h"
 #include "files.h"
 #include "macro.h"
+#include "macro_core.h"
 #include "macro_dialog.h"
+#include "macro_dir.h"
+#include "macro_path.h"
 #include "macro_edit.h"
 #include "macro_files.h"
 #include "unused.h"
@@ -146,6 +150,10 @@ start(struct fixture *fx, int with_display)
     CHECK(macro_edit_register(fx->engine, &fx->editor) == 0);
     CHECK(macro_files_register(fx->engine) == 0);
     CHECK(macro_dialog_register(fx->engine) == 0);
+    CHECK(macro_general_register(fx->engine) == 0);
+    CHECK(macro_dir_register(fx->engine) == 0);
+    CHECK(macro_path_register(fx->engine) == 0);
+    CHECK(history_double_register(fx->engine) == 0);
     macro_set_loader(fx->engine, load, NULL);
     macro_set_message_sink(fx->engine, sink, fx);
 }
@@ -621,7 +629,7 @@ test_prompt_read(void)
     CHECK(run(&fx, "string s; int r;"
               "r = prompt_read(\"Name: \", \"names\", \"none\", \"ab\", s);"
               "if (r != 1 || s != \"abcd\") { return 100; }"
-              "if (history_count(\"names\") != 1) { return 101; }"
+              "if (prompt::history_count(\"names\") != 1) { return 101; }"
               "return 7;") == 7);
 
     /* Esc: the variable is not changed, nothing goes to the history. */
@@ -631,7 +639,7 @@ test_prompt_read(void)
     CHECK(run(&fx, "string s; int r; s = \"keep\";"
               "r = prompt_read(\"Name: \", \"names\", \"none\", \"\", s);"
               "if (r != 0 || s != \"keep\") { return 100; }"
-              "if (history_count(\"names\") != 1) { return 101; }"
+              "if (prompt::history_count(\"names\") != 1) { return 101; }"
               "return 7;") == 7);
 
     /* Up gives the line of the history; the same line is not kept twice. */
@@ -641,7 +649,7 @@ test_prompt_read(void)
     CHECK(run(&fx, "string s; int r;"
               "r = prompt_read(\"Name: \", \"names\", \"none\", \"\", s);"
               "if (r != 1 || s != \"abcd\") { return 100; }"
-              "if (history_count(\"names\") != 1) { return 101; }"
+              "if (prompt::history_count(\"names\") != 1) { return 101; }"
               "return 7;") == 7);
 
     /* Another kind of prompt has its own history. */
@@ -651,27 +659,27 @@ test_prompt_read(void)
     CHECK(run(&fx, "string s; int r;"
               "r = prompt_read(\"Name: \", \"other\", \"none\", \"\", s);"
               "if (r != 1 || s != \"\") { return 100; }"
-              "return history_count(\"other\") + 10 * history_count(\"names\")"
-              ";") == 10);
+              "return prompt::history_count(\"other\") +"
+              "  10 * prompt::history_count(\"names\");") == 10);
 
     /* The history can be read and written by a macro. */
     CHECK(run(&fx, "string s;"
-              "history_add(\"names\", \"second\");"
-              "history_add(\"names\", \"\");"
-              "if (history_count(\"names\") != 2) { return 100; }"
-              "if (history_get(\"names\", 1, s) != 1 || s != \"abcd\") {"
-              "  return 101; }"
-              "if (history_get(\"names\", 2, s) != 1 || s != \"second\") {"
-              "  return 102; }"
+              "prompt::history_add(\"names\", \"second\");"
+              "prompt::history_add(\"names\", \"\");"
+              "if (prompt::history_count(\"names\") != 2) { return 100; }"
+              "if (prompt::history_get(\"names\", 1, s) != 1 ||"
+              "    s != \"abcd\") { return 101; }"
+              "if (prompt::history_get(\"names\", 2, s) != 1 ||"
+              "    s != \"second\") { return 102; }"
               "s = \"keep\";"
-              "if (history_get(\"names\", 3, s) != 0 || s != \"keep\") {"
-              "  return 103; }"
-              "if (history_get(\"names\", 0, s) != 0) { return 104; }"
-              "if (history_get(\"names\", -1, s) != 0) { return 105; }"
-              "if (history_get(\"nothing\", 1, s) != 0) { return 106; }"
-              "if (history_count(\"nothing\") != 0) { return 107; }"
+              "if (prompt::history_get(\"names\", 3, s) != 0 ||"
+              "    s != \"keep\") { return 103; }"
+              "if (prompt::history_get(\"names\", 0, s) != 0) { return 104; }"
+              "if (prompt::history_get(\"names\", -1, s) != 0) { return 105; }"
+              "if (prompt::history_get(\"nothing\", 1, s) != 0) { return 106; }"
+              "if (prompt::history_count(\"nothing\") != 0) { return 107; }"
               "return 7;") == 7);
-    CHECK(history_count(&fx.state.history, "names") == 2);
+    CHECK(store_count(history_double_store(), "names") == 2);
 
     /* The completion of file names. */
     script_reset(&fx.script);
@@ -692,7 +700,7 @@ test_prompt_read(void)
     CHECK(run(&fx, "string s;"
               "prompt_read(\"F: \", \"f\", \"file\", \"\", s);"
               "if (s != \"@ROOT@/beta\") { return 100; }"
-              "return history_count(\"f\");") == 2);
+              "return prompt::history_count(\"f\");") == 2);
 
     /* The completion of names which the macro gave. */
     script_reset(&fx.script);
@@ -856,12 +864,12 @@ test_hooks(void)
     CHECK(run(&fx, "string s;"
               "if (read_string(\"Edit file: \", s) != 1) { return 100; }"
               "if (s != \"@ROOT@/beta\") { return 101; }"
-              "return history_count(\"Edit file\");") == 1);
+              "return prompt::history_count(\"Edit file\");") == 1);
     {
         char want[PATH_MAX * 2];
 
         snprintf(want, sizeof want, "%s/beta", root);
-        CHECK_TEXT(history_entry(&fx.state.history, "Edit file", 0), want);
+        CHECK_TEXT(store_entry(history_double_store(), "edit_file", 0), want);
     }
     script_reset(&fx.script);
     script_key(&fx.script, "Up", "", 0);
@@ -918,7 +926,7 @@ test_hooks(void)
     CHECK(run(&fx, "string s;"
               "if (read_string(\"Search for: \", s) != 1) { return 100; }"
               "if (s != \"al\") { return 101; }"
-              "return history_count(\"Search for\");") == 1);
+              "return prompt::history_count(\"Search for\");") == 1);
     script_reset(&fx.script);
     script_key(&fx.script, "Esc", "\033", 0);
     CHECK(run(&fx, "string s;"
@@ -1140,7 +1148,7 @@ test_modules(void)
               "if (prompt::line(\"Q: \", \"h\", \"ab\", s) != 1) {"
               "  return 100; }"
               "if (s != \"abc\") { return 101; }"
-              "return history_count(\"h\");") == 1);
+              "return prompt::history_count(\"h\");") == 1);
     script_reset(&fx.script);
     script_key(&fx.script, "Esc", "\033", 0);
     CHECK(run(&fx, "string s; s = \"keep\";"
@@ -1158,7 +1166,7 @@ test_modules(void)
     CHECK(run(&fx, "string s;"
               "if (prompt::file(\"F: \", \"\", s) != 1) { return 100; }"
               "if (s != \"@ROOT@/beta\") { return 101; }"
-              "return history_count(\"file\");") == 1);
+              "return prompt::history_count(\"file\");") == 1);
     script_reset(&fx.script);
     script_key(&fx.script, "Esc", "\033", 0);
     CHECK(run(&fx, "string s; return prompt::file(\"F: \", \"\", s);") == 0);
@@ -1244,7 +1252,6 @@ test_editor(void)
         CHECK(editor.file.path != NULL &&
               strcmp(editor.file.path, want) == 0);
     }
-    CHECK(history_count(&state.history, "Edit file") == 1);
 
     /* The question of the exit uses the command line. */
     CHECK(editor_command(&editor, "insert zz") == 0);

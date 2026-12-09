@@ -90,8 +90,32 @@ prim_set_cwd(struct macro_call *call)
 }
 
 
+/*
+ * path_expand (text, out expanded): expand a leading tilde and the variables
+ * of the text as a prompt does.  A tilde whose home is not known and a
+ * variable which is not set stay as they are.  Returns 1, or 0 when the
+ * result is too long (the variable is then not changed).
+ */
+static int
+prim_path_expand(struct macro_call *call)
+{
+    char expanded[PATH_MAX];
+
+    if (complete_expand(macro_arg_string(call, 0), expanded,
+                        sizeof expanded) != 0) {
+        return macro_return_int(call, 0);
+    }
+    if (macro_out_string(call, 1, expanded) != 0) {
+        return 1;
+    }
+
+    return macro_return_int(call, 1);
+}
+
+
 static const struct macro_primitive primitives[] = {
     { "inq_cwd", "S", prim_inq_cwd },
+    { "path_expand", "sS", prim_path_expand },
     { "set_cwd", "s", prim_set_cwd }
 };
 
