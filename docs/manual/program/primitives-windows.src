@@ -776,12 +776,12 @@ Messages: A message is written in the cases named above.
 Related: {c:create_buffer}, {x:prog-primitives-windows-create-buffer}.
 
 .h3 window_color [prog-primitives-windows-window-color]
-Gives the current window the background color 0 to 7 (the palette number of
-the same value): the cells of its text are drawn on it.  A negative number
-takes the color away, so the window has the background of the scheme; a number
-above 7 is refused with a message and changes nothing.  A window made by a
-split has the color of the one it came from, and the layout of the state file
-keeps it.
+Gives the current window the background color 0 to 7 (the number of the
+terminal palette of the same value): the cells of its text are drawn on it.  A
+negative number takes the color away, so the window has the background of the
+scheme; a number above 7 is refused with a message and changes nothing.  A
+window made by a split has the color of the one it came from, and the layout
+of the state file keeps it.
 .code
 window_color (int number)
 .end
@@ -790,11 +790,12 @@ Arguments:
 Argument | Type
 {c:number} | an int
 .end
-Result: The current window the background color 0 to 7 (the palette number of
-the same value): the cells of its text are drawn on it.  The old color, minus
-one for none.
+Result: The current window the background color 0 to 7 (the number of the
+terminal palette of the same value): the cells of its text are drawn on it.
+The old color, minus one for none.
 Messages: A message is written in the cases named above.
-Related: {c:inq_window_color}, {x:prog-primitives-windows-inq-window-color}.
+Related: {c:inq_window_color},
+{x:prog-primitives-windows-inq-window-color}.
 
 .h3 zoom_window [prog-primitives-windows-zoom-window]
 Zooms the current window to the whole screen, or ends the zoom.  A split or a

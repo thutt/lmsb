@@ -61,13 +61,14 @@ dialog like a button that is not a cancel button, at once and without the
 check of the fields; the name of the swatch is the button, and the focus stays
 where it was ({c:dialog_focus} tells where).
 
-A color field holds a palette number from 0 to 255 and shows it as a patch of
-that color between brackets, WIDTH cells in all (at least 3).  No number is
-shown, and nothing is typed in the field.  {c:dialog_get_int} and
+A color field holds an entry of the color table from 0 to 255 and shows it as
+a patch of that color between brackets, WIDTH cells in all (at least 3).  No
+number is shown, and nothing is typed in the field.  {c:dialog_get_int} and
 {c:dialog_set_int} give and take the number.  The space bar moves the focus to
 the grid, and the grid sets the field as it sets an int field.
 
-A grid is the 16 by 16 cells of the 256 palette numbers in their own colors,
+A grid is the 16 by 16 cells of the 256 entries of the color table, painted
+by the front end in their own colors,
 with a cursor.  It needs 32 columns and 19 rows (X is at least 1).  It takes
 the focus like a field: the arrow keys, {k:Home}, {k:End}, {k:PgUp},
 {k:PgDn}, {k:Ctrl-Home} and {k:Ctrl-End} move the cursor, and {k:Enter} or

@@ -128,8 +128,8 @@ File | What it does
  writes into.
 {c:damage.c} | The record of the cells that are shown, the exposed area and the
  counters of the drawing.
-{c:colors.c} | The color schemes: the palette numbers, the roles and the
- scheme files.
+{c:colors.c} | The color schemes: the color table, the roles (and the pool of
+ roles on demand) and the scheme files.
 {c:x11colors.c} | The table of the color names of the X Window System.
 {c:rolepick.c} | The choice of the colors of the language roles.
 {c:boxdraw.c} | The lines, boxes, blocks and shading of U+2500 to U+259F,
@@ -413,13 +413,13 @@ does for a person and {x:prog-routines-data} the routine files.
 .h2 The window front end and its boundary [prog-architecture-frontend]
 The front end is the window of the X Window System.  The core never draws
 pixels.  It writes a grid of cells ({c:screen.h}): each cell holds a
-character, a foreground and a background palette number, the bits bold,
-italic and underline, and up to two combining marks.  A character of East
-Asian width takes two cells.  The screen also holds a list of controls
-(buttons, check boxes, radio buttons, scroll bars, the color grid and color
-patches) that tells
-a front end where the control is and in which state; a front end that does
-not know controls draws the cells only.
+character, a role index (the role holds the table entries of its foreground
+and its background), the bits bold, italic and underline, and up to two
+combining marks.  A character of East Asian width takes two cells.  The screen
+also holds a list of controls (buttons, check boxes, radio buttons, scroll
+bars, the color grid and color patches) that tells a front end where the
+control is and in which state; a front end that does not know controls draws
+the cells only.
 
 The header {c:frontend.h} is the whole boundary.  It has three parts.
 .table 18 42
@@ -430,7 +430,7 @@ Events | One structure with a type: a key (its name, text and modifiers), a
 Drawing | {c:fe_open} and {c:fe_close}, {c:fe_screen} (the screen that the core
  writes into), {c:fe_refresh} (draw what changed), {c:fe_bell}, the font
  ({c:fe_set_font}, {c:fe_font_family}, {c:fe_font_size},
- {c:fe_font_families}), the palette ({c:fe_set_palette}).
+ {c:fe_font_families}), the color table and the roles ({c:fe_set_colors}).
 Waiting and selections | {c:fe_wait_event} (wait for an event or for a time),
  {c:fe_set_wait_fds} (descriptors of terminals to wait for as well),
  {c:fe_selection_own} and {c:fe_selection_fetch} for PRIMARY and CLIPBOARD,
@@ -440,10 +440,10 @@ The front end gives each key a name by the keycode, so that a key of the keypad
 is not taken for a cursor key ({c:keynames.c}).  It keeps the record of the
 cells that are shown ({c:damage.c}), so that only a cell that changed is drawn,
 and it draws lines and blocks itself ({c:boxdraw.c} works out the
-rectangles) and the controls ({c:ctldraw.c}).  The color of a cell is a
-palette number that the front end turns into a color with the palette that
-{c:fe_set_palette} gave; a color scheme changes the palette and the core does
-not know it.
+rectangles) and the controls ({c:ctldraw.c}).  The color of a cell is a role
+index that the front end turns into a color through the table entries of the
+role and the color table that {c:fe_set_colors} gave; a color scheme changes
+the table and the roles and the core does not know it.
 
 The core and the front end share the types of the events.  {c:mouse.h} and
 {c:buildkeys.h} include {c:frontend.h} for them.  {c:main.c} is the only file
