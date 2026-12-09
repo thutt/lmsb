@@ -4163,6 +4163,121 @@ find_template(const struct language *lang, const char *name, size_t length)
 }
 
 
+/* ---- The brace style of a template (item C174) ---- */
+
+/* Add a line of template text, with "steps" steps of indent, to the lines. */
+static void
+brace_add(struct lang_brace_lines *out, size_t steps, const char *text,
+          size_t length)
+{
+    char *to;
+    size_t i;
+
+    if (out->count == LANG_BRACE_LINES ||
+        steps + length + 1 > LANG_BRACE_LINE_WIDTH) {
+        return;
+    }
+    to = out->text[out->count];
+    for (i = 0; i < steps; i++) {
+        to[i] = '>';
+    }
+    memcpy(to + steps, text, length);
+    to[steps + length] = '\0';
+    out->line[out->count] = to;
+    out->count++;
+}
+
+
+/* The length of a text without the blanks at its end. */
+static size_t
+brace_trimmed(const char *text)
+{
+    size_t length = strlen(text);
+
+    while (length > 0 && text[length - 1] == ' ') {
+        length--;
+    }
+
+    return length;
+}
+
+
+/*
+ * Put the braces of the lines of a template (or of a sample of code, which
+ * has the same form) as the brace style says.  Allman moves an
+ * opening brace at the end of a line to a line of its own, at the level of
+ * the line, and splits "} else {" into three lines.  Whitesmiths does the
+ * same and indents each brace, and the code which it holds, one more level
+ * for each block which is open.  The other styles leave the template as it
+ * is (the knr style has its braces where the templates have them).
+ */
+void
+lang_brace_apply(int style, char *const *in, size_t count,
+                 struct lang_brace_lines *out)
+{
+    size_t shift = style == LANG_BRACE_WHITESMITHS ? 1 : 0;
+    size_t depth = 0;
+    size_t k;
+
+    out->count = 0;
+    if (style != LANG_BRACE_ALLMAN && style != LANG_BRACE_WHITESMITHS) {
+        for (k = 0; k < count && k < LANG_BRACE_LINES; k++) {
+            out->line[k] = in[k];
+            out->count++;
+        }
+
+        return;
+    }
+    for (k = 0; k < count; k++) {
+        const char *body = in[k];
+        size_t steps = 0;
+        size_t length;
+
+        while (*body == '>') {
+            steps++;
+            body++;
+        }
+        length = brace_trimmed(body);
+        if (length > 0 && body[0] == '}') {
+            /* A closer, with the words after it when it has some. */
+            if (depth > 0) {
+                depth--;
+            }
+            if (length > 3 && body[1] == ' ' && body[length - 1] == '{') {
+                size_t words = length - 1;
+
+                while (words > 2 && body[words - 1] == ' ') {
+                    words--;
+                }
+                brace_add(out, steps + (depth + 1) * shift, "}", 1);
+                brace_add(out, steps + depth * shift, body + 2, words - 2);
+                brace_add(out, steps + (depth + 1) * shift, "{", 1);
+                depth++;
+            } else {
+                brace_add(out, steps + (depth + 1) * shift, body, length);
+            }
+        } else if (length == 1 && body[0] == '{') {
+            brace_add(out, steps + (depth + 1) * shift, "{", 1);
+            depth++;
+        } else if (length > 2 && body[length - 1] == '{' &&
+                   body[length - 2] == ' ') {
+            size_t head = length - 1;
+
+            while (head > 0 && body[head - 1] == ' ') {
+                head--;
+            }
+            brace_add(out, steps + depth * shift, body, head);
+            brace_add(out, steps + (depth + 1) * shift, "{", 1);
+            depth++;
+        } else if (length == 0 && steps == 0) {
+            brace_add(out, 0, body, 0);
+        } else {
+            brace_add(out, steps + depth * shift, body, length);
+        }
+    }
+}
+
+
 int
 lang_expand_template(struct lang_an *an, struct buffer *buffer, size_t line,
                      size_t offset, size_t *cursor_line,
@@ -4172,6 +4287,9 @@ lang_expand_template(struct lang_an *an, struct buffer *buffer, size_t line,
     size_t length;
     const char *text = buffer_line_text(buffer, line, &length);
     const struct lang_template *template;
+    struct lang_brace_lines braced;
+    const char **lines;
+    size_t count;
     size_t first;
     size_t base;
     size_t k;
@@ -4214,6 +4332,10 @@ lang_expand_template(struct lang_an *an, struct buffer *buffer, size_t line,
     if (template == NULL || template->count == 0) {
         return 1;
     }
+    lang_brace_apply(lang->brace_style, template->lines, template->count,
+                     &braced);
+    lines = braced.line;
+    count = braced.count;
     memset(&sb, 0, sizeof sb);
     if (moved != 0) {
         /* The text starts in the code area, in place of the abbreviation. */
@@ -4223,8 +4345,8 @@ lang_expand_template(struct lang_an *an, struct buffer *buffer, size_t line,
         base = buffer_column_of_offset(buffer, line, first);
         sbuf_add(&sb, text, first);
     }
-    for (k = 0; k < template->count; k++) {
-        const char *body = template->lines[k];
+    for (k = 0; k < count; k++) {
+        const char *body = lines[k];
         size_t steps = 0;
         size_t width = base;
         size_t emitted;
@@ -4268,7 +4390,7 @@ lang_expand_template(struct lang_an *an, struct buffer *buffer, size_t line,
                 }
             }
         }
-        if (placed == 0 && k + 1 == template->count) {
+        if (placed == 0 && k + 1 == count) {
             at_line = line + k;
             at_column = width + emitted;
         }

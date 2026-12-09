@@ -252,6 +252,64 @@ enum lang_indent_flag {
 
 extern const char *const lang_indent_flag_names[LANG_INDENT_FLAG_COUNT];
 
+/*
+ * The brace styles of the configuration editor (item C174).  The style gives
+ * the three brace indent numbers and the place of the braces in the
+ * templates: "default" leaves both as the data of the language says (the
+ * numbers of the original editor, braces at the end of the line), "knr" puts
+ * the braces at the end of the line and keeps the code at the level of its
+ * statement, "allman" puts every brace on a line of its own at the level of
+ * its statement, and "whitesmiths" puts it on a line of its own, indented as
+ * the code which it encloses.
+ */
+enum lang_brace_style {
+    LANG_BRACE_DEFAULT,
+    LANG_BRACE_KNR,
+    LANG_BRACE_ALLMAN,
+    LANG_BRACE_WHITESMITHS,
+    LANG_BRACE_STYLE_COUNT
+};
+
+/* The classes whose color a person may choose for a language, in the order of
+ * the names comment, string, character, keyword, number and preprocessor. */
+enum lang_color_class {
+    LANG_CLASS_COMMENT,
+    LANG_CLASS_STRING,
+    LANG_CLASS_CHARACTER,
+    LANG_CLASS_KEYWORD,
+    LANG_CLASS_NUMBER,
+    LANG_CLASS_PREPROCESSOR,
+    LANG_CLASS_COUNT
+};
+
+#define LANG_COLOR_TEXT 16      /* "#rrggbb" and the NUL, with room. */
+
+/* The lines of a template after a brace style was applied. */
+#define LANG_BRACE_LINES 80
+#define LANG_BRACE_LINE_WIDTH 160
+
+struct lang_brace_lines {
+    char text[LANG_BRACE_LINES][LANG_BRACE_LINE_WIDTH];
+    const char *line[LANG_BRACE_LINES];
+    size_t count;
+};
+
+/*
+ * Apply a brace style (an enum lang_brace_style) to the lines of a template,
+ * which have the form of lang_template: some leading ">" for the steps of the
+ * indent and then the text.  The result goes to "out"; the lines of the
+ * original, which stay as they are for the styles default and knr, are
+ * pointed to and not copied.  A line has at most 160 bytes and there are at
+ * most 80.
+ */
+void
+lang_brace_apply(int style, char *const *in, size_t count,
+                 struct lang_brace_lines *out);
+
+extern const char *const lang_brace_style_names[LANG_BRACE_STYLE_COUNT];
+extern const char *const lang_class_names[LANG_CLASS_COUNT];
+
+
 struct language {
     char name[LANG_NAME];
     char *title;
@@ -263,6 +321,10 @@ struct language {
     struct lang_words first_line_extensions;    /* Only for a clause line. */
     size_t indent_width;        /* The indent step, zero: the tab interval. */
     int trim_on_save;           /* Remove trailing blanks when saving. */
+    int brace_styles;           /* Nonzero: the person may choose a style. */
+    int brace_style;            /* An enum lang_brace_style. */
+    /* The color of a class which the person chose, "#rrggbb", or empty. */
+    char class_color[LANG_CLASS_COUNT][LANG_COLOR_TEXT];
     int indent_flag[LANG_INDENT_FLAG_COUNT];  /* The indent numbers. */
     char *hook;                 /* A macro run after the file is set up. */
     int case_sensitive;

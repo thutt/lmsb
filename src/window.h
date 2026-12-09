@@ -57,6 +57,8 @@
 #ifndef WINDOW_H
 #define WINDOW_H
 
+struct color_scheme;
+
 #include "bufferlist.h"
 #include "cursor.h"
 
@@ -117,6 +119,9 @@ struct windows {
     struct view *live;
     struct highlight *highlight;    /* NULL: no syntax colors. */
     const struct matchmark *match;  /* The match to draw, or NULL. */
+    /* The colors of the scheme, for the colors a person chose for the classes
+     * of a language (item C174), or NULL for none. */
+    const struct color_scheme *scheme;
     /* Draws a window which shows a terminal live (termwin.h), or NULL. */
     void (*draw_term)(void *context, const struct window *window,
                       struct screen *screen, int x, int y, int width,

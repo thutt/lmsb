@@ -118,7 +118,9 @@ lang_key_good(const char *key)
         "tabs", "indent-width", "use-tabs", "indent-mode", "trim-on-save",
         "indent-open-brace", "indent-close-brace", "indent-function-braces",
         "indent-begin-end", "indent-block-contents", "indent-block-end",
-        "indent-declarations", "word-chars", "hook", "jp4nt"
+        "indent-declarations", "word-chars", "hook", "jp4nt",
+        "brace-style", "color-comment", "color-string", "color-character",
+        "color-keyword", "color-number", "color-preprocessor"
     };
     const char *rest = key + 6;
     const char *scope = strstr(rest, "::");

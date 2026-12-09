@@ -1345,6 +1345,15 @@ list_of(struct language *lang, const char *name)
 }
 
 
+const char *const lang_brace_style_names[LANG_BRACE_STYLE_COUNT] = {
+    "default", "knr", "allman", "whitesmiths"
+};
+
+const char *const lang_class_names[LANG_CLASS_COUNT] = {
+    "comment", "string", "character", "keyword", "number", "preprocessor"
+};
+
+
 const char *const lang_indent_flag_names[LANG_INDENT_FLAG_COUNT] = {
     "indent-open-brace", "indent-close-brace", "indent-function-braces",
     "indent-begin-end", "indent-block-contents", "indent-block-end",
@@ -1410,6 +1419,9 @@ parse_directive(struct reader *reader, char **args, size_t count)
     }
     if (strcmp(name, "trim-on-save") == 0 && n == 1) {
         return parse_boolean(reader, rest[0], &lang->trim_on_save);
+    }
+    if (strcmp(name, "brace-styles") == 0 && n == 1) {
+        return parse_boolean(reader, rest[0], &lang->brace_styles);
     }
     for (number = 0; number < LANG_INDENT_FLAG_COUNT; number++) {
         if (strcmp(name, lang_indent_flag_names[number]) == 0 && n == 1) {
