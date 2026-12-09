@@ -2506,6 +2506,18 @@ C174 done    [R1 p2] A language configuration editor on a key (owner,
              window script scripts/xlangcfg.  GNU style is not offered: the
              indent of the engine has no half step.
 
+C175 open    [R1 p2] The color selector grid without holes (coordinator,
+             2026-12-08, after the owner's questions on C170): C170 hides the
+             copies of a color as hatched cells, so 53 cells of 256 are holes.
+             Better: the grid shows each different color once, packed in
+             rows with no holes (203 colors in the built-in scheme), ordered
+             as now (DOS colors, cube and greys, then the roles that have a
+             color of their own); the cell stands for the palette number of
+             the first entry of that color, so a number typed in the field
+             still works and a role that shares a color with a DOS color is
+             chosen by the DOS number.  The tests of C170 stay (no two shown
+             entries equal) and a test checks that no cell is a hole.
+
 Modules to reimplement (details in the module notes)
 ------------------------------------------------------
 "Probe" is how far the original has been observed.  Status is the state of
