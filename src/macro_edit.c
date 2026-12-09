@@ -28,6 +28,7 @@
 
 #include <stdint.h>
 #include <stdlib.h>
+#include <stdio.h>
 #include <string.h>
 
 /* The most tab stops which tabs takes, and the highest column of one. */
@@ -1095,6 +1096,17 @@ macro_editor_init(struct macro_editor *editor, struct view *view)
 {
     memset(editor, 0, sizeof *editor);
     editor->view = view;
+}
+
+
+void
+macro_editor_restore_view(struct macro_editor *editor, const char *path,
+                          size_t line, size_t column)
+{
+    snprintf(editor->restore_path, sizeof editor->restore_path, "%s", path);
+    editor->restore = 1;
+    editor->restore_line = line;
+    editor->restore_column = column;
 }
 
 

@@ -83,14 +83,13 @@ module errors {
         }
         inq_names(whole, extension, base);
         if (whole != file) {
+            /* The text of a file on another system comes in the background:
+             * the cursor is put at the place when the text is there. */
+            if (substr(file, 1, 5) == "/ssh:" && line > 0) {
+                file_place_cursor(file, line, column > 0 ? column : 1);
+            }
             if (!edit_file(file)) {
                 return;
-            }
-
-            /* The text of a file on another computer comes in the
-             * background; the line is moved to when it is there. */
-            if (substr(file, 1, 5) == "/ssh:") {
-                net_wait();
             }
         }
         if (line > 0) {

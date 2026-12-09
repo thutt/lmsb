@@ -15,11 +15,10 @@
  */
 
 /*
- * The primitives of the macro language for the control server and the network:
- * ide_start, ide_stop, ide_clients and net_wait.  They act on
- * the struct ide and the struct net which struct macro_editor (macro_edit.h)
- * points to.  The list, the arguments and what each returns are in
- * docs/MACRO-PRIMITIVES.txt.
+ * The primitives of the macro language for the control server: ide_start,
+ * ide_stop and ide_clients.  They act on the struct ide which struct
+ * macro_editor (macro_edit.h) points to.  The list, the arguments and what
+ * each returns are in docs/MACRO-PRIMITIVES.txt.
  *
  * A failure is never an error of the macro: the primitive writes a message
  * (marked as an error), returns zero, and the macro goes on.

@@ -7601,13 +7601,6 @@ the mode of the socket (0600): whoever can connect can run any command.
       The number of programs connected to the server; 0 when it does not
       run.
 
-  net_wait ()
-      Waits until the jobs of the network have ended: the reads and saves of
-      remote files.  The editor goes on while it waits (a
-      question of ssh is answered in its dialog).  A macro which opens a
-      remote file and then moves to a line calls it between the two.  Returns
-      1.
-
 
 The examples start no server which lasts, and read nothing from a network:
 they show the results which need none.
@@ -9826,6 +9819,12 @@ of the file system is not an error of the macro: it writes a message and gives
       Notes the files which match the shell pattern, for find_file; names
       with a leading dot only if the pattern has one.  Returns their number.
 
+  file_place_cursor (string name, int line, int column)
+      The cursor of the file with that name goes to the line and the column
+      (from 1) when its text has arrived: the text of a file on another
+      system is read in the background.  For the next read of that name by
+      edit_file only; when none follows it is forgotten.  Returns 1.
+
   find_file (...)
       find_file (name, size, date, time, mode) gives the next file of
       file_pattern in the variables; variables at the end may be left out.
@@ -10933,6 +10932,7 @@ names, with the place where each is described.
   file_op_text_get_hex               9.28
   file_op_text_hex                   9.28
   file_pattern                       9.25
+  file_place_cursor                  9.25
   file_stat                          9.22
   find_file                          9.25
   getwd                              9.25
@@ -11322,7 +11322,6 @@ names, with the place where each is described.
   move_edge                          9.9
   move_rel                           9.6
   neighbor_window                    9.9
-  net_wait                           9.16
   new_keyboard                       9.15
   next_buffer                        9.9
   next_char                          9.6

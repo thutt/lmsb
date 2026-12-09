@@ -35,13 +35,39 @@
 #define MACRO_CORE_H
 
 #include "askpass.h"
+#include "buffer.h"
 #include "files.h"
 #include "jobs.h"
 #include "layer.h"
 #include "macro.h"
-#include "remote.h"
 
 #include <stddef.h>
+
+/* How the file handlers reach the table of buffers.  Numbers are the numbers
+ * of bufferlist.h, from one; zero is never a buffer. */
+struct file_buffers {
+    /* The number of the buffer which owns a file (the file of the slot is the
+     * current buffer's), or zero. */
+    int (*owner)(void *context, const struct file *file);
+    /* The buffer and file of a number; zero if there is such a buffer. */
+    int (*lookup)(void *context, int id, struct buffer **buffer,
+                  struct file **file);
+    /* Make a scratch buffer with a name; returns its number or zero. */
+    int (*create)(void *context, const char *name);
+    /* Show a buffer in the current window. */
+    void (*show)(void *context, int id);
+    /* The text of a buffer was replaced by something which arrived. */
+    void (*loaded)(void *context, int id);
+    /* Put the cursor of every view of the buffer at a line and a column (a
+     * file which was read again keeps the place of the person); may be NULL. */
+    void (*restore)(void *context, int id, size_t line, size_t column);
+    /* Where the cursor of the buffer is to be put after the read of a file,
+     * or zero (the start of the text).  "reload" is not zero when the buffer
+     * holds this very file already.  May be NULL. */
+    int (*view)(void *context, int id, const char *path, int reload,
+                size_t *line, size_t *column);
+    void *context;
+};
 
 /* The events which wait for delivery, at most. */
 #define CORE_QUEUE_MAX 4096
@@ -333,7 +359,8 @@ struct macro_core {
     struct core_fop fop[FOP_MAX];
     struct core_watch watch[FOP_WATCH];
     int next_token;
-    const struct net_buffers *buffers;  /* How to reach the buffers. */
+    const struct file_buffers *buffers; /* How to reach the buffers. */
+    int watch_ready;            /* An answer of a look at a file came. */
     struct re_pattern *pattern; /* The last pattern compiled for a string. */
     char *pattern_text;
     int pattern_syntax;
@@ -486,7 +513,18 @@ macro_filehandler_register(struct macro_engine *engine);
  * Without a call the handlers cannot open a file. */
 void
 macro_filehandler_attach(struct macro_core *core,
-                         const struct net_buffers *buffers);
+                         const struct file_buffers *buffers);
+
+
+/* Whether an answer of a look at the identity of a file came since the last
+ * call (the editor then collects the answers); clears the mark. */
+int
+macro_filehandler_take_ready(struct macro_core *core);
+
+
+/* How many reads and saves of the file handlers have not ended. */
+size_t
+macro_filehandler_active(const struct macro_core *core);
 
 
 /* Remove the hook and free the operations and the handlers. */

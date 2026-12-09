@@ -1924,3 +1924,36 @@ C179 (2026-12-08, farm writer): the configuration screen of every language.
     examples (tests/reference/wp_settings.expect and wp_text.expect): they
     name the place of raise_error in wp.cb.
 
+
+2026-12-09  Remote files, third part (job macro-remote3, item C189 part c)
+  - The C code of the remote files is removed: src/remote.c, src/remdir.c,
+    src/netbuf.c and the tests test_remote.c and test_netbuf.c.  What the
+    core needs stays and was renamed: src/remname.[ch] (the test for a remote
+    name and its parts), src/filebuf.[ch] (the buffer of a file which a
+    handler serves, the hooks of the handlers, struct file_buffers).  Why:
+    the order of the owner that the features are macros.  To reverse: revert
+    the commits of the branch development-1-macro-redesign-remote3.
+  - src/askpass.c, the program lmsb-askpass and src/askdialog.c STAY.  Why:
+    they are the question service of the core (the primitives askpass_start,
+    askpass_env and ask_user are built on askpass.c, and askdialog.c is the
+    dialog which the front end gives to those questions); ssh runs the helper
+    program as its SSH_ASKPASS, so the module needs it.  Only their wiring to
+    the C network layer in main.c is gone (the second question service, the
+    environment variable LMSB_CONNECTION_DIR).
+  - Everything which waited for the other end is a job of the macro module
+    now: remote::exec (a script on a host), remote::change (the changes of
+    dired), remote::build_probe (the conditions of the build table).  Two
+    primitives of the build (build_remote_rules, build_remote_answer) tell the
+    plan the answer, because the build table is C.  The rule of the table for
+    a remote file is found when the build key is pressed; build_now (which
+    waits) for a remote file uses the answer of the last probe.
+  - dired makes the changes of remote names one after the other, then reads
+    the directory again and reports.  The primitives rename_file, copy_file,
+    make_directory, delete_file and chmod_file refuse a remote name, and
+    dir_absolute does not expand a tilde: remote::expand does, from the home
+    directories which the reads of directories showed.  A tilde whose home is
+    not known stays as typed, and the other end expands it in the change.
+  - net_wait is replaced by file_place_cursor (name, line, column), which
+    asks for the cursor of a file whose text comes later.  net_wait waited
+    only for the C jobs, so the error list did not wait for a file read by the
+    module; the place is now kept for the read of that name.

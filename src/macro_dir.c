@@ -32,7 +32,7 @@
 #include "bufferlist.h"
 #include "dircache.h"
 #include "macro_core.h"
-#include "remdir.h"
+#include "remname.h"
 #include "keytable.h"
 #include "macro_keys.h"
 #include "conv.h"
@@ -823,7 +823,7 @@ add_parent(struct entry **entries, size_t *count, const char *path)
 {
     struct entry *bigger;
 
-    size_t prefix = remdir_prefix(path);
+    size_t prefix = remote_prefix(path);
 
     if (strcmp(path + prefix, "/") == 0) {
         return 0;
@@ -1343,7 +1343,7 @@ prim_dir_absolute(struct macro_call *call)
     size_t used = 0;
     char *part;
     char *save = NULL;
-    size_t prefix = remdir_prefix(path);
+    size_t prefix = remote_prefix(path);
 
     clear_error();
 

@@ -52,7 +52,9 @@ give(struct askdialog *ad, int id, const char *answer)
 
         return;
     }
-    askpass_answer(ad->askpass, id, answer);
+    if (ad->askpass != NULL) {
+        askpass_answer(ad->askpass, id, answer);
+    }
 }
 
 
@@ -119,7 +121,7 @@ askdialog_ask(void *context, const struct askpass_question *question)
     struct askdialog *ad = context;
 
     if (ad->count >= ASKDIALOG_QUEUE) {
-        askpass_answer(ad->askpass, question->id, NULL);
+        give(ad, question->id, NULL);
 
         return;
     }

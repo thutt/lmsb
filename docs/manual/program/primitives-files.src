@@ -154,6 +154,26 @@ Result: Their number.
 Messages: none.
 Related: {c:find_file}, {x:prog-primitives-files-find-file}.
 
+.h3 file_place_cursor [prog-primitives-files-file-place-cursor]
+Tells where the cursor goes when the text of a file arrives.  The text of a
+file on another system is read in the background, so a macro cannot move the
+cursor after {c:edit_file}; it calls this first, as the error list does.  The
+place is for the next read of that name by {c:edit_file} (or by the session);
+when no read follows it is forgotten.
+.code
+file_place_cursor (string name, int line, int column)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:name} | a string, the name of the file
+{c:line} | an int, the line, from 1
+{c:column} | an int, the column, from 1
+.end
+Result: 1.
+Messages: none.
+Related: {c:edit_file}, {x:prog-primitives-files-edit-file}.
+
 .h3 find_file [prog-primitives-files-find-file]
 {c:find_file} (name, size, date, time, mode) gives the next file of
 {c:file_pattern} in the variables; variables at the end may be left out.  The

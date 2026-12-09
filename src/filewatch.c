@@ -108,13 +108,15 @@ reload(struct editor *editor, struct bufent *entry)
 
     snprintf(path, sizeof path, "%s", file->path);
     if (file->backend != NULL) {
-        net_restore_view(&editor->net, line, column);
+        macro_editor_restore_view(&editor->macros, path, line, column);
     }
     if (file_open(file, path, message, sizeof message) == FILES_ERROR) {
+        editor->macros.restore = 0;
         editor_message(editor, 1, message);
 
         return 1;
     }
+    editor->macros.restore = 0;
     if (current != 0) {
         size_t last = buffer_line_count(editor->buffer);
 

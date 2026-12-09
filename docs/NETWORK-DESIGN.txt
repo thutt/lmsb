@@ -19,11 +19,12 @@ Network access: remote files, URLs and mail (item C22)
 Everything which goes over a network runs as a subprocess of the job runner
 (src/jobs.[ch]): ssh for remote files, curl for URLs and mail.  No library is
 linked.  Nothing blocks the window: a primitive or a file function starts the
-job and returns; the idle loop (editor_poll, which calls net_poll) reads the
-output and, when the process has ended, delivers the result: a text which was
-read is put into the buffer and a message says what happened.  Jobs are in
-src/remote.[ch] (the shared part and the remote files); tests/test_remote.c
-tests it without a real network.  The URL reader and the mail are the macro
+job and returns; the idle loop (editor_poll, which calls macro_core_poll)
+reads the output and, when the process has ended, delivers the result: a text
+which was read is put into the buffer and a message says what happened.  Jobs
+are in src/jobs.[ch] and the job layer of the macro core (macro_jobs.c); the
+remote files are tested against a private sshd by tests/test_sshd.c and
+tests/test_remdir.c.  The URL reader and the mail are the macro
 modules macros/url.cb and macros/mail.cb (see the section Mail), tested by
 tests/test_url.c and tests/test_mail.c.
 
@@ -51,29 +52,58 @@ Rules for all of them
     buffer was not changed meanwhile) is gone, because no job writes into a
     buffer which a person edits.  A buffer which was closed while its job ran
     gets nothing and a message says so.  The jobs reach the table through
-    the hooks of struct net_buffers (src/remote.h), which src/netbuf.c
-    implements for the editor; a program with one fixed buffer (the tests of
-    remote, url and mail) sets none, and the text goes into that buffer.
+    the hooks of struct file_buffers (src/macro_core.h), which src/filebuf.c
+    implements for the editor; a program with one fixed buffer sets none, and
+    the text goes into that buffer.
   - The job ends with the process.  lmsb never waits for it: when lmsb ends the
-    jobs are killed (net_free, by the process id).
+    jobs are killed (macro_core_free, by the process id).
 
 Remote files
 ------------
 
 The macro module (redesign of the core).  The names, the read, the save, the
-watch of the change and the questions of ssh are served by the macro module
-macros/remote.cb with the scripts of macros/remote_sh.cb, on the file
-handlers, the jobs and the question service of the core
-(docs/MACRO-REDESIGN.txt, sections 4, 5 and 6).  lmsb::user_keys calls
-remote::start at the start, which registers the handler of the start "/ssh:"
-(file_handler_register); a macro handler takes precedence over the C back end
-of src/remote.c, so edit_file, write_buffer, the check of the change, the
-session and the recovery reach the module through the file layer.  What the
-text below says about the scripts, the settings of a file, the questions and
-the shared connection holds for the module; where it names a C function it
-describes the code which is still used for the directory lists, the
-completion, dired, the commands and the terminal on the other end, and which
-moves to the module in a later step.  What differs in the module:
+watch of the change, the questions of ssh, the lists of directories, the
+changes of dired, the conditions of the build table and the line of a command
+on the other end are served by the macro module macros/remote.cb with the
+scripts of macros/remote_sh.cb, on the file handlers, the jobs and the
+question service of the core (docs/MACRO-REDESIGN.txt, sections 4, 5 and 6).
+lmsb::user_keys calls remote::start at the start, which registers the handler
+of the start "/ssh:" (file_handler_register); edit_file, write_buffer, the
+check of the change, the session and the recovery reach the module through the
+file layer.
+
+The C code of the remote files is removed (src/remote.c, src/remdir.c,
+src/netbuf.c, with remote_exec, the C queue of network jobs, the C back end
+for the names and the tests test_remote.c and test_netbuf.c).  What stays in C
+is generic: src/remname.[ch] (the test for a remote name and its parts),
+src/filebuf.[ch] (the buffer of a file which a handler serves and the hooks of
+the handlers), src/dircache.[ch] (the cache of directories which the macros
+fill), the question service (src/askpass.[ch], the program lmsb-askpass,
+src/askdialog.c), which the primitives askpass_start and ask_user are built on,
+and the file handler hook of src/files.c.  The paragraphs below which name
+remote_exec, remdir_*, remote_expand, net_wait, net_restore_view or
+netbuf_open describe the code which was removed; their replacements are:
+
+  - A command or a script on the other end: remote::exec (macros/remote.cb),
+    a job of the core with a macro command called at its end.  Nothing in C
+    waits for the other end.
+  - The changes of dired (rename, copy, delete, mkdir, chmod): remote::change
+    and the queue of dired.cb (the names are changed one after the other, the
+    directory is read again, and the report is made after the drawing).  The
+    primitives rename_file and the like refuse a remote name.
+  - The tilde: the script expands it on the other end; remote::expand gives a
+    name its whole form from the home directories which reads of directories
+    showed (dired uses it before it calls dir_absolute).
+  - The conditions of the build table: remote::build_probe tests them on the
+    other end and tells the rule which holds to build_remote_answer; compile
+    starts when the answer has come (macros/compile.cb).
+  - The cursor of a file which is read in the background: file_place_cursor
+    (replaces net_wait and net_restore_view); the session, the reload of a
+    changed file and the error list use it.
+  - The waiting of the recovery question for a read which has not ended:
+    macro_filehandler_active.
+
+What differs in the module:
 
   - Every operation is a job of the core: ssh with the script as argument
     (the quoted script is the command "sh -c SCRIPT"), the bytes of a file

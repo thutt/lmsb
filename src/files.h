@@ -129,15 +129,15 @@ struct file_identity {
 struct file;
 
 /*
- * Another back end for the files (the remote files of remote.h).  The hook
- * which file_set_backend_hook installs is asked for every name given to
- * file_open and file_set_path; when it returns a back end, that back end does
- * the work instead of the local code, and a file which it has opened keeps it
- * in "backend" so that file_save and file_check_disk go to it too.  A back end
- * may return FILES_PENDING when it has started work which ends later (the
- * message then says what was started).  Local files never use a back end, and
- * a successful local open or file_set_path puts the file back on the local
- * code.
+ * Another back end for the files (the remote files of the module remote).
+ * The hook which file_set_backend_hook installs is asked for every name given
+ * to file_open and file_set_path; when it returns a back end, that back end
+ * does the work instead of the local code, and a file which it has opened
+ * keeps it in "backend" so that file_save and file_check_disk go to it too.
+ * A back end may return FILES_PENDING when it has started work which ends
+ * later (the message then says what was started).  Local files never use a
+ * back end, and a successful local open or file_set_path puts the file back
+ * on the local code.
  */
 struct file_backend {
     enum files_status (*open)(void *context, struct file *file,
@@ -163,6 +163,11 @@ struct file_backend {
     int (*identity)(void *context, struct file *file, int id, int start,
                     struct file_identity *now);
 };
+
+/* The answers of "identity" of a back end. */
+#define FILE_WATCH_READY 0
+#define FILE_WATCH_PENDING 1
+#define FILE_WATCH_SKIP 2
 
 typedef const struct file_backend *(*file_backend_select)(void *context,
                                                           const char *path);

@@ -216,7 +216,7 @@ PROGRAM_OBJECTS = main args charwidth screen boxdraw ctldraw keynames buffer \
 	macro_windows \
 	ide \
 	macro_ide \
-	netbuf \
+	filebuf \
 	buildkeys \
 	pty \
 	term \
@@ -225,8 +225,7 @@ PROGRAM_OBJECTS = main args charwidth screen boxdraw ctldraw keynames buffer \
 	macro_term \
 	filewatch \
 	dircache \
-	remdir \
-	remote \
+	remname \
 	askpass \
 	askdialog \
 	pattern \
@@ -299,9 +298,7 @@ TESTS = test_screen test_keynames test_boxdraw test_buffer test_cursor \
 	test_probe_dialog \
 	test_probe_commands \
 	test_ide \
-	test_netbuf \
 	test_mailserver \
-	test_remote \
 	test_askpass \
 	test_askdialog \
 	test_sshd \
@@ -487,7 +484,7 @@ CORE_OBJECTS = args charwidth screen keynames boxdraw ctldraw buffer cursor \
 	macro_windows \
 	ide \
 	macro_ide \
-	netbuf \
+	filebuf \
 	buildkeys \
 	pty \
 	term \
@@ -496,8 +493,7 @@ CORE_OBJECTS = args charwidth screen keynames boxdraw ctldraw buffer cursor \
 	macro_term \
 	filewatch \
 	dircache \
-	remdir \
-	remote \
+	remname \
 	askpass \
 	askdialog \
 	pattern \

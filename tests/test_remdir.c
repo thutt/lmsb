@@ -36,7 +36,6 @@
 
 #define _POSIX_C_SOURCE 200809L
 
-#include "askpass.h"
 #include "check.h"
 #include "conv.h"
 #include "autosave.h"
@@ -62,17 +61,19 @@
 
 #define PASSPHRASE "correct horse"
 #define MAX_ASKS 16
+#define TEXT_MAX (PATH_MAX + 1024)
 
 struct seen {
     int count;
-    enum askpass_kind kind[MAX_ASKS];
+    enum ask_kind kind[MAX_ASKS];
     char prompt[MAX_ASKS][200];
     int cancel;                     /* Answer every question with a cancel. */
 };
 
 static struct editor ed;
-static struct askpass ap;
 static struct seen seen;
+static int pending_ask;             /* The question which waits, or 0. */
+static enum ask_kind pending_kind;
 static char sshd_path[PATH_MAX];
 static char config_path[PATH_MAX * 2];
 static char data[PATH_MAX * 2];
@@ -90,26 +91,113 @@ nap(void)
 }
 
 
-static void
-on_ask(void *context, const struct askpass_question *question)
+/* The front end of the questions of the core: the question is noted and
+ * answered by answer_ask from the loop which waits for the jobs, as the dialog
+ * of the program answers from its own loop. */
+static int
+front_ask(void *context, int id, enum ask_kind kind, const char *prompt)
 {
     struct seen *s = context;
 
     if (s->count < MAX_ASKS) {
-        s->kind[s->count] = question->kind;
-        snprintf(s->prompt[s->count], sizeof s->prompt[0], "%.190s",
-                 question->prompt);
+        s->kind[s->count] = kind;
+        snprintf(s->prompt[s->count], sizeof s->prompt[0], "%.190s", prompt);
     }
     s->count++;
-    if (s->cancel != 0) {
-        askpass_answer(&ap, question->id, NULL);
-    } else if (question->kind == ASKPASS_YESNO) {
-        askpass_answer(&ap, question->id, "yes");
-    } else if (question->kind == ASKPASS_SECRET) {
-        askpass_answer(&ap, question->id, PASSPHRASE);
-    } else {
-        askpass_answer(&ap, question->id, "");
+    pending_ask = id;
+    pending_kind = kind;
+
+    return 0;
+}
+
+
+static void
+front_cancel(void *context, int id)
+{
+    LMSB_UNUSED(context);
+    if (pending_ask == id) {
+        pending_ask = 0;
     }
+}
+
+
+static void
+answer_ask(void)
+{
+    int id = pending_ask;
+
+    if (id == 0) {
+        return;
+    }
+    pending_ask = 0;
+    if (seen.cancel != 0) {
+        macro_core_answer(&ed.core, id, NULL);
+    } else if (pending_kind == ASK_KIND_YESNO) {
+        macro_core_answer(&ed.core, id, "yes");
+    } else if (pending_kind == ASK_KIND_SECRET) {
+        macro_core_answer(&ed.core, id, PASSPHRASE);
+    } else {
+        macro_core_answer(&ed.core, id, "");
+    }
+}
+
+
+/* Whether a program is in PATH. */
+static int
+have_program(const char *name)
+{
+    char path[PATH_MAX * 2];
+    const char *list = getenv("PATH");
+    const char *at = list != NULL ? list : "";
+
+    while (*at != '\0') {
+        const char *end = strchr(at, ':');
+        size_t length = end != NULL ? conv_size(end - at) : strlen(at);
+
+        snprintf(path, sizeof path, "%.*s/%s", conv_int(conv_i64(length)),
+                 at, name);
+        if (length > 0 && access(path, X_OK) == 0) {
+            return 1;
+        }
+        if (end == NULL) {
+            break;
+        }
+        at = end + 1;
+    }
+
+    return 0;
+}
+
+
+/* A text as one word for a shell. */
+static int
+quote_text(const char *text, char *out, size_t size)
+{
+    size_t used = 0;
+    size_t i;
+
+    if (size < 3) {
+        return 1;
+    }
+    out[used++] = '\'';
+    for (i = 0; text[i] != '\0'; i++) {
+        if (text[i] == '\'') {
+            if (used + 5 >= size) {
+                return 1;
+            }
+            memcpy(out + used, "'\"'\"'", 5);
+            used += 5;
+        } else {
+            if (used + 2 >= size) {
+                return 1;
+            }
+            out[used++] = text[i];
+        }
+    }
+    out[used++] = '\'';
+    out[used] = '\0';
+
+    return 0;
 }
 
 
@@ -324,7 +412,7 @@ find_program(const char *name, char *path, size_t size)
     const char *places[] = { "/usr/sbin", "/sbin", "/usr/bin", "/bin", NULL };
     size_t i;
 
-    if (net_have_program(name) != 0) {
+    if (have_program(name) != 0) {
         const char *list = getenv("PATH");
         const char *at = list != NULL ? list : "";
 
@@ -483,8 +571,6 @@ wait_jobs(void)
     int quiet = 0;
     time_t end = time(NULL) + 60;
 
-    net_wait(&ed.net);
-
     /* The remote files are served by the macro module: its operations are
      * jobs and events of the core, and the commands of its handler are
      * events as well, so the loop ends after several quiet turns. */
@@ -495,16 +581,16 @@ wait_jobs(void)
         editor_poll(&ed);
         editor_events_run(&ed, 20);
         editor_idle_run(&ed, 20);
+        answer_ask();
         memset(&result, 0, sizeof result);
         if (macro_execute(ed.engine, "remote::pending", &result, &error) ==
             0 && result.type == MACRO_INT) {
             left = conv_int(result.i);
         }
         macro_value_clear(&result);
-        quiet = left != 0 ? 0 : quiet + 1;
+        quiet = left != 0 || pending_ask != 0 ? 0 : quiet + 1;
         nanosleep(&pause, NULL);
     }
-    net_wait(&ed.net);
 }
 
 
@@ -763,6 +849,10 @@ static const char change_source[] =
     "}\n";
 
 
+static int64_t
+run(const char *command);
+
+
 static struct layer_stack stack;
 static struct layer_host host;
 static struct script keys;
@@ -772,14 +862,18 @@ static struct macro_dialog dialogs;
 static void
 start_editor(void)
 {
+    static struct core_asker asker;
     struct macro_error error;
     struct session_places places;
     char path[PATH_MAX * 2];
 
     CHECK(editor_init(&ed, 80, 24) == 0);
     editor_set_hooks(&ed, NULL, ask_hook, NULL);
-    net_set_askpass(&ed.net, &ap, helper_path);
-    CHECK(ed.net.askpass != NULL);
+    asker.ask = front_ask;
+    asker.cancel = front_cancel;
+    asker.context = &seen;
+    macro_core_set_asker(&ed.core, &asker);
+    macro_core_set_helper(&ed.core, helper_path);
     snprintf(probe_dirs[0], sizeof probe_dirs[0], "%s", LMSB_MACROS_SOURCE);
     editor_set_dirs(&ed, probe_dirs, 1);
     env = malloc(sizeof *env);
@@ -806,6 +900,7 @@ start_editor(void)
                             strlen(probe_source), &error) == 0);
     CHECK(macro_load_string(ed.engine, "rchg.cb", change_source,
                             strlen(change_source), &error) == 0);
+    run("remote::start");
     editor_command(&ed, "nothing");
 }
 
@@ -892,7 +987,7 @@ open_buffer(const char *name)
 
 static char fixture[1024];      /* A local directory with files. */
 static char remote_fixture[1100];
-static char remote_prefix[PATH_MAX];
+static char remote_head[PATH_MAX];
 
 
 static void
@@ -918,7 +1013,7 @@ make_fixture(void)
     path_in(path, sizeof path, fixture, "dangling");
     CHECK(symlink("nowhere", path) == 0);
     remote_name(remote_fixture, sizeof remote_fixture, "kplain", fixture);
-    snprintf(remote_prefix, sizeof remote_prefix, "/ssh:kplain:");
+    snprintf(remote_head, sizeof remote_head, "/ssh:kplain:");
 }
 
 
@@ -1075,9 +1170,9 @@ test_complete(void)
     CHECK(strlen(completed) > strlen(local_result));
     {
         char *at = completed;
-        size_t length = strlen(remote_prefix);
+        size_t length = strlen(remote_head);
 
-        while ((at = strstr(at, remote_prefix)) != NULL) {
+        while ((at = strstr(at, remote_head)) != NULL) {
             memmove(at, at + length, strlen(at + length) + 1);
         }
     }
@@ -1116,7 +1211,7 @@ static void
 test_browse(void)
 {
     char name[PATH_MAX];
-    char text[NET_MESSAGE];
+    char text[TEXT_MAX];
     char expect[PATH_MAX];
 
     /* Open a file of the directory, and show its directory (Alt-d). */
@@ -1177,6 +1272,43 @@ change_there(const char *kind, const char *from, const char *to)
     wait_jobs();
 
     return run("rchg::change_ok");
+}
+
+
+/* The place for the cursor of a file which is read from the other end: it
+ * is asked for before the read (the error list and the session do it), and
+ * the cursor goes there when the text has arrived; a read which is not
+ * started forgets it. */
+static void
+test_place(void)
+{
+    char path[PATH_MAX];
+    char name[PATH_MAX];
+    char text[TEXT_MAX];
+    char command[PATH_MAX * 2];
+
+    path_in(path, sizeof path, data, "place.txt");
+    write_file(path, "a\nbcd\nefg\n", 10);
+    remote_name(name, sizeof name, "kplain", path);
+    snprintf(command, sizeof command, "file_place_cursor \"%s\" 2 3", name);
+    run(command);
+    CHECK(editor_open(&ed, name, text, sizeof text) == FILES_PENDING);
+    wait_jobs();
+    CHECK(text_is("a\nbcd\nefg\n"));
+    CHECK(run("rprobe::line") == 2);
+    CHECK(run("rprobe::column") == 3);
+
+    /* A file which is open already is not read: the place is forgotten, and
+     * the next read starts at the top. */
+    snprintf(command, sizeof command, "file_place_cursor \"%s\" 3 1", name);
+    run(command);
+    open_buffer(name);
+    path_in(path, sizeof path, data, "place2.txt");
+    write_file(path, "x\ny\n", 4);
+    remote_name(name, sizeof name, "kplain", path);
+    CHECK(editor_open(&ed, name, text, sizeof text) == FILES_PENDING);
+    wait_jobs();
+    CHECK(run("rprobe::line") == 1);
 }
 
 
@@ -1275,7 +1407,7 @@ test_dired_changes(void)
     char path[PATH_MAX];
     char file[PATH_MAX];
     char name[PATH_MAX];
-    char text[NET_MESSAGE];
+    char text[TEXT_MAX];
     struct stat info;
 
     path_in(path, sizeof path, data, "dd");
@@ -1355,7 +1487,7 @@ static void
 test_commands(void)
 {
     char name[PATH_MAX];
-    char text[NET_MESSAGE];
+    char text[TEXT_MAX];
     char expect[PATH_MAX + 16];
     char path[PATH_MAX];
     int turns;
@@ -1478,7 +1610,7 @@ test_table_build(void)
     char dir[PATH_MAX];
     char path[PATH_MAX];
     char name[PATH_MAX];
-    char text[NET_MESSAGE];
+    char text[TEXT_MAX];
     char expect[PATH_MAX + 16];
 
     /* The command of the table for a .c file with a Makefile above it, on
@@ -1527,7 +1659,7 @@ test_table_build(void)
 
 /* ---- The session and the recovery ---- */
 
-/* The text which the shell function of the tilde (remote_tilde_function)
+/* The text which the shell function of the tilde (remote_sh::tilde_function)
  * gives for a path, run by the sh of this computer: the expanded path, or
  * "ERR " and the reason. */
 static char tilde_result[PATH_MAX];
@@ -1536,17 +1668,18 @@ static void
 tilde_shell(const char *path)
 {
     char quoted[PATH_MAX * 4];
-    char script[PATH_MAX * 5 + 2048];
+    char script[sizeof result_text + PATH_MAX * 5 + 2048];
     FILE *stream;
     size_t length;
 
     tilde_result[0] = '\0';
-    CHECK(net_quote(path, quoted, sizeof quoted) == 0);
+    CHECK(quote_text(path, quoted, sizeof quoted) == 0);
+    run("remote_sh::tilde_function");
     snprintf(script, sizeof script, "%s"
              "if lmsb_tilde %s; then printf '%%s' \"${lmsb_r}\"; "
              "else printf 'ERR %%s' \"${lmsb_e}\"; fi",
-             remote_tilde_function(), quoted);
-    CHECK(net_quote(script, quoted, sizeof quoted) == 0);
+             result_text, quoted);
+    CHECK(quote_text(script, quoted, sizeof quoted) == 0);
     {
         char command[PATH_MAX * 20];
 
@@ -1573,7 +1706,7 @@ test_tilde(void)
     char home[PATH_MAX];
     char name[PATH_MAX * 2];
     char expect[PATH_MAX * 2];
-    char text[NET_MESSAGE];
+    char text[TEXT_MAX];
     char listed[sizeof result_text];
     size_t length;
 
@@ -1710,7 +1843,7 @@ test_tilde(void)
                 size_t n = 0;
 
                 real[0] = '\0';
-                CHECK(net_quote(home, quoted_home, sizeof quoted_home) == 0);
+                CHECK(quote_text(home, quoted_home, sizeof quoted_home) == 0);
                 snprintf(command, sizeof command, "cd %s && pwd -P",
                          quoted_home);
                 stream = popen(command, "r");
@@ -1835,7 +1968,7 @@ test_recovery(void)
 {
     char name[PATH_MAX];
     char path[PATH_MAX];
-    char text[NET_MESSAGE];
+    char text[TEXT_MAX];
     char recovery[PATH_MAX];
 
     /* A remote buffer with changes is autosaved, and the recovery file is
@@ -1875,8 +2008,6 @@ test_recovery(void)
 int
 main(void)
 {
-    char message[300];
-    char base[PATH_MAX];
     char directory[PATH_MAX];
     char tmp[PATH_MAX];
     const char *helper = getenv("LMSB_ASKPASS_HELPER");
@@ -1885,7 +2016,7 @@ main(void)
 
     signal(SIGPIPE, SIG_IGN);
     if (find_program("sshd", sshd_path, sizeof sshd_path) == 0 ||
-        net_have_program("ssh") == 0 || net_have_program("ssh-keygen") == 0) {
+        have_program("ssh") == 0 || have_program("ssh-keygen") == 0) {
         printf("test_remdir: skipped (sshd, ssh or ssh-keygen is not "
                "installed)\n");
 
@@ -1929,16 +2060,13 @@ main(void)
         return 1;
     }
     setenv("LMSB_SSH_CONFIG", config_path, 1);
-    snprintf(base, sizeof base, "%s", strlen(root) <= 30 ? root : "/tmp");
-    CHECK(askpass_start(&ap, base, on_ask, &seen, message,
-                        sizeof message) == 0);
-    snprintf(directory, sizeof directory, "%s", askpass_directory(&ap));
     start_editor();
 
     test_list();
     test_complete();
     test_browse();
     test_tilde();
+    test_place();
     test_changes();
     test_dired_changes();
     test_commands();
@@ -1950,8 +2078,9 @@ main(void)
 
     /* The end of the editor closes the shared connections and the private
      * directory goes. */
+    run("askpass_directory");
+    snprintf(directory, sizeof directory, "%.4000s", result_text);
     stop_editor();
-    askpass_stop(&ap);
     for (turns = 0; turns < 1000 && masters_left(directory) != 0; turns++) {
         nap();
     }

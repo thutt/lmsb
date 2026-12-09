@@ -420,10 +420,11 @@ Done
                          each number is the editor's.  The command is named as
                          in execute_macro; it runs as the module which
                          registered it.
-  net_wait               done.  Remote files.  New.  net_wait ():  waits until
-                         the jobs of the network (reads and saves of remote
-                         files, URLs) have ended, with the editor
-                         running meanwhile.  Returns 1.
+  net_wait               removed.  It waited for the jobs of the C network
+                         layer, which the macro module remote replaced; the
+                         primitive file_place_cursor (name, line, column)
+                         puts the cursor of a file which is read in the
+                         background.
   repeat_start           done. Repeat prefix. New. repeat_start (command):
                          waits for a repeat count. The argument is the full
                          name of the macro which the key runs (repeat::prefix),

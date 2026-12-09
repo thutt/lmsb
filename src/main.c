@@ -31,6 +31,7 @@
 #include "session_prims.h"
 #include "buffer.h"
 #include "askdialog.h"
+#include "remname.h"
 #include "buildkeys.h"
 #include "buildtype.h"
 #include "mouse_text.h"
@@ -100,9 +101,7 @@ struct state {
     struct layer_stack layers;
     struct layer_host host;
     struct macro_dialog dialogs;
-    struct askpass askpass;     /* The questions of ssh (askpass.h). */
-    struct askdialog askdialog;
-    int askpass_on;
+    struct askdialog askdialog; /* The questions of the macros. */
     long long quiet_since;      /* When the editor had nothing to do. */
     int idle_told;              /* The event idle was fired for this rest. */
     struct session_env *session;
@@ -590,7 +589,7 @@ offer_recovery(struct state *state)
         return;
     }
     if (remote_is_name(editor->file.path) != 0 &&
-        net_active(&editor->net) != 0) {
+        macro_filehandler_active(&editor->core) != 0) {
         /* The text of a remote file has not arrived: the recovered text
          * would be replaced by it.  Ask when the read is over. */
         state->recovery_wait = 1;
@@ -885,7 +884,8 @@ loop_step(struct state *state)
     mouse_sync_clipboard(editor);
     scrollctl_tick(&state->scroll, &editor->windows, now_ms());
     editor_poll(editor);
-    if (state->recovery_wait != 0 && net_active(&editor->net) == 0) {
+    if (state->recovery_wait != 0 &&
+        macro_filehandler_active(&editor->core) == 0) {
         state->recovery_wait = 0;
         offer_recovery(state);
     }
@@ -988,15 +988,15 @@ macro_answer(void *context, int id, const char *answer)
 }
 
 
-/* Let ssh ask its questions in a dialog (askpass.h, askdialog.h). */
+/* Let the questions of the macros (ask_user, the questions of ssh which the
+ * module remote serves) be asked in a dialog (askdialog.h). */
 static void
 askpass_begin(struct state *state, const char *program)
 {
     char helper[PATH_MAX];
-    char error[200];
     struct core_asker asker;
 
-    askdialog_init(&state->askdialog, &state->askpass, &state->layers);
+    askdialog_init(&state->askdialog, NULL, &state->layers);
     asker.ask = macro_ask;
     asker.cancel = macro_ask_cancel;
     asker.context = state;
@@ -1005,22 +1005,6 @@ askpass_begin(struct state *state, const char *program)
     askdialog_set_answer(&state->askdialog, macro_answer, state);
     askpass_helper_path(program, helper, sizeof helper);
     macro_core_set_helper(&state->editor.core, helper);
-    if (askpass_start(&state->askpass, NULL, askdialog_ask, &state->askdialog,
-                      error, sizeof error) != 0) {
-        fprintf(stderr, "lmsb: ssh will not ask questions: %s\n", error);
-
-        return;
-    }
-    state->askpass_on = 1;
-
-    /* The macro module of the remote files shares the connections of ssh
-     * with this layer, which still serves the lists of directories. */
-    setenv("LMSB_CONNECTION_DIR", askpass_directory(&state->askpass), 1);
-    net_set_askpass(&state->editor.net, &state->askpass, helper);
-    if (state->editor.net.askpass == NULL) {
-        askpass_stop(&state->askpass);
-        state->askpass_on = 0;
-    }
 }
 
 
@@ -1033,14 +1017,6 @@ askpass_end_questions(struct state *state)
 }
 
 
-static void
-askpass_end(struct state *state)
-{
-    if (state->askpass_on != 0) {
-        askpass_stop(&state->askpass);
-        state->askpass_on = 0;
-    }
-}
 
 
 int
@@ -1156,7 +1132,6 @@ main(int argc, char **argv)
             macro_dialog_free(&state.dialogs);
             askpass_end_questions(&state);
             editor_free(editor);
-            askpass_end(&state);
             session_env_free(session);
             free(session);
 
@@ -1203,7 +1178,6 @@ main(int argc, char **argv)
         macro_dialog_free(&state.dialogs);
         askpass_end_questions(&state);
         editor_free(editor);
-        askpass_end(&state);
         session_env_free(session);
         free(session);
 
@@ -1228,7 +1202,6 @@ main(int argc, char **argv)
     offer_recovery(&state);
 
     editor->macros.process = process_step;
-    net_set_pump(&editor->net, process_step, &state);
     editor->macros.process_context = &state;
     {
         struct sigaction action;
@@ -1277,7 +1250,6 @@ main(int argc, char **argv)
     macro_dialog_free(&state.dialogs);
     askpass_end_questions(&state);
     editor_free(editor);
-    askpass_end(&state);
     session_env_free(session);
     free(session);
 

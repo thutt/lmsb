@@ -34,7 +34,7 @@
 
 #include "errors.h"
 #include "jobs.h"
-#include "remote.h"
+#include "remname.h"
 
 #include <limits.h>
 #include <stddef.h>

@@ -26,7 +26,7 @@
 #include "macro_build.h"
 #include "macro_edit.h"
 #include "macro_marks.h"
-#include "remote.h"
+#include "remname.h"
 #include "scrap.h"
 #include "termwin.h"
 #include "conv.h"

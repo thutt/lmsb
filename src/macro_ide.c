@@ -14,7 +14,7 @@
  * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-/* The primitives of the control server and the network.  See macro_ide.h. */
+/* The primitives of the control server.  See macro_ide.h. */
 
 #define _POSIX_C_SOURCE 200809L
 
@@ -22,7 +22,6 @@
 
 #include "ide.h"
 #include "macro_edit.h"
-#include "remote.h"
 #include "conv.h"
 
 #include <limits.h>
@@ -108,45 +107,10 @@ prim_ide_clients(struct macro_call *call)
 }
 
 
-/* Whether the network is there; complains if not. */
-static struct net *
-net_of(struct macro_call *call)
-{
-    struct net *net = editor_of(call)->net;
-
-    if (net == NULL) {
-        complain(call, "There is no network support.");
-    }
-
-    return net;
-}
-
-
-/*
- * The primitive net_wait () waits until the jobs of the network have ended:
- * the reads and saves of remote files and URLs.  The editor goes on
- * working while it waits (a question of ssh is answered in its dialog).
- * Returns 1.  A macro which opens a remote file and then moves to a line
- * calls it between the two.
- */
-static int
-prim_net_wait(struct macro_call *call)
-{
-    struct net *net = net_of(call);
-
-    if (net != NULL) {
-        net_finish(net);
-    }
-
-    return macro_return_int(call, 1);
-}
-
-
 static const struct macro_primitive primitives[] = {
     { "ide_start", "sS", prim_ide_start },
     { "ide_stop", "", prim_ide_stop },
-    { "ide_clients", "", prim_ide_clients },
-    { "net_wait", "", prim_net_wait }
+    { "ide_clients", "", prim_ide_clients }
 };
 
 
