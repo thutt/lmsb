@@ -3136,6 +3136,20 @@ C205 open    [R1 p2] Esc and Ctrl-Break must stop a build that waits (coordinato
              with an interruptible wait), and the keys Esc and Ctrl-Break must
              end the job and the wait.  A test for the interruption.  S.
 
+C206 open    [R1 p3] The mouse in text and the bookmarks as macros (coordinator,
+             2026-12-09, from the report of the input job).  Mouse in text
+             (C198, src/mouse_text.c, about 950 lines): expose the state of the
+             click machine of src/mouse.c to macros (the click count and the
+             time and place of the last press, as a table that a macro reads),
+             then write the commands of the mouse in text as macros on the mouse
+             event, and keep tests/test_mouse.c (1500 lines) passing.  Bookmarks
+             (C190, src/macro_windows.c, about 100 lines of policy): a primitive
+             for the two-way conversion between a byte column and a screen column
+             of a line (tabs and virtual space), then the bookmarks as macros on
+             the buffer_changed event with its range, with the session save and
+             restore; the tests that edit and read a bookmark in one step change
+             to wait for the event.  M.
+
 Modules to reimplement (details in the module notes)
 ------------------------------------------------------
 "Probe" is how far the original has been observed.  Status is the state of
