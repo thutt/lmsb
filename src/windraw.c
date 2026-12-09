@@ -25,6 +25,7 @@
 #include "matchmark.h"
 
 #include <limits.h>
+#include <stdint.h>
 
 #include "colordraw.h"
 #include "colors.h"
@@ -114,13 +115,84 @@ windraw_role_color(unsigned int role)
 }
 
 
+/* The class of a role of the scanner, or LANG_CLASS_COUNT. */
+static size_t
+class_of_role(unsigned int role)
+{
+    switch (role) {
+    case LANG_COMMENT:
+        return LANG_CLASS_COMMENT;
+    case LANG_STRING:
+        return LANG_CLASS_STRING;
+    case LANG_CHARACTER:
+        return LANG_CLASS_CHARACTER;
+    case LANG_KEYWORD:
+        return LANG_CLASS_KEYWORD;
+    case LANG_NUMBER:
+        return LANG_CLASS_NUMBER;
+    case LANG_PREPROCESSOR:
+        return LANG_CLASS_PREPROCESSOR;
+    default:
+        return LANG_CLASS_COUNT;
+    }
+}
+
+
+/*
+ * The palette numbers of the colors which a person chose for the classes of
+ * the language of a window (lang::NAME::color-CLASS), or -1 for a class which
+ * has none.  The color is the nearest one of the scheme, leaving out the
+ * numbers of the roles (16 to 73), whose colors change with the scheme.
+ */
+static void
+class_colors(const struct windows *windows, const struct language *lang,
+             int *out)
+{
+    size_t c;
+
+    for (c = 0; c < LANG_CLASS_COUNT; c++) {
+        struct rgb want;
+        int64_t best = 0;
+        unsigned int number;
+
+        out[c] = -1;
+        if (lang == NULL || windows->scheme == NULL ||
+            lang->class_color[c][0] == '\0' ||
+            colors_parse_color(lang->class_color[c], &want) != 0) {
+            continue;
+        }
+        for (number = 0; number < PALETTE_COUNT; number++) {
+            const struct rgb *have = &windows->scheme->palette[number];
+            int64_t dr = have->red;
+            int64_t dg = have->green;
+            int64_t db = have->blue;
+            int64_t distance;
+
+            dr -= want.red;
+            dg -= want.green;
+            db -= want.blue;
+            if (number >= COLORS_ROLE_BASE && number < 2 * ROLE_COUNT + 16) {
+                continue;
+            }
+            distance = dr * dr + dg * dg + db * db;
+            if (out[c] < 0 || distance < best) {
+                out[c] = conv_uint_to_int(number);
+                best = distance;
+            }
+        }
+    }
+}
+
+
 /* Draw the part of a line of text which is inside the window.  "roles" has
  * the role of every byte of the line, or is NULL; a character takes the role
- * of its first byte. */
+ * of its first byte.  "chosen" holds the palette numbers a person chose for
+ * the classes of the language, or -1 (class_colors). */
 static void
 draw_text_line(struct screen *screen, int x, int row, int limit,
                const struct buffer *buffer, size_t line, size_t left,
-               size_t width, const unsigned char *roles, size_t role_count)
+               size_t width, const unsigned char *roles, size_t role_count,
+               const int *chosen)
 {
     const char *text;
     size_t length = 0;
@@ -154,7 +226,12 @@ draw_text_line(struct screen *screen, int x, int row, int limit,
                 uint8_t fg = FG_TEXT;
 
                 if (roles != NULL && offset < role_count) {
+                    size_t class = class_of_role(roles[offset]);
+
                     fg = windraw_role_color(roles[offset]);
+                    if (class != LANG_CLASS_COUNT && chosen[class] >= 0) {
+                        fg = conv_uchar(chosen[class]);
+                    }
                 }
                 shown = x + to_int(column - left);
                 screen_put_char(screen, shown, row,
@@ -323,6 +400,7 @@ draw_window(const struct windows *windows, struct window *window,
     char title[PATH_MAX + 64];
     char shown[PATH_MAX + 64];
     char position[48];
+    int chosen[LANG_CLASS_COUNT];
     int room;
 
     windows_text_rect(windows, window, &x, &y, &width, &height);
@@ -342,6 +420,9 @@ draw_window(const struct windows *windows, struct window *window,
     }
     fit_text(title, room > 0 ? room : 0, shown, sizeof shown);
     screen_text_styled(screen, x, window->y, shown, fg, bg, attr);
+    class_colors(windows, windows->highlight != NULL ?
+                 highlight_language(windows->highlight, window->entry) : NULL,
+                 chosen);
     for (row = 0; row < height; row++) {
         const unsigned char *roles = NULL;
         size_t role_count = 0;
@@ -352,7 +433,7 @@ draw_window(const struct windows *windows, struct window *window,
         }
         draw_text_line(screen, x, y + row, x + width, window->entry->buffer,
                        view->top + to_size(row), view->left, to_size(width),
-                       roles, role_count);
+                       roles, role_count, chosen);
     }
     draw_block(windows, window, screen, x, y, width, height, view);
     matchmark_paint(windows->match, screen, x, y, width, height, view,

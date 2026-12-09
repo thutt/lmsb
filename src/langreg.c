@@ -21,6 +21,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "langreg.h"
+#include "colors.h"
 #include "conv.h"
 
 #include <fnmatch.h>
@@ -899,9 +900,11 @@ lang_registry_detect(const struct lang_set *set, const char *path,
 
 const char *const lang_parameter_names[] = {
     "tabs", "indent-width", "use-tabs", "indent-mode", "trim-on-save",
-    "indent-open-brace", "indent-close-brace", "indent-function-braces",
-    "indent-begin-end", "indent-block-contents", "indent-block-end",
-    "indent-declarations", "word-chars", "hook", "jp4nt"
+    "brace-style", "indent-open-brace", "indent-close-brace",
+    "indent-function-braces", "indent-begin-end", "indent-block-contents",
+    "indent-block-end", "indent-declarations", "word-chars", "hook", "jp4nt",
+    "color-comment", "color-string", "color-character", "color-keyword",
+    "color-number", "color-preprocessor"
 };
 
 const size_t lang_parameter_count =
@@ -1070,6 +1073,50 @@ parse_tab_list(const char *text, size_t **columns, size_t *count)
 }
 
 
+/* Which class the parameter color-CLASS is, or LANG_CLASS_COUNT. */
+static size_t
+class_of(const char *key)
+{
+    size_t i;
+
+    if (strncmp(key, "color-", 6) != 0) {
+        return LANG_CLASS_COUNT;
+    }
+    for (i = 0; i < LANG_CLASS_COUNT; i++) {
+        if (strcmp(key + 6, lang_class_names[i]) == 0) {
+            return i;
+        }
+    }
+
+    return LANG_CLASS_COUNT;
+}
+
+
+/* The brace indent numbers of a style (open, close and function braces). */
+static void
+apply_brace_style(struct language *lang, int style)
+{
+    int open = 1;
+    int close = 1;
+    int function = 0;
+
+    lang->brace_style = style;
+    if (style == LANG_BRACE_DEFAULT) {
+        return;
+    }
+    if (style == LANG_BRACE_KNR || style == LANG_BRACE_ALLMAN) {
+        open = 0;
+        close = 0;
+    } else {
+        function = 1;
+    }
+    lang->indent_flag[LANG_INDENT_OPEN_BRACE] = open;
+    lang->indent_flag[LANG_INDENT_CLOSE_BRACE] = close;
+    lang->indent_flag[LANG_INDENT_FUNCTION_BRACES] = function;
+    lang->revision++;
+}
+
+
 int
 lang_param_get(const struct language *lang, const char *key, char *value,
                size_t size)
@@ -1096,6 +1143,12 @@ lang_param_get(const struct language *lang, const char *key, char *value,
         text = lang->jp4nt != 0 ? "true" : "false";
     } else if (indent_flag_of(key) != LANG_INDENT_FLAG_COUNT) {
         text = lang->indent_flag[indent_flag_of(key)] != 0 ? "true" : "false";
+    } else if (strcmp(key, "brace-style") == 0) {
+        text = lang_brace_style_names[lang->brace_style];
+    } else if (strcmp(key, "brace-styles") == 0) {
+        text = lang->brace_styles != 0 ? "true" : "false";
+    } else if (class_of(key) != LANG_CLASS_COUNT) {
+        text = lang->class_color[class_of(key)];
     } else if (strcmp(key, "word-chars") == 0) {
         text = lang->word_chars != NULL ? lang->word_chars : "";
     } else if (strcmp(key, "hook") == 0) {
@@ -1238,6 +1291,41 @@ lang_param_set(struct language *lang, const char *key, const char *value,
             return 1;
         }
         lang->indent_flag[indent_flag_of(key)] = flag;
+        lang->revision++;
+
+        return 0;
+    }
+    if (strcmp(key, "brace-style") == 0) {
+        int style;
+
+        for (style = 0; style < LANG_BRACE_STYLE_COUNT; style++) {
+            if (strcmp(value, lang_brace_style_names[style]) == 0) {
+                apply_brace_style(lang, style);
+
+                return 0;
+            }
+        }
+        say(error, size, "unknown brace style \"", value,
+            "\" (default, knr, allman or whitesmiths)");
+
+        return 1;
+    }
+    if (class_of(key) != LANG_CLASS_COUNT) {
+        struct rgb color;
+
+        if (value[0] == '\0' || strcmp(value, "none") == 0) {
+            lang->class_color[class_of(key)][0] = '\0';
+            lang->revision++;
+
+            return 0;
+        }
+        if (colors_parse_color(value, &color) != 0) {
+            say(error, size, "expected #rrggbb, X11::name or none, not \"",
+                value, "\"");
+
+            return 1;
+        }
+        colors_format_color(&color, lang->class_color[class_of(key)]);
         lang->revision++;
 
         return 0;

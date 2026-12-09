@@ -250,6 +250,25 @@ dialog.  The first line which counts must be the dialog line.
         the button; the focus is left where it was, which is how the macro
         knows the field which is being answered (dialog_focus_name).
 
+    sample NAME X Y WIDTH HEIGHT STYLE INDENT TAB TABS COMMENT STRING
+           CHARACTER KEYWORD NUMBER PREPROCESSOR
+        A few lines of code, drawn as the fields which are named say (item
+        C174; macros/langcfg.cb).  Every name is a control defined above: a
+        radio group or any control for STYLE (the VALUE of the group is
+        default, knr, allman or whitesmiths; any other value is default),
+        int fields for INDENT (1 to 32, else 4) and TAB (1 to 32, else 8), a
+        check box for TABS, and int or color fields for the six colors (0 to
+        255; any other value gives the color of the text).  The lines are the
+        items (dialog_set_items), in the form of the lines of a template: a
+        ">" for each step of the indent and then the text, in which a
+        backquote and a letter (c comment, s string, h character, k keyword, n
+        number, p preprocessor, t text) start a class.  The brace style moves
+        the braces (lang_brace_apply of src/lang.h), a step is INDENT columns,
+        and with TABS each TAB columns of the indent are shown as a ">" in
+        its first cell.  The sample never has the focus and has no value.  It
+        is drawn in the colors of the role text, so that it looks like the
+        window.
+
 dialog_focus_name gives the name of the control which has the focus, and
 dialog_set_focus names the control which has it in the next run (the focus
 of dialog_open is otherwise the first control which can have it); the

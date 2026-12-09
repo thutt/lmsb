@@ -429,6 +429,96 @@ test_no_jp4nt(void)
 }
 
 
+/* The brace style and the colors of the classes (item C174). */
+static void
+test_brace_and_colors(void)
+{
+    struct language *lang = parse("language x\ntabs 4\nbrace-styles true\n");
+    char value[64];
+    char error[160];
+    char line0[] = "if (\\c) {";
+    char line1[] = ">x;";
+    char line2[] = "} else {";
+    char line3[] = ">y;";
+    char line4[] = "}";
+    char *template[] = { line0, line1, line2, line3, line4 };
+    struct lang_brace_lines out;
+
+    if (lang == NULL) {
+        return;
+    }
+    CHECK(lang_param_get(lang, "brace-styles", value, sizeof value) != 0);
+    CHECK_TEXT(value, "true");
+    CHECK(lang_param_get(lang, "brace-style", value, sizeof value) != 0);
+    CHECK_TEXT(value, "default");
+    CHECK(lang_param_set(lang, "brace-style", "allman", error,
+                         sizeof error) == 0);
+    CHECK(lang->indent_flag[LANG_INDENT_OPEN_BRACE] == 0);
+    CHECK(lang->indent_flag[LANG_INDENT_CLOSE_BRACE] == 0);
+    CHECK(lang->indent_flag[LANG_INDENT_FUNCTION_BRACES] == 0);
+    CHECK(lang_param_set(lang, "brace-style", "whitesmiths", error,
+                         sizeof error) == 0);
+    CHECK(lang->indent_flag[LANG_INDENT_OPEN_BRACE] == 1);
+    CHECK(lang->indent_flag[LANG_INDENT_CLOSE_BRACE] == 1);
+    CHECK(lang->indent_flag[LANG_INDENT_FUNCTION_BRACES] == 1);
+    CHECK(lang_param_set(lang, "brace-style", "gnu", error, sizeof error) !=
+          0);
+    CHECK_TEXT(error, "unknown brace style \"gnu\" (default, knr, allman "
+               "or whitesmiths)");
+    CHECK(lang_param_get(lang, "brace-style", value, sizeof value) != 0);
+    CHECK_TEXT(value, "whitesmiths");
+
+    /* Every style on a template with an else. */
+    lang_brace_apply(LANG_BRACE_KNR, template, 5, &out);
+    CHECK(out.count == 5);
+    CHECK_TEXT(out.line[0], "if (\\c) {");
+    CHECK_TEXT(out.line[2], "} else {");
+    lang_brace_apply(LANG_BRACE_ALLMAN, template, 5, &out);
+    CHECK(out.count == 8);
+    CHECK_TEXT(out.line[0], "if (\\c)");
+    CHECK_TEXT(out.line[1], "{");
+    CHECK_TEXT(out.line[2], ">x;");
+    CHECK_TEXT(out.line[3], "}");
+    CHECK_TEXT(out.line[4], "else");
+    CHECK_TEXT(out.line[5], "{");
+    CHECK_TEXT(out.line[6], ">y;");
+    CHECK_TEXT(out.line[7], "}");
+    lang_brace_apply(LANG_BRACE_WHITESMITHS, template, 5, &out);
+    CHECK(out.count == 8);
+    CHECK_TEXT(out.line[0], "if (\\c)");
+    CHECK_TEXT(out.line[1], ">{");
+    CHECK_TEXT(out.line[2], ">>x;");
+    CHECK_TEXT(out.line[3], ">}");
+    CHECK_TEXT(out.line[4], "else");
+    CHECK_TEXT(out.line[5], ">{");
+    CHECK_TEXT(out.line[6], ">>y;");
+    CHECK_TEXT(out.line[7], ">}");
+
+    /* The colors of the classes. */
+    CHECK(lang_param_get(lang, "color-comment", value, sizeof value) != 0);
+    CHECK_TEXT(value, "");
+    CHECK(lang_param_set(lang, "color-comment", "#abc", error,
+                         sizeof error) == 0);
+    CHECK(lang_param_get(lang, "color-comment", value, sizeof value) != 0);
+    CHECK_TEXT(value, "#aabbcc");
+    CHECK(lang_param_set(lang, "color-keyword", "X11::salmon", error,
+                         sizeof error) == 0);
+    CHECK(lang_param_get(lang, "color-keyword", value, sizeof value) != 0);
+    CHECK_TEXT(value, "#fa8072");
+    CHECK(lang_param_set(lang, "color-string", "nonsense", error,
+                         sizeof error) != 0);
+    CHECK_TEXT(error, "expected #rrggbb, X11::name or none, not "
+               "\"nonsense\"");
+    CHECK(lang_param_get(lang, "color-string", value, sizeof value) != 0);
+    CHECK_TEXT(value, "");
+    CHECK(lang_param_set(lang, "color-comment", "none", error,
+                         sizeof error) == 0);
+    CHECK(lang_param_get(lang, "color-comment", value, sizeof value) != 0);
+    CHECK_TEXT(value, "");
+    lang_free(lang);
+}
+
+
 static void
 test_parameters(void)
 {
@@ -441,7 +531,7 @@ test_parameters(void)
     if (lang == NULL) {
         return;
     }
-    CHECK(lang_parameter_count == 15);
+    CHECK(lang_parameter_count == 22);
     for (i = 0; i < lang_parameter_count; i++) {
         CHECK(lang_param_get(lang, lang_parameter_names[i], value,
                              sizeof value) != 0);
@@ -545,9 +635,13 @@ test_parameters(void)
         CHECK(lang_param_set(lang, name, "1", error, sizeof error) != 0);
         CHECK(lang_param_set(lang, name, "on", error, sizeof error) != 0);
     }
+    CHECK(lang_param_set(lang, "brace-position", "own-line", error,
+                         sizeof error) != 0);
+    CHECK_TEXT(error, "unknown parameter \"brace-position\"");
     CHECK(lang_param_set(lang, "brace-style", "own-line", error,
                          sizeof error) != 0);
-    CHECK_TEXT(error, "unknown parameter \"brace-style\"");
+    CHECK_TEXT(error, "unknown brace style \"own-line\" (default, knr, "
+               "allman or whitesmiths)");
     CHECK(lang_param_set(lang, "word-chars", "$_", error, sizeof error) ==
           0);
     CHECK(lang_param_get(lang, "word-chars", value, sizeof value) != 0);
@@ -1153,6 +1247,7 @@ main(void)
     test_parse();
     test_no_jp4nt();
     test_parameters();
+    test_brace_and_colors();
     test_apply_config();
     test_trim();
     test_tab_list();

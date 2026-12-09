@@ -143,6 +143,7 @@ draw_main(struct state *state)
         editor->windows.rows != rows) {
         windows_resize(&editor->windows, screen->columns, rows);
     }
+    editor->windows.scheme = &state->session->scheme;
     windraw_draw(&editor->windows, screen);
     if (highlight_take_notice(&editor->highlight, note, sizeof note) != 0) {
         editor_message(editor, 0, note);

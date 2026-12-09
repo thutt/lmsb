@@ -234,7 +234,16 @@ it with the key's type gives the default.
                                hook (a command of the macro language) or
                                jp4nt (batch only; true or false, default
                                false: the command separator "^" of 4DOS and
-                               4NT).  A
+                               4NT), brace-style (default, knr, allman or
+                               whitesmiths; it sets the three brace indent
+                               numbers and puts the braces of the templates,
+                               see section 9; it is read before them, so a
+                               number which a file sets as well wins), and
+                               the colors of the classes of the syntax,
+                               color-comment, color-string,
+                               color-character, color-keyword, color-number
+                               and color-preprocessor (#rrggbb, X11::name or
+                               none, see section 9).  A
                                value which is not good is reported by the
                                macro startup::problems and skipped.  The key
                                tabs::EXTENSION, if there is one, is applied
@@ -466,3 +475,68 @@ The primitives: autosave_now () writes the recovery file of the buffer now
 (enabled, idle, interval) and autosave_get (enabled, idle, interval) change
 and read the settings (seconds); autosave_discard () removes the recovery file
 of the buffer.  The module autosave has now, on, off and discard.
+
+
+9  The language configuration editor (C174)
+-------------------------------------------
+
+The command langcfg::edit (Ctrl-F2, macros/langcfg.cb) opens a dialog for the
+language of the current buffer.  What it edits was per language already, as
+the keys lang::NAME::PARAMETER of section 4: tabs, indent-width, use-tabs and
+the three brace indent numbers (indent-open-brace, indent-close-brace and
+indent-function-braces), each with the value of the data file of the
+language when the configuration has none.  What was NOT per language, and is
+now, are the colors of the classes of the syntax (the roles comment, string,
+keyword, number, character and preprocessor of section 6 are the same for
+every language) and the place of the braces of the templates.
+
+The dialog has these parts.
+
+  Colors      One color field for each class which the language has (the
+              classes of language_setting ("", "classes"): comment, string,
+              character, keyword, number, preprocessor), chosen with the grid
+              of the 256 colors of the dialog Color.  A field shows the color
+              which the language has now, or the color of the role when it
+              has none.
+  Brace style Only for a language which has more than one style (its data
+              say "brace-styles true": C, Java, JavaScript, Dart, PHP, Perl,
+              PowerShell, R, Swift, SystemC and Zig).  The choices are:
+                default      The numbers of the data of the language and the
+                             braces at the end of the line (the way things
+                             were before).
+                knr          The braces at the end of the line; the closing
+                             brace with its statement; the three numbers
+                             false.
+                allman       Every brace on a line of its own, at the level
+                             of its statement; the three numbers false.
+                whitesmiths  Every brace on a line of its own, indented as
+                             the code which it holds; the three numbers
+                             true.
+              The style acts on the smart indent (through the three numbers)
+              and on the templates (Tab after i, ie, w, f, d, sw and the
+              like): allman and whitesmiths put the opening brace of a
+              template on a line of its own.  A language without styles
+              shows no such item.
+  Indent      The step of the smart indent (indent-width), 1 to 32.
+  Tab stop    The tab interval (tabs), 1 to 32.  A language which has a list
+              of stop columns shows 8; the list is replaced only when the
+              field is changed.
+  Use tabs    use-tabs.
+  Example     A few lines of code of the language, drawn in the colors, the
+              brace style, the indent step and the tab interval of the
+              fields; it changes as they change.  With tabs a tab shows as
+              ">" in its first cell.
+
+OK applies the change at once (the colors at the next screen, the others
+through reapply_language for every open buffer of the language) and writes
+the keys of what changed with config_save: lang::NAME::brace-style and the
+three numbers, lang::NAME::indent-width, lang::NAME::tabs,
+lang::NAME::use-tabs and lang::NAME::color-CLASS.  The color is written as
+#rrggbb.  Cancel and Esc change nothing.  A bad value in the file (a style
+which is not one of the four, a color which is not #rrggbb, X11::name or
+none) is refused as the other parameters are: the default is used and
+startup::problems says so.
+
+The screen draws a class with the color of the palette of the scheme which is
+nearest to the chosen one, leaving out the numbers 16 to 73 of the roles, so
+that the color does not change when a scheme is chosen.

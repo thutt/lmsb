@@ -674,6 +674,24 @@ prim_language_setting(struct macro_call *call)
         join_words(&lang->electric, text, sizeof text);
     } else if (strcmp(key, "comment") == 0) {
         join_words(&lang->line_comments, text, sizeof text);
+    } else if (strcmp(key, "classes") == 0) {
+        /* The classes whose color a person may choose (item C174). */
+        const int has[LANG_CLASS_COUNT] = {
+            lang->line_comments.count > 0 || lang->block_comment_count > 0,
+            lang->string_count > 0, lang->character_count > 0,
+            lang->keywords.count > 0, 1, lang->preprocessor != 0
+        };
+        size_t i;
+
+        text[0] = '\0';
+        for (i = 0; i < LANG_CLASS_COUNT; i++) {
+            if (has[i] != 0) {
+                size_t used = strlen(text);
+
+                snprintf(text + used, sizeof text - used, "%s%s",
+                         used > 0 ? " " : "", lang_class_names[i]);
+            }
+        }
     } else if (strcmp(key, "case-sensitive") == 0) {
         snprintf(text, sizeof text, "%s",
                  lang->case_sensitive != 0 ? "true" : "false");

@@ -536,7 +536,9 @@ test_config(void)
     CHECK(first_tab() == 4);
     says("t::setting_of pascal indent-begin-end", "true");
     says("t::setting_of text word-chars", "'");
-    says("t::notes", "lang::cobol::tabs: tabs must be from 1 to 32 or rising "
+    says("t::notes", "lang::c::brace-style: unknown brace style "
+         "\"own-line\" (default, knr, allman or whitesmiths)\n"
+         "lang::cobol::tabs: tabs must be from 1 to 32 or rising "
          "columns from 1 to 1000, not \"7 x\"\n"
          "lang::go::tabs: tabs must be from 1 to 32, "
          "not \"99\"\n"
