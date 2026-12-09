@@ -2886,7 +2886,7 @@ C181 done    [R1 p5] Shift-Ctrl-G lists the routines of all open buffers
              a big buffer, a language read by words), test_session.c,
              test_session_prims.c and scripts/xroutines.
 
-C182 open    [R1 p1] Give the macro language what tramp needs, then write the
+C182 done     [R1 p1] Give the macro language what tramp needs, then write the
              remote files in it (owner, 2026-12-09: "I would expect it to be
              mostly implemented in the macro language.  Why is it not?" and
              "If emacs can do it in elisp for tramp, why can't it be done in
@@ -2917,6 +2917,7 @@ C182 open    [R1 p1] Give the macro language what tramp needs, then write the
              started: the code works and has passed the verify, so this is a
              refactor with new primitives, and waits for the owner's order.
 
+             Done 2026-12-09 (branch development-1-macro-redesign): file handlers, jobs, secrets, remote files as macros, C removed; the question service of ssh stays in C by decision.
 C183 open    [R1 p2] Extensibility without changing the source (owner,
              2026-12-09: "I want lmsb to be extensible without having to
              modify the source code.  Therefore, I want the majority of the
@@ -2968,7 +2969,7 @@ C183 open    [R1 p2] Extensibility without changing the source (owner,
              p3).  Open: part 2, the moves, which wait for the owner's
              order for the first one.
 
-C184 open    [R1 p2] Engine: lists and strings by reference with copy on write
+C184 done     [R1 p2] Engine: lists and strings by reference with copy on write
              [M].  The macro engine copies a whole list or string at each read,
              write and call (macro_vm.c, macro_value.c): list_get on a list of
              10000 items takes 0.27 ms, building it 5.5 s, and a string append
@@ -2989,7 +2990,8 @@ C184 open    [R1 p2] Engine: lists and strings by reference with copy on write
              Section 7 (E1, E2, E3) of
              docs/ARCHITECTURE-MACROS.txt.  First: every move waits for it.
 
-C185 open    [R1 p2] Events fired by the core [M].  register_macro and
+             Done 2026-12-09 (core job, CP2a): lists and strings by reference, appends in place, run budgets; speed table in the report of the core job.
+C185 done     [R1 p2] Events fired by the core [M].  register_macro and
              macro_fire_event exist but the editor never fires an event.  Name
              the events and fire them with arguments: startup, shutdown,
              file_opened, file_saved, file_closed, buffer_created,
@@ -2997,7 +2999,8 @@ C185 open    [R1 p2] Events fired by the core [M].  register_macro and
              idle, key, mouse, resize, job_output, job_ended.  A test and a
              manual for each (P2 of docs/ARCHITECTURE-MACROS.txt).
 
-C186 open    [R1 p2] General primitives: bulk text, patterns, maps, sort, bytes
+             Done 2026-12-09 (core job): events fired by the core, the range of buffer_changed added by the hooks job.
+C186 done     [R1 p2] General primitives: bulk text, patterns, maps, sort, bytes
              [M].  buffer_get_lines, buffer_set_lines, buffer_line_count,
              read_file_lines and write_file_lines (P7); string_match and
              string_replace over pattern.c (P5); a map type (P9); list_sort,
@@ -3005,27 +3008,32 @@ C186 open    [R1 p2] General primitives: bulk text, patterns, maps, sort, bytes
              bytes_to_hex and hex_to_bytes (P13).  Small and general, with a
              test and a manual each.
 
-C187 open    [R1 p2] Timer and key layer for macros [S].  timer_start and
+             Done 2026-12-09 (core job): bulk text, patterns, maps, sort, bytes.
+C187 done     [R1 p2] Timer and key layer for macros [S].  timer_start and
              timer_cancel (P6); layer_push and layer_pop with key, draw and
              close commands, so a modal widget can be a macro (P11).  The jobs,
              file back end and secret primitives (P3, P4, P8) are parts (a), (b)
              and (c) of C182.
 
-C188 open    [R1 p3] Move the mail and the url into macros [S].  On the jobs of
+             Done 2026-12-09 (core job): timers and layers.
+C188 done     [R1 p3] Move the mail and the url into macros [S].  On the jobs of
              C182 (b) and C186 (P5): run curl as a job, parse the replies in
              macros.  Delete mail.c, url.c and their glue in macro_ide.c (about
              840 lines of C).  The first and smallest real move, to try the way.
 
-C189 open    [R1 p3] Move the remote files into macros [L].  Part (d) of C182:
+             Done 2026-12-09 (url job and mail job): url and mail are macro modules, mail.c and url.c removed.
+C189 done     [R1 p3] Move the remote files into macros [L].  Part (d) of C182:
              about 5150 lines of C (remote.c, remdir.c, askpass, askdialog,
              netbuf) on the jobs, the file back end, the secret and the bytes.
 
-C190 open    [R1 p3] Move the small leftovers of the primitive files [S].  The
+             Done 2026-12-09 (remote jobs 1 to 3): the remote files are macro modules; src/remote.c, remdir.c and netbuf.c removed; askpass.c, askdialog.c and the program lmsb-askpass stay.
+C190 open     [R1 p3] Move the small leftovers of the primitive files [S].  The
              bookmarks of macro_windows.c, the repeat prefix of macro_marks.c,
              the keystroke macros of macro_keys.c, and the recovery offer, the
              askpass start and the font menu of main.c (about 520 lines of C)
              into macros, on the events of C185.
 
+             Partly done 2026-12-09: the repeat prefix (hooks job) and the keystroke macros (input job) are macros; the bookmarks are left, item C206.
 C191 done    [R1 p3] Move autosave into macros [M].  autosave.c and its
              primitives (about 790 lines) on the events of C185 and the timer of
              C187.
@@ -3073,15 +3081,17 @@ C195 done    [R1 p3] Move the word processing into macros [M].  wrap.c and
              are removed; the tests of the macro version are in
              tests/test_macro_wp.c.
 
-C196 open    [R1 p3] Move the routines, the scrap ring and the lock note into
+C196 done     [R1 p3] Move the routines, the scrap ring and the lock note into
              macros [M].  session_routines.c, session_ring.c, session_lock.c and
              session_prims.c (about 3280 lines) over bulk text, maps, the timer
              and the buffer events.
 
-C197 open    [R1 p3] Move isearch and the translate prompts into macros [M].
+             Done 2026-12-09 (session job): ring, lock note and symbol list as macros; about 2400 lines of C removed.
+C197 open     [R1 p3] Move isearch and the translate prompts into macros [M].
              The isearch and translate parts of macro_search.c (about 370 lines)
              on the key layer of C187; the search itself stays a primitive.
 
+             Partly done 2026-12-09: the isearch is a layer in macros (input job); the translate prompts are with the misc job.
 C198 open    [R1 p3] Move the mouse in text into macros [M].  mouse_text.c
              (about 950 lines) on the mouse event; the click state machine of
              mouse.c stays.
@@ -3113,7 +3123,7 @@ C203 open    [R1 p3] Review after the moves [S].  Count again, make
              docs/ARCHITECTURE-MACROS.txt right, list the C which is left, and
              ask the owner what a majority means.
 
-C204 open    [R1 p3] Core hooks for the small leftovers of C190 (coordinator,
+C204 done     [R1 p3] Core hooks for the small leftovers of C190 (coordinator,
              2026-12-09, from the report of the autosave job): the bookmarks of
              macro_windows.c, the repeat prefix of macro_marks.c and the
              keystroke macros of macro_keys.c each need one new core hook before
@@ -3124,6 +3134,7 @@ C204 open    [R1 p3] Core hooks for the small leftovers of C190 (coordinator,
              hooks small and general with tests and manuals, then move the three
              features into macros (C190).  M.
 
+             Done 2026-12-09 (hooks job): key_filter event, push_keys, the range of buffer_changed.
 C205 open    [R1 p2] Esc and Ctrl-Break must stop a build that waits (coordinator,
              2026-12-09, from the report of the build job): with the build as a
              macro module, compile::build_now runs the build through
