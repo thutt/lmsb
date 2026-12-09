@@ -522,7 +522,7 @@ module mail {
         }
         id = job_start(["curl", "--config", "-"], [], "",
                        ["mail::on_output", "mail::on_error", "mail::on_end"],
-                       config, 0, 0);
+                       config, 0, 0, "");
         reason = inq_core_error();
         config = "";
         wipe();
@@ -862,7 +862,7 @@ module mail {
         }
         id = job_start(["curl", "--config", "-"], [], "",
                        ["mail::on_output", "mail::on_error", "mail::on_end"],
-                       config, 0, 0);
+                       config, 0, 0, "");
         reason = inq_core_error();
         config = "";
         wipe();

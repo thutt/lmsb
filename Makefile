@@ -228,7 +228,6 @@ PROGRAM_OBJECTS = main args charwidth screen boxdraw ctldraw keynames buffer \
 	remote \
 	askpass \
 	askdialog \
-	url \
 	pattern \
 	search \
 	macro_search \
@@ -501,7 +500,6 @@ CORE_OBJECTS = args charwidth screen keynames boxdraw ctldraw buffer cursor \
 	remote \
 	askpass \
 	askdialog \
-	url \
 	pattern \
 	search \
 	macro_search \
