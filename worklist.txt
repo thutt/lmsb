@@ -2549,22 +2549,36 @@ C175 open    [R1 p1] The color selector shows 256 different colors and
              individual cell is an index in the range [0, 29).  Those values
              can contain a value in the range [0, 256).  The 29-way index
              into the color table does not need to occupy the color table.").
-             The color table has 256 entries, every one of them a color to
-             choose from and all different, and no entry belongs to a role.
-             A role (29 of them) has a foreground and a background, each a
-             value 0 to 255 (an index into the color table) or, when the
-             person typed any color, an RGB of its own.  A cell holds the
-             role (0 to 28) or a color of the table directly (0 to 255), so
-             the cell fields are widened (struct cell in screen.h: fg and bg
-             of 16 bits, the values 0 to 255 for the table and 256 and up for
-             the roles) and the drawing resolves a role through the scheme.
-             The color selector shows 29 places, one for each role (the name
-             of the role, its foreground and background), besides the grid of
-             256 colors.  The scheme files, the configuration keys and the
-             tests follow.  A role takes exactly the chosen RGB, with no
-             snapping to the nearest table color (color_set_role and the configuration keys
-             colors::role::NAME and lang::NAME::color-* keep #rrggbb as
-             given).  (4) A terminal with fewer colors still maps to the
+             Owner's final model (2026-12-08, replaces the cell widening:
+             "There is no need for direct color representation.  Every screen
+             cell contains an 8-bit role index.  The role holds an 8-bit
+             index to the color table for foreground, and an 8-bit index for
+             background.  The roles are to be shown on the color selection.
+             These can be set to any color.  Then, the 5 select text colors
+             can be an index into any role."):
+             The color table has 256 entries, all different, each any RGB.
+             A cell holds one 8-bit role index (not a foreground and a
+             background number): struct cell in screen.h keeps a role byte
+             and the style bits; there is no direct color in a cell.  A
+             role (up to 256, 29 used today) holds the 8-bit index of its
+             foreground and the 8-bit index of its background in the color
+             table.  Drawing resolves cell -> role -> color table -> RGB.
+             The color selector shows the roles (each with its name, a
+             foreground and a background place) and the 256 colors of the
+             table; any entry of the table can be set to any RGB (typed
+             #rrggbb, three fields 0 to 255, or a click on a box); a role is
+             set by choosing a table color for its foreground and its
+             background.  The five colors that the Color command lets the
+             person select for the text (text, title, message, error and
+             the fifth it has) are each an index into any role, so the
+             person points them at a role.  What the grid of 256 swatches
+             needs is a decision of the writer (only 256 - 29 roles are
+             free, so the swatches of the dialog may be drawn by the front
+             end from the table and not through cells); say what was chosen
+             in the report.  The scheme files, the configuration keys
+             (colors::role::NAME, lang::NAME::color-*) and the tests follow;
+             old scheme files stay readable if that is cheap.
+             (4) A terminal with fewer colors still maps to the
              nearest it has, as the terminal front end does now
              (terminal::min_contrast); this is documented.  Tests: all 256
              boxes differ in every shipped scheme, a typed #rrggbb reaches the
