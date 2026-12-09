@@ -68,6 +68,14 @@ static const char probe_source[] =
     "        b = c1;\n"
     "        c = l1;\n"
     "    }\n"
+    "    void both_ends(void)\n"
+    "    {\n"
+    "        int l1, c1, l2, c2;\n"
+    "\n"
+    "        a = inq_marked(l1, c1, l2, c2);\n"
+    "        b = c1;\n"
+    "        c = c2;\n"
+    "    }\n"
     "    void typed_then_paragraph(void)\n"
     "    {\n"
     "        move_abs(1, 1);\n"
@@ -650,6 +658,23 @@ test_center_mark(void)
         run(&editor, "probe::first_end");
         CHECK(probe_int(&editor, "c") == 1);
         CHECK(probe_int(&editor, "b") == test->after);
+        finish(&editor);
+    }
+
+    /* The cursor before the anchor: both ends move with the text. */
+    {
+        struct editor editor;
+
+        start(&editor, "abc\n");
+        run(&editor, "wp::set_margin 11");
+        run(&editor, "move_abs 1 3");
+        run(&editor, "mark 1");
+        run(&editor, "move_abs 1 1");
+        run(&editor, "probe::center");
+        run(&editor, "probe::both_ends");
+        CHECK(probe_int(&editor, "b") == 5);
+        CHECK(probe_int(&editor, "c") == 7);
+        CHECK(cursor_is(&editor, 0, 4));
         finish(&editor);
     }
 
