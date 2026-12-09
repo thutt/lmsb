@@ -26,12 +26,6 @@
 #include <stdio.h>
 #include <string.h>
 
-#define STATUS_FG COLOR_FG(ROLE_STATUS)
-#define STATUS_BG COLOR_BG(ROLE_STATUS)
-#define MESSAGE_FG COLOR_FG(ROLE_MESSAGE)
-#define MESSAGE_BG COLOR_BG(ROLE_MESSAGE)
-#define ERROR_FG COLOR_FG(ROLE_ERROR)
-#define ERROR_BG COLOR_BG(ROLE_ERROR)
 
 
 #define OVERWRITE_MARK "Ovr  "
@@ -97,7 +91,7 @@ statusrow_draw(struct screen *screen, int row, const char *name, int state,
     int room;
     int used;
 
-    screen_fill(screen, 0, row, width, 1, ' ', STATUS_FG, STATUS_BG);
+    screen_fill(screen, 0, row, width, 1, ' ', ROLE_STATUS);
     position_text(line, column, numbers, sizeof numbers);
     snprintf(position, sizeof position, "%s%s",
              (state & STATUS_OVERWRITE) != 0 ? OVERWRITE_MARK : "", numbers);
@@ -106,24 +100,24 @@ statusrow_draw(struct screen *screen, int row, const char *name, int state,
         room = 0;
     }
     if (is_error != 0) {
-        screen_put(screen, 0, row, '!', ERROR_FG, STATUS_BG);
+        screen_put(screen, 0, row, '!',
+                   colors_mix_role(ROLE_ERROR, ROLE_STATUS));
     }
     snprintf(full, sizeof full, "%s%s%s",
              (state & STATUS_READ_ONLY) != 0 ? "%" : "", name,
              (state & STATUS_MODIFIED) != 0 ? "*" : "");
     used = fit_text(full, room > 1 ? room - 1 : 0, shown, sizeof shown);
-    screen_text(screen, 1, row, shown, STATUS_FG, STATUS_BG);
+    screen_text(screen, 1, row, shown, ROLE_STATUS);
     if (has_message != 0 && used + 3 < room) {
         int start = 1 + used + 2;
 
         fit_text(message->text, room - start, shown, sizeof shown);
         screen_text(screen, start, row, shown,
-                    is_error != 0 ? ERROR_FG : MESSAGE_FG,
-                    is_error != 0 ? ERROR_BG : MESSAGE_BG);
+                    is_error != 0 ? ROLE_ERROR : ROLE_MESSAGE);
     }
     if (width > layer_text_width(position) + 1) {
         int at = width - layer_text_width(position) - 1;
 
-        screen_text(screen, at, row, position, STATUS_FG, STATUS_BG);
+        screen_text(screen, at, row, position, ROLE_STATUS);
     }
 }

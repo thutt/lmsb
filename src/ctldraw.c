@@ -22,21 +22,21 @@
 struct painter {
     ctl_rect_function rect;
     void *context;
-    const struct rgb *palette;
+    const struct screen_colors *colors;
 };
 
 
 static struct rgb
 role_fg(const struct painter *p, enum color_role role)
 {
-    return p->palette[COLOR_FG(role)];
+    return p->colors->table[p->colors->role_fg[role]];
 }
 
 
 static struct rgb
 role_bg(const struct painter *p, enum color_role role)
 {
-    return p->palette[COLOR_BG(role)];
+    return p->colors->table[p->colors->role_bg[role]];
 }
 
 
@@ -206,10 +206,10 @@ paint_mark(const struct painter *p, const struct screen *screen,
 {
     const struct cell *cell = screen_cell(screen, control->column,
                                           control->row);
-    struct rgb surface = p->palette[cell != NULL ? cell->bg :
-                                    COLOR_BG(ROLE_DIALOG)];
-    struct rgb inkc = p->palette[cell != NULL ? cell->fg :
-                                 COLOR_FG(ROLE_DIALOG)];
+    struct rgb surface = p->colors->table[p->colors->role_bg[
+        cell != NULL ? cell->role : ROLE_DIALOG]];
+    struct rgb inkc = p->colors->table[p->colors->role_fg[
+        cell != NULL ? cell->role : ROLE_DIALOG]];
     struct rgb mark = role_fg(p, ROLE_BUTTON);
     struct rgb well;
     struct rgb light = role_fg(p, ROLE_BUTTON_EDGE);
@@ -405,7 +405,7 @@ paint_grid(const struct painter *p, const struct screen *screen,
         }
     }
     if (cell != NULL) {
-        struct rgb under = p->palette[cell->bg];
+        struct rgb under = p->colors->table[p->colors->role_bg[cell->role]];
 
         if (screen->grid_table != NULL) {
             under = screen->grid_table[(control->length * tiles +
@@ -448,7 +448,8 @@ ctldraw_bounds(const struct screen_control *control, int cell_width,
 
 void
 ctldraw_control(ctl_rect_function rect, void *context,
-                const struct rgb *palette, const struct screen *screen,
+                const struct screen_colors *colors,
+                const struct screen *screen,
                 const struct screen_control *control, int cell_width,
                 int cell_height)
 {
@@ -460,7 +461,7 @@ ctldraw_control(ctl_rect_function rect, void *context,
 
     painter.rect = rect;
     painter.context = context;
-    painter.palette = palette;
+    painter.colors = colors;
     ctldraw_bounds(control, cell_width, cell_height, &x, &y, &width, &height);
     switch (control->kind) {
     case SCREEN_CTL_BUTTON:

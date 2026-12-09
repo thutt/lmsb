@@ -110,7 +110,7 @@ glyph(int column, int row)
 static void
 draw(void)
 {
-    screen_fill(screen, 0, 0, COLUMNS, ROWS, 'Z', 1, 1);
+    screen_fill(screen, 0, 0, COLUMNS, ROWS, 0x5a, ROLE_STATUS);
     windraw_draw(&editor.windows, screen);
 }
 
@@ -136,14 +136,14 @@ test_wide_characters(void)
     view_goto(&editor.view, 0, 1);
     draw();
     first = screen_cell(screen, 1, 1);
-    CHECK(first->fg == COLOR_FG(ROLE_CURSOR));
-    CHECK(first->bg == COLOR_BG(ROLE_CURSOR));
-    CHECK(screen_cell(screen, 2, 1)->bg == COLOR_BG(ROLE_CURSOR));
+    CHECK(first->role == ROLE_CURSOR);
+    CHECK(first->role == ROLE_CURSOR);
+    CHECK(screen_cell(screen, 2, 1)->role == ROLE_CURSOR);
     view_goto(&editor.view, 0, 2);
     draw();
-    CHECK(screen_cell(screen, 1, 1)->bg == COLOR_BG(ROLE_CURSOR));
-    CHECK(screen_cell(screen, 2, 1)->bg == COLOR_BG(ROLE_CURSOR));
-    CHECK(screen_cell(screen, 3, 1)->bg == COLOR_BG(ROLE_TEXT));
+    CHECK(screen_cell(screen, 1, 1)->role == ROLE_CURSOR);
+    CHECK(screen_cell(screen, 2, 1)->role == ROLE_CURSOR);
+    CHECK(screen_cell(screen, 3, 1)->role == ROLE_TEXT);
 
     /* A character which the left edge cuts is blank. */
     view_goto(&editor.view, 0, 0);
@@ -194,9 +194,6 @@ test_single_window(void)
 {
     char line[COLUMNS + 8];
     char message[256];
-    uint8_t title_fg = COLOR_FG(ROLE_TITLE);
-    uint8_t title_bg = COLOR_BG(ROLE_TITLE);
-
     start();
     load("first line\nsecond\n\nfourth\n");
     draw();
@@ -208,19 +205,18 @@ test_single_window(void)
     CHECK(row_starts(4, "fourth"));
     row_text(0, line, sizeof line);
     CHECK(strlen(line) == COLUMNS);
-    CHECK(screen_cell(screen, 70, 0)->fg == title_fg);
-    CHECK(screen_cell(screen, 70, 0)->bg == title_bg);
-    CHECK(screen_cell(screen, 5, 2)->fg == COLOR_FG(ROLE_TEXT));
-    CHECK(screen_cell(screen, 5, 2)->bg == COLOR_BG(ROLE_TEXT));
+    CHECK(screen_cell(screen, 70, 0)->role == ROLE_TITLE);
+    CHECK(screen_cell(screen, 5, 2)->role == ROLE_TEXT);
+    CHECK(screen_cell(screen, 5, 2)->role == ROLE_TEXT);
 
     /* The cursor is the cell with the colors of the cursor. */
-    CHECK(screen_cell(screen, 0, 1)->fg == COLOR_FG(ROLE_CURSOR));
-    CHECK(screen_cell(screen, 0, 1)->bg == COLOR_BG(ROLE_CURSOR));
-    CHECK(screen_cell(screen, 1, 1)->bg == COLOR_BG(ROLE_TEXT));
+    CHECK(screen_cell(screen, 0, 1)->role == ROLE_CURSOR);
+    CHECK(screen_cell(screen, 0, 1)->role == ROLE_CURSOR);
+    CHECK(screen_cell(screen, 1, 1)->role == ROLE_TEXT);
     view_goto(&editor.view, 3, 2);
     draw();
-    CHECK(screen_cell(screen, 2, 4)->bg == COLOR_BG(ROLE_CURSOR));
-    CHECK(screen_cell(screen, 0, 1)->bg == COLOR_BG(ROLE_TEXT));
+    CHECK(screen_cell(screen, 2, 4)->role == ROLE_CURSOR);
+    CHECK(screen_cell(screen, 0, 1)->role == ROLE_TEXT);
 
     /* The name of the file, and the mark of changes. */
     file_set_path(&editor.file, "/tmp/some/name.txt", message, sizeof message);
@@ -332,7 +328,7 @@ test_two_windows(void)
         CHECK(glyph(39, row) == 0x2502);
         CHECK(glyph(40, row) != 0x2502);
     }
-    CHECK(screen_cell(screen, 39, 5)->fg == COLOR_FG(ROLE_BORDER));
+    CHECK(screen_cell(screen, 39, 5)->role == ROLE_BORDER);
 
     /* Each window has a title row with the name and the cursor place. */
     row_text(0, line, sizeof line);
@@ -349,19 +345,19 @@ test_two_windows(void)
     CHECK(row_starts(2, "second"));
 
     /* The current window has the title colors, the other the inactive ones. */
-    CHECK(screen_cell(screen, 1, 0)->bg == COLOR_BG(ROLE_TITLE));
-    CHECK(screen_cell(screen, 41, 0)->bg == COLOR_BG(ROLE_BORDER_INACTIVE));
-    CHECK(screen_cell(screen, 41, 0)->fg == COLOR_FG(ROLE_BORDER_INACTIVE));
+    CHECK(screen_cell(screen, 1, 0)->role == ROLE_TITLE);
+    CHECK(screen_cell(screen, 41, 0)->role == ROLE_BORDER_INACTIVE);
+    CHECK(screen_cell(screen, 41, 0)->role == ROLE_BORDER_INACTIVE);
 
     /* Only the cursor of the current window is shown. */
-    CHECK(screen_cell(screen, 0, 1)->bg == COLOR_BG(ROLE_CURSOR));
-    CHECK(screen_cell(screen, 40, 1)->bg == COLOR_BG(ROLE_TEXT));
+    CHECK(screen_cell(screen, 0, 1)->role == ROLE_CURSOR);
+    CHECK(screen_cell(screen, 40, 1)->role == ROLE_TEXT);
     windows_focus(&editor.windows, right);
     draw();
-    CHECK(screen_cell(screen, 0, 1)->bg == COLOR_BG(ROLE_TEXT));
-    CHECK(screen_cell(screen, 40, 1)->bg == COLOR_BG(ROLE_CURSOR));
-    CHECK(screen_cell(screen, 41, 0)->bg == COLOR_BG(ROLE_TITLE));
-    CHECK(screen_cell(screen, 1, 0)->bg == COLOR_BG(ROLE_BORDER_INACTIVE));
+    CHECK(screen_cell(screen, 0, 1)->role == ROLE_TEXT);
+    CHECK(screen_cell(screen, 40, 1)->role == ROLE_CURSOR);
+    CHECK(screen_cell(screen, 41, 0)->role == ROLE_TITLE);
+    CHECK(screen_cell(screen, 1, 0)->role == ROLE_BORDER_INACTIVE);
     stop();
 }
 
@@ -531,28 +527,25 @@ test_title_named_buffer(void)
 }
 
 
-#define FG_ROLE(role) COLOR_FG(role)
-
 static int
-cell_is(int column, int row, uint8_t fg, uint8_t bg)
+cell_is(int column, int row, uint8_t role)
 {
-    return screen_cell(screen, column, row)->fg == fg &&
-        screen_cell(screen, column, row)->bg == bg;
+    return screen_cell(screen, column, row)->role == role;
 }
 
 
 static void
 test_role_colors(void)
 {
-    CHECK(windraw_role_color(LANG_NORMAL) == COLOR_FG(ROLE_TEXT));
-    CHECK(windraw_role_color(LANG_COMMENT) == COLOR_FG(ROLE_COMMENT));
-    CHECK(windraw_role_color(LANG_STRING) == COLOR_FG(ROLE_STRING));
-    CHECK(windraw_role_color(LANG_CHARACTER) == COLOR_FG(ROLE_CHARACTER));
-    CHECK(windraw_role_color(LANG_KEYWORD) == COLOR_FG(ROLE_KEYWORD));
-    CHECK(windraw_role_color(LANG_NUMBER) == COLOR_FG(ROLE_NUMBER));
+    CHECK(windraw_role_color(LANG_NORMAL) == ROLE_TEXT);
+    CHECK(windraw_role_color(LANG_COMMENT) == ROLE_COMMENT);
+    CHECK(windraw_role_color(LANG_STRING) == ROLE_STRING);
+    CHECK(windraw_role_color(LANG_CHARACTER) == ROLE_CHARACTER);
+    CHECK(windraw_role_color(LANG_KEYWORD) == ROLE_KEYWORD);
+    CHECK(windraw_role_color(LANG_NUMBER) == ROLE_NUMBER);
     CHECK(windraw_role_color(LANG_PREPROCESSOR) ==
-          COLOR_FG(ROLE_PREPROCESSOR));
-    CHECK(windraw_role_color(99) == COLOR_FG(ROLE_TEXT));
+          ROLE_PREPROCESSOR);
+    CHECK(windraw_role_color(99) == ROLE_TEXT);
 }
 
 
@@ -560,8 +553,6 @@ test_role_colors(void)
 static void
 test_syntax_colors(void)
 {
-    uint8_t text_bg = COLOR_BG(ROLE_TEXT);
-    uint8_t text_fg = COLOR_FG(ROLE_TEXT);
 
     start();
     load("int x = 42; // c\n\"s\" 'c' \"\xc3\xa9\xe2\x82\xac\" /* x */\n"
@@ -572,60 +563,60 @@ test_syntax_colors(void)
     draw();
 
     /* Row 1: int x = 42; // c */
-    CHECK(cell_is(0, 1, COLOR_FG(ROLE_KEYWORD), text_bg));
-    CHECK(cell_is(2, 1, COLOR_FG(ROLE_KEYWORD), text_bg));
-    CHECK(cell_is(3, 1, text_fg, text_bg));
-    CHECK(cell_is(4, 1, text_fg, text_bg));
-    CHECK(cell_is(8, 1, COLOR_FG(ROLE_NUMBER), text_bg));
-    CHECK(cell_is(9, 1, COLOR_FG(ROLE_NUMBER), text_bg));
-    CHECK(cell_is(10, 1, text_fg, text_bg));
-    CHECK(cell_is(12, 1, COLOR_FG(ROLE_COMMENT), text_bg));
-    CHECK(cell_is(15, 1, COLOR_FG(ROLE_COMMENT), text_bg));
-    CHECK(cell_is(16, 1, text_fg, text_bg));
+    CHECK(cell_is(0, 1, ROLE_KEYWORD));
+    CHECK(cell_is(2, 1, ROLE_KEYWORD));
+    CHECK(cell_is(3, 1, ROLE_TEXT));
+    CHECK(cell_is(4, 1, ROLE_TEXT));
+    CHECK(cell_is(8, 1, ROLE_NUMBER));
+    CHECK(cell_is(9, 1, ROLE_NUMBER));
+    CHECK(cell_is(10, 1, ROLE_TEXT));
+    CHECK(cell_is(12, 1, ROLE_COMMENT));
+    CHECK(cell_is(15, 1, ROLE_COMMENT));
+    CHECK(cell_is(16, 1, ROLE_TEXT));
 
     /* Row 2: a string, a character, and a string of two wide characters,
      * each of which takes the role of its first byte. */
-    CHECK(cell_is(0, 2, COLOR_FG(ROLE_STRING), text_bg));
-    CHECK(cell_is(2, 2, COLOR_FG(ROLE_STRING), text_bg));
-    CHECK(cell_is(4, 2, COLOR_FG(ROLE_CHARACTER), text_bg));
-    CHECK(cell_is(6, 2, COLOR_FG(ROLE_CHARACTER), text_bg));
-    CHECK(cell_is(8, 2, COLOR_FG(ROLE_STRING), text_bg));
+    CHECK(cell_is(0, 2, ROLE_STRING));
+    CHECK(cell_is(2, 2, ROLE_STRING));
+    CHECK(cell_is(4, 2, ROLE_CHARACTER));
+    CHECK(cell_is(6, 2, ROLE_CHARACTER));
+    CHECK(cell_is(8, 2, ROLE_STRING));
     CHECK(glyph(9, 2) == 0xe9 && glyph(10, 2) == 0x20ac);
-    CHECK(cell_is(9, 2, COLOR_FG(ROLE_STRING), text_bg));
-    CHECK(cell_is(10, 2, COLOR_FG(ROLE_STRING), text_bg));
-    CHECK(cell_is(11, 2, COLOR_FG(ROLE_STRING), text_bg));
-    CHECK(cell_is(12, 2, text_fg, text_bg));
-    CHECK(cell_is(13, 2, COLOR_FG(ROLE_COMMENT), text_bg));
-    CHECK(cell_is(14, 2, COLOR_FG(ROLE_COMMENT), text_bg));
+    CHECK(cell_is(9, 2, ROLE_STRING));
+    CHECK(cell_is(10, 2, ROLE_STRING));
+    CHECK(cell_is(11, 2, ROLE_STRING));
+    CHECK(cell_is(12, 2, ROLE_TEXT));
+    CHECK(cell_is(13, 2, ROLE_COMMENT));
+    CHECK(cell_is(14, 2, ROLE_COMMENT));
 
     /* Row 3: a directive; row 4: a tab and a keyword after it. */
-    CHECK(cell_is(0, 3, COLOR_FG(ROLE_PREPROCESSOR), text_bg));
-    CHECK(cell_is(8, 3, COLOR_FG(ROLE_PREPROCESSOR), text_bg));
+    CHECK(cell_is(0, 3, ROLE_PREPROCESSOR));
+    CHECK(cell_is(8, 3, ROLE_PREPROCESSOR));
     {
         int tab = conv_uint_to_int(buffer_next_tab_stop(editor.buffer, 0));
 
-        CHECK(cell_is(tab, 4, COLOR_FG(ROLE_KEYWORD), text_bg));
-        CHECK(cell_is(tab - 1, 4, text_fg, text_bg));
+        CHECK(cell_is(tab, 4, ROLE_KEYWORD));
+        CHECK(cell_is(tab - 1, 4, ROLE_TEXT));
     }
 
     /* Rows 5 and 6: a comment over two lines, then text. */
-    CHECK(cell_is(0, 5, COLOR_FG(ROLE_COMMENT), text_bg));
-    CHECK(cell_is(1, 6, COLOR_FG(ROLE_COMMENT), text_bg));
-    CHECK(cell_is(3, 6, COLOR_FG(ROLE_COMMENT), text_bg));
-    CHECK(cell_is(5, 6, text_fg, text_bg));
+    CHECK(cell_is(0, 5, ROLE_COMMENT));
+    CHECK(cell_is(1, 6, ROLE_COMMENT));
+    CHECK(cell_is(3, 6, ROLE_COMMENT));
+    CHECK(cell_is(5, 6, ROLE_TEXT));
 
     /* A window which starts inside the comment shows it as a comment. */
     view_goto(&editor.view, 6, 1);
     editor.view.top = 5;
     draw();
-    CHECK(cell_is(1, 1, COLOR_FG(ROLE_COMMENT), text_bg));
-    CHECK(cell_is(5, 1, text_fg, text_bg));
+    CHECK(cell_is(1, 1, ROLE_COMMENT));
+    CHECK(cell_is(5, 1, ROLE_TEXT));
 
     /* Off: everything has the color of the text. */
     CHECK(editor_command(&editor, "highlight_set 0") == 0);
     draw();
-    CHECK(cell_is(0, 1, text_fg, text_bg));
-    CHECK(cell_is(1, 1, text_fg, text_bg));
+    CHECK(cell_is(0, 1, ROLE_TEXT));
+    CHECK(cell_is(1, 1, ROLE_TEXT));
     stop();
 }
 
@@ -635,7 +626,6 @@ test_syntax_colors(void)
 static void
 test_keys_language(void)
 {
-    uint8_t text_bg = COLOR_BG(ROLE_TEXT);
     struct color_scheme scheme;
 
     start();
@@ -649,29 +639,30 @@ test_keys_language(void)
     colors_style_screen(&scheme, screen);
 
     /* The heading is a comment, in the plain font. */
-    CHECK(cell_is(0, 1, COLOR_FG(ROLE_COMMENT), text_bg));
-    CHECK(cell_is(20, 1, COLOR_FG(ROLE_COMMENT), text_bg));
+    CHECK(cell_is(0, 1, ROLE_COMMENT));
+    CHECK(cell_is(20, 1, ROLE_COMMENT));
     CHECK((screen_cell(screen, 0, 1)->attr & CELL_BOLD) == 0);
 
     /* The key has the keyword color and the bold attribute. */
     CHECK(glyph(0, 3) == '<' && glyph(6, 3) == '>');
-    CHECK(cell_is(0, 3, COLOR_FG(ROLE_KEYWORD), text_bg));
-    CHECK(cell_is(6, 3, COLOR_FG(ROLE_KEYWORD), text_bg));
+    CHECK(cell_is(0, 3, ROLE_KEYWORD));
+    CHECK(cell_is(6, 3, ROLE_KEYWORD));
     CHECK((screen_cell(screen, 0, 3)->attr & CELL_BOLD) != 0);
     CHECK((screen_cell(screen, 6, 3)->attr & CELL_BOLD) != 0);
 
     /* The command has another color and the plain font. */
     CHECK(glyph(8, 3) == 'w');
-    CHECK(cell_is(8, 3, COLOR_FG(ROLE_STRING), text_bg));
-    CHECK(cell_is(20, 3, COLOR_FG(ROLE_STRING), text_bg));
+    CHECK(cell_is(8, 3, ROLE_STRING));
+    CHECK(cell_is(20, 3, ROLE_STRING));
     CHECK((screen_cell(screen, 8, 3)->attr & CELL_BOLD) == 0);
-    CHECK(COLOR_FG(ROLE_KEYWORD) != COLOR_FG(ROLE_STRING));
+    CHECK(colors_active()->role_fg[ROLE_KEYWORD] !=
+          colors_active()->role_fg[ROLE_STRING]);
 
     /* With the colors off both parts have the color of the text. */
     CHECK(editor_command(&editor, "highlight_set 0") == 0);
     draw();
-    CHECK(cell_is(0, 3, COLOR_FG(ROLE_TEXT), text_bg));
-    CHECK(cell_is(8, 3, COLOR_FG(ROLE_TEXT), text_bg));
+    CHECK(cell_is(0, 3, ROLE_TEXT));
+    CHECK(cell_is(8, 3, ROLE_TEXT));
     stop();
 }
 
@@ -680,7 +671,6 @@ test_keys_language(void)
 static void
 test_block_and_cursor(void)
 {
-    uint8_t text_bg = COLOR_BG(ROLE_TEXT);
 
     start();
     load("int x = 42; // c\nint y;\nint z;\n");
@@ -689,53 +679,53 @@ test_block_and_cursor(void)
     /* The cursor on a keyword has the colors of the cursor. */
     view_goto(&editor.view, 0, 1);
     draw();
-    CHECK(cell_is(1, 1, COLOR_FG(ROLE_CURSOR), COLOR_BG(ROLE_CURSOR)));
-    CHECK(cell_is(0, 1, COLOR_FG(ROLE_KEYWORD), text_bg));
-    CHECK(cell_is(2, 1, COLOR_FG(ROLE_KEYWORD), text_bg));
+    CHECK(cell_is(1, 1, ROLE_CURSOR));
+    CHECK(cell_is(0, 1, ROLE_KEYWORD));
+    CHECK(cell_is(2, 1, ROLE_KEYWORD));
 
     /* An inclusive block from the first column to the cursor. */
     view_goto(&editor.view, 0, 0);
     CHECK(editor_command(&editor, "mark 1") == 0);
     view_goto(&editor.view, 0, 6);
     draw();
-    CHECK(cell_is(0, 1, FG_ROLE(ROLE_BLOCK), COLOR_BG(ROLE_BLOCK)));
-    CHECK(cell_is(2, 1, FG_ROLE(ROLE_BLOCK), COLOR_BG(ROLE_BLOCK)));
-    CHECK(cell_is(5, 1, FG_ROLE(ROLE_BLOCK), COLOR_BG(ROLE_BLOCK)));
-    CHECK(cell_is(6, 1, COLOR_FG(ROLE_CURSOR), COLOR_BG(ROLE_CURSOR)));
-    CHECK(cell_is(7, 1, COLOR_FG(ROLE_TEXT), text_bg));
-    CHECK(cell_is(8, 1, COLOR_FG(ROLE_NUMBER), text_bg));
-    CHECK(cell_is(0, 2, COLOR_FG(ROLE_KEYWORD), text_bg));
+    CHECK(cell_is(0, 1, ROLE_BLOCK));
+    CHECK(cell_is(2, 1, ROLE_BLOCK));
+    CHECK(cell_is(5, 1, ROLE_BLOCK));
+    CHECK(cell_is(6, 1, ROLE_CURSOR));
+    CHECK(cell_is(7, 1, ROLE_TEXT));
+    CHECK(cell_is(8, 1, ROLE_NUMBER));
+    CHECK(cell_is(0, 2, ROLE_KEYWORD));
 
     /* A block over two lines: the first line from the start, the line end
      * of the first line included, the last line up to the cursor. */
     view_goto(&editor.view, 1, 2);
     draw();
-    CHECK(cell_is(10, 1, FG_ROLE(ROLE_BLOCK), COLOR_BG(ROLE_BLOCK)));
-    CHECK(cell_is(15, 1, FG_ROLE(ROLE_BLOCK), COLOR_BG(ROLE_BLOCK)));
-    CHECK(cell_is(16, 1, FG_ROLE(ROLE_BLOCK), COLOR_BG(ROLE_BLOCK)));
-    CHECK(cell_is(17, 1, COLOR_FG(ROLE_TEXT), text_bg));
-    CHECK(cell_is(0, 2, FG_ROLE(ROLE_BLOCK), COLOR_BG(ROLE_BLOCK)));
-    CHECK(cell_is(1, 2, FG_ROLE(ROLE_BLOCK), COLOR_BG(ROLE_BLOCK)));
-    CHECK(cell_is(2, 2, COLOR_FG(ROLE_CURSOR), COLOR_BG(ROLE_CURSOR)));
-    CHECK(cell_is(3, 2, COLOR_FG(ROLE_TEXT), text_bg));
-    CHECK(cell_is(0, 3, COLOR_FG(ROLE_KEYWORD), text_bg));
+    CHECK(cell_is(10, 1, ROLE_BLOCK));
+    CHECK(cell_is(15, 1, ROLE_BLOCK));
+    CHECK(cell_is(16, 1, ROLE_BLOCK));
+    CHECK(cell_is(17, 1, ROLE_TEXT));
+    CHECK(cell_is(0, 2, ROLE_BLOCK));
+    CHECK(cell_is(1, 2, ROLE_BLOCK));
+    CHECK(cell_is(2, 2, ROLE_CURSOR));
+    CHECK(cell_is(3, 2, ROLE_TEXT));
+    CHECK(cell_is(0, 3, ROLE_KEYWORD));
 
     /* A line block fills the rows, beyond the text too. */
     CHECK(editor_command(&editor, "mark 3") == 0);
     draw();
-    CHECK(cell_is(0, 1, FG_ROLE(ROLE_BLOCK), COLOR_BG(ROLE_BLOCK)));
-    CHECK(cell_is(60, 1, FG_ROLE(ROLE_BLOCK), COLOR_BG(ROLE_BLOCK)));
-    CHECK(cell_is(60, 2, FG_ROLE(ROLE_BLOCK), COLOR_BG(ROLE_BLOCK)));
-    CHECK(cell_is(60, 3, COLOR_FG(ROLE_TEXT), text_bg));
+    CHECK(cell_is(0, 1, ROLE_BLOCK));
+    CHECK(cell_is(60, 1, ROLE_BLOCK));
+    CHECK(cell_is(60, 2, ROLE_BLOCK));
+    CHECK(cell_is(60, 3, ROLE_TEXT));
 
     /* A column block is the rectangle. */
     CHECK(editor_command(&editor, "mark 2") == 0);
     draw();
-    CHECK(cell_is(0, 1, FG_ROLE(ROLE_BLOCK), COLOR_BG(ROLE_BLOCK)));
-    CHECK(cell_is(1, 1, FG_ROLE(ROLE_BLOCK), COLOR_BG(ROLE_BLOCK)));
-    CHECK(cell_is(2, 1, FG_ROLE(ROLE_BLOCK), COLOR_BG(ROLE_BLOCK)));
-    CHECK(cell_is(3, 1, COLOR_FG(ROLE_TEXT), text_bg));
-    CHECK(cell_is(1, 3, COLOR_FG(ROLE_KEYWORD), text_bg));
+    CHECK(cell_is(0, 1, ROLE_BLOCK));
+    CHECK(cell_is(1, 1, ROLE_BLOCK));
+    CHECK(cell_is(2, 1, ROLE_BLOCK));
+    CHECK(cell_is(3, 1, ROLE_TEXT));
+    CHECK(cell_is(1, 3, ROLE_KEYWORD));
     stop();
 }
 
@@ -770,25 +760,25 @@ test_syntax_in_windows(void)
     windows_text_rect(&editor.windows, right, &x, &y, &width, &height);
     view_goto(&editor.view, 0, 4);
     draw();
-    CHECK(cell_is(0, 1, COLOR_FG(ROLE_KEYWORD), COLOR_BG(ROLE_TEXT)));
-    CHECK(cell_is(7, 1, COLOR_FG(ROLE_COMMENT), COLOR_BG(ROLE_TEXT)));
-    CHECK(cell_is(x, y, COLOR_FG(ROLE_TEXT), COLOR_BG(ROLE_TEXT)));
-    CHECK(cell_is(x + 4, y, COLOR_FG(ROLE_NUMBER), COLOR_BG(ROLE_TEXT)));
-    CHECK(cell_is(x + 6, y, COLOR_FG(ROLE_COMMENT), COLOR_BG(ROLE_TEXT)));
+    CHECK(cell_is(0, 1, ROLE_KEYWORD));
+    CHECK(cell_is(7, 1, ROLE_COMMENT));
+    CHECK(cell_is(x, y, ROLE_TEXT));
+    CHECK(cell_is(x + 4, y, ROLE_NUMBER));
+    CHECK(cell_is(x + 6, y, ROLE_COMMENT));
 
     /* The block of the current buffer is not drawn in the other window, and
      * the block of another buffer is not drawn at all. */
     CHECK(editor_command(&editor, "mark 3") == 0);
     draw();
-    CHECK(cell_is(0, 1, COLOR_FG(ROLE_BLOCK), COLOR_BG(ROLE_BLOCK)));
-    CHECK(cell_is(x, y, COLOR_FG(ROLE_TEXT), COLOR_BG(ROLE_TEXT)));
+    CHECK(cell_is(0, 1, ROLE_BLOCK));
+    CHECK(cell_is(x, y, ROLE_TEXT));
     CHECK(editor_command(&editor, "mark 3") == 0);
     windows_focus(&editor.windows, right);
     CHECK(editor_command(&editor, "mark 3") == 0);
     windows_focus(&editor.windows, windows_at(&editor.windows, 0));
     draw();
-    CHECK(cell_is(x + 2, y, COLOR_FG(ROLE_TEXT), COLOR_BG(ROLE_TEXT)));
-    CHECK(cell_is(x + 6, y, COLOR_FG(ROLE_COMMENT), COLOR_BG(ROLE_TEXT)));
+    CHECK(cell_is(x + 2, y, ROLE_TEXT));
+    CHECK(cell_is(x + 6, y, ROLE_COMMENT));
     stop();
 }
 

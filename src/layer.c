@@ -24,8 +24,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define LAYER_FG LAYER_TEXT_FG
-#define LAYER_BG LAYER_TEXT_BG
+#define LAYER_ROLE LAYER_TEXT
 
 
 int
@@ -55,60 +54,22 @@ layer_key_is(const char *name, const char *plain)
 }
 
 
-static const struct rgb *highlight_palette;
-
 #define HIGHLIGHT_MIN_RATIO 1.5
 
 
-void
-layer_set_palette(const struct rgb *palette)
+uint8_t
+layer_highlight(uint8_t selected, uint8_t plain)
 {
-    highlight_palette = palette;
-}
+    const struct color_scheme *scheme = colors_active();
+    int alike = scheme->role_bg[selected] == scheme->role_bg[plain];
 
-
-const struct rgb *
-layer_palette(void)
-{
-    return highlight_palette;
-}
-
-
-static const struct rgb *selector_table;
-
-
-void
-layer_set_table(const struct rgb *table)
-{
-    selector_table = table;
-}
-
-
-const struct rgb *
-layer_table(void)
-{
-    return selector_table;
-}
-
-
-void
-layer_highlight(uint8_t selected_fg, uint8_t selected_bg, uint8_t plain_fg,
-                uint8_t plain_bg, uint8_t *fg, uint8_t *bg)
-{
-    int alike = selected_bg == plain_bg;
-
-    if (alike == 0 && highlight_palette != NULL) {
-        alike = rolepick_ratio(&highlight_palette[selected_bg],
-                               &highlight_palette[plain_bg]) <
+    if (alike == 0) {
+        alike = rolepick_ratio(&scheme->table[scheme->role_bg[selected]],
+                               &scheme->table[scheme->role_bg[plain]]) <
                 HIGHLIGHT_MIN_RATIO;
     }
-    if (alike != 0) {
-        *fg = plain_bg;
-        *bg = plain_fg;
-    } else {
-        *fg = selected_fg;
-        *bg = selected_bg;
-    }
+
+    return alike != 0 ? colors_reverse_role(plain) : selected;
 }
 
 
@@ -184,7 +145,7 @@ layer_new(int x, int y, int width, int height, const struct layer_ops *ops,
 
         return NULL;
     }
-    screen_fill(layer->surface, 0, 0, width, height, ' ', LAYER_FG, LAYER_BG);
+    screen_fill(layer->surface, 0, 0, width, height, ' ', LAYER_ROLE);
     layer->x = x;
     layer->y = y;
     layer->ops = ops;
@@ -234,7 +195,7 @@ void
 layer_make_transparent(struct layer *layer)
 {
     screen_fill(layer->surface, 0, 0, layer->surface->columns,
-                layer->surface->rows, LAYER_TRANSPARENT, LAYER_FG, LAYER_BG);
+                layer->surface->rows, LAYER_TRANSPARENT, LAYER_ROLE);
 }
 
 

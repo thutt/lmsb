@@ -360,7 +360,11 @@ terms_open(struct terms *terms, const char *const *argv,
 
         return 0;
     }
-    term_set_colors(tw->term, COLOR_FG(ROLE_TEXT), COLOR_BG(ROLE_TEXT));
+    term_set_colors(tw->term,
+                    conv_uchar(colors_role_entry(colors_active(), ROLE_TEXT,
+                                                 0)),
+                    conv_uchar(colors_role_entry(colors_active(), ROLE_TEXT,
+                                                 1)));
     term_set_limit(tw->term, terms->limit);
     tw->pty.master = -1;
     if (pty_open(&tw->pty, argv, directory, NULL, tw->term->columns,
@@ -503,7 +507,7 @@ terms_set_prefix(struct terms *terms, const char *name)
 
 /* The cells of line v of the scrollback followed by the screen, and how many
  * of them count; NULL when there is no such line. */
-static const struct cell *
+static const struct term_cell *
 line_cells(const struct termwin *tw, long v, int *count)
 {
     long scrolled = conv_i64(term_scrollback_count(tw->term));
@@ -531,7 +535,7 @@ line_cells(const struct termwin *tw, long v, int *count)
 /* Add the text of cells (a slice of a line) and a line feed to a block. */
 static int
 append_line(char **text, size_t *length, size_t *capacity,
-            const struct cell *cells, int count, int add_newline)
+            const struct term_cell *cells, int count, int add_newline)
 {
     char line[TERM_MAX_COLUMNS * 4 + 8];
     size_t n = count > 0 ? term_cells_text(cells, count, line,
@@ -563,7 +567,7 @@ append_line(char **text, size_t *length, size_t *capacity,
  * a wide character says which character it is, and a half which the window or
  * the line cuts off is a blank. */
 static uint32_t
-shown_code(const struct cell *cells, int column, int count, int width)
+shown_code(const struct term_cell *cells, int column, int count, int width)
 {
     uint32_t ch = cells[column].ch;
 
@@ -632,7 +636,7 @@ terms_text(const struct terms *terms, int id, int what, size_t *length)
     }
     for (v = first; v <= last; v++) {
         int count = 0;
-        const struct cell *cells = line_cells(tw, v, &count);
+        const struct term_cell *cells = line_cells(tw, v, &count);
         int from = v == first && what == 0 ? column_first : 0;
         int to = v == last && what == 0 ? column_last + 1 : count;
 
@@ -1102,7 +1106,7 @@ selected(const struct termwin *tw, long v, int column)
 #define CONTRAST_MAX 21
 
 static int
-is_readable(const struct rgb *palette, long min_contrast, uint8_t fg,
+is_readable(const struct color_scheme *scheme, long min_contrast, uint8_t fg,
             uint8_t bg)
 {
     static const double need[CONTRAST_MAX + 1] = {
@@ -1110,38 +1114,53 @@ is_readable(const struct rgb *palette, long min_contrast, uint8_t fg,
         19, 20, 21
     };
 
-    return rolepick_ratio(&palette[fg], &palette[bg]) >= need[min_contrast];
+    return rolepick_ratio(&scheme->table[fg], &scheme->table[bg]) >=
+        need[min_contrast];
 }
 
 
 uint8_t
-terms_readable_fg(const struct rgb *palette, long min_contrast, uint8_t fg,
-                  uint8_t bg)
+terms_readable_fg(const struct color_scheme *scheme, long min_contrast,
+                  uint8_t fg, uint8_t bg)
 {
-    static const uint8_t bright[8] = { 8, 9, 10, 11, 12, 13, 14, 15 };
-    uint8_t text = COLOR_FG(ROLE_TEXT);
+    uint8_t text;
+    uint8_t white;
+    uint8_t black;
+    unsigned int number;
 
-    if (palette == NULL || min_contrast <= 0 || min_contrast > CONTRAST_MAX ||
-        is_readable(palette, min_contrast, fg, bg) != 0) {
+    if (scheme == NULL || min_contrast <= 0 || min_contrast > CONTRAST_MAX ||
+        is_readable(scheme, min_contrast, fg, bg) != 0) {
         return fg;
     }
-    if (fg < 8 && is_readable(palette, min_contrast, bright[fg], bg) != 0) {
-        return bright[fg];
+    for (number = 0; number < 8; number++) {
+        if (colors_palette_entry(scheme, number) == fg) {
+            uint8_t bright = conv_uchar(colors_palette_entry(scheme,
+                                                             number + 8));
+
+            if (is_readable(scheme, min_contrast, bright, bg) != 0) {
+                return bright;
+            }
+            break;
+        }
     }
-    if (is_readable(palette, min_contrast, text, bg) != 0) {
+    text = conv_uchar(colors_role_entry(scheme, ROLE_TEXT, 0));
+    if (is_readable(scheme, min_contrast, text, bg) != 0) {
         return text;
     }
+    white = conv_uchar(colors_palette_entry(scheme, 15));
+    black = conv_uchar(colors_palette_entry(scheme, 0));
 
-    return rolepick_ratio(&palette[15], &palette[bg]) >=
-           rolepick_ratio(&palette[0], &palette[bg]) ? 15 : 0;
+    return rolepick_ratio(&scheme->table[white], &scheme->table[bg]) >=
+           rolepick_ratio(&scheme->table[black], &scheme->table[bg]) ?
+           white : black;
 }
 
 
 void
-terms_set_contrast(struct terms *terms, const struct rgb *palette,
+terms_set_contrast(struct terms *terms, const struct color_scheme *scheme,
                    long min_contrast)
 {
-    terms->palette = palette;
+    terms->scheme = scheme;
     terms->min_contrast = min_contrast;
 }
 
@@ -1162,32 +1181,42 @@ terms_draw(void *context, const struct window *window, struct screen *screen,
     for (row = 0; row < height; row++) {
         long v = scrolled - tw->offset + row;
         int count = 0;
-        const struct cell *cells = line_cells(tw, v, &count);
+        const struct term_cell *cells = line_cells(tw, v, &count);
         int column;
 
         for (column = 0; column < width; column++) {
             uint32_t ch = ' ';
-            uint8_t fg = COLOR_FG(ROLE_TEXT);
-            uint8_t bg = COLOR_BG(ROLE_TEXT);
+            uint8_t role = ROLE_TEXT;
             uint8_t attr = 0;
 
             if (cells != NULL && column < count) {
+                uint8_t fg = cells[column].fg;
+                uint8_t bg = cells[column].bg;
+
                 ch = shown_code(cells, column, count, width);
-                fg = cells[column].fg;
-                bg = cells[column].bg;
                 attr = cells[column].attr;
+                if (selected(tw, v, column) != 0) {
+                    role = ROLE_BLOCK;
+                } else {
+                    fg = terms_readable_fg(terms->scheme, terms->min_contrast,
+                                           fg, bg);
+                    role = colors_pair_role(fg, bg, 0);
+                }
             } else if (cells != NULL && column < tw->term->columns) {
-                bg = tw->term->default_bg;
-                fg = tw->term->default_fg;
+                uint8_t fg = tw->term->default_fg;
+                uint8_t bg = tw->term->default_bg;
+
+                if (selected(tw, v, column) != 0) {
+                    role = ROLE_BLOCK;
+                } else {
+                    fg = terms_readable_fg(terms->scheme, terms->min_contrast,
+                                           fg, bg);
+                    role = colors_pair_role(fg, bg, 0);
+                }
+            } else if (selected(tw, v, column) != 0) {
+                role = ROLE_BLOCK;
             }
-            if (selected(tw, v, column) != 0) {
-                fg = COLOR_FG(ROLE_BLOCK);
-                bg = COLOR_BG(ROLE_BLOCK);
-            } else {
-                fg = terms_readable_fg(terms->palette, terms->min_contrast,
-                                       fg, bg);
-            }
-            screen_put_styled(screen, x + column, y + row, ch, fg, bg, attr);
+            screen_put_styled(screen, x + column, y + row, ch, role, attr);
         }
     }
     if (current != 0 && tw->offset == 0 && tw->exited == 0 &&
@@ -1197,8 +1226,7 @@ terms_draw(void *context, const struct window *window, struct screen *screen,
                                         y + tw->term->y);
 
         if (cell != NULL) {
-            cell->fg = COLOR_FG(ROLE_CURSOR);
-            cell->bg = COLOR_BG(ROLE_CURSOR);
+            cell->role = ROLE_CURSOR;
         }
     }
 }

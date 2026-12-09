@@ -31,7 +31,6 @@
 #include <string.h>
 #include <sys/stat.h>
 
-#define MESSAGE_ERROR_FG COLOR_FG(ROLE_ERROR)
 
 
 void
@@ -901,17 +900,19 @@ message_line_key(struct message_line *line)
 
 void
 message_line_draw(const struct message_line *line, struct screen *screen,
-                  int row, unsigned char fg, unsigned char bg)
+                  int row, uint8_t role)
 {
-    screen_fill(screen, 0, row, screen->columns, 1, ' ', fg, bg);
+    screen_fill(screen, 0, row, screen->columns, 1, ' ', role);
     if (line->text[0] == '\0') {
         return;
     }
     if (line->is_error != 0) {
-        screen_put(screen, 0, row, '!', MESSAGE_ERROR_FG, bg);
-        screen_text(screen, 2, row, line->text, MESSAGE_ERROR_FG, bg);
+        uint8_t error = colors_mix_role(ROLE_ERROR, role);
+
+        screen_put(screen, 0, row, '!', error);
+        screen_text(screen, 2, row, line->text, error);
     } else {
-        screen_text(screen, 2, row, line->text, fg, bg);
+        screen_text(screen, 2, row, line->text, role);
     }
 }
 
@@ -1006,13 +1007,12 @@ draw_live(struct prompt_widget *widget)
     for (i = 0; i < shown; i++, row++) {
         char label[PROMPT_MAX * 2];
         int chosen = top + i == session->selected;
-        unsigned char fg = chosen != 0 ? LAYER_SELECT_FG : LAYER_MENU_FG;
-        unsigned char bg = chosen != 0 ? LAYER_SELECT_BG : LAYER_MENU_BG;
+        uint8_t role = chosen != 0 ? LAYER_SELECT : LAYER_MENU;
 
         prompt_live_label(&session->buffers[session->ranked[top + i]], label,
                           sizeof label);
-        screen_fill(surface, 0, row, widget->columns, 1, ' ', fg, bg);
-        screen_text(surface, 1, row, label, fg, bg);
+        screen_fill(surface, 0, row, widget->columns, 1, ' ', role);
+        screen_text(surface, 1, row, label, role);
     }
 }
 
@@ -1028,10 +1028,8 @@ widget_draw(struct prompt_widget *widget)
     if (row > 0) {
         layer_make_transparent(widget->layer);
     }
-    screen_fill(surface, 0, row, widget->columns, 1, ' ', LAYER_PROMPT_FG,
-                LAYER_PROMPT_BG);
-    screen_text(surface, 1, row, widget->question, LAYER_PROMPT_FG,
-                LAYER_PROMPT_BG);
+    screen_fill(surface, 0, row, widget->columns, 1, ' ', LAYER_PROMPT);
+    screen_text(surface, 1, row, widget->question, LAYER_PROMPT);
     if (widget->session != NULL) {
         const struct prompt_line *line = &widget->session->line;
         int cursor = conv_uint_to_int(buffer_text_columns(line->text,
@@ -1052,11 +1050,10 @@ widget_draw(struct prompt_widget *widget)
         from = offset_of(line->text, widget->scroll, &first);
         widget->scroll = first;
         screen_text(surface, start, row, line->text + from,
-                    LAYER_PROMPT_FG, LAYER_PROMPT_BG);
+                    LAYER_PROMPT);
         cell = screen_cell(surface, start + cursor - widget->scroll, row);
         if (cell != NULL) {
-            cell->fg = LAYER_PROMPT_BG;
-            cell->bg = LAYER_PROMPT_FG;
+            cell->role = colors_reverse_role(LAYER_PROMPT);
         }
         if (row > 0) {
             draw_live(widget);

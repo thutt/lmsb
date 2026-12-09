@@ -1010,39 +1010,45 @@ test_message_line(void)
 
     memset(&line, 0, sizeof line);
     CHECK(message_line_key(&line) == 0);
-    message_line_draw(&line, screen, 1, 7, 1);
+    message_line_draw(&line, screen, 1, ROLE_STATUS);
     screen_row_text(screen, 1, 0, 20, row, sizeof row);
     CHECK_TEXT(row, "                    ");
     cell = screen_cell(screen, 5, 1);
-    CHECK(cell->bg == 1);
+    CHECK(cell->role == ROLE_STATUS);
 
     message_line_set(&line, 0, "Wrote 12 bytes.");
-    message_line_draw(&line, screen, 1, 7, 1);
+    message_line_draw(&line, screen, 1, ROLE_STATUS);
     screen_row_text(screen, 1, 0, 20, row, sizeof row);
     CHECK_TEXT(row, "  Wrote 12 bytes.   ");
     cell = screen_cell(screen, 2, 1);
-    CHECK(cell->fg == 7);
+    CHECK(cell->role == ROLE_STATUS);
 
     /* The message stays until the next key. */
-    message_line_draw(&line, screen, 1, 7, 1);
+    message_line_draw(&line, screen, 1, ROLE_STATUS);
     CHECK_TEXT(line.text, "Wrote 12 bytes.");
     CHECK(message_line_key(&line) == 1);
     CHECK_TEXT(line.text, "");
     CHECK(message_line_key(&line) == 0);
-    message_line_draw(&line, screen, 1, 7, 1);
+    message_line_draw(&line, screen, 1, ROLE_STATUS);
     screen_row_text(screen, 1, 0, 20, row, sizeof row);
     CHECK_TEXT(row, "                    ");
 
     /* An error is marked. */
     message_line_set(&line, 1, "No such file");
     CHECK(line.is_error == 1);
-    message_line_draw(&line, screen, 1, 7, 1);
+    message_line_draw(&line, screen, 1, ROLE_STATUS);
     screen_row_text(screen, 1, 0, 20, row, sizeof row);
     CHECK_TEXT(row, "! No such file      ");
     cell = screen_cell(screen, 0, 1);
-    CHECK(cell->fg == COLOR_FG(ROLE_ERROR) && cell->bg == 1);
+    /* The error mark has the foreground of the role error on the
+     * background of the row. */
+    CHECK(colors_active()->role_fg[cell->role] ==
+          colors_active()->role_fg[ROLE_ERROR] &&
+          colors_active()->role_bg[cell->role] ==
+          colors_active()->role_bg[ROLE_STATUS]);
     cell = screen_cell(screen, 4, 1);
-    CHECK(cell->fg == COLOR_FG(ROLE_ERROR));
+    CHECK(colors_active()->role_fg[cell->role] ==
+          colors_active()->role_fg[ROLE_ERROR]);
     CHECK(message_line_key(&line) == 1);
     CHECK(line.is_error == 0);
 
@@ -1055,7 +1061,7 @@ test_message_line(void)
         big[sizeof big - 1] = '\0';
         message_line_set(&line, 0, big);
         CHECK(strlen(line.text) == PROMPT_MESSAGE - 1);
-        message_line_draw(&line, screen, 2, 7, 1);
+        message_line_draw(&line, screen, 2, ROLE_STATUS);
         screen_row_text(screen, 2, 0, 20, row, sizeof row);
         CHECK_TEXT(row, "  mmmmmmmmmmmmmmmmmm");
     }
@@ -1086,7 +1092,7 @@ widget_setup(struct widget_fixture *fx)
 static void
 widget_row(struct widget_fixture *fx, int row, char *out, size_t size)
 {
-    screen_fill(fx->screen, 0, 0, SCREEN_COLUMNS, SCREEN_ROWS, '.', 7, 0);
+    screen_fill(fx->screen, 0, 0, SCREEN_COLUMNS, SCREEN_ROWS, '.', ROLE_TEXT);
     layer_stack_compose(&fx->stack, fx->screen);
     screen_row_text(fx->screen, row, 0, SCREEN_COLUMNS, out, size);
 }
@@ -1120,9 +1126,9 @@ test_widget_line(void)
     widget_row(&fx, SCREEN_ROWS - 1, row, sizeof row);
     CHECK(strncmp(row, " Edit file: ab ", 15) == 0);
     cell = screen_cell(layer->surface, 14, 0);
-    CHECK(cell->bg == LAYER_PROMPT_FG && cell->fg == LAYER_PROMPT_BG);
+    CHECK(cell->role == colors_reverse_role(LAYER_PROMPT));
     cell = screen_cell(layer->surface, 12, 0);
-    CHECK(cell->bg == LAYER_PROMPT_BG && cell->fg == LAYER_PROMPT_FG);
+    CHECK(cell->role == LAYER_PROMPT);
     widget_row(&fx, SCREEN_ROWS - 2, row, sizeof row);
     CHECK(row[0] == '.' && row[79] == '.');
     layer_stack_remove(&fx.stack, layer);

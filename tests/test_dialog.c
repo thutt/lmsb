@@ -46,6 +46,44 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+/* The entries of the color table which a cell is drawn with. */
+static unsigned int
+cell_fg(const struct cell *cell)
+{
+    return colors_active()->role_fg[cell->role];
+}
+
+
+static unsigned int
+cell_bg(const struct cell *cell)
+{
+    return colors_active()->role_bg[cell->role];
+}
+
+
+/* The entries of the foreground and the background of a role. */
+static unsigned int
+role_fg(unsigned int role)
+{
+    return colors_active()->role_fg[role];
+}
+
+
+static unsigned int
+role_bg(unsigned int role)
+{
+    return colors_active()->role_bg[role];
+}
+
+
+/* The table entry of a number of the terminal palette. */
+static unsigned int
+pal(unsigned int number)
+{
+    return colors_palette_entry(colors_active(), number);
+}
+
+
 static const char *sample =
     "# A dialog with every control.\n"
     "dialog 40 13 \"Sample\"\n"
@@ -251,8 +289,8 @@ focused_at(const struct fixture *fx, int x, int y)
 {
     const struct cell *cell = screen_cell(fx->layer->surface, x + 2, y + 1);
 
-    return cell != NULL && (cell->bg == LAYER_FOCUS_BG ||
-                            cell->bg == COLOR_BG(ROLE_BUTTON_FOCUS));
+    return cell != NULL && (cell_bg(cell) == role_bg(LAYER_FOCUS) ||
+                            cell_bg(cell) == role_bg(ROLE_BUTTON_FOCUS));
 }
 
 
@@ -765,11 +803,11 @@ test_edit_select(void)
               "button ok 0 3 \"OK\" default\nbutton no 8 3 \"No\" cancel");
     CHECK_TEXT(text_of(&fx, "a"), "old cmd");
     cell = screen_cell(fx.layer->surface, 2, 1);
-    CHECK(cell != NULL && cell->bg == LAYER_FIELD_FG);
+    CHECK(cell != NULL && cell_bg(cell) == role_fg(LAYER_FIELD));
     type(&fx, "u");
     CHECK_TEXT(text_of(&fx, "a"), "u");
     cell = screen_cell(fx.layer->surface, 2, 1);
-    CHECK(cell != NULL && cell->bg != LAYER_FIELD_FG);
+    CHECK(cell != NULL && cell_bg(cell) != role_fg(LAYER_FIELD));
     type(&fx, "v");
     CHECK_TEXT(text_of(&fx, "a"), "uv");
     close_fixture(&fx);
@@ -839,7 +877,8 @@ test_validation(void)
     CHECK(dialog_done(fx.dialog) == 0);
     row_text(&fx, 14, row, sizeof row);
     CHECK(strstr(row, "Field count needs a number.") != NULL);
-    CHECK(screen_cell(fx.layer->surface, 3, 14)->fg == LAYER_ERROR_FG);
+    CHECK(cell_fg(screen_cell(fx.layer->surface, 3, 14)) ==
+          role_fg(LAYER_ERROR));
     type(&fx, "5");
     CHECK_TEXT(text_of(&fx, "count"), "5");
     CHECK(row_has(&fx, 14, "needs") == 0);
@@ -1353,14 +1392,14 @@ test_list_alt_held(void)
 }
 
 
-/* The colors of the row of the list box fruit, as palette numbers. */
+/* The colors of the row of the list box fruit, as table entries. */
 static void
 row_colors(const struct fixture *fx, int row, int *fg, int *bg)
 {
     const struct cell *cell = screen_cell(fx->layer->surface, 2, 1 + row);
 
-    *fg = cell->fg;
-    *bg = cell->bg;
+    *fg = conv_uint_to_int(cell_fg(cell));
+    *bg = conv_uint_to_int(cell_bg(cell));
 }
 
 
@@ -1382,12 +1421,10 @@ test_list_highlight(void)
 
         colors_default(&scheme);
         if (pass == 1) {
-            scheme.palette[COLOR_BG(ROLE_SELECTED)] =
-                scheme.palette[COLOR_BG(ROLE_TEXT)];
-            scheme.palette[COLOR_BG(ROLE_DIALOG)] =
-                scheme.palette[COLOR_BG(ROLE_TEXT)];
+            scheme.role_bg[ROLE_SELECTED] = scheme.role_bg[ROLE_TEXT];
+            scheme.role_bg[ROLE_DIALOG] = scheme.role_bg[ROLE_TEXT];
         }
-        layer_set_palette(scheme.palette);
+        colors_activate(&scheme);
         open_text(&fx, fruit);
         for (focus = 0; focus < 2; focus++) {
             for (step = 0; step < 8; step++) {
@@ -1411,8 +1448,8 @@ test_list_highlight(void)
                     row_colors(&fx, selected, &fg, &bg);
                     row_colors(&fx, other, &other_fg, &other_bg);
                     CHECK(bg != other_bg || fg != other_fg);
-                    CHECK(rolepick_ratio(&scheme.palette[bg],
-                                         &scheme.palette[other_bg]) >= 1.5);
+                    CHECK(rolepick_ratio(&scheme.table[bg],
+                                         &scheme.table[other_bg]) >= 1.5);
                 }
                 key(&fx, step < 4 ? "Down" : "Up");
             }
@@ -1420,18 +1457,21 @@ test_list_highlight(void)
         }
         close_fixture(&fx);
     }
-    layer_set_palette(NULL);
+    colors_activate(NULL);
 
-    /* With no palette only the same number is taken for the same color. */
+    /* The same background is never taken for a selection: the role of the
+     * others turned round is. */
+    colors_default(&scheme);
+    colors_activate(&scheme);
+    CHECK(layer_highlight(ROLE_SELECTED, ROLE_MENU) == ROLE_SELECTED);
+    scheme.role_bg[ROLE_SELECTED] = scheme.role_bg[ROLE_MENU];
     {
-        uint8_t fg;
-        uint8_t bg;
+        uint8_t turned = layer_highlight(ROLE_SELECTED, ROLE_MENU);
 
-        layer_highlight(3, 4, 7, 4, &fg, &bg);
-        CHECK(fg == 4 && bg == 7);
-        layer_highlight(3, 5, 7, 4, &fg, &bg);
-        CHECK(fg == 3 && bg == 5);
+        CHECK(scheme.role_fg[turned] == scheme.role_bg[ROLE_MENU]);
+        CHECK(scheme.role_bg[turned] == scheme.role_fg[ROLE_MENU]);
     }
+    colors_activate(NULL);
 }
 
 
@@ -1772,10 +1812,12 @@ test_edit_scroll(void)
     /* The end of a long text is shown, with the cursor after it. */
     CHECK(row_has(&fx, 1, "bcdefghij"));
     CHECK(row_has(&fx, 1, "abcdefghij") == 0);
-    CHECK(screen_cell(fx.layer->surface, 4 + 9, 1)->bg == LAYER_FIELD_FG);
+    CHECK(cell_bg(screen_cell(fx.layer->surface, 4 + 9, 1)) ==
+          role_fg(LAYER_FIELD));
     key(&fx, "Home");
     CHECK(row_has(&fx, 1, "0123456789"));
-    CHECK(screen_cell(fx.layer->surface, 4, 1)->bg == LAYER_FIELD_FG);
+    CHECK(cell_bg(screen_cell(fx.layer->surface, 4, 1)) ==
+          role_fg(LAYER_FIELD));
     key(&fx, "Right");
     CHECK(row_has(&fx, 1, "0123456789"));
     key(&fx, "End");
@@ -1817,34 +1859,34 @@ test_drawing(void)
     /* The text and the fields. */
     CHECK(row_has(&fx, 1, "Name:"));
     CHECK(screen_cell(surface, 2, 1)->ch == 'N');
-    CHECK(screen_cell(surface, 2, 1)->fg == LAYER_HOT_FG);
+    CHECK(cell_fg(screen_cell(surface, 2, 1)) == role_fg(LAYER_HOT));
     CHECK((screen_cell(surface, 2, 1)->attr & CELL_BOLD) != 0);
-    CHECK(screen_cell(surface, 3, 1)->fg == LAYER_TEXT_FG);
+    CHECK(cell_fg(screen_cell(surface, 3, 1)) == role_fg(LAYER_TEXT));
     CHECK(screen_cell(surface, 3, 1)->attr == 0);
     CHECK(row_has(&fx, 1, "bob"));
     cell = screen_cell(surface, 10, 1);
-    CHECK(cell->ch == 'b' && cell->bg == LAYER_FOCUS_BG);
-    CHECK(screen_cell(surface, 13, 1)->bg == LAYER_FIELD_FG);
-    CHECK(screen_cell(surface, 14, 1)->bg == LAYER_FOCUS_BG);
-    CHECK(screen_cell(surface, 29, 1)->bg == LAYER_FOCUS_BG);
-    CHECK(screen_cell(surface, 30, 1)->bg == LAYER_TEXT_BG);
+    CHECK(cell->ch == 'b' && cell_bg(cell) == role_bg(LAYER_FOCUS));
+    CHECK(cell_bg(screen_cell(surface, 13, 1)) == role_fg(LAYER_FIELD));
+    CHECK(cell_bg(screen_cell(surface, 14, 1)) == role_bg(LAYER_FOCUS));
+    CHECK(cell_bg(screen_cell(surface, 29, 1)) == role_bg(LAYER_FOCUS));
+    CHECK(cell_bg(screen_cell(surface, 30, 1)) == role_bg(LAYER_TEXT));
     CHECK(row_has(&fx, 2, "Count:"));
     cell = screen_cell(surface, 10, 2);
-    CHECK(cell->ch == '4' && cell->bg == LAYER_FIELD_BG);
-    CHECK(cell->fg == LAYER_FIELD_FG);
-    CHECK(screen_cell(surface, 15, 2)->bg == LAYER_FIELD_BG);
-    CHECK(screen_cell(surface, 16, 2)->bg == LAYER_TEXT_BG);
+    CHECK(cell->ch == '4' && cell_bg(cell) == role_bg(LAYER_FIELD));
+    CHECK(cell_fg(cell) == role_fg(LAYER_FIELD));
+    CHECK(cell_bg(screen_cell(surface, 15, 2)) == role_bg(LAYER_FIELD));
+    CHECK(cell_bg(screen_cell(surface, 16, 2)) == role_bg(LAYER_TEXT));
 
     /* A list field has an arrow. */
     CHECK(row_has(&fx, 4, "slow"));
     CHECK(screen_cell(surface, 10 + 11, 4)->ch == 'v');
-    CHECK(screen_cell(surface, 10 + 10, 4)->bg == LAYER_FIELD_BG);
+    CHECK(cell_bg(screen_cell(surface, 10 + 10, 4)) == role_bg(LAYER_FIELD));
 
     /* Check box, radio buttons, push buttons. */
     row_text(&fx, 6, row, sizeof row);
     CHECK(strncmp(row + 2, "[ ] Option", 10) == 0);
     CHECK(screen_cell(surface, 6, 6)->ch == 'O');
-    CHECK(screen_cell(surface, 6, 6)->fg == LAYER_HOT_FG);
+    CHECK(cell_fg(screen_cell(surface, 6, 6)) == role_fg(LAYER_HOT));
     row_text(&fx, 7, row, sizeof row);
     CHECK(strncmp(row + 2, "(*) Red", 7) == 0);
     CHECK(strncmp(row + 14, "( ) Green", 9) == 0);
@@ -1852,18 +1894,18 @@ test_drawing(void)
     row_text(&fx, 13, row, sizeof row);
     CHECK(strncmp(row + 4, "  OK  ", 6) == 0);
     CHECK(strncmp(row + 16, "  Cancel  ", 10) == 0);
-    CHECK(screen_cell(surface, 8, 13)->bg == COLOR_BG(ROLE_BUTTON_DEFAULT));
-    CHECK(screen_cell(surface, 20, 13)->bg == COLOR_BG(ROLE_BUTTON));
-    CHECK(screen_cell(surface, 20, 13)->fg == COLOR_FG(ROLE_BUTTON));
+    CHECK(cell_bg(screen_cell(surface, 8, 13)) ==
+          role_bg(ROLE_BUTTON_DEFAULT));
+    CHECK(screen_cell(surface, 20, 13)->role == ROLE_BUTTON);
 
     /* The list box: the items, the selected one, the bar. */
     CHECK(row_has(&fx, 9, "one"));
     CHECK(row_has(&fx, 12, "four"));
     CHECK(row_has(&fx, 13, "five") == 0);
     cell = screen_cell(surface, 3, 9);
-    CHECK(cell->bg == LAYER_TEXT_BG && cell->fg == LAYER_TEXT_FG);
+    CHECK(cell->role == LAYER_TEXT);
     cell = screen_cell(surface, 3, 10);
-    CHECK(cell->bg == LAYER_FIELD_BG);
+    CHECK(cell_bg(cell) == role_bg(LAYER_FIELD));
     CHECK(screen_cell(surface, 21, 9)->ch == '^');
     CHECK(screen_cell(surface, 21, 12)->ch == 'v');
     CHECK(screen_cell(surface, 21, 10)->ch == 0x2588);
@@ -1871,31 +1913,31 @@ test_drawing(void)
 
     /* The focus is shown; the one before loses it. */
     key(&fx, "Tab");
-    CHECK(screen_cell(surface, 10, 2)->bg == LAYER_FOCUS_BG);
-    CHECK(screen_cell(surface, 10, 1)->bg == LAYER_FIELD_BG);
+    CHECK(cell_bg(screen_cell(surface, 10, 2)) == role_bg(LAYER_FOCUS));
+    CHECK(cell_bg(screen_cell(surface, 10, 1)) == role_bg(LAYER_FIELD));
     alt(&fx, 'o');
     cell = screen_cell(surface, 2, 6);
-    CHECK(cell->bg == LAYER_FOCUS_BG && cell->fg == LAYER_FOCUS_FG);
+    CHECK(cell->role == LAYER_FOCUS);
     cell = screen_cell(surface, 11, 6);
-    CHECK(cell->bg == LAYER_FOCUS_BG);
-    CHECK(screen_cell(surface, 12, 6)->bg == LAYER_TEXT_BG);
+    CHECK(cell->role == LAYER_FOCUS);
+    CHECK(screen_cell(surface, 12, 6)->role == LAYER_TEXT);
     row_text(&fx, 6, row, sizeof row);
     CHECK(strncmp(row + 2, "[x] Option", 10) == 0);
     cell = screen_cell(surface, 6, 6);
-    CHECK(cell->fg == LAYER_HOT_FG);
+    CHECK(cell_fg(cell) == role_fg(LAYER_HOT));
     key(&fx, "Tab");
     key(&fx, "Tab");
     CHECK(row_has(&fx, 9, "one"));
     cell = screen_cell(surface, 3, 9);
-    CHECK(cell->bg == LAYER_SELECT_BG && cell->fg == LAYER_SELECT_FG);
+    CHECK(cell->role == LAYER_SELECT);
     key(&fx, "Tab");
     cell = screen_cell(surface, 4, 13);
-    CHECK(cell->bg == COLOR_BG(ROLE_BUTTON_FOCUS));
+    CHECK(cell->role == ROLE_BUTTON_FOCUS);
     key(&fx, "Tab");
     cell = screen_cell(surface, 16, 13);
-    CHECK(cell->bg == COLOR_BG(ROLE_BUTTON_FOCUS));
+    CHECK(cell->role == ROLE_BUTTON_FOCUS);
     cell = screen_cell(surface, 4, 13);
-    CHECK(cell->bg == COLOR_BG(ROLE_BUTTON_DEFAULT));
+    CHECK(cell_bg(cell) == role_bg(ROLE_BUTTON_DEFAULT));
 
     /* A radio button which is chosen. */
     alt(&fx, 'g');
@@ -1939,10 +1981,10 @@ test_utf8(void)
     CHECK(screen_cell(fx.layer->surface, 8, 1)->ch == 0xe9);
     CHECK(screen_cell(fx.layer->surface, 9, 1)->ch == 0x20ac);
     CHECK(screen_cell(fx.layer->surface, 2, 1)->ch == 0xc9);
-    CHECK(screen_cell(fx.layer->surface, 2, 1)->fg == LAYER_HOT_FG);
+    CHECK(screen_cell(fx.layer->surface, 2, 1)->role == LAYER_HOT);
     CHECK(screen_cell(fx.layer->surface, 6, 2)->ch == 0xe0);
     CHECK(screen_cell(fx.layer->surface, 8, 2)->ch == 0xe7);
-    CHECK(screen_cell(fx.layer->surface, 8, 2)->fg == LAYER_HOT_FG);
+    CHECK(screen_cell(fx.layer->surface, 8, 2)->role == LAYER_HOT);
     CHECK_TEXT(text_of(&fx, "e"), "\xc3\xa9\xe2\x82\xac");
     key(&fx, "End");
     key(&fx, "Backspace");
@@ -2397,41 +2439,44 @@ test_swatch(void)
 
     /* Constant colors, from the number, with the text and the fill. */
     CHECK(inside(&fx, 0, 2)->ch == 'a' && inside(&fx, 1, 2)->ch == 'b');
-    CHECK(inside(&fx, 0, 2)->fg == 14 && inside(&fx, 0, 2)->bg == 1);
-    CHECK(inside(&fx, 2, 2)->ch == ' ' && inside(&fx, 5, 2)->bg == 1);
-    CHECK(inside(&fx, 6, 2)->bg == LAYER_TEXT_BG);
+    CHECK(cell_fg(inside(&fx, 0, 2)) == pal(14) &&
+          cell_bg(inside(&fx, 0, 2)) == pal(1));
+    CHECK(inside(&fx, 2, 2)->ch == ' ' &&
+          cell_bg(inside(&fx, 5, 2)) == pal(1));
+    CHECK(inside(&fx, 6, 2)->role == LAYER_TEXT);
 
     /* The colors of the fields, and a swatch which is the dialog. */
-    CHECK(inside(&fx, 0, 3)->fg == 3 && inside(&fx, 0, 3)->bg == 5);
-    CHECK(inside(&fx, 0, 4)->fg == LAYER_TEXT_FG);
-    CHECK(inside(&fx, 0, 4)->bg == LAYER_TEXT_BG);
-    CHECK(inside(&fx, 8, 2)->fg == 2 && inside(&fx, 8, 2)->bg == 5);
-    CHECK(inside(&fx, 8, 3)->fg == 3);
-    CHECK(inside(&fx, 8, 3)->bg == LAYER_TEXT_BG);
+    CHECK(cell_fg(inside(&fx, 0, 3)) == 3 && cell_bg(inside(&fx, 0, 3)) == 5);
+    CHECK(cell_fg(inside(&fx, 0, 4)) == role_fg(LAYER_TEXT));
+    CHECK(cell_bg(inside(&fx, 0, 4)) == role_bg(LAYER_TEXT));
+    CHECK(cell_fg(inside(&fx, 8, 2)) == pal(2) &&
+          cell_bg(inside(&fx, 8, 2)) == 5);
+    CHECK(cell_fg(inside(&fx, 8, 3)) == 3);
+    CHECK(cell_bg(inside(&fx, 8, 3)) == role_bg(LAYER_TEXT));
 
     /* A swatch follows what is typed in the field which has the focus: a
      * number from 0 to 255 is the color, anything else is the dialog's. */
     key(&fx, "Backspace");
     type(&fx, "12");
-    CHECK(inside(&fx, 0, 3)->fg == 12);
+    CHECK(cell_fg(inside(&fx, 0, 3)) == 12);
     key(&fx, "Backspace");
     key(&fx, "Backspace");
-    CHECK(inside(&fx, 0, 3)->fg == LAYER_TEXT_FG);
+    CHECK(cell_fg(inside(&fx, 0, 3)) == role_fg(LAYER_TEXT));
     type(&fx, "256");
-    CHECK(inside(&fx, 0, 3)->fg == LAYER_TEXT_FG);
+    CHECK(cell_fg(inside(&fx, 0, 3)) == role_fg(LAYER_TEXT));
     key(&fx, "Backspace");
     type(&fx, "5");
-    CHECK(inside(&fx, 0, 3)->fg == 255);
+    CHECK(cell_fg(inside(&fx, 0, 3)) == 255);
     key(&fx, "Backspace");
     type(&fx, "0");
-    CHECK(inside(&fx, 0, 3)->fg == 250);
-    CHECK(inside(&fx, 8, 3)->fg == 250);
+    CHECK(cell_fg(inside(&fx, 0, 3)) == 250);
+    CHECK(cell_fg(inside(&fx, 8, 3)) == 250);
     key(&fx, "Backspace");
     key(&fx, "Backspace");
     key(&fx, "Backspace");
     type(&fx, "7");
-    CHECK(inside(&fx, 0, 3)->fg == 7);
-    CHECK(inside(&fx, 8, 2)->bg == 5);
+    CHECK(cell_fg(inside(&fx, 0, 3)) == 7);
+    CHECK(cell_bg(inside(&fx, 8, 2)) == 5);
 
     /* There is no value in a swatch. */
     CHECK(dialog_get_text(fx.dialog, "fixed", name, sizeof name) != 0);
@@ -2631,8 +2676,8 @@ test_color_field(void)
     CHECK(dialog_get_text(fx.dialog, "c", text, sizeof text) == 0);
     CHECK(strcmp(text, "3") == 0);
     CHECK(inside(&fx, 14, 3)->ch == '[' && inside(&fx, 21, 3)->ch == ']');
-    CHECK(inside(&fx, 15, 3)->ch == ' ' && inside(&fx, 15, 3)->bg == 3);
-    CHECK(inside(&fx, 20, 3)->bg == 3);
+    CHECK(inside(&fx, 15, 3)->ch == ' ' && cell_bg(inside(&fx, 15, 3)) == 3);
+    CHECK(cell_bg(inside(&fx, 20, 3)) == 3);
     CHECK(dialog_set_int(fx.dialog, "c", 256) != 0);
     CHECK(dialog_set_int(fx.dialog, "c", -1) != 0);
     CHECK(dialog_set_text(fx.dialog, "c", "pink") != 0);
@@ -2668,8 +2713,9 @@ test_color_field(void)
 }
 
 
-/* All 256 colors are drawn, each as two cells of its own palette number,
- * and the cursor has marks at the left and below. */
+/* All 256 colors are drawn: the front end paints each tile from the color
+ * table of the screen over its two cells, and the cursor has marks at the
+ * left and below. */
 static void
 test_grid_draw(void)
 {
@@ -2679,13 +2725,12 @@ test_grid_draw(void)
     open_text(&fx, grid_dialog);
     CHECK(fx.layer->x == 5 && fx.layer->y == 1);
     for (n = 0; n < 256; n++) {
-        CHECK(inside(&fx, 34 + (n % 16) * 2, n / 16)->bg == n);
-        CHECK(inside(&fx, 35 + (n % 16) * 2, n / 16)->bg == n);
         CHECK(inside(&fx, 34 + (n % 16) * 2, n / 16)->ch ==
               (n == 0 ? '[' : ' '));
         CHECK(inside(&fx, 35 + (n % 16) * 2, n / 16)->ch ==
               (n == 0 ? ']' : ' '));
     }
+    CHECK(fx.layer->surface->grid_table == colors_active()->table);
     CHECK(grid_number(&fx, "g") == 0);
     CHECK(inside(&fx, 33, 0)->ch == '>' && inside(&fx, 33, 1)->ch == ' ');
     CHECK(inside(&fx, 34, 16)->ch == '^' && inside(&fx, 35, 16)->ch == '^');
@@ -2715,23 +2760,24 @@ text_at(const struct fixture *fx, int x, int y, int count, char *text)
 static void
 test_grid_hover(void)
 {
-    struct rgb palette[PALETTE_COUNT];
+    struct color_scheme scheme;
     struct fixture fx;
     char text[40];
     int n;
 
-    for (n = 0; n < PALETTE_COUNT; n++) {
-        palette[n].red = conv_uchar(n);
-        palette[n].green = 0;
-        palette[n].blue = 0;
+    colors_default(&scheme);
+    for (n = 0; n < 256; n++) {
+        scheme.table[n].red = conv_uchar(n);
+        scheme.table[n].green = 0;
+        scheme.table[n].blue = 0;
     }
-    palette[40].red = 250;
-    palette[40].green = 128;
-    palette[40].blue = 114;
-    palette[41].red = 0x12;
-    palette[41].green = 0xab;
-    palette[41].blue = 0xcd;
-    layer_set_palette(palette);
+    scheme.table[40].red = 250;
+    scheme.table[40].green = 128;
+    scheme.table[40].blue = 114;
+    scheme.table[41].red = 0x12;
+    scheme.table[41].green = 0xab;
+    scheme.table[41].blue = 0xcd;
+    colors_activate(&scheme);
     open_text(&fx, grid_dialog);
     CHECK(fx.layer->hover != 0);
 
@@ -2752,7 +2798,7 @@ test_grid_hover(void)
     text_at(&fx, 34, 17, 20, text);
     CHECK(strncmp(text, "Color 0  X11::black", 19) == 0);
     close_fixture(&fx);
-    layer_set_palette(NULL);
+    colors_activate(NULL);
 }
 
 
@@ -3040,7 +3086,7 @@ test_controls(void)
     CHECK(find_controls(&fx, SCREEN_CTL_BUTTON, NULL) == 2);
     CHECK((surface->controls[surface->control_count - 1].flags &
            SCREEN_CTL_PRESSED) != 0);
-    CHECK(screen_cell(surface, 16, 13)->bg == COLOR_BG(ROLE_BUTTON_PRESSED));
+    CHECK(screen_cell(surface, 16, 13)->role == ROLE_BUTTON_PRESSED);
     mouse(&fx, LAYER_MOVE, 0, CELL_X(5), CELL_Y(9));
     CHECK((surface->controls[surface->control_count - 1].flags &
            SCREEN_CTL_PRESSED) == 0);

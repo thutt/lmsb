@@ -865,6 +865,23 @@ test_wheel_off(void)
 /* The chosen entry is seen even when the scheme gives it the background of
  * the menu (worklist C47): it is drawn with the colors of the others turned
  * round. */
+/* Whether the foreground (the background) of the cell is that of the role. */
+static int
+fg_is(const struct cell *cell, unsigned int role)
+{
+    return colors_active()->role_fg[cell->role] ==
+        colors_active()->role_fg[role];
+}
+
+
+static int
+bg_is(const struct cell *cell, unsigned int role)
+{
+    return colors_active()->role_bg[cell->role] ==
+        colors_active()->role_bg[role];
+}
+
+
 static void
 test_highlight(void)
 {
@@ -875,16 +892,19 @@ test_highlight(void)
     const struct cell *plain;
 
     colors_default(&scheme);
-    scheme.palette[LAYER_SELECT_BG] = scheme.palette[LAYER_MENU_BG];
-    layer_set_palette(scheme.palette);
+    colors_activate(&scheme);
+    scheme.role_bg[LAYER_SELECT] = scheme.role_bg[LAYER_MENU];
     start(&fx, "Open\nSave", "Title", 6, 2);
     surface = menu_layer(fx.menu)->surface;
     chosen = screen_cell(surface, 3, 1);
     plain = screen_cell(surface, 3, 2);
-    CHECK(chosen->fg == LAYER_MENU_BG && chosen->bg == LAYER_MENU_FG);
-    CHECK(plain->fg == LAYER_MENU_FG && plain->bg == LAYER_MENU_BG);
+    /* The selection has the background of the menu: the item which is
+     * chosen is drawn with the role of the others turned round. */
+    CHECK(scheme.role_bg[chosen->role] == scheme.role_fg[LAYER_MENU]);
+    CHECK(scheme.role_fg[chosen->role] == scheme.role_bg[LAYER_MENU]);
+    CHECK(plain->role == LAYER_MENU);
     stop(&fx);
-    layer_set_palette(NULL);
+    colors_activate(NULL);
 }
 
 
@@ -924,19 +944,20 @@ test_drawing(void)
     screen_row_text(surface, 1, 1, surface->columns - 2, row, sizeof row);
     CHECK(strncmp(row, " Open", 5) == 0);
     cell = screen_cell(surface, 1, 1);
-    CHECK(cell->bg == LAYER_SELECT_BG && cell->fg == LAYER_SELECT_FG);
+    CHECK(cell->role == LAYER_SELECT);
     cell = screen_cell(surface, surface->columns - 2, 1);
-    CHECK(cell->bg == LAYER_SELECT_BG);
+    CHECK(cell->role == LAYER_SELECT);
     cell = screen_cell(surface, 2, 1);
-    CHECK(cell->ch == 'O' && cell->fg == LAYER_HOT_FG);
+    CHECK(cell->ch == 'O' && fg_is(cell, LAYER_HOT) != 0 &&
+          bg_is(cell, LAYER_SELECT) != 0);
     CHECK((cell->attr & CELL_BOLD) != 0);
     cell = screen_cell(surface, 3, 1);
-    CHECK(cell->ch == 'p' && cell->fg == LAYER_SELECT_FG);
+    CHECK(cell->ch == 'p' && cell->role == LAYER_SELECT);
 
     /* A disabled entry has its colour, a separator is a line. */
     cell = screen_cell(surface, 2, 2);
-    CHECK(cell->ch == 'S' && cell->fg == LAYER_DISABLED_FG);
-    CHECK(cell->bg == LAYER_MENU_BG);
+    CHECK(cell->ch == 'S' && fg_is(cell, LAYER_DISABLED) != 0);
+    CHECK(bg_is(cell, LAYER_MENU) != 0);
     cell = screen_cell(surface, 0, 3);
     CHECK(cell->ch == 0x251c);
     cell = screen_cell(surface, 4, 3);
@@ -953,9 +974,9 @@ test_drawing(void)
     /* The highlight follows the keys. */
     key(&fx.stack, "Down", "");
     cell = screen_cell(surface, 2, 4);
-    CHECK(cell->ch == 'M' && cell->bg == LAYER_SELECT_BG);
+    CHECK(cell->ch == 'M' && cell->role == LAYER_SELECT);
     cell = screen_cell(surface, 2, 1);
-    CHECK(cell->bg == LAYER_MENU_BG);
+    CHECK(bg_is(cell, LAYER_MENU) != 0);
     stop(&fx);
 
     /* A long title makes the menu wider than its entries. */

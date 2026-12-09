@@ -282,8 +282,8 @@ prim_color_set_role(struct macro_call *call)
 
         return macro_return_int(call, 0);
     }
-    foreground = env->scheme.palette[fg];
-    background = env->scheme.palette[bg];
+    foreground = colors_rgb(&env->scheme, conv_uint(fg));
+    background = colors_rgb(&env->scheme, conv_uint(bg));
     set_rgb_role(env, role, &foreground, &background);
 
     return macro_return_int(call, 1);
@@ -410,7 +410,7 @@ nearest_dos(const struct session_env *env, int64_t number, int table)
     int i;
 
     for (i = 0; i < DOS_COLORS; i++) {
-        struct rgb c = env->scheme.palette[i];
+        struct rgb c = colors_rgb(&env->scheme, conv_uint(i));
         int dr = c.red - wanted.red;
         int dg = c.green - wanted.green;
         int db = c.blue - wanted.blue;
@@ -464,7 +464,8 @@ syntax_roles(struct macro_call *call, int table)
         int role = colors_role_find(rolepick_name(i));
 
         if (role >= 0) {
-            struct rgb text_color = env->scheme.palette[chosen[i]];
+            struct rgb text_color = colors_rgb(&env->scheme,
+                                               conv_uint(chosen[i]));
 
             set_rgb_role(env, role, &text_color, &background_color);
         }

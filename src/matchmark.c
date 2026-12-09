@@ -24,8 +24,6 @@
 #include <limits.h>
 #include <string.h>
 
-#define MATCH_FG COLOR_FG(ROLE_MATCH)
-#define MATCH_BG COLOR_BG(ROLE_MATCH)
 
 
 /* The conversions between the sizes of the buffer (size_t) and the sizes of
@@ -118,8 +116,7 @@ matchmark_paint(const struct matchmark *mark, struct screen *screen, int x,
         cell = screen_cell(screen, x + to_int(column - view->left),
                            y + to_int(mark->line - view->top));
         if (cell != NULL) {
-            cell->fg = MATCH_FG;
-            cell->bg = MATCH_BG;
+            cell->role = ROLE_MATCH;
         }
     }
 }

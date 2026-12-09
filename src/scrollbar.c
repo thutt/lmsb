@@ -29,10 +29,6 @@
 
 #include <stdint.h>
 
-#define FG_TRACK COLOR_FG(ROLE_SCROLLBAR)
-#define BG_TRACK COLOR_BG(ROLE_SCROLLBAR)
-#define FG_THUMB COLOR_FG(ROLE_SCROLLTHUMB)
-#define BG_THUMB COLOR_BG(ROLE_SCROLLTHUMB)
 
 
 /* The conversion from the cells of the screen (int) to sizes is here. */
@@ -251,10 +247,7 @@ scrollbar_draw(const struct windows *windows, struct window *window,
 {
     struct scrollbar bar;
     int current = window == windows->current;
-    uint8_t fg = current != 0 ? COLOR_FG(ROLE_BORDER) :
-        COLOR_FG(ROLE_BORDER_INACTIVE);
-    uint8_t bg = current != 0 ? COLOR_BG(ROLE_BORDER) :
-        COLOR_BG(ROLE_BORDER_INACTIVE);
+    uint8_t role = current != 0 ? ROLE_BORDER : ROLE_BORDER_INACTIVE;
     struct screen_control control;
 
     if (scrollbar_layout(windows, window, &bar) != 0) {
@@ -271,17 +264,17 @@ scrollbar_draw(const struct windows *windows, struct window *window,
     screen_control_add(screen, &control);
     if (bar.plain != 0) {
         screen_fill(screen, bar.column, bar.row, 1, bar.rows, SCROLL_TRACK,
-                    FG_TRACK, BG_TRACK);
+                    ROLE_SCROLLBAR);
 
         return;
     }
-    screen_put(screen, bar.column, bar.row, SCROLL_ARROW_UP, fg, bg);
+    screen_put(screen, bar.column, bar.row, SCROLL_ARROW_UP, role);
     screen_fill(screen, bar.column, bar.row + 1, 1, bar.track, SCROLL_TRACK,
-                FG_TRACK, BG_TRACK);
+                ROLE_SCROLLBAR);
     screen_fill(screen, bar.column, bar.row + 1 + bar.start, 1, bar.length,
-                SCROLL_THUMB, FG_THUMB, BG_THUMB);
+                SCROLL_THUMB, ROLE_SCROLLTHUMB);
     screen_put(screen, bar.column, bar.row + bar.rows - 1, SCROLL_ARROW_DOWN,
-               fg, bg);
+               role);
 }
 
 

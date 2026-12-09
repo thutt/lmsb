@@ -68,9 +68,10 @@ void
 colordraw_fix_roles(const struct color_scheme *scheme, struct screen *screen);
 
 
-/* Nonzero if a palette number is the background of the text of a window: the
- * background of the role text or of a role of a language. */
+/* Nonzero if a role is the role of the text of a window: the role text, a
+ * role of a language, the scroll bar, or a role of the pool which has the
+ * background of the text. */
 int
-colordraw_is_text_background(unsigned int number);
+colordraw_is_text_role(unsigned int role);
 
 #endif

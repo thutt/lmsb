@@ -22,11 +22,12 @@
  * top, ls --color and claude use (the list of the sequences which are
  * supported, and of those which are not, is in docs/TERMINAL-DESIGN.txt).
  *
- * The grid is columns by rows cells of struct cell (screen.h).  The colors
- * of a cell are palette numbers of the color scheme (colors.h): the 16 colors
- * of the terminal are the 16 DOS colors of the scheme, the 256 colors and the
- * 24 bit colors of a program are mapped to the nearest color of the palette,
- * and the default colors are the numbers given with term_set_colors.  A wide
+ * The grid is columns by rows cells of struct term_cell.  The colors of a
+ * cell are entries of the color table of the scheme (colors.h): the 16 colors
+ * of the terminal are the entries which the scheme gives to the terminal
+ * palette numbers 0 to 15, the 256 colors and the 24 bit colors of a program
+ * are mapped to the nearest entry of the table, and the default colors are
+ * the entries given with term_set_colors.  A wide
  * character fills two cells: the first has the character and the second has
  * the code zero (TERM_WIDE_TAIL).
  *
@@ -45,6 +46,7 @@
 #ifndef TERM_H
 #define TERM_H
 
+#include "colors.h"
 #include "screen.h"
 
 #include <stddef.h>
@@ -62,14 +64,28 @@
 #define TERM_WIDE_TAIL 0
 
 /* The mode which tells "dim": the cells have no bit for it, so dim text
- * takes the color which the scheme has for disabled text (palette number
- * 8, the dark grey). */
+ * takes the color of the terminal palette number 8, the dark grey. */
 #define TERM_DIM_COLOR 8
+
+/* A cell of the terminal.  The colors are entries of the color table of the
+ * scheme (colors.h); termwin.c turns the pair of a cell into a role when it
+ * draws the cell on the screen. */
+struct term_cell {
+    uint32_t ch;
+    uint8_t fg;
+    uint8_t bg;
+    uint8_t attr;       /* Zero or some of the CELL_ bits. */
+    uint32_t mark[SCREEN_MARKS];    /* Combining marks, or zeros. */
+};
+
+/* The numbers of the terminal palette of the default colors (colors.h). */
+#define TERM_DEFAULT_FG 7
+#define TERM_DEFAULT_BG 0
 
 /* A line of the scrollback: the cells up to the last one which is not blank
  * (the rest of the line is blank). */
 struct term_row {
-    struct cell *cells;
+    struct term_cell *cells;
     int length;
 };
 
@@ -102,8 +118,8 @@ enum term_state {
 struct term {
     int columns;
     int rows;
-    struct cell *cells;         /* The screen which is shown. */
-    struct cell *other;         /* The other screen (main or alternate). */
+    struct term_cell *cells;         /* The screen which is shown. */
+    struct term_cell *other;         /* The other screen (main or alternate). */
     int alternate;              /* Not zero while the alternate screen shows. */
     int x;
     int y;
@@ -126,7 +142,7 @@ struct term {
     uint8_t charset[2];         /* 'B' ascii or '0' graphics. */
     unsigned char *tabs;
     struct term_saved saved;
-    const struct rgb *palette;
+    const struct color_scheme *scheme;
     uint32_t last_char;
     enum term_state state;
     uint32_t code;              /* The UTF-8 character being decoded. */
@@ -170,16 +186,17 @@ void
 term_free(struct term *term);
 
 
-/* The palette numbers of the default colors (new cells and a reset pen).
+/* The table entries of the default colors (new cells and a reset pen).
  * Cells which are already there keep theirs. */
 void
 term_set_colors(struct term *term, uint8_t fg, uint8_t bg);
 
 
-/* The palette (PALETTE_COUNT entries) which colors of 256 and 24 bits are
- * matched to; the table must stay valid.  NULL is the built-in scheme. */
+/* The scheme whose terminal palette and table the colors of 16, 256 and 24
+ * bits are matched to; it must stay valid.  NULL is the active scheme
+ * (colors_active). */
 void
-term_set_palette(struct term *term, const struct rgb *palette);
+term_set_palette(struct term *term, const struct color_scheme *scheme);
 
 
 /* The most lines of scrollback; lines beyond it are dropped, oldest first.
@@ -202,7 +219,7 @@ term_resize(struct term *term, int columns, int rows);
 
 
 /* The cell at a place (from zero), or NULL outside. */
-const struct cell *
+const struct term_cell *
 term_cell(const struct term *term, int column, int row);
 
 
@@ -237,7 +254,8 @@ term_scrollback_clear(struct term *term);
  * tails of wide characters; a character which does not fit is left out.
  * Returns the length. */
 size_t
-term_cells_text(const struct cell *cells, int count, char *out, size_t size);
+term_cells_text(const struct term_cell *cells, int count, char *out,
+                size_t size);
 
 
 /* ---- Characters and keys ---- */

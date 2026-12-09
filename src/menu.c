@@ -515,84 +515,70 @@ level_draw(struct menu *menu)
     int column;
     int r;
 
-    screen_fill(surface, 0, 0, width, height, ' ', LAYER_MENU_FG,
-                LAYER_MENU_BG);
+    screen_fill(surface, 0, 0, width, height, ' ', LAYER_MENU);
     for (column = 1; column < width - 1; column++) {
-        screen_put(surface, column, 0, BOX_HORIZONTAL, LAYER_MENU_FG,
-                   LAYER_MENU_BG);
-        screen_put(surface, column, height - 1, BOX_HORIZONTAL, LAYER_MENU_FG,
-                   LAYER_MENU_BG);
+        screen_put(surface, column, 0, BOX_HORIZONTAL, LAYER_MENU);
+        screen_put(surface, column, height - 1, BOX_HORIZONTAL, LAYER_MENU);
     }
     for (r = 1; r < height - 1; r++) {
-        screen_put(surface, 0, r, BOX_VERTICAL, LAYER_MENU_FG, LAYER_MENU_BG);
-        screen_put(surface, width - 1, r, BOX_VERTICAL, LAYER_MENU_FG,
-                   LAYER_MENU_BG);
+        screen_put(surface, 0, r, BOX_VERTICAL, LAYER_MENU);
+        screen_put(surface, width - 1, r, BOX_VERTICAL, LAYER_MENU);
     }
-    screen_put(surface, 0, 0, BOX_TOP_LEFT, LAYER_MENU_FG, LAYER_MENU_BG);
-    screen_put(surface, width - 1, 0, BOX_TOP_RIGHT, LAYER_MENU_FG,
-               LAYER_MENU_BG);
-    screen_put(surface, 0, height - 1, BOX_BOTTOM_LEFT, LAYER_MENU_FG,
-               LAYER_MENU_BG);
-    screen_put(surface, width - 1, height - 1, BOX_BOTTOM_RIGHT, LAYER_MENU_FG,
-               LAYER_MENU_BG);
+    screen_put(surface, 0, 0, BOX_TOP_LEFT, LAYER_MENU);
+    screen_put(surface, width - 1, 0, BOX_TOP_RIGHT, LAYER_MENU);
+    screen_put(surface, 0, height - 1, BOX_BOTTOM_LEFT, LAYER_MENU);
+    screen_put(surface, width - 1, height - 1, BOX_BOTTOM_RIGHT, LAYER_MENU);
     if (title_width > 0) {
         int start = (width - title_width - 2) / 2;
 
-        screen_put(surface, start, 0, ' ', LAYER_MENU_FG, LAYER_MENU_BG);
-        screen_text(surface, start + 1, 0, menu->title, LAYER_MENU_FG,
-                    LAYER_MENU_BG);
-        screen_put(surface, start + 1 + title_width, 0, ' ', LAYER_MENU_FG,
-                   LAYER_MENU_BG);
+        screen_put(surface, start, 0, ' ', LAYER_MENU);
+        screen_text(surface, start + 1, 0, menu->title, LAYER_MENU);
+        screen_put(surface, start + 1 + title_width, 0, ' ', LAYER_MENU);
     }
     for (r = 0; r < menu->visible; r++) {
         int position = menu->top + r;
         const struct menu_item *item;
-        uint8_t fg = LAYER_MENU_FG;
-        uint8_t bg = LAYER_MENU_BG;
+        uint8_t role = LAYER_MENU;
 
         if (position >= menu->entry_count) {
             break;
         }
         item = entry_item(menu, position);
         if (item->separator != 0) {
-            screen_put(surface, 0, r + 1, BOX_TEE_RIGHT, LAYER_MENU_FG,
-                       LAYER_MENU_BG);
+            screen_put(surface, 0, r + 1, BOX_TEE_RIGHT, LAYER_MENU);
             for (column = 1; column < width - 1; column++) {
                 screen_put(surface, column, r + 1, BOX_HORIZONTAL,
-                           LAYER_MENU_FG, LAYER_MENU_BG);
+                           LAYER_MENU);
             }
-            screen_put(surface, width - 1, r + 1, BOX_TEE_LEFT, LAYER_MENU_FG,
-                       LAYER_MENU_BG);
+            screen_put(surface, width - 1, r + 1, BOX_TEE_LEFT, LAYER_MENU);
             continue;
         }
         if (item->disabled != 0) {
-            fg = LAYER_DISABLED_FG;
+            role = colors_mix_role(LAYER_DISABLED, LAYER_MENU);
         }
         if (position == menu->selected) {
-            layer_highlight(LAYER_SELECT_FG, LAYER_SELECT_BG, LAYER_MENU_FG,
-                            LAYER_MENU_BG, &fg, &bg);
+            role = layer_highlight(LAYER_SELECT, LAYER_MENU);
         }
-        screen_fill(surface, 1, r + 1, width - 2, 1, ' ', fg, bg);
-        screen_text(surface, 2, r + 1, item->label, fg, bg);
+        screen_fill(surface, 1, r + 1, width - 2, 1, ' ', role);
+        screen_text(surface, 2, r + 1, item->label, role);
         if (item->hot_offset >= 0 && item->disabled == 0) {
             struct cell *cell = screen_cell(surface, 2 + item->hot_offset,
                                             r + 1);
 
             if (cell != NULL) {
-                cell->fg = LAYER_HOT_FG;
+                cell->role = colors_mix_role(LAYER_HOT, cell->role);
                 cell->attr |= CELL_BOLD;
             }
         }
         if (item->has_children != 0) {
-            screen_put(surface, width - 3, r + 1, '>', fg, bg);
+            screen_put(surface, width - 3, r + 1, '>', role);
         }
     }
     if (menu->top > 0) {
-        screen_put(surface, width - 1, 1, '^', LAYER_MENU_FG, LAYER_MENU_BG);
+        screen_put(surface, width - 1, 1, '^', LAYER_MENU);
     }
     if (menu->top + menu->visible < menu->entry_count) {
-        screen_put(surface, width - 1, height - 2, 'v', LAYER_MENU_FG,
-                   LAYER_MENU_BG);
+        screen_put(surface, width - 1, height - 2, 'v', LAYER_MENU);
     }
 }
 

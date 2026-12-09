@@ -31,13 +31,17 @@
 
 
 int
-colordraw_is_text_background(unsigned int number)
+colordraw_is_text_role(unsigned int role)
 {
-    unsigned int base = COLOR_BG(ROLE_COMMENT);
+    const struct color_scheme *scheme = colors_active();
 
-    return number == COLOR_BG(ROLE_TEXT) ||
-        (number >= base && number % 2 == base % 2 &&
-         number <= COLOR_BG(ROLE_SCROLLTHUMB));
+    if (role == ROLE_TEXT ||
+        (role >= ROLE_COMMENT && role <= ROLE_SCROLLTHUMB)) {
+        return 1;
+    }
+
+    return role >= ROLE_COUNT && role < COLORS_ROLE_MAX &&
+        scheme->role_bg[role] == scheme->role_bg[ROLE_TEXT];
 }
 
 
@@ -49,26 +53,23 @@ colordraw_fix_roles(const struct color_scheme *scheme, struct screen *screen)
 
     for (i = 0; i < count; i++) {
         struct cell *cell = &screen->cells[i];
-        unsigned int first = COLOR_FG(ROLE_COMMENT);
 
-        if (cell->fg >= first && cell->fg % 2 == first % 2 &&
-            cell->fg <= COLOR_FG(ROLE_SCROLLTHUMB)) {
-            struct rgb fg = colors_rgb(scheme, cell->fg);
-            struct rgb bg = colors_rgb(scheme, cell->bg);
-
-            if (fg.red == bg.red && fg.green == bg.green &&
-                fg.blue == bg.blue) {
-                cell->fg = COLOR_FG(ROLE_TEXT);
-            }
+        if (((cell->role >= ROLE_COMMENT && cell->role <= ROLE_SCROLLTHUMB) ||
+             cell->role >= ROLE_COUNT) &&
+            scheme->role_fg[cell->role] == scheme->role_bg[cell->role]) {
+            cell->role = colors_pair_role(scheme->role_fg[ROLE_TEXT],
+                                          scheme->role_bg[cell->role],
+                                          scheme->style[cell->role]);
         }
     }
 }
 
 
-/* Change the background of the text cells of a rectangle. */
+/* Change the background of the text cells of a rectangle to an entry of the
+ * color table. */
 static void
 recolor_text(struct screen *screen, int x, int y, int width, int height,
-             uint8_t bg)
+             unsigned int entry)
 {
     int row;
     int column;
@@ -77,9 +78,8 @@ recolor_text(struct screen *screen, int x, int y, int width, int height,
         for (column = x; column < x + width; column++) {
             struct cell *cell = screen_cell(screen, column, row);
 
-            if (cell != NULL &&
-                colordraw_is_text_background(cell->bg) != 0) {
-                cell->bg = bg;
+            if (cell != NULL && colordraw_is_text_role(cell->role) != 0) {
+                cell->role = colors_role_on_entry(cell->role, entry);
             }
         }
     }
@@ -104,7 +104,9 @@ colordraw_windows(const struct windows *windows, struct screen *screen)
             continue;
         }
         windows_text_rect(windows, window, &x, &y, &width, &height);
-        recolor_text(screen, x, y, width, height, conv_uchar(window->color));
+        recolor_text(screen, x, y, width, height,
+                     colors_palette_entry(colors_active(),
+                                          conv_uint(window->color)));
     }
 }
 
@@ -183,7 +185,7 @@ shown_match(const struct editor *editor, struct mark_range *range)
 static void
 paint_window(const struct windows *windows, struct window *window,
              struct screen *screen, const struct mark_range *range,
-             uint8_t fg, uint8_t bg, int over_block)
+             uint8_t role, int over_block)
 {
     struct view *view = windows_view(windows, window);
     int x;
@@ -202,12 +204,11 @@ paint_window(const struct windows *windows, struct window *window,
             struct cell *cell = screen_cell(screen, x + column, y + row);
 
             if (cell != NULL &&
-                (colordraw_is_text_background(cell->bg) != 0 ||
-                 (over_block != 0 && cell->bg == COLOR_BG(ROLE_BLOCK))) &&
+                (colordraw_is_text_role(cell->role) != 0 ||
+                 (over_block != 0 && cell->role == ROLE_BLOCK)) &&
                 in_range(range, view->top + conv_size(row),
                          view->left + conv_size(column)) != 0) {
-                cell->fg = fg;
-                cell->bg = bg;
+                cell->role = role;
             }
         }
     }
@@ -229,12 +230,12 @@ colordraw_marks(struct editor *editor, struct screen *screen)
 
             if (window->entry == windows->list->active) {
                 paint_window(windows, window, screen, &range,
-                             COLOR_FG(ROLE_BLOCK), COLOR_BG(ROLE_BLOCK), 0);
+                             ROLE_BLOCK, 0);
             }
         }
     }
     if (shown_match(editor, &range) != 0) {
         paint_window(windows, windows->current, screen, &range,
-                     COLOR_FG(ROLE_MATCH), COLOR_BG(ROLE_MATCH), 1);
+                     ROLE_MATCH, 1);
     }
 }

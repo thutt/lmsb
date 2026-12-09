@@ -45,11 +45,11 @@
 typedef void (*ctl_rect_function)(void *context, int x, int y, int width,
                                   int height, const struct rgb *color);
 
-/* Paint one control.  "palette" has PALETTE_COUNT colors.  The cells are
- * cell_width by cell_height pixels. */
+/* Paint one control with the colors of the roles.  The cells are cell_width
+ * by cell_height pixels. */
 void
 ctldraw_control(ctl_rect_function rect, void *context,
-                const struct rgb *palette, const struct screen *screen,
+                const struct screen_colors *colors, const struct screen *screen,
                 const struct screen_control *control, int cell_width,
                 int cell_height);
 

@@ -25,6 +25,7 @@
 
 #define _POSIX_C_SOURCE 200809L
 
+#include "colors.h"
 #include "check.h"
 #include "damage.h"
 
@@ -183,7 +184,7 @@ test_cache(void)
     CHECK(damage_take(&exposed, &x, &y, &width, &height) == 0);
 
     /* One changed cell draws one cell, and its pixels are the area. */
-    screen_put(screen, 3, 2, 'x', 7, 0);
+    screen_put(screen, 3, 2, 'x', ROLE_TEXT);
     CHECK(cell_cache_refresh(&cache, screen, count_draw, &counts, 10, 19,
                              &changed) == 1);
     CHECK(counts.total == 1);
@@ -192,16 +193,16 @@ test_cache(void)
 
     /* Each of the fields of a cell makes it differ. */
     memset(&counts, 0, sizeof counts);
-    screen_put_styled(screen, 3, 2, 'x', 7, 0, CELL_BOLD);
+    screen_put_styled(screen, 3, 2, 'x', ROLE_TEXT, CELL_BOLD);
     CHECK(cell_cache_refresh(&cache, screen, count_draw, &counts, 10, 19,
                              &changed) == 1);
-    screen_put_styled(screen, 3, 2, 'x', 8, 0, CELL_BOLD);
+    screen_put_styled(screen, 3, 2, 'x', ROLE_CURSOR, CELL_BOLD);
     CHECK(cell_cache_refresh(&cache, screen, count_draw, &counts, 10, 19,
                              &changed) == 1);
-    screen_put_styled(screen, 3, 2, 'x', 8, 1, CELL_BOLD);
+    screen_put_styled(screen, 3, 2, 'x', ROLE_STATUS, CELL_BOLD);
     CHECK(cell_cache_refresh(&cache, screen, count_draw, &counts, 10, 19,
                              &changed) == 1);
-    screen_put_styled(screen, 3, 2, 'y', 8, 1, CELL_BOLD);
+    screen_put_styled(screen, 3, 2, 'y', ROLE_STATUS, CELL_BOLD);
     CHECK(cell_cache_refresh(&cache, screen, count_draw, &counts, 10, 19,
                              &changed) == 1);
     CHECK(cell_cache_refresh(&cache, screen, count_draw, &counts, 10, 19,

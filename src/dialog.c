@@ -43,10 +43,7 @@
 #define SCROLL_TRACK 0x2591u
 #define SCROLL_THUMB 0x2588u
 
-#define FIELD_FOCUS_BG LAYER_FOCUS_BG
-#define LIST_IDLE_FG LAYER_TEXT_FG
-#define LIST_IDLE_BG LAYER_TEXT_BG
-#define ARROW_FG LAYER_FIELD_FG
+#define LIST_IDLE LAYER_TEXT
 #define MESSAGE_SIZE 256
 #define ITEMS_MAX 100000
 #define LEFT_MARGIN 2
@@ -1341,9 +1338,9 @@ dialog_free(struct dialog *dialog)
  * underlined (2), or not at all (0). */
 static void
 draw_label(struct screen *surface, int x, int y, const struct control *control,
-           uint8_t fg, uint8_t bg, int show_hot)
+           uint8_t role, int show_hot)
 {
-    screen_text(surface, x, y, control->label, fg, bg);
+    screen_text(surface, x, y, control->label, role);
     if (show_hot != 0 && control->hot_offset >= 0) {
         struct cell *cell = screen_cell(surface, x + control->hot_offset, y);
 
@@ -1352,7 +1349,7 @@ draw_label(struct screen *surface, int x, int y, const struct control *control,
              * button already give the label its best contrast. */
             cell->attr |= CELL_UNDERLINE;
         } else if (cell != NULL) {
-            cell->fg = LAYER_HOT_FG;
+            cell->role = colors_mix_role(LAYER_HOT, cell->role);
             cell->attr |= CELL_BOLD;
         }
     }
@@ -1367,26 +1364,20 @@ draw_frame(const struct dialog *dialog)
     int height = surface->rows;
     int i;
 
-    screen_fill(surface, 0, 0, width, height, ' ', LAYER_TEXT_FG,
-                LAYER_TEXT_BG);
+    screen_fill(surface, 0, 0, width, height, ' ', LAYER_TEXT);
     for (i = 1; i < width - 1; i++) {
-        screen_put(surface, i, 0, BOX_HORIZONTAL, LAYER_TEXT_FG,
-                   LAYER_TEXT_BG);
-        screen_put(surface, i, height - 1, BOX_HORIZONTAL, LAYER_TEXT_FG,
-                   LAYER_TEXT_BG);
+        screen_put(surface, i, 0, BOX_HORIZONTAL, LAYER_TEXT);
+        screen_put(surface, i, height - 1, BOX_HORIZONTAL, LAYER_TEXT);
     }
     for (i = 1; i < height - 1; i++) {
-        screen_put(surface, 0, i, BOX_VERTICAL, LAYER_TEXT_FG, LAYER_TEXT_BG);
-        screen_put(surface, width - 1, i, BOX_VERTICAL, LAYER_TEXT_FG,
-                   LAYER_TEXT_BG);
+        screen_put(surface, 0, i, BOX_VERTICAL, LAYER_TEXT);
+        screen_put(surface, width - 1, i, BOX_VERTICAL, LAYER_TEXT);
     }
-    screen_put(surface, 0, 0, BOX_TOP_LEFT, LAYER_TEXT_FG, LAYER_TEXT_BG);
-    screen_put(surface, width - 1, 0, BOX_TOP_RIGHT, LAYER_TEXT_FG,
-               LAYER_TEXT_BG);
-    screen_put(surface, 0, height - 1, BOX_BOTTOM_LEFT, LAYER_TEXT_FG,
-               LAYER_TEXT_BG);
+    screen_put(surface, 0, 0, BOX_TOP_LEFT, LAYER_TEXT);
+    screen_put(surface, width - 1, 0, BOX_TOP_RIGHT, LAYER_TEXT);
+    screen_put(surface, 0, height - 1, BOX_BOTTOM_LEFT, LAYER_TEXT);
     screen_put(surface, width - 1, height - 1, BOX_BOTTOM_RIGHT,
-               LAYER_TEXT_FG, LAYER_TEXT_BG);
+               LAYER_TEXT);
     if (dialog->title[0] != '\0') {
         int title_width = layer_text_width(dialog->title);
         int start = (width - title_width - 2) / 2;
@@ -1394,11 +1385,9 @@ draw_frame(const struct dialog *dialog)
         if (start < 1) {
             start = 1;
         }
-        screen_put(surface, start, 0, ' ', LAYER_TEXT_FG, LAYER_TEXT_BG);
-        screen_text(surface, start + 1, 0, dialog->title, LAYER_TEXT_FG,
-                    LAYER_TEXT_BG);
-        screen_put(surface, start + 1 + title_width, 0, ' ', LAYER_TEXT_FG,
-                   LAYER_TEXT_BG);
+        screen_put(surface, start, 0, ' ', LAYER_TEXT);
+        screen_text(surface, start + 1, 0, dialog->title, LAYER_TEXT);
+        screen_put(surface, start + 1 + title_width, 0, ' ', LAYER_TEXT);
     }
 }
 
@@ -1412,7 +1401,8 @@ draw_edit(const struct dialog *dialog, int index)
     int x = control->x + LEFT_MARGIN;
     int y = control->y + TOP_MARGIN;
     int focused = dialog->focus == index;
-    uint8_t bg = focused != 0 ? FIELD_FOCUS_BG : LAYER_FIELD_BG;
+    uint8_t role = focused != 0 ? colors_mix_role(LAYER_FIELD, LAYER_FOCUS) :
+        LAYER_FIELD;
     const struct prompt_line *line = &control->session.line;
     int room = control->width;
     int cursor = 0;
@@ -1423,7 +1413,7 @@ draw_edit(const struct dialog *dialog, int index)
         room--;
     }
     for (i = 0; i < control->width; i++) {
-        screen_put(surface, x + i, y, ' ', LAYER_FIELD_FG, bg);
+        screen_put(surface, x + i, y, ' ', role);
     }
     cursor = conv_uint_to_int(buffer_text_columns(line->text, line->cursor));
     if (room < 1) {
@@ -1463,21 +1453,19 @@ draw_edit(const struct dialog *dialog, int index)
             shown[stars] = '\0';
         }
         if (control->session.select_all != 0) {
-            screen_text(surface, x, y, shown, bg, LAYER_FIELD_FG);
+            screen_text(surface, x, y, shown, colors_reverse_role(role));
         } else {
-            screen_text(surface, x, y, shown, LAYER_FIELD_FG, bg);
+            screen_text(surface, x, y, shown, role);
         }
     }
     if (control->kind == EDIT_CHOICE) {
-        screen_put(surface, x + control->width - 1, y, 'v', ARROW_FG,
-                   bg);
+        screen_put(surface, x + control->width - 1, y, 'v', role);
     } else if (focused != 0) {
         struct cell *cell = screen_cell(surface,
                                         x + cursor - writable->scroll, y);
 
         if (cell != NULL) {
-            cell->fg = bg;
-            cell->bg = LAYER_FIELD_FG;
+            cell->role = colors_reverse_role(role);
         }
     }
 }
@@ -1519,16 +1507,14 @@ draw_list(const struct dialog *dialog, int index)
 
     for (r = 0; r < control->height; r++) {
         int item = control->top + r;
-        uint8_t fg = LAYER_FIELD_FG;
-        uint8_t bg = LAYER_FIELD_BG;
+        uint8_t role = LAYER_FIELD;
 
         if (item == control->selected) {
-            layer_highlight(focused != 0 ? LAYER_SELECT_FG : LIST_IDLE_FG,
-                            focused != 0 ? LAYER_SELECT_BG : LIST_IDLE_BG,
-                            LAYER_FIELD_FG, LAYER_FIELD_BG, &fg, &bg);
+            role = layer_highlight(focused != 0 ? LAYER_SELECT : LIST_IDLE,
+                                   LAYER_FIELD);
         }
         for (i = 0; i < control->width - 1; i++) {
-            screen_put(surface, x + i, y + r, ' ', fg, bg);
+            screen_put(surface, x + i, y + r, ' ', role);
         }
         if (item < control->items_n) {
             char shown[DIALOG_LABEL];
@@ -1542,88 +1528,57 @@ draw_list(const struct dialog *dialog, int index)
                                       conv_size(control->width - 1), NULL);
             memcpy(shown, control->items[item], used);
             shown[used] = '\0';
-            screen_text(surface, x, y + r, shown, fg, bg);
+            screen_text(surface, x, y + r, shown, role);
         }
     }
-    screen_put(surface, x + control->width - 1, y, '^', LAYER_TEXT_FG,
-               LAYER_TEXT_BG);
+    screen_put(surface, x + control->width - 1, y, '^', LAYER_TEXT);
     screen_put(surface, x + control->width - 1, y + control->height - 1, 'v',
-               LAYER_TEXT_FG, LAYER_TEXT_BG);
+               LAYER_TEXT);
     for (r = 0; r < track; r++) {
         screen_put(surface, x + control->width - 1, y + 1 + r, SCROLL_TRACK,
-                   LAYER_TEXT_FG, LAYER_TEXT_BG);
+                   LAYER_TEXT);
     }
     if (most > 0 && track > 1) {
         thumb = control->top * (track - 1) / most;
     }
     screen_put(surface, x + control->width - 1, y + 1 + thumb, SCROLL_THUMB,
-               LAYER_TEXT_FG, LAYER_TEXT_BG);
+               LAYER_TEXT);
     add_control(dialog, SCREEN_CTL_BAR, x + control->width - 1, y, 1,
                 control->height, most > 0 && track > 0 ? 0 : SCREEN_CTL_PLAIN,
                 thumb, 1);
 }
 
 
-/* The table of the colors which the grid, the color fields and the swatches
- * of fields name by number (item C175): the color table of the scheme, else
- * the palette.  NULL when the layers know none. */
-static const struct rgb *
-dialog_table(void)
-{
-    return layer_table() != NULL ? layer_table() : layer_palette();
-}
-
-
-/*
- * The palette number whose color is nearest to an entry of the table, for the
- * cells which show it (the front end paints the exact color over the grid and
- * the patches of fields, see screen.h).  Without a palette the entry number
- * itself is the answer.
- */
+/* The role of the cells under the patch of a table entry (the front end
+ * paints the exact color over the grid and the patches of fields, see
+ * screen.h).  A patch has a role of the pool with exactly that color. */
 static uint8_t
 table_cell(int entry)
 {
-    const struct rgb *table = dialog_table();
-    const struct rgb *palette = layer_palette();
-    long best = -1;
     unsigned int found = conv_uint(entry) % GRID_CELLS;
-    unsigned int i;
 
-    if (table == NULL || palette == NULL) {
-        return conv_uchar(found);
-    }
-    for (i = 0; i < GRID_CELLS; i++) {
-        long dr = palette[i].red - table[found].red;
-        long dg = palette[i].green - table[found].green;
-        long db = palette[i].blue - table[found].blue;
-        long distance = 2 * dr * dr + 4 * dg * dg + 3 * db * db;
-
-        if (best < 0 || distance < best) {
-            best = distance;
-            found = i;
-        }
-    }
-
-    return conv_uchar(found);
+    return colors_pair_role(found, found, 0);
 }
 
 
-/* The palette number of a color of a swatch: a DOS color is the palette
- * number of the same value, the dialog is the colors of the dialog, and a
- * field gives its palette number (the dialog's color if it holds none from
- * 0 to 255, as a field does while it is being typed). */
-static uint8_t
+/* The role of a color of a swatch: a number from 0 to 15 is the number of
+ * the terminal palette, the dialog is the colors of the dialog, and a field
+ * gives its entry of the color table (the dialog's color if it holds none
+ * from 0 to 255, as a field does while it is being typed).  The result is
+ * the entry of the table. */
+static unsigned int
 swatch_color(const struct dialog *dialog, int color, const char *field,
              int foreground)
 {
-    uint8_t dialog_color = foreground != 0 ? LAYER_TEXT_FG : LAYER_TEXT_BG;
+    unsigned int dialog_color = colors_role_entry(colors_active(), LAYER_TEXT,
+                                                  foreground == 0);
     const struct control *other;
     const char *text;
     long number;
     char *end = NULL;
 
     if (color >= 0 && color <= DOS_COLOR_MAX) {
-        return conv_uchar(color);
+        return colors_palette_entry(colors_active(), conv_uint(color));
     }
     if (color != SWATCH_FIELD) {
         return dialog_color;
@@ -1633,7 +1588,7 @@ swatch_color(const struct dialog *dialog, int color, const char *field,
         return dialog_color;
     }
     if (other->type == CONTROL_COLOR) {
-        return table_cell(other->cursor);
+        return conv_uint(other->cursor) % GRID_CELLS;
     }
     text = other->session.line.text;
     number = strtol(text, &end, 10);
@@ -1642,7 +1597,7 @@ swatch_color(const struct dialog *dialog, int color, const char *field,
         return dialog_color;
     }
 
-    return table_cell(conv_int(number));
+    return conv_uint(conv_int(number));
 }
 
 
@@ -1650,13 +1605,13 @@ static void
 draw_swatch(const struct dialog *dialog, const struct control *control,
             int x, int y)
 {
-    uint8_t fg = swatch_color(dialog, control->color_fg, control->field_fg,
-                              1);
-    uint8_t bg = swatch_color(dialog, control->color_bg, control->field_bg,
-                              0);
+    uint8_t role = colors_pair_role(swatch_color(dialog, control->color_fg,
+                                                 control->field_fg, 1),
+                                    swatch_color(dialog, control->color_bg,
+                                                 control->field_bg, 0), 0);
 
-    screen_fill(dialog->layer->surface, x, y, control->width, 1, ' ', fg, bg);
-    screen_text(dialog->layer->surface, x, y, control->label, fg, bg);
+    screen_fill(dialog->layer->surface, x, y, control->width, 1, ' ', role);
+    screen_text(dialog->layer->surface, x, y, control->label, role);
 }
 
 
@@ -1738,9 +1693,8 @@ draw_sample(const struct dialog *dialog, const struct control *control,
             int x, int y)
 {
     struct lang_brace_lines lines;
-    uint8_t text_fg = COLOR_FG(ROLE_TEXT);
-    uint8_t bg = COLOR_BG(ROLE_TEXT);
-    uint8_t mark_fg = COLOR_FG(ROLE_DISABLED);
+    uint8_t text_role = ROLE_TEXT;
+    uint8_t mark_role = colors_mix_role(ROLE_DISABLED, ROLE_TEXT);
     int color[LANG_CLASS_COUNT];
     int style = sample_style(dialog, control->refs[0]);
     int indent = sample_number(dialog, control->refs[1], 1, 32, 4);
@@ -1753,12 +1707,12 @@ draw_sample(const struct dialog *dialog, const struct control *control,
         color[k] = sample_number(dialog, control->refs[4 + k], 0, 255, -1);
     }
     screen_fill(dialog->layer->surface, x, y, control->width, control->height,
-                ' ', text_fg, bg);
+                ' ', text_role);
     lang_brace_apply(style, control->items, control->item_count, &lines);
     for (row = 0; row < lines.count && conv_uint_to_int(row) < control->height;
          row++) {
         const char *text = lines.line[row];
-        uint8_t fg = text_fg;
+        uint8_t role = text_role;
         int steps = 0;
         int column;
         int at = y + conv_uint_to_int(row);
@@ -1775,7 +1729,7 @@ draw_sample(const struct dialog *dialog, const struct control *control,
             while (cell < tabs) {
                 if (cell * tab < control->width) {
                     screen_put_char(dialog->layer->surface, x + cell * tab,
-                                    at, '>', mark_fg, bg, 0);
+                                    at, '>', mark_role, 0);
                 }
                 cell++;
             }
@@ -1784,14 +1738,15 @@ draw_sample(const struct dialog *dialog, const struct control *control,
             if (*text == '`' && text[1] != '\0') {
                 size_t class = sample_class(text[1]);
 
-                fg = class != LANG_CLASS_COUNT && color[class] >= 0 ?
-                    table_cell(color[class]) : text_fg;
+                role = class != LANG_CLASS_COUNT && color[class] >= 0 ?
+                    colors_entry_on_role(conv_uint(color[class]), ROLE_TEXT) :
+                    text_role;
                 text++;
                 continue;
             }
             if (column < control->width) {
                 screen_put_char(dialog->layer->surface, x + column, at,
-                                conv_uchar(*text), fg, bg, 0);
+                                conv_uchar(*text), role, 0);
             }
             column++;
         }
@@ -1897,25 +1852,22 @@ draw_button(const struct dialog *dialog, int index, int x, int y)
     int focused = dialog->focus == index;
     int pressed = dialog->held == index && dialog->held_over != 0;
     unsigned int flags = 0;
-    uint8_t fg = COLOR_FG(ROLE_BUTTON);
-    uint8_t bg = COLOR_BG(ROLE_BUTTON);
+    uint8_t role = ROLE_BUTTON;
 
     if (control->is_default != 0) {
         flags |= SCREEN_CTL_DEFAULT;
-        bg = COLOR_BG(ROLE_BUTTON_DEFAULT);
+        role = colors_mix_role(ROLE_BUTTON, ROLE_BUTTON_DEFAULT);
     }
     if (focused != 0) {
         flags |= SCREEN_CTL_FOCUS;
-        fg = COLOR_FG(ROLE_BUTTON_FOCUS);
-        bg = COLOR_BG(ROLE_BUTTON_FOCUS);
+        role = ROLE_BUTTON_FOCUS;
     }
     if (pressed != 0) {
         flags |= SCREEN_CTL_PRESSED;
-        fg = COLOR_FG(ROLE_BUTTON_PRESSED);
-        bg = COLOR_BG(ROLE_BUTTON_PRESSED);
+        role = ROLE_BUTTON_PRESSED;
     }
-    screen_fill(surface, x, y, control_width(control), 1, ' ', fg, bg);
-    draw_label(surface, x + 2, y, control, fg, bg, 2);
+    screen_fill(surface, x, y, control_width(control), 1, ' ', role);
+    draw_label(surface, x + 2, y, control, role, 2);
     add_control(dialog, SCREEN_CTL_BUTTON, x, y, control_width(control), 1,
                 flags, 0, 0);
 }
@@ -1929,57 +1881,53 @@ draw_color_field(const struct dialog *dialog, const struct control *control,
                  int x, int y, int focused)
 {
     struct screen *surface = dialog->layer->surface;
-    uint8_t fg = focused != 0 ? LAYER_FOCUS_FG : LAYER_TEXT_FG;
-    uint8_t bg = focused != 0 ? LAYER_FOCUS_BG : LAYER_TEXT_BG;
+    uint8_t role = focused != 0 ? LAYER_FOCUS : LAYER_TEXT;
 
-    screen_put(surface, x, y, '[', fg, bg);
-    screen_fill(surface, x + 1, y, control->width - 2, 1, ' ', LAYER_TEXT_FG,
+    screen_put(surface, x, y, '[', role);
+    screen_fill(surface, x + 1, y, control->width - 2, 1, ' ',
                 table_cell(control->cursor));
-    screen_put(surface, x + control->width - 1, y, ']', fg, bg);
-    surface->grid_table = dialog_table();
+    screen_put(surface, x + control->width - 1, y, ']', role);
+    surface->grid_table = colors_active()->table;
     add_control(dialog, SCREEN_CTL_PATCH, x + 1, y, control->width - 2, 1,
-                dialog_table() != NULL ? SCREEN_CTL_TABLE : 0, control->cursor,
-                0);
+                SCREEN_CTL_TABLE, control->cursor, 0);
 }
 
 
 /* Draw a grid: every entry of the color table as a cell of its own color,
- * the marks of the cursor (the row at the left, the column below, in the colors of the
- * focus when the grid has it), the number, and the field Enter sets. */
+ * the marks of the cursor (the row at the left, the column below, in the
+ * colors of the focus when the grid has it), the number, and the field Enter sets. */
 static void
 draw_grid(const struct dialog *dialog, const struct control *control, int x,
           int y, int focused)
 {
     struct screen *surface = dialog->layer->surface;
-    uint8_t fg = focused != 0 ? LAYER_FOCUS_FG : LAYER_TEXT_FG;
-    uint8_t bg = focused != 0 ? LAYER_FOCUS_BG : LAYER_TEXT_BG;
+    uint8_t role = focused != 0 ? LAYER_FOCUS : LAYER_TEXT;
     int row = control->cursor / GRID_SIDE;
     int column = control->cursor % GRID_SIDE;
     int target = grid_target(dialog);
     char line[DIALOG_LABEL];
     char caption[DIALOG_LABEL];
     char name[40];
-    uint8_t cursor_bg = table_cell(control->cursor);
+    uint8_t cursor_role = colors_role_on_entry(LAYER_TEXT,
+                                               conv_uint(control->cursor));
     int shown;
     int i;
 
     for (i = 0; i < GRID_CELLS; i++) {
         screen_fill(surface, x + (i % GRID_SIDE) * GRID_CELL_WIDTH,
-                    y + i / GRID_SIDE, GRID_CELL_WIDTH, 1, ' ', LAYER_TEXT_FG,
-                    table_cell(i));
+                    y + i / GRID_SIDE, GRID_CELL_WIDTH, 1, ' ', LAYER_TEXT);
     }
     screen_put(surface, x + column * GRID_CELL_WIDTH, y + row, '[',
-               LAYER_TEXT_FG, cursor_bg);
+               cursor_role);
     screen_put(surface, x + column * GRID_CELL_WIDTH + 1, y + row, ']',
-               LAYER_TEXT_FG, cursor_bg);
+               cursor_role);
     for (i = 0; i < GRID_SIDE; i++) {
-        screen_put(surface, x - 1, y + i, i == row ? '>' : ' ', fg, bg);
+        screen_put(surface, x - 1, y + i, i == row ? '>' : ' ', role);
     }
-    screen_fill(surface, x, y + GRID_SIDE, GRID_WIDTH, 1, ' ', LAYER_TEXT_FG,
-                LAYER_TEXT_BG);
+    screen_fill(surface, x, y + GRID_SIDE, GRID_WIDTH, 1, ' ', LAYER_TEXT);
     screen_fill(surface, x + column * GRID_CELL_WIDTH, y + GRID_SIDE,
-                GRID_CELL_WIDTH, 1, '^', fg, bg);
-    surface->grid_table = dialog_table();
+                GRID_CELL_WIDTH, 1, '^', role);
+    surface->grid_table = colors_active()->table;
     add_control(dialog, SCREEN_CTL_GRID, x, y, GRID_WIDTH, GRID_SIDE,
                 focused != 0 ? SCREEN_CTL_FOCUS : 0, column, row);
     /* The color under the pointer, else the one under the cursor, is named:
@@ -1987,8 +1935,8 @@ draw_grid(const struct dialog *dialog, const struct control *control, int x,
      * shows a color and no number, so the grid shows none then. */
     shown = dialog->hover_cell >= 0 ? dialog->hover_cell : control->cursor;
     name[0] = '\0';
-    if (dialog_table() != NULL && shown >= 0 && shown < GRID_CELLS) {
-        colors_format_name(&dialog_table()[shown], name, sizeof name);
+    if (shown >= 0 && shown < GRID_CELLS) {
+        colors_format_name(&colors_active()->table[shown], name, sizeof name);
     }
     if (target < 0 || dialog->controls[target].type != CONTROL_COLOR) {
         snprintf(line, sizeof line, "Color %d  %s", shown, name);
@@ -1997,17 +1945,15 @@ draw_grid(const struct dialog *dialog, const struct control *control, int x,
     }
     line[GRID_WIDTH] = '\0';
     screen_fill(surface, x, y + GRID_SIDE + 1, GRID_WIDTH, 1, ' ',
-                LAYER_TEXT_FG, LAYER_TEXT_BG);
-    screen_text(surface, x, y + GRID_SIDE + 1, line, LAYER_TEXT_FG,
-                LAYER_TEXT_BG);
+                LAYER_TEXT);
+    screen_text(surface, x, y + GRID_SIDE + 1, line, LAYER_TEXT);
     screen_fill(surface, x, y + GRID_SIDE + 2, GRID_WIDTH, 1, ' ',
-                LAYER_TEXT_FG, LAYER_TEXT_BG);
+                LAYER_TEXT);
     if (target >= 0) {
         field_caption(dialog, target, caption, sizeof caption);
         snprintf(line, sizeof line, "Enter sets: %.*s",
                  GRID_WIDTH - 12, caption);
-        screen_text(surface, x, y + GRID_SIDE + 2, line, LAYER_TEXT_FG,
-                    LAYER_TEXT_BG);
+        screen_text(surface, x, y + GRID_SIDE + 2, line, LAYER_TEXT);
     }
 }
 
@@ -2025,32 +1971,31 @@ draw_dialog(const struct dialog *dialog)
         int x = control->x + LEFT_MARGIN;
         int y = control->y + TOP_MARGIN;
         int focused = dialog->focus == i;
-        uint8_t fg = focused != 0 ? LAYER_FOCUS_FG : LAYER_TEXT_FG;
-        uint8_t bg = focused != 0 ? LAYER_FOCUS_BG : LAYER_TEXT_BG;
+        uint8_t role = focused != 0 ? LAYER_FOCUS : LAYER_TEXT;
 
         switch (control->type) {
         case CONTROL_TEXT:
-            draw_label(surface, x, y, control, LAYER_TEXT_FG, LAYER_TEXT_BG,
+            draw_label(surface, x, y, control, LAYER_TEXT,
                        1);
             break;
         case CONTROL_EDIT:
             draw_edit(dialog, i);
             break;
         case CONTROL_CHECK:
-            screen_fill(surface, x, y, control_width(control), 1, ' ', fg, bg);
+            screen_fill(surface, x, y, control_width(control), 1, ' ', role);
             screen_text(surface, x, y, control->checked != 0 ? "[x]" : "[ ]",
-                        fg, bg);
-            draw_label(surface, x + 4, y, control, fg, bg, 1);
+                        role);
+            draw_label(surface, x + 4, y, control, role, 1);
             add_control(dialog, SCREEN_CTL_CHECK, x, y, 3, 1,
                         (focused != 0 ? SCREEN_CTL_FOCUS : 0) |
                         (control->checked != 0 ? SCREEN_CTL_CHECKED : 0), 0,
                         0);
             break;
         case CONTROL_RADIO:
-            screen_fill(surface, x, y, control_width(control), 1, ' ', fg, bg);
+            screen_fill(surface, x, y, control_width(control), 1, ' ', role);
             screen_text(surface, x, y, control->checked != 0 ? "(*)" : "( )",
-                        fg, bg);
-            draw_label(surface, x + 4, y, control, fg, bg, 1);
+                        role);
+            draw_label(surface, x + 4, y, control, role, 1);
             add_control(dialog, SCREEN_CTL_RADIO, x, y, 3, 1,
                         (focused != 0 ? SCREEN_CTL_FOCUS : 0) |
                         (control->checked != 0 ? SCREEN_CTL_CHECKED : 0), 0,
@@ -2082,7 +2027,8 @@ draw_dialog(const struct dialog *dialog)
     }
     if (dialog->error[0] != '\0') {
         screen_text(surface, LEFT_MARGIN, dialog->height + TOP_MARGIN,
-                    dialog->error, LAYER_ERROR_FG, LAYER_TEXT_BG);
+                    dialog->error,
+                    colors_mix_role(LAYER_ERROR, LAYER_TEXT));
     }
 }
 

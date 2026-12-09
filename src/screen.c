@@ -114,8 +114,7 @@ screen_resize(struct screen *screen, int columns, int rows)
                 *new_cell = *old_cell;
             } else {
                 new_cell->ch = BLANK;
-                new_cell->fg = DEFAULT_FG;
-                new_cell->bg = DEFAULT_BG;
+                new_cell->role = SCREEN_BLANK_ROLE;
                 new_cell->attr = 0;
                 screen_clear_marks(new_cell);
             }
@@ -156,14 +155,13 @@ screen_cell(const struct screen *screen, int column, int row)
 
 void
 screen_put_styled(struct screen *screen, int column, int row, uint32_t ch,
-                  uint8_t fg, uint8_t bg, uint8_t attr)
+                  uint8_t role, uint8_t attr)
 {
     struct cell *cell = screen_cell(screen, column, row);
 
     if (cell != NULL) {
         cell->ch = ch;
-        cell->fg = fg;
-        cell->bg = bg;
+        cell->role = role;
         cell->attr = attr;
         screen_clear_marks(cell);
     }
@@ -172,15 +170,15 @@ screen_put_styled(struct screen *screen, int column, int row, uint32_t ch,
 
 void
 screen_put(struct screen *screen, int column, int row, uint32_t ch,
-           uint8_t fg, uint8_t bg)
+           uint8_t role)
 {
-    screen_put_styled(screen, column, row, ch, fg, bg, 0);
+    screen_put_styled(screen, column, row, ch, role, 0);
 }
 
 
 void
 screen_fill_styled(struct screen *screen, int column, int row, int width,
-                   int height, uint32_t ch, uint8_t fg, uint8_t bg,
+                   int height, uint32_t ch, uint8_t role,
                    uint8_t attr)
 {
     int x;
@@ -188,7 +186,7 @@ screen_fill_styled(struct screen *screen, int column, int row, int width,
 
     for (y = row; y < row + height; y++) {
         for (x = column; x < column + width; x++) {
-            screen_put_styled(screen, x, y, ch, fg, bg, attr);
+            screen_put_styled(screen, x, y, ch, role, attr);
         }
     }
 }
@@ -196,14 +194,14 @@ screen_fill_styled(struct screen *screen, int column, int row, int width,
 
 void
 screen_fill(struct screen *screen, int column, int row, int width, int height,
-            uint32_t ch, uint8_t fg, uint8_t bg)
+            uint32_t ch, uint8_t role)
 {
     int x;
     int y;
 
     for (y = row; y < row + height; y++) {
         for (x = column; x < column + width; x++) {
-            screen_put(screen, x, y, ch, fg, bg);
+            screen_put(screen, x, y, ch, role);
         }
     }
 }
@@ -211,13 +209,13 @@ screen_fill(struct screen *screen, int column, int row, int width, int height,
 
 int
 screen_put_char(struct screen *screen, int column, int row, uint32_t ch,
-                uint8_t fg, uint8_t bg, uint8_t attr)
+                uint8_t role, uint8_t attr)
 {
-    screen_put_styled(screen, column, row, ch, fg, bg, attr);
+    screen_put_styled(screen, column, row, ch, role, attr);
     if (char_width(ch) != 2) {
         return 1;
     }
-    screen_put_styled(screen, column + 1, row, ch | SCREEN_TAIL, fg, bg,
+    screen_put_styled(screen, column + 1, row, ch | SCREEN_TAIL, role,
                       attr);
 
     return 2;
@@ -352,7 +350,7 @@ next_character(const char **text)
 
 int
 screen_text_styled(struct screen *screen, int column, int row,
-                   const char *text, uint8_t fg, uint8_t bg, uint8_t attr)
+                   const char *text, uint8_t role, uint8_t attr)
 {
     int written = 0;
     int last = 0;
@@ -372,7 +370,7 @@ screen_text_styled(struct screen *screen, int column, int row,
             break;
         }
         last = written;
-        written += screen_put_char(screen, column + written, row, ch, fg, bg,
+        written += screen_put_char(screen, column + written, row, ch, role,
                                    attr);
     }
 
@@ -382,9 +380,9 @@ screen_text_styled(struct screen *screen, int column, int row,
 
 int
 screen_text(struct screen *screen, int column, int row, const char *text,
-            uint8_t fg, uint8_t bg)
+            uint8_t role)
 {
-    return screen_text_styled(screen, column, row, text, fg, bg, 0);
+    return screen_text_styled(screen, column, row, text, role, 0);
 }
 
 

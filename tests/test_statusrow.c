@@ -32,15 +32,30 @@
 #include <stdio.h>
 #include <string.h>
 
+/* The entries of the table which a cell is drawn with. */
+static unsigned int
+cell_fg(const struct cell *cell)
+{
+    return colors_active()->role_fg[cell->role];
+}
+
+
+static unsigned int
+cell_bg(const struct cell *cell)
+{
+    return colors_active()->role_bg[cell->role];
+}
+
+
 #define COLUMNS 60
 #define ROWS 3
 
-#define STATUS_FG COLOR_FG(ROLE_STATUS)
-#define STATUS_BG COLOR_BG(ROLE_STATUS)
-#define MESSAGE_FG COLOR_FG(ROLE_MESSAGE)
-#define MESSAGE_BG COLOR_BG(ROLE_MESSAGE)
-#define ERROR_FG COLOR_FG(ROLE_ERROR)
-#define ERROR_BG COLOR_BG(ROLE_ERROR)
+#define STATUS_FG (colors_active()->role_fg[ROLE_STATUS])
+#define STATUS_BG (colors_active()->role_bg[ROLE_STATUS])
+#define MESSAGE_FG (colors_active()->role_fg[ROLE_MESSAGE])
+#define MESSAGE_BG (colors_active()->role_bg[ROLE_MESSAGE])
+#define ERROR_FG (colors_active()->role_fg[ROLE_ERROR])
+#define ERROR_BG (colors_active()->role_bg[ROLE_ERROR])
 
 
 /* The characters of the row as ASCII (any other character as a question
@@ -85,8 +100,8 @@ test_plain(void)
     CHECK_TEXT(text, " main.c                                    "
                "Line: 7  Col: 12 ");
     for (column = 0; column < COLUMNS; column++) {
-        CHECK(screen_cell(screen, column, 2)->fg == STATUS_FG);
-        CHECK(screen_cell(screen, column, 2)->bg == STATUS_BG);
+        CHECK(cell_fg(screen_cell(screen, column, 2)) == STATUS_FG);
+        CHECK(cell_bg(screen_cell(screen, column, 2)) == STATUS_BG);
     }
     screen_free(screen);
 }
@@ -147,12 +162,12 @@ test_message(void)
     row_text(screen, 0, text, sizeof text);
     CHECK(strncmp(text, " x*  Pattern not found.  ", 25) == 0);
     CHECK(screen_cell(screen, 0, 0)->ch == ' ');
-    CHECK(screen_cell(screen, 1, 0)->fg == STATUS_FG);
+    CHECK(cell_fg(screen_cell(screen, 1, 0)) == STATUS_FG);
     CHECK(screen_cell(screen, 5, 0)->ch == 'P');
-    CHECK(screen_cell(screen, 5, 0)->fg == MESSAGE_FG);
-    CHECK(screen_cell(screen, 5, 0)->bg == MESSAGE_BG);
-    CHECK(screen_cell(screen, 22, 0)->fg == MESSAGE_FG);
-    CHECK(screen_cell(screen, 23, 0)->fg == STATUS_FG);
+    CHECK(cell_fg(screen_cell(screen, 5, 0)) == MESSAGE_FG);
+    CHECK(cell_bg(screen_cell(screen, 5, 0)) == MESSAGE_BG);
+    CHECK(cell_fg(screen_cell(screen, 22, 0)) == MESSAGE_FG);
+    CHECK(cell_fg(screen_cell(screen, 23, 0)) == STATUS_FG);
     screen_free(screen);
 }
 
@@ -168,11 +183,11 @@ test_error_mark(void)
     row_text(screen, 0, text, sizeof text);
     CHECK(strncmp(text, "!x  Cannot write.  ", 19) == 0);
     CHECK(screen_cell(screen, 0, 0)->ch == '!');
-    CHECK(screen_cell(screen, 0, 0)->fg == ERROR_FG);
+    CHECK(cell_fg(screen_cell(screen, 0, 0)) == ERROR_FG);
     CHECK(screen_cell(screen, 4, 0)->ch == 'C');
-    CHECK(screen_cell(screen, 4, 0)->fg == ERROR_FG);
-    CHECK(screen_cell(screen, 4, 0)->bg == ERROR_BG);
-    CHECK(screen_cell(screen, 1, 0)->fg == STATUS_FG);
+    CHECK(cell_fg(screen_cell(screen, 4, 0)) == ERROR_FG);
+    CHECK(cell_bg(screen_cell(screen, 4, 0)) == ERROR_BG);
+    CHECK(cell_fg(screen_cell(screen, 1, 0)) == STATUS_FG);
 
     /* An error with no text has no mark: there is no message. */
     message = make_message(1, "");
@@ -204,9 +219,9 @@ test_long_message(void)
 
     /* The message stops one blank before the position. */
     CHECK(screen_cell(screen, start - 2, 0)->ch != ' ');
-    CHECK(screen_cell(screen, start - 2, 0)->fg == MESSAGE_FG);
+    CHECK(cell_fg(screen_cell(screen, start - 2, 0)) == MESSAGE_FG);
     for (column = start - 1; column < COLUMNS; column++) {
-        CHECK(screen_cell(screen, column, 0)->fg == STATUS_FG);
+        CHECK(cell_fg(screen_cell(screen, column, 0)) == STATUS_FG);
     }
     screen_free(screen);
 }

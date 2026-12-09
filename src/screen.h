@@ -25,19 +25,36 @@
 
 #include <stdint.h>
 
-#define COLOUR_COUNT 16
-#define DEFAULT_FG 7
-#define DEFAULT_BG 0
+/* The number of roles: a cell holds one 8 bit role index.  The role holds the
+ * index of its foreground and of its background in the color table of the
+ * color scheme (colors.h), 256 entries.  A cell has no color of its own. */
+#define ROLE_LIMIT 256
 
-/* The numbers which fg and bg can hold: each is an index into a palette of
- * this many colors, which the front end fills from the color scheme
- * (colors.h).  A cell needs no more than 256 colors, so it stays as it is. */
-#define PALETTE_COUNT 256
+/* The role of a blank cell and of the cells of a new screen: the role text
+ * of the color scheme (colors.h, ROLE_TEXT is the number 0). */
+#define SCREEN_BLANK_ROLE 0
+
+/* The number of entries of the color table. */
+#define TABLE_COUNT 256
 
 struct rgb {
     uint8_t red;
     uint8_t green;
     uint8_t blue;
+};
+
+/*
+ * What a front end needs to turn the role of a cell into colors: the color
+ * table (TABLE_COUNT entries) and, for each role, the table entry of its
+ * foreground and of its background (ROLE_LIMIT entries each).  The arrays
+ * belong to the color scheme (colors.h); the front end keeps the pointers and
+ * reads the roles whenever it draws, so that a role of the pool which is given
+ * a new pair is seen at once.
+ */
+struct screen_colors {
+    const struct rgb *table;
+    const uint8_t *role_fg;
+    const uint8_t *role_bg;
 };
 
 /* The bits of the attribute field of a cell (the style of the text).  The
@@ -60,8 +77,7 @@ struct rgb {
 
 struct cell {
     uint32_t ch;
-    uint8_t fg;
-    uint8_t bg;
+    uint8_t role;       /* The role of the cell: its colors (colors.h). */
     uint8_t attr;       /* Zero or some of the CELL_ bits. */
     uint32_t mark[SCREEN_MARKS];    /* Combining marks, or zeros. */
 };
@@ -131,7 +147,7 @@ struct screen {
     int control_capacity;
     /* The 256 colors of the color table (item C175) which the grid of the
      * color selector and the patches with SCREEN_CTL_TABLE show exactly; the
-     * cells under them hold the nearest palette colors.  NULL when the
+     * cells under them hold a role which looks about the same.  NULL when the
      * screen has none. */
     const struct rgb *grid_table;
 };
@@ -170,19 +186,19 @@ screen_cell(const struct screen *screen, int column, int row);
 
 void
 screen_fill(struct screen *screen, int column, int row, int width, int height,
-            uint32_t ch, uint8_t fg, uint8_t bg);
+            uint32_t ch, uint8_t role);
 
 
 void
 screen_put(struct screen *screen, int column, int row, uint32_t ch,
-           uint8_t fg, uint8_t bg);
+           uint8_t role);
 
 
 /* Like screen_put, with the attribute bits of the cell.  screen_put clears
  * them. */
 void
 screen_put_styled(struct screen *screen, int column, int row, uint32_t ch,
-                  uint8_t fg, uint8_t bg, uint8_t attr);
+                  uint8_t role, uint8_t attr);
 
 
 /* Take the combining marks away from a cell. */
@@ -197,7 +213,7 @@ screen_clear_marks(struct cell *cell);
  */
 int
 screen_put_char(struct screen *screen, int column, int row, uint32_t ch,
-                uint8_t fg, uint8_t bg, uint8_t attr);
+                uint8_t role, uint8_t attr);
 
 
 /* Put a combining mark on the character which starts at the place (on both
@@ -215,7 +231,7 @@ screen_repair_wide(struct screen *screen);
 /* Like screen_fill, with the attribute bits for every cell. */
 void
 screen_fill_styled(struct screen *screen, int column, int row, int width,
-                   int height, uint32_t ch, uint8_t fg, uint8_t bg,
+                   int height, uint32_t ch, uint8_t role,
                    uint8_t attr);
 
 
@@ -241,12 +257,12 @@ screen_fit_size(int *columns, int *rows, int cell_width, int cell_height,
  * which does not fit is cut off.  Returns the number of cells written. */
 int
 screen_text(struct screen *screen, int column, int row, const char *text,
-            uint8_t fg, uint8_t bg);
+            uint8_t role);
 
 
 /* Like screen_text, with the attribute bits for every cell written. */
 int
 screen_text_styled(struct screen *screen, int column, int row,
-                   const char *text, uint8_t fg, uint8_t bg, uint8_t attr);
+                   const char *text, uint8_t role, uint8_t attr);
 
 #endif

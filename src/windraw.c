@@ -37,18 +37,6 @@
 #include <stdio.h>
 #include <string.h>
 
-#define FG_TEXT COLOR_FG(ROLE_TEXT)
-#define BG_TEXT COLOR_BG(ROLE_TEXT)
-#define FG_CURSOR COLOR_FG(ROLE_CURSOR)
-#define BG_CURSOR COLOR_BG(ROLE_CURSOR)
-#define FG_TITLE COLOR_FG(ROLE_TITLE)
-#define BG_TITLE COLOR_BG(ROLE_TITLE)
-#define FG_BORDER COLOR_FG(ROLE_BORDER)
-#define BG_BORDER COLOR_BG(ROLE_BORDER)
-#define FG_BLOCK COLOR_FG(ROLE_BLOCK)
-#define BG_BLOCK COLOR_BG(ROLE_BLOCK)
-#define FG_INACTIVE COLOR_FG(ROLE_BORDER_INACTIVE)
-#define BG_INACTIVE COLOR_BG(ROLE_BORDER_INACTIVE)
 
 #define VERTICAL_LINE 0x2502
 
@@ -91,26 +79,27 @@ windraw_glyph(uint32_t code, int valid)
 }
 
 
-/* The foreground of the cells of a part of the text with a role of the
- * scanner (enum lang_role).  The background stays that of the text. */
+/* The role of the cells of a part of the text with a role of the scanner
+ * (enum lang_role): the role comment, string and so on of the color scheme,
+ * or the role text. */
 uint8_t
 windraw_role_color(unsigned int role)
 {
     switch (role) {
     case LANG_COMMENT:
-        return COLOR_FG(ROLE_COMMENT);
+        return ROLE_COMMENT;
     case LANG_STRING:
-        return COLOR_FG(ROLE_STRING);
+        return ROLE_STRING;
     case LANG_CHARACTER:
-        return COLOR_FG(ROLE_CHARACTER);
+        return ROLE_CHARACTER;
     case LANG_KEYWORD:
-        return COLOR_FG(ROLE_KEYWORD);
+        return ROLE_KEYWORD;
     case LANG_NUMBER:
-        return COLOR_FG(ROLE_NUMBER);
+        return ROLE_NUMBER;
     case LANG_PREPROCESSOR:
-        return COLOR_FG(ROLE_PREPROCESSOR);
+        return ROLE_PREPROCESSOR;
     default:
-        return FG_TEXT;
+        return ROLE_TEXT;
     }
 }
 
@@ -139,10 +128,10 @@ class_of_role(unsigned int role)
 
 
 /*
- * The palette numbers of the colors which a person chose for the classes of
- * the language of a window (lang::NAME::color-CLASS), or -1 for a class which
- * has none.  The color is the nearest one of the scheme, leaving out the
- * numbers of the roles (16 to 73), whose colors change with the scheme.
+ * The entries of the color table of the colors which a person chose for the
+ * classes of the language of a window (lang::NAME::color-CLASS), or -1 for a
+ * class which has none.  The entry is the one of the table which has the
+ * color, else the nearest one.
  */
 static void
 class_colors(const struct windows *windows, const struct language *lang,
@@ -152,8 +141,6 @@ class_colors(const struct windows *windows, const struct language *lang,
 
     for (c = 0; c < LANG_CLASS_COUNT; c++) {
         struct rgb want;
-        int64_t best = 0;
-        unsigned int number;
 
         out[c] = -1;
         if (lang == NULL || windows->scheme == NULL ||
@@ -161,33 +148,17 @@ class_colors(const struct windows *windows, const struct language *lang,
             colors_parse_color(lang->class_color[c], &want) != 0) {
             continue;
         }
-        for (number = 0; number < PALETTE_COUNT; number++) {
-            const struct rgb *have = &windows->scheme->palette[number];
-            int64_t dr = have->red;
-            int64_t dg = have->green;
-            int64_t db = have->blue;
-            int64_t distance;
-
-            dr -= want.red;
-            dg -= want.green;
-            db -= want.blue;
-            if (number >= COLORS_ROLE_BASE && number < 2 * ROLE_COUNT + 16) {
-                continue;
-            }
-            distance = dr * dr + dg * dg + db * db;
-            if (out[c] < 0 || distance < best) {
-                out[c] = conv_uint_to_int(number);
-                best = distance;
-            }
-        }
+        out[c] = conv_uint_to_int(colors_nearest_entry(windows->scheme,
+                                                       want.red, want.green,
+                                                       want.blue));
     }
 }
 
 
 /* Draw the part of a line of text which is inside the window.  "roles" has
  * the role of every byte of the line, or is NULL; a character takes the role
- * of its first byte.  "chosen" holds the palette numbers a person chose for
- * the classes of the language, or -1 (class_colors). */
+ * of its first byte.  "chosen" holds the table entries a person chose for the
+ * classes of the language, or -1 (class_colors). */
 static void
 draw_text_line(struct screen *screen, int x, int row, int limit,
                const struct buffer *buffer, size_t line, size_t left,
@@ -223,19 +194,20 @@ draw_text_line(struct screen *screen, int x, int row, int limit,
             /* A wide character which the window cuts is left blank. */
             if (column >= left && column + cells <= left + width &&
                 x + to_int(column - left + cells) <= limit) {
-                uint8_t fg = FG_TEXT;
+                uint8_t role = ROLE_TEXT;
 
                 if (roles != NULL && offset < role_count) {
                     size_t class = class_of_role(roles[offset]);
 
-                    fg = windraw_role_color(roles[offset]);
+                    role = windraw_role_color(roles[offset]);
                     if (class != LANG_CLASS_COUNT && chosen[class] >= 0) {
-                        fg = conv_uchar(chosen[class]);
+                        role = colors_entry_on_role(conv_uint(chosen[class]),
+                                                    ROLE_TEXT);
                     }
                 }
                 shown = x + to_int(column - left);
                 screen_put_char(screen, shown, row,
-                                windraw_glyph(code, valid), fg, BG_TEXT, 0);
+                                windraw_glyph(code, valid), role, 0);
             }
             column += cells;
         }
@@ -258,8 +230,7 @@ block_cells(struct screen *screen, int x, int row, int width, size_t left,
                                         row);
 
         if (cell != NULL) {
-            cell->fg = FG_BLOCK;
-            cell->bg = BG_BLOCK;
+            cell->role = ROLE_BLOCK;
         }
     }
 }
@@ -376,8 +347,7 @@ paint_cursor(struct screen *screen, int column, int row, int limit)
     for (; column <= last; column++) {
         cell = screen_cell(screen, column, row);
         if (cell != NULL) {
-            cell->fg = FG_CURSOR;
-            cell->bg = BG_CURSOR;
+            cell->role = ROLE_CURSOR;
         }
     }
 }
@@ -394,8 +364,7 @@ draw_window(const struct windows *windows, struct window *window,
     int width;
     int height;
     int row;
-    uint8_t fg = current != 0 ? FG_TITLE : FG_INACTIVE;
-    uint8_t bg = current != 0 ? BG_TITLE : BG_INACTIVE;
+    uint8_t role = current != 0 ? ROLE_TITLE : ROLE_BORDER_INACTIVE;
     uint8_t attr = current != 0 ? CELL_BOLD : 0;
     char title[PATH_MAX + 64];
     char shown[PATH_MAX + 64];
@@ -407,8 +376,8 @@ draw_window(const struct windows *windows, struct window *window,
     if (window->width == 0 || window->height == 0) {
         return;
     }
-    screen_fill(screen, window->x, window->y, window->width, 1, ' ', fg, bg);
-    screen_fill(screen, x, y, width, height, ' ', FG_TEXT, BG_TEXT);
+    screen_fill(screen, window->x, window->y, window->width, 1, ' ', role);
+    screen_fill(screen, x, y, width, height, ' ', ROLE_TEXT);
     windraw_title(windows, window, title, sizeof title);
     room = width;
     if (single(windows) == 0 && window->term == 0) {
@@ -416,10 +385,10 @@ draw_window(const struct windows *windows, struct window *window,
                  view->column + 1);
         room = width - to_int(strlen(position));
         screen_text_styled(screen, x + width - to_int(strlen(position)),
-                           window->y, position, fg, bg, attr);
+                           window->y, position, role, attr);
     }
     fit_text(title, room > 0 ? room : 0, shown, sizeof shown);
-    screen_text_styled(screen, x, window->y, shown, fg, bg, attr);
+    screen_text_styled(screen, x, window->y, shown, role, attr);
     class_colors(windows, windows->highlight != NULL ?
                  highlight_language(windows->highlight, window->entry) : NULL,
                  chosen);
@@ -444,8 +413,8 @@ draw_window(const struct windows *windows, struct window *window,
     }
     if (window->border != 0) {
         screen_fill(screen, x + width, window->y, 1, window->height,
-                    VERTICAL_LINE, current != 0 ? FG_BORDER : FG_INACTIVE,
-                    current != 0 ? BG_BORDER : BG_INACTIVE);
+                    VERTICAL_LINE,
+                    current != 0 ? ROLE_BORDER : ROLE_BORDER_INACTIVE);
     }
     scrollbar_draw(windows, window, screen);
     if (current != 0 && window->term == 0 && view->line >= view->top &&
@@ -466,8 +435,7 @@ windraw_draw(const struct windows *windows, struct screen *screen)
     size_t count = windows_count(windows);
     size_t i;
 
-    screen_fill(screen, 0, 0, windows->columns, windows->rows, ' ', FG_TEXT,
-                BG_TEXT);
+    screen_fill(screen, 0, 0, windows->columns, windows->rows, ' ', ROLE_TEXT);
     screen_controls_clear(screen);
     if (windows->display == 0) {
         return;

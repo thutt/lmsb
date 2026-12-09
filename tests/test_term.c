@@ -38,6 +38,33 @@
 #define FUZZ_BYTES 200000
 
 
+/* The color scheme which the terminals of the tests use (the active one). */
+static struct color_scheme the_scheme;
+
+
+/* The table entry of a number of the terminal palette. */
+static uint8_t
+pal(unsigned int number)
+{
+    return conv_uchar(colors_palette_entry(&the_scheme, number));
+}
+
+
+/* The entries of the foreground and the background of the role text. */
+static uint8_t
+text_fg(void)
+{
+    return the_scheme.role_fg[ROLE_TEXT];
+}
+
+
+static uint8_t
+text_bg(void)
+{
+    return the_scheme.role_bg[ROLE_TEXT];
+}
+
+
 /* The text of a row of the grid, as UTF-8 without trailing blanks. */
 static void
 row_text(const struct term *term, int row, char *out, size_t size)
@@ -199,7 +226,7 @@ test_cursor_moves(void)
     feed(t, "\0338");
     CHECK(t->origin == 1);
     feed(t, "\033[?6l\033[31m\0337\033[0m\0338");
-    CHECK(t->fg == 4);
+    CHECK(t->fg == pal(4));
     term_free(t);
 }
 
@@ -566,37 +593,37 @@ static void
 test_colors(void)
 {
     struct term *t = make(20, 3);
-    const struct cell *c;
+    const struct term_cell *c;
     struct color_scheme scheme;
 
     colors_default(&scheme);
-    term_set_palette(t, scheme.palette);
-    term_set_colors(t, COLOR_FG(ROLE_TEXT), COLOR_BG(ROLE_TEXT));
+    term_set_palette(t, &scheme);
+    term_set_colors(t, text_fg(), text_bg());
     feed(t, "a");
     c = term_cell(t, 0, 0);
-    CHECK(c->fg == COLOR_FG(ROLE_TEXT));
-    CHECK(c->bg == COLOR_BG(ROLE_TEXT));
+    CHECK(c->fg == text_fg());
+    CHECK(c->bg == text_bg());
     CHECK(c->attr == 0);
 
     /* Red is 4 in the DOS colors, blue is 1. */
     feed(t, "\033[31mb\033[44mc\033[0md");
     c = term_cell(t, 1, 0);
-    CHECK(c->fg == 4);
-    CHECK(c->bg == COLOR_BG(ROLE_TEXT));
+    CHECK(c->fg == pal(4));
+    CHECK(c->bg == text_bg());
     c = term_cell(t, 2, 0);
-    CHECK(c->fg == 4);
-    CHECK(c->bg == 1);
+    CHECK(c->fg == pal(4));
+    CHECK(c->bg == pal(1));
     c = term_cell(t, 3, 0);
-    CHECK(c->fg == COLOR_FG(ROLE_TEXT));
-    CHECK(c->bg == COLOR_BG(ROLE_TEXT));
+    CHECK(c->fg == text_fg());
+    CHECK(c->bg == text_bg());
 
     feed(t, "\033[92;105me\033[39;49mf");
     c = term_cell(t, 4, 0);
-    CHECK(c->fg == 10);
-    CHECK(c->bg == 13);
+    CHECK(c->fg == pal(10));
+    CHECK(c->bg == pal(13));
     c = term_cell(t, 5, 0);
-    CHECK(c->fg == COLOR_FG(ROLE_TEXT));
-    CHECK(c->bg == COLOR_BG(ROLE_TEXT));
+    CHECK(c->fg == text_fg());
+    CHECK(c->bg == text_bg());
 
     feed(t, "\033[1;4;3mg\033[22mh\033[24mi\033[23mj");
     CHECK(term_cell(t, 6, 0)->attr == (CELL_BOLD | CELL_UNDERLINE |
@@ -607,48 +634,45 @@ test_colors(void)
 
     feed(t, "\033[7mk\033[27ml\033[32;41;7mm\033[0m");
     c = term_cell(t, 10, 0);
-    CHECK(c->fg == COLOR_BG(ROLE_TEXT));
-    CHECK(c->bg == COLOR_FG(ROLE_TEXT));
+    CHECK(c->fg == text_bg());
+    CHECK(c->bg == text_fg());
     c = term_cell(t, 11, 0);
-    CHECK(c->fg == COLOR_FG(ROLE_TEXT));
+    CHECK(c->fg == text_fg());
     c = term_cell(t, 12, 0);
-    CHECK(c->fg == 4);
-    CHECK(c->bg == 2);
+    CHECK(c->fg == pal(4));
+    CHECK(c->bg == pal(2));
 
     feed(t, "\033[2mn\033[0m");
-    CHECK(term_cell(t, 13, 0)->fg == TERM_DIM_COLOR);
+    CHECK(term_cell(t, 13, 0)->fg == pal(TERM_DIM_COLOR));
 
     /* 256 colors: the cube color 196 is pure red, and so is 24 bit red. */
     feed(t, "\033[2;1H\033[38;5;196ma\033[38;2;255;0;0mb\033[48;5;21mc"
          "\033[48;2;0;0;255md\033[38;5;9me\033[38;5;232mf\033[38;5;255mg");
     c = term_cell(t, 0, 1);
-    CHECK(scheme.palette[c->fg].red == 255);
-    CHECK(scheme.palette[c->fg].green == 0);
-    CHECK(scheme.palette[c->fg].blue == 0);
+    /* The table has no pure red: the nearest entry is a strong red. */
+    CHECK(scheme.table[c->fg].red >= 200);
+    CHECK(scheme.table[c->fg].green <= 90);
+    CHECK(scheme.table[c->fg].blue <= 90);
     CHECK(term_cell(t, 1, 1)->fg == c->fg);
     c = term_cell(t, 2, 1);
-    CHECK(scheme.palette[c->bg].blue >= 170);
-    CHECK(scheme.palette[c->bg].blue > scheme.palette[c->bg].red);
-    CHECK(scheme.palette[c->bg].blue > scheme.palette[c->bg].green);
+    CHECK(scheme.table[c->bg].blue >= 170);
+    CHECK(scheme.table[c->bg].blue > scheme.table[c->bg].red);
+    CHECK(scheme.table[c->bg].blue > scheme.table[c->bg].green);
     CHECK(term_cell(t, 3, 1)->bg == c->bg);
-    CHECK(term_cell(t, 4, 1)->fg == 12);
+    CHECK(term_cell(t, 4, 1)->fg == pal(12));
     c = term_cell(t, 5, 1);
-    CHECK(scheme.palette[c->fg].red < 40);
+    CHECK(scheme.table[c->fg].red < 40);
     c = term_cell(t, 6, 1);
-    CHECK(scheme.palette[c->fg].red > 230);
+    CHECK(scheme.table[c->fg].red > 230);
 
-    /* The palette numbers of the roles are never chosen. */
+    /* A 24 bit color is the entry of the table nearest to it. */
     feed(t, "\033[3;1H\033[38;2;1;2;3ma\033[38;2;254;254;254mb"
          "\033[38;2;128;64;32mc");
-    {
-        int i;
-
-        for (i = 0; i < 3; i++) {
-            c = term_cell(t, i, 2);
-            CHECK(c->fg < COLORS_ROLE_BASE ||
-                  c->fg >= COLORS_ROLE_BASE + 2 * ROLE_COUNT);
-        }
-    }
+    CHECK(term_cell(t, 0, 2)->fg == colors_nearest_entry(&scheme, 1, 2, 3));
+    CHECK(term_cell(t, 1, 2)->fg ==
+          colors_nearest_entry(&scheme, 254, 254, 254));
+    CHECK(term_cell(t, 2, 2)->fg ==
+          colors_nearest_entry(&scheme, 128, 64, 32));
 
     /* Missing parameters of 38 and 48 do no harm. */
     feed(t, "\033[38mx\033[38;5mx\033[38;2;1mx\033[48;9mx\033[0mz");
@@ -666,34 +690,36 @@ test_bright_black_and_roles(void)
     char text[64];
 
     colors_default(&scheme);
-    term_set_palette(t, scheme.palette);
+    term_set_palette(t, &scheme);
     feed(t, "\033[90;100mq\033[91;101mr\033[0m");
-    CHECK(term_cell(t, 0, 0)->fg == 8);
-    CHECK(term_cell(t, 0, 0)->bg == 8);
-    CHECK(term_cell(t, 1, 0)->fg == 12);
-    CHECK(term_cell(t, 1, 0)->bg == 12);
+    CHECK(term_cell(t, 0, 0)->fg == pal(8));
+    CHECK(term_cell(t, 0, 0)->bg == pal(8));
+    CHECK(term_cell(t, 1, 0)->fg == pal(12));
+    CHECK(term_cell(t, 1, 0)->bg == pal(12));
 
-    /* The exact color of every role is never answered with the role. */
-    for (i = COLORS_ROLE_BASE; i < COLORS_ROLE_BASE + 2 * ROLE_COUNT; i++) {
-        const struct cell *c;
+    /* The exact color of every role is answered with an entry which has
+     * exactly that color: the table holds it. */
+    for (i = 0; i < ROLE_COUNT; i++) {
+        const struct term_cell *c;
+        struct rgb fg;
+        struct rgb bg;
 
+        colors_get_role(&scheme, colors_role_of(i), &fg, &bg);
         snprintf(text, sizeof text, "\033[2;1H\033[38;2;%d;%d;%dmx\033[0m",
-                 scheme.palette[i].red, scheme.palette[i].green,
-                 scheme.palette[i].blue);
+                 fg.red, fg.green, fg.blue);
         feed(t, text);
         c = term_cell(t, 0, 1);
-        CHECK(c->fg < COLORS_ROLE_BASE ||
-              c->fg >= COLORS_ROLE_BASE + 2 * ROLE_COUNT);
+        CHECK(memcmp(&scheme.table[c->fg], &fg, sizeof fg) == 0);
     }
 
-    /* A role with a color of its own (no other palette number has it) is not
-     * the answer for that color either. */
-    scheme.palette[COLOR_FG(ROLE_TEXT)].red = 1;
-    scheme.palette[COLOR_FG(ROLE_TEXT)].green = 2;
-    scheme.palette[COLOR_FG(ROLE_TEXT)].blue = 3;
-    feed(t, "\033[2;1H\033[38;2;1;2;3mx\033[0m");
-    CHECK(term_cell(t, 0, 1)->fg != COLOR_FG(ROLE_TEXT));
-    CHECK(term_cell(t, 0, 1)->fg == 0);
+    /* An entry which is set to a color of its own is the answer for it. */
+    {
+        struct rgb own = {1, 2, 3};
+
+        CHECK(colors_table_set(&scheme, text_fg(), &own) == 0);
+        feed(t, "\033[2;1H\033[38;2;1;2;3mx\033[0m");
+        CHECK(term_cell(t, 0, 1)->fg == text_fg());
+    }
     term_free(t);
 }
 
@@ -704,11 +730,11 @@ test_erase_color(void)
     struct term *t = make(10, 2);
 
     feed(t, "\033[44m\033[2J\033[1;1H\033[K");
-    CHECK(term_cell(t, 5, 1)->bg == 1);
-    CHECK(term_cell(t, 5, 0)->bg == 1);
+    CHECK(term_cell(t, 5, 1)->bg == pal(1));
+    CHECK(term_cell(t, 5, 0)->bg == pal(1));
     CHECK(term_cell(t, 5, 0)->ch == ' ');
     feed(t, "\033[0m\033[2K");
-    CHECK(term_cell(t, 5, 0)->bg == DEFAULT_BG);
+    CHECK(term_cell(t, 5, 0)->bg == pal(TERM_DEFAULT_BG));
     term_free(t);
 }
 
@@ -881,7 +907,7 @@ static void
 test_recording_vi(void)
 {
     struct term *t = make(20, 6);
-    const struct cell *c;
+    const struct term_cell *c;
 
     feed(t, "\033[?1049h\033[22;0;0t\033[1;6r\033(B\033[m\033[4l\033[?7h"
          "\033[39;49m\033[?1h\033=\033[H\033[2J\033[6;1H\033[1m\033[7m"
@@ -895,8 +921,8 @@ test_recording_vi(void)
     ROW(t, 5, "\"f.txt\" [New]");
     c = term_cell(t, 0, 5);
     CHECK((c->attr & CELL_BOLD) != 0);
-    CHECK(c->fg == DEFAULT_BG);
-    CHECK(c->bg == DEFAULT_FG);
+    CHECK(c->fg == pal(TERM_DEFAULT_BG));
+    CHECK(c->bg == pal(TERM_DEFAULT_FG));
     CURSOR(t, 0, 0);
 
     feed(t, "\033[1;2Hhello\033[6;1H\033[K-- INSERT --\033[1;7H\033[K");
@@ -915,7 +941,7 @@ static void
 test_recording_less(void)
 {
     struct term *t = make(16, 5);
-    const struct cell *c;
+    const struct term_cell *c;
 
     feed(t, "\033[?1049h\033[?1h\033=\033[H\033[2Jline one\r\nline two\r\n"
          "line three\r\nline four\r\n\033[7mfile.txt (END)\033[27m\033[K");
@@ -923,9 +949,9 @@ test_recording_less(void)
     ROW(t, 3, "line four");
     ROW(t, 4, "file.txt (END)");
     c = term_cell(t, 15, 4);
-    CHECK(c->bg == DEFAULT_FG || c->bg == DEFAULT_BG);
-    CHECK(term_cell(t, 0, 4)->bg == DEFAULT_FG);
-    CHECK(term_cell(t, 14, 4)->bg == DEFAULT_BG);
+    CHECK(c->bg == pal(TERM_DEFAULT_FG) || c->bg == pal(TERM_DEFAULT_BG));
+    CHECK(term_cell(t, 0, 4)->bg == pal(TERM_DEFAULT_FG));
+    CHECK(term_cell(t, 14, 4)->bg == pal(TERM_DEFAULT_BG));
 
     /* Scrolling down one line with a region and a reverse index. */
     feed(t, "\033[1;4r\033[1;1H\033M\033[Hnew\033[5;1H\033[K\033[?1049l");
@@ -952,8 +978,8 @@ test_recording_top(void)
     ROW(t, 3, " 1234 root       0.0 init");
     ROW(t, 4, " 1235 user       1.5 foo");
     CHECK((term_cell(t, 2, 2)->attr & CELL_BOLD) != 0);
-    CHECK(term_cell(t, 2, 2)->bg == DEFAULT_FG);
-    CHECK(term_cell(t, 2, 3)->bg == DEFAULT_BG);
+    CHECK(term_cell(t, 2, 2)->bg == pal(TERM_DEFAULT_FG));
+    CHECK(term_cell(t, 2, 3)->bg == pal(TERM_DEFAULT_BG));
     feed(t, "\033[4;18H1.5\033[5;18H0.0");
     ROW(t, 3, " 1234 root       1.5 init");
     ROW(t, 4, " 1235 user       0.0 foo");
@@ -965,7 +991,7 @@ static void
 test_recording_ls_color(void)
 {
     struct term *t = make(30, 4);
-    const struct cell *c;
+    const struct term_cell *c;
 
     feed(t, "\033[0m\033[01;34mdir\033[0m  \033[01;32mrun.sh\033[0m  "
          "\033[0;31mbad\033[0m  file.txt\r\n\033[01;36mlink\033[0m -> "
@@ -973,18 +999,18 @@ test_recording_ls_color(void)
     ROW(t, 0, "dir  run.sh  bad  file.txt");
     ROW(t, 1, "link -> target");
     c = term_cell(t, 0, 0);
-    CHECK(c->fg == 1);
+    CHECK(c->fg == pal(1));
     CHECK((c->attr & CELL_BOLD) != 0);
     c = term_cell(t, 3, 0);
-    CHECK(c->fg == DEFAULT_FG);
+    CHECK(c->fg == pal(TERM_DEFAULT_FG));
     CHECK(c->attr == 0);
     c = term_cell(t, 5, 0);
-    CHECK(c->fg == 2);
+    CHECK(c->fg == pal(2));
     c = term_cell(t, 13, 0);
-    CHECK(c->fg == 4);
+    CHECK(c->fg == pal(4));
     CHECK((c->attr & CELL_BOLD) == 0);
     c = term_cell(t, 0, 1);
-    CHECK(c->fg == 3);
+    CHECK(c->fg == pal(3));
     term_free(t);
 }
 
@@ -1110,7 +1136,7 @@ test_default_colors_set_later(void)
     feed(t, "\033[44m\033[1;1H\033[Kz\033[0m");
     term_set_colors(t, 22, 23);
     CHECK(term_cell(t, 3, 1)->bg == 23);
-    CHECK(term_cell(t, 0, 0)->bg == 1);
+    CHECK(term_cell(t, 0, 0)->bg == pal(1));
     term_set_colors(t, 20, 21);
     feed(t, "\033[H\033[2Jxy");
     CHECK(term_cell(t, 0, 0)->bg == 21);
@@ -1125,7 +1151,7 @@ test_default_colors_set_later(void)
 static void
 test_cells_text(void)
 {
-    struct cell cells[6];
+    struct term_cell cells[6];
     char out[32];
     size_t n;
     int i;
@@ -1367,7 +1393,7 @@ make_stream(char *out, size_t size)
 /* Whether two arrays of cells are equal, field by field: the padding of a cell
  * has no value, so the bytes of the cells must not be compared. */
 static int
-cells_equal(const struct cell *x, const struct cell *y, size_t count)
+cells_equal(const struct term_cell *x, const struct term_cell *y, size_t count)
 {
     size_t i;
 
@@ -1407,8 +1433,8 @@ same_state(const struct term *a, const struct term *b)
     }
     for (row = 0; row < a->rows; row++) {
         for (column = 0; column < a->columns; column++) {
-            const struct cell *x = term_cell(a, column, row);
-            const struct cell *y = term_cell(b, column, row);
+            const struct term_cell *x = term_cell(a, column, row);
+            const struct term_cell *y = term_cell(b, column, row);
 
             if (x->ch != y->ch || x->fg != y->fg || x->bg != y->bg ||
                 x->attr != y->attr) {
@@ -1499,17 +1525,17 @@ grid_sane(const struct term *t)
     }
     for (row = 0; row < t->rows; row++) {
         for (column = 0; column < t->columns; column++) {
-            const struct cell *c = term_cell(t, column, row);
+            const struct term_cell *c = term_cell(t, column, row);
 
             if (c->ch == TERM_WIDE_TAIL) {
-                const struct cell *head = column > 0 ?
+                const struct term_cell *head = column > 0 ?
                     term_cell(t, column - 1, row) : NULL;
 
                 if (head == NULL || term_char_width(head->ch) != 2) {
                     return 0;
                 }
             } else if (term_char_width(c->ch) == 2) {
-                const struct cell *tail = column + 1 < t->columns ?
+                const struct term_cell *tail = column + 1 < t->columns ?
                     term_cell(t, column + 1, row) : NULL;
 
                 if (tail == NULL || tail->ch != TERM_WIDE_TAIL) {
@@ -1590,6 +1616,8 @@ test_fuzz(void)
 int
 main(void)
 {
+    colors_default(&the_scheme);
+    colors_activate(&the_scheme);
     test_text_and_wrap();
     test_no_autowrap();
     test_control_characters();

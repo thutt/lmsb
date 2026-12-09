@@ -1180,9 +1180,11 @@ test_keys(void)
     press("Alt-F12");
     CHECK(value_of("th::marked") == 3);
 
-    /* A key which has no command does nothing, and says nothing. */
-    CHECK_STR(string_of("th::assignment \"<Ctrl-F2>\""), "");
-    press("Ctrl-F2");
+    /* Ctrl-F2 has the command of the language editor (item C174); a key
+     * which has no command (Shift-Ctrl-F12) does nothing, and says nothing. */
+    CHECK_STR(string_of("th::assignment \"<Ctrl-F2>\""), "langcfg::edit");
+    CHECK_STR(string_of("th::assignment \"<Shift-Ctrl-F12>\""), "");
+    press("Shift-Ctrl-F12");
     CHECK_STR(last_message(), "");
     CHECK(value_of("th::where") == 3006);
 

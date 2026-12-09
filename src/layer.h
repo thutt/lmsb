@@ -50,28 +50,23 @@
 #define LAYER_STACK_MAX 16
 
 /*
- * The colours of menus, dialogs and the prompt: palette numbers of the roles
- * of the color scheme (colors.h), so that a scheme changes them.  The text of
- * a dialog and of a menu has the roles dialog and menu, a chosen item the
- * role selected, the hot key letters the role hotkey, items which cannot be
- * chosen the role disabled, the input fields and lists the role text, an
- * error of a dialog the role error and the prompt row the role message.
+ * The roles of menus, dialogs and the prompt (colors.h), so that a scheme
+ * changes them.  The text of a dialog and of a menu has the roles dialog and
+ * menu, a chosen item the role selected, the hot key letters the role hotkey,
+ * items which cannot be chosen the role disabled, the input fields and lists
+ * the role text, an error of a dialog the role error and the prompt row the
+ * role message.  A hot key letter or a disabled item is drawn with the
+ * foreground of its role on the background of the item (colors_mix_role).
  */
-#define LAYER_TEXT_FG COLOR_FG(ROLE_DIALOG)
-#define LAYER_TEXT_BG COLOR_BG(ROLE_DIALOG)
-#define LAYER_MENU_FG COLOR_FG(ROLE_MENU)
-#define LAYER_MENU_BG COLOR_BG(ROLE_MENU)
-#define LAYER_SELECT_FG COLOR_FG(ROLE_SELECTED)
-#define LAYER_SELECT_BG COLOR_BG(ROLE_SELECTED)
-#define LAYER_DISABLED_FG COLOR_FG(ROLE_DISABLED)
-#define LAYER_HOT_FG COLOR_FG(ROLE_HOTKEY)
-#define LAYER_FIELD_FG COLOR_FG(ROLE_TEXT)
-#define LAYER_FIELD_BG COLOR_BG(ROLE_TEXT)
-#define LAYER_FOCUS_FG COLOR_FG(ROLE_SELECTED)
-#define LAYER_FOCUS_BG COLOR_BG(ROLE_SELECTED)
-#define LAYER_ERROR_FG COLOR_FG(ROLE_ERROR)
-#define LAYER_PROMPT_FG COLOR_FG(ROLE_MESSAGE)
-#define LAYER_PROMPT_BG COLOR_BG(ROLE_MESSAGE)
+#define LAYER_TEXT ROLE_DIALOG
+#define LAYER_MENU ROLE_MENU
+#define LAYER_SELECT ROLE_SELECTED
+#define LAYER_DISABLED ROLE_DISABLED
+#define LAYER_HOT ROLE_HOTKEY
+#define LAYER_FIELD ROLE_TEXT
+#define LAYER_FOCUS ROLE_SELECTED
+#define LAYER_ERROR ROLE_ERROR
+#define LAYER_PROMPT ROLE_MESSAGE
 
 /* A cell with this character lets the screen below show through. */
 #define LAYER_TRANSPARENT 0x7fffffffu
@@ -173,45 +168,14 @@ layer_fold(uint32_t code);
 
 
 /*
- * The palette which the numbers of the cells mean, so that the code which
- * draws a chosen item can tell whether the colors of the role selected show
- * it (a scheme may give the text the very color of the selection).  The
- * program sets it when the scheme changes; with none, only equal numbers are
- * taken to look alike.
+ * The role of a chosen item of a list or a menu.  It is the role "selected"
+ * of the scheme, unless the background of that role hardly differs from the
+ * background of the other items (the contrast ratio is under 1.5): then the
+ * item is drawn with the role of the others turned round, so that the chosen
+ * item can always be seen.
  */
-void
-layer_set_palette(const struct rgb *palette);
-
-
-/* The palette which layer_set_palette gave, or NULL when there is none. */
-const struct rgb *
-layer_palette(void);
-
-
-/*
- * The color table of the scheme (256 colors, item C175), which the color
- * selector shows.  The program sets it when the scheme changes; with none the
- * selector shows the palette.
- */
-void
-layer_set_table(const struct rgb *table);
-
-
-/* The table which layer_set_table gave, or NULL when there is none. */
-const struct rgb *
-layer_table(void);
-
-
-/*
- * The colors of a chosen item of a list or a menu.  They are the colors
- * "selected" of the scheme, unless the background of those hardly differs
- * from the background of the other items (the contrast ratio is under 1.5):
- * then the item is drawn with the colors of the others turned round, so that
- * the chosen item can always be seen.
- */
-void
-layer_highlight(uint8_t selected_fg, uint8_t selected_bg, uint8_t plain_fg,
-                uint8_t plain_bg, uint8_t *fg, uint8_t *bg);
+uint8_t
+layer_highlight(uint8_t selected, uint8_t plain);
 
 
 /*
