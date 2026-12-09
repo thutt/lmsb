@@ -1,0 +1,693 @@
+/*
+ * Copyright (c) 2026 Logic Magicians Software
+ *
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * Test of the data of the help system (macros/helpdata.cb): the reading of
+ * help files and the problems it reports, the merge of topics, the lookup by
+ * name, alias and command, the filter of the index (against a model), the
+ * page of a topic, the links of a line, the history, and the help files of
+ * the program: every link and every "see also" leads to a topic, and every
+ * topic has a title.  This is the macro version of the former unit test
+ * tests/test_help.c of the C data layer.  Columns count from one.  The
+ * driver tests/test_help.c runs "help_data::run" and expects the empty string;
+ * the text of a failure is the first line of the problem.
+ */
+
+module help_data {
+    static string failed;
+    static int seed;
+
+
+    /* Note a failed check; the first message stays. */
+    static void check(int ok, string what)
+    {
+        if (ok == 0 && failed == "") {
+            failed = what;
+        }
+    }
+
+
+    static string num(int n)
+    {
+        string t;
+
+        sprintf(t, "%d", n);
+
+        return t;
+    }
+
+
+    /* The lines of a text which ends every line with a line feed. */
+    static list lines_of(string text)
+    {
+        list pieces;
+
+        pieces = list_split(text, "\n");
+        list_remove(pieces, list_count(pieces));
+
+        return pieces;
+    }
+
+
+    /* Make the table from a text; the problem, or "". */
+    static string load_text_ok(string text)
+    {
+        string problem;
+
+        problem = helpdata::load_text("t.hlp", lines_of(text));
+        helpdata::finish();
+
+        return problem;
+    }
+
+
+    static void fresh(string text)
+    {
+        helpdata::clear();
+        check(load_text_ok(text) == "", "load of " + text);
+    }
+
+
+    static string sample(void)
+    {
+        return "# A comment.\n" +
+            "%topic Alpha Topic\n" +
+            "%title The first one\n" +
+            "%group Letters\n" +
+            "%alias first\n" +
+            "%alias The   Alpha\n" +
+            "%command alpha\n" +
+            "%command alpha 2\n" +
+            "%see Beta\n" +
+            "%see Missing Topic\n" +
+            "\n" +
+            "First line of alpha.\n" +
+            "\\% A line which starts with a percent.\n" +
+            "\\# A line which starts with a number sign.\n" +
+            "\\x stays.\n" +
+            "\n" +
+            "\n" +
+            "%topic beta\n" +
+            "%title The second\n" +
+            "Text of beta, see [[Alpha Topic]] and [[nothing]].\n" +
+            "%topic ALPHA   topic\n" +
+            "%title Not taken\n" +
+            "%group Not this\n" +
+            "More of alpha.\n" +
+            "\n" +
+            "\n";
+    }
+
+
+    /* The problem which loading the text gives, or "none". */
+    static string problem_of(string text)
+    {
+        string problem;
+
+        helpdata::clear();
+        problem = helpdata::load_text("t.hlp", lines_of(text));
+        if (problem == "") {
+            return "none";
+        }
+
+        return problem;
+    }
+
+
+    static void test_read(void)
+    {
+        list page;
+        string text;
+
+        fresh(sample());
+        check(helpdata::count() == 2, "read: two topics");
+        check(helpdata::name(1) == "Alpha Topic", "read: name 1");
+        check(helpdata::title(1) == "The first one", "read: title");
+        check(helpdata::group(1) == "Letters", "read: group");
+        check(list_count(helpdata::see(1)) == 2, "read: see count");
+        check(helpdata::name(2) == "beta", "read: name 2");
+        text = "First line of alpha.\n" +
+            "% A line which starts with a percent.\n" +
+            "# A line which starts with a number sign.\n" +
+            "\\x stays.\n" +
+            "\n" +
+            "More of alpha.\n";
+        check(helpdata::text(1) == text, "read: merged text");
+        page = helpdata::page(1);
+        check(list_join(page, "|") ==
+              "Alpha Topic|===========|The first one|Group: Letters||" +
+              "First line of alpha.|" +
+              "% A line which starts with a percent.|" +
+              "# A line which starts with a number sign.|" +
+              "\\x stays.||More of alpha.||" +
+              "See also: [[beta]]  [[Missing Topic]]",
+              "read: page 1 " + list_join(page, "|"));
+        page = helpdata::page(2);
+        check(list_join(page, "|") ==
+              "beta|====|The second||" +
+              "Text of beta, see [[Alpha Topic]] and [[nothing]].|",
+              "read: page 2 " + list_join(page, "|"));
+        fresh("%topic a\n%group B\nx\n%topic b\n");
+        page = helpdata::page(1);
+        check(list_find(page, "Group: [[b]]") != 0, "read: group link");
+        check(list_join(helpdata::page(2), "|") == "b|=|",
+              "read: empty page");
+        check(helpdata::find("a") == 1, "read: find a");
+    }
+
+
+    /* The list of related topics wraps before the 80th column, and goes on
+     * under the first name. */
+    static void test_see_wrap(void)
+    {
+        string text;
+        list page;
+        int i;
+        int with_links;
+
+        text = "%topic Hub\nbody\n";
+        i = 0;
+        while (i < 12) {
+            text += "%see Related topic number " + num(i) + "\n";
+            i++;
+        }
+        fresh(text);
+        page = helpdata::page(1);
+        with_links = 0;
+        i = 1;
+        while (i <= list_count(page)) {
+            check(strlen(list_get(page, i)) <= 80, "wrap: line length");
+            if (index(list_get(page, i), "[[") != 0) {
+                with_links++;
+            }
+            i++;
+        }
+        check(with_links == 6, "wrap: six lines with links " + num(with_links));
+        check(list_find(page, "See also: [[Related topic number 0]]  " +
+                        "[[Related topic number 1]]") != 0, "wrap: first");
+        check(list_find(page, "          [[Related topic number 2]]  " +
+                        "[[Related topic number 3]]") != 0, "wrap: second");
+    }
+
+
+    static void test_problems(void)
+    {
+        string longline;
+        string eacute;
+        string cr;
+        int i;
+
+        check(problem_of("text\n") ==
+              "t.hlp:1: text comes before the first %topic", "problem 1");
+        check(problem_of("%title x\n") ==
+              "t.hlp:1: a directive comes before the first %topic",
+              "problem 2");
+        check(problem_of("%topic a\n%nothing x\n") ==
+              "t.hlp:2: this directive is not known", "problem 3");
+        check(problem_of("%topic\n") ==
+              "t.hlp:1: a topic name has 1 to 80 bytes", "problem 4");
+        check(problem_of("%topic a [[b]]\n") ==
+              "t.hlp:1: a topic name has no double brackets", "problem 5");
+        check(problem_of("%topic a\n%title\n") ==
+              "t.hlp:2: the directive has no text", "problem 6");
+        check(problem_of("%topic a\n\tx\n") ==
+              "t.hlp:2: the line has a tab", "problem 7");
+        sprintf(eacute, "%c", 233);
+        check(problem_of("%topic a\nx" + eacute + "\n") ==
+              "t.hlp:2: the line has a character which is not printable " +
+              "ASCII", "problem 8");
+        sprintf(cr, "%c", 13);
+        check(problem_of("%topic a\nx" + cr + "\n") ==
+              "t.hlp:2: the line has a character which is not printable " +
+              "ASCII", "problem 9");
+        longline = "";
+        i = 0;
+        while (i < 81) {
+            longline += "x";
+            i++;
+        }
+        check(problem_of("%topic a\n" + longline + "\n") ==
+              "t.hlp:2: the line is longer than 80 columns", "problem 10");
+        check(problem_of("%topic a\n" + substr(longline, 2, 80) + "\n") ==
+              "none", "problem 11");
+    }
+
+
+    static void test_lookup(void)
+    {
+        list commands;
+
+        fresh(sample());
+        check(helpdata::find("alpha topic") == 1, "lookup 1");
+        check(helpdata::find("  ALPHA    Topic ") == 1, "lookup 2");
+        check(helpdata::find("first") == 1, "lookup 3");
+        check(helpdata::find("the alpha") == 1, "lookup 4");
+        check(helpdata::find("Beta") == 2, "lookup 5");
+        check(helpdata::find("alpha") == 0, "lookup 6");
+        check(helpdata::find("") == 0, "lookup 7");
+        check(helpdata::find("   ") == 0, "lookup 8");
+        check(helpdata::for_command("alpha") == 1, "command 1");
+        check(helpdata::for_command("alpha 2") == 1, "command 2");
+        check(helpdata::for_command("alpha 3") == 1, "command 3");
+        check(helpdata::for_command("  alpha  ") == 1, "command 4");
+        check(helpdata::for_command("beta") == 0, "command 5");
+        check(helpdata::for_command("") == 0, "command 6");
+        check(helpdata::for_command("alp") == 0, "command 7");
+        commands = helpdata::commands(1);
+        check(list_join(commands, "|") == "alpha|alpha 2", "commands of 1");
+        check(list_count(helpdata::commands(2)) == 0, "commands of 2");
+
+        /* A second load adds, and the numbers are those of the new order. */
+        check(load_text_ok("%topic 0 first\n%command zero\n") == "",
+              "second load");
+        check(helpdata::count() == 3, "second count");
+        check(helpdata::find("0 first") == 1, "second find 1");
+        check(helpdata::find("alpha topic") == 2, "second find 2");
+        check(helpdata::for_command("alpha") == 2, "second command 1");
+        check(helpdata::for_command("zero") == 1, "second command 2");
+        helpdata::clear();
+        check(helpdata::count() == 0, "clear");
+    }
+
+
+    static void test_fold(void)
+    {
+        check(helpdata::fold("  Hello \t WORLD  ") == "hello world", "fold 1");
+        check(helpdata::fold("") == "", "fold 2");
+        check(helpdata::fold("   ") == "", "fold 3");
+    }
+
+
+    /* ---- The filter, against a model ---- */
+
+    static string word(int n)
+    {
+        list words;
+
+        words = ["alpha", "Beta", "gamma", "delta", "Key", "buffer", "window",
+                 "mark", "SEARCH", "file", "write", "undo"];
+
+        return list_get(words, n + 1);
+    }
+
+
+    static int random(int limit)
+    {
+        seed = (seed * 1103515245 + 12345) % 2147483648;
+
+        return (seed / 65536) % limit;
+    }
+
+
+    static string phrase(int words)
+    {
+        string out;
+        int i;
+
+        out = "";
+        i = 0;
+        while (i < words) {
+            if (i > 0) {
+                out += " ";
+            }
+            out += word(random(12));
+            i++;
+        }
+
+        return out;
+    }
+
+
+    /* The model of the filter, from the rules, with plain loops. */
+    static list model_filter(list names, list titles, list aliases,
+                             string query)
+    {
+        list found;
+        list words;
+        list nothing;
+        string whole;
+        string name;
+        string hay;
+        int rank;
+        int n;
+        int w;
+        int all;
+        int mine;
+
+        words = list_split(helpdata::fold(query), " ");
+        whole = helpdata::fold(query);
+        if (whole == "") {
+            words = nothing;
+        }
+        rank = 0;
+        while (rank < 4) {
+            n = 1;
+            while (n <= list_count(names)) {
+                name = lower(list_get(names, n));
+                hay = name + "\n" + lower(list_get(titles, n)) + "\n" +
+                    lower(list_get(aliases, n));
+                all = 1;
+                w = 1;
+                while (w <= list_count(words)) {
+                    if (index(hay, list_get(words, w)) == 0) {
+                        all = 0;
+                    }
+                    w++;
+                }
+                if (all != 0) {
+                    mine = 3;
+                    if (whole == "") {
+                        mine = 2;
+                    } else if (name == whole) {
+                        mine = 0;
+                    } else if (substr(name, 1, strlen(whole)) == whole) {
+                        mine = 1;
+                    } else if (index(name, whole) != 0) {
+                        mine = 2;
+                    }
+                    if (mine == rank) {
+                        list_append(found, n);
+                    }
+                }
+                n++;
+            }
+            rank++;
+        }
+
+        return found;
+    }
+
+
+    static void test_filter_model(void)
+    {
+        list names;
+        list titles;
+        list aliases;
+        list want;
+        list got;
+        string text;
+        string query;
+        string w;
+        string number;
+        int n;
+        int round;
+        int kind;
+
+        seed = 12345;
+        text = "";
+        n = 0;
+        while (n < 60) {
+            sprintf(number, "%02d", n);
+            list_append(names, number + " " + phrase(1 + random(2)));
+            list_append(titles, phrase(random(4)));
+            list_append(aliases, phrase(random(3)));
+            text += "%topic " + list_get(names, n + 1) + "\n";
+            if (list_get(titles, n + 1) != "") {
+                text += "%title " + list_get(titles, n + 1) + "\n";
+            }
+            if (list_get(aliases, n + 1) != "") {
+                text += "%alias " + list_get(aliases, n + 1) + "\n";
+            }
+            text += "x\n";
+            n++;
+        }
+        fresh(text);
+        check(helpdata::count() == 60, "model: 60 topics");
+        round = 0;
+        while (round < 600) {
+            kind = random(5);
+            if (kind == 0) {
+                query = "";
+            } else if (kind == 1) {
+                sprintf(query, "%02d", random(60));
+            } else if (kind == 2) {
+                w = word(random(12));
+                query = substr(w, 1, 1 + random(strlen(w)));
+            } else {
+                query = phrase(1 + random(3));
+            }
+            want = model_filter(names, titles, aliases, query);
+            got = helpdata::filter(query);
+            check(list_join(got, ",") == list_join(want, ","),
+                  "model: query \"" + query + "\" gave " +
+                  list_join(got, ",") + " wanted " + list_join(want, ","));
+            round++;
+        }
+        check(list_count(helpdata::filter("")) == 60, "model: all");
+    }
+
+
+    static void test_filter_ranks(void)
+    {
+        fresh("%topic copy\nx\n" +
+              "%topic copy_file\nx\n" +
+              "%topic file copy\nx\n" +
+              "%topic other\n%title a copy of the thing\nx\n" +
+              "%topic zebra\n%alias copy me\nx\n");
+        check(list_join(helpdata::filter("COPY"), ",") == "1,2,3,4,5",
+              "ranks 1");
+        check(list_count(helpdata::filter("copy file")) == 2, "ranks 2");
+        check(list_count(helpdata::filter("file copy")) == 2, "ranks 3");
+        check(list_get(helpdata::filter("file copy"), 1) == 3, "ranks 4");
+        check(list_count(helpdata::filter("nothing")) == 0, "ranks 5");
+        check(list_count(helpdata::filter("  ")) == 5, "ranks 6");
+    }
+
+
+    /* The columns of the C test were from zero; here from one. */
+    static void test_links(void)
+    {
+        string line;
+        string x;
+        int i;
+
+        line = "See [[one]] and [[two words]], not [[a] or [[]].";
+        check(helpdata::link(line, 5) == 5, "link 1");
+        check(helpdata::link_name() == "one", "link name 1");
+        check(helpdata::link(line, 11) == 5, "link 2");
+        check(helpdata::link(line, 12) == 0, "link 3");
+        check(helpdata::link(line, 4) == 0, "link 4");
+        check(helpdata::link(line, 17) == 17, "link 5");
+        check(helpdata::link_name() == "two words", "link name 2");
+        check(helpdata::link(line, 29) == 17, "link 6");
+        check(helpdata::link(line, 30) == 0, "link 7");
+        check(helpdata::link(line, 41) == 0, "link 8");
+
+        check(helpdata::link_next(line, 0) == 5, "next 1");
+        check(helpdata::link_next(line, 4) == 5, "next 2");
+        check(helpdata::link_next(line, 5) == 17, "next 3");
+        check(helpdata::link_name() == "two words", "next name");
+        check(helpdata::link_next(line, 17) == 0, "next 4");
+
+        check(helpdata::link_prev(line, 5) == 0, "prev 1");
+        check(helpdata::link_prev(line, 6) == 5, "prev 2");
+        check(helpdata::link_prev(line, 17) == 5, "prev 3");
+        check(helpdata::link_prev(line, 18) == 17, "prev 4");
+        check(helpdata::link_prev(line, 1001) == 17, "prev 5");
+        check(helpdata::link_prev("none here", 6) == 0, "prev 6");
+        check(helpdata::link("", 1) == 0, "link empty");
+        check(helpdata::link_next("[[x]]", 0) == 1, "next x");
+        check(helpdata::link_name() == "x", "next x name");
+
+        /* A link has no brackets inside and 1 to 80 bytes. */
+        check(helpdata::link("[[a[b]]", 1) == 0, "bracket 1");
+        check(helpdata::link("[[[a]]", 1) == 0, "bracket 2");
+        check(helpdata::link("[[[a]]", 2) == 2, "bracket 3");
+        check(helpdata::link("[[]]", 1) == 0, "bracket 4");
+        x = "";
+        i = 0;
+        while (i < 81) {
+            x += "x";
+            i++;
+        }
+        check(helpdata::link("[[" + x + "]]", 1) == 0, "81 bytes");
+        check(helpdata::link("[[" + substr(x, 2, 80) + "]]", 1) == 1,
+              "80 bytes");
+    }
+
+
+    static void test_history(void)
+    {
+        helpdata::clear();
+        check(helpdata::history_place() == 0, "history 1");
+        check(helpdata::back() == 0, "history 2");
+        check(helpdata::forward() == 0, "history 3");
+        helpdata::visit(5);
+        helpdata::visit(5);
+        check(list_count(helpdata::history()) == 1, "history 4");
+        helpdata::finish();
+        check(list_count(helpdata::history()) == 0, "history 5");
+        helpdata::visit(5);
+        check(helpdata::back() == 0, "history 6");
+        helpdata::visit(7);
+        helpdata::visit(9);
+        check(list_count(helpdata::history()) == 3, "history 7");
+        check(helpdata::history_place() == 3, "history 8");
+        check(helpdata::back() == 7, "history 9");
+        check(helpdata::back() == 5, "history 10");
+        check(helpdata::back() == 0, "history 11");
+        check(helpdata::history_place() == 1, "history 12");
+        check(helpdata::forward() == 7, "history 13");
+        helpdata::visit(7);
+        check(list_count(helpdata::history()) == 3, "history 14");
+        helpdata::visit(1);
+        check(list_join(helpdata::history(), ",") == "5,7,1", "history 15");
+        check(helpdata::forward() == 0, "history 16");
+        {
+            int i;
+
+            i = 0;
+            while (i < 100) {
+                helpdata::visit(100 + i);
+                i++;
+            }
+            check(list_count(helpdata::history()) == 103, "history 17");
+            check(helpdata::back() == 198, "history 18");
+        }
+    }
+
+
+    /* Every link of every topic, and every name of "see", is a topic. */
+    static void check_links(int first, int last)
+    {
+        list text;
+        string line;
+        string bad;
+        int topic;
+        int i;
+        int k;
+        int start;
+
+        topic = first;
+        while (topic <= last) {
+            check(helpdata::title(topic) != "", "no title: " +
+                  helpdata::name(topic));
+            text = helpdata::see(topic);
+            k = 1;
+            while (k <= list_count(text)) {
+                if (helpdata::find(list_get(text, k)) == 0) {
+                    check(0, "topic " + helpdata::name(topic) + ": see " +
+                          list_get(text, k) + " is no topic");
+                }
+                k++;
+            }
+            if (helpdata::group(topic) != "" &&
+                helpdata::find(helpdata::group(topic)) == 0) {
+                check(0, "topic " + helpdata::name(topic) + ": group " +
+                      helpdata::group(topic) + " is no topic");
+            }
+            text = helpdata::page(topic);
+            i = 1;
+            while (i <= list_count(text)) {
+                line = list_get(text, i);
+                check(strlen(line) <= 80, "long line in " +
+                      helpdata::name(topic));
+                if (index(line, "[[") != 0) {
+                    start = helpdata::link_next(line, 0);
+                    while (start != 0) {
+                        if (helpdata::find(helpdata::link_name()) == 0) {
+                            bad = helpdata::link_name();
+                            check(0, "topic " + helpdata::name(topic) +
+                                  ": the link " + bad + " is no topic");
+                        }
+                        start = helpdata::link_next(line, start);
+                    }
+                }
+                i++;
+            }
+            topic++;
+        }
+    }
+
+
+    /* The files of the program (they are made by the driver). */
+    static void test_shipped_load(void)
+    {
+        check(helpdata::load() > 500, "shipped: more than 500 topics");
+        check(helpdata::find("Help") != 0, "shipped: Help");
+        check(helpdata::find("help::context") != 0, "shipped: help::context");
+        check(helpdata::find("strlen") != 0, "shipped: strlen");
+        check(helpdata::find("font::size") != 0, "shipped: font::size");
+        check(helpdata::find("Language files") != 0, "shipped: Language files");
+        check(helpdata::find("Manuals") != 0, "shipped: Manuals");
+        check(helpdata::find("Manual index") != 0, "shipped: Manual index");
+        check(helpdata::find("Manual: The language Forth") != 0,
+              "shipped: Manual Forth");
+        check(helpdata::find("manual lang-forth") != 0, "shipped: lang-forth");
+        check(helpdata::find("manual prog-keys") != 0, "shipped: prog-keys");
+        check(helpdata::find("manual mac-help") != 0, "shipped: mac-help");
+        check(helpdata::find("Index: forth language") != 0,
+              "shipped: Index forth");
+        check(helpdata::for_command("write_buffer") != 0, "shipped: command 1");
+        check(helpdata::for_command("mark 3") != 0, "shipped: command 2");
+        check(helpdata::for_command("help::key_lookup") != 0,
+              "shipped: command 3");
+    }
+
+
+    /* The checks of the files of the program, in slices of the topics so
+     * that one call stays inside the time limit of a run. */
+    string shipped_slice(int slice)
+    {
+        int total;
+        int first;
+        int last;
+
+        failed = "";
+        if (slice == 0) {
+            test_shipped_load();
+
+            return failed;
+        }
+        total = helpdata::count();
+        first = (slice - 1) * 200 + 1;
+        last = first + 199;
+        if (last > total) {
+            last = total;
+        }
+        if (first <= total) {
+            check_links(first, last);
+        }
+
+        return failed;
+    }
+
+
+    /* The number of slices of shipped_slice, after slice 0 ran. */
+    int shipped_slices(void)
+    {
+        return (helpdata::count() + 199) / 200;
+    }
+
+
+    /* The tests which need no file; the empty string when all passed. */
+    string run(void)
+    {
+        failed = "";
+        test_read();
+        test_see_wrap();
+        test_problems();
+        test_lookup();
+        test_fold();
+        test_filter_model();
+        test_filter_ranks();
+        test_links();
+        test_history();
+
+        return failed;
+    }
+}

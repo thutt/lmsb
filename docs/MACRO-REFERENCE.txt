@@ -7055,6 +7055,12 @@ which is pushed back is handled after the command which pushed it.
       comments, go into the list.  Returns how many, 0 if the file is not
       there.
 
+  read_data_lines (string name, out list lines)
+      Every line of a data file of the macro path, as it is (blank lines,
+      comments and a carriage return stay), goes into the list.  Returns how
+      many, -1 if the file is not there.  A last line without a line end
+      counts; the end of the last line makes no empty line.
+
   user_keys_file ()
       The path of the key file of the user (in the configuration directory),
       or "".
@@ -7345,6 +7351,25 @@ which is pushed back is handled after the command which pushed it.
 
               return read_data_file("keytables/no_such.keys", found);
           }
+
+          // read_data_lines keeps the comments and the blank lines, and says
+          // -1 for a file which is not there.
+          int raw(void)
+          {
+              list found;
+              int count = read_data_lines("keytables/common.keys", found);
+              list kept;
+              int all = read_data_file("keytables/common.keys", kept);
+
+              return count > all && list_count(found) == count;
+          }
+
+          int raw_missing(void)
+          {
+              list found;
+
+              return read_data_lines("keytables/no_such.keys", found);
+          }
       }
   [keys_tables.expect]
       editor
@@ -7354,6 +7379,10 @@ which is pushed back is handled after the command which pushed it.
       result 1
       run keys_tables::missing
       result 0
+      run keys_tables::raw
+      result 1
+      run keys_tables::raw_missing
+      result -1
 
   [keys_user.cb]
       module keys_user {
@@ -9516,83 +9545,116 @@ none, and mouse_paste returns 0.
 
 9.24  Help
 
-The help system (macros/help.cb, docs/HELP-DESIGN.txt) is written on these
-primitives.  The topics are read from the help files named in the file
-help/files.txt of the macro path; the text of a topic is data.  A topic has a
-number, from 1, in the order of the names (letters of different case count as
-the same); a number is good until help_load runs again.  A number which is no
-topic is an error of the macro.  A column counts from 1.  A link is a topic
-name between double square brackets, [[like this]], of 1 to 80 characters
-which are not brackets.
+The help system (macros/help.cb, docs/HELP-DESIGN.txt) is written on the
+module helpdata (macros/helpdata.cb), which holds the data, and on one
+primitive.  The topics are read from the help files named in the file
+help/files.txt of the macro path with read_data_lines; the text of a topic is
+data.  A topic has a number, from 1, in the order of the names (letters of
+different case count as the same); a number is good until helpdata::load or
+helpdata::finish runs again.  A number which is no topic is an error of the
+macro (the index of a list).  A column counts from 1.  A link is a topic name
+between double square brackets, [[like this]], of 1 to 80 characters which
+are not brackets.
 
-  help_load ()
+  helpdata::load ()
       Reads the help files again and makes the topics and the history anew.
       A file which is wrong is reported as an error message with its name and
       line, and the topics before the wrong line stay.  Returns the number of
       topics.
 
-  help_count ()
-      The number of topics, 0 until help_load ran.
+  helpdata::clear ()
+      Forgets every topic, alias, command and the history.
 
-  help_name (int topic)
+  helpdata::load_text (string label, list lines)
+      Adds the lines of one help file to the table; label is the name of the
+      file in a message.  Returns "", or the problem as "LABEL:LINE: text";
+      the topics before the line stay.  helpdata::finish must run before the
+      topics are used.
+
+  helpdata::finish ()
+      Puts the topics in the order of their names, makes the search texts and
+      the maps, and empties the history.
+
+  helpdata::count ()
+      The number of topics, 0 until helpdata::load ran.
+
+  helpdata::name (int topic)
       The name of the topic as it was first written.
 
-  help_title (int topic)
+  helpdata::title (int topic)
       The title of the topic, one line, or "".
 
-  help_group (int topic)
+  helpdata::group (int topic)
       The name of the group of the topic, or "".
 
-  help_find (string name)
+  helpdata::text (int topic)
+      The text of the topic, every line ending with a line feed.
+
+  helpdata::see (int topic)
+      The names of the topic in its "%see" lines, as a list.
+
+  helpdata::fold (string name)
+      The form of a name which is compared: lower case, a run of blanks is
+      one blank, none at the ends, at most 80 bytes.
+
+  helpdata::find (string name)
       The number of the topic with the name or the alias, or 0.  Case does not
       matter and blanks count once: "help KEYS" finds "Help keys".
 
-  help_for_command (string command)
+  helpdata::for_command (string command)
       The number of the topic of the command (as a key is assigned it,
       "mark 3"): of the whole command, else of its first word; 0 if none.
 
-  help_commands (int topic, out list commands)
-      Puts the commands which the topic names into the list.  Returns how many.
+  helpdata::commands (int topic)
+      The commands which the topic names, as a list.
 
-  help_page (int topic, out list lines)
-      Puts the page of the topic into the list, one string for each line
-      without its line end: the name, a line of equal signs, the title, the
-      group, an empty line, the text and the related topics ("See also:").
-      Returns the number of lines.
+  helpdata::page (int topic)
+      The page of the topic as a list, one string for each line without its
+      line end: the name, a line of equal signs, the title, the group, an
+      empty line, the text, an empty line and the related topics ("See
+      also:").
 
-  help_filter (string text, out list topics)
-      The topics which the text selects, best first, as numbers in the list:
+  helpdata::filter (string text)
+      The topics which the text selects, best first, as a list of numbers:
       every word of the text must occur in the name, the title or an alias,
       in any case.  A name equal to the text comes first, then names which
       start with it, then names which hold it, then the others, each in the
-      order of the names; "" selects all.  Returns how many.
+      order of the names; "" selects all.
 
-  help_link (string line, int column, out string name)
-      Finds the link which holds the column.  Puts its name into the last
-      argument and returns the column where it starts; 0 if there is none.
+  helpdata::link (string line, int column)
+      Finds the link which holds the column and returns the column where it
+      starts; 0 if there is none.  helpdata::link_name () gives its name.
 
-  help_link_next (string line, int column, out string name)
+  helpdata::link_next (string line, int column)
       The same for the first link which starts after the column; with the
       column 0 the first link of the line.
 
-  help_link_prev (string line, int column, out string name)
+  helpdata::link_prev (string line, int column)
       The same for the last link which starts before the column.
 
-  help_visit (int topic)
+  helpdata::link_name ()
+      The name of the link which the last call of helpdata::link,
+      helpdata::link_next or helpdata::link_prev found.
+
+  helpdata::visit (int topic)
       Notes that the topic is shown.  The topic which is current stays as it
       is; any other drops the topics which lie ahead (after going back) and
       goes to the end.  Returns void.
 
-  help_back ()
-      Moves back in the history and returns the topic there, or 0 at the first.
+  helpdata::back ()
+      Moves back in the history and returns the topic there, or 0 at the
+      first.
 
-  help_forward ()
+  helpdata::forward ()
       Moves forward in the history and returns the topic there, or 0 at the
       last.
 
-  help_history (out list topics)
-      Puts the topics seen, the oldest first, into the list.  Returns the place
-      of the current topic in it, from 1, or 0 when it is empty.
+  helpdata::history ()
+      The topics seen, the oldest first, as a list.
+
+  helpdata::history_place ()
+      The place of the current topic in the history, from 1, or 0 when it is
+      empty.
 
   inq_prior_command ()
       The command which ran before the command which runs now, as it was
@@ -9645,10 +9707,10 @@ The macros of the module help follow; the keys are in the program reference.
           {
               int topic;
 
-              help_load();
-              topic = help_find("help KEYS");
+              helpdata::load();
+              topic = helpdata::find("help KEYS");
 
-              return help_name(topic) + ": " + help_title(topic);
+              return helpdata::name(topic) + ": " + helpdata::title(topic);
           }
 
           // Links of a line: the one at a column, the next and the one before.
@@ -9661,9 +9723,10 @@ The macros of the module help follow; the keys are in the program reference.
               int next;
               int before;
 
-              start = help_link(line, 6, name);
-              next = help_link_next(line, 6, name);
-              before = help_link_prev(line, 20, name);
+              start = helpdata::link(line, 6);
+              next = helpdata::link_next(line, 6);
+              before = helpdata::link_prev(line, 20);
+              name = helpdata::link_name();
               sprintf(text, "%d %d %d %s", start, next, before, name);
 
               return text;
@@ -9676,14 +9739,15 @@ The macros of the module help follow; the keys are in the program reference.
               string text;
               int place;
 
-              help_load();
-              help_visit(help_find("Help"));
-              help_visit(help_find("Keys"));
-              help_visit(help_find("Macros"));
-              help_back();
-              place = help_history(seen);
+              helpdata::load();
+              helpdata::visit(helpdata::find("Help"));
+              helpdata::visit(helpdata::find("Keys"));
+              helpdata::visit(helpdata::find("Macros"));
+              helpdata::back();
+              seen = helpdata::history();
+              place = helpdata::history_place();
               sprintf(text, "%d of %d, then %s", place, list_count(seen),
-                      help_name(help_forward()));
+                      helpdata::name(helpdata::forward()));
 
               return text;
           }
@@ -10862,23 +10926,31 @@ names, with the place where each is described.
   help::show_topic                   9.24
   help::topic_items                  9.24
   help::topics                       9.24
-  help_back                          9.24
-  help_commands                      9.24
-  help_count                         9.24
-  help_filter                        9.24
-  help_find                          9.24
-  help_for_command                   9.24
-  help_forward                       9.24
-  help_group                         9.24
-  help_history                       9.24
-  help_link                          9.24
-  help_link_next                     9.24
-  help_link_prev                     9.24
-  help_load                          9.24
-  help_name                          9.24
-  help_page                          9.24
-  help_title                         9.24
-  help_visit                         9.24
+  helpdata::back                   9.24
+  helpdata::clear                  9.24
+  helpdata::commands               9.24
+  helpdata::count                  9.24
+  helpdata::filter                 9.24
+  helpdata::finish                 9.24
+  helpdata::find                   9.24
+  helpdata::fold                   9.24
+  helpdata::for_command            9.24
+  helpdata::forward                9.24
+  helpdata::group                  9.24
+  helpdata::history                9.24
+  helpdata::history_place          9.24
+  helpdata::link                   9.24
+  helpdata::link_name              9.24
+  helpdata::link_next              9.24
+  helpdata::link_prev              9.24
+  helpdata::load                   9.24
+  helpdata::load_text              9.24
+  helpdata::name                   9.24
+  helpdata::page                   9.24
+  helpdata::see                    9.24
+  helpdata::text                   9.24
+  helpdata::title                  9.24
+  helpdata::visit                  9.24
   inq_prior_command                  9.24
   layer_fill                         9.30
   layer_pop                          9.30
@@ -11229,6 +11301,7 @@ names, with the place where each is described.
   read                               9.6
   read_char                          9.15
   read_data_file                     9.15
+  read_data_lines                    9.15
   read_file_lines                    9.27
   read_string                        9.7
   reapply_language                   9.12

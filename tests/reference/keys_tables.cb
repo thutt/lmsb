@@ -37,4 +37,23 @@ module keys_tables {
 
         return read_data_file("keytables/no_such.keys", found);
     }
+
+    // read_data_lines keeps the comments and the blank lines, and says
+    // -1 for a file which is not there.
+    int raw(void)
+    {
+        list found;
+        int count = read_data_lines("keytables/common.keys", found);
+        list kept;
+        int all = read_data_file("keytables/common.keys", kept);
+
+        return count > all && list_count(found) == count;
+    }
+
+    int raw_missing(void)
+    {
+        list found;
+
+        return read_data_lines("keytables/no_such.keys", found);
+    }
 }

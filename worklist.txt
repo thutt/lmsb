@@ -3039,10 +3039,20 @@ C193 open    [R1 p3] Move the history, the completion and the lists into macros
              picklist.c (about 1700 lines); the widget of the prompt line stays
              in C.
 
-C194 open    [R1 p3] Move the help into macros [M].  help.c and macro_help.c
+C194 done    [R1 p3] Move the help into macros [M].  help.c and macro_help.c
              (about 2600 lines): loader, search, links over maps, bulk text and
              text properties (add buffer_prop_set and buffer_prop_get, P12, in
              this item).
+             Done: the data of the help (loader, topics, lookup, filter, page,
+             links, history) is the macro module macros/helpdata.cb over maps
+             and lists; the only new primitive is read_data_lines (the raw
+             lines of a data file of the macro path).  src/help.[ch] and the
+             16 primitives help_* are gone; src/macro_help.c keeps
+             inq_prior_command, which needs the key loop of the editor.  The
+             links are found with string_match, so buffer_prop_set and
+             buffer_prop_get (P12) were not needed.  tests/test_help.c is now
+             the driver of tests/macros/help_data.cb; test_macro_help,
+             scripts/xhelp and scripts/xui pass.
 
 C195 done    [R1 p3] Move the word processing into macros [M].  wrap.c and
              macro_wrap.c (about 1480 lines) over bulk text.

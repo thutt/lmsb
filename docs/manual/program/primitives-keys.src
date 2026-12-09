@@ -403,6 +403,23 @@ Result: How many, 0 if the file is not there.
 Messages: none.
 Related: {c:read_char}, {x:prog-primitives-keys-read-char}.
 
+.h3 read_data_lines [prog-primitives-keys-read-data-lines]
+Every line of a data file of the macro path, as it is, goes into the list: blank
+lines, comments and a carriage return stay.
+.code
+read_data_lines (string name, out list lines)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:name} | a string
+{c:lines} | a variable of type list, set by the primitive
+.end
+Result: How many, -1 if the file is not there.  A last line without a line end
+counts; the end of the last line makes no empty line.
+Messages: none.
+Related: {c:read_data_file}, {x:prog-primitives-keys-read-data-file}.
+
 .h3 remember [prog-primitives-keys-remember]
 Starts the recording of a keystroke macro (an old one is thrown away), or
 stops it.
