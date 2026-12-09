@@ -2652,6 +2652,39 @@ C177 open    [R1 p1] ssh editing expands ~ (owner, 2026-12-08: "ssh-based
              directory of the test user), for ~, ~/x, ~NAME/x, an unknown
              user, and the completion.
 
+C178 open    [R1 p2] A remote save restores the settings of the file (owner,
+             2026-12-08: "The umask of the original file can be determined
+             through ssh, and the file settings can be restored properly.").
+             Today the save writes a temporary file and renames it, and gives
+             it the mode of the old file with "chmod --reference", which only
+             GNU chmod has (on another system the mode is not kept), and a
+             new file takes 0666 less the umask of the other end.
+             Decisions (coordinator): at the read the script also tells the
+             mode (the permission bits, with setuid, setgid and sticky), the
+             owner and the group of the file, in the portable way (stat -c in
+             the GNU form, stat -f in the BSD form, and ls -ld as the last
+             resort), and the editor keeps them with the identity.  At the save
+             the new file is given the same mode with a numeric chmod (not
+             --reference), the same group (chgrp, and chown when the login
+             user may), and, where the other end has them, the same ACL and
+             extended attributes and the SELinux context (cp -p or
+             --preserve=all of the temporary copy, setfacl and chcon only when
+             the commands exist); a failure to restore the owner, group, ACL
+             or context is not an error of the save but a note in the message
+             ("saved; the group could not be kept").  A file that is hard linked
+             or owned by another user, where the rename would change that, is
+             written in place instead (the contents only) and the message says
+             so.  A new file takes its mode from the umask of the other end,
+             asked once with the shared connection (the command "umask") and
+             kept, 0666 less that umask, and the group of the directory when it
+             has the setgid bit.  The check of the permission to write is made
+             before the transfer, so that a read-only file is refused at once.
+             Tests: against the private sshd of tests/test_sshd.c: a mode such
+             as 0640, 0755 and 2755 kept after a save, a new file under umask
+             077 and 022, a read-only file, a hard link written in place, the
+             group kept when the test user has two groups, and a script run
+             with the BSD forms (a fake stat -f) so that both forms are tested.
+
 Modules to reimplement (details in the module notes)
 ------------------------------------------------------
 "Probe" is how far the original has been observed.  Status is the state of
