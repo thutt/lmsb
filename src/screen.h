@@ -97,6 +97,8 @@ enum screen_control_kind {
 #define SCREEN_CTL_CHECKED 0x10     /* Check box or radio button is on. */
 #define SCREEN_CTL_PLAIN 0x20       /* A bar whose whole text is shown. */
 #define SCREEN_CTL_WINDOW 0x40      /* A bar of an edit window (colors). */
+#define SCREEN_CTL_TABLE 0x80       /* A patch takes the color of the entry
+                                       "start" of the table of the screen. */
 
 /*
  * A button covers its cells (column, row, width, height).  A check box or
@@ -106,7 +108,8 @@ enum screen_control_kind {
  * "start" of the track.  A grid covers its cells, 2 columns each, 16 by 16; the
  * cell of the cursor is at the column "start" and the row "length" of the grid.
  * A patch covers its cells; the outline shows it where its color is the color
- * around it.
+ * around it.  A grid draws its tile i with the color grid_table[i] of the
+ * screen when it has one.
  */
 struct screen_control {
     enum screen_control_kind kind;
@@ -126,6 +129,11 @@ struct screen {
     struct screen_control *controls;
     int control_count;
     int control_capacity;
+    /* The 256 colors of the color table (item C175) which the grid of the
+     * color selector and the patches with SCREEN_CTL_TABLE show exactly; the
+     * cells under them hold the nearest palette colors.  NULL when the
+     * screen has none. */
+    const struct rgb *grid_table;
 };
 
 

@@ -78,10 +78,6 @@ enum control_type {
 #define GRID_WIDTH (GRID_SIDE * GRID_CELL_WIDTH)
 #define GRID_HEIGHT (GRID_SIDE + 3)
 
-/* The character of a cell of the grid which has no color of its own (C170):
- * the light shade, in the text color of the dialog on its background. */
-#define GRID_HIDDEN 0x2591u
-
 /* What a color of a swatch is: a DOS color (0 to 15), the color of the
  * dialog (the text and its background), or the number in an int field. */
 #define SWATCH_DIALOG (-1)
@@ -1556,6 +1552,50 @@ draw_list(const struct dialog *dialog, int index)
 }
 
 
+/* The table of the colors which the grid, the color fields and the swatches
+ * of fields name by number (item C175): the color table of the scheme, else
+ * the palette.  NULL when the layers know none. */
+static const struct rgb *
+dialog_table(void)
+{
+    return layer_table() != NULL ? layer_table() : layer_palette();
+}
+
+
+/*
+ * The palette number whose color is nearest to an entry of the table, for the
+ * cells which show it (the front end paints the exact color over the grid and
+ * the patches of fields, see screen.h).  Without a palette the entry number
+ * itself is the answer.
+ */
+static uint8_t
+table_cell(int entry)
+{
+    const struct rgb *table = dialog_table();
+    const struct rgb *palette = layer_palette();
+    long best = -1;
+    unsigned int found = conv_uint(entry) % GRID_CELLS;
+    unsigned int i;
+
+    if (table == NULL || palette == NULL) {
+        return conv_uchar(found);
+    }
+    for (i = 0; i < GRID_CELLS; i++) {
+        long dr = palette[i].red - table[found].red;
+        long dg = palette[i].green - table[found].green;
+        long db = palette[i].blue - table[found].blue;
+        long distance = 2 * dr * dr + 4 * dg * dg + 3 * db * db;
+
+        if (best < 0 || distance < best) {
+            best = distance;
+            found = i;
+        }
+    }
+
+    return conv_uchar(found);
+}
+
+
 /* The palette number of a color of a swatch: a DOS color is the palette
  * number of the same value, the dialog is the colors of the dialog, and a
  * field gives its palette number (the dialog's color if it holds none from
@@ -1581,7 +1621,7 @@ swatch_color(const struct dialog *dialog, int color, const char *field,
         return dialog_color;
     }
     if (other->type == CONTROL_COLOR) {
-        return conv_uchar(other->cursor);
+        return table_cell(other->cursor);
     }
     text = other->session.line.text;
     number = strtol(text, &end, 10);
@@ -1590,7 +1630,7 @@ swatch_color(const struct dialog *dialog, int color, const char *field,
         return dialog_color;
     }
 
-    return conv_uchar(number);
+    return table_cell(conv_int(number));
 }
 
 
@@ -1733,7 +1773,7 @@ draw_sample(const struct dialog *dialog, const struct control *control,
                 size_t class = sample_class(text[1]);
 
                 fg = class != LANG_CLASS_COUNT && color[class] >= 0 ?
-                    conv_uchar(color[class]) : text_fg;
+                    table_cell(color[class]) : text_fg;
                 text++;
                 continue;
             }
@@ -1882,25 +1922,17 @@ draw_color_field(const struct dialog *dialog, const struct control *control,
 
     screen_put(surface, x, y, '[', fg, bg);
     screen_fill(surface, x + 1, y, control->width - 2, 1, ' ', LAYER_TEXT_FG,
-                conv_uchar(control->cursor));
+                table_cell(control->cursor));
     screen_put(surface, x + control->width - 1, y, ']', fg, bg);
-    add_control(dialog, SCREEN_CTL_PATCH, x + 1, y, control->width - 2, 1, 0,
-                0, 0);
+    surface->grid_table = dialog_table();
+    add_control(dialog, SCREEN_CTL_PATCH, x + 1, y, control->width - 2, 1,
+                dialog_table() != NULL ? SCREEN_CTL_TABLE : 0, control->cursor,
+                0);
 }
 
 
-/* Whether the grid draws a palette number in its own color: not when the
- * color of another cell is the same one (C170). */
-static int
-grid_cell_shows(int number)
-{
-    return layer_palette() == NULL ||
-           colors_selector_shows(layer_palette(), conv_uint(number)) != 0;
-}
-
-
-/* Draw a grid: every palette number as a cell of its own color, the marks of
- * the cursor (the row at the left, the column below, in the colors of the
+/* Draw a grid: every entry of the color table as a cell of its own color,
+ * the marks of the cursor (the row at the left, the column below, in the colors of the
  * focus when the grid has it), the number, and the field Enter sets. */
 static void
 draw_grid(const struct dialog *dialog, const struct control *control, int x,
@@ -1915,22 +1947,14 @@ draw_grid(const struct dialog *dialog, const struct control *control, int x,
     char line[DIALOG_LABEL];
     char caption[DIALOG_LABEL];
     char name[40];
-    uint8_t cursor_bg = grid_cell_shows(control->cursor) != 0 ?
-        conv_uchar(control->cursor) : LAYER_TEXT_BG;
+    uint8_t cursor_bg = table_cell(control->cursor);
     int shown;
     int i;
 
     for (i = 0; i < GRID_CELLS; i++) {
-        /* A number whose color another cell shows already (the numbers of
-         * the roles copy the sixteen colors in the built-in scheme) is
-         * drawn as a hatch on the background of the dialog, so that no
-         * color is shown twice (C170). */
-        int shows = grid_cell_shows(i);
-
         screen_fill(surface, x + (i % GRID_SIDE) * GRID_CELL_WIDTH,
-                    y + i / GRID_SIDE, GRID_CELL_WIDTH, 1,
-                    shows != 0 ? ' ' : GRID_HIDDEN, LAYER_TEXT_FG,
-                    shows != 0 ? conv_uchar(i) : LAYER_TEXT_BG);
+                    y + i / GRID_SIDE, GRID_CELL_WIDTH, 1, ' ', LAYER_TEXT_FG,
+                    table_cell(i));
     }
     screen_put(surface, x + column * GRID_CELL_WIDTH, y + row, '[',
                LAYER_TEXT_FG, cursor_bg);
@@ -1943,6 +1967,7 @@ draw_grid(const struct dialog *dialog, const struct control *control, int x,
                 LAYER_TEXT_BG);
     screen_fill(surface, x + column * GRID_CELL_WIDTH, y + GRID_SIDE,
                 GRID_CELL_WIDTH, 1, '^', fg, bg);
+    surface->grid_table = dialog_table();
     add_control(dialog, SCREEN_CTL_GRID, x, y, GRID_WIDTH, GRID_SIDE,
                 focused != 0 ? SCREEN_CTL_FOCUS : 0, column, row);
     /* The color under the pointer, else the one under the cursor, is named:
@@ -1950,8 +1975,8 @@ draw_grid(const struct dialog *dialog, const struct control *control, int x,
      * shows a color and no number, so the grid shows none then. */
     shown = dialog->hover_cell >= 0 ? dialog->hover_cell : control->cursor;
     name[0] = '\0';
-    if (layer_palette() != NULL && shown >= 0 && shown < GRID_CELLS) {
-        colors_format_name(&layer_palette()[shown], name, sizeof name);
+    if (dialog_table() != NULL && shown >= 0 && shown < GRID_CELLS) {
+        colors_format_name(&dialog_table()[shown], name, sizeof name);
     }
     if (target < 0 || dialog->controls[target].type != CONTROL_COLOR) {
         snprintf(line, sizeof line, "Color %d  %s", shown, name);

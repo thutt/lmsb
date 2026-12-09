@@ -74,6 +74,23 @@ layer_palette(void)
 }
 
 
+static const struct rgb *selector_table;
+
+
+void
+layer_set_table(const struct rgb *table)
+{
+    selector_table = table;
+}
+
+
+const struct rgb *
+layer_table(void)
+{
+    return selector_table;
+}
+
+
 void
 layer_highlight(uint8_t selected_fg, uint8_t selected_bg, uint8_t plain_fg,
                 uint8_t plain_bg, uint8_t *fg, uint8_t *bg)
@@ -318,6 +335,9 @@ layer_stack_compose(const struct layer_stack *stack, struct screen *screen)
             }
         }
         screen->control_count = kept;
+        if (layer->surface->grid_table != NULL) {
+            screen->grid_table = layer->surface->grid_table;
+        }
         for (k = 0; k < layer->surface->control_count; k++) {
             struct screen_control moved = layer->surface->controls[k];
 

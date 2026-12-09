@@ -189,6 +189,20 @@ layer_palette(void);
 
 
 /*
+ * The color table of the scheme (256 colors, item C175), which the color
+ * selector shows.  The program sets it when the scheme changes; with none the
+ * selector shows the palette.
+ */
+void
+layer_set_table(const struct rgb *table);
+
+
+/* The table which layer_set_table gave, or NULL when there is none. */
+const struct rgb *
+layer_table(void);
+
+
+/*
  * The colors of a chosen item of a list or a menu.  They are the colors
  * "selected" of the scheme, unless the background of those hardly differs
  * from the background of the other items (the contrast ratio is under 1.5):

@@ -18,15 +18,15 @@
 /*
  * The commands of the colors: Color, which asks the five questions of BRIEF
  * (the background, the foreground, the title, the message and the error
- * color) in one dialog, and the scheme menu.  The numbers are the colors of a
- * PC text screen: 0 black, 1 blue, 2 green, 3 cyan, 4 red, 5 magenta, 6
- * brown, 7 white, 8 dark grey, 9 to 14 the bright forms of 1 to 6 and 15
- * bright white; 16 to 255 are the other colors of the palette (docs/
- * CONFIG-FORMAT.txt).  Every answer, the background too, is 0 to 255.  Two
- * checks: a number outside the range is refused ("Invalid color: must be
- * 0-255"), and so is a foreground, title or message color which has the same
- * color value as the background in the palette ("Invalid color: same as
- * background").  The choice is drawn at
+ * color) in one dialog, the command roles, which sets the foreground and the
+ * background of any of the roles, and the scheme menu.  The numbers are the
+ * entries 0 to 255 of the color table of the scheme (item C175): 256 different
+ * colors, ordered by hue and lightness, any of which can be set to any color
+ * with the field "Box color" and the button "Set box".  Every answer, the
+ * background too, is 0 to 255.  Two checks: a number outside the range is
+ * refused ("Invalid color: must be 0-255"), and so is a foreground, title or
+ * message color which has the same color value as the background in the table
+ * ("Invalid color: same as background").  The choice is drawn at
  * once and kept in the configuration (the keys colors::role::NAME, see
  * docs/CONFIG-FORMAT.txt); the scheme menu uses the files NAME.scheme of the
  * macro path and keeps the choice (colors::scheme).  The keys are in
@@ -61,10 +61,10 @@ module colorcmd {
     }
 
 
-    /* The palette number (0 to 255) of the color which a role has now: the
-     * first number with the same color, else the number of the nearest
-     * color, so that a field never shows a wrong color.  The fallback is
-     * used when the role does not exist. */
+    /* The table entry (0 to 255) of the color which a role has now: the
+     * first entry of the color table with the same color, else the number of
+     * the nearest color, so that a field never shows a wrong color.  The
+     * fallback is used when the role does not exist. */
     int dos_of(string role, int which, int fallback)
     {
         string foreground;
@@ -87,7 +87,7 @@ module colorcmd {
         best_distance = 1000000;
         number = 0;
         while (number < 256) {
-            color_palette(number, palette);
+            color_table(number, palette);
             this_distance = distance(palette, wanted);
             if (this_distance < best_distance) {
                 best = number;
@@ -133,6 +133,9 @@ module colorcmd {
             "set.\" message bg\n";
         source = source + "swatch s_error 0 14 31 \" Error: Not found.\" " +
             "error bg\n";
+        source = source + "text 0 15 \"Box &color:\"\n";
+        source = source + "edit custom 12 15 10 string \"\"\n";
+        source = source + "button set 24 15 \"Set &box\"\n";
         source = source + "button ok 4 17 \"OK\" default\n";
         source = source + "button cancel 14 17 \"Cancel\" cancel\n";
         source = source + "text 0 6 \"Space or Alt-&G: color grid;\"\n";
@@ -150,7 +153,7 @@ module colorcmd {
     {
         string palette;
 
-        color_palette(number, palette);
+        color_table(number, palette);
 
         return palette == other;
     }
@@ -179,7 +182,7 @@ module colorcmd {
             message > 255 || error < 0 || error > 255) {
             return "Invalid color: must be 0-255";
         }
-        color_palette(background, back);
+        color_table(background, back);
         if ((changed(foreground, old_fore, background, old_back) &&
              same(foreground, back)) ||
             (changed(title, old_title, background, old_back) &&
@@ -216,22 +219,22 @@ module colorcmd {
         text_changed = changed(foreground, old_fore, background, old_back);
         any = text_changed;
         if (text_changed) {
-            color_set_role("text", foreground, background);
+            color_role_set("text", foreground, background);
         }
         if (changed(title, old_title, background, old_back)) {
-            color_set_role("title", title, background);
+            color_role_set("title", title, background);
             any = 1;
         }
         if (changed(message, old_message, background, old_back)) {
-            color_set_role("message", message, background);
+            color_role_set("message", message, background);
             any = 1;
         }
         if (changed(error, old_error, background, old_back)) {
-            color_set_role("error", error, background);
+            color_role_set("error", error, background);
             any = 1;
         }
         if (text_changed) {
-            color_syntax_roles(background, foreground);
+            color_syntax_table(background, foreground);
         }
         if (any) {
             config_save();
@@ -250,6 +253,27 @@ module colorcmd {
                      -1, -1, -1, -1, -1);
 
         return 1;
+    }
+
+
+    /* The button "Set box": the box under the cursor of the grid gets the
+     * color typed in the field "custom" (#rrggbb, #rgb or X11::name), so that
+     * any color can be chosen.  A bad color or one which another box has gets
+     * a message and changes nothing. */
+    static void set_box(int handle)
+    {
+        string text;
+
+        text = dialog_get(handle, "custom");
+        if (text == "") {
+            error("Type a color first: #rrggbb or X11::name.");
+
+            return;
+        }
+        if (color_table_set(dialog_get_int(handle, "colors"), text) == 0) {
+            return;
+        }
+        config_save();
     }
 
 
@@ -291,18 +315,22 @@ module colorcmd {
 
                 return 0;
             }
-            background = dialog_get_int(handle, "bg");
-            foreground = dialog_get_int(handle, "fg");
-            title = dialog_get_int(handle, "title");
-            message_color = dialog_get_int(handle, "message");
-            error_color = dialog_get_int(handle, "error");
-            text = problem_of_change(background, foreground, title,
-                                     message_color, error_color, old_back,
-                                     old_fore, old_title, old_message);
-            if (text == "") {
-                done = 1;
+            if (button == "set") {
+                set_box(handle);
             } else {
-                error(text);
+                background = dialog_get_int(handle, "bg");
+                foreground = dialog_get_int(handle, "fg");
+                title = dialog_get_int(handle, "title");
+                message_color = dialog_get_int(handle, "message");
+                error_color = dialog_get_int(handle, "error");
+                text = problem_of_change(background, foreground, title,
+                                         message_color, error_color, old_back,
+                                         old_fore, old_title, old_message);
+                if (text == "") {
+                    done = 1;
+                } else {
+                    error(text);
+                }
             }
         }
         dialog_free(handle);

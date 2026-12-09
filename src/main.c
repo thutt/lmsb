@@ -678,6 +678,7 @@ idle_work(struct state *state)
     if (session->palette_serial != state->palette_seen) {
         fe_set_palette(state->fe, session->scheme.palette);
         layer_set_palette(session->scheme.palette);
+        layer_set_table(session->scheme.table);
         state->palette_seen = session->palette_serial;
     }
     count = bufferlist_files(&state->editor.buffers, files, BUFFERLIST_MAX);
@@ -968,6 +969,7 @@ main(int argc, char **argv)
     build_set_idle(&editor->build, buildkeys_idle, &state.buildkeys);
     fe_set_palette(state.fe, session->scheme.palette);
     layer_set_palette(session->scheme.palette);
+    layer_set_table(session->scheme.table);
     state.palette_seen = session->palette_serial;
     offer_recovery(&state);
 

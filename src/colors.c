@@ -93,43 +93,6 @@ colors_role_name(enum color_role role)
 }
 
 
-/* The kind of a palette number for the selector: 0 for the colors of the text
- * modes, 1 for the cube and the greys, 2 for the numbers of the roles. */
-static unsigned int
-selector_kind(unsigned int number)
-{
-    if (number < COLORS_ROLE_BASE) {
-        return 0;
-    }
-    if (number < COLORS_ROLE_BASE + 2 * ROLE_COUNT) {
-        return 2;
-    }
-
-    return 1;
-}
-
-
-int
-colors_selector_shows(const struct rgb *palette, unsigned int number)
-{
-    unsigned int kind = selector_kind(number);
-    unsigned int other;
-
-    for (other = 0; other < PALETTE_COUNT; other++) {
-        unsigned int other_kind = selector_kind(other);
-
-        if (other != number &&
-            (other_kind < kind || (other_kind == kind && other < number)) &&
-            memcmp(&palette[other], &palette[number], sizeof palette[0]) ==
-            0) {
-            return 0;
-        }
-    }
-
-    return 1;
-}
-
-
 int
 colors_role_find(const char *name)
 {
@@ -286,10 +249,268 @@ colors_derive_buttons(struct color_scheme *scheme,
                     sizeof scheme->palette[fg]) == 0 &&
              memcmp(&keep->palette[fg + 1], &scheme->palette[fg + 1],
                     sizeof scheme->palette[fg + 1]) == 0)) {
-            scheme->palette[fg] = fresh.palette[fg];
-            scheme->palette[fg + 1] = fresh.palette[fg + 1];
+            struct rgb new_fg;
+            struct rgb new_bg;
+
+            colors_get_role(&fresh, colors_role_of(role), &new_fg, &new_bg);
+            colors_set_role(scheme, colors_role_of(role), &new_fg, &new_bg);
         }
     }
+}
+
+
+/* The color of an hsl value, in integers: the hue in degrees (0 to 359), the
+ * saturation and the lightness in thousandths. */
+static struct rgb
+hsl_color(int hue, int saturation, int lightness)
+{
+    int twice = 2 * lightness - 1000;
+    int chroma = (1000 - (twice < 0 ? -twice : twice)) * saturation / 1000;
+    int within = hue % 120;
+    int distance = within < 60 ? 60 - within : within - 60;
+    int second = chroma * (60 - distance) / 60;
+    int base = lightness - chroma / 2;
+    int red = 0;
+    int green = 0;
+    int blue = 0;
+    struct rgb color;
+
+    switch (hue / 60) {
+    case 0:
+        red = chroma;
+        green = second;
+        break;
+    case 1:
+        red = second;
+        green = chroma;
+        break;
+    case 2:
+        green = chroma;
+        blue = second;
+        break;
+    case 3:
+        green = second;
+        blue = chroma;
+        break;
+    case 4:
+        red = second;
+        blue = chroma;
+        break;
+    default:
+        red = chroma;
+        blue = second;
+        break;
+    }
+    color.red = conv_uchar(((red + base) * 255 + 500) / 1000);
+    color.green = conv_uchar(((green + base) * 255 + 500) / 1000);
+    color.blue = conv_uchar(((blue + base) * 255 + 500) / 1000);
+
+    return color;
+}
+
+
+/* Whether the first "count" entries of the table have the color. */
+static int
+table_has(const struct rgb *table, unsigned int count, const struct rgb *color)
+{
+    unsigned int i;
+
+    for (i = 0; i < count; i++) {
+        if (memcmp(&table[i], color, sizeof *color) == 0) {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+
+/*
+ * Fill the color table: the first row of the grid of the selector has 16
+ * greys from black to white, and each of the 15 rows after it has one hue
+ * (24 degrees apart, from red) in 16 lightnesses from dark to light, so a
+ * person finds a color by its hue and its lightness.  A color which an earlier
+ * entry has is moved one step of blue (never the case with these numbers, the
+ * test checks it).
+ */
+static void
+fill_table(struct rgb *table)
+{
+    unsigned int i;
+
+    for (i = 0; i < 16; i++) {
+        table[i].red = conv_uchar(17 * i);
+        table[i].green = conv_uchar(17 * i);
+        table[i].blue = conv_uchar(17 * i);
+    }
+    for (i = 16; i < COLORS_TABLE_SIZE; i++) {
+        unsigned int hue = (i - 16) / 16;
+        unsigned int shade = (i - 16) % 16;
+        struct rgb color = hsl_color(conv_int(24 * hue), 850,
+                                     conv_int(60 + 55 * shade));
+
+        while (table_has(table, i, &color) != 0) {
+            color.blue = conv_uchar(color.blue + 1);
+        }
+        table[i] = color;
+    }
+}
+
+
+unsigned int
+colors_role_entry(const struct color_scheme *scheme, enum color_role role,
+                  int background)
+{
+    if (role >= ROLE_COUNT) {
+        return 0;
+    }
+
+    return background != 0 ? scheme->role_bg[role] : scheme->role_fg[role];
+}
+
+
+struct rgb
+colors_table_rgb(const struct color_scheme *scheme, unsigned int entry)
+{
+    return scheme->table[entry % COLORS_TABLE_SIZE];
+}
+
+
+int
+colors_table_find(const struct color_scheme *scheme, const struct rgb *color)
+{
+    unsigned int i;
+
+    for (i = 0; i < COLORS_TABLE_SIZE; i++) {
+        if (memcmp(&scheme->table[i], color, sizeof *color) == 0) {
+            return conv_uint_to_int(i);
+        }
+    }
+
+    return -1;
+}
+
+
+void
+colors_resolve(struct color_scheme *scheme)
+{
+    unsigned int role;
+
+    for (role = 0; role < ROLE_COUNT; role++) {
+        scheme->palette[COLORS_ROLE_BASE + 2 * role] =
+            scheme->table[scheme->role_fg[role]];
+        scheme->palette[COLORS_ROLE_BASE + 2 * role + 1] =
+            scheme->table[scheme->role_bg[role]];
+    }
+}
+
+
+void
+colors_set_role_entries(struct color_scheme *scheme, enum color_role role,
+                        unsigned int foreground, unsigned int background)
+{
+    if (role >= ROLE_COUNT) {
+        return;
+    }
+    scheme->role_fg[role] = conv_uchar(foreground % COLORS_TABLE_SIZE);
+    scheme->role_bg[role] = conv_uchar(background % COLORS_TABLE_SIZE);
+    colors_resolve(scheme);
+}
+
+
+int
+colors_table_set(struct color_scheme *scheme, unsigned int entry,
+                 const struct rgb *color)
+{
+    unsigned int i;
+
+    entry %= COLORS_TABLE_SIZE;
+    for (i = 0; i < COLORS_TABLE_SIZE; i++) {
+        if (i != entry &&
+            memcmp(&scheme->table[i], color, sizeof *color) == 0) {
+            return 1;
+        }
+    }
+    scheme->table[entry] = *color;
+    colors_resolve(scheme);
+
+    return 0;
+}
+
+
+/* The squared distance of two colors, weighted like the eye. */
+static long
+color_distance(const struct rgb *a, const struct rgb *b)
+{
+    long dr = a->red - b->red;
+    long dg = a->green - b->green;
+    long db = a->blue - b->blue;
+
+    return 2 * dr * dr + 4 * dg * dg + 3 * db * db;
+}
+
+
+/*
+ * The table entry which has the color.  When no entry has it, the entry which
+ * no other role uses and which is nearest to the color is set to the color,
+ * so the role has exactly the color asked for and the table keeps 256
+ * different colors.  "used" marks the entries which the other roles use.
+ */
+static unsigned int
+entry_for(struct color_scheme *scheme, const struct rgb *color,
+          unsigned char *used)
+{
+    long best = -1;
+    unsigned int found = 0;
+    unsigned int i;
+    int exact = colors_table_find(scheme, color);
+
+    if (exact >= 0) {
+        used[conv_uint(exact)] = 1;
+
+        return conv_uint(exact);
+    }
+    for (i = 0; i < COLORS_TABLE_SIZE; i++) {
+        long distance;
+
+        if (used[i] != 0) {
+            continue;
+        }
+        distance = color_distance(&scheme->table[i], color);
+        if (best < 0 || distance < best) {
+            best = distance;
+            found = i;
+        }
+    }
+    scheme->table[found] = *color;
+    used[found] = 1;
+
+    return found;
+}
+
+
+void
+colors_set_role(struct color_scheme *scheme, enum color_role role,
+                const struct rgb *fg, const struct rgb *bg)
+{
+    unsigned char used[COLORS_TABLE_SIZE];
+    unsigned int other;
+    unsigned int foreground;
+    unsigned int background;
+
+    if (role >= ROLE_COUNT) {
+        return;
+    }
+    memset(used, 0, sizeof used);
+    for (other = 0; other < ROLE_COUNT; other++) {
+        if (other != role) {
+            used[scheme->role_fg[other]] = 1;
+            used[scheme->role_bg[other]] = 1;
+        }
+    }
+    foreground = entry_for(scheme, fg, used);
+    background = entry_for(scheme, bg, used);
+    colors_set_role_entries(scheme, role, foreground, background);
 }
 
 
@@ -300,17 +521,10 @@ colors_default(struct color_scheme *scheme)
 
     memset(scheme, 0, sizeof *scheme);
     snprintf(scheme->name, sizeof scheme->name, "default");
+    fill_table(scheme->table);
     for (i = 0; i < 16; i++) {
         scheme->palette[i] = text_modes[i];
     }
-    for (i = 0; i < ROLE_COUNT; i++) {
-        scheme->palette[COLORS_ROLE_BASE + 2 * i] =
-            text_modes[role_defaults[i][0]];
-        scheme->palette[COLORS_ROLE_BASE + 2 * i + 1] =
-            text_modes[role_defaults[i][1]];
-    }
-    scheme->style[ROLE_KEYWORD] = CELL_BOLD;
-    colors_derive_buttons(scheme, NULL);
     for (i = COLORS_ROLE_BASE + 2 * ROLE_COUNT; i < 232; i++) {
         unsigned int index = i - 16;
 
@@ -323,6 +537,13 @@ colors_default(struct color_scheme *scheme)
         scheme->palette[i].green = (8 + 10 * (i - 232)) & 0xff;
         scheme->palette[i].blue = (8 + 10 * (i - 232)) & 0xff;
     }
+    for (i = 0; i < ROLE_COUNT; i++) {
+        colors_set_role(scheme, colors_role_of(conv_int(i)),
+                        &text_modes[role_defaults[i][0]],
+                        &text_modes[role_defaults[i][1]]);
+    }
+    scheme->style[ROLE_KEYWORD] = CELL_BOLD;
+    colors_derive_buttons(scheme, NULL);
 }
 
 
@@ -464,15 +685,6 @@ colors_format_name(const struct rgb *color, char *text, size_t size)
         colors_format_color(color, hex);
         snprintf(text, size, "%s", hex);
     }
-}
-
-
-void
-colors_set_role(struct color_scheme *scheme, enum color_role role,
-                const struct rgb *fg, const struct rgb *bg)
-{
-    scheme->palette[COLORS_ROLE_BASE + 2 * role] = *fg;
-    scheme->palette[COLORS_ROLE_BASE + 2 * role + 1] = *bg;
 }
 
 
@@ -851,15 +1063,17 @@ parse_line(struct color_scheme *scheme, char *line, int number,
 
         return;
     }
-    if (strncmp(key, "palette.", 8) == 0) {
+    if (strncmp(key, "palette.", 8) == 0 || strncmp(key, "table.", 6) == 0) {
+        int is_table = key[0] == 't';
+        const char *digits = key + (is_table != 0 ? 6 : 8);
         char *end = NULL;
-        unsigned long index = strtoul(key + 8, &end, 10);
+        unsigned long index = strtoul(digits, &end, 10);
         struct rgb color;
 
-        if (key[8] < '0' || key[8] > '9' || *end != '\0' ||
+        if (digits[0] < '0' || digits[0] > '9' || *end != '\0' ||
             index >= PALETTE_COUNT) {
-            note_problem(report, number, "'%s' is not a palette number from "
-                         "0 to %d", key, PALETTE_COUNT - 1);
+            note_problem(report, number, "'%s' is not a number from 0 to %d",
+                         key, PALETTE_COUNT - 1);
 
             return;
         }
@@ -868,7 +1082,18 @@ parse_line(struct color_scheme *scheme, char *line, int number,
 
             return;
         }
-        scheme->palette[index] = color;
+        if (is_table != 0) {
+            /* An entry which would repeat a color is refused. */
+            if (colors_table_set(scheme, conv_uint(conv_i64(index)),
+                                 &color) != 0) {
+                note_problem(report, number, "'%s' is a color which another "
+                             "entry of the table has", value);
+            }
+        } else if (index < COLORS_ROLE_BASE ||
+                   index >= COLORS_ROLE_BASE + 2 * ROLE_COUNT) {
+            /* The slots of the roles are filled from the table. */
+            scheme->palette[index] = color;
+        }
 
         return;
     }

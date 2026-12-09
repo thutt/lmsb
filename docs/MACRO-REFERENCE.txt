@@ -5219,6 +5219,28 @@ docs/STATE-FORMAT.txt.
       The color of palette number 0 to 255 as #rrggbb.  Returns 1, or 0 for a
       number out of range.
 
+  color_table (int entry, out string color)
+      The color of entry 0 to 255 of the color table of the scheme (item C175:
+      256 different colors, ordered by hue and lightness) as #rrggbb.  Returns
+      1, or 0 for an entry out of range.
+
+  color_table_set (int entry, string color)
+      Sets an entry of the color table to a color (#rrggbb, #rgb or X11::name)
+      so that any color can be chosen; the roles which use the entry have the
+      new color and keep it in the configuration.  Returns 1; 0, with a
+      message, for a bad entry or color, or a color which another entry has
+      (the 256 colors of the table stay different).
+
+  color_role_set (string role, int foreground, int background)
+      Gives the role two entries of the color table, 0 to 255, keeps the choice
+      in the configuration (the key colors::role::NAME) and draws again.
+      Returns 1; 0, with the message "Invalid color: must be 0-255", for an
+      entry outside 0 to 255, and 0 for a role which does not exist.
+
+  color_syntax_table (int background, int text)
+      As color_syntax_roles, with entries of the color table for the background
+      and the text color.  Returns 1, or 0 with a message.
+
   color_scheme (string name)
       Uses the scheme NAME.scheme of the macro path, or the built-in default,
       remembers it in the configuration and draws again.  Returns 1; 0, with a
@@ -10291,6 +10313,10 @@ names, with the place where each is described.
   color_get                          9.11
   color_overrides_clear              9.11
   color_palette                      9.11
+  color_role_set                     9.11
+  color_syntax_table                 9.11
+  color_table                        9.11
+  color_table_set                    9.11
   color_scheme                       9.11
   color_scheme_list                  9.11
   color_scheme_name                  9.11

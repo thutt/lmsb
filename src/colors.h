@@ -51,6 +51,7 @@
 #endif
 
 #define COLORS_ROLE_BASE 16
+#define COLORS_TABLE_SIZE 256
 #define COLORS_NAME_MAX 48
 #define COLORS_REPORT_TEXT 120
 
@@ -94,7 +95,10 @@ enum color_role {
 
 struct color_scheme {
     char name[COLORS_NAME_MAX];
-    struct rgb palette[PALETTE_COUNT];
+    struct rgb palette[PALETTE_COUNT];  /* The colors which cells name. */
+    struct rgb table[COLORS_TABLE_SIZE];    /* The color table of C175. */
+    uint8_t role_fg[ROLE_COUNT];    /* The table entry of the foreground. */
+    uint8_t role_bg[ROLE_COUNT];    /* The table entry of the background. */
     uint8_t style[ROLE_COUNT];  /* The CELL_ bits of each role (screen.h). */
 };
 
@@ -261,16 +265,54 @@ colors_rgb(const struct color_scheme *scheme, unsigned int number);
 
 
 /*
- * Whether the selector of colors (the grid of the dialog Color) shows the
- * palette number.  It shows a number unless an entry of more weight has the
- * same color, so that no color is shown twice.  The weight is: the sixteen
- * colors of the text modes first, then the cube and the greys, then the
- * numbers of the roles (COLORS_ROLE_BASE and up), which copy the colors of
- * the others in the built-in scheme; between two entries of one kind the
- * lower number wins.  "palette" has PALETTE_COUNT entries.
+ * The color table (item C175).  The color selector offers 256 colors, all
+ * different, ordered by hue and lightness; a role holds the number of one
+ * table entry for its foreground and one for its background, and every entry
+ * can be set to any color.  The palette (the colors which the numbers of the
+ * cells name) holds, in the slots of the roles, the colors of the entries
+ * which the roles use; colors_resolve copies them.
+ */
+
+/* The color of a table entry (the entry is taken modulo 256). */
+struct rgb
+colors_table_rgb(const struct color_scheme *scheme, unsigned int entry);
+
+
+/* The table entry which a role uses for its foreground (background is zero)
+ * or its background (nonzero). */
+unsigned int
+colors_role_entry(const struct color_scheme *scheme, enum color_role role,
+                  int background);
+
+
+/*
+ * Make a role use these entries of the table, and copy their colors to the
+ * slots of the role in the palette.  Entries above 255 are taken modulo 256.
+ */
+void
+colors_set_role_entries(struct color_scheme *scheme, enum color_role role,
+                        unsigned int foreground, unsigned int background);
+
+
+/*
+ * Set an entry of the table to a color.  Returns nonzero, and changes
+ * nothing, when another entry already has the color, so that the table keeps
+ * 256 different colors.  The roles which use the entry get the new color.
  */
 int
-colors_selector_shows(const struct rgb *palette, unsigned int number);
+colors_table_set(struct color_scheme *scheme, unsigned int entry,
+                 const struct rgb *color);
+
+
+/* The number of the entry of the table which has the color, or -1. */
+int
+colors_table_find(const struct color_scheme *scheme, const struct rgb *color);
+
+
+/* Copy the colors of the entries which the roles use to the palette. */
+void
+colors_resolve(struct color_scheme *scheme);
+
 
 
 /*

@@ -192,7 +192,7 @@ module langcfg {
 
 
     /* The palette number of the color of a class for the language: its own
-     * color when it has one (the nearest palette entry), else the color which
+     * color when it has one (the nearest entry of the color table), else the color which
      * the role of the class has in the scheme. */
     static int class_number(string name, string cls)
     {
@@ -211,9 +211,9 @@ module langcfg {
         best_distance = 1000000000;
         number = 0;
         while (number < 256) {
-            color_palette(number, palette);
+            color_table(number, palette);
             distance = colorcmd::distance(palette, color);
-            if (distance < best_distance && (number < 16 || number > 73)) {
+            if (distance < best_distance) {
                 best = number;
                 best_distance = distance;
             }
@@ -361,7 +361,7 @@ module langcfg {
             if (has_word(classes, class_name(number))) {
                 now = dialog_get_int(handle, "c_" + class_name(number));
                 if (now != class_number(name, class_name(number))) {
-                    color_palette(now, palette);
+                    color_table(now, palette);
                     keep(name, "color-" + class_name(number), palette);
                     changed = 1;
                 }

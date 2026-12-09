@@ -229,25 +229,25 @@ need_env(struct macro_call *call)
 }
 
 
-/* Give a role two colors of the palette (numbers 0 to 255) and keep the choice
- * in the configuration, as the colors themselves: "X11::name" where X11 has a
- * name for the color, else "#rrggbb". */
+/* Give a role two colors and keep the choice in the configuration, as the
+ * colors themselves: "X11::name" where X11 has a name for the color, else
+ * "#rrggbb".  The role has exactly these colors: the table has them in two of
+ * its entries (colors_set_role). */
 static void
-set_palette_role(struct session_env *env, int role, int64_t fg, int64_t bg)
+set_rgb_role(struct session_env *env, int role, const struct rgb *foreground,
+             const struct rgb *background)
 {
-    struct rgb foreground = env->scheme.palette[fg];
-    struct rgb background = env->scheme.palette[bg];
     char key[160];
     char value[96];
     char first[40];
     char second[40];
 
-    colors_set_role(&env->scheme, colors_role_of(role), &foreground,
-                    &background);
+    colors_set_role(&env->scheme, colors_role_of(role), foreground,
+                    background);
     snprintf(key, sizeof key, KEY_PREFIX "%s",
              colors_role_name(colors_role_of(role)));
-    colors_format_name(&foreground, first, sizeof first);
-    colors_format_name(&background, second, sizeof second);
+    colors_format_name(foreground, first, sizeof first);
+    colors_format_name(background, second, sizeof second);
     snprintf(value, sizeof value, "%s %s", first, second);
     config_set(&env->config, key, value);
     env->palette_serial++;
@@ -255,10 +255,11 @@ set_palette_role(struct session_env *env, int role, int64_t fg, int64_t bg)
 
 
 /* color_set_role (role, foreground, background): give a role two colors of the
- * palette (numbers 0 to 255; 0 to 15 are the DOS colors), keep the choice in
- * the configuration (colors::role::NAME) and draw the display again.  Returns
- * 1, or 0 with a message for a role which does not exist or a number outside
- * 0 to 255. */
+ * palette which the cells name (numbers 0 to 255), keep the choice in the
+ * configuration (colors::role::NAME) and draw the display again.  Returns 1,
+ * or 0 with a message for a role which does not exist or a number outside 0 to
+ * 255.  The color selector works with the color table instead
+ * (color_role_set). */
 static int
 prim_color_set_role(struct macro_call *call)
 {
@@ -266,6 +267,8 @@ prim_color_set_role(struct macro_call *call)
     int role;
     int64_t fg = macro_arg_int(call, 1);
     int64_t bg = macro_arg_int(call, 2);
+    struct rgb foreground;
+    struct rgb background;
 
     if (env == NULL) {
         return macro_return_int(call, 0);
@@ -279,7 +282,116 @@ prim_color_set_role(struct macro_call *call)
 
         return macro_return_int(call, 0);
     }
-    set_palette_role(env, role, fg, bg);
+    foreground = env->scheme.palette[fg];
+    background = env->scheme.palette[bg];
+    set_rgb_role(env, role, &foreground, &background);
+
+    return macro_return_int(call, 1);
+}
+
+
+/* color_table_set (entry, color): set an entry of the color table (0 to 255)
+ * to a color, #rrggbb, #rgb or X11::name, so that any color can be selected.
+ * The roles which use the entry have the new color, and their choice is kept
+ * in the configuration.  Returns 1, or 0 with a message for a bad entry, a bad
+ * color, or a color which another entry has (the table has 256 different
+ * colors). */
+static int
+prim_color_table_set(struct macro_call *call)
+{
+    struct session_env *env = need_env(call);
+    int64_t entry = macro_arg_int(call, 0);
+    struct rgb color;
+    int role;
+
+    if (env == NULL) {
+        return macro_return_int(call, 0);
+    }
+    if (entry < 0 || entry >= COLOR_LIMIT) {
+        complain(call, "Invalid color: must be 0-255");
+
+        return macro_return_int(call, 0);
+    }
+    if (colors_parse_color(macro_arg_string(call, 1), &color) != 0) {
+        complain(call, "A color is #rrggbb, #rgb or X11::name.");
+
+        return macro_return_int(call, 0);
+    }
+    if (colors_table_set(&env->scheme, conv_uint(entry), &color) != 0) {
+        complain(call, "Another entry of the table has that color.");
+
+        return macro_return_int(call, 0);
+    }
+    for (role = 0; role < ROLE_COUNT; role++) {
+        enum color_role r = colors_role_of(role);
+
+        if (colors_role_entry(&env->scheme, r, 0) == conv_uint(entry) ||
+            colors_role_entry(&env->scheme, r, 1) == conv_uint(entry)) {
+            struct rgb fg;
+            struct rgb bg;
+
+            colors_get_role(&env->scheme, r, &fg, &bg);
+            set_rgb_role(env, role, &fg, &bg);
+        }
+    }
+    env->palette_serial++;
+
+    return macro_return_int(call, 1);
+}
+
+
+/* color_role_set (role, foreground, background): give a role two entries of
+ * the color table (0 to 255), keep the choice in the configuration and draw
+ * the display again.  The color selector of the command Color uses it.
+ * Returns 1, or 0 with a message for a bad role or entry. */
+static int
+prim_color_role_set(struct macro_call *call)
+{
+    struct session_env *env = need_env(call);
+    int role;
+    int64_t fg = macro_arg_int(call, 1);
+    int64_t bg = macro_arg_int(call, 2);
+    struct rgb foreground;
+    struct rgb background;
+
+    if (env == NULL) {
+        return macro_return_int(call, 0);
+    }
+    role = role_arg(call, 0);
+    if (role < 0) {
+        return macro_return_int(call, 0);
+    }
+    if (fg < 0 || fg >= COLOR_LIMIT || bg < 0 || bg >= COLOR_LIMIT) {
+        complain(call, "Invalid color: must be 0-255");
+
+        return macro_return_int(call, 0);
+    }
+    foreground = colors_table_rgb(&env->scheme, conv_uint(fg));
+    background = colors_table_rgb(&env->scheme, conv_uint(bg));
+    set_rgb_role(env, role, &foreground, &background);
+
+    return macro_return_int(call, 1);
+}
+
+
+/* color_table (entry, color): the color of an entry of the color table (0 to
+ * 255) as #rrggbb.  Returns 1, or 0 for an entry out of range. */
+static int
+prim_color_table(struct macro_call *call)
+{
+    struct session_env *env = need_env(call);
+    int64_t entry = macro_arg_int(call, 0);
+    struct rgb color;
+    char text[8];
+
+    if (env == NULL || entry < 0 || entry >= COLOR_LIMIT) {
+        return macro_return_int(call, 0);
+    }
+    color = colors_table_rgb(&env->scheme, conv_uint(entry));
+    colors_format_color(&color, text);
+    if (macro_out_string(call, 1, text) != 0) {
+        return 1;
+    }
 
     return macro_return_int(call, 1);
 }
@@ -288,9 +400,11 @@ prim_color_set_role(struct macro_call *call)
 /* The DOS color (0 to 15) of the scheme which is nearest to a palette number
  * (0 to 255), by the squared distance of the channels. */
 static int
-nearest_dos(const struct session_env *env, int64_t number)
+nearest_dos(const struct session_env *env, int64_t number, int table)
 {
-    struct rgb wanted = colors_rgb(&env->scheme, conv_uint(number));
+    struct rgb wanted = table != 0 ?
+        colors_table_rgb(&env->scheme, conv_uint(number)) :
+        colors_rgb(&env->scheme, conv_uint(number));
     long best_distance = -1;
     int best = 0;
     int i;
@@ -320,12 +434,13 @@ nearest_dos(const struct session_env *env, int64_t number)
  * background and are kept in the configuration like the others.  Returns 1,
  * or 0 with a message for a number outside 0 to 15. */
 static int
-prim_color_syntax_roles(struct macro_call *call)
+syntax_roles(struct macro_call *call, int table)
 {
     struct session_env *env = need_env(call);
     int64_t background = macro_arg_int(call, 0);
     int64_t text = macro_arg_int(call, 1);
     int chosen[ROLEPICK_COUNT];
+    struct rgb background_color;
     int i;
 
     if (env == NULL) {
@@ -337,19 +452,41 @@ prim_color_syntax_roles(struct macro_call *call)
 
         return macro_return_int(call, 0);
     }
-    if (rolepick_choose(nearest_dos(env, background), nearest_dos(env, text),
+    if (rolepick_choose(nearest_dos(env, background, table),
+                        nearest_dos(env, text, table),
                         chosen) != 0) {
         return macro_return_int(call, 0);
     }
+    background_color = table != 0 ?
+        colors_table_rgb(&env->scheme, conv_uint(background)) :
+        colors_rgb(&env->scheme, conv_uint(background));
     for (i = 0; i < ROLEPICK_COUNT; i++) {
         int role = colors_role_find(rolepick_name(i));
 
         if (role >= 0) {
-            set_palette_role(env, role, chosen[i], background);
+            struct rgb text_color = env->scheme.palette[chosen[i]];
+
+            set_rgb_role(env, role, &text_color, &background_color);
         }
     }
 
     return macro_return_int(call, 1);
+}
+
+
+static int
+prim_color_syntax_roles(struct macro_call *call)
+{
+    return syntax_roles(call, 0);
+}
+
+
+/* color_syntax_table (background, text): as color_syntax_roles, with entries
+ * of the color table (0 to 255) for the background and the text color. */
+static int
+prim_color_syntax_table(struct macro_call *call)
+{
+    return syntax_roles(call, 1);
 }
 
 
@@ -462,6 +599,10 @@ prim_color_scheme_list(struct macro_call *call)
 static const struct macro_primitive primitives[] = {
     { "color_set_role", "sii", prim_color_set_role },
     { "color_syntax_roles", "ii", prim_color_syntax_roles },
+    { "color_syntax_table", "ii", prim_color_syntax_table },
+    { "color_table_set", "is", prim_color_table_set },
+    { "color_role_set", "sii", prim_color_role_set },
+    { "color_table", "iS", prim_color_table },
     { "color_overrides_clear", "", prim_color_overrides_clear },
     { "color_style", "ss", prim_color_style },
     { "color_style_get", "sS", prim_color_style_get },

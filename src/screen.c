@@ -38,6 +38,7 @@ screen_new(int columns, int rows)
     screen->controls = NULL;
     screen->control_count = 0;
     screen->control_capacity = 0;
+    screen->grid_table = NULL;
     if (screen_resize(screen, columns, rows) != 0) {
         free(screen);
 
@@ -63,6 +64,7 @@ void
 screen_controls_clear(struct screen *screen)
 {
     screen->control_count = 0;
+    screen->grid_table = NULL;
 }
 
 
