@@ -6708,6 +6708,19 @@ buffer; "void" macros return nothing.)
   ide::status ()
       Start the control server on the default socket; start it on a socket
       which the person names; stop it; say how many programs are connected.
+  reformat::key ()
+  reformat::block_key ()
+  reformat::buffer ()
+  reformat::lines (int first, int last)
+  reformat::open_buffers (string name)
+  reformat::total_changed ()
+  reformat::total_left ()
+      Give the text the brace style and the indent of the language: the
+      marked block or else the whole buffer (key); the marked block or else
+      the cursor line; the whole buffer; the lines first to last (it returns
+      the lines changed); every open buffer of the language, which is not read
+      only (it returns the buffers done, and the last two give the lines
+      changed and the lines left as they are).
   remote::open ()
       Ask for a remote name and read that file into the buffer; ask first
       when the buffer has changes.
@@ -10652,6 +10665,13 @@ names, with the place where each is described.
   refresh                            9.9
   register_macro                     9.5
   remember                           9.15
+  reformat::block_key                9.14
+  reformat::buffer                   9.14
+  reformat::key                      9.14
+  reformat::lines                    9.14
+  reformat::open_buffers             9.14
+  reformat::total_changed            9.14
+  reformat::total_left               9.14
   remote::open                       9.14
   remote_open                        9.16
   remove_user_key                    9.15
