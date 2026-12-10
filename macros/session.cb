@@ -164,6 +164,7 @@ module session {
     {
         keep_settings();
         session_ring::save();
+        bookmarks::save_state();
         state_save();
     }
 
@@ -174,6 +175,7 @@ module session {
         search::save_state();
         keep_settings();
         session_ring::save();
+        bookmarks::save_state();
         if (state_save()) {
             message("Session saved.");
         }
@@ -185,6 +187,7 @@ module session {
     void restore(void)
     {
         state_restore();
+        bookmarks::restore_state();
         use_settings();
     }
 

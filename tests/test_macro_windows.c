@@ -82,7 +82,10 @@ static const char probe_source[] =
     "    }\n"
     "    void bookmark(int n)\n"
     "    {\n"
-    "        f = inq_bookmark(n, a, b, c);\n"
+    "        f = bookmarks::buffer_of(n) != 0;\n"
+    "        a = bookmarks::line_of(n);\n"
+    "        b = bookmarks::column_of(n);\n"
+    "        c = bookmarks::buffer_of(n);\n"
     "    }\n"
     "    void go(int choice)\n"
     "    {\n"
@@ -177,6 +180,15 @@ run(const char *command)
     macro_value_clear(&result);
 
     return status;
+}
+
+
+/* Deliver the events which the last commands made: the bookmarks follow the
+ * text when the event buffer_changed is delivered. */
+static void
+deliver(void)
+{
+    editor_events_run(&editor, 1000);
 }
 
 
@@ -1061,7 +1073,7 @@ test_bookmark_primitives(void)
     snprintf(result_text, sizeof result_text, "open_buffer \"%s\"", path);
     CHECK(run(result_text) == 0);
     view_goto(&editor.view, 9, 3);
-    CHECK(run("drop_bookmark 4") == 0 && result_int == 1);
+    CHECK(run("bookmarks::drop 4") == 0 && result_int == 1);
     CHECK_TEXT(message_of(), "Bookmark 4 dropped.");
     CHECK(run("probe::bookmark 4") == 0);
     CHECK(probe_int("f") == 1 && probe_int("a") == 10 &&
@@ -1071,40 +1083,109 @@ test_bookmark_primitives(void)
     /* The bookmark follows an insertion before it. */
     view_goto(&editor.view, 0, 0);
     CHECK(run("insert \"x\\ny\\n\"") == 0);
+    deliver();
     CHECK(run("probe::bookmark 4") == 0 && probe_int("a") == 12);
 
     /* The primitive goto_bookmark shows the buffer of the bookmark. */
     CHECK(run("set_buffer 1") == 0);
     CHECK(run("inq_buffer") == 0 && result_int == 1);
-    CHECK(run("goto_bookmark 4") == 0 && result_int == 1);
+    CHECK(run("bookmarks::show 4") == 0 && result_int == 1);
     CHECK(run("inq_buffer") == 0 && result_int == 2);
     CHECK(editor.view.line == 11 && editor.view.column == 3);
 
     /* Dropped again in the first buffer, the number moves. */
     CHECK(run("set_buffer 1") == 0);
     CHECK(run("insert \"abc\"") == 0);
-    CHECK(run("drop_bookmark 4") == 0 && result_int == 1);
+    deliver();
+    CHECK(run("bookmarks::drop 4") == 0 && result_int == 1);
     CHECK(run("probe::bookmark 4") == 0 && probe_int("c") == 1);
-    CHECK(run("goto_bookmark 4") == 0 && result_int == 1);
+    CHECK(run("bookmarks::show 4") == 0 && result_int == 1);
     CHECK(run("inq_buffer") == 0 && result_int == 1);
 
     /* No such bookmark; a number out of range. */
-    CHECK(run("goto_bookmark 7") == 0 && result_int == 0);
+    CHECK(run("bookmarks::show 7") == 0 && result_int == 0);
     CHECK(message_is_error());
     CHECK(strstr(message_of(), "no bookmark 7") != NULL);
-    CHECK(run("drop_bookmark 100") == 0 && result_int == 0);
+    CHECK(run("bookmarks::drop 100") == 0 && result_int == 0);
     CHECK(message_is_error());
-    CHECK(run("drop_bookmark -1") == 0 && result_int == 0);
-    CHECK(run("goto_bookmark 100") == 0 && result_int == 0);
-    CHECK(run("drop_bookmark 99") == 0 && result_int == 1);
-    CHECK(run("drop_bookmark 0") == 0 && result_int == 1);
+    CHECK(run("bookmarks::drop -1") == 0 && result_int == 0);
+    CHECK(run("bookmarks::show 100") == 0 && result_int == 0);
+    CHECK(run("bookmarks::drop 99") == 0 && result_int == 1);
+    CHECK(run("bookmarks::drop 0") == 0 && result_int == 1);
 
     /* The primitive clear_bookmark removes a bookmark. */
-    CHECK(run("clear_bookmark 4") == 0 && result_int == 1);
+    CHECK(run("bookmarks::clear 4") == 0 && result_int == 1);
     CHECK(run("probe::bookmark 4") == 0 && probe_int("f") == 0);
-    CHECK(run("goto_bookmark 4") == 0 && result_int == 0);
-    CHECK(run("clear_bookmark 100") == 0 && result_int == 0);
-    CHECK(run("clear_bookmark -1") == 0 && result_int == 0);
+    CHECK(run("bookmarks::show 4") == 0 && result_int == 0);
+    CHECK(run("bookmarks::clear 100") == 0 && result_int == 0);
+    CHECK(run("bookmarks::clear -1") == 0 && result_int == 0);
+    teardown();
+}
+
+
+/* The bookmarks follow deletions, insertions in the line, tabs and the space
+ * past the end of a line; the buffer which holds them takes them away. */
+static void
+test_bookmark_follow(void)
+{
+    static const char text[] = "one\ntwo\nthree\nfour\nfive\nsix\n";
+    char path[PATH_MAX * 2];
+
+    helper_path(project, "f.txt", path, sizeof path);
+    CHECK(helper_put(path, text, sizeof text - 1) == 0);
+    setup();
+    snprintf(result_text, sizeof result_text, "open_buffer \"%s\"", path);
+    CHECK(run(result_text) == 0);
+
+    /* Bookmark 1 is in "five" at column 3, bookmark 2 in the space past the
+     * end of "two" at column 8. */
+    view_goto(&editor.view, 4, 2);
+    CHECK(run("bookmarks::drop 1") == 0 && result_int == 1);
+    view_goto(&editor.view, 1, 7);
+    CHECK(run("bookmarks::drop 2") == 0 && result_int == 1);
+    CHECK(run("probe::bookmark 2") == 0 && probe_int("a") == 2 &&
+          probe_int("b") == 8);
+
+    /* Text inserted in front of the bookmark in its line moves it right; the
+     * columns past the end stay. */
+    view_goto(&editor.view, 1, 0);
+    CHECK(run("insert \"ab\"") == 0);
+    deliver();
+    CHECK(run("probe::bookmark 2") == 0 && probe_int("a") == 2 &&
+          probe_int("b") == 10);
+
+    /* A line removed above moves the bookmarks up. */
+    view_goto(&editor.view, 0, 0);
+    CHECK(run("delete_line") == 0);
+    deliver();
+    CHECK(run("probe::bookmark 1") == 0 && probe_int("a") == 4 &&
+          probe_int("b") == 3);
+    CHECK(run("probe::bookmark 2") == 0 && probe_int("a") == 1 &&
+          probe_int("b") == 10);
+
+    /* Characters removed before the bookmark in its line move it left. */
+    view_goto(&editor.view, 3, 0);
+    CHECK(run("delete_char 2") == 0);
+    deliver();
+    CHECK(run("probe::bookmark 1") == 0 && probe_int("a") == 4 &&
+          probe_int("b") == 1);
+
+    /* A deletion which holds the bookmark puts it at its start. */
+    view_goto(&editor.view, 3, 0);
+    CHECK(run("bookmarks::drop 3") == 0);
+    view_goto(&editor.view, 3, 0);
+    CHECK(run("delete_line") == 0);
+    deliver();
+    CHECK(run("probe::bookmark 3") == 0 && probe_int("a") == 4 &&
+          probe_int("b") == 1);
+
+    /* A buffer which is deleted takes its bookmarks away. */
+    CHECK(run("create_buffer \"x\" \"\" 0") == 0);
+    CHECK(run("set_buffer 2") == 0);
+    CHECK(run("delete_buffer 2") == 0);
+    deliver();
+    CHECK(run("probe::bookmark 1") == 0 && probe_int("f") == 0);
+    CHECK(run("probe::bookmark 3") == 0 && probe_int("f") == 0);
     teardown();
 }
 
@@ -1217,11 +1298,11 @@ test_bookmark_menu(void)
     snprintf(result_text, sizeof result_text, "open_buffer \"%s\"", path);
     CHECK(run(result_text) == 0);
     view_goto(&editor.view, 2, 0);
-    CHECK(run("drop_bookmark 3") == 0);
+    CHECK(run("bookmarks::drop 3") == 0);
     view_goto(&editor.view, 6, 1);
-    CHECK(run("drop_bookmark 7") == 0);
+    CHECK(run("bookmarks::drop 7") == 0);
     view_goto(&editor.view, 11, 2);
-    CHECK(run("drop_bookmark 9") == 0);
+    CHECK(run("bookmarks::drop 9") == 0);
     view_goto(&editor.view, 0, 0);
 
     /* The second of the list of numbers is bookmark 7. */
@@ -1379,8 +1460,6 @@ test_state_round_trip(void)
     char c[PATH_MAX * 2];
     char d[PATH_MAX * 2];
     struct bufent *entry;
-    size_t line = 0;
-    size_t column = 0;
 
     forget_state();
     make_file("a.txt", 30);
@@ -1399,11 +1478,11 @@ test_state_round_trip(void)
     snprintf(result_text, sizeof result_text, "open_buffer \"%s\"", b);
     CHECK(run(result_text) == 0);
     view_goto(&editor.view, 12, 1);
-    CHECK(run("drop_bookmark 2") == 0);
+    CHECK(run("bookmarks::drop 2") == 0);
     snprintf(result_text, sizeof result_text, "open_buffer \"%s\"", c);
     CHECK(run(result_text) == 0);
     view_goto(&editor.view, 4, 0);
-    CHECK(run("drop_bookmark 5") == 0);
+    CHECK(run("bookmarks::drop 5") == 0);
     snprintf(result_text, sizeof result_text,
              "create_buffer \"\" \"%s\" 0", d);
     CHECK(run(result_text) == 0 && result_int == 4);
@@ -1418,14 +1497,14 @@ test_state_round_trip(void)
     CHECK(run("set_buffer 1") == 0);
     view_goto(&editor.view, 7, 3);
     CHECK(run("set_window 3") == 0);
-    CHECK(run("state_save") == 0 && result_int == 1);
+    CHECK(run("session::save_quiet") == 0);
     CHECK(env->state.section_count >= 1);
     CHECK(state_section_get(&env->state, "windows") != NULL);
     teardown();
 
     /* The next session restores the files, the bookmarks and the layout. */
     setup();
-    CHECK(run("state_restore") == 0 && result_int == 1);
+    CHECK(run("session::restore") == 0);
     CHECK(run("inq_buffer_count") == 0 && result_int == 4);
     CHECK(run("inq_window_count") == 0 && result_int == 3);
     CHECK(run("find_buffer \"d.txt\"") == 0 && result_int != 0);
@@ -1452,8 +1531,7 @@ test_state_round_trip(void)
     CHECK(probe_int("a") == 13);
     CHECK(run("probe::bookmark 5") == 0 && probe_int("f") == 1);
     CHECK(probe_int("a") == 5);
-    entry = bufferlist_bookmark_find(&editor.buffers, 2, &line, &column);
-    CHECK(entry != NULL);
+    CHECK(run("probe::bookmark 2") == 0 && probe_int("c") != 0);
     teardown();
 }
 
@@ -1477,8 +1555,8 @@ test_state_zoom_and_missing(void)
     CHECK(run(result_text) == 0);
     CHECK(run("split_window 0") == 0);
     CHECK(run("zoom_window") == 0 && result_int == 1);
-    CHECK(run("drop_bookmark 1") == 0);
-    CHECK(run("state_save") == 0 && result_int == 1);
+    CHECK(run("bookmarks::drop 1") == 0);
+    CHECK(run("session::save_quiet") == 0);
     teardown();
 
     /* A file which is gone is left out; the layout still comes back. */
@@ -1515,15 +1593,15 @@ test_state_zoom_and_missing(void)
     setup();
     CHECK(state_mark_set(&env->state, 6, g, 4, 2) == 0);
     CHECK(state_file_note(&env->state, b, 1, 1, 1, 1) == 0);
-    CHECK(run("state_restore") == 0 && result_int == 1);
-    CHECK(bufferlist_bookmark_pending(&editor.buffers, 6) != NULL);
+    CHECK(run("session::restore") == 0);
+    CHECK(run("probe::bookmark 6") == 0 && probe_int("f") == 0);
     CHECK(state_mark_clear(&env->state, 6) == 0);
-    CHECK(run("state_save") == 0 && result_int == 1);
+    CHECK(run("session::save_quiet") == 0);
     CHECK(state_mark_get(&env->state, 6) != NULL);
     CHECK(state_mark_get(&env->state, 6)->line == 4);
 
     /* Going to it opens the file. */
-    CHECK(run("goto_bookmark 6") == 0 && result_int == 1);
+    CHECK(run("bookmarks::show 6") == 0 && result_int == 1);
     CHECK(editor.file.path != NULL && strcmp(editor.file.path, g) == 0);
     CHECK(editor.view.line == 3 && editor.view.column == 1);
     teardown();
@@ -1615,6 +1693,7 @@ main(void)
     test_zoom_primitive();
     test_screen_primitives();
     test_bookmark_primitives();
+    test_bookmark_follow();
     test_menu_helpers();
     test_bookmark_menu();
     test_column_primitives();

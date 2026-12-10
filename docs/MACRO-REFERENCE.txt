@@ -4339,6 +4339,20 @@ time; it follows the text and is kept in the state file of the session.
   clear_bookmark (int number)
       Takes the bookmark away.  Returns 1, or 0.
 
+  column_offset (int buffer, int line, int column, out int offset,
+                 out int extra)
+      The byte offset (from 1) of the character which covers screen column
+      column (from 1) of line line (from 1) of the buffer, and the columns
+      between the start of that character and the column (inside a tab, or
+      past the end of the line, where the offset is the length plus one).
+      Returns 1, or 0 if there is no such buffer or line.
+
+  offset_column (int buffer, int line, int offset)
+      The screen column (from 1) at which the byte offset (from 1) of the
+      line starts; an offset past the end gives the column after the last
+      character.  Returns the column, or 0 if there is no such buffer or
+      line.
+
   [win_buffers.cb]
       module win_buffers {
           string number(int n)
@@ -5382,6 +5396,10 @@ docs/STATE-FORMAT.txt.
   state_bookmark_get (int number, out string path, out int line,
                       out int column)
       The bookmark.  Returns 1 if there is one.
+
+  state_bookmark_clear (int number)
+      Takes bookmark 0 to 99 out of the state.  Returns 1 if the state held
+      it, else 0.
 
   state_scrap_set (string type, string text)
       Keeps the scrap (cut to 65536 bytes).  Returns 1, or 0 for a bad type.
@@ -11242,6 +11260,8 @@ names, with the place where each is described.
   claude::send_selection            9.21
   claude::target                    9.21
   clear_bookmark                     9.9
+  column_offset                      9.9
+  offset_column                      9.9
   color_set_role                     9.11
   color_get                          9.11
   color_overrides_clear              9.11
@@ -11673,6 +11693,7 @@ names, with the place where each is described.
   startup::reapply                   9.14
   startup::show                      9.14
   state_bookmark_get                 9.11
+  state_bookmark_clear               9.11
   state_bookmark_set                 9.11
   state_history_add                  9.11
   state_history_count                9.11

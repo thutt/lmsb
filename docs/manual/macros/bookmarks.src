@@ -19,10 +19,21 @@
 .ix bookmarks module
 .ix Bookmark
 .ix Jump to a bookmark
-The module {c:bookmarks} shows the menu of the bookmarks and goes to the one
-that is chosen.  A bookmark is a numbered place in a buffer.  The number is
-from 0 to 99.  A bookmark follows the changes of the text and is kept in the
-state of the session, so that it is there after a restart.
+The module {c:bookmarks} holds the bookmarks, shows the menu of them and
+goes to the one that is chosen.  A bookmark is a numbered place in a buffer.
+The number is from 0 to 99.  A bookmark follows the changes of the text and is
+kept in the state of the session, so that it is there after a restart.
+
+The module keeps, for each number, the buffer, the line, the byte offset in the
+line and the columns after that byte (the virtual space past the end of a line,
+or the inside of a tab).  The events {c:buffer_changed} and {c:buffer_deleted}
+report the changes of the text; {x:prog-primitives-events} describes them.
+They are delivered after the command that changed the text, so a macro that
+edits and asks for a bookmark in the same step sees the place as it was before
+the edit.
+The conversions between a byte offset and a screen column are
+{c:column_offset} and {c:offset_column}.  A bookmark of a file that is not
+open waits in the module until the file is opened ({c:file_opened}).
 
 .h2 Commands [mac-bookmarks-commands]
 .table 22 17 21
@@ -31,10 +42,39 @@ Command | Key | What it does
  | | go to the one that is chosen.
 .end
 The keys {k:Alt-1} to {k:Alt-9} and {k:Alt-0} drop the bookmarks 1 to 9 and 0
-at the cursor; they run the primitive {c:drop_bookmark} and show the message
-"Bookmark N dropped.".  The command {c:drop_bookmark} with a number from 10 to
-99 is run by name with {k:Shift-Alt-x} ({n:mac-execute}).  A bookmark with a
+at the cursor; they run the command {c:bookmarks::drop} and show the message
+"Bookmark N dropped.".  The command {c:bookmarks::drop} with a number from 10
+to 99 is run by name with {k:Shift-Alt-x} ({n:mac-execute}).  A bookmark with a
 number that is used again moves to the new place.
+
+.h3 bookmarks::drop [mac-bookmarks-drop]
+{c:bookmarks::drop (int number)} puts the bookmark at the cursor and shows
+"Bookmark N dropped.".  It returns 1, or 0 with the error "A bookmark number
+is 0 to 99." for a number out of range.
+
+.h3 bookmarks::show [mac-bookmarks-show]
+{c:bookmarks::show (int number)} goes to the bookmark.  The buffer of the
+bookmark is shown in the current window when it is another one; a bookmark of
+a file of the session that is not open opens the file.  It returns 1, or 0
+with the error "There is no bookmark N." when there is none.
+
+.h3 bookmarks::clear [mac-bookmarks-clear]
+{c:bookmarks::clear (int number)} takes the bookmark away, also from the state
+of the next session.  It returns 1, or 0 for a number out of range.
+
+.h3 bookmarks::line_of [mac-bookmarks-line-of]
+{c:bookmarks::line_of (int number)} is the line of the bookmark (from 1), or 0
+when there is none.  {c:bookmarks::column_of (int number)} is its screen
+column (from 1) and {c:bookmarks::buffer_of (int number)} the number of its
+buffer; both give 0 when there is none.
+
+.h3 bookmarks::save_state [mac-bookmarks-save-state]
+{c:bookmarks::save_state ()} puts the bookmarks into the state that the
+session writes, with {c:state_bookmark_set} and {c:state_bookmark_clear}.  The
+commands {c:session::save}, {c:session::save_quiet} call it.
+{c:bookmarks::restore_state ()} takes the bookmarks of the state: one of an
+open file is placed at once, one of a file that exists but is not open waits.
+The command {c:session::restore} calls it.
 
 .h3 bookmarks::jump_key [mac-bookmarks-jump-key]
 The command opens the dialog "Bookmarks" with one line for each bookmark that

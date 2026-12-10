@@ -18,11 +18,35 @@
  * The bookmarks: ten keys to drop them (Alt-1 to Alt-9 and Alt-0 are the
  * numbers 1 to 9 and 0), Alt-J to go to one, and a menu of the bookmarks.  A
  * bookmark has a number from 0 to 99, follows the changes of the text and is
- * kept in the session state.  The primitives are drop_bookmark,
- * goto_bookmark, inq_bookmark and clear_bookmark.
+ * kept in the session state.
+ *
+ * How it works.  The module holds, for each number, the buffer, the line,
+ * the byte offset in the line and the columns past that byte (the virtual
+ * space beyond the end of a line, or the inside of a tab); lines and offsets
+ * count from one.  The events buffer_changed and buffer_deleted keep the
+ * places right: a bookmark moves with an insertion before it and with a
+ * deletion before it, and goes to the start of a deleted range which holds
+ * it.  The module learns of an edit when the event is delivered, which is
+ * after the command which edited; a macro which edits and asks for a
+ * bookmark in one step sees the place before the edit.  The commands are
+ * drop, show, line_of, column_of, buffer_of and clear.  The commands
+ * save_state and restore_state keep the bookmarks in the state of the
+ * session; a bookmark of a file which is not open waits (it is "pending")
+ * until the file is opened.
  */
 
 module bookmarks {
+    list slot_buffer;   // The buffer of each number (0 to 99), 0 for none.
+    list slot_line;     // The line, from one.
+    list slot_offset;   // The byte offset in the line, from one.
+    list slot_extra;    // The columns after the start of that byte.
+    list pend_path;     // The file of a bookmark whose file is not open.
+    list pend_line;
+    list pend_column;
+    list cleared;       // 1 for a number which was cleared since the save.
+    int ready;
+    int used;           // The number of numbers which have a buffer.
+
     static string sprintf_number(int number)
     {
         string text;
@@ -33,23 +57,390 @@ module bookmarks {
     }
 
 
-    /* The line of the menu for a bookmark. */
-    static string describe(int number)
+    /* Start the module: empty tables, and the events which keep the places
+     * right. */
+    static void init(void)
+    {
+        int n;
+
+        if (ready != 0) {
+            return;
+        }
+        ready = 1;
+        n = 0;
+        while (n < 100) {
+            slot_buffer += 0;
+            slot_line += 0;
+            slot_offset += 0;
+            slot_extra += 0;
+            pend_path += "";
+            pend_line += 0;
+            pend_column += 0;
+            cleared += 0;
+            n = n + 1;
+        }
+        event_register("buffer_changed", "bookmarks::on_changed");
+        event_register("buffer_deleted", "bookmarks::on_deleted");
+        event_register("file_opened", "bookmarks::on_opened");
+    }
+
+
+    static int valid(int number)
+    {
+        return number >= 0 && number < 100;
+    }
+
+
+    /* Forget the place and the pending place of a number. */
+    static void forget(int number)
+    {
+        if (list_get(slot_buffer, number + 1) != 0) {
+            used = used - 1;
+        }
+        list_set(slot_buffer, number + 1, 0);
+        list_set(pend_path, number + 1, "");
+    }
+
+
+    /* Put a number at a line and screen column (both from one) of a buffer.
+     * Returns 1 if the buffer and the line exist. */
+    static int place(int number, int buffer, int line, int column)
+    {
+        int offset;
+        int extra;
+
+        if (!column_offset(buffer, line, column, offset, extra)) {
+            return 0;
+        }
+        forget(number);
+        list_set(slot_buffer, number + 1, buffer);
+        list_set(slot_line, number + 1, line);
+        list_set(slot_offset, number + 1, offset);
+        list_set(slot_extra, number + 1, extra);
+        list_set(cleared, number + 1, 0);
+        used = used + 1;
+
+        return 1;
+    }
+
+
+    /* The screen column (from one) of a number. */
+    static int screen_column(int number)
+    {
+        int column;
+
+        column = offset_column(list_get(slot_buffer, number + 1),
+                               list_get(slot_line, number + 1),
+                               list_get(slot_offset, number + 1));
+        if (column < 1) {
+            column = 1;
+        }
+
+        return column + list_get(slot_extra, number + 1);
+    }
+
+
+    /* Put bookmark number (0 to 99) at the cursor.  It moves from any other
+     * place.  Returns 1, or 0 for a number out of range. */
+    int drop(int number)
     {
         int line;
         int column;
+
+        init();
+        if (!valid(number)) {
+            error("A bookmark number is 0 to 99.");
+
+            return 0;
+        }
+        inq_position(line, column);
+        if (!place(number, inq_buffer(), line, column)) {
+            return 0;
+        }
+        message("Bookmark %d dropped.", number);
+
+        return 1;
+    }
+
+
+    /* The number of the buffer whose file is the path, or 0. */
+    static int buffer_of_path(string path)
+    {
+        int at;
+        int id;
+        string name;
+        string file;
+        int unused;
+
+        at = 1;
+        while (at <= inq_buffer_count()) {
+            id = inq_buffer_at(at);
+            if (inq_buffer_info(id, name, file, unused, unused, unused) &&
+                file == path) {
+                return id;
+            }
+            at = at + 1;
+        }
+
+        return 0;
+    }
+
+
+    /* Give the pending bookmarks of the file of a buffer their places. */
+    static void claim(int buffer, string path)
+    {
+        int n;
+
+        n = 0;
+        while (n < 100) {
+            if (list_get(pend_path, n + 1) == path) {
+                place(n, buffer, list_get(pend_line, n + 1),
+                      list_get(pend_column, n + 1));
+            }
+            n = n + 1;
+        }
+    }
+
+
+    /* Go to a bookmark, showing its buffer in the current window if it is
+     * another one (a file of the session which is not open is opened).
+     * Returns 1, or 0 when there is no such bookmark. */
+    int show(int number)
+    {
+        string path;
+        int buffer;
+
+        init();
+        if (!valid(number)) {
+            return 0;
+        }
+        path = list_get(pend_path, number + 1);
+        if (path != "") {
+            if (!open_buffer(path)) {
+                return 0;
+            }
+            claim(inq_buffer(), path);
+        }
+        buffer = list_get(slot_buffer, number + 1);
+        if (buffer == 0) {
+            error("There is no bookmark %d.", number);
+
+            return 0;
+        }
+        if (buffer != inq_buffer()) {
+            attach_buffer(buffer);
+        }
+        move_abs(list_get(slot_line, number + 1), screen_column(number));
+
+        return 1;
+    }
+
+
+    /* The line (from one) of a bookmark, or 0 for none. */
+    int line_of(int number)
+    {
+        init();
+        if (!valid(number) || list_get(slot_buffer, number + 1) == 0) {
+            return 0;
+        }
+
+        return list_get(slot_line, number + 1);
+    }
+
+
+    /* The screen column (from one) of a bookmark, or 0 for none. */
+    int column_of(int number)
+    {
+        init();
+        if (!valid(number) || list_get(slot_buffer, number + 1) == 0) {
+            return 0;
+        }
+
+        return screen_column(number);
+    }
+
+
+    /* The number of the buffer of a bookmark, or 0 for none. */
+    int buffer_of(int number)
+    {
+        init();
+        if (!valid(number)) {
+            return 0;
+        }
+
+        return list_get(slot_buffer, number + 1);
+    }
+
+
+    /* Take a bookmark away.  Returns 1, or 0 for a number out of range. */
+    int clear(int number)
+    {
+        init();
+        if (!valid(number)) {
+            return 0;
+        }
+        forget(number);
+        list_set(cleared, number + 1, 1);
+
+        return 1;
+    }
+
+
+    /* The event buffer_changed: move the bookmarks of the buffer. */
+    void on_changed(int buffer, string kind, int line, int column, int length,
+                    int end_line, int end_column)
+    {
+        int n;
+        int bl;
+        int bo;
+
+        if (used == 0) {
+            return;
+        }
+        n = 0;
+        while (n < 100) {
+            if (list_get(slot_buffer, n + 1) == buffer) {
+                bl = list_get(slot_line, n + 1);
+                bo = list_get(slot_offset, n + 1);
+                if (kind == "insert") {
+                    if (bl > line || (bl == line && bo > column)) {
+                        if (bl == line) {
+                            list_set(slot_offset, n + 1,
+                                     end_column + (bo - column));
+                        }
+                        list_set(slot_line, n + 1, bl + (end_line - line));
+                    } else if (bl == line && bo == column) {
+                        list_set(slot_extra, n + 1, 0);
+                    }
+                } else if (bl > line || (bl == line && bo > column)) {
+                    if (bl > end_line || (bl == end_line && bo > end_column)) {
+                        if (bl == end_line) {
+                            list_set(slot_offset, n + 1,
+                                     column + (bo - end_column));
+                        }
+                        list_set(slot_line, n + 1, bl - (end_line - line));
+                    } else {
+                        list_set(slot_line, n + 1, line);
+                        list_set(slot_offset, n + 1, column);
+                        list_set(slot_extra, n + 1, 0);
+                    }
+                }
+            }
+            n = n + 1;
+        }
+    }
+
+
+    /* The event buffer_deleted: the bookmarks of the buffer are gone. */
+    void on_deleted(int buffer)
+    {
+        int n;
+
+        n = 0;
+        while (n < 100) {
+            if (list_get(slot_buffer, n + 1) == buffer) {
+                forget(n);
+            }
+            n = n + 1;
+        }
+    }
+
+
+    /* The event file_opened: the pending bookmarks of the file get places. */
+    void on_opened(int buffer, string path)
+    {
+        string name;
+        string file;
+        int unused;
+
+        if (inq_buffer_info(buffer, name, file, unused, unused, unused)) {
+            claim(buffer, file);
+        }
+    }
+
+
+    /* Put the bookmarks into the state which the session writes: the places
+     * of the bookmarks of files, the pending ones, and the removal of the
+     * ones which were cleared. */
+    void save_state(void)
+    {
+        int n;
         int buffer;
         string name;
         string file;
         int unused;
 
-        if (!inq_bookmark(number, line, column, buffer)) {
+        init();
+        n = 0;
+        while (n < 100) {
+            buffer = list_get(slot_buffer, n + 1);
+            if (buffer != 0) {
+                inq_buffer_info(buffer, name, file, unused, unused, unused);
+                if (file != "") {
+                    state_bookmark_set(n, file, list_get(slot_line, n + 1),
+                                       screen_column(n));
+                } else {
+                    state_bookmark_clear(n);
+                }
+            } else if (list_get(pend_path, n + 1) != "") {
+                state_bookmark_set(n, list_get(pend_path, n + 1),
+                                   list_get(pend_line, n + 1),
+                                   list_get(pend_column, n + 1));
+            } else if (list_get(cleared, n + 1) != 0) {
+                state_bookmark_clear(n);
+                list_set(cleared, n + 1, 0);
+            }
+            n = n + 1;
+        }
+    }
+
+
+    /* Take the bookmarks of the state of the session: one of an open file is
+     * placed, one of a file which is not open waits for it. */
+    void restore_state(void)
+    {
+        int n;
+        int buffer;
+        string path;
+        list fields;
+        int line;
+        int column;
+
+        init();
+        n = 0;
+        while (n < 100) {
+            if (state_bookmark_get(n, path, line, column)) {
+                buffer = buffer_of_path(path);
+                if (buffer != 0) {
+                    place(n, buffer, line, column);
+                } else if (file_stat(path, fields)) {
+                    forget(n);
+                    list_set(pend_path, n + 1, path);
+                    list_set(pend_line, n + 1, line);
+                    list_set(pend_column, n + 1, column);
+                    list_set(cleared, n + 1, 0);
+                }
+            }
+            n = n + 1;
+        }
+    }
+
+
+    /* The line of the menu for a bookmark. */
+    static string describe(int number)
+    {
+        string name;
+        string file;
+        int unused;
+
+        if (line_of(number) == 0) {
             return "";
         }
-        inq_buffer_info(buffer, name, file, unused, unused, unused);
+        inq_buffer_info(buffer_of(number), name, file, unused, unused,
+                        unused);
 
         return sprintf_number(number) + "  " + name + ", line " +
-            sprintf_number(line);
+            sprintf_number(line_of(number));
     }
 
 
@@ -91,6 +482,6 @@ module bookmarks {
             return 0;
         }
 
-        return goto_bookmark(list_get(numbers, choice));
+        return show(list_get(numbers, choice));
     }
 }

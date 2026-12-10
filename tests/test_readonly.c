@@ -106,9 +106,9 @@ static const char *const test_module =
     "        drop_anchor(1);\n"
     "        next_word();\n"
     "        if (!raise_anchor()) { return 7; }\n"
-    "        drop_bookmark(1);\n"
+    "        bookmarks::drop(1);\n"
     "        goto_line(4);\n"
-    "        if (!goto_bookmark(1)) { return 8; }\n"
+    "        if (!bookmarks::show(1)) { return 8; }\n"
     "        inq_position(line, column);\n"
     "        if (line != 1) { return 9; }\n"
     "        if (split_window(0) == 0) { return 10; }\n"
@@ -840,7 +840,7 @@ static const char *const model_commands[] = {
     "prev_word", "beginning_of_line", "end_of_line", "page_down",
     "page_up", "top_of_buffer", "end_of_buffer", "goto_line 3",
     "drop_anchor 1", "drop_anchor 2", "drop_anchor 3", "raise_anchor",
-    "mark 1", "mark 3", "swap_anchor", "drop_bookmark 2", "goto_bookmark 2",
+    "mark 1", "mark 3", "swap_anchor", "bookmarks::drop 2", "bookmarks::show 2",
     "<x>", "<Enter>", "<Tab>", "<Backspace>", "<Del>", "<space>",
     "<Alt-u>", "<Ctrl-u>", "<Ctrl-Backspace>", "<Alt-Backspace>",
     "<Keypad-Ins>",

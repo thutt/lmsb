@@ -544,7 +544,7 @@ test_bindings_buffer(void)
     line = find_line("<Alt-3> ");
     CHECK(line != NULL);
     if (line != NULL) {
-        CHECK(strstr(line, "drop_bookmark") == NULL);
+        CHECK(strstr(line, "bookmarks::drop") == NULL);
         CHECK(strstr(line, "  Drop bookmark 3") != NULL);
     }
     line = find_line("<Shift-F1> ");
