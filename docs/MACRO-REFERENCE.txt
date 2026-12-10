@@ -6942,10 +6942,18 @@ buffer; "void" macros return nothing.)
 
   ide::start ()
   ide::start_at ()
+  ide::start_named (string path)
   ide::stop ()
   ide::status ()
       Start the control server on the default socket; start it on a socket
-      which the person names; stop it; say how many programs are connected.
+      which the person names; start it on the socket of the argument (an
+      empty path is the default socket); stop it; say how many programs are
+      connected.
+  ide::default_path ()
+  ide::running ()
+  ide::clients ()
+      The default path of the socket; 1 if the server runs, else 0; how many
+      programs are connected.
   reformat::key ()
   reformat::block_key ()
   reformat::buffer ()
@@ -7688,117 +7696,15 @@ an error message when it could not start (a name which is wrong, a program
 which is missing, a job which runs already).
 
 The control server lets another program (an IDE) read and change the editor
-through a Unix domain socket, with one JSON object on each line.  The path
-of the socket, when none is given, is the value of LMSB_SOCKET, else a name in
-XDG_RUNTIME_DIR, else a name in TMPDIR.  There is no authentication beyond
-the mode of the socket (0600): whoever can connect can run any command.
-
-  ide_start (string path, out string actual)
-      Starts the control server on the socket at the path (an absolute path;
-      an empty path chooses the default) and puts the path in use into
-      actual.  Returns 1 if the server runs now, 0 with a message if it could
-      not start or runs already.
-
-  ide_stop ()
-      Disconnects the clients, removes the socket and stops the server.
-      Returns 1 if it ran, else 0.
-
-  ide_clients ()
-      The number of programs connected to the server; 0 when it does not
-      run.
-
-
-The examples start no server which lasts, and read nothing from a network:
-they show the results which need none.
-
-  [net_ide_start.cb]
-      module net_ide_start {
-          // ide_start (path, actual) starts the control server on a socket and
-          // puts the path in use into the variable.  Gives 1 if it runs now.
-          // A second start is refused with a message and gives 0.
-          string starting(string path)
-          {
-              string actual;
-              string trail;
-
-              trail = sprintf_int(ide_start(path, actual));
-              trail += " " + actual;
-              trail += " " + sprintf_int(ide_start(path, actual));
-              ide_stop();
-              return trail;
-          }
-
-          string sprintf_int(int n)
-          {
-              string text;
-
-              sprintf(text, "%d", n);
-              return text;
-          }
-      }
-  [net_ide_start.expect]
-      editor
-      run net_ide_start::starting "@TMP@/ide.sock"
-      result "1 @TMP@/ide.sock 0"
-
-  [net_ide_clients.cb]
-      module net_ide_clients {
-          // ide_clients gives the number of programs connected to the control
-          // server: 0 when the server does not run, and 0 when it runs and no
-          // program has connected.
-          string counting(string path)
-          {
-              string actual;
-              string trail;
-
-              trail = sprintf_int(ide_clients());
-              ide_start(path, actual);
-              trail += sprintf_int(ide_clients());
-              ide_stop();
-              return trail;
-          }
-
-          string sprintf_int(int n)
-          {
-              string text;
-
-              sprintf(text, "%d", n);
-              return text;
-          }
-      }
-  [net_ide_clients.expect]
-      editor
-      run net_ide_clients::counting "@TMP@/clients.sock"
-      result "00"
-
-  [net_ide_stop.cb]
-      module net_ide_stop {
-          // ide_stop removes the socket and stops the server.  It gives 1 if
-          // the server ran and 0 if it did not.
-          string stopping(string path)
-          {
-              string actual;
-              string trail;
-
-              trail = sprintf_int(ide_stop());
-              ide_start(path, actual);
-              trail += sprintf_int(ide_stop());
-              trail += sprintf_int(ide_stop());
-              return trail;
-          }
-
-          string sprintf_int(int n)
-          {
-              string text;
-
-              sprintf(text, "%d", n);
-              return text;
-          }
-      }
-  [net_ide_stop.expect]
-      editor
-      run net_ide_stop::stopping "@TMP@/stop.sock"
-      result "010"
+through a Unix domain socket, with one JSON object on each line.  It is a
+module of macros (macros/ide.cb) on the sockets of section 9.26, the JSON
+trees of section 9.27 and the primitives of section 9.9 which reach buffers
+and windows by number; its macros are ide::start, ide::start_at,
+ide::start_named (the path as an argument), ide::stop and ide::status.  The
+path of the socket, when none is given, is the value of LMSB_SOCKET, else a
+name in XDG_RUNTIME_DIR, else a name in TMPDIR.  There is no authentication
+beyond the mode of the socket (0600): whoever can connect can run any
+command.
 
 
 9.17  Search and translate
@@ -11521,13 +11427,14 @@ names, with the place where each is described.
   highlight_role                     9.19
   highlight_set                      9.19
   highlight_set_limit                9.19
+  ide::clients                       9.14
+  ide::default_path                  9.14
+  ide::running                       9.14
   ide::start                         9.14
   ide::start_at                      9.14
+  ide::start_named                   9.14
   ide::status                        9.14
   ide::stop                          9.14
-  ide_clients                        9.16
-  ide_start                          9.16
-  ide_stop                           9.16
   idle_cancel                        9.4
   idle_task                          9.4
   if                                 7.1

@@ -212,21 +212,6 @@ Done
                          moved, 0 if not (there already, or the line is
                          gone); beyond the lines the last line; below 1 an
                          error.
-  ide_clients            done.  Control server.  New.  ide_clients (), no
-                         arguments: the number of programs which are connected
-                         to the control server, 0 when it does not run.
-  ide_start              done.  Control server.  New.  ide_start (path, actual),
-                         both required, the second a string variable: starts
-                         the server on the socket at the path (an empty path
-                         chooses LMSB_SOCKET or the default,
-                         docs/IDE-PROTOCOL.txt) and puts the path in use into
-                         the variable.  Returns 1
-                         if the server runs now, 0 with a message if it could
-                         not start or runs already.
-  ide_stop               done.  Control server.  New.  ide_stop (): disconnects
-                         the clients, removes the socket and stops the server.
-                         Returns 1 if it ran, else 0.  A command which a client
-                         sent may call it: the answer is sent first.
   inq_line_length        done.  Editor library, from probe 51.  144, or the key
                          editor::line_length rounded up to a multiple of 16
                          and kept from 80 to 512; lmsb does not limit lines.

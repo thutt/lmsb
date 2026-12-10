@@ -3105,9 +3105,11 @@ C201 open    [R1 p3] Move the language rules into macros [L].  Comment blocks,
              macro_lang.c (about 1800 lines) over bulk text and line_roles.  The
              indent engine (about 4500 lines) stays in C behind calc_indent.
 
-C202 open    [R1 p3] Move the control server into macros [H].  ide.c and its
+C202 done    [R1 p3] Move the control server into macros [H].  ide.c and its
              glue (about 3080 lines) over sockets, fd events and JSON text (P15,
-             P16).
+             P16).  Built: macros/ide.cb over socket_listen, json_parse, the
+             primitives for buffers and windows by number, buffer_watch and
+             event_post; src/ide.c and src/macro_ide.c are removed.
 
 C203 open    [R1 p3] Review after the moves [S].  Count again, make
              docs/ARCHITECTURE-MACROS.txt right, list the C which is left, and

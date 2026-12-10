@@ -25,7 +25,6 @@
 #include "macro_colors2.h"
 #include "macro_config.h"
 #include "macro_build.h"
-#include "macro_ide.h"
 #include "filebuf.h"
 #include "remname.h"
 #include "complete.h"
@@ -238,7 +237,6 @@ void
 editor_poll(struct editor *editor)
 {
     macro_core_poll(&editor->core);
-    ide_poll(&editor->ide);
     if (macro_filehandler_take_ready(&editor->core) != 0) {
         filewatch_collect(&editor->watch, editor);
     }
@@ -250,7 +248,7 @@ editor_poll(struct editor *editor)
 int
 editor_wait_ms(const struct editor *editor)
 {
-    int wait = ide_wait_ms(&editor->ide);
+    int wait = -1;
     int other;
 
     other = macro_core_wait_ms(&editor->core);
@@ -345,8 +343,6 @@ editor_init(struct editor *editor, size_t width, size_t height)
     idle_init(&editor->idle);
     editor->macros.idle = &editor->idle;
     editor->macros.file = &editor->file;
-    ide_init(&editor->ide, editor);
-    editor->macros.ide = &editor->ide;
     editor->macros.host = editor;
     dircache_set_want(macro_dir_want, &editor->core);
     if (macro_marks_init(&editor->marks, editor->buffer, &editor->view) != 0) {
@@ -395,7 +391,6 @@ editor_init(struct editor *editor, size_t width, size_t height)
         macro_dir_register(editor->engine) != 0 ||
         macro_path_register(editor->engine) != 0 ||
         macro_build_register(editor->engine) != 0 ||
-        macro_ide_register(editor->engine) != 0 ||
         macro_bufnum_register(editor->engine) != 0 ||
         macro_dialog_register(editor->engine) != 0 ||
         macro_marks_register(editor->engine) != 0 ||
@@ -440,7 +435,6 @@ editor_free(struct editor *editor)
     macro_keys_free(&editor->keys);
     terms_free(&editor->terms);
     windows_free(&editor->windows);
-    ide_stop(&editor->ide);
     macro_bufnum_free(&editor->macros);
     bufferlist_free(&editor->buffers);
     dircache_set_want(NULL, NULL);

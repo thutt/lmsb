@@ -50,7 +50,6 @@ struct macro_lang;
 struct macro_keys;
 struct bufferlist;
 struct windows;
-struct ide;
 struct editor;
 struct bufnum;
 struct macro_search;
@@ -94,7 +93,6 @@ struct macro_editor {
     struct macro_keys *keys;    /* The key maps (macro_keys.h). */
     struct bufferlist *buffers; /* The table of buffers, or NULL. */
     struct windows *windows;    /* The windows, or NULL. */
-    struct ide *ide;        /* The control server (ide.h), or NULL. */
     struct editor *host;    /* The editor, for the primitives by number. */
     struct bufnum *bufnum;  /* The watches of buffers (macro_bufnum.c). */
     int restore;            /* The read of restore_path keeps a place. */

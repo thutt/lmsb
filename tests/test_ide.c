@@ -20,8 +20,9 @@
  * directory of the test, bad requests, a client which sends half a line, a
  * client which never reads, the limits, the order of the change
  * notifications, and the coexistence with the marks and the undo hub.  The
- * server runs in the test process: the test sends a request, lets the editor poll
- * and deliver its events and reads the answer, so nothing depends on the clock and nothing waits.
+ * server runs in the test process: the test sends a request, lets the editor
+ * poll and deliver its events and reads the answer, so nothing depends on the
+ * clock and nothing waits.
  */
 
 #define _POSIX_C_SOURCE 200809L
@@ -1965,7 +1966,8 @@ main(void)
                  "module ide_busy {\n"
                  "    string try_listen(void)\n"
                  "    {\n"
-                 "        int id = socket_listen(\"%s\", [\"\", \"\", \"\", \"\"],\n"
+                 "        int id = socket_listen(\"%s\",\n"
+                 "                               [\"\", \"\", \"\", \"\"],\n"
                  "                               1, 1, 0, \"\");\n"
                  "\n"
                  "        if (id != 0) {\n"

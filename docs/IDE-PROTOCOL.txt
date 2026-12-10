@@ -19,15 +19,17 @@ The control protocol of lmsb (items B5 and C14)
 Another program, such as an IDE, can read and change lmsb while it runs.  lmsb
 listens on a Unix domain socket and speaks a line protocol: every message,
 in each direction, is one JSON object on one line, ended by a line feed.
-The code is src/ide.[ch]; tests/test_ide.c tests every request.
+The code is the macro module macros/ide.cb, on the sockets (socket_listen),
+the JSON trees (json_parse) and the buffer and window primitives of the
+macro language; tests/test_ide.c tests every request.
 
 
 Starting
 --------
 
   - The option --ide starts the server; --ide=PATH names the socket.
-  - The macro ide::start (primitive ide_start) starts it, ide::stop (primitive
-    ide_stop) stops it, ide::status and the primitive ide_clients say how
+  - The macro ide::start starts it (ide::start_named does the same on a
+    socket which is named), ide::stop stops it, and ide::status says how
     many programs are connected.
   - The path of the socket, when none is given: the value of LMSB_SOCKET; else
     $XDG_RUNTIME_DIR/lmsb-PID.sock; else $TMPDIR (or /tmp)/lmsb-UID-PID.sock.
@@ -38,8 +40,8 @@ Starting
     socket on which nothing listens is replaced; a socket in use is an
     error).  A path which is longer
     than a socket address allows (107 bytes) works for the server, which
-    changes to the directory for a moment; a client in C can use ide_connect
-    (src/ide.h), which does the same.  Use a short path for other clients.
+    changes to the directory for a moment; a client in C must do the same.  Use
+    a short path for other clients.
 
 Security
 --------
