@@ -171,7 +171,7 @@ PROGRAM_OBJECTS = main args charwidth screen boxdraw ctldraw keynames buffer \
 	files prompt editor macro_lex macro_parse macro_vm macro_value \
 	macro_lib macro_edit macro_files \
 	macro_system \
-	macro_core macro_events macro_timers macro_layers macro_jobs macro_askpass macro_filehandler macro_maps macro_strings macro_bulk \
+	macro_core macro_events macro_timers macro_layers macro_jobs macro_socket macro_askpass macro_filehandler macro_maps macro_json macro_strings macro_bulk \
 	macro_dir \
 	config \
 	state \
@@ -211,8 +211,7 @@ PROGRAM_OBJECTS = main args charwidth screen boxdraw ctldraw keynames buffer \
 	statusrow \
 	matchmark \
 	macro_windows \
-	ide \
-	macro_ide \
+	macro_bufnum \
 	filebuf \
 	pty \
 	term \
@@ -293,6 +292,7 @@ TESTS = test_screen test_keynames test_boxdraw test_buffer test_cursor \
 	test_probe_dialog \
 	test_probe_commands \
 	test_ide \
+	test_bufnum \
 	test_mailserver \
 	test_askpass \
 	test_askdialog \
@@ -434,7 +434,7 @@ CORE_OBJECTS = args charwidth screen keynames boxdraw ctldraw buffer cursor \
 	macro_lex \
 	macro_parse macro_vm macro_value macro_lib macro_edit macro_files files \
 	macro_system \
-	macro_core macro_events macro_timers macro_layers macro_jobs macro_askpass macro_filehandler macro_maps macro_strings macro_bulk \
+	macro_core macro_events macro_timers macro_layers macro_jobs macro_socket macro_askpass macro_filehandler macro_maps macro_json macro_strings macro_bulk \
 	macro_dir \
 	prompt editor \
 	config \
@@ -475,8 +475,7 @@ CORE_OBJECTS = args charwidth screen keynames boxdraw ctldraw buffer cursor \
 	statusrow \
 	matchmark \
 	macro_windows \
-	ide \
-	macro_ide \
+	macro_bufnum \
 	filebuf \
 	pty \
 	term \
@@ -564,17 +563,18 @@ test: $(RUN_TESTS)
 # reason:
 #   jobs     Out of bounds read: the analyzer loses the null pointer which
 #            ends the vector of the shell (copy_vector counts to it).
-#   ide      Leak of a file descriptor: the listening descriptor is kept in
-#            the structure of the server and closed by ide_stop; the analyzer
-#            does not follow it through the structure.
+#   macro_socket  Leak of a file descriptor: the descriptors of the sockets
+#            are kept in the table of the core and closed by socket_close and
+#            macro_sockets_free; the analyzer does not follow them through
+#            the structure.
 #   askpass  Leak of a file descriptor: the descriptor which listens is kept in
 #            the structure of the questions and closed by askpass_stop; the
-#            analyzer does not follow it through the structure (as for ide).
+#            analyzer does not follow it through the structure (as for macro_socket).
 #   macro_value  Leak of a copy of a string: the copy is stored through the
 #            pointer of the caller, into memory which the analyzer takes to
 #            have moved when the list is grown by realloc.
 ANALYZE_SKIP_jobs := -Wno-analyzer-out-of-bounds
-ANALYZE_SKIP_ide := -Wno-analyzer-fd-leak
+ANALYZE_SKIP_macro_socket := -Wno-analyzer-fd-leak
 ANALYZE_SKIP_askpass := -Wno-analyzer-fd-leak
 ANALYZE_SKIP_macro_value := -Wno-analyzer-malloc-leak
 ANALYZE_SOURCES := $(sort $(PROGRAM_OBJECTS) $(CORE_OBJECTS) lmsbcb \

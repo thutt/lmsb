@@ -15,24 +15,29 @@
  */
 
 /*
- * The primitives of the macro language for the control server: ide_start,
- * ide_stop and ide_clients.  They act on the struct ide which struct
- * macro_editor (macro_edit.h) points to.  The list, the arguments and what
- * each returns are in docs/MACRO-PRIMITIVES.txt.
- *
- * A failure is never an error of the macro: the primitive writes a message
- * (marked as an error), returns zero, and the macro goes on.
+ * The primitives which reach buffers and windows by their numbers, and the
+ * watches of buffers (macro_bufnum.c).
  */
 
-#ifndef MACRO_IDE_H
-#define MACRO_IDE_H
+#ifndef MACRO_BUFNUM_H
+#define MACRO_BUFNUM_H
 
 #include "macro.h"
+#include "macro_edit.h"
 
-/* Register the primitives.  The user pointer of the engine must be a struct
- * macro_editor (macro_edit_register sets it).  Returns nonzero on an error (a
- * name already registered). */
+
+/* Register the primitives.  Returns nonzero on an error. */
 int
-macro_ide_register(struct macro_engine *engine);
+macro_bufnum_register(struct macro_engine *engine);
+
+
+/* A buffer goes away: end the watch of it, if there is one. */
+void
+macro_bufnum_forget(struct macro_editor *ed, int id);
+
+
+/* End every watch and free what the primitives keep. */
+void
+macro_bufnum_free(struct macro_editor *ed);
 
 #endif

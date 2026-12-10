@@ -106,12 +106,37 @@ enum mjob_state {
     MJOB_ENDED
 };
 
+/* The sockets (socket_listen): in all, bytes of queued output for one
+ * connection, the longest line by default, bytes of one read, the backlog of
+ * a listener, and the time between two looks in milliseconds. */
+#define SOCK_MAX 16
+#define SOCK_OUT_MAX 16777216
+#define SOCK_LINE_DEFAULT 4194304
+#define SOCK_CHUNK 65536
+#define SOCK_BACKLOG 8
+#define SOCK_POLL_MS 20
+
+/* The JSON trees (json_parse): how many, values in one tree, the depth of
+ * nesting which a macro may allow, and bytes of one text. */
+#define JSON_MAX 16
+#define JSON_NODES 262144
+#define JSON_DEPTH 64
+#define JSON_TEXT_MAX 16777216
+
+/* The flag of json_parse: a surrogate without its pair is an error. */
+#define JSON_STRICT 1
+
+/* The flag of socket_listen and socket_connect: give input by lines. */
+#define SOCK_LINES 1
+
 /* The maps (map_new): how many, how many keys each. */
 #define MAP_MAX 64
 #define MAP_KEYS 1048576
 
 struct macro_core;
 struct re_pattern;
+struct core_sockets;
+struct core_jsons;
 
 /* The patterns of the primitives on strings which are kept compiled, so that
  * a macro which tries a few patterns on every line does not compile them
@@ -350,6 +375,8 @@ struct macro_core {
     int jobs_started;           /* The job layer is prepared. */
     struct core_job job[MJOB_TOTAL + MJOB_KEPT];
     int next_job;
+    struct core_jsons *json;        /* The JSON trees, made when first used. */
+    struct core_sockets *sockets;   /* The sockets, made when first used. */
     struct core_map map[MAP_MAX];
     char error[200];            /* The reason of the last failure. */
     int delivering;             /* A command of an event is running. */
@@ -403,6 +430,15 @@ macro_core_register(struct macro_engine *engine);
  * of lists, bytes and bulk text.  They need the core too. */
 int
 macro_general_register(struct macro_engine *engine);
+
+
+/* The JSON trees (macro_json.c). */
+int
+macro_json_register(struct macro_engine *engine);
+
+
+void
+macro_json_free(struct macro_core *core);
 
 
 /* Free what the general primitives keep in the core. */
@@ -515,6 +551,28 @@ macro_jobs_wait_ms(const struct macro_core *core);
 /* The number of jobs which have not ended and are not daemons (JOB_DAEMON). */
 int
 macro_jobs_busy(const struct macro_core *core);
+
+
+/* The sockets (macro_socket.c). */
+
+/* Register the primitives of the sockets. */
+int
+macro_sockets_register(struct macro_engine *engine);
+
+
+/* Accept, read and write without waiting; queue the events. */
+void
+macro_sockets_poll(struct macro_core *core);
+
+
+/* How long the loop may wait while sockets exist, or -1. */
+int
+macro_sockets_wait_ms(const struct macro_core *core);
+
+
+/* Close every socket, remove the socket files and the private directories. */
+void
+macro_sockets_free(struct macro_core *core);
 
 
 /* The file handlers (macro_filehandler.c). */

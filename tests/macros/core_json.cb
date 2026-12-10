@@ -1,0 +1,266 @@
+/*
+ * Copyright (c) 2026 Logic Magicians Software
+ *
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * Test of the JSON primitives (P16): parsing every kind of value, paths into
+ * a tree, building a document and writing it, escapes and unicode, bad text
+ * and the limits.  The program tests/test_macro_core.c runs "run", which
+ * gives the empty string when all is as expected.
+ */
+
+module core_json {
+    static string parse_checks(void)
+    {
+        int t;
+        string doc;
+
+        doc = "{\"cmd\":\"insert\",\"id\":7,\"flag\":true,\"no\":false," +
+            "\"nothing\":null," +
+            "\"text\":\"a\\\"b\\\\c\\n\\u00e9\\ud83d\\ude00\"," +
+            "\"n\":-12,\"f\":1.5,\"big\":12345678901234567890," +
+            "\"arr\":[1,\"x\",{\"k\":\"v\"}],\"obj\":{\"a\":{\"b\":2}}}";
+        t = json_parse(doc, 8, 0);
+        if (t == 0) {
+            return "parse: " + inq_core_error();
+        }
+        if (json_kind(t, []) != "object" || json_kind(t, ["cmd"]) != "string" ||
+            json_kind(t, ["id"]) != "integer" ||
+            json_kind(t, ["flag"]) != "true" ||
+            json_kind(t, ["no"]) != "false" ||
+            json_kind(t, ["nothing"]) != "null" ||
+            json_kind(t, ["arr"]) != "array" ||
+            json_kind(t, ["missing"]) != "" ||
+            json_kind(t, ["arr", 9]) != "") {
+            return "kinds";
+        }
+        if (json_get(t, ["cmd"]) != "insert" || json_get(t, ["id"]) != 7 ||
+            json_get(t, ["flag"]) != 1 || json_get(t, ["no"]) != 0 ||
+            json_get(t, ["n"]) != -12 || json_get(t, ["f"]) != "1.5" ||
+            json_get(t, ["big"]) != "12345678901234567890") {
+            return "values";
+        }
+        if (strlen(json_get(t, ["text"])) != 12) {
+            return "the length of the text: " +
+                number(strlen(json_get(t, ["text"])));
+        }
+        if (json_get(t, ["arr", 1]) != 1 || json_get(t, ["arr", 2]) != "x" ||
+            json_get(t, ["arr", 3, "k"]) != "v" ||
+            json_get(t, ["obj", "a", "b"]) != 2) {
+            return "paths";
+        }
+        if (json_count(t, []) != 11 || json_count(t, ["arr"]) != 3 ||
+            json_count(t, ["cmd"]) != 0 || json_count(t, ["nope"]) != 0) {
+            return "counts";
+        }
+        if (list_count(json_keys(t, ["obj"])) != 1 ||
+            list_get(json_keys(t, []), 1) != "cmd" ||
+            list_get(json_keys(t, []), 3) != "flag") {
+            return "keys";
+        }
+        if (json_text(t, ["arr"]) != "[1,\"x\",{\"k\":\"v\"}]" ||
+            json_get(t, ["obj"]) != "{\"a\":{\"b\":2}}") {
+            return "text of a part: " + json_text(t, ["arr"]);
+        }
+        json_free(t);
+        return "";
+    }
+
+
+    static string build_checks(void)
+    {
+        int t = json_new();
+        string want;
+
+        json_set(t, ["id"], 5);
+        json_set_kind(t, ["ok"], "true");
+        json_set(t, ["buffers", 1, "id"], 1);
+        json_set(t, ["buffers", 1, "name"], "a b");
+        json_set(t, ["buffers", 2, "id"], 2);
+        json_set_kind(t, ["buffers", 2, "x"], "null");
+        json_set(t, ["list"], [1, "two", 3]);
+        json_set(t, ["id"], 6);
+        want = "{\"id\":6,\"ok\":true,\"buffers\":[{\"id\":1,\"name\":" +
+            "\"a b\"},{\"id\":2,\"x\":null}],\"list\":[1,\"two\",3]}";
+        if (json_text(t, []) != want) {
+            return "build: " + json_text(t, []);
+        }
+        if (json_remove(t, ["buffers", 1]) != 1 ||
+            json_count(t, ["buffers"]) != 1 ||
+            json_get(t, ["buffers", 1, "id"]) != 2) {
+            return "remove";
+        }
+        if (json_remove(t, ["nothing"]) != 0) {
+            return "remove of what is not there";
+        }
+        // A key needs an object and a place after the end is not allowed.
+        if (json_set(t, ["id", "x"], 1) != 0 ||
+            json_set(t, ["list", 9], 1) != 0) {
+            return "wrong paths";
+        }
+        json_free(t);
+
+        t = json_new();
+        json_set_kind(t, [], "array");
+        if (json_text(t, []) != "[]") {
+            return "an empty array";
+        }
+        json_set_kind(t, [], "object");
+        if (json_text(t, []) != "{}") {
+            return "an empty object";
+        }
+        json_free(t);
+        return "";
+    }
+
+
+    static string text_checks(void)
+    {
+        int t;
+        string bad;
+
+        if (json_quote("a\"b\\\n\t") != "\"a\\\"b\\\\\\n\\t\"") {
+            return "quote: " + json_quote("a\"b\\\n\t");
+        }
+        // A byte which is no UTF-8 is written as U+FFFD (three bytes).
+        bad = hex_to_bytes("ff41");
+        if (strlen(json_quote(bad)) != 6) {
+            return "an invalid byte: " + number(strlen(json_quote(bad)));
+        }
+        // A lone surrogate is U+FFFD too.
+        t = json_parse("\"\\ud800\"", 1, 0);
+        if (t == 0 || strlen(json_get(t, [])) != 3) {
+            return "a lone surrogate";
+        }
+        json_free(t);
+        // A zero in a string is given as a question mark and written again.
+        t = json_parse("\"a\\u0000b\"", 1, 0);
+        if (t == 0 || json_get(t, []) != "a?b" ||
+            json_text(t, []) != "\"a\\u0000b\"") {
+            return "a zero byte";
+        }
+        json_free(t);
+        // A key which occurs twice: the first one counts.
+        t = json_parse("{\"a\":1,\"a\":2,\"b\":1.5,\"c\":12}", 1, 0);
+        if (t == 0 || json_get(t, ["a"]) != 1 ||
+            json_kind(t, ["b"]) != "number" ||
+            json_kind(t, ["c"]) != "integer") {
+            return "a key which occurs twice, or the kind of a number";
+        }
+        json_free(t);
+        // Strict text: a surrogate without its pair is an error.
+        if (json_parse("\"\\ud800\"", 1, 1) != 0 ||
+            json_parse("\"\\udc00\"", 1, 1) != 0 ||
+            json_parse("\"\\ud83d\\ude00\"", 1, 1) == 0) {
+            return "strict surrogates";
+        }
+        // Bytes as hexadecimal text, a zero byte too.
+        t = json_new();
+        json_set_hex(t, ["x"], "6100ff62");
+        if (json_text(t, []) != "{\"x\":\"a\\u0000" + hex_to_bytes("efbfbd") +
+            "b\"}" || json_get_hex(t, ["x"]) != "6100ff62") {
+            return "hexadecimal strings: " + json_text(t, []);
+        }
+        json_free(t);
+        return "";
+    }
+
+
+    static string error_checks(void)
+    {
+        if (json_parse("{", 4, 0) != 0 ||
+            index(inq_core_error(), "JSON error") == 0) {
+            return "an unfinished object: " + inq_core_error();
+        }
+        if (json_parse("[1,]", 4, 0) != 0 ||
+            json_parse("{\"a\":1} x", 4, 0) != 0 ||
+            json_parse("01", 4, 0) != 0 || json_parse("", 4, 0) != 0 ||
+            json_parse("{\"a\" 1}", 4, 0) != 0 ||
+            json_parse("\"\n\"", 4, 0) != 0 ||
+            json_parse("[tru]", 4, 0) != 0 ||
+            json_parse("\"\\x\"", 4, 0) != 0) {
+            return "bad text was accepted";
+        }
+        if (json_parse("[[[1]]]", 2, 0) != 0 ||
+            index(inq_core_error(), "too deep") == 0) {
+            return "the depth: " + inq_core_error();
+        }
+        if (json_parse("[[1]]", 2, 0) == 0) {
+            return "the depth which is allowed";
+        }
+        return "";
+    }
+
+
+    static string limit_checks(void)
+    {
+        list ids = [];
+        int i = 0;
+        int t;
+        string big = "0123456789abcdef";
+
+        while (i < 16) {
+            ids += json_new();
+            i++;
+        }
+        if (json_new() != 0 || index(inq_core_error(), "Too many") == 0) {
+            return "the number of trees";
+        }
+        i = 1;
+        while (i <= 16) {
+            json_free(list_get(ids, i));
+            i++;
+        }
+        i = 0;
+        while (i < 16) {
+            big += big;
+            i++;
+        }
+        t = json_new();
+        json_set(t, ["text"], big);
+        if (strlen(json_text(t, [])) != strlen(big) + 11) {
+            return "a long string";
+        }
+        json_free(t);
+        t = json_parse(json_quote(big), 1, 0);
+        if (t == 0 || strlen(json_get(t, [])) != strlen(big)) {
+            return "a long string read again";
+        }
+        json_free(t);
+        return "";
+    }
+
+
+    string run(void)
+    {
+        string text;
+
+        text = parse_checks();
+        if (text == "") {
+            text = build_checks();
+        }
+        if (text == "") {
+            text = text_checks();
+        }
+        if (text == "") {
+            text = error_checks();
+        }
+        if (text == "") {
+            text = limit_checks();
+        }
+        return text;
+    }
+}

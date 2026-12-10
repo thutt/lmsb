@@ -580,6 +580,14 @@ prim_inq_pid(struct macro_call *call)
 }
 
 
+/* inq_uid (): the number of the user who runs the editor. */
+static int
+prim_inq_uid(struct macro_call *call)
+{
+    return macro_return_int(call, conv_long(getuid()));
+}
+
+
 /* pid_alive (pid): 1 if a process with the number exists (also one of
  * another user, which cannot be signalled), else 0. */
 static int
@@ -700,6 +708,7 @@ static const struct macro_primitive primitives[] = {
     { "version", "*", prim_version },
     { "process", "", prim_process },
     { "inq_pid", "", prim_inq_pid },
+    { "inq_uid", "", prim_inq_uid },
     { "pid_alive", "i", prim_pid_alive },
     { "string_hash", "s", prim_string_hash },
     { "file_realpath", "sS", prim_file_realpath },

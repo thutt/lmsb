@@ -59,7 +59,6 @@
 #include "filewatch.h"
 #include "highlight.h"
 #include "idle.h"
-#include "ide.h"
 #include "macro.h"
 #include "macro_core.h"
 #include "macro_edit.h"
@@ -80,7 +79,6 @@ struct editor {
     struct view view;
     struct file file;
     struct macro_editor macros;
-    struct ide ide;
     struct file_buffers filehooks;  /* How the file handlers reach buffers. */
     struct macro_marks marks;
     struct macro_keys keys;

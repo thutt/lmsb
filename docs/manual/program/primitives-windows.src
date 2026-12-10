@@ -117,6 +117,319 @@ Result: 1 if a starts at the row of b or below.
 Messages: none.
 Related: {c:below}, {x:prog-primitives-windows-below}.
 
+.h3 buffer_cursor [prog-primitives-windows-buffer-cursor]
+Gives the cursor of a buffer, which need not be the current one: that of the
+live view for the current buffer, of the first window which shows it, else the
+place where the cursor was left.
+.code
+buffer_cursor (int id, out int line, out int offset, out int column)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int, the number of a buffer; 0 is the current buffer
+{c:line} | an int variable, from 0
+{c:offset} | an int variable, a byte offset from 0
+{c:column} | an int variable, a screen column from 0
+.end
+Result: 1, or 0 if there is no such buffer.
+Messages: none.
+Related: {c:buffer_goto}, {x:prog-primitives-windows-buffer-goto}.
+
+.h3 buffer_end [prog-primitives-windows-buffer-end]
+Gives the end of the text of a buffer: the position after the last line when
+that line has an end, else the end of the last line.
+.code
+buffer_end (int id, out int line, out int offset)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int, the number of a buffer; 0 is the current buffer
+{c:line} | an int variable
+{c:offset} | an int variable
+.end
+Result: 1, or 0 if there is no such buffer.
+Messages: none.
+Related: {c:buffer_range_ok}, {x:prog-primitives-windows-buffer-range-ok}.
+
+.h3 buffer_goto [prog-primitives-windows-buffer-goto]
+Puts the cursor of a buffer, which need not be the current one, at a position.
+A buffer which is not shown keeps the place for when it is shown again.  The
+current buffer and window do not change.
+.code
+buffer_goto (int id, int line, int offset, out int line, out int column)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int, the number of a buffer; 0 is the current buffer
+{c:line} | an int, a line from 0
+{c:offset} | an int, a byte offset in the line from 0
+{c:line} | an int variable, where the cursor is
+{c:column} | an int variable, the screen column
+.end
+Result: 1, or 0 for no such buffer or a position which is not in the text.
+Messages: none.
+Related: {c:buffer_cursor}, {x:prog-primitives-windows-buffer-cursor}.
+
+.h3 buffer_list [prog-primitives-windows-buffer-list]
+Gives the numbers of all the buffers in the order in which they were made.
+.code
+buffer_list ()
+.end
+Arguments: none.
+Result: A list of ints.
+Messages: none.
+Related: {c:buffer_size}, {x:prog-primitives-windows-buffer-size}.
+
+.h3 buffer_mark [prog-primitives-windows-buffer-mark]
+Gives the kind of the mark of a buffer and the place of its anchor.  Every
+buffer has a mark of its own.
+.code
+buffer_mark (int id, out int line, out int column)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int, the number of a buffer; 0 is the current buffer
+{c:line} | an int variable, set if there is a mark
+{c:column} | an int variable, a screen column
+.end
+Result: The kind: 0 none, 1 inclusive, 2 column, 3 line, 4 non-inclusive; -1
+for no such buffer.
+Messages: none.
+Related: {c:buffer_mark_set}, {x:prog-primitives-windows-buffer-mark-set}.
+
+.h3 buffer_mark_clear [prog-primitives-windows-buffer-mark-clear]
+Removes the mark of a buffer.
+.code
+buffer_mark_clear (int id)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int, the number of a buffer; 0 is the current buffer
+.end
+Result: 1, or 0 if there is no such buffer.
+Messages: none.
+Related: {c:buffer_mark}, {x:prog-primitives-windows-buffer-mark}.
+
+.h3 buffer_mark_set [prog-primitives-windows-buffer-mark-set]
+Drops the anchor of the mark of a buffer at a position.
+.code
+buffer_mark_set (int id, int kind, int line, int offset)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int, the number of a buffer; 0 is the current buffer
+{c:kind} | an int, 1 inclusive, 2 column, 3 line or 4 non-inclusive
+{c:line} | an int, a line from 0
+{c:offset} | an int, a byte offset in the line from 0
+.end
+Result: 1, or 0 for no such buffer, a kind which is not 1 to 4 or a position
+which is not in the text.
+Messages: none.
+Related: {c:buffer_mark}, {x:prog-primitives-windows-buffer-mark}.
+
+.h3 buffer_open [prog-primitives-windows-buffer-open]
+Reads a file into a buffer of its own; with show the current window shows it,
+else the current buffer and window stay as they were.  A file which a buffer
+holds already is not read again.  A file of a handler (a remote name) is read
+in the background: the buffer exists at once and is filled later.
+.code
+buffer_open (string path, int show, out int id, out string message,
+out int existing)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:path} | a string
+{c:show} | an int, not 0 to show the buffer
+{c:id} | an int variable, the buffer
+{c:message} | a string variable, the message of the file layer
+{c:existing} | an int variable, 1 if the buffer was there already
+.end
+Result: 0 if it was read, 1 for a file which does not exist (an empty buffer
+for a name which is to be written), 2 if the read is pending, 3 for an error
+(no buffer is made).
+Messages: none.
+Related: {c:file_read_status}, {x:prog-primitives-windows-file-read-status}.
+
+.h3 buffer_position_ok [prog-primitives-windows-buffer-position-ok]
+Tells whether a position lies in the text of a buffer: the offset may be the
+length of the line, and the position after the last line is valid when that
+line has an end.
+.code
+buffer_position_ok (int id, int line, int offset)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int, the number of a buffer; 0 is the current buffer
+{c:line} | an int, a line from 0
+{c:offset} | an int, a byte offset in the line from 0
+.end
+Result: 1 or 0.
+Messages: none.
+Related: {c:buffer_range_ok}, {x:prog-primitives-windows-buffer-range-ok}.
+
+.h3 buffer_range_ok [prog-primitives-windows-buffer-range-ok]
+Tells whether a range is valid: both ends are positions of the text and the end
+is not before the start.
+.code
+buffer_range_ok (int id, int line, int offset, int end_line, int end_offset)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int, the number of a buffer; 0 is the current buffer
+{c:line} | an int, a line from 0
+{c:offset} | an int, a byte offset in the line from 0
+{c:end_line} | an int, a line from 0
+{c:end_offset} | an int, a byte offset in the line from 0
+.end
+Result: 1 or 0.
+Messages: none.
+Related: {c:buffer_position_ok}, {x:prog-primitives-windows-buffer-position-ok}.
+
+.h3 buffer_read_hex [prog-primitives-windows-buffer-read-hex]
+Reads the text of a range, with its line ends, as hexadecimal text.  At most
+8388608 bytes are read in one call.
+.code
+buffer_read_hex (int id, int line, int offset, int end_line, int end_offset,
+out string hex)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int, the number of a buffer; 0 is the current buffer
+{c:line} | an int, a line from 0
+{c:offset} | an int, a byte offset in the line from 0
+{c:end_line} | an int, a line from 0
+{c:end_offset} | an int, a byte offset in the line from 0
+{c:hex} | a string variable
+.end
+Result: 1, or 0 for a range which is not valid or too large; {c:inq_core_error}
+says which.
+Messages: none.
+Related: {c:buffer_replace_hex}, {x:prog-primitives-windows-buffer-replace-hex}.
+
+.h3 buffer_replace_hex [prog-primitives-windows-buffer-replace-hex]
+Replaces a range of a buffer by bytes given as hexadecimal text, as one change
+of the buffer: the undo, the marks and the observers see it as the editing
+functions do.  An insert is a range with no length, a delete has no bytes.  The
+cursors of the windows are put back into the text.
+.code
+buffer_replace_hex (int id, int line, int offset, int end_line,
+int end_offset, string hex, out int end_line, out int end_offset)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int, the number of a buffer; 0 is the current buffer
+{c:line} | an int, a line from 0
+{c:offset} | an int, a byte offset in the line from 0
+{c:end_line} | an int, a line from 0
+{c:end_offset} | an int, a byte offset in the line from 0
+{c:hex} | a string of hexadecimal digits
+{c:end_line} | an int variable, where the new text ends
+{c:end_offset} | an int variable
+.end
+Result: 0 if it was done, 1 for a buffer which is read only, 2 for no such
+buffer or a range which is not valid, 3 for text which is not hexadecimal or
+when memory is short.
+Messages: none.
+Related: {c:buffer_read_hex}, {x:prog-primitives-windows-buffer-read-hex}.
+
+.h3 buffer_save [prog-primitives-windows-buffer-save]
+Writes a buffer to its file, which need not be the current buffer.
+.code
+buffer_save (int id, int force, out string message)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int, the number of a buffer; 0 is the current buffer
+{c:force} | an int, not 0 to write although another program changed the file
+{c:message} | a string variable
+.end
+Result: 0 if it was written, 2 if the work is pending, 4 if another program
+changed the file (nothing was written; call again with force), 3 for an error
+(also a buffer with no file name).
+Messages: none.
+Related: {c:buffer_open}, {x:prog-primitives-windows-buffer-open}.
+
+.h3 buffer_size [prog-primitives-windows-buffer-size]
+Gives the number of lines and of bytes of a buffer.
+.code
+buffer_size (int id, out int lines, out int bytes)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int, the number of a buffer; 0 is the current buffer
+{c:lines} | an int variable
+{c:bytes} | an int variable
+.end
+Result: 1, or 0 if there is no such buffer.
+Messages: none.
+Related: {c:buffer_list}, {x:prog-primitives-windows-buffer-list}.
+
+.h3 buffer_unwatch [prog-primitives-windows-buffer-unwatch]
+Ends the watch of a buffer.
+.code
+buffer_unwatch (int id)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int, the number of a buffer; 0 is the current buffer
+.end
+Result: 1, or 0 if the buffer was not watched.
+Messages: none.
+Related: {c:buffer_watch}, {x:prog-primitives-windows-buffer-watch}.
+
+.h3 buffer_version [prog-primitives-windows-buffer-version]
+Gives how many changes a watched buffer has had since the watch began.
+.code
+buffer_version (int id)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int, the number of a buffer; 0 is the current buffer
+.end
+Result: An int, -1 for a buffer which is not watched.
+Messages: none.
+Related: {c:buffer_watch}, {x:prog-primitives-windows-buffer-watch}.
+
+.h3 buffer_watch [prog-primitives-windows-buffer-watch]
+Gives every change of a buffer to a command, in order and one by one (the event
+{c:buffer_changed} joins changes and has no text).  The command runs as the
+module of the caller and gets the number of the buffer, the version (the
+changes counted from 1), the kind (insert, delete or reset), the line and
+offset, the line and offset where the text ends, and the text as hexadecimal
+text.  For an insert the end is where the new text ends, for a delete the end
+of the removed range as it was before.  A reset (a file was read into the
+buffer) has the number of lines in the line and no text.  A text too large for
+a string is told as a reset.  The watch ends when the buffer is removed.  At
+most 256 buffers can be watched, and the buffer must have room for one more
+observer.
+.code
+buffer_watch (int id, string command)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:id} | an int, the number of a buffer; 0 is the current buffer
+{c:command} | a string, a command of the caller
+.end
+Result: 1, or 0 with the reason in {c:inq_core_error}.
+Messages: none.
+Related: {c:buffer_unwatch}, {x:prog-primitives-windows-buffer-unwatch}.
+
 .h3 change_window [prog-primitives-windows-change-window]
 Goes to the window on that side.
 .code
@@ -145,6 +458,24 @@ Argument | Type
 Result: 1, or 0.
 Messages: none.
 Related: {c:drop_bookmark}, {x:prog-primitives-windows-drop-bookmark}.
+
+.h3 command_run [prog-primitives-windows-command-run]
+Runs a command as {c:assign_to_key} takes it (a macro by its full name or a
+primitive, with arguments separated by blanks) and gives the last message of
+the editor.  A command which fails does not make the caller fail.
+.code
+command_run (string command, out string message, out int is_error)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:command} | a string
+{c:message} | a string variable
+{c:is_error} | an int variable, 1 for an error
+.end
+Result: 0 if the command ran, else not 0.
+Messages: none.
+Related: {c:create_buffer}, {x:prog-primitives-windows-create-buffer}.
 
 .h3 create_buffer [prog-primitives-windows-create-buffer]
 Makes a buffer.  The title is the name; with none the name of the file; with
@@ -306,6 +637,23 @@ Argument | Type
 Result: 1, or 0 for a bad number.
 Messages: none.
 Related: {c:goto_bookmark}, {x:prog-primitives-windows-goto-bookmark}.
+
+.h3 file_read_status [prog-primitives-windows-file-read-status]
+Reads a file into the current buffer as {c:edit_file} does, and tells how it
+went.
+.code
+file_read_status (string path, out string message)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:path} | a string
+{c:message} | a string variable
+.end
+Result: 0 if it was read, 1 for a file which does not exist, 2 if the read is
+pending, 3 for an error.
+Messages: none.
+Related: {c:buffer_open}, {x:prog-primitives-windows-buffer-open}.
 
 .h3 find_buffer [prog-primitives-windows-find-buffer]
 Returns the buffer which has this name or whose file has this name; 0 if none.
@@ -775,6 +1123,35 @@ Result: 1, or 0 with a message.
 Messages: A message is written in the cases named above.
 Related: {c:create_buffer}, {x:prog-primitives-windows-create-buffer}.
 
+.h3 window_attach [prog-primitives-windows-window-attach]
+Shows a buffer in a window.
+.code
+window_attach (int window, int buffer)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:window} | an int, the number of a window; 0 is the current window
+{c:buffer} | an int, the number of a buffer; 0 is the current buffer
+.end
+Result: The number of the window, or 0 for no such window or buffer.
+Messages: none.
+Related: {c:window_focus}, {x:prog-primitives-windows-window-focus}.
+
+.h3 window_close [prog-primitives-windows-window-close]
+Closes a window; its neighbour takes the space.  The only window is not closed.
+.code
+window_close (int window)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:window} | an int, the number of a window; 0 is the current window
+.end
+Result: The number of the window which took the space, or 0.
+Messages: none.
+Related: {c:window_split}, {x:prog-primitives-windows-window-split}.
+
 .h3 window_color [prog-primitives-windows-window-color]
 Gives the current window the background color 0 to 7 (the number of the
 terminal palette of the same value): the cells of its text are drawn on it.  A
@@ -796,6 +1173,65 @@ The old color, minus one for none.
 Messages: A message is written in the cases named above.
 Related: {c:inq_window_color},
 {x:prog-primitives-windows-inq-window-color}.
+
+.h3 window_focus [prog-primitives-windows-window-focus]
+Makes a window the current one.
+.code
+window_focus (int window)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:window} | an int, the number of a window; 0 is the current window
+.end
+Result: The number of the window, or 0 if there is no such window.
+Messages: none.
+Related: {c:window_attach}, {x:prog-primitives-windows-window-attach}.
+
+.h3 window_info [prog-primitives-windows-window-info]
+Gives the fields of a window as a list of twelve ints: the buffer, the line and
+column of the cursor, the top and left of the text, the width and height of the
+text, the x and y of the window in cells (with its title row and border
+column), its columns and rows, and 1 if it is the current window.
+.code
+window_info (int window, out list fields)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:window} | an int, the number of a window; 0 is the current window
+{c:fields} | a list variable
+.end
+Result: 1, or 0 if there is no such window.
+Messages: none.
+Related: {c:window_list}, {x:prog-primitives-windows-window-list}.
+
+.h3 window_list [prog-primitives-windows-window-list]
+Gives the numbers of the windows in the order of the layout: left to right, top
+to bottom.
+.code
+window_list ()
+.end
+Arguments: none.
+Result: A list of ints.
+Messages: none.
+Related: {c:window_info}, {x:prog-primitives-windows-window-info}.
+
+.h3 window_split [prog-primitives-windows-window-split]
+Splits a window in two; the new window, the second half, shows the same buffer
+and does not become current.
+.code
+window_split (int window, int how)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:window} | an int, the number of a window; 0 is the current window
+{c:how} | an int, 0 for side by side, 1 for stacked
+.end
+Result: The number of the new window, or 0 when the halves would be too small.
+Messages: none.
+Related: {c:window_close}, {x:prog-primitives-windows-window-close}.
 
 .h3 zoom_window [prog-primitives-windows-zoom-window]
 Zooms the current window to the whole screen, or ends the zoom.  A split or a

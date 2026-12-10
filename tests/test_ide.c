@@ -15,13 +15,14 @@
  */
 
 /*
- * Unit test of the control server (src/ide.c): every request of the
+ * Unit test of the control server (macros/ide.cb): every request of the
  * protocol (docs/IDE-PROTOCOL.txt) with a test client over a socket in the
  * directory of the test, bad requests, a client which sends half a line, a
  * client which never reads, the limits, the order of the change
  * notifications, and the coexistence with the marks and the undo hub.  The
- * server runs in the test process: the test sends a request, calls ide_poll
- * and reads the answer, so nothing depends on the clock and nothing waits.
+ * server runs in the test process: the test sends a request, lets the editor
+ * poll and deliver its events and reads the answer, so nothing depends on the
+ * clock and nothing waits.
  */
 
 #define _POSIX_C_SOURCE 200809L
@@ -29,23 +30,185 @@
 #include "check.h"
 #include "editor.h"
 #include "events.h"
-#include "ide.h"
 #include "macro.h"
 #include "macro_dialog.h"
 #include "test_tmp.h"
 #include "conv.h"
 #include "unused.h"
 
+#include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
+#include <sys/stat.h>
+#include <sys/un.h>
+#include <unistd.h>
 #include <signal.h>
 #include <sys/socket.h>
 #include <sys/wait.h>
 
 #define POLL_TRIES 2000
 
+/* The limits of the protocol, which the macros of the server hold. */
+#define IDE_CLIENTS 8
+#define IDE_POLL_MS 20
+#define IDE_LINE_MAX 4194304
+
 static struct editor editor;
 static char socket_path[PATH_MAX * 2];
 static const char *prompt_text;
+
+
+/* Connect to a socket, also when the path is longer than the address of a
+ * socket allows (the same call as the server makes: from its directory). */
+static int
+client_connect(const char *path)
+{
+    union {
+        struct sockaddr_un un;
+        struct sockaddr sa;
+    } address;
+    const char *name = path;
+    char directory[PATH_MAX];
+    int home = -1;
+    int result;
+    int saved;
+    int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+
+    if (fd < 0) {
+        return -1;
+    }
+    memset(&address, 0, sizeof address);
+    address.un.sun_family = AF_UNIX;
+    if (strlen(path) >= sizeof address.un.sun_path) {
+        const char *slash = strrchr(path, '/');
+        size_t length;
+
+        if (slash == NULL || slash == path ||
+            strlen(slash + 1) >= sizeof address.un.sun_path) {
+            close(fd);
+
+            return -1;
+        }
+        length = conv_size(slash - path);
+        if (length >= sizeof directory) {
+            close(fd);
+
+            return -1;
+        }
+        memcpy(directory, path, length);
+        directory[length] = '\0';
+        name = slash + 1;
+        home = open(".", O_RDONLY | O_DIRECTORY);
+        if (home < 0 || chdir(directory) != 0) {
+            if (home >= 0) {
+                close(home);
+            }
+            close(fd);
+
+            return -1;
+        }
+    }
+    memcpy(address.un.sun_path, name, strlen(name) + 1);
+    result = connect(fd, &address.sa, sizeof address);
+    saved = errno;
+    if (home >= 0) {
+        if (fchdir(home) != 0) {
+            result = -1;
+        }
+        close(home);
+    }
+    if (result != 0) {
+        close(fd);
+        errno = saved;
+
+        return -1;
+    }
+
+    return fd;
+}
+
+
+/* Let the editor poll its sockets and deliver the events which wait. */
+static void
+pump(void)
+{
+    editor_poll(&editor);
+    macro_core_deliver(&editor.core, 2000);
+}
+
+
+/* The text which a macro of the module ide gives, or "" for no string. */
+static void
+macro_text(const char *command, char *text, size_t size)
+{
+    struct macro_value result;
+    struct macro_error error;
+
+    memset(&result, 0, sizeof result);
+    text[0] = '\0';
+    CHECK(macro_execute(editor.engine, command, &result, &error) == 0);
+    if (result.type == MACRO_STRING) {
+        snprintf(text, size, "%s", result.s);
+    }
+    macro_value_clear(&result);
+}
+
+
+static long long
+macro_number(const char *command)
+{
+    struct macro_value result;
+    struct macro_error error;
+    long long number = -1;
+
+    memset(&result, 0, sizeof result);
+    CHECK(macro_execute(editor.engine, command, &result, &error) == 0);
+    if (result.type == MACRO_INT) {
+        number = result.i;
+    }
+    macro_value_clear(&result);
+
+    return number;
+}
+
+
+/* Start the server on a socket (the macro ide::start_named).  Returns 0 and
+ * the message "Control server on PATH.", or nonzero and the reason. */
+static int
+server_start(const char *path, char *message, size_t size)
+{
+    char command[PATH_MAX * 2 + 64];
+
+    snprintf(command, sizeof command, "ide::start_named \"%s\"", path);
+    editor.message[0] = '\0';
+    editor.message_is_error = 0;
+    CHECK(editor_command(&editor, command) == 0);
+    snprintf(message, size, "%s", editor.message);
+
+    return editor.message_is_error != 0;
+}
+
+
+static void
+server_stop(void)
+{
+    editor_command(&editor, "ide::stop");
+    pump();
+}
+
+
+static int
+server_running(void)
+{
+    return macro_number("ide::running") != 0;
+}
+
+
+static int
+server_clients(void)
+{
+    return conv_int(macro_number("ide::clients"));
+}
 
 
 /* The question of read_string: the test gives an answer, or cancels. */
@@ -78,7 +241,7 @@ static void
 client_open(struct client *c)
 {
     memset(c, 0, sizeof *c);
-    c->fd = ide_connect(socket_path);
+    c->fd = client_connect(socket_path);
     CHECK(c->fd >= 0);
 }
 
@@ -186,7 +349,7 @@ get_line(struct client *c)
         if (line != NULL) {
             return line;
         }
-        ide_poll(&editor.ide);
+        pump();
         pull(c);
     }
 
@@ -262,7 +425,7 @@ serve(void)
     int i;
 
     for (i = 0; i < 4; i++) {
-        ide_poll(&editor.ide);
+        pump();
     }
 }
 
@@ -287,31 +450,31 @@ test_start_and_stop(void)
 
     tmp_path(socket_path, sizeof socket_path, "", "control.sock");
     CHECK(getcwd(before, sizeof before) != NULL);
-    CHECK(ide_running(&editor.ide) == 0);
-    CHECK(ide_wait_ms(&editor.ide) == -1);
-    CHECK(ide_start(&editor.ide, "relative.sock", message,
+    CHECK(server_running() == 0);
+    CHECK(macro_core_wait_ms(&editor.core) == -1);
+    CHECK(server_start("relative.sock", message,
                     sizeof message) != 0);
-    CHECK(ide_start(&editor.ide, socket_path, message, sizeof message) == 0);
-    CHECK(ide_running(&editor.ide) != 0);
-    CHECK(ide_wait_ms(&editor.ide) == IDE_POLL_MS);
+    CHECK(server_start(socket_path, message, sizeof message) == 0);
+    CHECK(server_running() != 0);
+    CHECK(macro_core_wait_ms(&editor.core) == IDE_POLL_MS);
     CHECK(stat(socket_path, &info) == 0);
     CHECK(S_ISSOCK(info.st_mode) != 0);
     CHECK((info.st_mode & 0777) == 0600);
-    CHECK(ide_start(&editor.ide, socket_path, message, sizeof message) != 0);
+    CHECK(server_start(socket_path, message, sizeof message) != 0);
     CHECK(strstr(message, "runs already") != NULL);
 
     client_open(&c);
     serve();
-    CHECK(ide_clients(&editor.ide) == 1);
+    CHECK(server_clients() == 1);
     client_close(&c);
     serve();
-    CHECK(ide_clients(&editor.ide) == 0);
+    CHECK(server_clients() == 0);
 
-    ide_stop(&editor.ide);
-    CHECK(ide_running(&editor.ide) == 0);
+    server_stop();
+    CHECK(server_running() == 0);
     CHECK(stat(socket_path, &info) != 0);
-    ide_stop(&editor.ide);
-    ide_poll(&editor.ide);
+    server_stop();
+    pump();
 
     /* A socket which nothing listens on is replaced: a child starts a server
      * and ends without removing the socket, as a crash would. */
@@ -321,33 +484,25 @@ test_start_and_stop(void)
 
         CHECK(child >= 0);
         if (child == 0) {
-            struct ide stale;
-
-            ide_init(&stale, &editor);
-            _exit(ide_start(&stale, socket_path, message, sizeof message));
+            _exit(server_start(socket_path, message, sizeof message));
         }
         CHECK(waitpid(child, &status, 0) == child);
         CHECK(WIFEXITED(status) != 0 && WEXITSTATUS(status) == 0);
     }
     CHECK(stat(socket_path, &info) == 0);
-    CHECK(ide_connect(socket_path) < 0);
-    CHECK(ide_start(&editor.ide, socket_path, message, sizeof message) == 0);
-    fd = ide_connect(socket_path);
+    CHECK(client_connect(socket_path) < 0);
+    CHECK(server_start(socket_path, message, sizeof message) == 0);
+    fd = client_connect(socket_path);
     CHECK(fd >= 0);
     close(fd);
     serve();
 
-    /* A socket which another server uses is not taken. */
-    {
-        struct ide second;
-
-        ide_init(&second, &editor);
-        CHECK(ide_start(&second, socket_path, message, sizeof message) != 0);
-        CHECK(strstr(message, "in use") != NULL);
-        ide_stop(&second);
-    }
+    /* A socket which another server uses is not taken: a macro tries to
+     * listen on the same path. */
+    macro_text("ide_busy::try_listen", message, sizeof message);
+    CHECK(strstr(message, "in use") != NULL);
     CHECK(stat(socket_path, &info) == 0);
-    ide_stop(&editor.ide);
+    server_stop();
     CHECK(stat(socket_path, &info) != 0);
 
     /* The long path of the test needed a change of directory; it is undone. */
@@ -363,21 +518,21 @@ test_default_path(void)
     char expected[PATH_MAX];
 
     setenv("LMSB_SOCKET", "/tmp/fixed.sock", 1);
-    CHECK(ide_default_path(path, sizeof path) == 0);
+    macro_text("ide::default_path", path, sizeof path);
     CHECK_TEXT(path, "/tmp/fixed.sock");
     unsetenv("LMSB_SOCKET");
     setenv("XDG_RUNTIME_DIR", "/run/user/1", 1);
-    CHECK(ide_default_path(path, sizeof path) == 0);
+    macro_text("ide::default_path", path, sizeof path);
     snprintf(expected, sizeof expected, "/run/user/1/lmsb-%ld.sock",
              conv_long(getpid()));
     CHECK_TEXT(path, expected);
     unsetenv("XDG_RUNTIME_DIR");
     setenv("TMPDIR", "/var/tmp", 1);
-    CHECK(ide_default_path(path, sizeof path) == 0);
+    macro_text("ide::default_path", path, sizeof path);
     snprintf(expected, sizeof expected, "/var/tmp/lmsb-%ld-%ld.sock",
              conv_long(getuid()), conv_long(getpid()));
     CHECK_TEXT(path, expected);
-    CHECK(ide_default_path(path, 10) != 0);
+    unsetenv("TMPDIR");
 }
 
 
@@ -389,7 +544,7 @@ test_requests(void)
     char *line;
     long long version;
 
-    CHECK(ide_start(&editor.ide, socket_path, message, sizeof message) == 0);
+    CHECK(server_start(socket_path, message, sizeof message) == 0);
     set_text("alpha\nbeta\r\ngamma");
     client_open(&c);
 
@@ -534,7 +689,7 @@ test_requests(void)
            "\"windows\":[{\"id\":1,\"buffer\":1,\"line\":0,\"column\":");
 
     client_close(&c);
-    ide_stop(&editor.ide);
+    server_stop();
 }
 
 
@@ -545,7 +700,7 @@ test_commands(void)
     struct client c;
     char *line;
 
-    CHECK(ide_start(&editor.ide, socket_path, message, sizeof message) == 0);
+    CHECK(server_start(socket_path, message, sizeof message) == 0);
     client_open(&c);
     set_text("text");
     view_goto(&editor.view, 0, 0);
@@ -585,10 +740,10 @@ test_commands(void)
     CHECK(line != NULL && strstr(line, "\"id\":7") != NULL);
     CHECK(line == NULL || strstr(line, "stopped") != NULL);
     free(line);
-    CHECK(ide_running(&editor.ide) == 0);
+    CHECK(server_running() == 0);
     CHECK(pull(&c) == 0);
     client_close(&c);
-    ide_stop(&editor.ide);
+    server_stop();
 }
 
 
@@ -610,7 +765,7 @@ test_primitives(void)
     CHECK(editor.message_is_error != 0);
     CHECK(editor_command(&editor, "ide::start") == 0);
     CHECK(strstr(editor.message, "Control server on ") != NULL);
-    CHECK(ide_running(&editor.ide) != 0);
+    CHECK(server_running() != 0);
     CHECK(stat(socket_path, &info) == 0);
     CHECK(editor_command(&editor, "ide::start") == 0);
     CHECK(strstr(editor.message, "runs already") != NULL);
@@ -620,7 +775,7 @@ test_primitives(void)
     CHECK(strcmp(editor.message,
                  "1 client is connected to the control server.") == 0);
     CHECK(editor_command(&editor, "ide::stop") == 0);
-    CHECK(ide_running(&editor.ide) == 0);
+    CHECK(server_running() == 0);
     CHECK(stat(socket_path, &info) != 0);
     client_close(&c);
     unsetenv("LMSB_SOCKET");
@@ -628,8 +783,8 @@ test_primitives(void)
     /* The socket of ide::start_at is the one asked for. */
     prompt_text = socket_path;
     CHECK(editor_command(&editor, "ide::start_at") == 0);
-    CHECK(ide_running(&editor.ide) != 0);
-    CHECK(editor_command(&editor, "ide_stop") == 0);
+    CHECK(server_running() != 0);
+    CHECK(editor_command(&editor, "ide::stop") == 0);
     prompt_text = NULL;
     CHECK(editor_command(&editor, "ide::start_at") == 0);
     CHECK(strstr(editor.message, "Cancelled") != NULL);
@@ -721,7 +876,7 @@ test_open_and_save(void)
     fputs("from disk\n", stream);
     fclose(stream);
 
-    CHECK(ide_start(&editor.ide, socket_path, message, sizeof message) == 0);
+    CHECK(server_start(socket_path, message, sizeof message) == 0);
     client_open(&c);
     set_text("");
     snprintf(request, sizeof request,
@@ -771,7 +926,7 @@ test_open_and_save(void)
     expect(&c, request, "\"ok\":false");
 
     client_close(&c);
-    ide_stop(&editor.ide);
+    server_stop();
 }
 
 
@@ -813,7 +968,7 @@ test_bad_requests(void)
         "{\"abcdefghijklmnopqrstuvwxyz\":1}"
     };
 
-    CHECK(ide_start(&editor.ide, socket_path, message, sizeof message) == 0);
+    CHECK(server_start(socket_path, message, sizeof message) == 0);
     client_open(&c);
     for (i = 0; i < sizeof bad / sizeof bad[0]; i++) {
         text = ask(&c, bad[i]);
@@ -845,7 +1000,7 @@ test_bad_requests(void)
         free(bytes);
     }
     client_close(&c);
-    ide_stop(&editor.ide);
+    server_stop();
 }
 
 
@@ -858,7 +1013,7 @@ test_half_line(void)
     char *line;
     int i;
 
-    CHECK(ide_start(&editor.ide, socket_path, message, sizeof message) == 0);
+    CHECK(server_start(socket_path, message, sizeof message) == 0);
     client_open(&c);
     client_open(&d);
     send_text(&c, "{\"id\":5,\"cmd\":", 14);
@@ -915,7 +1070,7 @@ test_half_line(void)
     expect(&d, "{\"cmd\":\"ping\"}", "\"ok\":true");
     client_close(&c);
     client_close(&d);
-    ide_stop(&editor.ide);
+    server_stop();
 }
 
 
@@ -927,12 +1082,12 @@ test_limits(void)
     int i;
     int closed = 0;
 
-    CHECK(ide_start(&editor.ide, socket_path, message, sizeof message) == 0);
+    CHECK(server_start(socket_path, message, sizeof message) == 0);
     for (i = 0; i < IDE_CLIENTS + 2; i++) {
         client_open(&c[i]);
         serve();
     }
-    CHECK(ide_clients(&editor.ide) == IDE_CLIENTS);
+    CHECK(server_clients() == IDE_CLIENTS);
     for (i = 0; i < IDE_CLIENTS + 2; i++) {
         if (pull(&c[i]) == 0) {
             closed++;
@@ -946,8 +1101,8 @@ test_limits(void)
         client_close(&c[i]);
     }
     serve();
-    CHECK(ide_clients(&editor.ide) == 0);
-    ide_stop(&editor.ide);
+    CHECK(server_clients() == 0);
+    server_stop();
 }
 
 
@@ -961,7 +1116,7 @@ test_slow_reader(void)
     int tries;
 
     /* A client which reads late still gets everything, in order. */
-    CHECK(ide_start(&editor.ide, socket_path, message, sizeof message) == 0);
+    CHECK(server_start(socket_path, message, sizeof message) == 0);
     client_open(&c);
     expect(&c, "{\"cmd\":\"subscribe\"}", "\"ok\":true");
     set_text("");
@@ -980,11 +1135,11 @@ test_slow_reader(void)
         }
     }
     CHECK(seen > conv_size(2 << 20));
-    CHECK(ide_clients(&editor.ide) == 1);
+    CHECK(server_clients() == 1);
     expect(&c, "{\"cmd\":\"ping\"}", "\"ok\":true");
     free(text);
     client_close(&c);
-    ide_stop(&editor.ide);
+    server_stop();
 }
 
 
@@ -998,24 +1153,24 @@ test_never_reads(void)
     char *line;
     int i;
 
-    CHECK(ide_start(&editor.ide, socket_path, message, sizeof message) == 0);
+    CHECK(server_start(socket_path, message, sizeof message) == 0);
     client_open(&sleeper);
     client_open(&worker);
     expect(&sleeper, "{\"cmd\":\"subscribe\"}", "\"ok\":true");
     expect(&worker, "{\"cmd\":\"ping\"}", "\"ok\":true");
-    CHECK(ide_clients(&editor.ide) == 2);
+    CHECK(server_clients() == 2);
 
     /* The first client never reads: the changes fill its queue until the
      * server lets it go.  The editor and the other client go on. */
     text = malloc(1 << 20);
     memset(text, 'x', 1 << 20);
     set_text("");
-    for (i = 0; i < 40 && ide_clients(&editor.ide) == 2; i++) {
+    for (i = 0; i < 40 && server_clients() == 2; i++) {
         CHECK(buffer_insert(editor.buffer, 0, 0, text, 1 << 20) == 0);
         serve();
     }
     free(text);
-    CHECK(ide_clients(&editor.ide) == 1);
+    CHECK(server_clients() == 1);
     CHECK(i <= 18);
     expect(&worker, "{\"cmd\":\"ping\"}", "\"ok\":true");
     line = ask(&worker, "{\"cmd\":\"buffers\"}");
@@ -1043,11 +1198,11 @@ test_never_reads(void)
         serve();
     }
     serve();
-    CHECK(ide_clients(&editor.ide) == 1);
+    CHECK(server_clients() == 1);
     expect(&worker, "{\"cmd\":\"ping\"}", "\"ok\":true");
     client_close(&sleeper);
     client_close(&worker);
-    ide_stop(&editor.ide);
+    server_stop();
 }
 
 
@@ -1124,7 +1279,7 @@ test_notifications(void)
     size_t la = 0;
     size_t lb = 0;
 
-    CHECK(ide_start(&editor.ide, socket_path, message, sizeof message) == 0);
+    CHECK(server_start(socket_path, message, sizeof message) == 0);
     client_open(&c);
     client_open(&other);
     set_text("start\ntext\n");
@@ -1203,7 +1358,7 @@ test_notifications(void)
     buffer_free(copy);
     client_close(&c);
     client_close(&other);
-    ide_stop(&editor.ide);
+    server_stop();
 }
 
 
@@ -1215,17 +1370,17 @@ test_observers_after_stop(void)
 
     /* The server takes its observer away when it stops, and the editor goes
      * on without it. */
-    CHECK(ide_start(&editor.ide, socket_path, message, sizeof message) == 0);
+    CHECK(server_start(socket_path, message, sizeof message) == 0);
     client_open(&c);
     expect(&c, "{\"cmd\":\"subscribe\"}", "\"ok\":true");
     client_close(&c);
-    ide_stop(&editor.ide);
+    server_stop();
     CHECK(buffer_insert(editor.buffer, 0, 0, "y", 1) == 0);
-    CHECK(ide_start(&editor.ide, socket_path, message, sizeof message) == 0);
+    CHECK(server_start(socket_path, message, sizeof message) == 0);
     client_open(&c);
     expect(&c, "{\"cmd\":\"ping\"}", "{\"ok\":true,\"version\":0}");
     client_close(&c);
-    ide_stop(&editor.ide);
+    server_stop();
 }
 
 
@@ -1290,7 +1445,7 @@ test_many_buffers(void)
     long long version;
     long long current_version;
 
-    CHECK(ide_start(&editor.ide, socket_path, message, sizeof message) == 0);
+    CHECK(server_start(socket_path, message, sizeof message) == 0);
     client_open(&c);
     set_text("one\ntwo\n");
     first = editor.buffers.active->id;
@@ -1491,7 +1646,7 @@ test_many_buffers(void)
     expect(&c, "{\"cmd\":\"read\"}", "\"text\":\"\"");
 
     client_close(&c);
-    ide_stop(&editor.ide);
+    server_stop();
 }
 
 
@@ -1509,7 +1664,7 @@ test_buffer_events(void)
     char *line;
     int i;
 
-    CHECK(ide_start(&editor.ide, socket_path, message, sizeof message) == 0);
+    CHECK(server_start(socket_path, message, sizeof message) == 0);
     first = editor.buffers.active->id;
     set_text("base");
     client_open(&all);
@@ -1628,7 +1783,7 @@ test_buffer_events(void)
     client_close(&all);
     client_close(&one);
     client_close(&legacy);
-    ide_stop(&editor.ide);
+    server_stop();
 }
 
 
@@ -1643,7 +1798,7 @@ test_windows_requests(void)
     long long window;
     long long current;
 
-    CHECK(ide_start(&editor.ide, socket_path, message, sizeof message) == 0);
+    CHECK(server_start(socket_path, message, sizeof message) == 0);
     client_open(&c);
     line = ask(&c, "{\"cmd\":\"windows\"}");
     CHECK(strstr(line, "\"current\":true") != NULL);
@@ -1698,7 +1853,7 @@ test_windows_requests(void)
     expect(&c, "{\"cmd\":\"close_window\",\"window\":\"1\"}", "must be an");
 
     client_close(&c);
-    ide_stop(&editor.ide);
+    server_stop();
 }
 
 
@@ -1716,7 +1871,7 @@ test_server_with_buffers(void)
 
     /* Many buffers: all are listed, all are followed, a change of each is
      * heard by one client which hears all. */
-    CHECK(ide_start(&editor.ide, socket_path, message, sizeof message) == 0);
+    CHECK(server_start(socket_path, message, sizeof message) == 0);
     client_open(&c);
     expect(&c, "{\"cmd\":\"subscribe\",\"all\":true}", "\"ok\":true");
     for (i = 0; i < 40; i++) {
@@ -1757,15 +1912,15 @@ test_server_with_buffers(void)
     CHECK(strstr(line, "buf3") == NULL);
     free(line);
     client_close(&c);
-    ide_stop(&editor.ide);
+    server_stop();
 
     /* The server stops with buffers which are gone and buffers which are
      * there: no observer is left on either. */
-    CHECK(ide_start(&editor.ide, socket_path, message, sizeof message) == 0);
+    CHECK(server_start(socket_path, message, sizeof message) == 0);
     entry[0] = bufferlist_add(&editor.buffers, "late", 0);
     CHECK(entry[0] != NULL);
     serve();
-    ide_stop(&editor.ide);
+    server_stop();
     CHECK(buffer_insert(entry[0]->buffer, 0, 0, "y", 1) == 0);
     CHECK(windows_delete_buffer(&editor.windows, entry[0]) != NULL);
 }
@@ -1802,6 +1957,29 @@ main(void)
     }
     tmp_path(socket_path, sizeof socket_path, "", "control.sock");
     snprintf(text, sizeof text, "%s", socket_path);
+    {
+        /* A module which tries to listen on the socket of the test. */
+        char source[PATH_MAX * 3];
+        struct macro_error error;
+
+        snprintf(source, sizeof source,
+                 "module ide_busy {\n"
+                 "    string try_listen(void)\n"
+                 "    {\n"
+                 "        int id = socket_listen(\"%s\",\n"
+                 "                               [\"\", \"\", \"\", \"\"],\n"
+                 "                               1, 1, 0, \"\");\n"
+                 "\n"
+                 "        if (id != 0) {\n"
+                 "            socket_close(id, 0);\n"
+                 "            return \"taken\";\n"
+                 "        }\n"
+                 "        return inq_core_error();\n"
+                 "    }\n"
+                 "}\n", socket_path);
+        CHECK(macro_load_string(editor.engine, "ide_busy.cb", source,
+                                strlen(source), &error) == 0);
+    }
     test_start_and_stop();
     test_default_path();
     test_requests();

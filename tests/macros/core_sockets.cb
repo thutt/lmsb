@@ -1,0 +1,300 @@
+/*
+ * Copyright (c) 2026 Logic Magicians Software
+ *
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * Test of the sockets (primitive P15): a listener with a private directory,
+ * clients which the same editor makes with socket_connect, lines in each
+ * direction, a line which is too long, the limit of the connections, the end
+ * of a connection, the queue of output, a stale socket and one which is in
+ * use.  The program tests/test_macro_core.c runs "start", delivers the events
+ * until "done" gives 1, and then runs "check", which gives an empty string
+ * when all is as expected.
+ */
+
+module core_sockets {
+    int server;
+    string dir;
+    string path;
+    string log;             // What the server saw, one word for each event.
+    string c1_text;         // The lines which the first client received.
+    string c2_text;
+    string c3_text;
+    string c1_end;
+    string c2_end;
+    string c4_end;
+    string closed_seen;     // The ends which the server saw.
+    int c1;
+    int c2;
+    int c3;
+    int c4;
+    int c1_done;
+    int c3_closed;
+    int step;
+    int accepted;
+    string problems;
+    string stale_path;      // A socket file which nothing listens on.
+    string full_reason;
+    string use_reason;
+    string stale_reason;
+    int stale_id;
+    int state_after;
+    int path_gone;
+
+    // The program tells where the stale socket file is.
+    void set_stale(string name)
+    {
+        stale_path = name;
+    }
+
+
+    static void note(string text)
+    {
+        problems += text + ";";
+    }
+
+
+    static void on_accept(int id, int listener)
+    {
+        accepted++;
+        if (listener != server) {
+            note("accept: the listener is " + number(listener));
+        }
+        if (socket_listener(id) != server) {
+            note("socket_listener");
+        }
+    }
+
+
+    static void on_in(int id, string text)
+    {
+        log += "[" + text + "]";
+        if (text == "bye") {
+            socket_write(id, "done\n");
+            socket_close(id, 1);
+        } else {
+            socket_write(id, "echo:" + text + "\n");
+        }
+    }
+
+
+    static void on_closed(int id, string reason)
+    {
+        closed_seen += "closed;";
+    }
+
+
+    static void on_long(int id)
+    {
+        log += "<long>";
+        socket_write(id, "too long\n");
+        socket_close(id, 1);
+    }
+
+
+    static void on_cin(int id, string text, string tag)
+    {
+        if (id == c1) {
+            c1_text += text + "/" + tag + ";";
+        }
+    }
+
+
+    static void on_cin2(int id, string text)
+    {
+        if (id == c2) {
+            c2_text += text + ";";
+        } else {
+            c3_text += text + ";";
+        }
+    }
+
+
+    static void on_cend(int id, string reason, string tag)
+    {
+        c1_end = "end:" + reason + ":" + tag;
+        c1_done = 1;
+    }
+
+
+    static void on_cend2(int id, string reason)
+    {
+        if (id == c2) {
+            c2_end = "end:" + reason;
+        } else if (id == c4) {
+            c4_end = "end:" + reason;
+        }
+    }
+
+
+    string start(void)
+    {
+        server = socket_listen("", ["core_sockets::on_accept",
+                                    "core_sockets::on_in",
+                                    "core_sockets::on_closed",
+                                    "core_sockets::on_long"], 1, 3, 20, "");
+        if (server == 0) {
+            return "listen: " + inq_core_error();
+        }
+        path = socket_path(server);
+        if (exist(path) == 0 || substr(path, 1, 1) != "/") {
+            return "the socket is not there: " + path;
+        }
+        dir = substr(path, 1, strlen(path) - 2);
+        if (socket_state(server) != 1) {
+            return "the state of a listener";
+        }
+
+        c1 = socket_connect(path, ["", "core_sockets::on_cin",
+                                   "core_sockets::on_cend", ""], 1, 0,
+                            "T1");
+        c2 = socket_connect(path, ["", "core_sockets::on_cin2",
+                                   "core_sockets::on_cend2", ""], 1, 0, "");
+        c3 = socket_connect(path, ["", "core_sockets::on_cin2",
+                                   "core_sockets::on_cend2", ""], 1, 0, "");
+        c4 = socket_connect(path, ["", "core_sockets::on_cin2",
+                                   "core_sockets::on_cend2", ""], 1, 0, "");
+        if (c1 == 0 || c2 == 0 || c3 == 0 || c4 == 0) {
+            return "connect: " + inq_core_error();
+        }
+        if (socket_state(c1) != 2) {
+            return "the state of a connection";
+        }
+        socket_write(c1, "hello\nwor");
+        socket_write(c1, "ld\nbye\npartial");
+        // A line of 36 bytes, longer than the limit of 20.
+        socket_write(c2, "abcdefghijklmnopqrstuvwxyz0123456789\n");
+        socket_write(c3, "three\n");
+        step = 0;
+        c1_done = 0;
+        c3_closed = 0;
+        return "";
+    }
+
+
+    int done(void)
+    {
+        if (c1_done != 0 && c3_closed == 0 && c2_end != "" &&
+            c3_text != "") {
+            // The client closes: the server sees the end of the connection.
+            socket_close(c3, 0);
+            c3_closed = 1;
+        }
+        return c1_done != 0 && c3_closed != 0 && c2_end != "" &&
+            c4_end != "" && index(closed_seen, "closed;") != 0;
+    }
+
+
+    string check(void)
+    {
+        string big;
+        string stale;
+        int i;
+
+        if (problems != "") {
+            return problems;
+        }
+        if (accepted != 3) {
+            return "accepted: " + number(accepted);
+        }
+        // A socket which is in use is not replaced.
+        use_reason = "";
+        if (socket_listen(path, ["", "", "", ""], 1, 1, 0, "") != 0) {
+            return "a socket in use was replaced";
+        }
+        use_reason = inq_core_error();
+
+        // A socket which nothing listens on is replaced.
+        stale = stale_path;
+        if (stale != "") {
+            stale_id = socket_listen(stale, ["", "", "", ""], 1, 1, 0, "");
+            stale_reason = inq_core_error();
+        }
+
+        if (c1_text != "echo:hello/T1;echo:world/T1;done/T1;") {
+            return "client 1: " + c1_text;
+        }
+        if (c1_end != "end::T1") {
+            return "end of client 1: " + c1_end;
+        }
+        if (index(log, "[hello][world][bye]") == 0 ||
+            index(log, "partial") != 0) {
+            return "the server saw: " + log;
+        }
+        if (index(log, "<long>") == 0 || c2_text != "too long;" ||
+            c2_end != "end:") {
+            return "long line: " + log + "|" + c2_text + "|" + c2_end;
+        }
+        if (c3_text != "echo:three;") {
+            return "client 3: " + c3_text;
+        }
+        if (c4_end != "end:") {
+            return "the fourth connection was not refused: " + c4_end;
+        }
+        if (index(use_reason, "in use") == 0) {
+            return "socket in use: " + use_reason;
+        }
+        if (stale_id == 0 || exist(stale_path) == 0) {
+            return "stale socket: " + stale_reason;
+        }
+
+        // The queue of output of a connection is limited: the client does
+        // not read, so what is not taken by the kernel waits.
+        big = "0123456789abcdef";
+        i = 0;
+        while (i < 19) {
+            big += big;
+            i++;
+        }
+        c1 = socket_connect(path, ["", "", "", ""], 0, 0, "");
+        if (c1 == 0 || socket_write(c1, big) != 1 ||
+            socket_write(c1, big) != 1) {
+            return "a queue of 16 MiB: " + inq_core_error();
+        }
+        if (socket_write(c1, big) != 0 ||
+            index(inq_core_error(), "full") == 0) {
+            return "the queue is not limited";
+        }
+        if (socket_pending(c1) < 8000000) {
+            return "pending: " + number(socket_pending(c1));
+        }
+        socket_close(c1, 0);
+        if (socket_state(c1) != 0 || socket_write(c1, "x") != 0) {
+            return "a closed socket";
+        }
+
+        // A listener which is closed leaves no file and no directory.
+        socket_close(server, 0);
+        if (exist(path) != 0 || exist(dir) != 0 ||
+            socket_state(server) != 0) {
+            return "the listener left its file: " + path;
+        }
+        return "";
+    }
+
+
+    // Leave a listener open: the program checks that the end of the editor
+    // removes its file and its directory.
+    string leave(void)
+    {
+        int id = socket_listen("", ["", "", "", ""], 1, 1, 0, "");
+
+        if (id == 0) {
+            return "";
+        }
+        return socket_path(id);
+    }
+}

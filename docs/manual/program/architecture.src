@@ -78,7 +78,7 @@ These rules hold in the source today.
 - The program has no thread and installs no signal handler function.  Work
   that goes on in the background is done by processes that {c:jobs.c} starts
   and that the main loop polls.
-- {c:ide.c}, {c:filewatch.c}, {c:filebuf.c}, {c:mouse_text.c} and
+- {c:filewatch.c}, {c:filebuf.c}, {c:mouse_text.c} and
   {c:colordraw.c} include {c:editor.h}: they work on the whole editor.
 - Every source file except {c:lmsbcb.c} is in the executable {c:lmsb}.  The
   executable {c:lmsbcb} and the unit tests are made of every object of
@@ -213,7 +213,11 @@ File | What it does
  delivery from the main loop, with a budget of time for each command.
 {c:macro_jobs.c} | The primitives of the jobs of the macros (a process with
  input, output events and a status) on the job layer {c:jobs.c}.
+{c:macro_socket.c} | The sockets of the macros: a listener on a Unix domain
+ socket and its connections, whose events go to commands.
 {c:macro_maps.c} | The maps of the macros (a number names a map).
+{c:macro_json.c} | JSON text for the macros: a tree which is parsed or built and
+ written again, and a path names a place in it.
 {c:macro_strings.c} | The patterns on strings, the sort of lists and the bytes
  as hexadecimal text.
 {c:macro_bulk.c} | The lines of a buffer and of a file as a list.
@@ -275,7 +279,8 @@ File | What it does
 {c:macro_build.c} | The shell line of a macro ({c:run_command} and {c:dos}) and
  the environment.
 {c:macro_term.c} | Terminals.
-{c:macro_ide.c} | The control server and the network.
+{c:macro_bufnum.c} | The primitives which reach buffers and windows by their
+ numbers, and the watches of buffers.
 {c:macro_help.c} | The primitive of the help system which tells the command that
  ran before.
 {c:macro_core.c} | The core of the macros: the queue of events and their
@@ -289,7 +294,10 @@ File | What it does
 {c:macro_events.c} | The events which the editor fires for macros.
 {c:macro_timers.c} | Timers for macros.
 {c:macro_layers.c} | Modal layers which a macro draws.
+{c:macro_socket.c} | Sockets: a listener and its connections, with events for
+ macros.
 {c:macro_maps.c} | Maps, tables from strings to values.
+{c:macro_json.c} | JSON text: trees which macros parse, build and write.
 {c:macro_strings.c} | Patterns on strings, sorting of lists and bytes as
  hexadecimal text.
 {c:macro_bulk.c} | Many lines of a buffer or a file in one call.
@@ -304,7 +312,6 @@ File | What it does
 File | What it does
 {c:editor.c} | The structure that holds one editor, the start-up, the
  handling of a key and the work of the idle loop.
-{c:ide.c} | The control server: a Unix domain socket for another program.
 {c:filewatch.c} | Files that change on disk while they are open.
 {c:filebuf.c} | Opening a file into a buffer of its own, and the hooks that
  let the file handlers of the core fill the table of buffers.
@@ -507,8 +514,8 @@ Backups | {c:NAME.bak} and the numbered backups.  {c:files.c} writes them
 Macro path | {c:macros/NAME.cb} and the data below {c:macros}: {c:lang},
  {c:schemes}, {c:keytables}, {c:tools} and {c:help}.  See
  {x:prog-macro-files}.
-Control socket | A Unix domain socket with mode 0600 that {c:ide.c} makes.  The
- protocol is in {c:docs/IDE-PROTOCOL.txt}.
+Control socket | A Unix domain socket with mode 0600 that the module {c:ide}
+ makes.  The protocol is in {c:docs/IDE-PROTOCOL.txt}.
 .end
 The formats are written down in the documents {c:docs/CONFIG-FORMAT.txt}
 (the configuration, the color scheme files, the recovery files),

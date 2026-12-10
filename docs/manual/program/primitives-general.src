@@ -19,7 +19,9 @@
 .doc Primitives for maps, patterns and bulk text
 .h1 Primitives for maps, patterns and bulk text [prog-primitives-general]
 .ix primitives, general
-These primitives are small and general.  A map is a table from strings to ints
+These primitives are small and general.  A JSON tree holds a parsed or built
+JSON document, and a path names a place in it.  A map is a table from
+strings to ints
 or strings, named by a number.  The pattern primitives use the pattern engine
 of the editor on a string.  Bulk text moves many lines between a buffer or a
 file and a list in one call, instead of one call for each line.  Bytes are
@@ -245,6 +247,257 @@ Result: The string.
 Messages: Not hexadecimal text; the bytes hold a zero byte (a string never
 holds one).
 Related: {c:hex_decode_ok}, {x:prog-primitives-general-hex-decode-ok}.
+
+.h3 json_count [prog-primitives-general-json-count]
+Returns how many members an object has or items an array has.
+.code
+json_count (int tree, list path)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:tree} | an int
+{c:path} | a list: strings are the keys of objects, ints the places in arrays
+ (from 1)
+.end
+Result: An int, 0 for a place which is not an object or an array, or is not
+there.
+Messages: The tree does not exist.  A path holds keys and numbers.
+Related: {c:json_kind}, {x:prog-primitives-general-json-kind}.
+
+.h3 json_free [prog-primitives-general-json-free]
+Frees a JSON tree.
+.code
+json_free (int tree)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:tree} | an int
+.end
+Result: 1, or 0 if there is no such tree.
+Messages: none.
+Related: {c:json_new}, {x:prog-primitives-general-json-new}.
+
+.h3 json_get [prog-primitives-general-json-get]
+Returns the value at a place of a JSON tree.  A string is a string (a zero byte
+shows as a question mark), a number is an int, or a string with its text when
+it is not a whole number of 18 digits or less, true is 1, false is 0, and null
+or a place which is not there is an empty string.  An object or an array is
+given as its JSON text.
+.code
+json_get (int tree, list path)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:tree} | an int
+{c:path} | a list: strings are the keys of objects, ints the places in arrays
+ (from 1)
+.end
+Result: An int or a string.
+Messages: The tree does not exist.  A path holds keys and numbers.
+Related: {c:json_kind}, {x:prog-primitives-general-json-kind}.
+
+.h3 json_get_hex [prog-primitives-general-json-get-hex]
+Returns the bytes of the string at a place of a JSON tree exactly, as
+hexadecimal text, so that a zero byte is kept.  For a value which is not a
+string the bytes of its JSON text.
+.code
+json_get_hex (int tree, list path)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:tree} | an int
+{c:path} | a list: strings are the keys of objects, ints the places in arrays
+ (from 1)
+.end
+Result: A string of hexadecimal digits, empty for a place which is not there.
+Messages: The tree does not exist.  A path holds keys and numbers.
+Related: {c:json_get}, {x:prog-primitives-general-json-get}.
+
+.h3 json_keys [prog-primitives-general-json-keys]
+Returns the keys of the object at a place, in the order of the text.  A key
+which occurs twice is listed twice; {c:json_get} gives the first.
+.code
+json_keys (int tree, list path)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:tree} | an int
+{c:path} | a list: strings are the keys of objects, ints the places in arrays
+ (from 1)
+.end
+Result: A list of strings, empty for a place which is not an object.
+Messages: The tree does not exist.  A path holds keys and numbers.
+Related: {c:json_count}, {x:prog-primitives-general-json-count}.
+
+.h3 json_kind [prog-primitives-general-json-kind]
+Tells what kind of value is at a place of a JSON tree.
+.code
+json_kind (int tree, list path)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:tree} | an int
+{c:path} | a list: strings are the keys of objects, ints the places in arrays
+ (from 1)
+.end
+Result: One of object, array, string, integer (a whole number of at most 18
+digits), number (any other number), true, false and null, or an empty string
+for a place which is not there.
+Messages: The tree does not exist.  A path holds keys and numbers.
+Related: {c:json_get}, {x:prog-primitives-general-json-get}.
+
+.h3 json_new [prog-primitives-general-json-new]
+Makes a JSON tree which holds null.  Build a document in it with {c:json_set}.
+.code
+json_new ()
+.end
+Arguments: none.
+Result: The number of the tree, or 0 (and {c:inq_core_error} says why) when 16
+trees exist.
+Messages: none.
+Related: {c:json_free}, {x:prog-primitives-general-json-free}.
+
+.h3 json_parse [prog-primitives-general-json-parse]
+Reads JSON text (RFC 8259) into a tree which the core keeps.  Objects and
+arrays may be nested up to depth levels (at most 64) and one tree holds at most
+262144 values.  The escapes of a string are decoded, also a pair of surrogates
+written as two \u escapes; a lone surrogate gives U+FFFD (an error with the
+flag 1).  A string of the language holds no zero byte, so the tree keeps what
+\u0000 says and {c:json_get} shows it as a question mark.
+.code
+json_parse (string text, int depth, int flags)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:text} | a string, the JSON text
+{c:depth} | an int from 1 to 64, the deepest nesting which is allowed
+{c:flags} | an int: 0, or 1 to make a surrogate without its pair an error
+.end
+Result: The number of the tree, or 0 for text which is not JSON, which is too
+deep or too large, or when 16 trees exist; {c:inq_core_error} gives the reason
+with the byte at which it was found.
+Messages: none.
+Related: {c:json_free}, {x:prog-primitives-general-json-free}.
+
+.h3 json_quote [prog-primitives-general-json-quote]
+Returns a string as JSON text, with its quotes.  The quote, the backslash and
+the control characters are escaped (a line feed as \n, a carriage return as \r,
+a tab as \t, other controls as \u00xx); a byte which is not part of a valid
+UTF-8 character is written as U+FFFD.
+.code
+json_quote (string text)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:text} | a string
+.end
+Result: A string.
+Messages: The JSON text is too long.
+Related: {c:json_text}, {x:prog-primitives-general-json-text}.
+
+.h3 json_remove [prog-primitives-general-json-remove]
+Removes the member or the item at a place of a JSON tree.  The items of an
+array after it move up.
+.code
+json_remove (int tree, list path)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:tree} | an int
+{c:path} | a list: strings are the keys of objects, ints the places in arrays
+ (from 1)
+.end
+Result: 1, or 0 for a place which is not there or the whole tree.
+Messages: The tree does not exist.  A path holds keys and numbers.
+Related: {c:json_set}, {x:prog-primitives-general-json-set}.
+
+.h3 json_set [prog-primitives-general-json-set]
+Sets the value at a place of a JSON tree and makes what is missing on the way:
+a key makes an object of a null, a number makes an array, and the number after
+the last item adds an item.  An int is written as a number, a string as a
+string and a list as an array of its items.  The path [] sets the whole tree.
+.code
+json_set (int tree, list path, value v)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:tree} | an int
+{c:path} | a list: strings are the keys of objects, ints the places in arrays
+ (from 1)
+{c:v} | an int, a string or a list of those
+.end
+Result: 1, or 0 with the reason in {c:inq_core_error} (a key at a place which
+is not an object, a number beyond the end of an array, too many values).
+Messages: The tree does not exist.  A path holds keys and numbers.
+Related: {c:json_set_kind}, {x:prog-primitives-general-json-set-kind}.
+
+.h3 json_set_hex [prog-primitives-general-json-set-hex]
+Sets the place to a string given as hexadecimal text, so that a zero byte can
+be put in it.  The rules of {c:json_set} for the path apply.
+.code
+json_set_hex (int tree, list path, string hex)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:tree} | an int
+{c:path} | a list: strings are the keys of objects, ints the places in arrays
+ (from 1)
+{c:hex} | a string of hexadecimal digits, two for each byte
+.end
+Result: 1, or 0 with the reason in {c:inq_core_error}.
+Messages: The tree does not exist.  A path holds keys and numbers.  Not
+hexadecimal text.
+Related: {c:json_get_hex}, {x:prog-primitives-general-json-get-hex}.
+
+.h3 json_set_kind [prog-primitives-general-json-set-kind]
+Sets the place to true, false, null, an empty object or an empty array, with
+the rules of {c:json_set} for the path.
+.code
+json_set_kind (int tree, list path, string kind)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:tree} | an int
+{c:path} | a list: strings are the keys of objects, ints the places in arrays
+ (from 1)
+{c:kind} | a string: true, false, null, object or array
+.end
+Result: 1, or 0 with the reason in {c:inq_core_error}.
+Messages: The tree does not exist.  A path holds keys and numbers.  The kind is
+wrong.
+Related: {c:json_set}, {x:prog-primitives-general-json-set}.
+
+.h3 json_text [prog-primitives-general-json-text]
+Writes the value at a place of a JSON tree as JSON text, on one line, with no
+blanks.  A string is written as {c:json_quote} does, so bytes which are not
+UTF-8 become U+FFFD and a zero byte is written as \u0000.  A whole number is
+written in digits, any other number as it was read.
+.code
+json_text (int tree, list path)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:tree} | an int
+{c:path} | a list: strings are the keys of objects, ints the places in arrays
+ (from 1)
+.end
+Result: A string, empty for a place which is not there.
+Messages: The tree does not exist.  A path holds keys and numbers.  The JSON
+text is too long (more than 16777216 bytes).
+Related: {c:json_quote}, {x:prog-primitives-general-json-quote}.
 
 .h3 list_slice [prog-primitives-general-list-slice]
 Returns a new list of at most count items from the item first (from 1).

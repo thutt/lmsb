@@ -989,12 +989,26 @@ main(int argc, char **argv)
         fprintf(stderr, "lmsb: %s\n", text);
     }
     if (args.ide != 0) {
-        char ide_message[PATH_MAX + 200];
+        struct macro_value name;
+        struct macro_value result;
+        struct macro_error ide_error;
 
-        if (ide_start(&editor->ide, args.ide_path != NULL ? args.ide_path : "",
-                      ide_message, sizeof ide_message) != 0) {
-            fprintf(stderr, "lmsb: %s\n", ide_message);
+        /* The control server is the module ide: it starts on the socket
+         * which the option names, or on the default one. */
+        memset(&name, 0, sizeof name);
+        memset(&result, 0, sizeof result);
+        editor->message[0] = '\0';
+        editor->message_is_error = 0;
+        if (macro_value_set_string(&name, args.ide_path != NULL ?
+                                   args.ide_path : "") != 0 ||
+            macro_execute_args(editor->engine, NULL, "ide::start_named",
+                               &name, 1, &result, &ide_error) != 0) {
+            fprintf(stderr, "lmsb: cannot start the control server\n");
+        } else if (editor->message_is_error != 0) {
+            fprintf(stderr, "lmsb: %s\n", editor->message);
         }
+        macro_value_clear(&name);
+        macro_value_clear(&result);
     }
     if (args.file != NULL) {
         enum files_status status = editor_open(editor, args.file, text,

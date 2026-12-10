@@ -41,9 +41,13 @@
 #include "screen.h"
 #include "unused.h"
 
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/un.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -503,6 +507,102 @@ test_jobs(void)
     env_start(&env, "");
     if (load_module(env.engine, "core_jobs") == 0) {
         run_steps(&env, "core_jobs", "", 20);
+    }
+    env_stop(&env);
+}
+
+
+/* Make a socket file which nothing listens on: the leftover of a program
+ * which was killed.  Returns nonzero on a failure. */
+static int
+make_stale_socket(const char *path)
+{
+    union {
+        struct sockaddr_un un;
+        struct sockaddr sa;
+    } address;
+    int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+    int rc;
+
+    if (fd < 0 || strlen(path) >= sizeof address.un.sun_path) {
+        return 1;
+    }
+    memset(&address, 0, sizeof address);
+    address.un.sun_family = AF_UNIX;
+    memcpy(address.un.sun_path, path, strlen(path) + 1);
+    rc = bind(fd, &address.sa, sizeof address);
+    close(fd);
+
+    return rc;
+}
+
+
+/* The sockets: lines, limits, a stale and a busy socket, the queue of output
+ * and the cleanup at the end of the editor. */
+static void
+test_sockets(void)
+{
+    struct env env;
+    char stale[300];
+    char where[200];
+    char left[PATH_MAX];
+    struct macro_value result;
+    struct macro_error error;
+    struct stat info;
+
+    memset(&result, 0, sizeof result);
+    if (getcwd(where, sizeof where) == NULL) {
+        printf("FAILED: getcwd\n");
+        failures++;
+
+        return;
+    }
+    snprintf(stale, sizeof stale, "%s/stale.sock", where);
+    CHECK(make_stale_socket(stale) == 0);
+    env_start(&env, "");
+    if (load_module(env.engine, "core_sockets") == 0) {
+        struct macro_value name;
+
+        memset(&name, 0, sizeof name);
+        macro_value_set_string(&name, stale);
+        CHECK(macro_execute_args(env.engine, NULL, "core_sockets::set_stale",
+                                 &name, 1, &result, &error) == 0);
+        macro_value_clear(&name);
+        macro_value_clear(&result);
+        run_steps(&env, "core_sockets", "", 20);
+        memset(&result, 0, sizeof result);
+        left[0] = '\0';
+        if (macro_execute(env.engine, "core_sockets::leave", &result,
+                          &error) == 0 && result.type == MACRO_STRING) {
+            snprintf(left, sizeof left, "%s", result.s);
+        }
+        macro_value_clear(&result);
+        CHECK(left[0] == '/');
+        CHECK(stat(left, &info) == 0);
+    }
+    env_stop(&env);
+    unlink(stale);
+    if (left[0] == '/') {
+        char *slash = strrchr(left, '/');
+
+        CHECK(stat(left, &info) != 0);
+        if (slash != NULL) {
+            *slash = '\0';
+            CHECK(stat(left, &info) != 0);
+        }
+    }
+}
+
+
+/* The JSON primitives: parsing, paths, building, escapes, errors, limits. */
+static void
+test_json(void)
+{
+    struct env env;
+
+    env_start(&env, "");
+    if (load_module(env.engine, "core_json") == 0) {
+        run_module(env.engine, "core_json");
     }
     env_stop(&env);
 }
@@ -975,6 +1075,8 @@ main(void)
     test_strings();
     test_line_ends();
     test_jobs();
+    test_sockets();
+    test_json();
     test_modal();
     test_files();
     test_secrets();

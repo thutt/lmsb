@@ -19,8 +19,10 @@
 .ix ide module
 .ix Control server
 .ix IDE socket
-The module {c:ide} starts and stops the control server of lmsb and tells how
-many programs are connected to it.  Another program, an IDE for example,
+The module {c:ide} is the control server of lmsb.  It is written in macros, on
+the sockets, the JSON primitives and the primitives for buffers and windows by
+number.  It starts and stops the server and tells how many programs are
+connected to it.  Another program, an IDE for example,
 connects to the server through a Unix domain socket and reads and changes
 lmsb while it runs; the protocol is that of the IDE interface of the program.
 The server is off until a command of the module or the program option
@@ -34,6 +36,8 @@ Command | Key | What it does
 {c:ide::start} | none | Start the server on the default socket.
 {c:ide::start_at} | none | Start the server on a socket that the
  | | person names.
+{c:ide::start_named} | none | Start the server on the socket named by
+ | | the argument (the option {c:--ide}).
 {c:ide::stop} | none | Stop the server.
 {c:ide::status} | none | Tell how many programs are connected.
 .end
@@ -56,6 +60,11 @@ on {i:path}.".
 The command asks "Socket: " on the bottom row, starts the server on the socket
 of that name and shows the message "Control server on {i:path}.".  {k:Esc} gives
 the error "Cancelled." and starts nothing.
+
+.h3 ide::start_named [mac-ide-start-named]
+The command takes the name of the socket as its argument, an empty name
+meaning the default socket, and starts the server there with the same messages
+as {c:ide::start}.  The program option {c:--ide} runs it.
 
 .h3 ide::stop [mac-ide-stop]
 The command stops the server, disconnects its clients and shows "The control
