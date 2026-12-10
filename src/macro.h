@@ -285,7 +285,8 @@ macro_engine_free(struct macro_engine *engine);
  * place once (the file, the line and the macro) through the message sink and
  * to the file which the environment variable LMSB_CONDITION_LINT names, if
  * it is set; MACRO_CONDITION_STRICT refuses it with the error "a condition
- * must be true or false".
+ * must be true or false".  A new engine is in the mode strict, unless the
+ * environment variable LMSB_CONDITION_MODE names lax or warn.
  */
 enum macro_condition_mode {
     MACRO_CONDITION_LAX,

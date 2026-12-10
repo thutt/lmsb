@@ -280,7 +280,7 @@ module url {
     {
         string address;
 
-        if (read_string("URL: ", address)) {
+        if (read_string("URL: ", address) != 0) {
             fetch(address);
         } else {
             error("Cancelled.");

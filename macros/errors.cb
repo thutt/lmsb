@@ -96,7 +96,7 @@ module errors {
             if (substr(file, 1, 5) == "/ssh:" && line > 0) {
                 file_place_cursor(file, line, column > 0 ? column : 1);
             }
-            if (!edit_file(file)) {
+            if (edit_file(file) == 0) {
                 return;
             }
         }
@@ -114,7 +114,7 @@ module errors {
     /* Ctrl-N: go to the next error. */
     void go_next(void)
     {
-        if (build::next()) {
+        if (build::next() != 0) {
             go_current();
         } else {
             none("There are no more errors.");
@@ -125,7 +125,7 @@ module errors {
     /* Ctrl-P: go to the previous error. */
     void go_previous(void)
     {
-        if (build::previous()) {
+        if (build::previous() != 0) {
             go_current();
         } else {
             none("There is no previous error.");
@@ -136,7 +136,7 @@ module errors {
     /* Go to the first error. */
     void go_first(void)
     {
-        if (build::first()) {
+        if (build::first() != 0) {
             go_current();
         } else {
             none("There are no errors.");

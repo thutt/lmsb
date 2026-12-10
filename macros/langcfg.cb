@@ -282,7 +282,7 @@ module langcfg {
                 tab);
         source = source + line;
         sprintf(line, "check usetabs %d %d \"&Use tabs\"%s\n", left, at + 2,
-                use_tabs ? " on" : "");
+                use_tabs != 0 ? " on" : "");
         source = source + line;
         source = source + "text 0 9 \"Example:\"\n";
         source = source + "button ok 4 19 \"OK\" default\n";
@@ -465,7 +465,7 @@ module langcfg {
             changed = 1;
         }
         if (new_use != use_tabs) {
-            if (new_use) {
+            if (new_use != 0) {
                 keep(name, "use-tabs", "true");
             } else {
                 keep(name, "use-tabs", "false");

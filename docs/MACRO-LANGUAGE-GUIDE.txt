@@ -325,7 +325,7 @@ more than one value: the primitives which fill a variable do the same.
               int sum = 0;
               int value;
 
-              while (get_parm(n, value)) {
+              while (get_parm(n, value) != 0) {
                   sum += value;
                   n++;
               }
@@ -392,7 +392,7 @@ variables.
               int n = 1;
 
               top_of_buffer();
-              while (down()) {
+              while (down() != 0) {
                   n++;
               }
               return n;
@@ -475,7 +475,7 @@ never leaves the cursor in a strange place.
 
               inq_position(line, column);
               if (inq_marked(first_line, first_column, last_line,
-                             last_column)) {
+                             last_column) != 0) {
                   raise_anchor();
               } else {
                   first_line = line;
@@ -868,7 +868,7 @@ which finds nothing is not an error: the macro looks at the result.
               int old_line = 0;
               int old_column = 0;
 
-              while (search_fwd(word, 0, 0, length, 0)) {
+              while (search_fwd(word, 0, 0, length, 0) != 0) {
                   inq_position(line, column);
                   if (line < old_line ||
                       (line == old_line && column <= old_column)) {

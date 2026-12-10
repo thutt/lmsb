@@ -39,7 +39,7 @@ module wp {
      */
     void paragraph_key(void)
     {
-        if (!paragraph()) {
+        if (paragraph() == 0) {
             message("There is no paragraph here.");
         }
     }
@@ -84,7 +84,7 @@ module wp {
         string answer;
 
         answer = "";
-        if (read_string("Right margin (column): ", answer)) {
+        if (read_string("Right margin (column): ", answer) != 0) {
             set_margin_from(answer);
         } else {
             error("Cancelled.");
@@ -542,7 +542,7 @@ module wp {
         while (start > 1 && !is_empty(line_at(start - 1))) {
             start--;
         }
-        while (1) {
+        while (1 != 0) {
             end = start;
             if (start < count && !is_empty(line_at(start + 1))) {
                 hanging = indent_columns(indent_of(line_at(start + 1)), 0);
@@ -640,7 +640,7 @@ module wp {
             last = mark_last;
         } else {
             inq_position(line, column);
-            if (!paragraph_bounds(line)) {
+            if (paragraph_bounds(line) == 0) {
                 return 0;
             }
             first = bound_first;

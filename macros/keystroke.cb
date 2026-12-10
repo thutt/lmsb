@@ -154,9 +154,9 @@ module keystroke {
         depth++;
         failed = 0;
         round = 0;
-        while (round < times && !failed) {
+        while (round < times && failed == 0) {
             at = 1;
-            while (at <= total && !failed) {
+            while (at <= total && failed == 0) {
                 if (!key_send(list_get(play_names, at),
                               list_get(play_texts, at))) {
                     failed = 1;
@@ -169,7 +169,7 @@ module keystroke {
         if (depth == 0) {
             mode = 0;
         }
-        if (failed) {
+        if (failed != 0) {
             error("Playback stopped: a key failed.");
             return 1;
         }

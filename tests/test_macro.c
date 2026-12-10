@@ -118,6 +118,10 @@ new_engine(void)
 
     CHECK(engine != NULL);
     CHECK(macro_lib_register(engine) == 0);
+
+    /* The tests of the language use ints as conditions in many places; the
+     * mode strict is tested in test_bool. */
+    macro_set_condition_mode(engine, MACRO_CONDITION_LAX);
     return engine;
 }
 
@@ -1257,8 +1261,22 @@ test_bool(void)
               0);
     CHECK_STR(macro_message_text(e, 0, NULL), "true");
 
-    /* The condition mode: the default accepts an int, the strict mode
-     * refuses it, with the line of the condition. */
+    /* The condition mode: an engine of the program refuses an int, and the
+     * mode lax accepts it. */
+    {
+        struct macro_engine *plain = macro_engine_new();
+        struct macro_value result;
+        struct macro_error error;
+
+        CHECK(plain != NULL);
+        CHECK(macro_lib_register(plain) == 0);
+        CHECK(call_t(plain, "int t() { if (1) { return 7; } return 8; }",
+                     &result, &error) != 0);
+        CHECK(strstr(error.message, "a condition must be true or false") !=
+              NULL);
+        macro_value_clear(&result);
+        macro_engine_free(plain);
+    }
     CHECK_INT(run_int(e, "int t() { if (1) { return 7; } return 8; }"), 7);
     macro_set_condition_mode(e, MACRO_CONDITION_STRICT);
     expect_error(e, "int t() { if (1) { return 7; } return 8; }",

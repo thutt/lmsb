@@ -102,13 +102,12 @@ items are ints or strings.
 .h2 Conditions [prog-macro-expressions-conditions]
 A condition is the test of {c:if}, {c:while}, {c:do} and {c:?:}, and an operand
 of {c:!}, {c:&&} and {c:||}.  It must be a bool: a string or a list there is
-the error "a condition must be true or false, not string".  An int is still
-accepted as a condition while the macros are converted (every int that is not
-0 is true), and the mode {c:strict} of the engine, which refuses it with the
-error "a condition must be true or false, not int", is built but not
-switched on; the environment variable {c:LMSB_CONDITION_MODE} chooses
-{c:lax}, {c:warn} (every such place is reported once, with its file, its line
-and its macro) or {c:strict}.  The conditional {c:?:} gives the side that is
+the error "a condition must be true or false, not string".  An int there is
+the error "a condition must be true or false, not int": write {c:n != 0}.
+The environment variable {c:LMSB_CONDITION_MODE} chooses another mode for the
+lint of the macro files: {c:lax} accepts an int (every int that is not 0 is
+true) and {c:warn} accepts it and reports every such place once, with its
+file, its line and its macro.  The conditional {c:?:} gives the side that is
 taken, of any type.
 
 .h2 Calls in expressions [prog-macro-expressions-calls]

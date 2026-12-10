@@ -191,7 +191,7 @@ module picklist {
                 plain = name;
             }
         }
-        if (may_delete && is_delete_key(name)) {
+        if (may_delete != 0 && is_delete_key(name)) {
             if (list_count(shown) > 0) {
                 deleting = 1;
                 finish(list_get(shown, selected));
@@ -282,7 +282,7 @@ module picklist {
         typed = [];
         rest = text;
         while (rest != "") {
-            if (!string_match(rest, "^.", 1, 1, found)) {
+            if (string_match(rest, "^.", 1, 1, found) == 0) {
                 break;
             }
             list_append(typed, list_get(found, 1));
@@ -393,7 +393,7 @@ module picklist {
         may_delete = 1;
         line = run(heading, items, first, start);
         put_parm(4, filter);
-        if (deleting && line > 0) {
+        if (deleting != 0 && line > 0) {
             line = 0 - line;
         }
 

@@ -337,7 +337,7 @@ module build {
         level = -1;
         while (level < search_levels() - 1) {
             level++;
-            if (exist(dir + "/" + name)) {
+            if (exist(dir + "/" + name) != 0) {
                 return dir;
             }
             if (dir == "/" || dir == ".") {
@@ -693,7 +693,7 @@ module build {
                 key = list_get(found, 2);
                 value = list_get(found, 3);
                 if (key == "tool" || key == "rule") {
-                    if (open_rule) {
+                    if (open_rule != 0) {
                         what = pending_finish(name);
                         if (what != "") {
                             return what;
@@ -722,7 +722,7 @@ module build {
                 }
             }
         }
-        if (open_rule) {
+        if (open_rule != 0) {
             return pending_finish(name);
         }
         return "";
@@ -809,7 +809,7 @@ module build {
         while (i < n && found_table == 0) {
             i++;
             path = list_get(dirs, i) + "/tools/compile.txt";
-            if (exist(path)) {
+            if (exist(path) != 0) {
                 found_table = i;
                 if (read_file_lines(path, lines) < 0) {
                     message = "Cannot read " + path + ".";
@@ -1292,7 +1292,7 @@ module build {
         }
         open_stored = 0;
         open_pending = open;
-        if (warnings_only && kind != 2) {
+        if (warnings_only != 0 && kind != 2) {
             return;
         }
         list_append(e_file, file);
@@ -1301,7 +1301,7 @@ module build {
         list_append(e_kind, kind);
         list_append(e_text, text);
         list_append(e_out, output_line);
-        if (open) {
+        if (open != 0) {
             open_index = list_count(e_file);
             open_stored = 1;
         }
@@ -1466,7 +1466,7 @@ module build {
             held_kind = rule_kind(rule, caps, 1);
             held = 1;
         } else if (action == 2) {
-            if (held) {
+            if (held != 0) {
                 add_entry(resolve_file(group_text(caps, list_get(p_file, i))),
                           group_number(caps, list_get(p_line, i)),
                           group_number(caps, list_get(p_col, i)),
@@ -1474,7 +1474,7 @@ module build {
                 held = 0;
             }
         } else if (action == 3) {
-            if (open_pending) {
+            if (open_pending != 0) {
                 kind = rule_kind(rule, caps, 1);
                 found_note--;
                 if (kind == 1) {
@@ -1484,7 +1484,7 @@ module build {
                 } else {
                     found_note++;
                 }
-                if (open_stored) {
+                if (open_stored != 0) {
                     list_set(e_text, open_index,
                              group_text(caps, list_get(p_text, i)));
                     list_set(e_kind, open_index, kind);
@@ -1644,15 +1644,15 @@ module build {
         truncated = cut;
         exit_status = status;
         more = "";
-        if (cut) {
+        if (cut != 0) {
             more = "  The output was cut.";
         }
         counts = num(found_error) + " error" + plural(found_error) + ", " +
             num(found_warning) + " warning" + plural(found_warning) + ".";
-        if (signaled && user_stopped) {
+        if (signaled != 0 && user_stopped != 0) {
             state = 4;
             text = "Build stopped.";
-        } else if (signaled) {
+        } else if (signaled != 0) {
             state = 4;
             text = "Build stopped: signal " + num(status) + ", " + counts +
                 more;
@@ -1885,7 +1885,7 @@ module build {
             error("%s", what);
             return 0;
         }
-        if (flags & 1) {
+        if ((flags & 1) != 0) {
             return 1;
         }
         return state;

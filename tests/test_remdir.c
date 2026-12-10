@@ -743,7 +743,7 @@ static const char probe_source[] =
     "        int l;\n"
     "        int c;\n"
     "        int k;\n"
-    "        if (!build::first()) {\n"
+    "        if (build::first() == 0) {\n"
     "            return \"\";\n"
     "        }\n"
     "        build::current();\n"

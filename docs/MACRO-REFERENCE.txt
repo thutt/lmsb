@@ -1634,12 +1634,12 @@ list".  Items are ints or strings.
 
 A condition (of if, while, do, ?: and the operands of !, && and ||) must be
 a bool; a string or a list there is the error "a condition must be true or
-false, not string".  While the macros are converted an int is still accepted
-(every non-zero int is true); the mode strict of the engine refuses it with
-the error "a condition must be true or false, not int".  The environment
-variable LMSB_CONDITION_MODE chooses lax, warn (each such place is reported
-once with its file, line and macro) or strict.  ?: gives the side which is
-taken, of any type.
+false, not string".  An int there is the error "a condition must be true or
+false, not int": write "n != 0".  The environment variable
+LMSB_CONDITION_MODE chooses another mode for the lint of the macro files: lax
+accepts an int (every non-zero int is true) and warn accepts it and reports
+each such place once with its file, line and macro.  ?: gives the side which
+is taken, of any type.
 
   [ops_logic.cb]
       module ops_logic {
@@ -2273,7 +2273,7 @@ a macro which wants an answer from the person calls a primitive which asks.
               int n = 1;
               int value;
 
-              while (get_parm(n, value)) {
+              while (get_parm(n, value) != 0) {
                   total += value;
                   n++;
               }
@@ -9870,7 +9870,7 @@ of the file system is not an error of the macro: it writes a message and gives
               cd(directory);
               dos("printf 12345 > one.demo; : > two.demo");
               count = file_pattern("*.demo");
-              while (find_file(name, size)) {
+              while (find_file(name, size) != 0) {
                   seen = seen + name + " ";
               }
               there = exist("one.demo");

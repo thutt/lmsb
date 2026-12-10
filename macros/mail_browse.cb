@@ -86,7 +86,7 @@ module mail_browse {
         string out;
         string mark = " ";
 
-        if (unread) {
+        if (unread != 0) {
             mark = "N";
         }
         sprintf(out, "%6d %s %-16.16s %-22.22s %s", number, mark, date, sender,
@@ -415,8 +415,8 @@ module mail_browse {
         string account;
         string mailbox;
 
-        if (read_string("Mail account: ", account) &&
-            read_string("Mailbox (INBOX): ", mailbox)) {
+        if (read_string("Mail account: ", account) != 0 &&
+            read_string("Mailbox (INBOX): ", mailbox) != 0) {
             browse_mailbox(account, mailbox);
         } else {
             error("Cancelled.");
@@ -431,9 +431,9 @@ module mail_browse {
         string mailbox;
         string number;
 
-        if (read_string("Mail account: ", account) &&
-            read_string("Mailbox (INBOX): ", mailbox) &&
-            read_string("Message number: ", number)) {
+        if (read_string("Mail account: ", account) != 0 &&
+            read_string("Mailbox (INBOX): ", mailbox) != 0 &&
+            read_string("Message number: ", number) != 0) {
             read_message(account, mailbox, atoi(number, 10));
         } else {
             error("Cancelled.");

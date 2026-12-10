@@ -1036,7 +1036,7 @@ test_read_string(void)
         "    {\n"
         "        string name;\n"
         "\n"
-        "        if (read_string(\"Name: \", name)) {\n"
+        "        if (read_string(\"Name: \", name) != 0) {\n"
         "            insert(\"%s\", name);\n"
         "        } else {\n"
         "            insert(\"none\");\n"

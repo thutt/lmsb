@@ -87,7 +87,7 @@ module search {
     {
         string text;
 
-        if (prompt_read(label, history, "none", "", text)) {
+        if (prompt_read(label, history, "none", "", text) != 0) {
             if (text == "") {
                 text = default_text;
             }
@@ -106,8 +106,8 @@ module search {
         string text;
         int where;
 
-        if (found) {
-            if (inq_search("wrapped")) {
+        if (found != 0) {
+            if (inq_search("wrapped") != 0) {
                 message("Search wrapped.");
             } else {
                 message("Search completed.");
@@ -125,7 +125,7 @@ module search {
         int found;
 
         inq_search_pattern(last, last_translate, last_replacement);
-        if (!ask(question("Search", " for: "), "search", last, text)) {
+        if (ask(question("Search", " for: "), "search", last, text) == 0) {
             error("Cancelled.");
 
             return;
@@ -136,7 +136,7 @@ module search {
             return;
         }
         state_history_add("search", text);
-        if (forward) {
+        if (forward != 0) {
             found = search_fwd(text, syntax_code(), inq_search("case"), length,
                                inq_search("block"));
         } else {
@@ -228,8 +228,8 @@ module search {
         bool marked;
 
         inq_search_pattern(last, last_translate, last_replacement);
-        if (!ask(question("Pattern", ": "), "translate", last_translate,
-                 pattern)) {
+        if (ask(question("Pattern", ": "), "translate", last_translate,
+                 pattern) == 0) {
             error("Cancelled.");
 
             return;
@@ -239,7 +239,8 @@ module search {
 
             return;
         }
-        if (!ask("Replacement: ", "replace", last_replacement, replacement)) {
+        if (ask("Replacement: ", "replace", last_replacement,
+                replacement) == 0) {
             error("Cancelled.");
 
             return;
@@ -277,7 +278,7 @@ module search {
     /* Ctrl-F5: upper and lower case count or not. */
     void toggle_case(void)
     {
-        if (inq_search("case")) {
+        if (inq_search("case") != 0) {
             set_search("case", 0);
             message("Case sensitivity off.");
         } else {
@@ -290,7 +291,7 @@ module search {
     /* Ctrl-F6: the special characters of a pattern count or not. */
     void toggle_regexp(void)
     {
-        if (inq_search("regexp")) {
+        if (inq_search("regexp") != 0) {
             set_search("regexp", 0);
             message("Regular expressions off.");
         } else {
@@ -303,7 +304,7 @@ module search {
     /* The search is limited to the marked block or not. */
     void toggle_block(void)
     {
-        if (inq_search("block")) {
+        if (inq_search("block") != 0) {
             set_search("block", 0);
             message("Block search off.");
         } else {
@@ -462,7 +463,7 @@ module search {
         text += ": " + is_pattern;
         if (is_failing) {
             text += "   (failing)";
-        } else if (is_wrapped) {
+        } else if (is_wrapped != 0) {
             text += "   (wrapped)";
         }
         layer_fill(0, 0, columns, 1, 3);
@@ -514,7 +515,7 @@ module search {
         set_search("word", is_saved_word);
         set_search("block", is_saved_block);
         set_search("forward", is_saved_forward);
-        if (is_accepted) {
+        if (is_accepted != 0) {
             message("Search completed.");
         } else {
             move_abs(is_line, is_column);
@@ -526,14 +527,14 @@ module search {
     {
         int rows, columns;
 
-        if (!inq_screen_size(rows, columns)) {
+        if (inq_screen_size(rows, columns) == 0) {
             error("Incremental search needs a screen.");
             return;
         }
         is_pattern = "";
         is_trail = [];
         is_back = int_to_bool(back);
-        is_fold = !inq_search("case");
+        is_fold = inq_search("case") == 0;
         is_found = true;
         is_failing = false;
         is_wrapped = 0;
@@ -546,8 +547,8 @@ module search {
         is_saved_word = set_search("word", 0);
         is_saved_block = set_search("block", 0);
         is_saved_forward = inq_search("forward");
-        if (!layer_push("search::is_key", "search::is_draw",
-                        "search::is_close", 0, rows - 1, columns, 1)) {
+        if (layer_push("search::is_key", "search::is_draw",
+                        "search::is_close", 0, rows - 1, columns, 1) == 0) {
             is_close(0);
             error(inq_core_error());
         }
@@ -575,7 +576,7 @@ module search {
         inq_search_pattern(pattern, last_translate, replacement);
         state_search_set(pattern, replacement, inq_search("regexp"),
                          inq_search("case"), 0,
-                         bool_to_int(!inq_search("forward")));
+                         bool_to_int(inq_search("forward") == 0));
     }
 
 
@@ -591,7 +592,7 @@ module search {
             set_search("regexp", regexp);
             set_search("case", sensitive);
             set_search("block", 0);
-            set_search("forward", bool_to_int(!backward));
+            set_search("forward", bool_to_int(backward == 0));
         }
     }
 }

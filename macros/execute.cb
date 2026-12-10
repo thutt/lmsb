@@ -51,14 +51,14 @@ module execute {
         if (name == "") {
             return 0;
         }
-        if (!inq_macro(name) && index(name, "::") != 0) {
+        if (inq_macro(name) == 0 && index(name, "::") != 0) {
             /* A command of a module which is not loaded yet: asking for the
              * problems of the arguments finds the function by its full name,
              * which loads the module by its name (MODULE.cb in the macro
              * path); inq_macro then finds it. */
             problem = command_problem(trim(line));
         }
-        if (!inq_macro(name)) {
+        if (inq_macro(name) == 0) {
             error(name + " undefined.");
 
             return 0;

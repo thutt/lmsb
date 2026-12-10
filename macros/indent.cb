@@ -41,7 +41,7 @@ module indent {
         inq_position(line, column);
         end_line = line;
         kind = 0;
-        if (inq_macro("inq_marked")) {
+        if (inq_macro("inq_marked") != 0) {
             kind = inq_marked(line, column, end_line, end_column);
             if (kind == 0) {
                 inq_position(line, column);
@@ -226,7 +226,7 @@ module indent {
         int end_line;
         int end_column;
 
-        if (inq_macro("inq_marked")) {
+        if (inq_macro("inq_marked") != 0) {
             return inq_marked(line, column, end_line, end_column) != 0;
         }
         return false;

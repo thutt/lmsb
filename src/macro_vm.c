@@ -77,11 +77,11 @@ macro_engine_new(void)
 
     if (engine != NULL) {
         macro_limits_default(&engine->limits);
-        engine->condition_mode = MACRO_CONDITION_LAX;
+        engine->condition_mode = MACRO_CONDITION_STRICT;
         if (mode != NULL && strcmp(mode, "warn") == 0) {
             engine->condition_mode = MACRO_CONDITION_WARN;
-        } else if (mode != NULL && strcmp(mode, "strict") == 0) {
-            engine->condition_mode = MACRO_CONDITION_STRICT;
+        } else if (mode != NULL && strcmp(mode, "lax") == 0) {
+            engine->condition_mode = MACRO_CONDITION_LAX;
         }
     }
     return engine;

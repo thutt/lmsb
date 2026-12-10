@@ -27,7 +27,7 @@ module compile {
      * from the disk.  Returns 1 if the build may go on. */
     static int saved(void)
     {
-        if (inq_modified()) {
+        if (inq_modified() != 0) {
             return write_buffer();
         }
         return 1;
@@ -94,7 +94,7 @@ module compile {
      * are found as the output comes in; Ctrl-N goes to the first. */
     void build_key(void)
     {
-        if (saved()) {
+        if (saved() != 0) {
             start("");
         }
     }
@@ -109,7 +109,7 @@ module compile {
     {
         int state;
 
-        if (!saved()) {
+        if (saved() == 0) {
             return false;
         }
         state = run("", 0);
@@ -126,8 +126,8 @@ module compile {
     {
         string command;
 
-        if (read_string("Build command: ", command)) {
-            if (saved()) {
+        if (read_string("Build command: ", command) != 0) {
+            if (saved() != 0) {
                 start(command);
             }
         } else {

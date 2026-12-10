@@ -69,7 +69,7 @@ module complete {
     /* Whether the name starts with the base, with case ignored if asked. */
     static bool starts_with(string name, string base, int ignore_case)
     {
-        if (ignore_case) {
+        if (ignore_case != 0) {
             return lower(substr(name, 1, strlen(base))) == lower(base);
         }
 
@@ -97,7 +97,7 @@ module complete {
         list found;
         string expanded;
 
-        if (path_expand(text, expanded) && expanded != text &&
+        if (path_expand(text, expanded) != 0 && expanded != text &&
             is_directory(expanded)) {
             list_append(found, text + "/");
         }
@@ -144,7 +144,7 @@ module complete {
                 return bare(text);
             }
             directory = ".";
-        } else if (!path_expand(shown, directory)) {
+        } else if (path_expand(shown, directory) == 0) {
             return found;
         }
 
@@ -165,7 +165,7 @@ module complete {
         while (at <= count) {
             name = list_get(names, at);
             is_dir = substr(name, strlen(name), 1) == "/";
-            if ((is_dir || !dirs_only) &&
+            if ((is_dir || dirs_only == 0) &&
                 (base == "" || starts_with(name, base, ignore_case))) {
                 list_append(found, shown + name);
             }
@@ -305,7 +305,7 @@ module complete {
         while (at <= matches) {
             name = list_get(names, list_get(ranked, at));
             if (lower(substr(name, 1, strlen(typed))) == lower(typed)) {
-                if (!found) {
+                if (found == 0) {
                     found = 1;
                     first = name;
                     common = name;
@@ -322,7 +322,7 @@ module complete {
             }
             at = at + 1;
         }
-        if (!found) {
+        if (found == 0) {
             if (matches != 1) {
                 return "";
             }

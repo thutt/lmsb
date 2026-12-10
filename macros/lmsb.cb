@@ -39,7 +39,7 @@ module lmsb {
     /* Ins: switch between inserting and typing over. */
     void insert_key(void)
     {
-        if (insert_mode()) {
+        if (insert_mode() != 0) {
             insert_mode(0);
             message("Overwrite mode.");
         } else {
@@ -55,7 +55,7 @@ module lmsb {
         int old;
 
         old = set_backup(1);
-        if (old) {
+        if (old != 0) {
             set_backup(0);
             message("Backups off.");
         } else {
@@ -71,8 +71,8 @@ module lmsb {
     {
         string name;
 
-        if (read_string("Edit file: ", name) && name != "") {
-            if (open_buffer(name)) {
+        if (read_string("Edit file: ", name) != 0 && name != "") {
+            if (open_buffer(name) != 0) {
                 inq_language();
             }
         } else {
@@ -86,7 +86,8 @@ module lmsb {
     {
         string name;
 
-        if (read_string("Enter new output file name: ", name) && name != "") {
+        if (read_string("Enter new output file name: ", name) != 0 &&
+            name != "") {
             output_file(name);
         } else {
             error("Cancelled.");

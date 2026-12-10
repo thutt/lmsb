@@ -74,7 +74,7 @@ module mail_send {
     {
         string account;
 
-        if (read_string("Mail account: ", account)) {
+        if (read_string("Mail account: ", account) != 0) {
             compose_for(account);
         } else {
             error("Cancelled.");

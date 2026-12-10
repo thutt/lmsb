@@ -283,7 +283,7 @@ module routine_scan {
                 used = "";
             } else {
                 used = used + raw;
-                if (!more) {
+                if (more == 0) {
                     parse_line(used, first);
                     used = "";
                 }
@@ -502,12 +502,12 @@ module routine_scan {
         int n;
 
         begin(language);
-        while (!s_done) {
+        while (s_done == 0) {
             n = chunk(16);
             if (n < 0) {
                 return -1;
             }
-            if (!s_done && inq_idle_budget() <= 0) {
+            if (s_done == 0 && inq_idle_budget() <= 0) {
                 return 1;
             }
         }
@@ -524,7 +524,7 @@ module routine_scan {
         int n;
 
         begin(language);
-        while (!s_done) {
+        while (s_done == 0) {
             n = chunk(512);
             if (n < 0) {
                 return -1;
@@ -565,7 +565,7 @@ module routine_scan {
 
         got = -1;
         text = "";
-        if (first < 1 || count < 0 || begin(language) == 0 || !s_done) {
+        if (first < 1 || count < 0 || begin(language) == 0 || s_done == 0) {
             return "";
         }
         total = list_count(s_items) / 3;

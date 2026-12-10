@@ -181,7 +181,7 @@ module ide {
         string name;
         string reason;
 
-        if (read_string("Socket: ", name)) {
+        if (read_string("Socket: ", name) != 0) {
             reason = start_server(name);
             if (reason == "") {
                 message("Control server on %s.", where);

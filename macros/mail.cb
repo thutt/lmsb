@@ -221,9 +221,9 @@ module mail {
                 if (equal == 0) {
                     return n;
                 }
-                if (!set_key(trim(substr(line, 1, equal - 1)),
+                if (set_key(trim(substr(line, 1, equal - 1)),
                              ltrim(substr(line, equal + 1,
-                                          strlen(line) - equal)))) {
+                                          strlen(line) - equal))) == 0) {
                     return n;
                 }
             }
@@ -508,7 +508,7 @@ module mail {
 
             return;
         }
-        if (!load_account(directory, account)) {
+        if (load_account(directory, account) == 0) {
             error("%s", load_error);
 
             return;
@@ -746,8 +746,8 @@ module mail {
         while (n < 100) {
             sprintf(name, "%s/lmsb-mail-%s-%d", base,
                     string_replace(time(), ":", "", 2, 1), n);
-            if (make_directory(name, 0)) {
-                if (chmod_file(name, 448)) {
+            if (make_directory(name, 0) != 0) {
+                if (chmod_file(name, 448) != 0) {
                     return name;
                 }
                 delete_file(name, 1);
@@ -793,7 +793,7 @@ module mail {
 
             return;
         }
-        if (!load_account(directory, account)) {
+        if (load_account(directory, account) == 0) {
             error("%s", load_error);
 
             return;
@@ -910,8 +910,8 @@ module mail {
         string account;
         string mailbox;
 
-        if (read_string("Mail account: ", account) &&
-            read_string("Mailbox (INBOX): ", mailbox)) {
+        if (read_string("Mail account: ", account) != 0 &&
+            read_string("Mailbox (INBOX): ", mailbox) != 0) {
             list_mailbox(account, mailbox);
         } else {
             error("Cancelled.");
@@ -926,9 +926,9 @@ module mail {
         string mailbox;
         string number;
 
-        if (read_string("Mail account: ", account) &&
-            read_string("Mailbox (INBOX): ", mailbox) &&
-            read_string("Message number: ", number)) {
+        if (read_string("Mail account: ", account) != 0 &&
+            read_string("Mailbox (INBOX): ", mailbox) != 0 &&
+            read_string("Message number: ", number) != 0) {
             fetch_message(account, mailbox, atoi(number, 10));
         } else {
             error("Cancelled.");

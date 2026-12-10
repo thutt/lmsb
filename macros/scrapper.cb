@@ -80,7 +80,7 @@ module scrapper {
         if (choice == 0) {
             return false;
         }
-        if (!session_ring::use(choice)) {
+        if (session_ring::use(choice) == 0) {
             return false;
         }
 
@@ -98,7 +98,7 @@ module scrapper {
         if (choice == 0) {
             return 0;
         }
-        if (!session_ring::use(choice)) {
+        if (session_ring::use(choice) == 0) {
             return 0;
         }
         message("The scrap is now the one chosen.");

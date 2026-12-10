@@ -54,16 +54,16 @@ function usage
 # Print the places of a report file, once each, and set the status.
 function show_places
 {
-    local report="${1}";
+    local places="${1}";
     local count;
 
-    if [[ ! -s "${report}" ]]; then
+    if [[ ! -s "${places}" ]]; then
         echo "lint-conditions: no condition is an int";
 
         return 0;
     fi;
-    sort -u "${report}";
-    count="$(sort -u "${report}" | wc -l)";
+    sort -u "${places}";
+    count="$(sort -u "${places}" | wc -l)";
     echo "lint-conditions: ${count} places where a condition is an int";
 
     return 1;

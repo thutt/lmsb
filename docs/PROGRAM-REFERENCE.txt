@@ -152,10 +152,10 @@ Environment variables which lmsb reads:
                     with -F in place of ~/.ssh/config for remote files (the
                     tests use it).  Not set: the configuration of the user.
   LMSB_CONDITION_MODE  What a condition of a macro does with an int, which is
-                    not a bool: lax (the default) accepts it, warn accepts it
-                    and reports the place once, strict refuses it with the
-                    error "a condition must be true or false".  For the lint
-                    of the macro files (scripts/lint-conditions).
+                    not a bool: strict (the default) refuses it with the
+                    error "a condition must be true or false", lax accepts it,
+                    warn accepts it and reports the place once.  The lint of
+                    the macro files (scripts/lint-conditions) uses warn.
   LMSB_CONDITION_LINT  In the mode warn, the name of a file to which the
                     engine appends one line for each place: file, line,
                     macro and the words "condition is an int".

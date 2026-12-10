@@ -239,7 +239,7 @@ module template {
     {
         if (indent::block_is_marked()) {
             indent::slide_in_key();
-        } else if (!expand_on("tab")) {
+        } else if (expand_on("tab") == 0) {
             self_insert();
         }
     }
@@ -248,7 +248,7 @@ module template {
     /* The Space key: expand if the language says so, else type a space. */
     void space_key(void)
     {
-        if (!expand_on("space")) {
+        if (expand_on("space") == 0) {
             self_insert();
         }
     }

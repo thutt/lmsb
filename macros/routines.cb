@@ -261,7 +261,7 @@ module routines {
     /* The status line while the work goes on. */
     static void progress(void)
     {
-        if (job_all) {
+        if (job_all != 0) {
             message("All routines: buffer %d of %d, %d routines (Esc stops).",
                     job_at, list_count(job_todo), job_rows);
         } else {
@@ -274,7 +274,7 @@ module routines {
     static void finish(void)
     {
         job_task = 0;
-        if (job_all) {
+        if (job_all != 0) {
             message("All routines: %d routines in %d buffers.", job_rows,
                     list_count(job_todo));
         } else {
@@ -307,7 +307,7 @@ module routines {
             want = 40;
         }
         name = "";
-        if (job_all) {
+        if (job_all != 0) {
             name = job_name;
         }
         set_buffer(id);
@@ -460,7 +460,7 @@ module routines {
         job_all = all;
         job_source = source;
         job_todo = empty_list();
-        if (all) {
+        if (all != 0) {
             job_todo = gather();
         } else {
             list_append(job_todo, source);
@@ -559,7 +559,7 @@ module routines {
         move_abs(line, 1);
         text = trim(read(500));
         move_abs(line, column);
-        if (job_all) {
+        if (job_all != 0) {
             open = rindex(text, "  (");
             colon = rindex(text, ":");
             if (open == 0 || colon < open || !ends_in_paren(text)) {

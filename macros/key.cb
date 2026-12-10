@@ -58,7 +58,7 @@ module key {
         string name;
         int code;
 
-        if (capture(name)) {
+        if (capture(name) != 0) {
             code = key_to_int(name);
             dialog::message_box("Key", describe(name, code));
         } else {

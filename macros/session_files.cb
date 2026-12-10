@@ -35,13 +35,13 @@ module session_files {
         int last_column;
         string name;
 
-        if (!inq_marked(first_line, first_column, last_line, last_column)) {
+        if (inq_marked(first_line, first_column, last_line, last_column) == 0) {
             message("No block is marked.");
 
             return false;
         }
-        if (!prompt_read("Write block to file: ", "file", "relative", "",
-                         name) || name == "") {
+        if (prompt_read("Write block to file: ", "file", "relative", "",
+                         name) == 0 || name == "") {
             message("Cancelled.");
 
             return false;

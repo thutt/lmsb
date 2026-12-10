@@ -427,11 +427,11 @@ module reformat {
         n = first;
         if (style == "knr") {
             while (n <= last) {
-                if (join_open(n, first)) {
+                if (join_open(n, first) != 0) {
                     last--;
                     changed++;
                 } else {
-                    if (join_close(n, last)) {
+                    if (join_close(n, last) != 0) {
                         last--;
                         changed++;
                     }
@@ -442,7 +442,7 @@ module reformat {
             return last;
         }
         while (n <= last) {
-            if (split_line(n)) {
+            if (split_line(n) != 0) {
                 last++;
                 changed++;
             }

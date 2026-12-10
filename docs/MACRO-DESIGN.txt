@@ -278,8 +278,9 @@ the compound forms which they did not use.
 Int operations as in C on 64 bits, computed on unsigned numbers so that
 overflow wraps.  A comparison
 or ! gives a bool.  && and || give a bool and do not run the right side
-when the left decides.  A condition is a bool; an int is accepted by the
-mode lax and the mode warn of the engine and refused by the mode strict.  [N]
+when the left decides.  A condition is a bool; an int is refused by the mode
+strict, which is the mode of the engine, and accepted by the modes lax and
+warn (the environment variable LMSB_CONDITION_MODE, for the lint).  [N]
 
 String operations: + joins; == != < > <= >= compare.  [O]  Nothing else.
 

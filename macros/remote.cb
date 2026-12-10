@@ -977,7 +977,7 @@ module remote {
         if (pos != 0) {
             text = substr(stdout_text, pos + 7, strlen(stdout_text));
         }
-        if (!dircache_put(whole, text)) {
+        if (dircache_put(whole, text) == 0) {
             inq_dir_error(why);
             dir_over(n, 0, asked, why);
             return;
@@ -1530,7 +1530,7 @@ module remote {
         i = 2;
         while (i <= list_count(lines)) {
             if (string_match(list_get(lines, i),
-                             "^([0-9]+)\t([a-z]+)\t(.*)$", 1, 1, found)) {
+                             "^([0-9]+)\t([a-z]+)\t(.*)$", 1, 1, found) != 0) {
                 numbers += list_get(found, 2);
                 kinds += list_get(found, 3);
                 arguments += quote(list_get(found, 4));
@@ -1562,7 +1562,7 @@ module remote {
         }
         answer = tagged(out, "B-RULE");
         if (answer != "" && string_match(answer, "^([0-9]+) (.*)$", 1, 1,
-                                         found)) {
+                                         found) != 0) {
             build::remote_answer(name, atoi(list_get(found, 2), 10),
                                 list_get(found, 3));
         } else {
@@ -1629,8 +1629,8 @@ module remote {
         string name;
         string why;
 
-        if (!prompt_read("Remote file (/ssh:user@host:/path): ", "remote",
-                         "none", "", name)) {
+        if (prompt_read("Remote file (/ssh:user@host:/path): ", "remote",
+                         "none", "", name) == 0) {
             error("Cancelled.");
 
             return;

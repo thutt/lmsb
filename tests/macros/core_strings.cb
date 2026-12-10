@@ -434,10 +434,11 @@ module core_strings {
             strlen(string_hash("/a/b.c")) != 16) {
             return "string_hash: " + string_hash("a");
         }
-        if (inq_pid() <= 1 || !pid_alive(inq_pid()) || !pid_alive(1)) {
+        if (inq_pid() <= 1 || pid_alive(inq_pid()) == 0 || pid_alive(1) == 0) {
             return "pid_alive of live processes";
         }
-        if (pid_alive(0) || pid_alive(-5) || pid_alive(2000000000)) {
+        if (pid_alive(0) != 0 || pid_alive(-5) != 0 ||
+            pid_alive(2000000000) != 0) {
             return "pid_alive of a process which is not there";
         }
         file_realpath("/usr/../usr/bin/nonesuch-file", whole);
