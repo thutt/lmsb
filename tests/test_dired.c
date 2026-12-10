@@ -661,6 +661,9 @@ static const char *const helper_module =
     "    {\n"
     "        string text;\n"
     "\n"
+    "        if (dired::lay_reason != \"\") {\n"
+    "            return dired::lay_reason;\n"
+    "        }\n"
     "        inq_dir_error(text);\n"
     "        return text;\n"
     "    }\n"
@@ -743,6 +746,73 @@ static const char *const helper_module =
     "    string layout(string path, int flags, string pattern, string on,\n"
     "                  string om)\n"
     "    {\n"
+    "        string text;\n"
+    "        int n;\n"
+    "\n"
+    "        n = dired::layout(path, flags, pattern, on, om);\n"
+    "        if (n < 0) {\n"
+    "            return \"ERR\";\n"
+    "        }\n"
+    "        sprintf(text, \"#%s#%s#%d#%d#%d\", dired::lay_names,\n"
+    "                dired::lay_marks, dired::lay_column, n,\n"
+    "                list_count(dired::lay_chunks));\n"
+    "        return list_join(dired::lay_chunks, \"\") + text;\n"
+    "    }\n"
+    "\n"
+    "    string chunk_sizes(string path, int flags)\n"
+    "    {\n"
+    "        string text;\n"
+    "        int i;\n"
+    "        int bad;\n"
+    "\n"
+    "        if (dired::layout(path, flags, \"\", \"\", \"\") < 0) {\n"
+    "            return \"ERR\";\n"
+    "        }\n"
+    "        bad = 0;\n"
+    "        i = 1;\n"
+    "        while (i <= list_count(dired::lay_chunks)) {\n"
+    "            text = list_get(dired::lay_chunks, i);\n"
+    "            if (substr(text, strlen(text), 1) != \"\\n\") {\n"
+    "                bad++;\n"
+    "            }\n"
+    "            i++;\n"
+    "        }\n"
+    "        sprintf(text, \"%d %d\", list_count(dired::lay_chunks), bad);\n"
+    "        return text;\n"
+    "    }\n"
+    "\n"
+    "    string pick(string names, string marks, string kind)\n"
+    "    {\n"
+    "        list picked;\n"
+    "        string text;\n"
+    "\n"
+    "        picked = dired::pick(names, marks, kind);\n"
+    "        sprintf(text, \"%d:\", list_count(picked));\n"
+    "        return text + list_join(picked, \"|\");\n"
+    "    }\n"
+    "\n"
+    "    string mark_match(string pattern, string names, string marks)\n"
+    "    {\n"
+    "        string text;\n"
+    "\n"
+    "        sprintf(text, \"%d:\", dired::mark_match(pattern, names, marks));\n"
+    "        return text + dired::mark_result;\n"
+    "    }\n"
+    "\n"
+    "    string absolute(string path)\n"
+    "    {\n"
+    "        return dir_absolute(path);\n"
+    "    }\n"
+    "}\n";
+
+
+/* The helpers over the primitives of C which the macros replace (item C192);
+ * they go with the C. */
+static const char helper_module_c[] =
+    "module thc {\n"
+    "    string layout(string path, int flags, string pattern, string on,\n"
+    "                  string om)\n"
+    "    {\n"
     "        list chunks;\n"
     "        string names;\n"
     "        string marks;\n"
@@ -806,10 +876,6 @@ static const char *const helper_module =
     "        return text + result;\n"
     "    }\n"
     "\n"
-    "    string absolute(string path)\n"
-    "    {\n"
-    "        return dir_absolute(path);\n"
-    "    }\n"
     "}\n";
 
 
@@ -820,6 +886,8 @@ load_helpers(void)
 
     CHECK(macro_load_string(editor.engine, "th.cb", helper_module,
                             strlen(helper_module), &error) == 0);
+    CHECK(macro_load_string(editor.engine, "thc.cb", helper_module_c,
+                            strlen(helper_module_c), &error) == 0);
 }
 
 
@@ -3213,6 +3281,42 @@ test_layout_primitives(void)
 }
 
 
+/* The macro layout, pick and mark_match give what the primitives of C give
+ * (item C192; this test goes with the C). */
+static void
+test_layout_macros_like_c(void)
+{
+    static const int flags[] = { 0, 1, 2, 3, 4, 8, 12, 15, 32, 33, 35, 47 };
+    static const char *const patterns[] = { "", "*.txt", "a", "nothing" };
+    char macro[PATH_MAX * 4];
+    size_t f;
+    size_t p;
+
+    tmp_remove_tree(tree);
+    make_tree();
+    for (f = 0; f < sizeof flags / sizeof flags[0]; f++) {
+        for (p = 0; p < sizeof patterns / sizeof patterns[0]; p++) {
+            snprintf(macro, sizeof macro, "%s",
+                     scall("th::layout \"%s\" %d \"%s\" \"a.txt/ro.txt\" "
+                           "\"* D\"", tree, flags[f], patterns[p]));
+            CHECK_TEXT(scall("thc::layout \"%s\" %d \"%s\" "
+                             "\"a.txt/ro.txt\" \"* D\"", tree, flags[f],
+                             patterns[p]), macro);
+            CHECK(macro[0] != 'E');
+        }
+    }
+    CHECK_TEXT(scall("th::layout \"/\" 32 \"\" \"\" \"\""),
+               scall("thc::layout \"/\" 32 \"\" \"\" \"\""));
+    snprintf(macro, sizeof macro, "%s", scall("th::pick \"a/b/c/d\" "
+                                              "\" *D*\" \"*\""));
+    CHECK_TEXT(scall("thc::pick \"a/b/c/d\" \" *D*\" \"*\""), macro);
+    snprintf(macro, sizeof macro, "%s", scall("th::mark_match \"*.c\" "
+                                              "\"a.c/b.h/c.c\" \"   \""));
+    CHECK_TEXT(scall("thc::mark_match \"*.c\" \"a.c/b.h/c.c\" \"   \""),
+               macro);
+}
+
+
 int
 main(void)
 {
@@ -3227,6 +3331,7 @@ main(void)
     test_copy();
     test_rename();
     test_layout_primitives();
+    test_layout_macros_like_c();
     test_layout();
     test_marks_and_moves();
     test_marks_stay();
