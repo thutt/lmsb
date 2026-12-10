@@ -73,7 +73,7 @@ static const char helper_module[] =
     "        }\n"
     "        return out;\n"
     "    }\n"
-    "    int language(string name)\n"
+    "    bool language(string name)\n"
     "    {\n"
     "        return set_language(name);\n"
     "    }\n"
@@ -144,11 +144,11 @@ static const char helper_module[] =
     "            while (n <= list_count(lines)) {\n"
     "                if (string_match(list_get(lines, n),\n"
     "                                 \"^\\\\s*def\\\\s+(\\\\w+)\",\n"
-    "                                 1, 1, caps)) {\n"
+    "                                 1, 1, caps) != 0) {\n"
     "                    found = found + 1;\n"
     "                } else if (string_match(list_get(lines, n),\n"
     "                                        \"^\\\\s*class\\\\s+(\\\\w+)\",\n"
-    "                                        1, 1, caps)) {\n"
+    "                                        1, 1, caps) != 0) {\n"
     "                    found = found + 1;\n"
     "                }\n"
     "                n = n + 1;\n"
@@ -829,7 +829,7 @@ run(const char *command)
                error.line);
         failures++;
     }
-    int_result = result.type == MACRO_INT ? result.i : 0;
+    int_result = RESULT_IS_NUMBER(result) ? result.i : 0;
     snprintf(text_result, sizeof text_result, "%s",
              result.type == MACRO_STRING ? result.s : "");
     macro_value_clear(&result);

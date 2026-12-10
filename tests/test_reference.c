@@ -454,7 +454,9 @@ show_value(const struct macro_value *value, char *out, size_t size,
     char number[32];
 
     out[0] = '\0';
-    if (value->type == MACRO_INT) {
+    if (value->type == MACRO_BOOL) {
+        append_text(out, size, 0, value->i != 0 ? "true" : "false");
+    } else if (value->type == MACRO_INT) {
         snprintf(number, sizeof number, "%" PRId64, value->i);
         append_text(out, size, 0, number);
     } else if (value->type == MACRO_STRING) {
@@ -467,7 +469,10 @@ show_value(const struct macro_value *value, char *out, size_t size,
             if (i > 0) {
                 at = append_text(out, size, at, ", ");
             }
-            if (item->type == MACRO_INT) {
+            if (item->type == MACRO_BOOL) {
+                at = append_text(out, size, at,
+                                 item->i != 0 ? "true" : "false");
+            } else if (item->type == MACRO_INT) {
                 snprintf(number, sizeof number, "%" PRId64, item->i);
                 at = append_text(out, size, at, number);
             } else {
@@ -1092,6 +1097,9 @@ type_word(char letter)
     case 'l':
     case 'L':
         return "list";
+    case 't':
+    case 'T':
+        return "bool";
     default:
         return "value";
     }

@@ -213,8 +213,8 @@ Argument | Type
 {c:name} | a string, the name of a key without angle brackets
 {c:text} | a string, the text which the key makes, or ""
 .end
-Result: 1 if the key worked, 0 if it had no command, its command ended with
-an error, or the name is not a key.
+Result: true if the key worked, false if it had no command, its command ended
+with an error, or the name is not a key.
 Messages: those of the command of the key.
 Related: {c:push_keys}, {x:prog-primitives-keys-push-keys}.
 
@@ -232,7 +232,7 @@ Arguments:
 Argument | Type
 {c:count} | an int
 .end
-Result: 1, or 0 for a count which is not from 0 to 1000000.
+Result: true, or false for a count which is not from 0 to 1000000.
 Messages: none.
 Related: {c:push_keys}, {x:prog-primitives-keys-push-keys}.
 
@@ -444,7 +444,7 @@ Argument | Type
 {c:name} | a string
 {c:text} | a variable of type string, set by the primitive
 .end
-Result: 1, or 0 if the file is not there or holds a zero byte.
+Result: true, or false if the file is not there or holds a zero byte.
 Messages: none.
 Related: {c:read_data_file}, {x:prog-primitives-keys-read-data-file}.
 
@@ -458,7 +458,7 @@ Arguments:
 Argument | Type
 {c:key} | a string
 .end
-Result: 1, or 0 with a message.
+Result: true, or false with a message.
 Messages: A message is written in the cases named above.
 Related: {c:reset_user_key}, {x:prog-primitives-keys-reset-user-key}.
 
@@ -473,7 +473,7 @@ Arguments:
 Argument | Type
 {c:key} | a string
 .end
-Result: 1, or 0 with a message.
+Result: true, or false with a message.
 Messages: A message is written in the cases named above.
 Related: {c:remove_user_key}, {x:prog-primitives-keys-remove-user-key}.
 
@@ -489,7 +489,7 @@ Argument | Type
 {c:key} | a string
 {c:command} | a string
 .end
-Result: 1, or 0 with a message.
+Result: true, or false with a message.
 Messages: A message is written in the cases named above.
 Related: {c:reset_user_key}, {x:prog-primitives-keys-reset-user-key}.
 

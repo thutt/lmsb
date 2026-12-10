@@ -37,7 +37,7 @@ Argument | Type
 {c:foreground} | a variable of type string, set by the primitive
 {c:background} | a variable of type string, set by the primitive
 .end
-Result: 1, or 0 for a bad role.
+Result: true, or false for a bad role.
 Messages: none.
 Related: {c:color_overrides_clear},
 {x:prog-primitives-settings-color-overrides-clear}.
@@ -66,7 +66,7 @@ Argument | Type
 {c:number} | an int
 {c:color} | a variable of type string, set by the primitive
 .end
-Result: 1, or 0 for a number out of range.
+Result: true, or false for a number out of range.
 Messages: none.
 Related: {c:color_overrides_clear},
 {x:prog-primitives-settings-color-overrides-clear}.
@@ -99,7 +99,7 @@ Argument | Type
 {c:index} | an int
 {c:name} | a variable of type string, set by the primitive
 .end
-Result: 1, or 0 when there is no role with that number.
+Result: true, or false when there is no role with that number.
 Messages: none.
 Related: {c:color_role_entry}, {x:prog-primitives-settings-color-role-entry}.
 
@@ -116,7 +116,7 @@ Argument | Type
 {c:foreground} | an int
 {c:background} | an int
 .end
-Result: 1, or 0 for a bad role or an entry outside 0 to 255.
+Result: true, or false for a bad role or an entry outside 0 to 255.
 Messages: "Invalid color: must be 0-255".
 Related: {c:color_table}, {x:prog-primitives-settings-color-table}.
 
@@ -131,7 +131,7 @@ Arguments:
 Argument | Type
 {c:name} | a string
 .end
-Result: 1; 0, with a message, if there is none.
+Result: true; false, with a message, if there is none.
 Messages: A message is written in the cases named above.
 Related: {c:color_scheme_list},
 {x:prog-primitives-settings-color-scheme-list}.
@@ -180,7 +180,7 @@ Argument | Type
 {c:foreground} | a string
 {c:background} | a string
 .end
-Result: 1; 0, with a message, for a bad role or color.
+Result: true; false, with a message, for a bad role or color.
 Messages: A message is written in the cases named above.
 Related: {c:color_scheme_name},
 {x:prog-primitives-settings-color-scheme-name}.
@@ -220,7 +220,7 @@ Argument | Type
 {c:role} | a string
 {c:style} | a string
 .end
-Result: 1; 0, with a message, for a bad word or role.
+Result: true; false, with a message, for a bad word or role.
 Messages: A message is written in the cases named above.
 Related: {c:color_style_get}, {x:prog-primitives-settings-color-style-get}.
 
@@ -235,7 +235,7 @@ Argument | Type
 {c:role} | a string
 {c:style} | a variable of type string, set by the primitive
 .end
-Result: 1, or 0 for a role which does not exist.
+Result: true, or false for a role which does not exist.
 Messages: none.
 Related: {c:color_style}, {x:prog-primitives-settings-color-style}.
 
@@ -297,7 +297,7 @@ Argument | Type
 {c:entry} | an int
 {c:color} | a variable of type string, set by the primitive
 .end
-Result: 1, or 0 for an entry out of range.
+Result: true, or false for an entry out of range.
 Messages: none.
 Related: {c:color_palette}, {x:prog-primitives-settings-color-palette}.
 
@@ -314,7 +314,8 @@ Argument | Type
 {c:entry} | an int
 {c:color} | a string
 .end
-Result: 1, or 0 for a bad entry or color, or a color which another entry has.
+Result: true, or false for a bad entry or color, or a color which another entry
+has.
 Messages: the reason of a refusal.
 Related: {c:color_table}, {x:prog-primitives-settings-color-table}.
 
@@ -345,7 +346,7 @@ Arguments:
 Argument | Type
 {c:path} | a variable of type string, set by the primitive
 .end
-Result: 1 if there is one.
+Result: true if there is one.
 Messages: none.
 Related: {c:config_get}, {x:prog-primitives-settings-config-get}.
 
@@ -388,7 +389,7 @@ Argument | Type
 {c:index} | an int
 {c:key} | a variable of type string, set by the primitive
 .end
-Result: 1 if there is one.
+Result: true if there is one.
 Messages: none.
 Related: {c:config_set}, {x:prog-primitives-settings-config-set}.
 
@@ -423,7 +424,7 @@ Argument | Type
 {c:line} | a variable of type int, set by the primitive
 {c:column} | a variable of type int, set by the primitive
 .end
-Result: 1 if there is one.
+Result: true if there is one.
 Messages: none.
 Related: {c:state_bookmark_set},
 {x:prog-primitives-settings-state-bookmark-set}.
@@ -441,7 +442,7 @@ Argument | Type
 {c:line} | an int
 {c:column} | an int
 .end
-Result: 1, or 0 for a number out of range.
+Result: true, or false for a number out of range.
 Messages: none.
 Related: {c:state_bookmark_get},
 {x:prog-primitives-settings-state-bookmark-get}.
@@ -457,7 +458,7 @@ Arguments:
 Argument | Type
 {c:path} | a variable of type string, set by the primitive
 .end
-Result: 1 if there is one.
+Result: true if there is one.
 Messages: none.
 Related: {c:state_bookmark_set},
 {x:prog-primitives-settings-state-bookmark-set}.
@@ -477,7 +478,7 @@ Argument | Type
 {c:column} | a variable of type int, set by the primitive
 {c:top} | a variable of type int, set by the primitive
 .end
-Result: 1 if there is a record, else 0 (the variables are not changed).
+Result: true if there is a record, else false (the variables are not changed).
 Messages: none.
 Related: {c:state_file_put}, {x:prog-primitives-settings-state-file-put}.
 
@@ -495,7 +496,7 @@ Argument | Type
 {c:column} | an int
 {c:top} | an int
 .end
-Result: 1, or 0 with a message.
+Result: true, or false with a message.
 Messages: A message is written in the cases named above.
 Related: {c:state_file_get}, {x:prog-primitives-settings-state-file-get}.
 
@@ -558,7 +559,7 @@ Arguments:
 Argument | Type
 {c:path} | a variable of type string, set by the primitive
 .end
-Result: 1 if there is one.
+Result: true if there is one.
 Messages: none.
 Related: {c:state_history_get},
 {x:prog-primitives-settings-state-history-get}.
@@ -582,7 +583,7 @@ buffer with changes is not replaced.
 state_restore ()
 .end
 Arguments: none.
-Result: 1 if a file was opened.
+Result: true if a file was opened.
 Messages: none.
 Related: {c:state_prune}, {x:prog-primitives-settings-state-prune}.
 
@@ -609,7 +610,7 @@ Argument | Type
 {c:type} | a variable of type string, set by the primitive
 {c:text} | a variable of type string, set by the primitive
 .end
-Result: 1 if there is one.
+Result: true if there is one.
 Messages: none.
 Related: {c:state_scrap_set}, {x:prog-primitives-settings-state-scrap-set}.
 
@@ -648,7 +649,7 @@ Argument | Type
 {c:block} | a variable of type int, set by the primitive
 {c:backward} | a variable of type int, set by the primitive
 .end
-Result: 1 if the state holds them.
+Result: true if the state holds them.
 Messages: none.
 Related: {c:state_search_set}, {x:prog-primitives-settings-state-search-set}.
 

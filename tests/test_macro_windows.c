@@ -82,7 +82,7 @@ static const char probe_source[] =
     "    }\n"
     "    void bookmark(int n)\n"
     "    {\n"
-    "        f = bookmarks::buffer_of(n) != 0;\n"
+    "        f = bool_to_int(bookmarks::buffer_of(n) != 0);\n"
     "        a = bookmarks::line_of(n);\n"
     "        b = bookmarks::column_of(n);\n"
     "        c = bookmarks::buffer_of(n);\n"
@@ -93,11 +93,11 @@ static const char probe_source[] =
     "        l += 3;\n"
     "        l += 7;\n"
     "        l += 9;\n"
-    "        f = bookmarks::go(l, choice);\n"
+    "        f = bool_to_int(bookmarks::go(l, choice));\n"
     "    }\n"
     "    void column(int id, int line, int column)\n"
     "    {\n"
-    "        f = column_offset(id, line, column, a, b);\n"
+    "        f = bool_to_int(column_offset(id, line, column, a, b));\n"
     "    }\n"
     "    void offset(int id, int line, int offset)\n"
     "    {\n"
@@ -174,7 +174,7 @@ run(const char *command)
                error.line);
         failures++;
     }
-    result_int = result.type == MACRO_INT ? result.i : -999;
+    result_int = RESULT_IS_NUMBER(result) ? result.i : -999;
     snprintf(result_text, sizeof result_text, "%s",
              result.type == MACRO_STRING ? result.s : "");
     macro_value_clear(&result);

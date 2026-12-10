@@ -39,7 +39,7 @@ module help {
 
 
     /* Whether the text starts with the prefix. */
-    static int starts_with(string text, string prefix)
+    static bool starts_with(string text, string prefix)
     {
         return substr(text, 1, strlen(prefix)) == prefix;
     }
@@ -491,7 +491,7 @@ module help {
         int topic;
 
         ensure();
-        if (!key::capture(key)) {
+        if (key::capture(key) == 0) {
             error("No key could be read.");
             return;
         }
@@ -597,7 +597,7 @@ module help {
             move_abs(row, start);
             return;
         }
-        while (down()) {
+        while (down() != 0) {
             line = current_line();
             start = helpdata::link_next(line, 0);
             if (start != 0) {
@@ -627,7 +627,7 @@ module help {
             move_abs(row, start);
             return;
         }
-        while (up()) {
+        while (up() != 0) {
             line = current_line();
             start = helpdata::link_prev(line, 100000);
             if (start != 0) {

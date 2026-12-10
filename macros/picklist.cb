@@ -48,10 +48,10 @@ module picklist {
 
 
     /* Whether the line contains the filter, without regard to case. */
-    static int line_matches(string line)
+    static bool line_matches(string line)
     {
         if (filter == "") {
-            return 1;
+            return true;
         }
 
         return index(lower(line), lower(filter)) > 0;
@@ -144,7 +144,7 @@ module picklist {
 
 
     /* The keys which ask to delete a line, also with Alt still down. */
-    static int is_delete_key(string name)
+    static bool is_delete_key(string name)
     {
         if (substr(name, 1, 4) == "Alt-") {
             name = substr(name, 5, strlen(name));
@@ -156,13 +156,13 @@ module picklist {
 
 
     /* Whether the key makes a character for the filter. */
-    static int is_character(string name, string text)
+    static bool is_character(string name, string text)
     {
         if (substr(name, 1, 5) == "Ctrl-" || substr(name, 1, 4) == "Alt-") {
-            return 0;
+            return false;
         }
         if (text == "") {
-            return 0;
+            return false;
         }
 
         return substr(text, 1, 1) >= " " && substr(text, 1, 1) != "\x7f";
@@ -191,7 +191,7 @@ module picklist {
                 plain = name;
             }
         }
-        if (may_delete && is_delete_key(name)) {
+        if (may_delete != 0 && is_delete_key(name)) {
             if (list_count(shown) > 0) {
                 deleting = 1;
                 finish(list_get(shown, selected));
@@ -282,7 +282,7 @@ module picklist {
         typed = [];
         rest = text;
         while (rest != "") {
-            if (!string_match(rest, "^.", 1, 1, found)) {
+            if (string_match(rest, "^.", 1, 1, found) == 0) {
                 break;
             }
             list_append(typed, list_get(found, 1));
@@ -393,7 +393,7 @@ module picklist {
         may_delete = 1;
         line = run(heading, items, first, start);
         put_parm(4, filter);
-        if (deleting && line > 0) {
+        if (deleting != 0 && line > 0) {
             line = 0 - line;
         }
 

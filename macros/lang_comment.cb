@@ -64,7 +64,7 @@ module lang_comment {
 
 
     /* Whether the line holds only the mark, with blanks around it. */
-    static int line_is_only(string text, string mark)
+    static bool line_is_only(string text, string mark)
     {
         return strip(text) == mark;
     }
@@ -217,7 +217,7 @@ module lang_comment {
         list words;
         int at;
         int length;
-        int fold;
+        bool fold;
 
         if (position > strlen(text) || line_roles(line, roles) == 0) {
             return "";
@@ -233,7 +233,7 @@ module lang_comment {
             mark = list_get(words, at);
             length = strlen(mark);
             here = substr(text, position, length);
-            if (fold == 1) {
+            if (fold) {
                 here = lower(here);
                 mark = lower(mark);
             }

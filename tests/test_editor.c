@@ -1036,7 +1036,7 @@ test_read_string(void)
         "    {\n"
         "        string name;\n"
         "\n"
-        "        if (read_string(\"Name: \", name)) {\n"
+        "        if (read_string(\"Name: \", name) != 0) {\n"
         "            insert(\"%s\", name);\n"
         "        } else {\n"
         "            insert(\"none\");\n"
@@ -1117,7 +1117,7 @@ test_hooks(void)
     CHECK(buffer_is(&editor, "xab"));
     /* A list with a name which is no key pushes nothing. */
     CHECK(macro_execute(editor.engine, "hooks::bad", &result, &error) == 0);
-    CHECK(result.type == MACRO_INT && result.i == 0);
+    CHECK(RESULT_IS_NUMBER(result) && result.i == 0);
     macro_value_clear(&result);
     CHECK(buffer_is(&editor, "xab"));
     editor_events_run(&editor, 1000);

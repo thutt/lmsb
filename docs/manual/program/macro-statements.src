@@ -52,9 +52,9 @@ module st_block {
 
 .h2 The if statement [prog-macro-statements-if]
 The statement {c:if (condition) statement} runs the statement when the
-condition is not 0.  An {c:else} that follows runs its statement when the
-condition is 0.  An {c:else if} chain is an {c:if} in the {c:else}.  The
-condition must be an int ({n:prog-macro-expressions-conditions}).
+condition is true.  An {c:else} that follows runs its statement when the
+condition is false.  An {c:else if} chain is an {c:if} in the {c:else}.  The
+condition must be a bool ({n:prog-macro-expressions-conditions}).
 .code
 module st_if {
     string size(int n)

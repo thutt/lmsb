@@ -19,12 +19,12 @@ module ops_string {
     {
         int r = 0;
 
-        r = r + ("Z" < "a");                // Upper case first.
-        r = r + 2 * ("a" < "\xc3\xa9");     // e acute (UTF-8) after z.
-        r = r + 4 * ("\xc3\xa9" < "\xe2\x82\xac");   // Euro sign last.
-        r = r + 8 * ("ab" < "abc");         // A prefix is smaller.
-        r = r + 16 * ("abc" == "abc");
-        r = r + 32 * ("abc" != "abd");
+        r = r + bool_to_int("Z" < "a");     // Upper case first.
+        r = r + 2 * bool_to_int("a" < "\xc3\xa9");   // e acute last.
+        r = r + 4 * bool_to_int("\xc3\xa9" < "\xe2\x82\xac");
+        r = r + 8 * bool_to_int("ab" < "abc");      // Prefix.
+        r = r + 16 * bool_to_int("abc" == "abc");
+        r = r + 32 * bool_to_int("abc" != "abd");
         return r;
     }
 

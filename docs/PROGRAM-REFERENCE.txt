@@ -151,6 +151,14 @@ Environment variables which lmsb reads:
   LMSB_SSH_CONFIG   A file of the configuration of ssh, which is given to ssh
                     with -F in place of ~/.ssh/config for remote files (the
                     tests use it).  Not set: the configuration of the user.
+  LMSB_CONDITION_MODE  What a condition of a macro does with an int, which is
+                    not a bool: strict (the default) refuses it with the
+                    error "a condition must be true or false", lax accepts it,
+                    warn accepts it and reports the place once.  The lint of
+                    the macro files (scripts/lint-conditions) uses warn.
+  LMSB_CONDITION_LINT  In the mode warn, the name of a file to which the
+                    engine appends one line for each place: file, line,
+                    macro and the words "condition is an int".
   LMSB_ASKPASS_HELPER  The program which ssh runs to ask a question (item
                     C167); by default lmsb-askpass in the directory of lmsb.
   LMSB_ASKPASS_SOCKET  Set by lmsb for ssh, read by lmsb-askpass: the unix

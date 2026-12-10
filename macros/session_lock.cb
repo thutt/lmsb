@@ -48,7 +48,7 @@ module session_lock {
         string text;
         int pid;
 
-        if (!exist(note) || read_file_lines(note, lines) < 2) {
+        if (exist(note) == 0 || read_file_lines(note, lines) < 2) {
             return none;
         }
         pid = atoi(list_get(lines, 1), 10);
@@ -84,7 +84,7 @@ module session_lock {
         if (list_count(held) == 2) {
             pid = atoi(list_get(held, 1), 10);
             if (pid != inq_pid() && list_get(held, 2) == name &&
-                pid_alive(pid)) {
+                pid_alive(pid) != 0) {
                 return pid;
             }
         }

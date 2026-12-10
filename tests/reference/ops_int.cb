@@ -20,8 +20,15 @@ module ops_int {
     int shifts(void) { return (1 << 62) + (-8 >> 1); }
     int arithmetic_shift(void) { return -1 >> 63; }
     int wrap_left(void) { return 1 << 63; }
-    int compare(void) { return (1 < 2) + (2 <= 2) + (3 == 4) + (3 != 4); }
-    int negate(void) { return -(-5) + +3 + !0 + !7; }
+    int compare(void)
+    {
+        return bool_to_int(1 < 2) + bool_to_int(2 <= 2) +
+            bool_to_int(3 == 4) + bool_to_int(3 != 4);
+    }
+    int negate(void)
+    {
+        return -(-5) + +3 + bool_to_int(!false) + bool_to_int(!true);
+    }
     int ternary(int n) { return n > 0 ? 1 : n < 0 ? -1 : 0; }
     int comma(void) { int a; a = (1, 2, 3); return a; }
 }

@@ -16,7 +16,7 @@
 module ops_logic {
     int calls;
 
-    int touch(int value)
+    bool touch(bool value)
     {
         calls = calls + 1;
         return value;
@@ -25,11 +25,12 @@ module ops_logic {
     // The right side of && and || runs only when it is needed.
     int short_circuit(void)
     {
-        int a = 0 && touch(1);
-        int b = 1 || touch(1);
-        int c = 1 && touch(5);      // Gives 1, not 5.
-        int d = 0 || touch(0);
+        bool first = false && touch(true);
+        bool second = true || touch(true);
+        bool third = true && touch(true);
+        bool fourth = false || touch(false);
 
-        return a * 1000 + b * 100 + c * 10 + d + calls * 10000;
+        return bool_to_int(first) * 1000 + bool_to_int(second) * 100 +
+            bool_to_int(third) * 10 + bool_to_int(fourth) + calls * 10000;
     }
 }

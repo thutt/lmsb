@@ -27,11 +27,12 @@ module state_files {
     string record(void)
     {
         int line, column, top;
-        int before = state_file_get("notes.txt", line, column, top);
-        int put = state_file_put("notes.txt", 7, 3, 2);
-        int after = state_file_get("notes.txt", line, column, top);
+        bool before = state_file_get("notes.txt", line, column, top);
+        bool put = state_file_put("notes.txt", 7, 3, 2);
+        bool after = state_file_get("notes.txt", line, column, top);
 
-        return number(before) + number(put) + number(after) + " " +
+        return number(bool_to_int(before)) + number(bool_to_int(put)) +
+            number(bool_to_int(after)) + " " +
             number(line) + "," + number(column) + "," + number(top);
     }
 
@@ -46,8 +47,9 @@ module state_files {
     string where(void)
     {
         string path;
-        int has_path = state_dir(path);
+        bool has_path = state_dir(path);
 
-        return number(has_path) + " " + substr(path, strlen(path) - 5, 6);
+        return number(bool_to_int(has_path)) + " " + substr(path,
+            strlen(path) - 5, 6);
     }
 }

@@ -647,10 +647,10 @@ module dired {
 
         /* 32 asks dir_layout for the entry "..". */
         flags = list_get(sorts, k) * 4 + 32;
-        if (list_get(hide, k) == 0) {
+        if (!list_get(hide, k)) {
             flags = flags + 1;
         }
-        if (list_get(firsts, k) != 0) {
+        if (list_get(firsts, k)) {
             flags = flags + 2;
         }
         count = layout(list_get(dirs, k), flags, list_get(narrows, k),
@@ -708,14 +708,14 @@ module dired {
 
 
     /* Whether a name is one on another computer. */
-    static int is_remote(string path)
+    static bool is_remote(string path)
     {
         return substr(path, 1, 5) == "/ssh:";
     }
 
 
     /* Whether a name on another computer starts its path with a tilde. */
-    static int has_tilde(string path)
+    static bool has_tilde(string path)
     {
         string rest;
 
@@ -902,7 +902,7 @@ module dired {
 
         k = slot_of(queued_id);
         queued_id = 0;
-        if (k != 0 && ok) {
+        if (k != 0 && ok != 0) {
             old = inq_buffer();
             set_buffer(list_get(ids, k));
             inq_position(line, column);
@@ -944,7 +944,7 @@ module dired {
     /* A change on another system ended. */
     void changed(int ok, string why, string tag)
     {
-        if (!ok) {
+        if (ok == 0) {
             queued_done--;
             queued_failed++;
             if (queued_first == "") {
@@ -1124,8 +1124,8 @@ module dired {
             list_append(dirs, whole);
             list_append(sorts, 0);
             list_append(narrows, "");
-            list_append(hide, 0);
-            list_append(firsts, 0);
+            list_append(hide, false);
+            list_append(firsts, false);
             list_append(blobs, "");
             list_append(counts, 0);
             list_append(columns, 1);
@@ -1135,9 +1135,9 @@ module dired {
         ensure_map();
         set_buffer_keyboard(keys_map);
         list_set(dirs, k, whole);
-        if (!build(k, keep, first_line(k))) {
+        if (build(k, keep, first_line(k)) == 0) {
             set_buffer(old);
-            if (fresh) {
+            if (fresh != 0) {
                 delete_buffer(id);
             }
 
@@ -1153,7 +1153,7 @@ module dired {
      * show wanted: show it now (the entries are in the cache). */
     void fetched(int ok, string whole, string why, string keep)
     {
-        if (!ok) {
+        if (ok == 0) {
             error("%s", why);
 
             return;
@@ -1170,7 +1170,7 @@ module dired {
         int k;
         int old;
 
-        if (!ok) {
+        if (ok == 0) {
             error("%s", why);
 
             return;
@@ -1321,7 +1321,7 @@ module dired {
 
             return;
         }
-        if (open_buffer(path) && how == 2) {
+        if (open_buffer(path) != 0 && how == 2) {
             set_read_only(1);
             message("Viewing %s.", name);
         }
@@ -1585,7 +1585,7 @@ module dired {
     void key_dirs_first(void)
     {
         int k;
-        int first;
+        bool first;
 
         k = current_slot();
         if (k == 0) {
@@ -1606,7 +1606,7 @@ module dired {
     void key_hidden(void)
     {
         int k;
-        int flag;
+        bool flag;
 
         k = current_slot();
         if (k == 0) {
@@ -1657,13 +1657,13 @@ module dired {
         int failed;
         int skipped;
         int ok;
-        int asked;
+        bool asked;
 
         k = current_slot();
         if (k == 0) {
             return;
         }
-        if (busy()) {
+        if (busy() != 0) {
             return;
         }
         names = pick(list_get(blobs, k), list_get(marks, k), "D");
@@ -1688,7 +1688,7 @@ module dired {
             name = list_get(names, i);
             path = path_of(list_get(dirs, k), name);
             ok = 0;
-            asked = 1;
+            asked = true;
             if (!file_stat(path, information)) {
                 kind = "?";
             } else {
@@ -1705,7 +1705,7 @@ module dired {
             }
             if (!asked) {
                 skipped++;
-            } else if (ok) {
+            } else if (ok != 0) {
                 done++;
             } else {
                 failed++;
@@ -1721,7 +1721,7 @@ module dired {
 
     /* The new name of an entry which moves or is copied: "to" is the name
      * typed, and a directory takes the entry into itself. */
-    static string destination(string to, int into, string name)
+    static string destination(string to, bool into, string name)
     {
         if (into) {
             return path_of(to, name);
@@ -1789,7 +1789,7 @@ module dired {
         if (k == 0) {
             return;
         }
-        if (busy()) {
+        if (busy() != 0) {
             return;
         }
         names = targets(k);
@@ -1818,7 +1818,8 @@ module dired {
         while (i <= n) {
             name = list_get(names, i);
             to = destination(target, into == "1", name);
-            if (change("rename", path_of(list_get(dirs, k), name), to, 0)) {
+            if (change("rename", path_of(list_get(dirs, k), name), to, 0) !=
+                0) {
                 done++;
                 if (parent_of(to) == list_get(dirs, k)) {
                     keep = base_of(to);
@@ -1854,13 +1855,13 @@ module dired {
         int failed;
         int skipped;
         int flags;
-        int go;
+        bool go;
 
         k = current_slot();
         if (k == 0) {
             return;
         }
-        if (busy()) {
+        if (busy() != 0) {
             return;
         }
         names = targets(k);
@@ -1891,7 +1892,7 @@ module dired {
             name = list_get(names, i);
             to = destination(target, into == "1", name);
             flags = 0;
-            go = 1;
+            go = true;
             if (file_stat(path_of(list_get(dirs, k), name), information)) {
                 if (list_get(information, 6) == "d") {
                     flags = 2;
@@ -1904,7 +1905,7 @@ module dired {
             if (!go) {
                 skipped++;
             } else if (change("copy", path_of(list_get(dirs, k), name), to,
-                              flags)) {
+                              flags) != 0) {
                 done++;
                 if (parent_of(to) == list_get(dirs, k)) {
                     keep = base_of(to);
@@ -1934,7 +1935,7 @@ module dired {
         if (k == 0) {
             return;
         }
-        if (busy()) {
+        if (busy() != 0) {
             return;
         }
         if (!prompt::relative("Make directory: ", "", answer) ||
@@ -1960,7 +1961,7 @@ module dired {
 
             return;
         }
-        if (!make_directory(whole, 1)) {
+        if (make_directory(whole, 1) == 0) {
             error("%s", reason());
 
             return;
@@ -1973,7 +1974,7 @@ module dired {
     /* A directory on another system was made (or not). */
     void made(int ok, string why, string whole)
     {
-        if (!ok) {
+        if (ok == 0) {
             queued_id = 0;
             error("%s", why);
 
@@ -2022,7 +2023,7 @@ module dired {
         if (k == 0) {
             return;
         }
-        if (busy()) {
+        if (busy() != 0) {
             return;
         }
         names = targets(k);
@@ -2038,7 +2039,7 @@ module dired {
 
             return;
         }
-        if (!is_mode(answer)) {
+        if (is_mode(answer) == 0) {
             error("%s is not an octal mode (0 to 7777).", answer);
 
             return;
@@ -2050,7 +2051,8 @@ module dired {
         i = 1;
         while (i <= n) {
             if (change("chmod", path_of(list_get(dirs, k),
-                                        list_get(names, i)), answer, mode)) {
+                                        list_get(names, i)), answer, mode) !=
+                0) {
                 done++;
             } else {
                 failed++;

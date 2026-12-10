@@ -97,7 +97,7 @@ run(struct core_layer *ml, const char *command, const struct macro_value *args,
         macro_error_format(&error, text, sizeof text);
         macro_engine_message(core->engine, 1, text);
         *failed = 1;
-    } else if (result.type == MACRO_INT) {
+    } else if (result.type == MACRO_INT || result.type == MACRO_BOOL) {
         value = result.i;
     }
     macro_set_run_budget(core->engine, 0);
@@ -363,7 +363,7 @@ prim_layer_pop(struct macro_call *call)
     }
     ml = top_layer(core);
     if (ml == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     close_layer(ml);
     if (ml->layer->stack != NULL && core->layers != NULL) {
@@ -372,7 +372,7 @@ prim_layer_pop(struct macro_call *call)
     layer_free(ml->layer);
     ml_clear(ml);
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -402,13 +402,13 @@ prim_layer_text(struct macro_call *call)
     }
     ml = top_layer(core);
     if (ml == NULL || ml->layer == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     screen_text(ml->layer->surface, conv_int(macro_arg_int(call, 1)),
                 conv_int(macro_arg_int(call, 0)), macro_arg_string(call, 2),
                 role);
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -425,14 +425,14 @@ prim_layer_fill(struct macro_call *call)
     }
     ml = top_layer(core);
     if (ml == NULL || ml->layer == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     screen_fill(ml->layer->surface, conv_int(macro_arg_int(call, 1)),
                 conv_int(macro_arg_int(call, 0)),
                 conv_int(macro_arg_int(call, 2)),
                 conv_int(macro_arg_int(call, 3)), ' ', role);
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -452,7 +452,7 @@ prim_layer_mouse(struct macro_call *call)
     }
     ml = top_layer(core);
     if (ml == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     free(ml->mouse);
     ml->mouse = NULL;
@@ -460,7 +460,7 @@ prim_layer_mouse(struct macro_call *call)
         ml->mouse = copy_text(macro_arg_string(call, 0));
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -489,12 +489,12 @@ prim_layer_wait(struct macro_call *call)
     if (ml == NULL || ml->layer == NULL) {
         macro_core_set_error(core, "There is no layer to wait for.");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (core->host == NULL) {
         macro_core_set_error(core, "There is no front end to wait with.");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     layer = ml->layer;
     while (layer->stack != NULL && layer->finished == 0) {
@@ -512,7 +512,7 @@ prim_layer_wait(struct macro_call *call)
     layer_free(layer);
     ml_clear(ml);
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 

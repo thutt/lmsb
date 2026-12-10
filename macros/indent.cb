@@ -41,7 +41,7 @@ module indent {
         inq_position(line, column);
         end_line = line;
         kind = 0;
-        if (inq_macro("inq_marked")) {
+        if (inq_macro("inq_marked") != 0) {
             kind = inq_marked(line, column, end_line, end_column);
             if (kind == 0) {
                 inq_position(line, column);
@@ -193,7 +193,7 @@ module indent {
         int first;
         int last;
 
-        if (inq_scrap(lines, kind) == 0) {
+        if (!inq_scrap(lines, kind)) {
             paste();
             return 0;
         }
@@ -219,17 +219,17 @@ module indent {
 
 
     /* Whether a block is marked: the Tab key then slides it in. */
-    int block_is_marked(void)
+    bool block_is_marked(void)
     {
         int line;
         int column;
         int end_line;
         int end_column;
 
-        if (inq_macro("inq_marked")) {
+        if (inq_macro("inq_marked") != 0) {
             return inq_marked(line, column, end_line, end_column) != 0;
         }
-        return 0;
+        return false;
     }
 
 

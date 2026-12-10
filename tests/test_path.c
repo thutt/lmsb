@@ -907,12 +907,12 @@ static const char probe_source[] =
     "module probe {\n"
     "    string s1, s2;\n"
     "    int n1, n2;\n"
-    "    int cwd_get(void)\n"
+    "    bool cwd_get(void)\n"
     "    {\n"
     "        s1 = \"\";\n"
     "        return inq_cwd(s1);\n"
     "    }\n"
-    "    int cwd_set(string path)\n"
+    "    bool cwd_set(string path)\n"
     "    {\n"
     "        return set_cwd(path);\n"
     "    }\n"
@@ -989,7 +989,7 @@ run(const char *command)
     if (macro_execute(editor.engine, command, &result, &error) != 0) {
         printf("FAILED: %s: %s\n", command, error.message);
         failures++;
-    } else if (result.type == MACRO_INT) {
+    } else if (RESULT_IS_NUMBER(result)) {
         value = result.i;
     }
     macro_value_clear(&result);

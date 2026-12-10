@@ -99,7 +99,7 @@ module remote {
 
     static string get(int n, string field)
     {
-        if (map_has(ops, key(n, field)) == 0) {
+        if (!map_has(ops, key(n, field))) {
             return "";
         }
         return map_get(ops, key(n, field));
@@ -115,7 +115,7 @@ module remote {
     /* The text of hexadecimal text; "" if it is not text. */
     static string text_of(string hex)
     {
-        if (hex_decode_ok(hex) == 0) {
+        if (!hex_decode_ok(hex)) {
             return "";
         }
         return hex_to_bytes(hex);
@@ -152,7 +152,7 @@ module remote {
     /* ---- Names ---- */
 
     /* Whether the name is one of a remote file. */
-    static int is_name(string name)
+    static bool is_name(string name)
     {
         return substr(name, 1, 5) == "/ssh:" &&
             index(substr(name, 6, strlen(name)), ":") != 0;
@@ -186,7 +186,7 @@ module remote {
         string host;
         string path;
 
-        if (is_name(name) == 0) {
+        if (!is_name(name)) {
             return name + ": not a remote name (use /ssh:user@host:/path).";
         }
         host = host_of(name);
@@ -289,7 +289,7 @@ module remote {
      * it is up. */
     static int host_state(string host)
     {
-        if (map_has(hosts, "state:" + host) == 0) {
+        if (!map_has(hosts, "state:" + host)) {
             return 0;
         }
         return atoi(map_get(hosts, "state:" + host), 10);
@@ -732,7 +732,7 @@ module remote {
     }
 
 
-    static void end_open(int n, int failed, string stdout_text)
+    static void end_open(int n, bool failed, string stdout_text)
     {
         int token;
         string name;
@@ -744,7 +744,7 @@ module remote {
             fail(n, get(n, "message"));
             return;
         }
-        if (failed != 0) {
+        if (failed) {
             fail(n, reason_of(n, stdout_text));
             return;
         }
@@ -774,16 +774,16 @@ module remote {
     }
 
 
-    static void end_stat(int n, int failed, string stdout_text)
+    static void end_stat(int n, bool failed, string stdout_text)
     {
         int token;
         list found;
 
         token = geti(n, "token");
-        if (failed == 0 && index(stdout_text, "B-NEW") != 0) {
+        if (!failed && index(stdout_text, "B-NEW") != 0) {
             file_op_identity(token, 0, 0, 0, 0, -1, 0, 0, 1);
             file_op_done(token, 0, "");
-        } else if (failed == 0 &&
+        } else if (!failed &&
                    string_match(stdout_text, "B-META ([0-9]+) ([0-9]+)", 1, 1,
                                 found) != 0) {
             file_op_identity(token, 1, atoi(list_get(found, 2), 10),
@@ -796,7 +796,7 @@ module remote {
     }
 
 
-    static void end_save(int n, int failed, int status, string stdout_text)
+    static void end_save(int n, bool failed, int status, string stdout_text)
     {
         int token;
         string name;
@@ -829,7 +829,7 @@ module remote {
             file_op_done(token, 3, "");
         } else if (index(stdout_text, "B-RO") != 0) {
             file_op_done(token, 4, "");
-        } else if (failed != 0) {
+        } else if (failed) {
             fail(n, reason_of(n, stdout_text));
             return;
         } else if (string_match(stdout_text, "B-META ([0-9]+) ([0-9]+)", 1, 1,
@@ -839,7 +839,7 @@ module remote {
             }
             identity(token, name, atoi(list_get(found, 2), 10),
                      atoi(list_get(found, 3), 10),
-                     map_has(files, name + "|set") != 0 ?
+                     map_has(files, name + "|set") ?
                      map_get(files, name + "|set") : "");
             file_op_done(token, 0, "");
             note = tagged(stdout_text, "B-NOTE");
@@ -854,7 +854,7 @@ module remote {
     }
 
 
-    static void end_list(int n, int failed, string stdout_text)
+    static void end_list(int n, bool failed, string stdout_text)
     {
         int token;
         list entries;
@@ -865,7 +865,7 @@ module remote {
 
         token = geti(n, "token");
         why = tagged(stdout_text, "B-ERR");
-        if (failed != 0 || why != "") {
+        if (failed || why != "") {
             fail(n, why != "" ? why : reason_of(n, stdout_text));
             return;
         }
@@ -953,7 +953,7 @@ module remote {
      * entries, or B-ERR and the reason.  The entries go to the cache of the
      * editor under the whole name, and under the name which was asked for
      * when that is another one (a tilde). */
-    static void end_dir(int n, int failed, string stdout_text)
+    static void end_dir(int n, bool failed, string stdout_text)
     {
         string why;
         string whole;
@@ -963,7 +963,7 @@ module remote {
 
         asked = get(n, "name");
         why = tagged(stdout_text, "B-ERR");
-        if (why != "" || failed != 0) {
+        if (why != "" || failed) {
             if (why == "") {
                 why = reason_of(n, stdout_text);
             }
@@ -977,7 +977,7 @@ module remote {
         if (pos != 0) {
             text = substr(stdout_text, pos + 7, strlen(stdout_text));
         }
-        if (!dircache_put(whole, text)) {
+        if (dircache_put(whole, text) == 0) {
             inq_dir_error(why);
             dir_over(n, 0, asked, why);
             return;
@@ -1004,12 +1004,12 @@ module remote {
     }
 
 
-    static void end_exec(int n, int failed, string stdout_text)
+    static void end_exec(int n, bool failed, string stdout_text)
     {
         string why;
 
         why = tagged(stdout_text, "B-ERR");
-        if (failed != 0 || why != "") {
+        if (failed || why != "") {
             if (why == "") {
                 why = reason_of(n, stdout_text);
             }
@@ -1023,13 +1023,13 @@ module remote {
     /* The master job of a host ended: a login which did not happen fails
      * the operations which wait for it, and a connection which was up is
      * gone, so that the next operation makes it again. */
-    static void end_probe(int n, int failed)
+    static void end_probe(int n, bool failed)
     {
         string host;
 
         host = get(n, "host");
         forget(n);
-        if (failed == 0) {
+        if (!failed) {
             host_set(host, 2);
             release(host, "");
         } else {
@@ -1056,7 +1056,7 @@ module remote {
     static void on_end(int id, int status, int signaled, int truncated, int n)
     {
         string stdout_text;
-        int failed;
+        bool failed;
 
         if (get(n, "kind") == "") {
             return;
@@ -1106,7 +1106,7 @@ module remote {
 
         qid = atoi(tag, 10);
         kind = "";
-        if (map_has(quest, tag) != 0) {
+        if (map_has(quest, tag)) {
             kind = map_get(quest, tag);
             map_remove(quest, tag);
         }
@@ -1199,11 +1199,11 @@ module remote {
         }
         ensure_questions();
         expect = "none";
-        if (map_has(files, name + "|id") != 0) {
+        if (map_has(files, name + "|id")) {
             expect = map_get(files, name + "|id");
         }
         rec = "";
-        if (map_has(files, name + "|set") != 0) {
+        if (map_has(files, name + "|set")) {
             rec = string_replace(map_get(files, name + "|set"), " [01]$", "",
                                  1, 0);
         }
@@ -1330,7 +1330,7 @@ module remote {
         string tail;
         int slash;
 
-        if (is_name(name) == 0 || substr(path_of(name), 1, 1) != "~") {
+        if (!is_name(name) || substr(path_of(name), 1, 1) != "~") {
             return name;
         }
         if (ready == 0) {
@@ -1344,7 +1344,7 @@ module remote {
             part = substr(rest, 1, slash - 1);
             tail = substr(rest, slash, strlen(rest));
         }
-        if (map_has(hosts, "home:" + host_of(name) + ":" + part) == 0) {
+        if (!map_has(hosts, "home:" + host_of(name) + ":" + part)) {
             return "";
         }
         return "/ssh:" + host_of(name) + ":" +
@@ -1530,7 +1530,7 @@ module remote {
         i = 2;
         while (i <= list_count(lines)) {
             if (string_match(list_get(lines, i),
-                             "^([0-9]+)\t([a-z]+)\t(.*)$", 1, 1, found)) {
+                             "^([0-9]+)\t([a-z]+)\t(.*)$", 1, 1, found) != 0) {
                 numbers += list_get(found, 2);
                 kinds += list_get(found, 3);
                 arguments += quote(list_get(found, 4));
@@ -1562,7 +1562,7 @@ module remote {
         }
         answer = tagged(out, "B-RULE");
         if (answer != "" && string_match(answer, "^([0-9]+) (.*)$", 1, 1,
-                                         found)) {
+                                         found) != 0) {
             build::remote_answer(name, atoi(list_get(found, 2), 10),
                                 list_get(found, 3));
         } else {
@@ -1576,7 +1576,7 @@ module remote {
      * have: read it, without a message (the person asks again). */
     void want(string directory)
     {
-        if (map_has(ops, "want:" + directory) != 0) {
+        if (map_has(ops, "want:" + directory)) {
             return;
         }
         map_set(ops, "want:" + directory, "1");
@@ -1629,8 +1629,8 @@ module remote {
         string name;
         string why;
 
-        if (!prompt_read("Remote file (/ssh:user@host:/path): ", "remote",
-                         "none", "", name)) {
+        if (prompt_read("Remote file (/ssh:user@host:/path): ", "remote",
+                         "none", "", name) == 0) {
             error("Cancelled.");
 
             return;

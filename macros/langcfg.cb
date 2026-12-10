@@ -79,7 +79,7 @@ module langcfg {
 
 
     /* Nonzero if the word is one of the words of the text. */
-    static int has_word(string text, string word)
+    static bool has_word(string text, string word)
     {
         return index(" " + text + " ", " " + word + " ") != 0;
     }
@@ -217,7 +217,7 @@ module langcfg {
 
     /* The description of the dialog.  "braces" is nonzero for a language
      * which has brace styles; the classes are the ones the language has. */
-    static string description(string title, string classes, int braces,
+    static string description(string title, string classes, bool braces,
                               string style, int indent, int tab,
                               int use_tabs)
     {
@@ -282,7 +282,7 @@ module langcfg {
                 tab);
         source = source + line;
         sprintf(line, "check usetabs %d %d \"&Use tabs\"%s\n", left, at + 2,
-                use_tabs ? " on" : "");
+                use_tabs != 0 ? " on" : "");
         source = source + line;
         source = source + "text 0 9 \"Example:\"\n";
         source = source + "button ok 4 19 \"OK\" default\n";
@@ -376,11 +376,11 @@ module langcfg {
         string palette;
         string button;
         string text;
-        int braces;
+        bool braces;
         int handle;
         int indent;
         int tab;
-        int use_tabs;
+        bool use_tabs;
         int new_indent;
         int new_tab;
         int new_use;
@@ -407,7 +407,7 @@ module langcfg {
         use_tabs = language_setting("", "use-tabs") == "true";
         handle = dialog_create(description(
             "Language " + name + " (" + language_setting("", "title") + ")",
-            classes, braces, style, indent, tab, use_tabs));
+            classes, braces, style, indent, tab, bool_to_int(use_tabs)));
         number = 1;
         while (number <= 6) {
             if (has_word(classes, class_name(number))) {
@@ -464,8 +464,8 @@ module langcfg {
             keep(name, "tabs", text);
             changed = 1;
         }
-        if (new_use != use_tabs) {
-            if (new_use) {
+        if ((new_use != 0) != use_tabs) {
+            if (new_use != 0) {
                 keep(name, "use-tabs", "true");
             } else {
                 keep(name, "use-tabs", "false");

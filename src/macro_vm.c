@@ -73,11 +73,26 @@ struct macro_engine *
 macro_engine_new(void)
 {
     struct macro_engine *engine = calloc(1, sizeof *engine);
+    const char *mode = getenv("LMSB_CONDITION_MODE");
 
     if (engine != NULL) {
         macro_limits_default(&engine->limits);
+        engine->condition_mode = MACRO_CONDITION_STRICT;
+        if (mode != NULL && strcmp(mode, "warn") == 0) {
+            engine->condition_mode = MACRO_CONDITION_WARN;
+        } else if (mode != NULL && strcmp(mode, "lax") == 0) {
+            engine->condition_mode = MACRO_CONDITION_LAX;
+        }
     }
     return engine;
+}
+
+
+void
+macro_set_condition_mode(struct macro_engine *engine,
+                         enum macro_condition_mode mode)
+{
+    engine->condition_mode = mode;
 }
 
 
@@ -383,6 +398,9 @@ type_name(enum macro_type type)
     if (type == MACRO_LIST) {
         return "list";
     }
+    if (type == MACRO_BOOL) {
+        return "bool";
+    }
     if (type == MACRO_VOID) {
         return "void";
     }
@@ -402,6 +420,10 @@ zero_value(struct macro_value *value, enum macro_type type)
         return macro_value_set_list(value);
     }
     if (type == MACRO_VOID) {
+        return 0;
+    }
+    if (type == MACRO_BOOL) {
+        macro_value_set_bool(value, false);
         return 0;
     }
     macro_value_set_int(value, 0);
@@ -622,28 +644,28 @@ int_binary(struct macro_engine *e, struct macro_node *n, int op,
         break;
 
     case TOK_EQ:
-        r = a == b;
-        break;
+        macro_value_set_bool(out, a == b);
+        return 0;
 
     case TOK_NE:
-        r = a != b;
-        break;
+        macro_value_set_bool(out, a != b);
+        return 0;
 
     case TOK_LT:
-        r = a < b;
-        break;
+        macro_value_set_bool(out, a < b);
+        return 0;
 
     case TOK_GT:
-        r = a > b;
-        break;
+        macro_value_set_bool(out, a > b);
+        return 0;
 
     case TOK_LE:
-        r = a <= b;
-        break;
+        macro_value_set_bool(out, a <= b);
+        return 0;
 
     case TOK_GE:
-        r = a >= b;
-        break;
+        macro_value_set_bool(out, a >= b);
+        return 0;
 
     default:
         return macro_vm_error(e, n, "operator '%s' cannot be applied to int",
@@ -682,27 +704,27 @@ string_binary(struct macro_engine *e, struct macro_node *n, int op,
     order = strcmp(a, b);
     switch (op) {
     case TOK_EQ:
-        macro_value_set_int(out, order == 0);
+        macro_value_set_bool(out, order == 0);
         return 0;
 
     case TOK_NE:
-        macro_value_set_int(out, order != 0);
+        macro_value_set_bool(out, order != 0);
         return 0;
 
     case TOK_LT:
-        macro_value_set_int(out, order < 0);
+        macro_value_set_bool(out, order < 0);
         return 0;
 
     case TOK_GT:
-        macro_value_set_int(out, order > 0);
+        macro_value_set_bool(out, order > 0);
         return 0;
 
     case TOK_LE:
-        macro_value_set_int(out, order <= 0);
+        macro_value_set_bool(out, order <= 0);
         return 0;
 
     case TOK_GE:
-        macro_value_set_int(out, order >= 0);
+        macro_value_set_bool(out, order >= 0);
         return 0;
 
     default:
@@ -764,6 +786,11 @@ binary_op(struct macro_engine *e, struct macro_node *n, int op,
     }
     if (a->type == MACRO_STRING && b->type == MACRO_STRING) {
         return string_binary(e, n, op, a->s, b->s, out);
+    }
+    if (a->type == MACRO_BOOL && b->type == MACRO_BOOL &&
+        (op == TOK_EQ || op == TOK_NE)) {
+        macro_value_set_bool(out, op == TOK_EQ ? a->i == b->i : a->i != b->i);
+        return 0;
     }
     if (a->type == MACRO_LIST) {
         return list_binary(e, n, op, a, b, out);
@@ -839,9 +866,10 @@ check_args(struct macro_engine *e, struct macro_node *n,
                                   "argument %zu is required", name,
                                   index + 1);
         }
-        if (kind == 'i' || kind == 's' || kind == 'l') {
+        if (kind == 'i' || kind == 's' || kind == 'l' || kind == 't') {
             enum macro_type want = kind == 'i' ? MACRO_INT :
-                                   kind == 's' ? MACRO_STRING : MACRO_LIST;
+                                   kind == 's' ? MACRO_STRING :
+                                   kind == 't' ? MACRO_BOOL : MACRO_LIST;
 
             if (args[index].value.type != want) {
                 return macro_vm_error(e, n, "argument %zu of '%s' must be "
@@ -858,6 +886,7 @@ check_args(struct macro_engine *e, struct macro_node *n,
         } else {
             enum macro_type want = kind == 'I' ? MACRO_INT :
                                    kind == 'S' ? MACRO_STRING :
+                                   kind == 'T' ? MACRO_BOOL :
                                    kind == 'L' ? MACRO_LIST : MACRO_ANY;
             const struct macro_var *ref = args[index].ref;
 
@@ -1287,6 +1316,56 @@ done:
 
 /* Expressions. */
 
+/*
+ * Remember that the condition at node "n" is an int, for the lint of
+ * conditions.  The place is told once, through the message sink as a plain
+ * message and, when the environment names a file in LMSB_CONDITION_LINT, as
+ * a line of that file: "FILE:LINE: macro NAME: condition is an int".
+ */
+static void
+lint_condition(struct macro_engine *e, struct macro_node *n)
+{
+    const char *file = n->file != NULL ? n->file : "";
+    const char *macro = "";
+    const char *path = getenv("LMSB_CONDITION_LINT");
+    char text[sizeof e->error.message];
+    size_t i;
+
+    if (e->frame != NULL && e->frame->func != NULL &&
+        e->frame->func->full != NULL) {
+        macro = e->frame->func->full;
+    }
+    for (i = 0; i < e->lint_count; i++) {
+        if (e->lint_seen[i].line == n->line &&
+            strcmp(e->lint_seen[i].file, file) == 0) {
+            return;
+        }
+    }
+    if (e->lint_count < MAX_LINT_PLACES) {
+        snprintf(e->lint_seen[e->lint_count].file,
+                 sizeof e->lint_seen[e->lint_count].file, "%s", file);
+        e->lint_seen[e->lint_count].line = n->line;
+        e->lint_count++;
+    }
+    snprintf(text, sizeof text, "%s:%d: macro %s: condition is an int, not "
+             "a bool", file, n->line, macro);
+    if (path != NULL && path[0] != '\0') {
+        FILE *stream = fopen(path, "a");
+
+        if (stream != NULL) {
+            fprintf(stream, "%s\n", text);
+            fclose(stream);
+        }
+    }
+    macro_engine_message(e, 0, text);
+}
+
+
+/*
+ * Evaluate a condition: true or false.  An int is accepted in the modes
+ * MACRO_CONDITION_LAX and MACRO_CONDITION_WARN (where it is reported by
+ * lint_condition) and refused in MACRO_CONDITION_STRICT.
+ */
 static int
 eval_condition(struct macro_engine *e, struct macro_frame *f,
                struct macro_node *n, int *truth)
@@ -1297,12 +1376,19 @@ eval_condition(struct macro_engine *e, struct macro_frame *f,
     if (eval(e, f, n, &v) != 0) {
         return 1;
     }
-    if (v.type != MACRO_INT) {
+    if (v.type == MACRO_BOOL) {
+        *truth = v.i != 0;
+        return 0;
+    }
+    if (v.type != MACRO_INT || e->condition_mode == MACRO_CONDITION_STRICT) {
         enum macro_type have = v.type;
 
         macro_value_clear(&v);
-        return macro_vm_error(e, n, "a condition must be an int, not %s",
-                              type_name(have));
+        return macro_vm_error(e, n, "a condition must be true or false, "
+                              "not %s", type_name(have));
+    }
+    if (e->condition_mode == MACRO_CONDITION_WARN) {
+        lint_condition(e, n);
     }
     *truth = v.i != 0;
     return 0;
@@ -1320,10 +1406,21 @@ eval_unary(struct macro_engine *e, struct macro_frame *f,
     if (eval(e, f, n->a, &v) != 0) {
         return 1;
     }
-    if (v.type != MACRO_INT) {
-        macro_vm_error(e, n, "operator '%s' needs an int, not %s",
-                       op_text(conv_int(n->op)), type_name(v.type));
+    if (n->op == TOK_BANG && v.type == MACRO_BOOL) {
+        macro_value_set_bool(out, v.i == 0);
+        rc = 0;
+    } else if (v.type != MACRO_INT) {
+        macro_vm_error(e, n, "operator '%s' needs %s, not %s",
+                       op_text(conv_int(n->op)),
+                       n->op == TOK_BANG ? "a bool" : "an int",
+                       type_name(v.type));
+    } else if (n->op == TOK_BANG && e->condition_mode ==
+               MACRO_CONDITION_STRICT) {
+        macro_vm_error(e, n, "operator '!' needs a bool, not int");
     } else {
+        if (n->op == TOK_BANG && e->condition_mode == MACRO_CONDITION_WARN) {
+            lint_condition(e, n);
+        }
         uint64_t u = macro_int_bits(v.i);
 
         if (n->op == TOK_MINUS) {
@@ -1331,7 +1428,7 @@ eval_unary(struct macro_engine *e, struct macro_frame *f,
         } else if (n->op == TOK_PLUS) {
             macro_value_set_int(out, v.i);
         } else if (n->op == TOK_BANG) {
-            macro_value_set_int(out, v.i == 0);
+            macro_value_set_bool(out, v.i == 0);
         } else {
             macro_value_set_int(out, ~v.i);
         }
@@ -1353,17 +1450,17 @@ eval_logical(struct macro_engine *e, struct macro_frame *f,
         return 1;
     }
     if (n->kind == N_LOGAND && !left) {
-        macro_value_set_int(out, 0);
+        macro_value_set_bool(out, false);
         return 0;
     }
     if (n->kind == N_LOGOR && left) {
-        macro_value_set_int(out, 1);
+        macro_value_set_bool(out, true);
         return 0;
     }
     if (eval_condition(e, f, n->b, &right) != 0) {
         return 1;
     }
-    macro_value_set_int(out, right != 0);
+    macro_value_set_bool(out, right != 0);
     return 0;
 }
 
@@ -1492,8 +1589,10 @@ eval_list(struct macro_engine *e, struct macro_frame *f,
             macro_value_clear(&list);
             return 1;
         }
-        if (v.type != MACRO_INT && v.type != MACRO_STRING) {
-            macro_vm_error(e, item, "a list holds ints and strings, not %s",
+        if (v.type != MACRO_INT && v.type != MACRO_STRING &&
+            v.type != MACRO_BOOL) {
+            macro_vm_error(e, item, "a list holds ints, strings and bools, "
+                           "not %s",
                            type_name(v.type));
         } else if (list.list->count >= e->limits.max_list) {
             macro_vm_error(e, item, "list longer than %zu items",
@@ -1568,6 +1667,10 @@ eval(struct macro_engine *e, struct macro_frame *f, struct macro_node *n,
     switch (n->kind) {
     case N_INT:
         macro_value_set_int(out, n->ival);
+        return 0;
+
+    case N_BOOL:
+        macro_value_set_bool(out, n->ival != 0);
         return 0;
 
     case N_STR: {
@@ -1905,6 +2008,7 @@ exec(struct macro_engine *e, struct macro_frame *f, struct macro_node *n)
         return EX_OK;
 
     case N_INT:
+    case N_BOOL:
     case N_STR:
     case N_NAME:
     case N_LOCAL:
@@ -2489,7 +2593,7 @@ macro_load_file(struct macro_engine *engine, const char *name,
 static int
 valid_spec(const char *spec)
 {
-    while (*spec != '\0' && strchr("islvISLV", *spec) != NULL) {
+    while (*spec != '\0' && strchr("istTlvISLV", *spec) != NULL) {
         spec++;
     }
     return *spec == '\0' || (spec[0] == '*' && spec[1] == '\0');
@@ -2841,6 +2945,8 @@ placeholder(char kind)
         return "STRING";
     case 'l':
         return "LIST";
+    case 't':
+        return "BOOL";
     case 'v':
         return "VALUE";
     default:
@@ -2871,6 +2977,9 @@ argument_kind(const struct macro_func *func, size_t index)
     }
     if (func->params[index].type == MACRO_LIST) {
         return 'l';
+    }
+    if (func->params[index].type == MACRO_BOOL) {
+        return 't';
     }
 
     return 'v';
@@ -2932,6 +3041,9 @@ compare_arguments(const struct macro_func *func, const char *name,
         } else if (kind == 's' && have != MACRO_STRING) {
             snprintf(text, size, "%s: argument %zu must be a string (put it "
                      "in quotes).", name, i + 1);
+        } else if (kind == 't') {
+            snprintf(text, size, "%s: argument %zu is a bool, which cannot be "
+                     "typed.", name, i + 1);
         } else if (kind != 'i' && kind != 's' && kind != 'v') {
             snprintf(text, size, "%s: argument %zu is a %s, which cannot be "
                      "typed.", name, i + 1, kind == 'l' ? "list" :
@@ -3173,6 +3285,13 @@ macro_arg_int(const struct macro_call *call, size_t n)
 }
 
 
+bool
+macro_arg_bool(const struct macro_call *call, size_t n)
+{
+    return macro_arg_present(call, n) && call->args[n].value.i != 0;
+}
+
+
 const char *
 macro_arg_string(const struct macro_call *call, size_t n)
 {
@@ -3264,6 +3383,17 @@ macro_out_int(struct macro_call *call, size_t n, int64_t number)
 
 
 int
+macro_out_bool(struct macro_call *call, size_t n, bool truth)
+{
+    struct macro_value v;
+
+    memset(&v, 0, sizeof v);
+    macro_value_set_bool(&v, truth);
+    return macro_out_value(call, n, &v);
+}
+
+
+int
 macro_out_string(struct macro_call *call, size_t n, const char *text)
 {
     struct macro_value v;
@@ -3294,6 +3424,14 @@ int
 macro_return_int(struct macro_call *call, int64_t number)
 {
     macro_value_set_int(&call->result, number);
+    return 0;
+}
+
+
+int
+macro_return_bool(struct macro_call *call, bool truth)
+{
+    macro_value_set_bool(&call->result, truth);
     return 0;
 }
 

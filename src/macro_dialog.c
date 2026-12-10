@@ -934,6 +934,8 @@ list_strings(struct macro_call *call, const struct macro_list *list,
         if (item->type == MACRO_INT) {
             snprintf(number, sizeof number, "%" PRId64, item->i);
             text = number;
+        } else if (item->type == MACRO_BOOL) {
+            text = item->i != 0 ? "true" : "false";
         }
         items[i] = malloc(strlen(text) + 1);
         if (items[i] == NULL) {

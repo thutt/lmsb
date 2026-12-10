@@ -19,16 +19,16 @@ module readonly {
     string flags(void)
     {
         string trail;
-        int first;
+        bool first;
         int second;
-        int third;
+        bool third;
         int fourth;
 
         first = inq_read_only();
         second = set_read_only(1);
         third = inq_read_only();
         fourth = set_read_only(0);
-        sprintf(trail, "%d %d %d %d %d", first, second, third, fourth,
+        sprintf(trail, "%s %d %s %d %s", first, second, third, fourth,
                 inq_read_only());
 
         return trail;
@@ -62,7 +62,7 @@ module readonly {
         down();
         end_of_line();
         inq_position(line, column);
-        sprintf(trail, "%d,%d %d %d", line, column, inq_read_only(),
+        sprintf(trail, "%d,%d %s %d", line, column, inq_read_only(),
                 inq_buffer_read_only(inq_buffer()));
         set_read_only(0);
 

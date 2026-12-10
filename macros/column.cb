@@ -88,7 +88,7 @@ module column {
     /* Copy the marked area as columns; the area is unmarked. */
     void copy(void)
     {
-        if (make_column()) {
+        if (make_column() != 0) {
             ::copy(0);
         }
     }
@@ -97,7 +97,7 @@ module column {
     /* Cut the marked area as columns to the scrap. */
     void cut(void)
     {
-        if (make_column()) {
+        if (make_column() != 0) {
             ::cut(0);
         }
     }
@@ -106,7 +106,7 @@ module column {
     /* Delete the marked area as columns, without the scrap. */
     void delete(void)
     {
-        if (make_column()) {
+        if (make_column() != 0) {
             delete_block();
         }
     }
@@ -120,7 +120,7 @@ module column {
         int found;
 
         found = inq_scrap_text(text, kind);
-        if (found && kind != KIND_COLUMN) {
+        if (found != 0 && kind != KIND_COLUMN) {
             set_scrap_info(as_rows(text), KIND_COLUMN);
             ::paste();
             set_scrap_info(text, kind);

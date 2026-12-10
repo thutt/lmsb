@@ -51,11 +51,13 @@ module config_more {
     string session(void)
     {
         string path;
-        int has_path = state_path(path);
+        bool has_path = state_path(path);
 
         state_history_add("find", "word");
-        return number(has_path) + number(path != "") +
-            number(state_history_count("find")) + number(state_restore());
+        return number(bool_to_int(has_path)) +
+            number(bool_to_int(path != "")) +
+            number(state_history_count("find")) +
+                number(bool_to_int(state_restore()));
     }
 
     string scheme(void)
@@ -68,7 +70,7 @@ module config_more {
         return name + " " + color;
     }
 
-    int unknown(void)
+    bool unknown(void)
     {
         string key;
 

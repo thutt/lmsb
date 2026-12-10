@@ -88,7 +88,7 @@ static const char helper_module[] =
     "        state_dir(p);\n"
     "        return p;\n"
     "    }\n"
-    "    int file_put(string path, int line, int col, int top)\n"
+    "    bool file_put(string path, int line, int col, int top)\n"
     "    {\n"
     "        return state_file_put(path, line, col, top);\n"
     "    }\n"
@@ -107,7 +107,7 @@ static const char helper_module[] =
     "    string hist(string name, int index)\n"
     "    {\n"
     "        string v;\n"
-    "        if (state_history_get(name, index, v)) {\n"
+    "        if (state_history_get(name, index, v) != 0) {\n"
     "            return v;\n"
     "        }\n"
     "        return \"-\";\n"
@@ -151,7 +151,7 @@ static const char helper_module[] =
     "    string section(string name)\n"
     "    {\n"
     "        string body;\n"
-    "        if (state_section_get(name, body)) {\n"
+    "        if (state_section_get(name, body) != 0) {\n"
     "            return body;\n"
     "        }\n"
     "        return \"-\";\n"
@@ -190,7 +190,7 @@ run(const char *command)
                error.line);
         failures++;
     }
-    int_result = result.type == MACRO_INT ? result.i : 0;
+    int_result = RESULT_IS_NUMBER(result) ? result.i : 0;
     snprintf(text_result, sizeof text_result, "%s",
              result.type == MACRO_STRING ? result.s : "");
     macro_value_clear(&result);

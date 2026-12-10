@@ -36,8 +36,9 @@ module dired_demo {
         output_file(root + "/d/a.txt");
         write_buffer();
         dired::here();
-        trail = digit(find_buffer("dired: " + root + "/d") != 0);
-        trail += digit(inq_read_only());
+        trail = digit(bool_to_int(find_buffer("dired: " + root + "/d") !=
+                                  0));
+        trail += digit(bool_to_int(inq_read_only()));
         trail += " " + read(100);
         dired::key_next();
         return trail + read(100);

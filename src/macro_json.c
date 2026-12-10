@@ -931,12 +931,12 @@ prim_json_free(struct macro_call *call)
     }
     tree = tree_find(core, macro_arg_int(call, 0));
     if (tree == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     node_clear(&tree->root);
     tree->used = 0;
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -1317,10 +1317,10 @@ prim_json_set(struct macro_call *call)
     if (reason != NULL) {
         macro_core_set_error(core, "json_set: %s.", reason);
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -1360,12 +1360,12 @@ prim_json_set_kind(struct macro_call *call)
     if (node == NULL) {
         macro_core_set_error(core, "json_set_kind: %s.", reason);
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     node_reset(node);
     node->kind = kind;
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -1389,7 +1389,7 @@ prim_json_remove(struct macro_call *call)
         return macro_fail(call, "there is no such JSON tree");
     }
     if (path->count == 0) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     parent_path = *path;
     parent_path.count--;
@@ -1397,10 +1397,10 @@ prim_json_remove(struct macro_call *call)
         return macro_fail(call, "a JSON path holds keys and numbers");
     }
     if (parent == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (node_at(tree, path, &node) != 0 || node == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     at = conv_size(node - parent->child);
     node_clear(&parent->child[at]);
@@ -1410,7 +1410,7 @@ prim_json_remove(struct macro_call *call)
     parent->count--;
     tree->nodes--;
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -1441,14 +1441,14 @@ prim_json_set_hex(struct macro_call *call)
         free(bytes);
         macro_core_set_error(core, "json_set_hex: %s.", reason);
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     node_reset(node);
     node->kind = JK_STRING;
     node->text = bytes;
     node->length = length;
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 

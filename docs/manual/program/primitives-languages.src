@@ -82,7 +82,7 @@ Argument | Type
 {c:column} | a variable of type int, set by the primitive
 {c:bracket} | a variable of type string, set by the primitive
 .end
-Result: 0 if every bracket of the buffer has its partner.
+Result: false if every bracket of the buffer has its partner.
 Messages: none.
 Related: {c:match_bracket}, {x:prog-primitives-languages-match-bracket}.
 
@@ -167,7 +167,7 @@ limit.  Otherwise 0.
 highlight_inq ()
 .end
 Arguments: none.
-Result: 1 if the current buffer is highlighted now: the switch is on, the
+Result: true if the current buffer is highlighted now: the switch is on, the
 buffer has a language other than text, and its text is not larger than the
 limit.
 Messages: none.
@@ -296,7 +296,7 @@ Argument | Type
 {c:family} | a variable of type string, set by the primitive
 {c:size} | a variable of type int, set by the primitive
 .end
-Result: 1, or 0 when there is no window.
+Result: true, or false when there is no window.
 Messages: none.
 Related: {c:font_names}, {x:prog-primitives-languages-font-names}.
 
@@ -340,7 +340,7 @@ Arguments:
 Argument | Type
 {c:typed} | a string
 .end
-Result: 1 if the indent changed.
+Result: true if the indent changed.
 Messages: none.
 Related: {c:lang_enter}, {x:prog-primitives-languages-lang-enter}.
 
@@ -416,7 +416,7 @@ Arguments:
 Argument | Type
 {c:notes} | a variable of type string, set by the primitive
 .end
-Result: 1 if there is something.
+Result: true if there is something.
 Messages: none.
 Related: {c:language_names}, {x:prog-primitives-languages-language-names}.
 
@@ -437,8 +437,8 @@ Argument | Type
 {c:key} | a string
 {c:value} | a string
 .end
-Result: 1, or 0 with a message when the language, the key or the value is
-wrong.
+Result: true, or false with a message when the language, the key or the value
+is wrong.
 Messages: A message is written in the cases named above.
 Related: {c:language_notes}, {x:prog-primitives-languages-language-notes}.
 
@@ -696,7 +696,7 @@ Arguments:
 Argument | Type
 {c:name} | a string
 .end
-Result: 1; 0 for an unknown name.
+Result: true; false for an unknown name.
 Messages: none.
 Related: {c:reapply_language}, {x:prog-primitives-languages-reapply-language}.
 

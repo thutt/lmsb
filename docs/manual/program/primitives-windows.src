@@ -135,7 +135,7 @@ Argument | Type
 {c:offset} | an int variable, a byte offset from 0
 {c:column} | an int variable, a screen column from 0
 .end
-Result: 1, or 0 if there is no such buffer.
+Result: true, or false if there is no such buffer.
 Messages: none.
 Related: {c:buffer_goto}, {x:prog-primitives-windows-buffer-goto}.
 
@@ -152,7 +152,7 @@ Argument | Type
 {c:line} | an int variable
 {c:offset} | an int variable
 .end
-Result: 1, or 0 if there is no such buffer.
+Result: true, or false if there is no such buffer.
 Messages: none.
 Related: {c:buffer_range_ok}, {x:prog-primitives-windows-buffer-range-ok}.
 
@@ -172,7 +172,8 @@ Argument | Type
 {c:line} | an int variable, where the cursor is
 {c:column} | an int variable, the screen column
 .end
-Result: 1, or 0 for no such buffer or a position which is not in the text.
+Result: true, or false for no such buffer or a position which is not in the
+text.
 Messages: none.
 Related: {c:buffer_cursor}, {x:prog-primitives-windows-buffer-cursor}.
 
@@ -214,7 +215,7 @@ Arguments:
 Argument | Type
 {c:id} | an int, the number of a buffer; 0 is the current buffer
 .end
-Result: 1, or 0 if there is no such buffer.
+Result: true, or false if there is no such buffer.
 Messages: none.
 Related: {c:buffer_mark}, {x:prog-primitives-windows-buffer-mark}.
 
@@ -231,8 +232,8 @@ Argument | Type
 {c:line} | an int, a line from 0
 {c:offset} | an int, a byte offset in the line from 0
 .end
-Result: 1, or 0 for no such buffer, a kind which is not 1 to 4 or a position
-which is not in the text.
+Result: true, or false for no such buffer, a kind which is not 1 to 4 or a
+position which is not in the text.
 Messages: none.
 Related: {c:buffer_mark}, {x:prog-primitives-windows-buffer-mark}.
 
@@ -314,8 +315,8 @@ Argument | Type
 {c:end_offset} | an int, a byte offset in the line from 0
 {c:hex} | a string variable
 .end
-Result: 1, or 0 for a range which is not valid or too large; {c:inq_core_error}
-says which.
+Result: true, or false for a range which is not valid or too large;
+{c:inq_core_error} says which.
 Messages: none.
 Related: {c:buffer_replace_hex}, {x:prog-primitives-windows-buffer-replace-hex}.
 
@@ -390,7 +391,7 @@ Arguments:
 Argument | Type
 {c:id} | an int, the number of a buffer; 0 is the current buffer
 .end
-Result: 1, or 0 if the buffer was not watched.
+Result: true, or false if the buffer was not watched.
 Messages: none.
 Related: {c:buffer_watch}, {x:prog-primitives-windows-buffer-watch}.
 
@@ -429,7 +430,7 @@ Argument | Type
 {c:id} | an int, the number of a buffer; 0 is the current buffer
 {c:command} | a string, a command of the caller
 .end
-Result: 1, or 0 with the reason in {c:inq_core_error}.
+Result: true, or false with the reason in {c:inq_core_error}.
 Messages: none.
 Related: {c:buffer_unwatch}, {x:prog-primitives-windows-buffer-unwatch}.
 
@@ -759,7 +760,7 @@ Arguments:
 Argument | Type
 Further values | Any number of values.
 .end
-Result: 1 if the buffer (the number given, else the current one) is a system
+Result: true if the buffer (the number given, else the current one) is a system
 buffer, one made with {c:create_buffer} for the use of a macro; else 0.
 Messages: none.
 Related: {c:create_buffer}, {x:prog-primitives-windows-create-buffer}.
@@ -1106,7 +1107,7 @@ Argument | Type
 {c:end_line} | an int
 {c:end_column} | an int
 .end
-Result: 1, or 0 with a message.
+Result: true, or false with a message.
 Messages: A message is written in the cases named above.
 Related: {c:create_buffer}, {x:prog-primitives-windows-create-buffer}.
 
@@ -1189,7 +1190,7 @@ Argument | Type
 {c:window} | an int, the number of a window; 0 is the current window
 {c:fields} | a list variable
 .end
-Result: 1, or 0 if there is no such window.
+Result: true, or false if there is no such window.
 Messages: none.
 Related: {c:window_list}, {x:prog-primitives-windows-window-list}.
 
@@ -1227,6 +1228,6 @@ close ends a zoom.
 zoom_window ()
 .end
 Arguments: none.
-Result: 1 if it is zoomed now.
+Result: true if it is zoomed now.
 Messages: none.
 Related: {c:window_color}, {x:prog-primitives-windows-window-color}.

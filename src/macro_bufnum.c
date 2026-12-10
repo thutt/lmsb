@@ -336,10 +336,10 @@ prim_buffer_range_ok(struct macro_call *call)
     entry = editor != NULL ? entry_by_number(editor, macro_arg_int(call, 0)) :
         NULL;
     if (entry == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
 
-    return macro_return_int(call, range_valid(entry->buffer,
+    return macro_return_bool(call, range_valid(entry->buffer,
                                               macro_arg_int(call, 1),
                                               macro_arg_int(call, 2),
                                               macro_arg_int(call, 3),
@@ -359,10 +359,10 @@ prim_buffer_position_ok(struct macro_call *call)
     entry = editor != NULL ? entry_by_number(editor, macro_arg_int(call, 0)) :
         NULL;
     if (entry == NULL || line < 0 || offset < 0) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
 
-    return macro_return_int(call, position_valid(entry->buffer,
+    return macro_return_bool(call, position_valid(entry->buffer,
                                                  conv_size(line),
                                                  conv_size(offset)));
 }
@@ -380,7 +380,7 @@ prim_buffer_end(struct macro_call *call)
     entry = editor != NULL ? entry_by_number(editor, macro_arg_int(call, 0)) :
         NULL;
     if (entry == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     buffer_end_position(entry->buffer, &line, &offset);
     if (macro_out_int(call, 1, conv_i64(line)) != 0 ||
@@ -388,7 +388,7 @@ prim_buffer_end(struct macro_call *call)
         return 1;
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -406,20 +406,20 @@ prim_buffer_read_hex(struct macro_call *call)
     int rc;
 
     if (editor == NULL || core == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     entry = entry_by_number(editor, macro_arg_int(call, 0));
     if (entry == NULL) {
         macro_core_set_error(core, "There is no such buffer.");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (range_valid(entry->buffer, macro_arg_int(call, 1),
                     macro_arg_int(call, 2), macro_arg_int(call, 3),
                     macro_arg_int(call, 4)) == 0) {
         macro_core_set_error(core, "The range is not valid.");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     memset(&text, 0, sizeof text);
     collect_range(entry->buffer, conv_size(macro_arg_int(call, 1)),
@@ -431,14 +431,14 @@ prim_buffer_read_hex(struct macro_call *call)
         macro_core_set_error(core, "The range is too large (more than %d "
                              "bytes); read it in pieces.", BUFNUM_TEXT_MAX);
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     hex = core_hex_encode(text.data != NULL ? text.data : "", text.length);
     free(text.data);
     if (hex == NULL) {
         macro_core_set_error(core, "Out of memory.");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     rc = macro_out_string(call, 5, hex);
     free(hex);
@@ -446,7 +446,7 @@ prim_buffer_read_hex(struct macro_call *call)
         return 1;
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -549,7 +549,7 @@ prim_buffer_cursor(struct macro_call *call)
     entry = editor != NULL ? entry_by_number(editor, macro_arg_int(call, 0)) :
         NULL;
     if (entry == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     view = target_view(editor, entry);
     view_validate(view);
@@ -561,7 +561,7 @@ prim_buffer_cursor(struct macro_call *call)
         return 1;
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -583,7 +583,7 @@ prim_buffer_goto(struct macro_call *call)
     if (entry == NULL || line < 0 || offset < 0 ||
         position_valid(entry->buffer, conv_size(line), conv_size(offset)) ==
         0) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (conv_size(line) < buffer_line_count(entry->buffer)) {
         column = buffer_column_of_offset(entry->buffer, conv_size(line),
@@ -596,7 +596,7 @@ prim_buffer_goto(struct macro_call *call)
         return 1;
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -646,7 +646,7 @@ prim_buffer_mark_set(struct macro_call *call)
         marks_kind_valid(conv_int(kind)) == 0 ||
         position_valid(entry->buffer, conv_size(line), conv_size(offset)) ==
         0) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (conv_size(line) < buffer_line_count(entry->buffer)) {
         column = buffer_column_of_offset(entry->buffer, conv_size(line),
@@ -655,10 +655,10 @@ prim_buffer_mark_set(struct macro_call *call)
     if (marks_drop(bufferlist_marks(&editor->buffers, entry),
                    marks_kind_of(conv_int(kind)), conv_size(line),
                    column) != 0) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -671,11 +671,11 @@ prim_buffer_mark_clear(struct macro_call *call)
     entry = editor != NULL ? entry_by_number(editor, macro_arg_int(call, 0)) :
         NULL;
     if (entry == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     marks_raise(bufferlist_marks(&editor->buffers, entry));
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -786,16 +786,16 @@ prim_buffer_watch(struct macro_call *call)
     size_t i;
 
     if (editor == NULL || core == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     entry = entry_by_number(editor, macro_arg_int(call, 0));
     if (entry == NULL) {
         macro_core_set_error(core, "There is no such buffer.");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (watch_find(&editor->macros, entry->id) != NULL) {
-        return macro_return_int(call, 1);
+        return macro_return_bool(call, true);
     }
     table = bufnum_of(&editor->macros);
     for (i = 0; table != NULL && i < WATCH_MAX; i++) {
@@ -807,7 +807,7 @@ prim_buffer_watch(struct macro_call *call)
     if (watch == NULL) {
         macro_core_set_error(core, "Too many buffers are watched.");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     watch->command = copy_text(macro_arg_string(call, 1));
     watch->module = module != NULL ? copy_text(module) : NULL;
@@ -820,10 +820,10 @@ prim_buffer_watch(struct macro_call *call)
         watch_release(watch);
         macro_core_set_error(core, "The buffer cannot be watched.");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -850,11 +850,11 @@ prim_buffer_unwatch(struct macro_call *call)
         NULL;
     watch = entry != NULL ? watch_find(&editor->macros, entry->id) : NULL;
     if (watch == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     watch_stop(watch);
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -1114,7 +1114,7 @@ prim_window_info(struct macro_call *call)
     window = editor != NULL ? window_by_number(editor, macro_arg_int(call, 0))
         : NULL;
     if (window == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     view = windows_view(&editor->windows, window);
     field[0] = window->entry->id;
@@ -1150,7 +1150,7 @@ prim_window_info(struct macro_call *call)
         return 1;
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 

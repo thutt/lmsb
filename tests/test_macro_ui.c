@@ -274,7 +274,7 @@ run_source(struct fixture *fx, const char *source, const char *name)
                           &error) != 0 ||
         macro_call(fx->engine, name, NULL, 0, &result, &error) != 0) {
         macro_error_format(&error, fx->error, sizeof fx->error);
-    } else if (result.type == MACRO_INT) {
+    } else if (RESULT_IS_NUMBER(result)) {
         value = result.i;
     }
     macro_value_clear(&result);
@@ -288,7 +288,7 @@ run(struct fixture *fx, const char *body)
 {
     char source[8192];
 
-    snprintf(source, sizeof source, "module t { int t() { %s } }", body);
+    snprintf(source, sizeof source, "module t { t() { %s } }", body);
 
     return run_source(fx, source, "t::t");
 }
@@ -452,7 +452,7 @@ test_font_primitives(void)
         "  }"
         "  int inq() {"
         "    string f; int s; int ok;"
-        "    ok = inq_font(f, s);"
+        "    ok = bool_to_int(inq_font(f, s));"
         "    if (ok == 0) { return 0 - 1; }"
         "    if (f != \"Beta\") { return 100; }"
         "    return s;"

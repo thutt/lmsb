@@ -53,4 +53,10 @@ same_number(double actual, double wanted)
         }                                                                 \
     } while (0)
 
+/*
+ * Whether the result of a macro is a number for a test of C: an int, or a
+ * bool, which reads as 1 for true and 0 for false.
+ */
+#define RESULT_IS_NUMBER(r) ((r).type == MACRO_INT || (r).type == MACRO_BOOL)
+
 #endif

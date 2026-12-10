@@ -85,7 +85,7 @@ module bookmarks {
     }
 
 
-    static int valid(int number)
+    static bool valid(int number)
     {
         return number >= 0 && number < 100;
     }
@@ -103,14 +103,14 @@ module bookmarks {
 
 
     /* Put a number at a line and screen column (both from one) of a buffer.
-     * Returns 1 if the buffer and the line exist. */
-    static int place(int number, int buffer, int line, int column)
+     * Returns true if the buffer and the line exist. */
+    static bool place(int number, int buffer, int line, int column)
     {
         int offset;
         int extra;
 
         if (!column_offset(buffer, line, column, offset, extra)) {
-            return 0;
+            return false;
         }
         forget(number);
         list_set(slot_buffer, number + 1, buffer);
@@ -120,7 +120,7 @@ module bookmarks {
         list_set(cleared, number + 1, 0);
         used = used + 1;
 
-        return 1;
+        return true;
     }
 
 
@@ -175,7 +175,7 @@ module bookmarks {
         at = 1;
         while (at <= inq_buffer_count()) {
             id = inq_buffer_at(at);
-            if (inq_buffer_info(id, name, file, unused, unused, unused) &&
+            if (inq_buffer_info(id, name, file, unused, unused, unused) != 0 &&
                 file == path) {
                 return id;
             }
@@ -216,7 +216,7 @@ module bookmarks {
         }
         path = list_get(pend_path, number + 1);
         if (path != "") {
-            if (!open_buffer(path)) {
+            if (open_buffer(path) == 0) {
                 return 0;
             }
             claim(inq_buffer(), path);
@@ -353,7 +353,7 @@ module bookmarks {
         string file;
         int unused;
 
-        if (inq_buffer_info(buffer, name, file, unused, unused, unused)) {
+        if (inq_buffer_info(buffer, name, file, unused, unused, unused) != 0) {
             claim(buffer, file);
         }
     }
@@ -446,7 +446,7 @@ module bookmarks {
 
     /* Alt-J: the menu of the bookmarks which are dropped; the person chooses
      * one and goes there.  Returns 1 if a bookmark was chosen. */
-    int jump_key(void)
+    bool jump_key(void)
     {
         list items;
         list numbers;
@@ -466,7 +466,7 @@ module bookmarks {
         if (list_count(items) == 0) {
             error("There are no bookmarks.");
 
-            return 0;
+            return false;
         }
         choice = dialog::pick("Bookmarks", items);
 
@@ -475,13 +475,13 @@ module bookmarks {
 
 
     /* Go to the bookmark which is the choice-th of the list of numbers (from
-     * 1).  Returns 1 if the cursor moved, and 0 for no choice. */
-    int go(list numbers, int choice)
+     * 1).  Returns true if the cursor moved, and false for no choice. */
+    bool go(list numbers, int choice)
     {
         if (choice < 1) {
-            return 0;
+            return false;
         }
 
-        return show(list_get(numbers, choice));
+        return show(list_get(numbers, choice)) != 0;
     }
 }

@@ -137,10 +137,10 @@ prim_term_send(struct macro_call *call)
     if (terms == NULL ||
         terms_send(terms, conv_int(macro_arg_int(call, 0)), text,
                    strlen(text)) != 0) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -153,10 +153,10 @@ prim_term_paste(struct macro_call *call)
     if (terms == NULL ||
         terms_paste(terms, conv_int(macro_arg_int(call, 0)), text,
                     strlen(text)) != 0) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -167,10 +167,10 @@ prim_term_close(struct macro_call *call)
 
     if (terms == NULL || terms_close(terms, conv_int(macro_arg_int(call,
                                                                    0))) != 0) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -247,8 +247,8 @@ prim_term_live(struct macro_call *call)
 {
     struct terms *terms = terms_of(call);
 
-    return macro_return_int(call, terms != NULL &&
-                            terms_live(terms, conv_int(macro_arg_int(call,
+    return macro_return_bool(call, terms != NULL &&
+                             terms_live(terms, conv_int(macro_arg_int(call,
                                                                      0))));
 }
 
@@ -261,10 +261,10 @@ prim_term_scrollback(struct macro_call *call)
     if (terms == NULL ||
         terms_scrollback(terms, conv_int(macro_arg_int(call, 0)),
                          macro_arg_int(call, 1) != 0) != 0) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -299,10 +299,10 @@ prim_term_copy(struct macro_call *call)
     if (terms == NULL || what < 0 || what > 2 ||
         terms_copy(terms, conv_int(macro_arg_int(call, 0)),
                    conv_int(what)) != 0) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -347,7 +347,7 @@ prim_term_paste_marked(struct macro_call *call)
         marks_block(&editor->marks->marks, editor->marks->view->line,
                     editor->marks->view->column, &block) != 0 ||
         block.empty != 0) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (scrap_extract(editor->marks->buffer, &block, &bytes, &length,
                       &width) != 0) {
@@ -357,7 +357,7 @@ prim_term_paste_marked(struct macro_call *call)
                          length) == 0;
     free(bytes);
 
-    return macro_return_int(call, length > 0 && result != 0);
+    return macro_return_bool(call, length > 0 && result != 0);
 }
 
 
@@ -368,11 +368,11 @@ prim_term_set_prefix(struct macro_call *call)
     const char *name = macro_arg_string(call, 0);
 
     if (terms == NULL || name[0] == '\0') {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     terms_set_prefix(terms, name);
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 

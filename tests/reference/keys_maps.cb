@@ -37,8 +37,8 @@ module keys_maps {
         keyboard_push(map);
         assign_to_key("<Alt-F12>", "keys_maps::hello");
         trail = inq_assignment("<Alt-F12>");
-        trail += " " + number(inq_keyboard() == map);
-        trail += " " + number(keyboard_pop(0) == map);
+        trail += " " + number(bool_to_int(inq_keyboard() == map));
+        trail += " " + number(bool_to_int(keyboard_pop(0) == map));
         trail += " [" + inq_assignment("<Alt-F12>") + "]";
         return trail;
     }
@@ -70,7 +70,8 @@ module keys_maps {
         assign_to_key("<Alt-F12>", "keys_maps::hello");
         keyboard_pop(0);
         old = use_local_keyboard(map);
-        return number(old) + number(inq_local_keyboard() == map) + " " +
+        return number(old) +
+            number(bool_to_int(inq_local_keyboard() == map)) + " " +
             inq_assignment("<Alt-F12>");
     }
 

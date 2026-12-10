@@ -127,11 +127,13 @@ macro (chapter 9):
 3  Values and variables
 =======================
 
-There are three kinds of value: int (64 bit, wraps round), string (bytes) and
-list (a row of ints and strings).  A variable is declared with its type; the
-ones you do not set are 0, "" and an empty list.  There is no conversion: the
-primitive atoi makes a number of text, and sprintf makes text of a number.  A
-comparison of a string with an int is an error.
+There are four kinds of value: int (64 bit, wraps round), bool (true or
+false), string (bytes) and list (a row of ints, strings and bools).  A
+variable is declared with its type; the ones you do not set are 0, false, ""
+and an empty list.  There is no conversion: the primitive atoi makes a number
+of text, and sprintf makes text of a number.  A comparison of a string with an
+int is an error, and so is the use of a bool as an int: bool_to_int and
+int_to_bool convert, and a bool shows as true or false in sprintf (%s).
 
   [guide_values.cb]
       module guide_values {
@@ -164,7 +166,17 @@ comparison of a string with an int is an error.
               return text;
           }
 
-          // Lists hold ints and strings, counted from ONE.
+          // Bools: a comparison gives true or false, and so do ! && ||.
+          string truth(void)
+          {
+              bool big = 10 > 3;
+              string text;
+
+              sprintf(text, "%s %s %d", big, !big && true, bool_to_int(big));
+              return text;
+          }
+
+          // Lists hold ints, strings and bools, counted from ONE.
           string lists(void)
           {
               list items = [3, "two"];
@@ -185,6 +197,8 @@ comparison of a string with an int is an error.
       result "LMSB|editor"
       run guide_values::conversions
       result "42-x-007"
+      run guide_values::truth
+      result "true false 1"
       run guide_values::lists
       result "4 two 4"
 
@@ -196,7 +210,7 @@ between calls (chapter 8).  A declaration may give a first value, as in
 4  Decisions and loops
 =======================
 
-The conditions of if, while and do are ints: write "if (n != 0)" and "if
+The conditions of if, while and do are bools: write "if (n != 0)" and "if
 (s != \"\")", not "if (n)".  There are while, do ... while, and loop, which
 repeats until a break; there is no for and no continue.  A switch works on an
 int or a string, and every case ends at the next case: there is no falling
@@ -295,7 +309,7 @@ more than one value: the primitives which fill a variable do the same.
               put_parm(1, old);
           }
 
-          int use_swap(void)
+          bool use_swap(void)
           {
               string x = "one";
               string y = "two";
@@ -311,7 +325,7 @@ more than one value: the primitives which fill a variable do the same.
               int sum = 0;
               int value;
 
-              while (get_parm(n, value)) {
+              while (get_parm(n, value) != 0) {
                   sum += value;
                   n++;
               }
@@ -326,7 +340,7 @@ more than one value: the primitives which fill a variable do the same.
 
   [guide_args.expect]
       run guide_args::use_swap
-      result 1
+      result true
       run guide_args::use_total
       result 65
 
@@ -378,7 +392,7 @@ variables.
               int n = 1;
 
               top_of_buffer();
-              while (down()) {
+              while (down() != 0) {
                   n++;
               }
               return n;
@@ -461,7 +475,7 @@ never leaves the cursor in a strange place.
 
               inq_position(line, column);
               if (inq_marked(first_line, first_column, last_line,
-                             last_column)) {
+                             last_column) != 0) {
                   raise_anchor();
               } else {
                   first_line = line;
@@ -652,7 +666,7 @@ mean something else.
           }
 
           // Whether the current buffer has a map of its own.
-          int has_map(void)
+          bool has_map(void)
           {
               return inq_buffer_keyboard() != 0;
           }
@@ -660,10 +674,10 @@ mean something else.
 
   [guide_maps.expect]
       run guide_maps::has_map
-      result 0
+      result false
       run guide_maps::quiet_buffer
       run guide_maps::has_map
-      result 1
+      result true
       key <q>
       message Bye.
 
@@ -779,7 +793,7 @@ files are read anyway.  A small language:
       run guide_langs::toy
       result "guide_toy|Toy language|;"
       run set_language "nonesuch"
-      result 0
+      result false
 
 A file which a person puts in a directory in front of the others replaces the
 language of the same name, so a language can be changed without changing the
@@ -854,7 +868,7 @@ which finds nothing is not an error: the macro looks at the result.
               int old_line = 0;
               int old_column = 0;
 
-              while (search_fwd(word, 0, 0, length, 0)) {
+              while (search_fwd(word, 0, 0, length, 0) != 0) {
                   inq_position(line, column);
                   if (line < old_line ||
                       (line == old_line && column <= old_column)) {

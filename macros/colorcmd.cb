@@ -80,7 +80,7 @@ module colorcmd {
         int best_distance;
         int this_distance;
 
-        if (color_get(role, foreground, background) == 0) {
+        if (!color_get(role, foreground, background)) {
             return fallback;
         }
         wanted = foreground;
@@ -154,7 +154,7 @@ module colorcmd {
 
     /* Nonzero if the palette color with this number has the color value
      * which is written in "other". */
-    static int same(int number, string other)
+    static bool same(int number, string other)
     {
         string palette;
 
@@ -166,7 +166,7 @@ module colorcmd {
 
     /* Nonzero if the pair of a color and the background must be looked at:
      * one of the two is not what it was.  An old number of -1 is none. */
-    static int changed(int number, int old, int background, int old_back)
+    static bool changed(int number, int old, int background, int old_back)
     {
         return number != old || background != old_back;
     }
@@ -214,12 +214,12 @@ module colorcmd {
      * differ from the old ones, and keep them in the configuration.  A role
      * whose color and background are as they were is left as it is.  Returns
      * 1 if something was changed. */
-    int apply_change(int background, int foreground, int title, int message,
+    bool apply_change(int background, int foreground, int title, int message,
                      int error, int old_back, int old_fore, int old_title,
                      int old_message, int old_error)
     {
-        int text_changed;
-        int any;
+        bool text_changed;
+        bool any;
 
         text_changed = changed(foreground, old_fore, background, old_back);
         any = text_changed;
@@ -228,15 +228,15 @@ module colorcmd {
         }
         if (changed(title, old_title, background, old_back)) {
             color_role_set("title", title, background);
-            any = 1;
+            any = true;
         }
         if (changed(message, old_message, background, old_back)) {
             color_role_set("message", message, background);
-            any = 1;
+            any = true;
         }
         if (changed(error, old_error, background, old_back)) {
             color_role_set("error", error, background);
-            any = 1;
+            any = true;
         }
         if (text_changed) {
             color_syntax_table(background, foreground);
@@ -275,7 +275,7 @@ module colorcmd {
 
             return;
         }
-        if (color_table_set(dialog_get_int(handle, "colors"), text) == 0) {
+        if (!color_table_set(dialog_get_int(handle, "colors"), text)) {
             return;
         }
         config_save();
@@ -399,9 +399,9 @@ module colorcmd {
             }
         }
         dialog_free(handle);
-        if (apply_change(background, foreground, title, message_color,
+        if (!apply_change(background, foreground, title, message_color,
                          error_color, old_back, old_fore, old_title,
-                         old_message, old_error) == 0) {
+                         old_message, old_error)) {
             message("Colors not changed.");
 
             return 0;
@@ -501,7 +501,7 @@ module colorcmd {
         color_scheme_name(current);
         index = 0;
         first = 1;
-        while (color_scheme_list(index, name)) {
+        while (color_scheme_list(index, name) != 0) {
             names += name;
             if (name == current) {
                 first = index + 1;
@@ -513,7 +513,7 @@ module colorcmd {
             return 0;
         }
         name = list_get(names, choice);
-        if (color_scheme(name) == 0) {
+        if (!color_scheme(name)) {
             return 0;
         }
         config_save();

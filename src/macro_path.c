@@ -47,13 +47,13 @@ prim_inq_cwd(struct macro_call *call)
     if (getcwd(directory, sizeof directory) == NULL) {
         macro_dir_set_error(".", errno);
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (macro_out_string(call, 0, directory) != 0) {
         return 1;
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -73,20 +73,20 @@ prim_set_cwd(struct macro_call *call)
     if (path[0] == '\0') {
         macro_dir_set_error("(empty)", ENOENT);
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (complete_expand(path, expanded, sizeof expanded) != 0) {
         macro_dir_set_error(path, ENAMETOOLONG);
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (chdir(expanded) != 0) {
         macro_dir_set_error(expanded, errno);
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 

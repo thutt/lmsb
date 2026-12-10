@@ -39,7 +39,7 @@ module wp {
      */
     void paragraph_key(void)
     {
-        if (!paragraph()) {
+        if (paragraph() == 0) {
             message("There is no paragraph here.");
         }
     }
@@ -84,7 +84,7 @@ module wp {
         string answer;
 
         answer = "";
-        if (read_string("Right margin (column): ", answer)) {
+        if (read_string("Right margin (column): ", answer) != 0) {
             set_margin_from(answer);
         } else {
             error("Cancelled.");
@@ -93,12 +93,12 @@ module wp {
 
 
     /* Word wrap on or off.  Gives the new state. */
-    int wrap_toggle(void)
+    bool wrap_toggle(void)
     {
-        int now;
+        bool now;
 
         now = !inq_wrap();
-        set_wrap(now);
+        set_wrap(bool_to_int(now));
         if (now) {
             message("Word wrap on, margin %d.", inq_margin());
         } else {
@@ -109,12 +109,12 @@ module wp {
 
 
     /* Justification on or off.  Gives the new state. */
-    int justify_toggle(void)
+    bool justify_toggle(void)
     {
-        int now;
+        bool now;
 
         now = !inq_justify();
-        set_justify(now);
+        set_justify(bool_to_int(now));
         if (now) {
             message("Justify on.");
         } else {
@@ -195,6 +195,13 @@ module wp {
     }
 
 
+    /* The state of a setting which is on or off: true when it is on. */
+    static bool flag(string field)
+    {
+        return setting(field) != 0;
+    }
+
+
     /*
      * End the macro with an error when a margin is not a column from 2 to
      * 1000; who is the name of the function which was called.  The examples
@@ -230,40 +237,40 @@ module wp {
 
 
     /* Turn word wrap on (any value but 0) or off; gives the old state. */
-    int set_wrap(int on)
+    bool set_wrap(int on)
     {
-        int old;
+        bool old;
 
-        old = setting("w");
-        map_set(store, setting_key("w"), on != 0);
+        old = flag("w");
+        map_set(store, setting_key("w"), bool_to_int(on != 0));
 
         return old;
     }
 
 
     /* Whether word wrap is on in the buffer. */
-    int inq_wrap(void)
+    bool inq_wrap(void)
     {
-        return setting("w");
+        return flag("w");
     }
 
 
     /* Turn justification on (any value but 0) or off; gives the old state. */
-    int set_justify(int on)
+    bool set_justify(int on)
     {
-        int old;
+        bool old;
 
-        old = setting("j");
-        map_set(store, setting_key("j"), on != 0);
+        old = flag("j");
+        map_set(store, setting_key("j"), bool_to_int(on != 0));
 
         return old;
     }
 
 
     /* Whether justification is on in the buffer. */
-    int inq_justify(void)
+    bool inq_justify(void)
     {
-        return setting("j");
+        return flag("j");
     }
 
 
@@ -287,7 +294,7 @@ module wp {
 
 
     /* Whether the line is empty or has nothing but blanks. */
-    static int is_empty(string line)
+    static bool is_empty(string line)
     {
         list found;
 
@@ -535,7 +542,7 @@ module wp {
         while (start > 1 && !is_empty(line_at(start - 1))) {
             start--;
         }
-        while (1) {
+        while (1 != 0) {
             end = start;
             if (start < count && !is_empty(line_at(start + 1))) {
                 hanging = indent_columns(indent_of(line_at(start + 1)), 0);
@@ -633,7 +640,7 @@ module wp {
             last = mark_last;
         } else {
             inq_position(line, column);
-            if (!paragraph_bounds(line)) {
+            if (paragraph_bounds(line) == 0) {
                 return 0;
             }
             first = bound_first;
@@ -714,20 +721,21 @@ module wp {
      * margins::left) and the right margin.  The cursor, and the anchor of a
      * mark which stands in the line, keep their place in the text, so that
      * the blanks which the centering adds are not inside a marked block
-     * unless the block really covers them.  Gives 1, or 0 if the cursor is
-     * not on a line.
+     * unless the block really covers them.  Gives true, or false if the
+     * cursor is not on a line.
      */
-    int center_line(void)
+    bool center_line(void)
     {
         list found, replacement;
         string text, fresh;
         int line, column, kind, first_line, first_column, last_line;
-        int last_column, anchored, anchor, first, end, old_start, old_end;
-        int new_start, new_end, blank;
+        int last_column, anchor, first, end, old_start, old_end;
+        int new_start, new_end;
+        bool anchored, blank;
 
         inq_position(line, column);
         if (line > buffer_line_count()) {
-            return 0;
+            return false;
         }
         kind = inq_marked(first_line, first_column, last_line, last_column);
         anchored = kind != 0 && kind != 3 && first_line == line &&
@@ -764,7 +772,7 @@ module wp {
                         centered_column(column - 1, old_start, old_end,
                                         new_start, new_end)) + 1);
 
-        return 1;
+        return true;
     }
 
 
@@ -839,7 +847,7 @@ module wp {
         string text, last;
         int line, column, count;
 
-        if (setting("w") == 0) {
+        if (!flag("w")) {
             return 0;
         }
         inq_position(line, column);
@@ -873,7 +881,7 @@ module wp {
     string format_text(string text, int margin, int justify)
     {
         list lines;
-        int ends;
+        bool ends;
 
         check_margin("wp::format_text", margin);
         lines = list_split(text, "\n");

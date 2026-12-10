@@ -55,7 +55,7 @@ module keys {
                                   initial, answer)) {
             return 0;
         }
-        if (answer == "" || !inq_macro(command_name(answer))) {
+        if (answer == "" || inq_macro(command_name(answer)) == 0) {
             dialog::message_box("Command", "There is no command "
                                 + command_name(answer) + ".");
 
@@ -91,7 +91,8 @@ module keys {
         string key;
         string command;
 
-        if (key::capture(key) && ask_command(key, "", command)) {
+        if (key::capture(key) != 0 &&
+            ask_command(key, "", command) != 0) {
             if (save_user_key(key, command)) {
                 message("%s now runs %s.", key, command);
             }
@@ -113,7 +114,7 @@ module keys {
         list_append(actions, "Back to the system table");
         chosen = dialog::pick("Key " + key, actions);
         if (chosen == 1) {
-            if (ask_command(key, command_of(assignment), command)) {
+            if (ask_command(key, command_of(assignment), command) != 0) {
                 save_user_key(key, command);
             }
         } else if (chosen == 2) {
@@ -187,7 +188,7 @@ module keys {
 
 
     /* Whether the text starts with the prefix. */
-    static int starts_with(string text, string prefix)
+    static bool starts_with(string text, string prefix)
     {
         return substr(text, 1, strlen(prefix)) == prefix;
     }
@@ -270,7 +271,7 @@ module keys {
     {
         string text;
 
-        if (full) {
+        if (full != 0) {
             sprintf(text, "Key bindings: %d keys.  Shift-F1 shows only the "
                     + "keys and what they do.", count);
         } else {
@@ -341,7 +342,7 @@ module keys {
         rest = substr(key, 2, strlen(key) - 2);
         prefix = "";
         more = 1;
-        while (more) {
+        while (more != 0) {
             more = 0;
             if (starts_with(rest, "Shift-")) {
                 prefix = prefix + "Shift-";
@@ -441,7 +442,7 @@ module keys {
                                int full, int key_width, int command_width,
                                int text_width)
     {
-        if (!full) {
+        if (full == 0) {
             if (text == "") {
                 text = command;
             }
@@ -541,7 +542,7 @@ module keys {
         int text_width;
         int room;
         int cell;
-        int two_columns;
+        bool two_columns;
         int total;
         int used;
 
@@ -598,7 +599,7 @@ module keys {
         }
 
         /* The widths of the columns which give way to the key column. */
-        if (full) {
+        if (full != 0) {
             room = cell - key_width - 4;
             text_width = smaller(room - command_width, 39);
             if (text_width < 12) {

@@ -149,6 +149,15 @@ macro_value_set_string_n(struct macro_value *value, const char *text,
 }
 
 
+void
+macro_value_set_bool(struct macro_value *value, bool truth)
+{
+    macro_value_clear(value);
+    value->type = MACRO_BOOL;
+    value->i = truth ? 1 : 0;
+}
+
+
 int
 macro_value_set_string(struct macro_value *value, const char *text)
 {
@@ -245,7 +254,8 @@ macro_list_append(struct macro_list *list, const struct macro_value *value)
 {
     struct macro_value copy;
 
-    if (value->type != MACRO_INT && value->type != MACRO_STRING) {
+    if (value->type != MACRO_INT && value->type != MACRO_STRING &&
+        value->type != MACRO_BOOL) {
         return 1;
     }
     if (list->count == list->capacity) {

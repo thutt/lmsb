@@ -33,9 +33,9 @@ module help_data {
 
 
     /* Note a failed check; the first message stays. */
-    static void check(int ok, string what)
+    static void check(bool ok, string what)
     {
-        if (ok == 0 && failed == "") {
+        if (!ok && failed == "") {
             failed = what;
         }
     }
@@ -580,14 +580,14 @@ module help_data {
             k = 1;
             while (k <= list_count(text)) {
                 if (helpdata::find(list_get(text, k)) == 0) {
-                    check(0, "topic " + helpdata::name(topic) + ": see " +
+                    check(false, "topic " + helpdata::name(topic) + ": see " +
                           list_get(text, k) + " is no topic");
                 }
                 k++;
             }
             if (helpdata::group(topic) != "" &&
                 helpdata::find(helpdata::group(topic)) == 0) {
-                check(0, "topic " + helpdata::name(topic) + ": group " +
+                check(false, "topic " + helpdata::name(topic) + ": group " +
                       helpdata::group(topic) + " is no topic");
             }
             text = helpdata::page(topic);
@@ -601,7 +601,7 @@ module help_data {
                     while (start != 0) {
                         if (helpdata::find(helpdata::link_name()) == 0) {
                             bad = helpdata::link_name();
-                            check(0, "topic " + helpdata::name(topic) +
+                            check(false, "topic " + helpdata::name(topic) +
                                   ": the link " + bad + " is no topic");
                         }
                         start = helpdata::link_next(line, start);

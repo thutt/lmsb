@@ -57,9 +57,14 @@ Shift {c:>>} | Arithmetic: copies the sign bit.  {c:-8 >> 1} is -4 and
  | {c:-1 >> 63} is -1.
 A shift count outside 0 to 63 | The error "shift count N is not from 0 to 63".
 Complement {c:~} | The bit complement.
-Comparisons, {c:!}, {c:&&}, {c:||} | True or false, held as the numbers 1 and 0.
- {c:&&} and {c:||} do not run the
- | right side when the left side decides.
+Comparisons, {c:!}, {c:&&}, {c:||} | A bool: true or false.  {c:&&} and
+ | {c:||} do not run the right side
+ | when the left side decides.  The
+ | operands of {c:!}, {c:&&} and
+ | {c:||} are bools.  Two bools can
+ | be compared with {c:==} and
+ | {c:!=}; no other operator takes
+ | a bool.
 .end
 
 .h2 Assignment [prog-macro-expressions-assignment]
@@ -96,9 +101,14 @@ items are ints or strings.
 
 .h2 Conditions [prog-macro-expressions-conditions]
 A condition is the test of {c:if}, {c:while}, {c:do} and {c:?:}, and an operand
-of {c:!}, {c:&&} and {c:||}.  It must be an int: a string or a list there is the
-error "a condition must be an int, not string".  Every int that is not 0 is
-true.  The conditional {c:?:} gives the side that is taken, of any type.
+of {c:!}, {c:&&} and {c:||}.  It must be a bool: a string or a list there is
+the error "a condition must be true or false, not string".  An int there is
+the error "a condition must be true or false, not int": write {c:n != 0}.
+The environment variable {c:LMSB_CONDITION_MODE} chooses another mode for the
+lint of the macro files: {c:lax} accepts an int (every int that is not 0 is
+true) and {c:warn} accepts it and reports every such place once, with its
+file, its line and its macro.  The conditional {c:?:} gives the side that is
+taken, of any type.
 
 .h2 Calls in expressions [prog-macro-expressions-calls]
 A call is a name followed by arguments in parentheses.  The arguments are
@@ -124,8 +134,9 @@ module ex_ops {
         int a = 5;
         string text;
 
-        sprintf(text, "%d %d %d %d", a > 3 && a < 10, a == 5 || 1 / 0,
-                !a, a ? 10 : 20);
+        sprintf(text, "%s %s %s %d", a > 3 && a < 10,
+                a == 5 || 1 / 0 == 1, !(a == 5),
+                a == 5 ? 10 : 20);
         return text;
     }
 
@@ -133,7 +144,7 @@ module ex_ops {
     {
         string text;
 
-        sprintf(text, "%d %d %d", "Z" < "a", "ab" < "abc", "x" == "x");
+        sprintf(text, "%s %s %s", "Z" < "a", "ab" < "abc", "x" == "x");
         return text;
     }
 
@@ -155,9 +166,9 @@ module ex_ops {
         return (a++, a) * 10 + b;
     }
 }
-# numbers returns "14 -3 -1 -4 16".  logic returns "1 1 0 10": the
-# division by 0 is never run.  compare returns "1 1 1".  build returns
-# [1, 2, 3, "four"].  assign returns 74.
+# numbers returns "14 -3 -1 -4 16".  logic returns "true true false 10":
+# the division by 0 is never run.  compare returns "true true true".
+# build returns [1, 2, 3, "four"].  assign returns 74.
 .end
 
 .h2 Related [prog-macro-expressions-related]

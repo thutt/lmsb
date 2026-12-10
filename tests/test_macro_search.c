@@ -104,7 +104,7 @@ go(struct fixture *fx, const char *body)
     struct macro_error error;
     int64_t value = BAD;
 
-    snprintf(source, sizeof source, "module t { int t() { %s } }", body);
+    snprintf(source, sizeof source, "module t { t() { %s } }", body);
     memset(&result, 0, sizeof result);
     if (macro_load_string(fx->editor.engine, "t.cb", source, strlen(source),
                           &error) != 0 ||
@@ -114,7 +114,7 @@ go(struct fixture *fx, const char *body)
         macro_error_format(&error, text, sizeof text);
         snprintf(fx->editor.message, sizeof fx->editor.message, "%s", text);
         fx->editor.message_is_error = 1;
-    } else if (result.type == MACRO_INT) {
+    } else if (RESULT_IS_NUMBER(result)) {
         value = result.i;
     }
     macro_value_clear(&result);
@@ -267,7 +267,7 @@ test_search_prims(void)
     run(&fx, "move_abs 1 1");
     CHECK(go(&fx, FWD("{t}{w}{o}", "1", "1", "0", "f")) == 3);
     CHECK(go(&fx, "int a; int b; int c; int d; int f; "
-            "f = inq_search_match(a, b, c, d); "
+            "f = bool_to_int(inq_search_match(a, b, c, d)); "
             "return f * 10000 + a * 1000 + b * 100 + c * 10 + d;") == 11518);
     CHECK(go(&fx, "string s; int f; f = inq_search_tag(1, s); "
             "if (s != \"w\") { return 100; } return f;") == 1);

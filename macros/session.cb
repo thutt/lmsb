@@ -123,7 +123,7 @@ module session {
         string line;
         int end;
 
-        if (!state_section_get("settings", text)) {
+        if (state_section_get("settings", text) == 0) {
             return;
         }
         loop {
@@ -176,7 +176,7 @@ module session {
         keep_settings();
         session_ring::save();
         bookmarks::save_state();
-        if (state_save()) {
+        if (state_save() != 0) {
             message("Session saved.");
         }
     }
@@ -206,7 +206,7 @@ module session {
     {
         string text;
 
-        if (state_history_get(name, 0, text)) {
+        if (state_history_get(name, 0, text) != 0) {
             return text;
         }
 

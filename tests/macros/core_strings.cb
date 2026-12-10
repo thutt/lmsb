@@ -199,16 +199,16 @@ module core_strings {
         map_set(a, "y", "text");
         map_set(b, "x", 2);
         if (map_get(a, "x") != 1 || map_get(a, "y") != "text" ||
-            map_get(b, "x") != 2 || map_has(a, "z") != 0 ||
-            map_has(a, "x") != 1 || map_count(a) != 2) {
+            map_get(b, "x") != 2 || map_has(a, "z") ||
+            !map_has(a, "x") || map_count(a) != 2) {
             return "set and get";
         }
         map_set(a, "x", "now text");
         if (map_get(a, "x") != "now text" || map_count(a) != 2) {
             return "replace a value";
         }
-        if (map_remove(a, "x") != 1 || map_remove(a, "x") != 0 ||
-            map_has(a, "x") != 0 || map_count(a) != 1) {
+        if (!map_remove(a, "x") || map_remove(a, "x") ||
+            map_has(a, "x") || map_count(a) != 1) {
             return "remove";
         }
         while (i < 5000) {
@@ -227,8 +227,8 @@ module core_strings {
             }
             i++;
         }
-        if (map_count(b) != 2501 || map_has(b, "key4") != 0 ||
-            map_has(b, "key5") != 1 || list_count(map_keys(b)) != 2501) {
+        if (map_count(b) != 2501 || map_has(b, "key4") ||
+            !map_has(b, "key5") || list_count(map_keys(b)) != 2501) {
             return "removal of many keys " + num(map_count(b));
         }
         if (list_get(map_keys(a), 1) != "y") {
@@ -249,8 +249,8 @@ module core_strings {
             hex_to_bytes("48656C6C6F") != "Hello") {
             return "hex_to_bytes";
         }
-        if (hex_decode_ok("00") != 0 || hex_decode_ok("4g") != 0 ||
-            hex_decode_ok("414") != 0 || hex_decode_ok("4142") != 1) {
+        if (hex_decode_ok("00") || hex_decode_ok("4g") ||
+            hex_decode_ok("414") || !hex_decode_ok("4142")) {
             return "hex_decode_ok";
         }
         return "";
@@ -292,7 +292,7 @@ module core_strings {
         }
         // Bytes appended as hexadecimal text, to the current buffer (0).
         n = buffer_line_count();
-        if (buffer_append_hex(0, "78790a7a") != 1) {
+        if (!buffer_append_hex(0, "78790a7a")) {
             return "buffer_append_hex: " + inq_core_error();
         }
         buffer_get_lines(n + 1, 2, l);
@@ -309,16 +309,16 @@ module core_strings {
         if (show(l) != "zz?B,A" || buffer_line_count() != n + 3) {
             return "buffer_append_hex line end: " + show(l);
         }
-        if (buffer_append_hex(0, "") != 1 || buffer_line_count() != n + 3) {
+        if (!buffer_append_hex(0, "") || buffer_line_count() != n + 3) {
             return "buffer_append_hex empty";
         }
-        if (buffer_append_hex(0, "4") != 0 || inq_core_error() == "") {
+        if (buffer_append_hex(0, "4") || inq_core_error() == "") {
             return "buffer_append_hex odd text";
         }
-        if (buffer_append_hex(0, "zz") != 0 || buffer_line_count() != n + 3) {
+        if (buffer_append_hex(0, "zz") || buffer_line_count() != n + 3) {
             return "buffer_append_hex not hexadecimal";
         }
-        if (buffer_append_hex(9999, "41") != 0 || inq_core_error() == "") {
+        if (buffer_append_hex(9999, "41") || inq_core_error() == "") {
             return "buffer_append_hex of a missing buffer";
         }
         if (inq_modified() == 0) {
@@ -330,7 +330,7 @@ module core_strings {
         if (buffer_mark_saved(9999) != 0) {
             return "buffer_mark_saved of a missing buffer";
         }
-        if (write_file_lines("lines.txt", ["alpha", "beta", 3]) != 1) {
+        if (!write_file_lines("lines.txt", ["alpha", "beta", 3])) {
             return "write_file_lines: " + inq_core_error();
         }
         if (read_file_lines("lines.txt", l) != 3 || show(l) != "alpha,beta,3") {
@@ -345,20 +345,20 @@ module core_strings {
          * buffer; neither touches the modified flag by itself. */
         buffer_append_hex(0, "410d0a42");
         buffer_mark_saved(0);
-        if (buffer_write_file(0, "copies/deep/buffer.txt") != 1 ||
+        if (!buffer_write_file(0, "copies/deep/buffer.txt") ||
             inq_modified() != 0) {
             return "buffer_write_file: " + inq_core_error();
         }
         n = buffer_line_count();
-        if (buffer_write_file(0, "copies/deep/buffer.txt") != 1 ||
-            file_mtime("copies/deep/buffer.txt", secs, nanos) != 1 ||
+        if (!buffer_write_file(0, "copies/deep/buffer.txt") ||
+            !file_mtime("copies/deep/buffer.txt", secs, nanos) ||
             secs < 1000000000) {
             return "buffer_write_file again or file_mtime";
         }
-        if (file_mtime("copies/no-such-file.txt", secs, nanos) != 0) {
+        if (file_mtime("copies/no-such-file.txt", secs, nanos)) {
             return "file_mtime of a missing file";
         }
-        if (buffer_read_file(0, "lines.txt") != 1 ||
+        if (!buffer_read_file(0, "lines.txt") ||
             buffer_line_count() != 3 || inq_modified() != 0) {
             return "buffer_read_file: " + inq_core_error();
         }
@@ -366,7 +366,7 @@ module core_strings {
         if (show(l) != "alpha,beta,3") {
             return "buffer_read_file text: " + show(l);
         }
-        if (buffer_read_file(0, "copies/deep/buffer.txt") != 1 ||
+        if (!buffer_read_file(0, "copies/deep/buffer.txt") ||
             buffer_line_count() != n) {
             return "buffer_read_file of the copy";
         }
@@ -374,17 +374,17 @@ module core_strings {
         if (show(l) != "AA,B") {
             return "the copy keeps the text: " + show(l);
         }
-        if (buffer_write_file(0, "copies/deep/buffer.txt") != 1 ||
-            buffer_read_file(0, "copies/deep/buffer.txt") != 1 ||
+        if (!buffer_write_file(0, "copies/deep/buffer.txt") ||
+            !buffer_read_file(0, "copies/deep/buffer.txt") ||
             buffer_line_count() != n) {
             return "the copy is the same after another round";
         }
-        if (buffer_read_file(0, "no-such-file.txt") != 0 ||
+        if (buffer_read_file(0, "no-such-file.txt") ||
             inq_core_error() == "") {
             return "buffer_read_file of a missing file";
         }
-        if (buffer_write_file(9999, "copies/none.txt") != 0 ||
-            buffer_read_file(9999, "lines.txt") != 0 ||
+        if (buffer_write_file(9999, "copies/none.txt") ||
+            buffer_read_file(9999, "lines.txt") ||
             inq_core_error() == "") {
             return "buffer_write_file or buffer_read_file of a missing buffer";
         }
@@ -419,14 +419,14 @@ module core_strings {
         if (!string_unquote(q, v) || bytes_to_hex(v) != "7801ff7f") {
             return "string_unquote of bytes: " + bytes_to_hex(v);
         }
-        if (string_unquote("no quote", v) != 0 ||
-            string_unquote("\"open", v) != 0 ||
-            string_unquote("\"a\" b", v) != 0 ||
-            string_unquote("\"bad \\q\"", v) != 0 ||
-            string_unquote("\"zero \\x00\"", v) != 0) {
+        if (string_unquote("no quote", v) ||
+            string_unquote("\"open", v) ||
+            string_unquote("\"a\" b", v) ||
+            string_unquote("\"bad \\q\"", v) ||
+            string_unquote("\"zero \\x00\"", v)) {
             return "string_unquote of a bad text";
         }
-        if (string_unquote(string_quote(""), v) != 1 || v != "") {
+        if (!string_unquote(string_quote(""), v) || v != "") {
             return "string_unquote of an empty text";
         }
         if (string_hash("") != "cbf29ce484222325" ||
@@ -434,10 +434,11 @@ module core_strings {
             strlen(string_hash("/a/b.c")) != 16) {
             return "string_hash: " + string_hash("a");
         }
-        if (inq_pid() <= 1 || !pid_alive(inq_pid()) || !pid_alive(1)) {
+        if (inq_pid() <= 1 || pid_alive(inq_pid()) == 0 || pid_alive(1) == 0) {
             return "pid_alive of live processes";
         }
-        if (pid_alive(0) || pid_alive(-5) || pid_alive(2000000000)) {
+        if (pid_alive(0) != 0 || pid_alive(-5) != 0 ||
+            pid_alive(2000000000) != 0) {
             return "pid_alive of a process which is not there";
         }
         file_realpath("/usr/../usr/bin/nonesuch-file", whole);

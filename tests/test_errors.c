@@ -163,7 +163,7 @@ run(const char *body)
     if (source == NULL) {
         return value;
     }
-    sprintf(source, "module t { int a; string u; int t() { %s } }", body);
+    sprintf(source, "module t { int a; string u; t() { %s } }", body);
     memset(&result, 0, sizeof result);
     if (macro_load_string(editor.engine, "t.cb", source, strlen(source),
                           &error) != 0 ||
@@ -172,7 +172,7 @@ run(const char *body)
 
         macro_error_format(&error, text, sizeof text);
         printf("  run failed: %s\n", text);
-    } else if (result.type == MACRO_INT) {
+    } else if (RESULT_IS_NUMBER(result)) {
         value = result.i;
     }
     macro_value_clear(&result);

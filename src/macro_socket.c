@@ -718,12 +718,12 @@ prim_socket_write(struct macro_call *call)
     sk = find_socket(core, macro_arg_int(call, 0));
     if (sk == NULL || sk->kind != SK_CONNECTION ||
         sk->closing != 0 || sk->failed != 0) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (sk->out_length - sk->out_off + length > SOCK_OUT_MAX) {
         macro_core_set_error(core, "The output queue of the socket is full.");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (sk->out_length + length > sk->out_capacity) {
         size_t capacity = (sk->out_length + length) * 2;
@@ -732,7 +732,7 @@ prim_socket_write(struct macro_call *call)
         if (bigger == NULL) {
             macro_core_set_error(core, "Out of memory.");
 
-            return macro_return_int(call, 0);
+            return macro_return_bool(call, false);
         }
         sk->out = bigger;
         sk->out_capacity = capacity;
@@ -741,7 +741,7 @@ prim_socket_write(struct macro_call *call)
     sk->out_length += length;
     socket_flush(sk);
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -756,19 +756,19 @@ prim_socket_close(struct macro_call *call)
     }
     sk = find_socket(core, macro_arg_int(call, 0));
     if (sk == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (sk->kind == SK_CONNECTION && macro_arg_int(call, 1) != 0) {
         socket_flush(sk);
         if (sk->out_length > sk->out_off && sk->failed == 0) {
             sk->closing = 1;
 
-            return macro_return_int(call, 1);
+            return macro_return_bool(call, true);
         }
     }
     socket_release(sk);
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 

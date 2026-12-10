@@ -26,12 +26,14 @@ module keys_user {
     {
         string trail;
 
-        trail = number(save_user_key("<Alt-F12>", "keys_user::hello"));
+        trail = number(bool_to_int(save_user_key("<Alt-F12>",
+            "keys_user::hello")));
         trail += inq_assignment("<Alt-F12>") + " ";
-        trail += number(remove_user_key("<Alt-F12>"));
+        trail += number(bool_to_int(remove_user_key("<Alt-F12>")));
         trail += "[" + inq_assignment("<Alt-F12>") + "] ";
-        trail += number(save_user_key("<Alt-F11>", "keys_user::hello"));
-        trail += number(reset_user_key("<Alt-F11>"));
+        trail += number(bool_to_int(save_user_key("<Alt-F11>",
+            "keys_user::hello")));
+        trail += number(bool_to_int(reset_user_key("<Alt-F11>")));
         return trail;
     }
 

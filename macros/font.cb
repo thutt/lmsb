@@ -70,7 +70,7 @@ module font {
         int at;
 
         count = font_names(names);
-        if (count == 0 || inq_font(family, size) == 0) {
+        if (count == 0 || !inq_font(family, size)) {
             message("There is no font to choose.");
 
             return 0;
@@ -109,7 +109,7 @@ module font {
     /* The command of the key F10. */
     void choose(void)
     {
-        while (once()) {
+        while (once() != 0) {
         }
     }
 }

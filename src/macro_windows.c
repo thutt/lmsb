@@ -766,11 +766,11 @@ prim_buffer_set_listed(struct macro_call *call)
     struct bufent *entry = entry_arg(call, 0);
 
     if (entry == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     entry->unlisted = macro_arg_int(call, 1) == 0;
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -1389,7 +1389,7 @@ prim_zoom_window(struct macro_call *call)
     struct macro_editor *ed = editor_of(call);
 
     if (have(call) == 0) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (ed->windows->zoomed != NULL) {
         windows_zoom(ed->windows, 0);
@@ -1397,7 +1397,7 @@ prim_zoom_window(struct macro_call *call)
         windows_zoom(ed->windows, 1);
     }
 
-    return macro_return_int(call, ed->windows->zoomed != NULL);
+    return macro_return_bool(call, ed->windows->zoomed != NULL);
 }
 
 
@@ -1562,7 +1562,7 @@ prim_column_offset(struct macro_call *call)
 
     if (entry == NULL || line < 1 || column < 1 ||
         to_size(line) >= buffer_cursor_lines(entry->buffer)) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     buffer_find_column(entry->buffer, to_size(line), to_size(column), &info);
     if (macro_out_int(call, 3, from_size(info.offset) + 1) != 0 ||
@@ -1571,7 +1571,7 @@ prim_column_offset(struct macro_call *call)
         return 1;
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -1622,7 +1622,7 @@ prim_inq_system(struct macro_call *call)
         return macro_fail(call, "inq_system takes one argument");
     }
     if (ed->buffers == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     entry = ed->buffers->active;
     if (macro_call_count(call) == 1) {
@@ -1634,11 +1634,11 @@ prim_inq_system(struct macro_call *call)
         if (entry == NULL) {
             no_buffer(call);
 
-            return macro_return_int(call, 0);
+            return macro_return_bool(call, false);
         }
     }
 
-    return macro_return_int(call, entry != NULL && entry->scratch != 0);
+    return macro_return_bool(call, entry != NULL && entry->scratch != 0);
 }
 
 
@@ -1687,20 +1687,20 @@ prim_transfer(struct macro_call *call)
     int rc = 0;
 
     if (ed->buffers == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     entry = bufferlist_find_id(ed->buffers, to_int(macro_arg_int(call, 0)));
     if (entry == NULL) {
         no_buffer(call);
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (first_line < 1 || first_column < 1 || last_column < 1 ||
         last_line < first_line ||
         (last_line == first_line && last_column < first_column)) {
         complain(call, "transfer: the positions are not a range of text.");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     last = conv_size(last_line - 1);
     for (line = conv_size(first_line - 1);
@@ -1735,10 +1735,10 @@ prim_transfer(struct macro_call *call)
     if (rc != 0) {
         complain(call, "transfer failed (position or memory).");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 

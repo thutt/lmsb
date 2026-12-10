@@ -47,12 +47,12 @@ module highlight_demo {
         string trail;
 
         set_language("c");
-        trail = number(highlight_inq());
-        trail += number(highlight_set(0));
-        trail += number(highlight_inq());
+        trail = number(bool_to_int(highlight_inq()));
+        trail += number(bool_to_int(highlight_set(0)));
+        trail += number(bool_to_int(highlight_inq()));
         trail += "[" + highlight_role(1, 1) + "]";
-        trail += number(highlight_set(1));
-        trail += number(highlight_inq());
+        trail += number(bool_to_int(highlight_set(1)));
+        trail += number(bool_to_int(highlight_inq()));
         trail += "[" + highlight_role(1, 1) + "]";
         return trail;
     }
@@ -65,10 +65,10 @@ module highlight_demo {
         set_language("c");
         trail = number(highlight_set_limit(10));
         trail += " " + number(highlight_inq_limit());
-        trail += " " + number(highlight_inq());
+        trail += " " + number(bool_to_int(highlight_inq()));
         trail += "[" + highlight_role(1, 1) + "]";
         trail += " " + number(highlight_set_limit(0));
-        trail += " " + number(highlight_inq());
+        trail += " " + number(bool_to_int(highlight_inq()));
         trail += "[" + highlight_role(1, 1) + "]";
         trail += " " + number(highlight_set_limit(-5));
         trail += number(highlight_inq_limit());
@@ -81,10 +81,10 @@ module highlight_demo {
         string trail;
 
         set_language("text");
-        trail = number(highlight_inq());
+        trail = number(bool_to_int(highlight_inq()));
         trail += "[" + highlight_role(1, 1) + "]";
         set_language("python");
-        trail += " " + number(highlight_inq());
+        trail += " " + number(bool_to_int(highlight_inq()));
         return trail;
     }
 }

@@ -65,7 +65,7 @@ module core_jobs {
     {
         string old = "";
 
-        if (map_has(out, key(id)) != 0) {
+        if (map_has(out, key(id))) {
             old = map_get(out, key(id));
         }
         map_set(out, key(id), old + text);
@@ -76,7 +76,7 @@ module core_jobs {
     {
         string old = "";
 
-        if (map_has(err, key(id)) != 0) {
+        if (map_has(err, key(id))) {
             old = map_get(err, key(id));
         }
         map_set(err, key(id), old + text);
@@ -101,7 +101,7 @@ module core_jobs {
 
     static string text_of(int id)
     {
-        if (map_has(out, key(id)) == 0) {
+        if (!map_has(out, key(id))) {
             return "";
         }
         return map_get(out, key(id));
@@ -110,7 +110,7 @@ module core_jobs {
 
     static string end_of(int id)
     {
-        if (map_has(fin, key(id)) == 0) {
+        if (!map_has(fin, key(id))) {
             return "none";
         }
         return map_get(fin, key(id));
@@ -243,7 +243,7 @@ module core_jobs {
     }
 
 
-    int done(void)
+    bool done(void)
     {
         int state = job_state(kill_id);
 

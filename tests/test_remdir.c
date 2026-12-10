@@ -583,7 +583,7 @@ wait_jobs(void)
         answer_ask();
         memset(&result, 0, sizeof result);
         if (macro_execute(ed.engine, "remote::pending", &result, &error) ==
-            0 && result.type == MACRO_INT) {
+            0 && RESULT_IS_NUMBER(result)) {
             left = conv_int(result.i);
         }
         macro_value_clear(&result);
@@ -736,7 +736,7 @@ static const char probe_source[] =
     "        int l;\n"
     "        int c;\n"
     "        int k;\n"
-    "        if (!build::first()) {\n"
+    "        if (build::first() == 0) {\n"
     "            return \"\";\n"
     "        }\n"
     "        build::current();\n"
@@ -941,7 +941,7 @@ run(const char *command)
     if (macro_execute(ed.engine, command, &result, &error) != 0) {
         printf("FAILED: %s: %s\n", command, error.message);
         failures++;
-    } else if (result.type == MACRO_INT) {
+    } else if (RESULT_IS_NUMBER(result)) {
         value = result.i;
     } else if (result.type == MACRO_STRING) {
         snprintf(result_text, sizeof result_text, "%s", result.s);

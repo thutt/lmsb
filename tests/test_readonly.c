@@ -76,7 +76,7 @@ static const char *const test_module =
     "        return inq_marked(a, b, c, d);\n"
     "    }\n"
     "\n"
-    "    int scrap_is_first_line(void)\n"
+    "    bool scrap_is_first_line(void)\n"
     "    {\n"
     "        int kind;\n"
     "        string text;\n"
@@ -105,10 +105,10 @@ static const char *const test_module =
     "        if (substr(scrap, 1, 10) != \"alpha beta\") { return 6; }\n"
     "        drop_anchor(1);\n"
     "        next_word();\n"
-    "        if (!raise_anchor()) { return 7; }\n"
+    "        if (raise_anchor() == 0) { return 7; }\n"
     "        bookmarks::drop(1);\n"
     "        goto_line(4);\n"
-    "        if (!bookmarks::show(1)) { return 8; }\n"
+    "        if (bookmarks::show(1) == 0) { return 8; }\n"
     "        inq_position(line, column);\n"
     "        if (line != 1) { return 9; }\n"
     "        if (split_window(0) == 0) { return 10; }\n"
@@ -187,7 +187,7 @@ run(const char *command, int64_t *number)
         failures++;
     }
     if (number != NULL) {
-        *number = result.type == MACRO_INT ? result.i : -99;
+        *number = RESULT_IS_NUMBER(result) ? result.i : -99;
     }
     macro_value_clear(&result);
 
@@ -449,7 +449,7 @@ test_macro_goes_on(void)
         "        if (delete_char(1) == 0) { count = count + 1; }\n"
         "        insert(\"x\");\n"
         "        count = count + 10;\n"
-        "        if (paste() == 0) { count = count + 100; }\n"
+        "        if (!paste()) { count = count + 100; }\n"
         "        return count;\n"
         "    }\n"
         "}\n";

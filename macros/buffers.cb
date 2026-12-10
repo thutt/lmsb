@@ -43,13 +43,13 @@ module buffers {
 
         inq_buffer_info(id, name, file, modified, scratch, views);
         line = name;
-        if (modified) {
+        if (modified != 0) {
             line = line + " *";
         }
         if (inq_buffer_read_only(id) == 1) {
             line = line + " %";
         }
-        if (scratch) {
+        if (scratch != 0) {
             line = line + " (scratch)";
         }
         if (file != "") {
@@ -247,7 +247,7 @@ module buffers {
             return 0;
         }
         inq_position(line, column);
-        if (!delete_buffer_ask(id)) {
+        if (delete_buffer_ask(id) == 0) {
             return 0;
         }
         show_list(line);
@@ -274,7 +274,7 @@ module buffers {
         list information;
         int id;
 
-        if (!prompt_read("Buffer: ", "buffer", "buffer", "", name)) {
+        if (prompt_read("Buffer: ", "buffer", "buffer", "", name) == 0) {
             message("Cancelled.");
 
             return 0;
@@ -346,7 +346,7 @@ module buffers {
      * changes). */
     void delete_key(void)
     {
-        if (delete_curr_buffer()) {
+        if (delete_curr_buffer() != 0) {
             message("Buffer deleted.");
         }
     }

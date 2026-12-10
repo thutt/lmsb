@@ -180,7 +180,7 @@ run(const char *body)
             "b = build::errors_found; c = build::warnings_found; "
             "return r; } "
             "int co() { l = build::output_lines(); return list_count(l); } "
-            "int t() { %s } }", body);
+            "t() { %s } }", body);
     memset(&result, 0, sizeof result);
     macro_message_clear(editor.engine);
     if (macro_load_string(editor.engine, "t.cb", source, strlen(source),
@@ -192,7 +192,7 @@ run(const char *body)
         if (quiet == 0) {
             printf("  run failed: %s\n", text);
         }
-    } else if (result.type == MACRO_INT) {
+    } else if (RESULT_IS_NUMBER(result)) {
         value = result.i;
     }
     macro_value_clear(&result);

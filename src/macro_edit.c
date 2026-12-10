@@ -1041,8 +1041,8 @@ prim_set_read_only(struct macro_call *call)
 static int
 prim_inq_read_only(struct macro_call *call)
 {
-    return macro_return_int(call,
-                            buffer_read_only(editor_of(call)->view->buffer));
+    return macro_return_bool(call,
+                             buffer_read_only(editor_of(call)->view->buffer));
 }
 
 

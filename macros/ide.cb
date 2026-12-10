@@ -181,7 +181,7 @@ module ide {
         string name;
         string reason;
 
-        if (read_string("Socket: ", name)) {
+        if (read_string("Socket: ", name) != 0) {
             reason = start_server(name);
             if (reason == "") {
                 message("Control server on %s.", where);
@@ -232,7 +232,7 @@ module ide {
 
 
     // Whether the server runs.
-    int running(void)
+    bool running(void)
     {
         return server != 0;
     }
@@ -278,7 +278,7 @@ module ide {
     // Write a line to a client; a client which does not read is cut off.
     static void send_line(int conn, string line)
     {
-        if (socket_write(conn, line + "\n") == 0) {
+        if (!socket_write(conn, line + "\n")) {
             if (socket_state(conn) != 0) {
                 forget_client(conn);
                 socket_close(conn, 0);
@@ -305,10 +305,10 @@ module ide {
 
 
     // The clients which hear a buffer (all=0), or hear every buffer (all=1).
-    static int hears(int conn, int buffer)
+    static bool hears(int conn, int buffer)
     {
-        if (map_has(subs_all, number_text(conn)) != 0) {
-            return 1;
+        if (map_has(subs_all, number_text(conn))) {
+            return true;
         }
         return map_has(subs, number_text(conn) + ":" + number_text(buffer));
     }
@@ -322,7 +322,7 @@ module ide {
 
         while (i <= list_count(ids)) {
             if (socket_listener(list_get(ids, i)) == server &&
-                hears(list_get(ids, i), buffer) != 0) {
+                hears(list_get(ids, i), buffer)) {
                 send_line(list_get(ids, i), line);
             }
             i++;
@@ -337,7 +337,7 @@ module ide {
 
         while (i <= list_count(ids)) {
             if (socket_listener(list_get(ids, i)) == server &&
-                hears(list_get(ids, i), buffer) != 0) {
+                hears(list_get(ids, i), buffer)) {
                 return 1;
             }
             i++;
@@ -408,7 +408,7 @@ module ide {
         i = 1;
         while (i <= list_count(keys)) {
             if (socket_listener(list_get(keys, i)) == server &&
-                map_has(subs_all, number_text(list_get(keys, i))) != 0) {
+                map_has(subs_all, number_text(list_get(keys, i)))) {
                 send_line(list_get(keys, i), text);
             }
             i++;
@@ -534,13 +534,13 @@ module ide {
     }
 
 
-    int bool_value;
+    bool bool_value;
 
     static string bool_arg(int t, string key)
     {
         string kind = json_kind(t, [key]);
 
-        bool_value = 0;
+        bool_value = false;
         if (kind == "" || kind == "null") {
             return "";
         }
@@ -730,11 +730,11 @@ module ide {
             end_line = pos_line;
             end_offset = pos_offset;
         }
-        if (buffer_range_ok(id, line, offset, end_line, end_offset) == 0) {
+        if (!buffer_range_ok(id, line, offset, end_line, end_offset)) {
             return "The range is not valid.";
         }
-        if (buffer_read_hex(id, line, offset, end_line, end_offset,
-                            text) == 0) {
+        if (!buffer_read_hex(id, line, offset, end_line, end_offset,
+                            text)) {
             return inq_core_error();
         }
         json_set_hex(o, ["text"], text);
@@ -845,8 +845,8 @@ module ide {
         if (reason != "") {
             return reason;
         }
-        if (buffer_goto(id, pos_line, pos_offset, out_line,
-                        out_column) == 0) {
+        if (!buffer_goto(id, pos_line, pos_offset, out_line,
+                        out_column)) {
             return "The position is not valid.";
         }
         json_set(o, ["line"], out_line);
@@ -892,7 +892,7 @@ module ide {
             return reason;
         }
         if (kind < 1 || kind > 4 ||
-            buffer_mark_set(id, kind, pos_line, pos_offset) == 0) {
+            !buffer_mark_set(id, kind, pos_line, pos_offset)) {
             return "The kind is 1 (inclusive), 2 (column), 3 (line) or 4 " +
                 "(non-inclusive), and the position must be valid.";
         }
@@ -952,7 +952,7 @@ module ide {
     {
         string path = plain_arg(t, "path", "path");
         string reason;
-        int force;
+        bool force;
         string message;
         int code;
 
@@ -964,7 +964,7 @@ module ide {
             return reason;
         }
         force = bool_value;
-        if (force == 0 && inq_modified() != 0) {
+        if (!force && inq_modified() != 0) {
             return "The buffer has changes which are not saved; save first " +
                 "or give \"force\":true.";
         }
@@ -983,7 +983,7 @@ module ide {
     {
         string path = plain_arg(t, "path", "path");
         string reason;
-        int show;
+        bool show;
         string message;
         int code;
         int id;
@@ -997,7 +997,7 @@ module ide {
             return reason;
         }
         show = bool_value;
-        code = buffer_open(path, show, id, message, existing);
+        code = buffer_open(path, bool_to_int(show), id, message, existing);
         if (code == 3) {
             return message;
         }
@@ -1024,7 +1024,7 @@ module ide {
             return reason;
         }
         window_number = num;
-        if (num != 0 && window_info(num, fields) == 0) {
+        if (num != 0 && !window_info(num, fields)) {
             return "There is no window " + number_text(num) + ".";
         }
         return "";
@@ -1082,7 +1082,7 @@ module ide {
     {
         string reason = int_arg(t, "buffer", 1, 0);
         int id;
-        int force;
+        bool force;
         string name;
         string file;
         int modified;
@@ -1104,7 +1104,7 @@ module ide {
         if (inq_buffer_info(id, name, file, modified, scratch, views) == 0) {
             return "There is no buffer " + number_text(id) + ".";
         }
-        if (force == 0 && scratch == 0 && modified != 0) {
+        if (!force && scratch == 0 && modified != 0) {
             return "The buffer has changes which are not saved; save first " +
                 "or give \"force\":true.";
         }
@@ -1117,7 +1117,7 @@ module ide {
     static string cmd_save(int t, int o)
     {
         string reason = bool_arg(t, "force");
-        int force = bool_value;
+        bool force = bool_value;
         string message;
         int code;
         int lines;
@@ -1136,7 +1136,7 @@ module ide {
         if (buffer_size(num, lines, bytes) == 0) {
             return "There is no buffer " + number_text(num) + ".";
         }
-        code = buffer_save(num, force, message);
+        code = buffer_save(num, bool_to_int(force), message);
         if (code == 3) {
             return message;
         }
@@ -1253,14 +1253,14 @@ module ide {
     static string cmd_subscribe(int t, int o)
     {
         string reason = bool_arg(t, "all");
-        int all = bool_value;
+        bool all = bool_value;
         string who = number_text(current_conn);
         string key;
 
         if (reason != "") {
             return reason;
         }
-        if (all != 0) {
+        if (all) {
             map_set(subs_all, who, 1);
             json_set(o, ["buffers"], list_count(buffer_list()));
             return "";
@@ -1270,12 +1270,12 @@ module ide {
             return reason;
         }
         key = who + ":" + number_text(answer_buffer);
-        if (map_has(subs, key) == 0) {
-            if (map_has(counts, who) != 0 && map_get(counts, who) >= 256) {
+        if (!map_has(subs, key)) {
+            if (map_has(counts, who) && map_get(counts, who) >= 256) {
                 return "Too many subscriptions.";
             }
             map_set(subs, key, 1);
-            if (map_has(counts, who) != 0) {
+            if (map_has(counts, who)) {
                 map_set(counts, who, map_get(counts, who) + 1);
             } else {
                 map_set(counts, who, 1);
@@ -1290,7 +1290,7 @@ module ide {
     static string cmd_unsubscribe(int t, int o)
     {
         string reason = bool_arg(t, "all");
-        int all = bool_value;
+        bool all = bool_value;
         int id;
         string who = number_text(current_conn);
         string key;
@@ -1305,7 +1305,7 @@ module ide {
             return reason;
         }
         id = num;
-        if (all != 0 || id < 0) {
+        if (all || id < 0) {
             forget_client(current_conn);
             json_set(o, ["buffers"], 0);
             return "";
@@ -1317,7 +1317,7 @@ module ide {
             return "There is no buffer " + number_text(id) + ".";
         }
         key = who + ":" + number_text(id);
-        if (map_has(subs, key) != 0) {
+        if (map_has(subs, key)) {
             map_remove(subs, key);
             map_set(counts, who, map_get(counts, who) - 1);
         }

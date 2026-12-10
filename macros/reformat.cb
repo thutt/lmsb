@@ -43,7 +43,7 @@ module reformat {
 
 
     /* Nonzero if the one-character string is a space or a tab. */
-    static int is_blank(string c)
+    static bool is_blank(string c)
     {
         return c == " " || c == "\t";
     }
@@ -117,7 +117,7 @@ module reformat {
 
         i = strlen(text);
         while (i >= 1) {
-            if (is_blank(substr(text, i, 1)) == 0 &&
+            if (!is_blank(substr(text, i, 1)) &&
                 substr(roles, i, 1) != "c") {
                 return i;
             }
@@ -138,7 +138,7 @@ module reformat {
 
 
     /* Nonzero if the word may follow a closing brace on its line. */
-    static int is_follow_word(string word)
+    static bool is_follow_word(string word)
     {
         return word == "else" || word == "catch" || word == "finally";
     }
@@ -396,7 +396,7 @@ module reformat {
         next_roles = line_role_text(n + 1);
         g = first_nonblank(next);
         if (g == 0 || substr(next_roles, g, 1) == "c" ||
-            is_follow_word(word_at(next, g)) == 0) {
+            !is_follow_word(word_at(next, g))) {
             return 0;
         }
         set_line(n, text + " " + substr(next, g, 100000));
@@ -427,11 +427,11 @@ module reformat {
         n = first;
         if (style == "knr") {
             while (n <= last) {
-                if (join_open(n, first)) {
+                if (join_open(n, first) != 0) {
                     last--;
                     changed++;
                 } else {
-                    if (join_close(n, last)) {
+                    if (join_close(n, last) != 0) {
                         last--;
                         changed++;
                     }
@@ -442,7 +442,7 @@ module reformat {
             return last;
         }
         while (n <= last) {
-            if (split_line(n)) {
+            if (split_line(n) != 0) {
                 last++;
                 changed++;
             }
@@ -456,26 +456,26 @@ module reformat {
     /* Nonzero if the line is code which may be indented: not blank, not a
      * comment, not a preprocessor line, not inside a string or a comment
      * which started on a line before. */
-    static int code_line(string text, string roles)
+    static bool code_line(string text, string roles)
     {
         string role;
         int f;
 
         f = first_nonblank(text);
         if (f == 0) {
-            return 0;
+            return false;
         }
         role = substr(roles, f, 1);
         if (role == "p" || role == "c") {
-            return 0;
+            return false;
         }
         if (f > 1) {
             role = substr(roles, 1, 1);
             if (role == "c" || role == "s" || role == "h" || role == "p") {
-                return 0;
+                return false;
             }
 
-            return 1;
+            return true;
         }
 
         return role != "s" && role != "h";

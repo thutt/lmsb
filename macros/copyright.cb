@@ -165,7 +165,7 @@ module copyright {
         }
         found = 0;
         row = 1;
-        while (row <= last && !found) {
+        while (row <= last && found == 0) {
             move_abs(row, 1);
             text = read(1000000);
             if (index(text, owner_words()) > 0) {
@@ -206,7 +206,7 @@ module copyright {
         string full, extension, name, style, text, first;
         int line, column, top;
 
-        if (present()) {
+        if (present() != 0) {
             message("The license notice is there already.");
             return 0;
         }

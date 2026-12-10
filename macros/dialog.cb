@@ -81,15 +81,15 @@ module dialog {
     }
 
 
-    /* A question with the buttons Yes and No.  Returns 1 for Yes. */
-    int confirm(string title, string text)
+    /* A question with the buttons Yes and No.  Returns true for Yes. */
+    bool confirm(string title, string text)
     {
         string button;
         string source;
         string line;
         int handle;
         int width;
-        int yes;
+        bool yes;
 
         width = larger(larger(strlen(text) + 2, strlen(title) + 4), 17);
         sprintf(source, "dialog %d 3 %s\n", width, quote(title));
@@ -101,7 +101,7 @@ module dialog {
                 (width - 15) / 2 + 9);
         source = source + line;
         handle = dialog_create(source);
-        yes = dialog_run(handle, button);
+        yes = dialog_run(handle, button) != 0;
         dialog_free(handle);
 
         return yes;
@@ -123,7 +123,7 @@ module dialog {
         source = source + line;
         sprintf(line, "edit value 1 1 %d string %s", width - 2,
                 quote(initial));
-        if (select && initial != "") {
+        if (select != 0 && initial != "") {
             line = line + " select";
         }
         source = source + line + "\n";
@@ -137,19 +137,19 @@ module dialog {
 
 
     /*
-     * Ask for a line of text with a label and an initial text.  Returns 1 if
-     * the person pressed OK (the text is then in the fourth argument, a
-     * variable), and 0 for Cancel.
+     * Ask for a line of text with a label and an initial text.  Returns true
+     * if the person pressed OK (the text is then in the fourth argument, a
+     * variable), and false for Cancel.
      */
-    int ask_string(string title, string label, string initial, string answer)
+    bool ask_string(string title, string label, string initial, string answer)
     {
         string button;
         string text;
         int handle;
-        int accepted;
+        bool accepted;
 
         handle = dialog_create(line_source(title, label, initial, 0));
-        accepted = dialog_run(handle, button);
+        accepted = dialog_run(handle, button) != 0;
         if (accepted) {
             dialog_get(handle, "value", text);
             put_parm(3, text);
@@ -165,15 +165,15 @@ module dialog {
      * types replaces all of it, Backspace and Del clear it, and a cursor key
      * keeps it to be edited.
      */
-    int ask_selected(string title, string label, string initial, string answer)
+    bool ask_selected(string title, string label, string initial, string answer)
     {
         string button;
         string text;
         int handle;
-        int accepted;
+        bool accepted;
 
         handle = dialog_create(line_source(title, label, initial, 1));
-        accepted = dialog_run(handle, button);
+        accepted = dialog_run(handle, button) != 0;
         if (accepted) {
             dialog_get(handle, "value", text);
             put_parm(3, text);

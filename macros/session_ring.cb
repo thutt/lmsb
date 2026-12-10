@@ -188,8 +188,8 @@ module session_ring {
             } else {
                 sprintf(name, "%s.bad.%d", path, number);
             }
-            if (!exist(name)) {
-                if (rename_file(path, name)) {
+            if (exist(name) == 0) {
+                if (rename_file(path, name) != 0) {
                     return name;
                 }
 
@@ -209,7 +209,7 @@ module session_ring {
         int n;
 
         n = strlen(text);
-        if (bad || kind < 1 || kind > 3 || n == 0 || n > max_bytes() ||
+        if (bad != 0 || kind < 1 || kind > 3 || n == 0 || n > max_bytes() ||
             list_count(texts) >= limit()) {
             return;
         }
@@ -244,7 +244,7 @@ module session_ring {
         texts = [];
         widths = [];
         path = ring_file();
-        if (path == "" || !exist(path)) {
+        if (path == "" || exist(path) == 0) {
             return;
         }
         if (read_file_lines(path, lines) < 0) {
@@ -262,7 +262,7 @@ module session_ring {
         bad = 0;
         text = "";
         at = 1;
-        while (at <= list_count(lines) && !failed) {
+        while (at <= list_count(lines) && failed == 0) {
             line = list_get(lines, at);
             at = at + 1;
             if (line != "") {
@@ -275,10 +275,10 @@ module session_ring {
                 bad = bad;
             } else if (line == "[ring]") {
                 header = 1;
-            } else if (!header) {
+            } else if (header == 0) {
                 failed = 1;
             } else if (line == "[entry]") {
-                if (in_entry) {
+                if (in_entry != 0) {
                     read_entry(kind, width, text, bad);
                 }
                 in_entry = 1;
@@ -291,11 +291,11 @@ module session_ring {
                     newer = 1;
                     failed = 1;
                 }
-            } else if (in_entry && substr(line, 1, 5) == "kind=") {
+            } else if (in_entry != 0 && substr(line, 1, 5) == "kind=") {
                 kind = atoi(substr(line, 6, strlen(line)), 10);
-            } else if (in_entry && substr(line, 1, 6) == "width=") {
+            } else if (in_entry != 0 && substr(line, 1, 6) == "width=") {
                 width = atoi(substr(line, 7, strlen(line)), 10);
-            } else if (in_entry && substr(line, 1, 5) == "text=") {
+            } else if (in_entry != 0 && substr(line, 1, 5) == "text=") {
                 if (string_unquote(substr(line, 6, strlen(line)), chunk)) {
                     text = text + chunk;
                 } else {
@@ -303,14 +303,14 @@ module session_ring {
                 }
             }
         }
-        if (!failed && in_entry) {
+        if (failed == 0 && in_entry != 0) {
             read_entry(kind, width, text, bad);
         }
-        if (failed || !header) {
+        if (failed != 0 || header == 0) {
             kinds = [];
             texts = [];
             widths = [];
-            if (newer) {
+            if (newer != 0) {
                 why = "of a newer version";
             } else {
                 why = "not good";
@@ -338,7 +338,7 @@ module session_ring {
         int done;
         int n;
 
-        if (!ready || serial == saved) {
+        if (ready == 0 || serial == saved) {
             return;
         }
         path = ring_file();
@@ -385,7 +385,7 @@ module session_ring {
         string text;
         int kind;
 
-        if (ready) {
+        if (ready != 0) {
             return;
         }
         ready = 1;
@@ -396,7 +396,7 @@ module session_ring {
             text = "";
             kind = 0;
             inq_scrap_text(text, kind);
-            if (startup || text == "") {
+            if (startup != 0 || text == "") {
                 set_scrap_info(list_get(texts, 1), list_get(kinds, 1));
             }
         }
@@ -414,7 +414,7 @@ module session_ring {
         trim();
         text = "";
         kind = 0;
-        if (!inq_scrap_text(text, kind) || text == "" || kind == 0) {
+        if (inq_scrap_text(text, kind) == 0 || text == "" || kind == 0) {
             return;
         }
         width = 0;

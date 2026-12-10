@@ -222,11 +222,11 @@ prim_timer_cancel(struct macro_call *call)
                 timer_clear(&core->timer[i]);
             }
 
-            return macro_return_int(call, 1);
+            return macro_return_bool(call, true);
         }
     }
 
-    return macro_return_int(call, 0);
+    return macro_return_bool(call, false);
 }
 
 

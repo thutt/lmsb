@@ -67,7 +67,7 @@ static const char *const test_module =
     "    {\n"
     "        return keystroke::playback(times);\n"
     "    }\n"
-    "    int first_is_alt_f3(void)\n"
+    "    bool first_is_alt_f3(void)\n"
     "    {\n"
     "        return keystroke::name_at(1) == \"Alt-F3\";\n"
     "    }\n"
@@ -396,7 +396,7 @@ run(const char *command)
 
         return -1;
     }
-    number = result.type == MACRO_INT ? result.i : -2;
+    number = RESULT_IS_NUMBER(result) ? result.i : -2;
     macro_value_clear(&result);
 
     return number;

@@ -657,7 +657,7 @@ operations_left(void)
 
     memset(&result, 0, sizeof result);
     CHECK(macro_execute(ed.engine, "remote::pending", &result, &error) == 0);
-    if (result.type == MACRO_INT) {
+    if (RESULT_IS_NUMBER(result)) {
         left = conv_int(result.i);
     }
     macro_value_clear(&result);

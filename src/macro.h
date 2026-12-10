@@ -40,6 +40,7 @@
 #ifndef MACRO_H
 #define MACRO_H
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -56,6 +57,7 @@ enum macro_type {
     MACRO_INT,
     MACRO_STRING,
     MACRO_LIST,
+    MACRO_BOOL,
     MACRO_ANY
 };
 
@@ -129,12 +131,12 @@ struct macro_var;
 /*
  * A primitive.  The string "args" says which arguments it takes, with one item
  * for each argument, in order.  The letter i stands for an int, s for a
- * string, l for a list and v for a value of any type.  The capital letters I,
- * S, L and V stand for the same types, but the argument is then a variable
- * which the primitive sets; the capital L is also read.  A star at the end
- * says that any number of further values, also none, may follow.  Every
- * argument which is described must be given: there is no mark for an
- * optional one.
+ * string, l for a list, t for a bool (a truth value) and v for a value of any
+ * type.  The capital letters I, S, L, T and V stand for the same types, but
+ * the argument is then a variable which the primitive sets; the capital L is
+ * also read.  A star at the end says that any number of further values, also
+ * none, may follow.  Every argument which is described must be given: there
+ * is no mark for an optional one.
  *
  * The engine checks the number and the types before it calls the function,
  * so the function only reads what it declared.  The function returns zero on
@@ -194,6 +196,10 @@ macro_value_copy(struct macro_value *to, const struct macro_value *from);
 
 void
 macro_value_set_int(struct macro_value *value, int64_t number);
+
+
+void
+macro_value_set_bool(struct macro_value *value, bool truth);
 
 
 /* Returns nonzero if memory is short. */
@@ -270,6 +276,28 @@ macro_engine_new(void);
 
 void
 macro_engine_free(struct macro_engine *engine);
+
+
+/*
+ * What a condition (if, while, for, do, ?:, !, && and ||) does with an int.
+ * A condition is a bool.  MACRO_CONDITION_LAX accepts an int (nonzero is
+ * true) without a word; MACRO_CONDITION_WARN accepts it and reports the
+ * place once (the file, the line and the macro) through the message sink and
+ * to the file which the environment variable LMSB_CONDITION_LINT names, if
+ * it is set; MACRO_CONDITION_STRICT refuses it with the error "a condition
+ * must be true or false".  A new engine is in the mode strict, unless the
+ * environment variable LMSB_CONDITION_MODE names lax or warn.
+ */
+enum macro_condition_mode {
+    MACRO_CONDITION_LAX,
+    MACRO_CONDITION_WARN,
+    MACRO_CONDITION_STRICT
+};
+
+
+void
+macro_set_condition_mode(struct macro_engine *engine,
+                         enum macro_condition_mode mode);
 
 
 /*
@@ -528,6 +556,11 @@ int64_t
 macro_arg_int(const struct macro_call *call, size_t n);
 
 
+/* The truth of a bool argument. */
+bool
+macro_arg_bool(const struct macro_call *call, size_t n);
+
+
 const char *
 macro_arg_string(const struct macro_call *call, size_t n);
 
@@ -544,6 +577,10 @@ macro_arg_value(const struct macro_call *call, size_t n);
  * a failure. */
 int
 macro_out_int(struct macro_call *call, size_t n, int64_t number);
+
+
+int
+macro_out_bool(struct macro_call *call, size_t n, bool truth);
 
 
 int
@@ -580,6 +617,11 @@ macro_out_list_append(struct macro_call *call, size_t n,
 
 int
 macro_return_int(struct macro_call *call, int64_t number);
+
+
+/* Return a bool. */
+int
+macro_return_bool(struct macro_call *call, bool truth);
 
 
 int

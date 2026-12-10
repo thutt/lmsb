@@ -40,6 +40,7 @@
 #include "unused.h"
 
 #include <inttypes.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -65,6 +66,19 @@ static int checks = 0;
         checks++;                                                         \
         if (got_ != want_) {                                              \
             printf("FAILED %s:%d: got %ld, wanted %ld (%s)\n", __FILE__,  \
+                   __LINE__, got_, want_, #actual);                       \
+            failures++;                                                   \
+        }                                                                 \
+    } while (0)
+
+#define CHECK_BOOL(actual, expected)                                      \
+    do {                                                                  \
+        int got_ = (actual);                                              \
+        int want_ = (expected) ? 1 : 0;                                   \
+                                                                          \
+        checks++;                                                         \
+        if (got_ != want_) {                                              \
+            printf("FAILED %s:%d: got %d, wanted %d (%s)\n", __FILE__,    \
                    __LINE__, got_, want_, #actual);                       \
             failures++;                                                   \
         }                                                                 \
@@ -104,6 +118,10 @@ new_engine(void)
 
     CHECK(engine != NULL);
     CHECK(macro_lib_register(engine) == 0);
+
+    /* The tests of the language use ints as conditions in many places; the
+     * mode strict is tested in test_bool. */
+    macro_set_condition_mode(engine, MACRO_CONDITION_LAX);
     return engine;
 }
 
@@ -207,6 +225,40 @@ run_int(struct macro_engine *engine, const char *source)
     }
     macro_value_clear(&result);
     return value;
+}
+
+
+/* Run a macro text which defines t and returns a bool: 1 for true, 0 for
+ * false, -1 when the macro failed or gave another type. */
+static int
+run_bool(struct macro_engine *engine, const char *source)
+{
+    struct macro_value result;
+    struct macro_error error;
+    int value = -1;
+
+    if (call_t(engine, source, &result, &error) != 0) {
+        char text[400];
+
+        macro_error_format(&error, text, sizeof text);
+        printf("  run failed: %s\n", text);
+    } else if (result.type != MACRO_BOOL) {
+        printf("  run gave type %d, not a bool\n", conv_int(result.type));
+    } else {
+        value = result.i != 0 ? 1 : 0;
+    }
+    macro_value_clear(&result);
+    return value;
+}
+
+
+static int
+expr_bool(struct macro_engine *engine, const char *expression)
+{
+    char source[400];
+
+    snprintf(source, sizeof source, "bool t() { return %s; }", expression);
+    return run_bool(engine, source);
 }
 
 
@@ -958,26 +1010,29 @@ test_arithmetic(void)
     CHECK_INT(run_int(e, "int t() { int a = 5; return -a; }"), -5);
     CHECK_INT(run_int(e, "int t() { int a = -5; return -a + -(a); }"), 10);
     CHECK_INT(run_int(e, "int t() { int a = 6; return ~a; }"), -7);
-    CHECK_INT(run_int(e, "int t() { int a = 0; return !a + !!a; }"), 1);
+    CHECK_INT(run_int(e, "int t() { int a = 0; return bool_to_int(!a) + "
+                      "bool_to_int(!!a); }"), 1);
     CHECK_INT(expr_int(e, "1 << 4"), 16);
     CHECK_INT(expr_int(e, "-16 >> 2"), -4);
-    CHECK_INT(expr_int(e, "1 << 31 == 2147483648"), 1);
+    CHECK_BOOL(expr_bool(e, "1 << 31 == 2147483648"), true);
     CHECK_INT(expr_int(e, "0xFF & 0x0F"), 15);
     CHECK_INT(expr_int(e, "0xF0 | 0x0F"), 255);
     CHECK_INT(expr_int(e, "5 ^ 3"), 6);
     CHECK_INT(expr_int(e, "~0"), -1);
-    CHECK_INT(expr_int(e, "!0"), 1);
-    CHECK_INT(expr_int(e, "!5"), 0);
-    CHECK_INT(expr_int(e, "!!7"), 1);
-    CHECK_INT(expr_int(e, "4 | 2 == 2"), 5);
-    CHECK_INT(expr_int(e, "1 + 2 == 3"), 1);
-    CHECK_INT(expr_int(e, "1 < 2 && 2 < 3"), 1);
-    CHECK_INT(expr_int(e, "1 < 2 && 3 < 2"), 0);
-    CHECK_INT(expr_int(e, "0 || 3 < 2"), 0);
-    CHECK_INT(expr_int(e, "0 || 5"), 1);
-    CHECK_INT(expr_int(e, "3 <= 3"), 1);
-    CHECK_INT(expr_int(e, "3 >= 4"), 0);
-    CHECK_INT(expr_int(e, "3 != 4"), 1);
+    CHECK_BOOL(expr_bool(e, "!0"), true);
+    CHECK_BOOL(expr_bool(e, "!5"), false);
+    CHECK_BOOL(expr_bool(e, "!!7"), true);
+    CHECK_INT(expr_int(e, "4 | (2 == 2 ? 1 : 0)"), 5);
+    expect_error(e, "int t() { return 4 | 2 == 2; }", "operator '|' cannot be "
+                 "applied to int and bool", 1, 20, "t");
+    CHECK_BOOL(expr_bool(e, "1 + 2 == 3"), true);
+    CHECK_BOOL(expr_bool(e, "1 < 2 && 2 < 3"), true);
+    CHECK_BOOL(expr_bool(e, "1 < 2 && 3 < 2"), false);
+    CHECK_BOOL(expr_bool(e, "0 || 3 < 2"), false);
+    CHECK_BOOL(expr_bool(e, "0 || 5"), true);
+    CHECK_BOOL(expr_bool(e, "3 <= 3"), true);
+    CHECK_BOOL(expr_bool(e, "3 >= 4"), false);
+    CHECK_BOOL(expr_bool(e, "3 != 4"), true);
     CHECK_INT(expr_int(e, "1 ? 10 : 20"), 10);
     CHECK_INT(expr_int(e, "0 ? 10 : 20"), 20);
     CHECK_INT(expr_int(e, "0 ? 1 : 0 ? 2 : 3"), 3);
@@ -998,7 +1053,7 @@ test_arithmetic(void)
     CHECK_INT(expr_int(e, "-9223372036854775807 - 1"), BIG_INT_MIN);
 
     /* The arithmetic wraps around at 64 bits, with no error. */
-    CHECK_INT(expr_int(e, "9223372036854775807 + 1 == "
+    CHECK_BOOL(expr_bool(e, "9223372036854775807 + 1 == "
                        "-9223372036854775807 - 1"), 1);
     CHECK_INT(expr_int(e, "-9223372036854775807 - 2"), 9223372036854775807L);
     CHECK_INT(expr_int(e, "4294967296 * 4294967296"), 0);
@@ -1040,8 +1095,8 @@ test_arithmetic(void)
               -16);
 
     /* Short circuit: the right side is not run. */
-    CHECK_INT(expr_int(e, "1 || 1 / 0"), 1);
-    CHECK_INT(expr_int(e, "0 && 1 / 0"), 0);
+    CHECK_BOOL(expr_bool(e, "1 || 1 / 0"), true);
+    CHECK_BOOL(expr_bool(e, "0 && 1 / 0"), false);
     CHECK_INT(run_int(e, "int c = 0; int bump() { c++; return 1; }"
                       "int t() { 0 && bump(); 1 || bump(); 1 && bump();"
                       "0 || bump(); return c; }"), 2);
@@ -1098,6 +1153,192 @@ test_arithmetic(void)
 }
 
 
+/* The type bool: the literals, the operators, the declarations, the
+ * conversions, the lists and maps, the output and the errors. */
+static void
+test_bool(void)
+{
+    struct macro_engine *e = new_engine();
+    char out[200];
+
+    /* The literals and the operators which give a bool. */
+    CHECK_BOOL(expr_bool(e, "true"), true);
+    CHECK_BOOL(expr_bool(e, "false"), false);
+    CHECK_BOOL(expr_bool(e, "!true"), false);
+    CHECK_BOOL(expr_bool(e, "!false"), true);
+    CHECK_BOOL(expr_bool(e, "true && false"), false);
+    CHECK_BOOL(expr_bool(e, "true || false"), true);
+    CHECK_BOOL(expr_bool(e, "false || false && true"), false);
+    CHECK_BOOL(expr_bool(e, "1 < 2"), true);
+    CHECK_BOOL(expr_bool(e, "\"a\" == \"a\""), true);
+    CHECK_BOOL(expr_bool(e, "true == true"), true);
+    CHECK_BOOL(expr_bool(e, "true != false"), true);
+    CHECK_BOOL(expr_bool(e, "(1 < 2) == (3 < 4)"), true);
+    CHECK_BOOL(expr_bool(e, "false == (1 > 2)"), true);
+    CHECK_BOOL(expr_bool(e, "true && (false || !false)"), true);
+
+    /* A bool and an int are different types: the conversion is a function. */
+    CHECK_INT(expr_int(e, "bool_to_int(true)"), 1);
+    CHECK_INT(expr_int(e, "bool_to_int(false)"), 0);
+    CHECK_BOOL(expr_bool(e, "int_to_bool(0)"), false);
+    CHECK_BOOL(expr_bool(e, "int_to_bool(5)"), true);
+    CHECK_BOOL(expr_bool(e, "int_to_bool(-1)"), true);
+    expect_error(e, "int t() { return true + 1; }", "operator '+' cannot be "
+                 "applied to bool and int", 1, 0, "t");
+    expect_error(e, "int t() { return 1 == true; }", "operator '==' cannot "
+                 "be applied to int and bool", 1, 0, "t");
+    expect_error(e, "int t() { return -true; }", "operator '-' needs an int, "
+                 "not bool", 1, 0, "t");
+    expect_error(e, "bool t() { return true < false; }", "operator '<' "
+                 "cannot be applied to bool and bool", 1, 0, "t");
+    expect_error(e, "int t() { int n = true; return n; }", "cannot assign "
+                 "bool to int", 1, 0, NULL);
+    expect_error(e, "bool t() { bool b = 1; return b; }", "cannot assign "
+                 "int to bool", 1, 0, NULL);
+    expect_error(e, "bool t() { return 1; }", "must return bool, not int", 0,
+                 0, "t");
+    expect_error(e, "int t() { return true; }", "must return int, not bool",
+                 0, 0, "t");
+    expect_error(e, "int t() { return bool_to_int(1); }", "argument 1 of "
+                 "'bool_to_int' must be bool, not int", 1, 0, "t");
+    expect_error(e, "int t() { return int_to_bool(true); }", "argument 1 of "
+                 "'int_to_bool' must be int, not bool", 1, 0, "t");
+
+    /* The declarations, the parameters and the return type. */
+    CHECK_BOOL(run_bool(e, "bool t() { bool b; return b; }"), false);
+    CHECK_BOOL(run_bool(e, "bool t() { bool b = true; b = !b; return b; }"),
+               false);
+    CHECK_BOOL(run_bool(e, "bool t() { bool a = true, b = false; "
+                        "return a && !b; }"), true);
+    CHECK_BOOL(run_bool(e, "bool both(bool a, bool b) { return a && b; } "
+                        "bool t() { return both(true, true) && "
+                        "!both(true, false); }"), true);
+    expect_error(e, "bool both(bool a, bool b) { return a && b; } "
+                 "bool t() { return both(true, 1); }", "must be bool, not "
+                 "int", 1, 0, "t");
+    CHECK_BOOL(run_bool(e, "bool t() { bool b = false; b = b || 2 > 1; "
+                        "return b; }"), true);
+
+    /* The conditions take a bool. */
+    CHECK_INT(run_int(e, "int t() { if (true) { return 1; } return 2; }"), 1);
+    CHECK_INT(run_int(e, "int t() { bool b = false; if (b) { return 1; } "
+                      "return 2; }"), 2);
+    CHECK_INT(run_int(e, "int t() { int n = 0; bool go = true; while (go) { "
+                      "n++; go = n < 5; } return n; }"), 5);
+    CHECK_INT(run_int(e, "int t() { int n = 0; do { n++; } while (n < 3); "
+                      "return n; }"), 3);
+    CHECK_INT(run_int(e, "int t() { int n = 0; int i = 0; while (i < 4) { "
+                      "i++; n += 2; } return n; }"), 8);
+    CHECK_INT(run_int(e, "int t() { bool b = true; return b ? 10 : 20; }"),
+              10);
+
+    /* A list and a map hold a bool. */
+    CHECK_BOOL(run_bool(e, "bool t() { list l = [true, 1, \"s\"]; "
+                        "return list_get(l, 1); }"), true);
+    CHECK_BOOL(run_bool(e, "bool t() { list l; list_append(l, false); "
+                        "return list_get(l, 1) == false; }"), true);
+    CHECK_INT(run_int(e, "int t() { list l = [1, true, false]; "
+                      "return list_find(l, false); }"), 3);
+    CHECK_INT(run_int(e, "int t() { list l = [1, true]; "
+                      "return list_find(l, 1); }"), 1);
+    CHECK_BOOL(run_bool(e, "bool t() { list l = [false] + true; "
+                        "return list_get(l, 2); }"), true);
+    run_string(e, "string t() { list l = [1, true, \"x\", false]; "
+               "return list_join(l, \",\"); }", out, sizeof out);
+    CHECK_STR(out, "1,true,x,false");
+
+    /* A bool is true or false in text. */
+    run_string(e, "string t() { string s; sprintf(s, \"%s-%s\", 1 < 2, "
+               "2 < 1); return s; }", out, sizeof out);
+    CHECK_STR(out, "true-false");
+    run_string(e, "string t() { string s; sprintf(s, \"[%5s]\", true); "
+               "return s; }", out, sizeof out);
+    CHECK_STR(out, "[ true]");
+    expect_error(e, "string t() { string s; sprintf(s, \"%d\", true); "
+                 "return s; }", "%d needs an int argument", 1, 0, "t");
+    macro_message_clear(e);
+    CHECK_INT(run_int(e, "int t() { message(\"%s\", 3 > 2); return 0; }"),
+              0);
+    CHECK_STR(macro_message_text(e, 0, NULL), "true");
+
+    /* The condition mode: an engine of the program refuses an int, and the
+     * mode lax accepts it. */
+    {
+        struct macro_engine *plain = macro_engine_new();
+        struct macro_value result;
+        struct macro_error error;
+
+        CHECK(plain != NULL);
+        CHECK(macro_lib_register(plain) == 0);
+        CHECK(call_t(plain, "int t() { if (1) { return 7; } return 8; }",
+                     &result, &error) != 0);
+        CHECK(strstr(error.message, "a condition must be true or false") !=
+              NULL);
+        macro_value_clear(&result);
+        macro_engine_free(plain);
+    }
+    CHECK_INT(run_int(e, "int t() { if (1) { return 7; } return 8; }"), 7);
+    macro_set_condition_mode(e, MACRO_CONDITION_STRICT);
+    expect_error(e, "int t() { if (1) { return 7; } return 8; }",
+                 "a condition must be true or false, not int", 1, 0, "t");
+    expect_error(e, "int t() { int n = 1; while (n) { n = 0; } return 0; }",
+                 "a condition must be true or false, not int", 1, 0, "t");
+    expect_error(e, "bool t() { return !3; }", "operator '!' needs a bool, "
+                 "not int", 1, 0, "t");
+    expect_error(e, "bool t() { return 1 && true; }", "a condition must be "
+                 "true or false, not int", 1, 0, "t");
+    expect_error(e, "int t() { return 1 ? 1 : 2; }", "a condition must be "
+                 "true or false, not int", 1, 0, "t");
+    CHECK_INT(run_int(e, "int t() { if (1 < 2) { return 7; } return 8; }"),
+              7);
+    CHECK_BOOL(expr_bool(e, "!false && true"), true);
+
+    /* The warning mode accepts an int and tells the place once. */
+    macro_set_condition_mode(e, MACRO_CONDITION_WARN);
+    macro_message_clear(e);
+    CHECK_INT(run_int(e, "int t() { int n = 0; int i = 3; "
+                      "while (i) { i--; n++; } return n; }"), 3);
+    CHECK_INT(macro_message_count(e), 1);
+    CHECK(macro_message_text(e, 0, NULL) != NULL &&
+          strstr(macro_message_text(e, 0, NULL), "t.cb:1:") != NULL &&
+          strstr(macro_message_text(e, 0, NULL), "macro t::t: condition is "
+                 "an int") != NULL);
+
+    /* The same place is told again to nobody, and the file named by the
+     * environment gets one line for each new place. */
+    {
+        const char *home = getenv("HOME");
+        char path[400];
+        char line[400];
+        FILE *stream;
+
+        CHECK(home != NULL);
+        snprintf(path, sizeof path, "%s/condition-lint.txt",
+                 home != NULL ? home : ".");
+        remove(path);
+        struct macro_engine *fresh = new_engine();
+
+        macro_set_condition_mode(fresh, MACRO_CONDITION_WARN);
+        CHECK(setenv("LMSB_CONDITION_LINT", path, 1) == 0);
+        CHECK_INT(run_int(fresh, "int t() { int i = 2; while (i) { i--; } "
+                          "return 5; }"), 5);
+        macro_engine_free(fresh);
+        CHECK(unsetenv("LMSB_CONDITION_LINT") == 0);
+        stream = fopen(path, "r");
+        CHECK(stream != NULL);
+        if (stream != NULL) {
+            CHECK(fgets(line, sizeof line, stream) != NULL);
+            CHECK(strstr(line, "t.cb:1: macro t::t: condition is an int") !=
+                  NULL);
+            CHECK(fgets(line, sizeof line, stream) == NULL);
+            fclose(stream);
+        }
+        remove(path);
+    }
+    macro_engine_free(e);
+}
+
+
 static void
 test_strings(void)
 {
@@ -1111,40 +1352,40 @@ test_strings(void)
     CHECK_STR(out, "xyxy");
     run_string(e, "string t() { string s; return s; }", out, sizeof out);
     CHECK_STR(out, "");
-    CHECK_INT(expr_int(e, "\"abc\" == \"abc\""), 1);
-    CHECK_INT(expr_int(e, "\"abc\" != \"abc\""), 0);
-    CHECK_INT(expr_int(e, "\"a\" == \"b\""), 0);
-    CHECK_INT(expr_int(e, "\"a\" != \"b\""), 1);
-    CHECK_INT(expr_int(e, "\"a\" < \"a\""), 0);
-    CHECK_INT(expr_int(e, "\"a\" > \"a\""), 0);
-    CHECK_INT(expr_int(e, "\"b\" < \"a\""), 0);
-    CHECK_INT(expr_int(e, "\"a\" > \"b\""), 0);
-    CHECK_INT(expr_int(e, "\"b\" <= \"a\""), 0);
-    CHECK_INT(expr_int(e, "\"a\" >= \"a\""), 1);
-    CHECK_INT(expr_int(e, "\"abc\" < \"abd\""), 1);
-    CHECK_INT(expr_int(e, "\"abc\" < \"ab\""), 0);
-    CHECK_INT(expr_int(e, "\"b\" > \"a\""), 1);
-    CHECK_INT(expr_int(e, "\"a\" <= \"a\""), 1);
-    CHECK_INT(expr_int(e, "\"a\" >= \"b\""), 0);
-    CHECK_INT(expr_int(e, "\"Z\" < \"a\""), 1);
-    CHECK_INT(expr_int(e, "\"\\xe9\" > \"z\""), 1);
+    CHECK_BOOL(expr_bool(e, "\"abc\" == \"abc\""), true);
+    CHECK_BOOL(expr_bool(e, "\"abc\" != \"abc\""), false);
+    CHECK_BOOL(expr_bool(e, "\"a\" == \"b\""), false);
+    CHECK_BOOL(expr_bool(e, "\"a\" != \"b\""), true);
+    CHECK_BOOL(expr_bool(e, "\"a\" < \"a\""), false);
+    CHECK_BOOL(expr_bool(e, "\"a\" > \"a\""), false);
+    CHECK_BOOL(expr_bool(e, "\"b\" < \"a\""), false);
+    CHECK_BOOL(expr_bool(e, "\"a\" > \"b\""), false);
+    CHECK_BOOL(expr_bool(e, "\"b\" <= \"a\""), false);
+    CHECK_BOOL(expr_bool(e, "\"a\" >= \"a\""), true);
+    CHECK_BOOL(expr_bool(e, "\"abc\" < \"abd\""), true);
+    CHECK_BOOL(expr_bool(e, "\"abc\" < \"ab\""), false);
+    CHECK_BOOL(expr_bool(e, "\"b\" > \"a\""), true);
+    CHECK_BOOL(expr_bool(e, "\"a\" <= \"a\""), true);
+    CHECK_BOOL(expr_bool(e, "\"a\" >= \"b\""), false);
+    CHECK_BOOL(expr_bool(e, "\"Z\" < \"a\""), true);
+    CHECK_BOOL(expr_bool(e, "\"\\xe9\" > \"z\""), true);
 
     /* The order is that of the bytes, each taken as an unsigned number: the
      * byte 0x7F comes before 0x80, and an ASCII letter before the bytes of an
      * accented one. */
-    CHECK_INT(expr_int(e, "\"\\x7f\" < \"\\x80\""), 1);
-    CHECK_INT(expr_int(e, "\"\\x80\" < \"\\x7f\""), 0);
-    CHECK_INT(expr_int(e, "\"\\x7f\" > \"\\x80\""), 0);
-    CHECK_INT(expr_int(e, "\"\\x80\" > \"\\x7f\""), 1);
-    CHECK_INT(expr_int(e, "\"\\x7f\" <= \"\\x80\""), 1);
-    CHECK_INT(expr_int(e, "\"\\xff\" > \"\\x01\""), 1);
-    CHECK_INT(expr_int(e, "\"a\" < \"\\xc3\\xa9\""), 1);
-    CHECK_INT(expr_int(e, "\"\\xc3\\xa9\" < \"a\""), 0);
-    CHECK_INT(expr_int(e, "\"z\" < \"\\xc3\\xa9\""), 1);
-    CHECK_INT(expr_int(e, "\"\\xc3\\xa9\" < \"\\xe2\\x82\\xac\""), 1);
-    CHECK_INT(expr_int(e, "\"\\xc3\\xa9\" == \"\\xc3\\xa9\""), 1);
-    CHECK_INT(expr_int(e, "\"\\xc3\\xa9\" == \"\\xc3\\xa8\""), 0);
-    CHECK_INT(expr_int(e, "\"a\\x80\" > \"a\\x7f\""), 1);
+    CHECK_BOOL(expr_bool(e, "\"\\x7f\" < \"\\x80\""), true);
+    CHECK_BOOL(expr_bool(e, "\"\\x80\" < \"\\x7f\""), false);
+    CHECK_BOOL(expr_bool(e, "\"\\x7f\" > \"\\x80\""), false);
+    CHECK_BOOL(expr_bool(e, "\"\\x80\" > \"\\x7f\""), true);
+    CHECK_BOOL(expr_bool(e, "\"\\x7f\" <= \"\\x80\""), true);
+    CHECK_BOOL(expr_bool(e, "\"\\xff\" > \"\\x01\""), true);
+    CHECK_BOOL(expr_bool(e, "\"a\" < \"\\xc3\\xa9\""), true);
+    CHECK_BOOL(expr_bool(e, "\"\\xc3\\xa9\" < \"a\""), false);
+    CHECK_BOOL(expr_bool(e, "\"z\" < \"\\xc3\\xa9\""), true);
+    CHECK_BOOL(expr_bool(e, "\"\\xc3\\xa9\" < \"\\xe2\\x82\\xac\""), true);
+    CHECK_BOOL(expr_bool(e, "\"\\xc3\\xa9\" == \"\\xc3\\xa9\""), true);
+    CHECK_BOOL(expr_bool(e, "\"\\xc3\\xa9\" == \"\\xc3\\xa8\""), false);
+    CHECK_BOOL(expr_bool(e, "\"a\\x80\" > \"a\\x7f\""), true);
     CHECK_INT(expr_int(e, "strlen(\"hello\")"), 5);
     CHECK_INT(expr_int(e, "strlen(\"\")"), 0);
     CHECK_INT(expr_int(e, "index(\"hello\", \"l\")"), 3);
@@ -1240,7 +1481,7 @@ test_strings(void)
                  "cannot be applied", 1, 36, "t");
     expect_error(e, "int t() { return -\"a\"; }", "needs an int", 1, 18, "t");
     expect_error(e, "int t() { if (\"a\") { return 1; } return 0; }",
-                 "condition must be an int", 1, 15, "t");
+                 "a condition must be true or false, not string", 1, 15, "t");
     expect_error(e, "int t() { string s; sprintf(s, \"%d\", \"x\");"
                  " return 0; }", "%d needs an int", 1, 21, "t");
     expect_error(e, "int t() { string s; sprintf(s, \"%s\", 5); return 0; }",
@@ -1348,9 +1589,9 @@ test_lists(void)
     expect_error(e, "int t() { list l = [1]; list_insert(l, 3, 1); return 1; }",
                  "list index 3", 1, 25, "t");
     expect_error(e, "int t() { list l = [[1]]; return 1; }",
-                 "ints and strings", 1, 21, "t");
+                 "ints, strings and bools", 1, 21, "t");
     expect_error(e, "int t() { list l; list_append(l, [1]); return 1; }",
-                 "ints and strings", 1, 19, "t");
+                 "ints, strings and bools", 1, 19, "t");
     expect_error(e, "int t() { list_append(5, 1); return 1; }", "must be a "
                  "variable", 1, 11, "t");
     expect_error(e, "int t() { int n; list_append(n, 1); return 1; }",
@@ -2713,10 +2954,11 @@ test_macros(void)
 
     /* The primitive first_time is true once for each macro. */
     CHECK(load(e, "f.cb", "int ft() { if (first_time()) { return 1; }"
-               " return 0; } int ft2() { return first_time(); }") == 0);
+               " return 0; } bool ft2() { return first_time(); }") == 0);
     CHECK_INT(run_int(e, "int t() { return f::ft() * 100 + f::ft() * 10 +"
                       " f::ft(); }"), 100);
-    CHECK_INT(run_int(e, "int t() { return f::ft2() * 10 + f::ft2(); }"), 10);
+    CHECK_INT(run_int(e, "int t() { return bool_to_int(f::ft2()) * 10 + "
+                      "bool_to_int(f::ft2()); }"), 10);
     macro_engine_free(e);
 }
 
@@ -3178,6 +3420,16 @@ fx_int(struct fixture *fx, const char *body)
 
     snprintf(source, sizeof source, "int t() { %s }", body);
     return run_int(fx->engine, source);
+}
+
+
+static int
+fx_bool(struct fixture *fx, const char *body)
+{
+    char source[600];
+
+    snprintf(source, sizeof source, "bool t() { %s }", body);
+    return run_bool(fx->engine, source);
 }
 
 
@@ -3664,17 +3916,17 @@ test_system_primitives(void)
     fx.editor.clock = &fixed;
     check_string(fx.engine, "string t() { return date(); }", "2001-02-03");
     check_string(fx.engine, "string t() { return time(); }", "04:05:06");
-    CHECK(fx_int(&fx, "int y; int m; int d; string n; date(y, m, d, n); "
+    CHECK_BOOL(fx_bool(&fx, "int y; int m; int d; string n; date(y, m, d, n); "
                  "return (n == \"February\") && y == 2001 && m == 2 && "
-                 "d == 3;") == 1);
-    CHECK(fx_int(&fx, "int h; int m; int s; int c; time(h, m, s, c); "
-                 "return h == 4 && m == 5 && s == 6 && c == 0;") == 1);
+                 "d == 3;"), true);
+    CHECK_BOOL(fx_bool(&fx, "int h; int m; int s; int c; time(h, m, s, c); "
+                 "return h == 4 && m == 5 && s == 6 && c == 0;"), true);
     CHECK(fx_int(&fx, "int d; date(d); return d;") == 2001);
 
     /* The real clock gives the same forms. */
     fx.editor.clock = NULL;
-    CHECK(fx_int(&fx, "return strlen(date()) == 10 && "
-                 "strlen(time()) == 8;") == 1);
+    CHECK_BOOL(fx_bool(&fx, "return strlen(date()) == 10 && "
+                 "strlen(time()) == 8;"), true);
 
     check_string(fx.engine, "string t() { return version(); }",
                  LMSB_VERSION);
@@ -3733,7 +3985,7 @@ test_tab_primitives(void)
     CHECK(fx_int(&fx, "delete_line(); move_abs(1, 11); insert(\"x\"); "
                  "return 1;") == 1);
     CHECK_TEXT_OF(&fx, "          x");
-    CHECK(fx_int(&fx, "return use_tab_char(\"y\") == \"n\";") == 1);
+    CHECK_BOOL(fx_bool(&fx, "return use_tab_char(\"y\") == \"n\";"), true);
     CHECK(fx_int(&fx, "delete_line(); move_abs(1, 11); insert(\"x\"); "
                  "return 1;") == 1);
     CHECK_TEXT_OF(&fx, "\t\t  x");
@@ -3769,8 +4021,8 @@ test_macro_table_primitives(void)
     check_string(e, "string t() { return m::renamed(); }", "x::y");
     check_string(e, "string t() { return m::blank(); }", "");
     check_string(e, "string t() { return inq_called(); }", "");
-    CHECK(run_int(e, "int t() { return set_calling_name(\"a\") && "
-                  "inq_called() == \"\"; }") == 1);
+    CHECK_BOOL(run_bool(e, "bool t() { return set_calling_name(\"a\") && "
+                   "inq_called() == \"\"; }"), true);
 
     /* A macro which deletes its own module goes on to its end. */
     CHECK(run_int(e, "int t() { return m::suicide(); }") == 8);
@@ -3810,7 +4062,7 @@ test_probe_primitives(void)
     fixture_init(&fx, "abc\n");
     CHECK_INT(fx_int(&fx, "return inq_mode();"), 1);
     CHECK_INT(fx_int(&fx, "insert_mode(0); return inq_mode();"), 0);
-    CHECK_INT(fx_int(&fx, "return inq_mode() == insert_mode();"), 1);
+    CHECK_BOOL(fx_bool(&fx, "return inq_mode() == insert_mode();"), true);
     CHECK_INT(fx_int(&fx, "insert_mode(1); return inq_mode();"), 1);
     fixture_done(&fx);
 
@@ -4060,6 +4312,7 @@ main(void)
     test_lexer_errors();
     test_parser_errors();
     test_arithmetic();
+    test_bool();
     test_strings();
     test_lists();
     test_control_flow();

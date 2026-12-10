@@ -21,7 +21,7 @@ module ui_demo {
         string family, text;
         int size;
 
-        sprintf(text, "%d %d %d", font_names(names),
+        sprintf(text, "%d %s %d", font_names(names),
                 inq_font(family, size), set_font("Mono", 12));
         return text;
     }
@@ -46,7 +46,7 @@ module ui_demo {
     }
 
     // The list has the primitives and the macros which are not static.
-    int commands(void)
+    bool commands(void)
     {
         list names;
 
@@ -54,7 +54,7 @@ module ui_demo {
         if (list_find(names, "ui_demo::commands") == 0 ||
             list_find(names, "ui_demo::hidden") != 0 ||
             list_find(names, "insert") == 0) {
-            return 0;
+            return false;
         }
         return list_count(names) > 50;
     }

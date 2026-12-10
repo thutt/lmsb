@@ -87,7 +87,7 @@ static const char helper_module[] =
     "        name = detect_language(source);\n"
     "        return name + \"/\" + source;\n"
     "    }\n"
-    "    int param(string name, string key, string value)\n"
+    "    bool param(string name, string key, string value)\n"
     "    {\n"
     "        return language_param(name, key, value);\n"
     "    }\n"
@@ -161,7 +161,7 @@ run(const char *command)
                error.line);
         failures++;
     }
-    int_result = result.type == MACRO_INT ? result.i : 0;
+    int_result = RESULT_IS_NUMBER(result) ? result.i : 0;
     snprintf(text_result, sizeof text_result, "%s",
              result.type == MACRO_STRING ? result.s : "");
     macro_value_clear(&result);

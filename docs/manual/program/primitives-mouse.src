@@ -50,7 +50,7 @@ Argument | Type
 {c:clicks} | a variable of type int, set by the primitive
 {c:mods} | a variable of type int, set by the primitive
 .end
-Result: 1 if there has been an event, else 0.
+Result: true if there has been an event, else false.
 Messages: none.
 Related: {c:inq_mouse_text}, {x:prog-primitives-mouse-inq-mouse-text}.
 
@@ -101,7 +101,7 @@ Arguments:
 Argument | Type
 {c:kind} | an int
 .end
-Result: 1, or 0 for any other kind.
+Result: true, or false for any other kind.
 Messages: none.
 Related: {c:mouse_cell}, {x:prog-primitives-mouse-mouse-cell}.
 
@@ -123,7 +123,7 @@ mark which the mouse made is removed.
 mouse_goto ()
 .end
 Arguments: none.
-Result: 1 if the event was on a window or an edge, else 0.
+Result: true if the event was on a window or an edge, else false.
 Messages: none.
 Related: {c:mouse_extend}, {x:prog-primitives-mouse-mouse-extend}.
 
@@ -149,7 +149,7 @@ Arguments:
 Argument | Type
 {c:which} | an int
 .end
-Result: 1, or 0 if there is no such selection.
+Result: true, or false if there is no such selection.
 Messages: none.
 Related: {c:mouse_line}, {x:prog-primitives-mouse-mouse-line}.
 
@@ -171,6 +171,6 @@ cursor, inclusive, and makes it the primary selection.
 mouse_word ()
 .end
 Arguments: none.
-Result: 1, or 0 when the cursor is past the end of the line.
+Result: true, or false when the cursor is past the end of the line.
 Messages: none.
 Related: {c:mouse_primary}, {x:prog-primitives-mouse-mouse-primary}.

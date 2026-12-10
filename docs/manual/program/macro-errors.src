@@ -204,8 +204,9 @@ Message | Cause
 .h3 Types [prog-macro-errors-types]
 .table 34 27
 Message | Cause
-"a condition must be an int, not | A string or a list is a condition.
- string" |
+"a condition must be true or | A string or a list is a
+ false, not string" | condition.  An int too in
+ | the mode strict.
 "operator '+' cannot be applied | An operator with operands that do
  to string and int" |
  | not fit.
@@ -217,8 +218,8 @@ Message | Cause
  string, not list" |
 "case value is string but the | A case of another type.
  switch is on int" |
-"a list holds ints and strings, | A list inside a list.
- not list" |
+"a list holds ints, strings and | A list inside a list.
+ bools, not list" |
 "cannot assign string to a | An assignment of the wrong type.
  variable of type int" |
 "macro 'M::f' must return | A macro returns another type.

@@ -87,7 +87,7 @@ run(const char *command)
         printf("FAILED: %s: %s\n", command, error.message);
         failures++;
     }
-    value = result.type == MACRO_INT ? result.i : -1;
+    value = RESULT_IS_NUMBER(result) ? result.i : -1;
     macro_value_clear(&result);
 
     return value;

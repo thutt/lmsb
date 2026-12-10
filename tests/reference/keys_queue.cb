@@ -29,7 +29,8 @@ module keys_queue {
         string trail;
 
         trail = number(push_back(key_to_int("<z>")));
-        trail += " " + number(inq_kbd_char() == key_to_int("<z>"));
+        trail += " " +
+            number(bool_to_int(inq_kbd_char() == key_to_int("<z>")));
         keyboard_flush();
         trail += " " + number(inq_kbd_char());
         // push_keys pushes a list of keys; a name which is no key pushes
@@ -39,7 +40,8 @@ module keys_queue {
         trail += " " + number(push_keys("a NoSuchKey"));
         trail += " " + number(inq_kbd_char());
         // key_times asks for a count, which must be from 0 to 1000000.
-        trail += " " + number(key_times(3)) + number(key_times(-1));
+        trail += " " + number(bool_to_int(key_times(3))) +
+            number(bool_to_int(key_times(-1)));
         key_times(1);
         return trail;
     }
@@ -59,7 +61,7 @@ module keys_queue {
         trail += number(inq_idle_default()) + " ";
         trail += number(insert_mode()) + " ";
         trail += number(set_ctrl_state(5)) + number(set_ctrl_state(0));
-        trail += " " + number(inq_idle_time() >= 0);
+        trail += " " + number(bool_to_int(inq_idle_time() >= 0));
         return trail;
     }
 
@@ -70,8 +72,8 @@ module keys_queue {
     {
         string trail;
 
-        trail = number(key_send("NoSuchKey", ""));
-        trail += number(key_send("a", "a"));
+        trail = number(bool_to_int(key_send("NoSuchKey", "")));
+        trail += number(bool_to_int(key_send("a", "a")));
         return trail;
     }
 }
