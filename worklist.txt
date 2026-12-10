@@ -3246,6 +3246,32 @@ C208 open    [R1 p2] A boolean type in the macro language (owner, 2026-12-09,
              (the type, the literals, the operators and the lint) can start at
              once.
 
+C209 open    [R1 p1] More than one file on the command line (owner, 2026-12-09:
+             "Can still only specify one file on the command line when
+             launching lmsb").  Today src/args.c keeps one name (args->file) and
+             a second name is refused with "only one file can be edited; extra
+             file ..." (docs/manual/program/starting.src: "at most one file named
+             on the command line").  Decisions (coordinator): (1) any number of
+             files may be named: lmsb [OPTION]... [FILE]...; each file gets a
+             buffer in the order given, the first is shown in the window, the
+             others are in the buffer list (Alt-b), and a name after -- is a file
+             as now; (2) the options that apply to a file (read only, a line
+             number or +LINE if the program has one) apply to the file that
+             follows or to all, and the manual says which; (3) a name that is a
+             directory opens dired as for the single file; a remote name
+             (/ssh:...) opens through the handler as for one file; a file that
+             cannot be read gives a message in the status row for that file
+             and the others still open (not one error that ends the start); (4)
+             the session of the project directory is restored as now, and the
+             named files are shown over it, in order, without closing what the
+             session opened; (5) the limit is the number of buffers of the editor
+             with a message if it is exceeded; (6) tests: args parsing of many
+             names with and without --, the start with three files (the buffer
+             list holds three, the first is current), one bad name among good
+             ones, a directory and a remote name, and a window script; the
+             manual of the command line and the usage text change; the file
+             handling of the control server (--ide) is not changed.  S.
+
 Modules to reimplement (details in the module notes)
 ------------------------------------------------------
 "Probe" is how far the original has been observed.  Status is the state of
