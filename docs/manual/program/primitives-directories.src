@@ -26,7 +26,7 @@ returns 0 ({c:dir_list} returns -1 and {c:dir_absolute} returns "") and keeps
 the reason, which {c:inq_dir_error} returns.  {c:delete_file} and
 {c:copy_file} never follow a symbolic link: the link is removed as a link and
 copied as a link.  A name {c:/ssh:HOST:/PATH} is a directory of another
-system: {c:dir_list}, {c:dir_layout} and {c:file_stat} work on the entries
+system: {c:dir_list} and {c:file_stat} work on the entries
 which the macros of the remote files gave to {c:dircache_put} (they cannot
 wait for the other end; the module {c:remote} reads the directory with
 {c:remote::fetch_dir} first, and a directory which was not given is an error
@@ -121,48 +121,6 @@ Argument | Type
 .end
 Result: "" and keeps the reason if the name is too long.
 Messages: none.
-Related: {c:dir_layout}, {x:prog-primitives-directories-dir-layout}.
-
-.h3 dir_layout [prog-primitives-directories-dir-layout]
-Lays out a directory for a dired buffer.  The flags and the order are those of
-{c:dir_list}; only the names which {c:dir_match} accepts with the pattern are
-used.  Flag 32 puts the entry ".." first, except for the path "/", whatever
-the pattern and the order (the entry is counted).  The text is a list of
-strings, each of whole lines, one line for each entry: the mark, the mode, the
-owner, the size (right aligned), the time and the name (a line feed in it
-written \n, a "/" after a directory, " -> TARGET" after a link), with every
-column as wide as its widest entry.  The names are all the names joined with
-slashes (which no name has), the marks have one character for each entry: the
-mark which the name had in {c:old_names} (joined with slashes) and
-{c:old_marks}, else a blank.  The column is where the names start (from 1).
-More than 20000 entries, or names which together are longer than a million
-bytes, are refused.
-.code
-dir_layout (string path,
-            int flags,
-            string pattern,
-            string old_names,
-            string old_marks,
-            out list text,
-            out string names,
-            out string marks,
-            out int column)
-.end
-Arguments:
-.table 18 43
-Argument | Type
-{c:path} | a string
-{c:flags} | an int
-{c:pattern} | a string
-{c:old_names} | a string
-{c:old_marks} | a string
-{c:text} | a variable of type list, set by the primitive
-{c:names} | a variable of type string, set by the primitive
-{c:marks} | a variable of type string, set by the primitive
-{c:column} | a variable of type int, set by the primitive
-.end
-Result: The number of entries, or -1 with the reason kept.
-Messages: " -> TARGET"
 Related: {c:dir_list}, {x:prog-primitives-directories-dir-list}.
 
 .h3 dir_list [prog-primitives-directories-dir-list]
@@ -197,28 +155,7 @@ Argument | Type
 Result: The number of entries, or -1 with the reason kept (the lists are then
 empty).
 Messages: none.
-Related: {c:dir_layout}, {x:prog-primitives-directories-dir-layout}.
-
-.h3 dir_mark_match [prog-primitives-directories-dir-mark-match]
-The marks with a star for every name which {c:dir_match} accepts with the
-pattern, but never for ".."; a mark which is not a blank stays.
-.code
-dir_mark_match (string pattern,
-                string names,
-                string marks,
-                out string new_marks)
-.end
-Arguments:
-.table 18 43
-Argument | Type
-{c:pattern} | a string
-{c:names} | a string
-{c:marks} | a string
-{c:new_marks} | a variable of type string, set by the primitive
-.end
-Result: How many names match.
-Messages: none.
-Related: {c:dir_match}, {x:prog-primitives-directories-dir-match}.
+Related: {c:dir_names}, {x:prog-primitives-directories-dir-names}.
 
 .h3 dir_match [prog-primitives-directories-dir-match]
 Returns 1 if the name matches.  A pattern with one of the characters * ?  [ is
@@ -235,7 +172,7 @@ Argument | Type
 .end
 Result: 1 if the name matches.
 Messages: none.
-Related: {c:dir_mark_match}, {x:prog-primitives-directories-dir-mark-match}.
+Related: {c:dir_list}, {x:prog-primitives-directories-dir-list}.
 
 .h3 dir_names [prog-primitives-directories-dir-names]
 Lists the names of a directory, in no order, with a slash after the name of a
@@ -260,24 +197,6 @@ Result: The number of names, or -1 with the reason kept ({c:names} is then
 empty).
 Messages: none.
 Related: {c:dir_list}, {x:prog-primitives-directories-dir-list}.
-
-.h3 dir_pick [prog-primitives-directories-dir-pick]
-The names which have the mark kind (one character) in the marks, as
-{c:dir_layout} gives them.
-.code
-dir_pick (string names, string marks, string kind, out list picked)
-.end
-Arguments:
-.table 18 43
-Argument | Type
-{c:names} | a string
-{c:marks} | a string
-{c:kind} | a string
-{c:picked} | a variable of type list, set by the primitive
-.end
-Result: How many.
-Messages: none.
-Related: {c:dir_layout}, {x:prog-primitives-directories-dir-layout}.
 
 .h3 dircache_forget [prog-primitives-directories-dircache-forget]
 Forgets the entries of a directory which {c:dircache_put} kept, so that the
@@ -328,7 +247,7 @@ Related: {c:dircache_want}, {x:prog-primitives-directories-dircache-want}.
 
 .h3 dircache_put [prog-primitives-directories-dircache-put]
 Keeps the entries of a directory which a macro has read, for the code of the
-editor which cannot wait for the other end: {c:dir_list}, {c:dir_layout} and
+editor which cannot wait for the other end: {c:dir_list} and
 {c:file_stat} of a name {c:/ssh:HOST:/DIR}, and the completion of such a name
 at a prompt.  The text has one line for each entry, the fields separated by
 tabs: the type letter (a letter of the output of {c:find -printf %y}, {c:f}
@@ -429,7 +348,7 @@ Argument | Type
 .end
 Result: 1 if there is a reason, else 0.
 Messages: none.
-Related: {c:dir_pick}, {x:prog-primitives-directories-dir-pick}.
+Related: {c:dir_list}, {x:prog-primitives-directories-dir-list}.
 
 .h3 make_directory [prog-primitives-directories-make-directory]
 Makes a directory (mode 0777 less the umask).

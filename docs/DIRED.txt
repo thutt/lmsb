@@ -29,8 +29,11 @@ The module is macros/dired.cb, written in the macro language.  The
 primitives under it are in src/macro_dir.c and are described in part 9.21 of
 docs/MACRO-REFERENCE.txt (dir_list, file_stat, dir_absolute, dir_match,
 rename_file, copy_file, make_directory, delete_file, chmod_file,
-inq_dir_error, and the helpers dir_layout, dir_pick, dir_mark_match,
-set_buffer_keyboard and inq_buffer_keyboard).  Remote directories (the ssh
+inq_dir_error, set_buffer_keyboard and inq_buffer_keyboard).  The layout, the
+picking of marked names and the marking by a pattern are the macros
+dired::layout, dired::pick and dired::mark_match of macros/dired.cb (item
+C192; they replace the primitives dir_layout, dir_pick and dir_mark_match).
+Remote directories (the ssh
 names of the network layer, /ssh:HOST:/DIR) are provided since item C167:
 the changes are jobs of the macro module remote (remote::change; dired.cb
 queues the names of a command, makes the changes one after the other and
@@ -164,12 +167,14 @@ hides is dropped.
      calls of saving a file; dired needs twenty.  src/macro_dir.h has its own
      table, struct dir_ops (every call, and the owner names), which a test
      replaces to make any call fail (macro_dir_set_ops).
-  2. The layout is made in C.  The first version of the macro made the lines
-     itself; a directory of 3000 entries took five seconds, because a list
-     which is passed to list_get is copied, so a loop over a list is slow.
-     dir_layout, dir_pick and dir_mark_match do the work for every entry; the
-     macro keeps the state and the keys.  3000 entries now take 30
-     milliseconds (debug build).
+  2. The layout is made in macros (changed by item C192, 2026-12-09).  The
+     first version of the macro made the lines itself and took five seconds
+     for 3000 entries, because a list which was passed to list_get was copied;
+     so the layout was made in C (dir_layout, dir_pick, dir_mark_match).  The
+     engine has values by reference now, and dired::layout, dired::pick and
+     dired::mark_match make the lines again in the macro language over
+     dir_list and file_stat; a map holds the old marks.  The primitives are
+     removed.
   3. A key map for each buffer.  The engine had one local map, not changed
      when the buffer changes.  struct bufent has a field keymap, the
      primitives set_buffer_keyboard and inq_buffer_keyboard set and read it,
@@ -182,7 +187,7 @@ hides is dropped.
      and . (hidden names); both can be dropped from ensure_map in dired.cb.
   5. The dot names are listed at first (as Emacs does); "." is not.
      dir_list flag 1 lists the dot names, flag 16 also "." and "..";
-     dir_layout flag 32 puts ".." first.  The cursor starts on the entry
+     dired::layout flag 32 puts ".." first.  The cursor starts on the entry
      after "..", so that opening a directory leaves it on a file.
   6. A symbolic link is shown with its target and sorts by its own name; a
      link to a directory is not a directory for flag 2 (directories first).

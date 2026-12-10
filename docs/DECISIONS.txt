@@ -2119,3 +2119,20 @@ The build and the error list are macros (C199, 2026-12-09)
     names without the owner, time and sort of dir_list, which took 1800 ms).
   - dir_names is a fifth small primitive, added for that speed: a macro
     cannot skip the work which dir_list does for every file.
+
+2026-12-09  Job macro-misc (items C205, C197 translate prompts, C192)
+  - A build which waits (compile::build_now) is a job like a background build
+    and the macro waits with the new primitive process_step, one turn of the
+    loop of the editor which also delivers the events of the core.  While it
+    waits the module build is a key_filter: Esc, Ctrl-Break and Ctrl-Pause
+    stop the build (a second one kills it), other keys are given back with
+    push_keys afterwards.  The text of decision 16 of docs/BUILD-DESIGN.txt
+    is true again.
+  - The question of a translate in the mode 2 is asked by a macro command
+    (search::translate_choice, set with set_translate_command); the C dialog
+    code is gone from src/macro_search.c.
+  - The layout of a dired buffer is made by the macros dired::layout,
+    dired::pick and dired::mark_match; the primitives dir_layout, dir_pick and
+    dir_mark_match are removed (the decision of 2026-12-03 above, that the
+    layout is made in C because a list was copied, no longer holds: the
+    engine has values by reference).
