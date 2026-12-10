@@ -18,11 +18,15 @@
 # time from the manuals (scripts/mkhelp.py) and is not in the source tree.
 # The files manual-*.hlp are made at build time too (scripts/docgen/mktext.py):
 # the manuals in the text form, of the index, the program, the macros and the
-# languages.
+# languages.  A name which starts with a tilde is read only when a topic or a
+# command is not found in the files read before (the first open of the help
+# then takes a few milliseconds, and the first open of a manual about a tenth
+# of a second); the files of manuals are named manual-*.hlp and are tried
+# first for the names of manuals.
 general.hlp
 language.hlp
-?generated.hlp
-?manual-index.hlp
-?manual-program.hlp
-?manual-macros.hlp
-?manual-languages.hlp
+~?generated.hlp
+~?manual-languages.hlp
+~?manual-macros.hlp
+~?manual-program.hlp
+~?manual-index.hlp

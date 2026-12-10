@@ -132,11 +132,11 @@ Messages: none.
 Related: {c:file_dir_list}, {x:prog-primitives-handlers-file-dir-list}.
 
 .h3 file_op_done [prog-primitives-handlers-file-op-done]
-Ends an operation.  status is 0 for success, 1 for a file which does not exist
-(a read then gives an empty buffer), 2 for an error (the message gives the
-reason), 3 for a file which changed on the other end (a save: nothing was
-written, and the next save goes through), 4 for a file which is read only on
-the other end. A read puts the text into the buffer, takes the name and the
+Ends an operation.  status is 0 (success), 1 (a file which does not exist;
+a read then gives an empty buffer), 2 (an error; the message gives the
+reason), 3 (a file which changed on the other end; a save: nothing was
+written, and the next save goes through), 4 (a file which is read only on
+the other end). A read puts the text into the buffer, takes the name and the
 identity of the file, marks the buffer as not changed and as read only when the
 identity says that the login may not write the file; a save marks the
 buffer as saved if it was not changed meanwhile.

@@ -614,10 +614,53 @@ module help_data {
     }
 
 
+    /*
+     * The manuals are lazy files (help/files.txt): load does not read them,
+     * a name which is not found reads them one at a time, and the history
+     * follows the new numbers of the topics.
+     */
+    static void test_shipped_lazy(void)
+    {
+        list seen;
+        int before;
+        int help;
+        int forth;
+
+        helpdata::clear();
+        before = helpdata::load();
+        check(helpdata::find("Help") != 0, "lazy: Help is not lazy");
+        check(helpdata::count() == before, "lazy: Help read no more file");
+        check(helpdata::for_command("write_buffer") != 0,
+              "lazy: the commands are not lazy");
+        help = helpdata::find("Help");
+        helpdata::visit(help);
+        forth = helpdata::find("manual lang-forth");
+        check(forth != 0, "lazy: the manual of Forth is found");
+        check(helpdata::count() > before, "lazy: the manuals were read");
+        check(helpdata::name(forth) == "Manual: The language Forth",
+              "lazy: the name of the manual");
+        seen = helpdata::history();
+        check(list_count(seen) == 1 &&
+              helpdata::name(list_get(seen, 1)) == "Help",
+              "lazy: the history follows the numbers");
+        check(helpdata::find("Index: forth language") != 0,
+              "lazy: a name of the last file");
+        check(helpdata::find("No such topic of any file") == 0,
+              "lazy: a name which is nowhere");
+        check(helpdata::more() == 0, "lazy: no file is left");
+        helpdata::clear();
+        before = helpdata::load();
+        check(helpdata::load_rest() > before, "lazy: load_rest reads all");
+        check(helpdata::more() == 0, "lazy: nothing left after load_rest");
+    }
+
+
     /* The files of the program (they are made by the driver). */
     static void test_shipped_load(void)
     {
-        check(helpdata::load() > 500, "shipped: more than 500 topics");
+        test_shipped_lazy();
+        helpdata::load();
+        check(helpdata::load_rest() > 500, "shipped: more than 500 topics");
         check(helpdata::find("Help") != 0, "shipped: Help");
         check(helpdata::find("help::context") != 0, "shipped: help::context");
         check(helpdata::find("strlen") != 0, "shipped: strlen");

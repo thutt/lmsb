@@ -229,7 +229,7 @@ Arguments:
 Argument | Type
 {c:hex} | a string
 .end
-Result: 1 or 0.
+Result: true or false.
 Messages: none.
 Related: {c:hex_to_bytes}, {x:prog-primitives-general-hex-to-bytes}.
 
@@ -600,7 +600,7 @@ Argument | Type
 {c:map} | an int
 {c:key} | a string
 .end
-Result: 1 or 0.
+Result: true or false.
 Messages: The map does not exist.
 Related: {c:map_get}, {x:prog-primitives-general-map-get}.
 
@@ -694,10 +694,10 @@ Related: {c:string_quote}, {x:prog-primitives-general-string-quote}.
 
 .h3 string_match [prog-primitives-general-string-match]
 Looks for a pattern in a string, with the pattern engine of the editor, from
-the byte start (from 1).  syntax is 0 for the syntax of the editor, 1 for
-POSIX extended style (with the classes [[:alpha:]], [[:digit:]], [[:space:]],
+the byte start (from 1).  syntax is 0 (the syntax of the editor) or 1
+(POSIX extended style, with the classes [[:alpha:]], [[:digit:]], [[:space:]],
 [[:upper:]], [[:lower:]], [[:alnum:]], [[:punct:]], [[:print:]], [[:graph:]],
-[[:cntrl:]], [[:blank:]] and [[:xdigit:]]), 2 for a literal text.  captures is
+[[:cntrl:]], [[:blank:]] and [[:xdigit:]]) or 2 (a literal text).  captures is
 set to the whole match followed by the groups (empty text for a group which
 did not match), or to an empty list when there is no match.  A subject with
 newlines is several lines.  The number syntax may have 16 added: the subject

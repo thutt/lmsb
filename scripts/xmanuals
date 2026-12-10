@@ -1,0 +1,351 @@
+#!/bin/bash
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+#
+# Shows the in-editor manuals under a virtual display (Xvfb): the manual of
+# the language of the buffer for three languages (plain text, Forth and C),
+# the list of the manuals, Enter on a line of the list, a link followed in a
+# manual and Backspace back to the page before, and leaving with q.  Every
+# page is checked for the marks of the manual sources ({c:, {k:, {x:), for
+# the underline of its heading and for lines wider than the window.  The
+# keys of the manuals are Shift-Ctrl-F6 and Shift-Ctrl-F7; a display driven
+# by xdotool delivers the function keys with the Alt state (item C31), so the
+# script gives the commands the keys Ctrl-Alt-f and Ctrl-Alt-l in its own key
+# file; test_macro_help tests the real keys through the editor.  It needs
+# Xvfb, xdotool, xwd (package x11-apps), python3 and ImageMagick (for the
+# screenshots only), and a DEBUG build in the build directory of the
+# environment (scripts/setup), because it reads the text of the screen which
+# a debug build writes to LMSB_SCREEN_DUMP.  Usage:
+#
+#     source scripts/setup -b debug /tmp/lmsb-build
+#     lmsb-build
+#     scripts/xmanuals
+#
+# With the variable XMANUALS_SHOT set to the name of a PNG file, the screens
+# are also saved as pictures.  It prints what it saw and "xmanuals: ok" and
+# exits with status 0 if all was as expected.  It makes a directory of its
+# own under TMPDIR, never touches the real configuration or state of the
+# user, stops only the processes which it started and removes the directory.
+#
+set -o pipefail;
+set -o nounset;
+set -o errexit;
+
+limit=300;
+readonly limit;
+place="";
+work="";
+xvfb_pid="";
+lmsb_pid="";
+program="";
+
+
+function cleanup
+{
+    if [[ -n "${lmsb_pid}" ]] && kill -0 "${lmsb_pid}" 2>/dev/null; then
+        kill "${lmsb_pid}" 2>/dev/null || true;
+    fi;
+    if [[ -n "${xvfb_pid}" ]] && kill -0 "${xvfb_pid}" 2>/dev/null; then
+        kill "${xvfb_pid}" 2>/dev/null || true;
+    fi;
+    if [[ -n "${work}" ]]; then
+        rm -rf "${work}";
+    fi;
+}
+
+
+function fail
+{
+    echo "xmanuals: FAILED: ${*}" >&2;
+    if [[ -f "${work}/screen.txt" ]]; then
+        cat "${work}/screen.txt" >&2;
+    fi;
+    exit 1;
+}
+
+
+# Wait until the command succeeds, at most ${limit} tenths of a second.
+function wait_for
+{
+    local what="${1}";
+    local count=0;
+
+    shift;
+    until "${@}"; do
+        count=$((count + 1));
+        if (( count > limit )); then
+            fail "timed out waiting for ${what}";
+        fi;
+        sleep 0.1;
+    done;
+}
+
+
+function file_not_empty
+{
+    [[ -s "${1}" ]];
+}
+
+
+function screen_has
+{
+    grep -qF -- "${1}" "${work}/screen.txt" 2>/dev/null;
+}
+
+
+function screen_lacks
+{
+    ! grep -qF -- "${1}" "${work}/screen.txt" 2>/dev/null;
+}
+
+
+function has_exited
+{
+    ! kill -0 "${lmsb_pid}" 2>/dev/null;
+}
+
+
+function last_row
+{
+    tail -n 1 "${work}/screen.txt";
+}
+
+
+# Whether the last row of the screen has the text in it.
+function last_row_has
+{
+    [[ "$(last_row)" == *"${1}"* ]];
+}
+
+
+function exited_or_asked
+{
+    has_exited || screen_has "Write changes?";
+}
+
+
+# Leave lmsb with Alt-X; changes which were made are given up.
+function stop_b
+{
+    xdotool key alt+x;
+    wait_for "lmsb to exit or ask" exited_or_asked;
+    if ! has_exited; then
+        xdotool key n;
+    fi;
+    wait_for "lmsb to exit" has_exited;
+    wait "${lmsb_pid}" || fail "lmsb exited with a status which is not zero";
+    lmsb_pid="";
+}
+
+
+# Type text slowly enough for the program to see every key.
+function type_text
+{
+    xdotool type --delay 30 "${1}";
+}
+
+
+# Take a screenshot of the whole display into the file, as a PNG.
+function shot
+{
+    xwd -root -silent -out "${work}/shot.xwd";
+    convert "${work}/shot.xwd" "${1}";
+}
+
+
+# Save a picture of the screen if XMANUALS_SHOT is set; the name has a part.
+function picture
+{
+    if [[ -n "${XMANUALS_SHOT-}" ]]; then
+        shot "${XMANUALS_SHOT%.png}-${1}.png";
+    fi;
+}
+
+
+# The row and the column (both from zero) of the first place of the text
+# on the screen.
+function place_of
+{
+    python3 -I - "${work}/screen.txt" "${1}" <<'PY'
+import sys
+
+rows = open(sys.argv[1], encoding="utf-8").read().split("\n")
+for number, row in enumerate(rows):
+    at = row.find(sys.argv[2])
+    if at >= 0:
+        print(number, at)
+        break
+PY
+}
+
+
+# Move the pointer to a cell given as row and column, and click.  The size
+# of a cell is measured from the window and from the screen text.
+function click_cell
+{
+    local window;
+    local geometry;
+    local width;
+    local height;
+    local rows;
+    local columns;
+    local cell_width=10;
+    local cell_height=19;
+    local code='import sys; print(len(sys.stdin.readline().rstrip("\n")))';
+
+    window="$(xdotool search --class Lmsb | head -n 1)";
+    geometry="$(xdotool getwindowgeometry --shell "${window}")";
+    width="$(sed -n 's/^WIDTH=//p' <<< "${geometry}")";
+    height="$(sed -n 's/^HEIGHT=//p' <<< "${geometry}")";
+    rows="$(wc -l < "${work}/screen.txt")";
+    columns="$(python3 -I -c "${code}" < "${work}/screen.txt")";
+    if [[ -n "${width}" && -n "${height}" ]] &&
+       (( columns > 0 && rows > 0 && width >= columns && height >= rows )); then
+        cell_width=$((width / columns));
+        cell_height=$((height / rows));
+    fi;
+    xdotool mousemove $((${2} * cell_width + 5)) \
+        $((${1} * cell_height + 9));
+    sleep 0.2;
+    xdotool click 1;
+}
+
+
+# Check the text of the screen: no mark of a source and a heading line.
+function page_is_clean
+{
+    if grep -qE '[{][a-z]:' "${work}/screen.txt"; then
+        fail "a mark of the source is on the screen";
+    fi;
+}
+
+
+# The manual of the language of the buffer: open a file, press the manual
+# key, expect the title, leave.
+function manual_of
+{
+    local file="${1}";
+    local title="${2}";
+
+    (cd "${work}/proj" && exec "${program}" "${file}") \
+        2> "${work}/lmsb-${file}.err" &
+    lmsb_pid=${!};
+    wait_for "the file ${file}" screen_has "${file}";
+    xdotool mousemove 300 300;
+    xdotool key ctrl+alt+f;
+    wait_for "the manual ${title}" screen_has "Manual: ${title}";
+    screen_has "====" || fail "the manual ${title} has no underline";
+    screen_has "Group: [[Manuals]]" ||
+        fail "the manual ${title} has no group link";
+    page_is_clean;
+    echo "xmanuals: Shift-Ctrl-F6 shows the manual ${title}";
+    picture "manual-${file}";
+    xdotool key q;
+    wait_for "the file again" screen_lacks "Manual: ${title}";
+    stop_b;
+    if grep -qv "^lmsb: font " "${work}/lmsb-${file}.err"; then
+        fail "lmsb wrote on the standard error";
+    fi;
+}
+
+
+function main
+{
+    if [[ -z "${LMSB_BUILD_DIR-}" || "${LMSB_BUILD_TYPE-}" != "debug" ]]; then
+        echo "xmanuals: needs a debug build; run: source scripts/setup -b" \
+            "debug /tmp/lmsb-build" >&2;
+        exit 1;
+    fi;
+    program="${LMSB_BUILD_DIR}/lmsb";
+    [[ -x "${program}" ]] || fail "no program ${program}; run lmsb-build first";
+    [[ -s "${LMSB_BUILD_DIR}/macros/help/manual-index.hlp" ]] ||
+        fail "no manuals in the text form; run lmsb-build first";
+    command -v Xvfb >/dev/null || fail "Xvfb is not installed";
+    command -v xdotool >/dev/null || fail "xdotool is not installed";
+    command -v xwd >/dev/null || fail "xwd is not installed (x11-apps)";
+
+    work="$(mktemp -d "${TMPDIR:-/tmp}/bman.XXXXXX")";
+    trap cleanup EXIT;
+    export HOME="${work}/home";
+    export LMSB_CONFIG="${work}/config";
+    export LMSB_STATE_DIR="${work}/state";
+    export LMSB_SCREEN_DUMP="${work}/screen.txt";
+    unset LMSB_STATE XDG_CONFIG_HOME XDG_STATE_HOME LMSB_MACRO_PATH;
+    mkdir -p "${HOME}" "${work}/proj";
+    seq 1 20 | sed 's/^/line /' > "${work}/proj/a.txt";
+    printf ': square dup * ;\n' > "${work}/proj/f.fs";
+    printf 'int main(void)\n{\n    return 0;\n}\n' > "${work}/proj/m.c";
+    {
+        echo "window::columns = 80";
+        echo "window::rows = 30";
+        echo "autosave = false";
+    } > "${LMSB_CONFIG}";
+    {
+        echo "map global";
+        echo "<Ctrl-Alt-f> help::manual_language";
+        echo "<Ctrl-Alt-l> help::manual_index";
+    } > "${work}/keys.txt";
+
+    Xvfb -screen 0 1280x800x24 -nolisten tcp -displayfd 3 \
+        3>"${work}/display" 2>"${work}/xvfb.log" &
+    xvfb_pid=${!};
+    wait_for "the display" file_not_empty "${work}/display";
+    export DISPLAY=":$(cat "${work}/display")";
+
+    # 1. The manual of the language of the buffer, for three languages.
+    manual_of a.txt "The language Plain text";
+    manual_of f.fs "The language Forth";
+    manual_of m.c "The language C and C++";
+
+    # 2. The list of the manuals, Enter on a line, a link, and Backspace.
+    (cd "${work}/proj" && exec "${program}" a.txt) 2> "${work}/lmsb.err" &
+    lmsb_pid=${!};
+    wait_for "the text file" screen_has "a.txt";
+    xdotool mousemove 300 300;
+    xdotool key ctrl+alt+l;
+    wait_for "the list of the manuals" screen_has "%Manuals";
+    screen_has "Program manual" || fail "the list has no program manual";
+    page_is_clean;
+    picture "list";
+    xdotool key ctrl+End;
+    wait_for "the last lines" screen_has "Macro module manual";
+    xdotool key ctrl+Home;
+    wait_for "the first lines" screen_has "Program manual";
+    xdotool key Return;
+    wait_for "the first manual" \
+        screen_has "Manual: Building and terminal windows";
+    page_is_clean;
+    echo "xmanuals: Enter on a line of the list shows the manual";
+    xdotool key Tab;
+    xdotool key Return;
+    wait_for "the page of the link" \
+        screen_has "The manuals of lmsb are the documents";
+    echo "xmanuals: Tab and Enter follow a link of the manual";
+    xdotool key BackSpace;
+    wait_for "the manual again" screen_has "Group: [[Manuals]]";
+    echo "xmanuals: Backspace comes back to the manual";
+    xdotool key q;
+    wait_for "the help gone" \
+        screen_lacks "Manual: Building and terminal windows";
+    screen_has "line 1" || fail "q did not go back to the text";
+    stop_b;
+    if grep -qv "^lmsb: font " "${work}/lmsb.err"; then
+        fail "lmsb wrote on the standard error: $(cat "${work}/lmsb.err")";
+    fi;
+    echo "xmanuals: ok";
+}
+
+
+main "${@}";

@@ -53,6 +53,10 @@ module helpdata {
     static list h_list;
     static int h_at;
 
+    /* The entries of help/files.txt which are not read yet (the lazy ones,
+     * which start with a tilde), in the order of the file. */
+    static list pending;
+
     /* The name of the link which the last scan found. */
     static string found_name;
 
@@ -94,6 +98,7 @@ module helpdata {
         c_topic = empty;
         h_list = empty;
         h_at = 0;
+        pending = empty;
         cur_topic = 0;
         cur_text = "";
         cur_gap = 0;
@@ -468,6 +473,23 @@ module helpdata {
     }
 
 
+    /* True if every topic of the history is a topic of a table of TOTAL. */
+    static int history_fits(int total)
+    {
+        int i;
+
+        i = 1;
+        while (i <= list_count(h_list)) {
+            if (list_get(h_list, i) < 1 || list_get(h_list, i) > total) {
+                return 0;
+            }
+            i++;
+        }
+
+        return 1;
+    }
+
+
     /*
      * Make the table ready: the topics go in the order of their names, the
      * aliases and commands follow them, the search text of each topic is
@@ -491,8 +513,6 @@ module helpdata {
         init();
         flush();
         total = list_count(t_name);
-        h_list = empty;
-        h_at = 0;
         keys = list_slice(t_key, 1, total);
         list_sort(keys, 0);
         i = 1;
@@ -520,6 +540,12 @@ module helpdata {
         t_see = see;
         a_topic = renumbered(a_topic, new_of);
         c_topic = renumbered(c_topic, new_of);
+        if (history_fits(total) != 0) {
+            h_list = renumbered(h_list, new_of);
+        } else {
+            h_list = empty;
+            h_at = 0;
+        }
         map_free(index_map);
         map_free(alias_map);
         map_free(command_map);
@@ -536,20 +562,58 @@ module helpdata {
 
 
     /*
-     * Read the help files named in help/files.txt of the macro path (a line
-     * with a file name; a line which starts with a question mark names a
-     * file which may be missing) and make the topics again.  Returns the
-     * number of topics.  A file which is wrong gives an error message, and
-     * the topics before the wrong line stay.
+     * Read one help file of the list, an entry of help/files.txt without a
+     * tilde (a question mark in front of the name means that the file may be
+     * missing).  The topics of the file are added; finish must run
+     * afterwards.
      */
-    int load(void)
+    static void load_entry(string entry)
     {
-        list manifest;
         list lines;
         string name;
         string problem;
         int optional;
         int got;
+
+        name = entry;
+        optional = 0;
+        if (substr(name, 1, 1) == "~") {
+            name = substr(name, 2, strlen(name) - 1);
+        }
+        if (substr(name, 1, 1) == "?") {
+            optional = 1;
+            name = substr(name, 2, strlen(name) - 1);
+        }
+        got = read_data_lines("help/" + name, lines);
+        if (got < 0) {
+            if (optional == 0) {
+                error("The help file help/%s was not found.", name);
+            }
+
+            return;
+        }
+        problem = load_text("help/" + name, lines);
+        if (problem != "") {
+            error("%s", problem);
+        }
+    }
+
+
+    /*
+     * Read the help files named in help/files.txt of the macro path (a line
+     * with a file name; a line which starts with a question mark names a
+     * file which may be missing) and make the topics again.  A name which
+     * starts with a tilde (before the question mark, if there is one) is a
+     * lazy file: it is not read now but when a name is not found (find) or
+     * a command has no topic (for_command), or when more, load_rest,
+     * load_manuals or filter runs.  Returns the number
+     * of topics.  A file which is wrong gives an error message, and the
+     * topics before the wrong line stay.
+     */
+    int load(void)
+    {
+        list manifest;
+        string name;
         int i;
 
         clear();
@@ -559,21 +623,10 @@ module helpdata {
         i = 1;
         while (i <= list_count(manifest)) {
             name = list_get(manifest, i);
-            optional = 0;
-            if (substr(name, 1, 1) == "?") {
-                optional = 1;
-                name = substr(name, 2, strlen(name) - 1);
-            }
-            got = read_data_lines("help/" + name, lines);
-            if (got < 0) {
-                if (optional == 0) {
-                    error("The help file help/%s was not found.", name);
-                }
+            if (substr(name, 1, 1) == "~") {
+                list_append(pending, name);
             } else {
-                problem = load_text("help/" + name, lines);
-                if (problem != "") {
-                    error("%s", problem);
-                }
+                load_entry(name);
             }
             i++;
         }
@@ -583,15 +636,121 @@ module helpdata {
     }
 
 
-    /* The topic of a name or an alias (from 1), or 0. */
-    int find(string name)
+    /* True if the entry of the list of files names a file of manuals (its
+     * name starts with "manual-"). */
+    static int manual_entry(string entry)
     {
-        string key;
+        string name;
 
-        key = fold(name);
-        if (key == "") {
+        name = entry;
+        if (substr(name, 1, 1) == "~") {
+            name = substr(name, 2, strlen(name) - 1);
+        }
+        if (substr(name, 1, 1) == "?") {
+            name = substr(name, 2, strlen(name) - 1);
+        }
+
+        return substr(name, 1, 7) == "manual-";
+    }
+
+
+    /*
+     * Read the first lazy file of a kind, without the finish: KIND 1 is the
+     * files of manuals, 0 the others, and -1 any.  Returns 1, or 0 when
+     * there is none of the kind.
+     */
+    static int load_next(int kind)
+    {
+        string entry;
+        int i;
+
+        i = 1;
+        while (i <= list_count(pending)) {
+            entry = list_get(pending, i);
+            if (kind < 0 || manual_entry(entry) == kind) {
+                list_remove(pending, i);
+                load_entry(entry);
+
+                return 1;
+            }
+            i++;
+        }
+
+        return 0;
+    }
+
+
+    /*
+     * Read the next lazy file and make the table again.  Returns 1, or 0
+     * when no lazy file is left.  The numbers of the topics change; the
+     * history changes with them.
+     */
+    int more(void)
+    {
+        if (load_next(-1) == 0) {
             return 0;
         }
+        finish();
+
+        return 1;
+    }
+
+
+    /*
+     * Read the first lazy file of a kind (KIND as of load_next) and make the
+     * table again.  Returns 1 if a file was read, 0 if there is none.
+     */
+    static int load_kind(int kind)
+    {
+        if (load_next(kind) == 0) {
+            return 0;
+        }
+        finish();
+
+        return 1;
+    }
+
+
+    /* Read every lazy file which is left.  Returns the number of topics. */
+    int load_rest(void)
+    {
+        int any;
+
+        any = 0;
+        while (load_next(-1) != 0) {
+            any = 1;
+        }
+        if (any != 0) {
+            finish();
+        }
+
+        return count();
+    }
+
+
+    /*
+     * Read every lazy file of manuals (the names which start with
+     * "manual-") which is left, and no other.  Returns the number of topics.
+     */
+    int load_manuals(void)
+    {
+        int any;
+
+        any = 0;
+        while (load_next(1) != 0) {
+            any = 1;
+        }
+        if (any != 0) {
+            finish();
+        }
+
+        return count();
+    }
+
+
+    /* The topic of a key of a name or an alias, from the tables, or 0. */
+    static int lookup(string key)
+    {
         if (map_has(index_map, key) != 0) {
             return map_get(index_map, key);
         }
@@ -600,6 +759,40 @@ module helpdata {
         }
 
         return 0;
+    }
+
+
+    /*
+     * The topic of a name or an alias (from 1), or 0.  A name which is not
+     * found is looked for in the lazy files, one file after the other, until
+     * it is found or none is left; the numbers of all topics may change
+     * then.  The files of manuals (the names which start with "manual-")
+     * are read first for a name which starts with "manual" or "index:", and
+     * last for any other name.
+     */
+    int find(string name)
+    {
+        string key;
+        int topic;
+        int first;
+
+        key = fold(name);
+        if (key == "") {
+            return 0;
+        }
+        topic = lookup(key);
+        first = 0;
+        if (substr(key, 1, 6) == "manual" || substr(key, 1, 6) == "index:") {
+            first = 1;
+        }
+        while (topic == 0 && load_kind(first) != 0) {
+            topic = lookup(key);
+        }
+        while (topic == 0 && load_kind(1 - first) != 0) {
+            topic = lookup(key);
+        }
+
+        return topic;
     }
 
 
@@ -612,14 +805,18 @@ module helpdata {
         if (command == "") {
             return 0;
         }
-        if (map_has(command_map, command) != 0) {
-            return map_get(command_map, command);
-        }
         blank = index(command, " ");
-        if (blank != 0) {
-            command = substr(command, 1, blank - 1);
+        while (1) {
             if (map_has(command_map, command) != 0) {
                 return map_get(command_map, command);
+            }
+            if (blank != 0 &&
+                    map_has(command_map, substr(command, 1, blank - 1)) != 0) {
+                return map_get(command_map, substr(command, 1, blank - 1));
+            }
+            // The files of manuals hold no commands.
+            if (load_kind(0) == 0) {
+                return 0;
             }
         }
 
@@ -673,7 +870,7 @@ module helpdata {
         int i;
 
         query = fold(text);
-        total = count();
+        total = load_rest();
         if (query != "") {
             words = list_split(query, " ");
         }
@@ -761,9 +958,14 @@ module helpdata {
             lines += list_get(t_title, topic);
         }
         if (list_get(t_group, topic) != "") {
-            group = find(list_get(t_group, topic));
+            // The lookup must not read a lazy file: it would change the
+            // number of the topic of this page.  A name which may be in a
+            // file not read yet is shown as a link.
+            group = lookup(fold(list_get(t_group, topic)));
             if (group != 0) {
                 lines += "Group: [[" + list_get(t_name, group) + "]]";
+            } else if (list_count(pending) != 0) {
+                lines += "Group: [[" + list_get(t_group, topic) + "]]";
             } else {
                 lines += "Group: " + list_get(t_group, topic);
             }
@@ -780,7 +982,7 @@ module helpdata {
         i = 1;
         while (i <= list_count(names)) {
             shown = list_get(names, i);
-            found = find(shown);
+            found = lookup(fold(shown));
             if (found != 0) {
                 shown = list_get(t_name, found);
             }

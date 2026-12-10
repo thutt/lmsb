@@ -274,7 +274,7 @@ module help {
         int i;
 
         ensure();
-        count = helpdata::count();
+        count = helpdata::load_rest();
         i = 1;
         while (i <= count) {
             sprintf(line, "%-32s %s", helpdata::name(i), helpdata::title(i));
@@ -368,7 +368,7 @@ module help {
         int i;
 
         ensure();
-        count = helpdata::count();
+        count = helpdata::load_manuals();
         i = 1;
         while (i <= count) {
             if (starts_with(helpdata::name(i), "Manual: ")) {
