@@ -3272,6 +3272,35 @@ C209 open    [R1 p1] More than one file on the command line (owner, 2026-12-09:
              manual of the command line and the usage text change; the file
              handling of the control server (--ide) is not changed.  S.
 
+C210 open    [R1 p3] Ctrl-G in a macro file lists the macros (owner, 2026-12-09:
+             "Ctrl-G in a 'cb' file does not show the macros.  It seems confused
+             by the 'module' notation.").  Cause found: macros/lang/cb.lang has
+             only "routine-words module" and no rules file (a file
+             macros/lang/cb.routines such as the other languages have), so the
+             routine list holds the words "module" and nothing of what the module
+             contains: the macros are written as "int name(...)", "void name(...)",
+             "string name(...)" or "static ... name(...)" inside "module NAME {
+             ... }", one level of braces deeper than a C function.  Decisions
+             (coordinator): (1) a rules file macros/lang/cb.routines gives each
+             module as a routine of kind module and each macro defined inside a
+             module (a return type word, optional static, a name and a "(") as a
+             routine of kind macro, named "module::name" (static macros marked),
+             and skips declarations of variables, calls, keywords such as if,
+             while and return, and text in comments and strings; (2) the list
+             shows the module first and its macros after it in the order of the
+             file, and Ctrl-PgDn and Ctrl-PgUp (next and previous routine) walk
+             the same list; (3) the rules read the brace depth of the module (the
+             macros are at depth one) with the rules engine of the other
+             languages (the container kind of braces of routine_scan_lines), and
+             nothing in C changes unless the engine cannot express the depth, in
+             which case the smallest general addition is made and said; (4) tests:
+             a test with a macro file of two modules, static and not static,
+             nested braces in a macro, comments and strings with the word
+             module; the check that the languages data has the new file
+             (tests/check_lang*.py) and the manual of the language Macro (cb) and
+             of the routines module; the list of all routines (Shift-Ctrl-G) shows
+             the macros of every open macro file too.  S.
+
 Modules to reimplement (details in the module notes)
 ------------------------------------------------------
 "Probe" is how far the original has been observed.  Status is the state of
