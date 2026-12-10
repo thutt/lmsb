@@ -85,6 +85,7 @@ struct core_socket {
     size_t in_length;
     size_t in_capacity;
     size_t in_off;
+    size_t in_scan;             /* Bytes after in_off known to have no LF. */
     size_t line_limit;
     int overflow;               /* A line was too long: input is dropped. */
     int peer_closed;            /* The peer closed; the end is not queued. */
@@ -945,10 +946,11 @@ lines_poll(struct macro_core *core, struct core_socket *sk)
     while (sk->overflow == 0) {
         const char *start = sk->in + sk->in_off;
         size_t available = sk->in_length - sk->in_off;
-        const char *end = available == 0 ? NULL : memchr(start, '\n',
-                                                         available);
+        const char *end = available <= sk->in_scan ? NULL :
+            memchr(start + sk->in_scan, '\n', available - sk->in_scan);
 
         if (end == NULL) {
+            sk->in_scan = available;
             if (available > sk->line_limit) {
                 struct macro_value arg;
 
@@ -958,6 +960,7 @@ lines_poll(struct macro_core *core, struct core_socket *sk)
                 sk->overflow = 1;
                 sk->in_length = 0;
                 sk->in_off = 0;
+                sk->in_scan = 0;
             }
 
             return 0;
@@ -971,6 +974,7 @@ lines_poll(struct macro_core *core, struct core_socket *sk)
             sk->overflow = 1;
             sk->in_length = 0;
             sk->in_off = 0;
+            sk->in_scan = 0;
 
             return 0;
         }
@@ -979,6 +983,7 @@ lines_poll(struct macro_core *core, struct core_socket *sk)
         }
         text_event(core, sk, start, conv_size(end - start));
         sk->in_off += conv_size(end - start) + 1;
+        sk->in_scan = 0;
     }
 
     return 0;
@@ -1016,6 +1021,7 @@ connection_read(struct macro_core *core, struct core_socket *sk)
             if (sk->in_off == sk->in_length) {
                 sk->in_off = 0;
                 sk->in_length = 0;
+                sk->in_scan = 0;
             } else if (sk->in_off > 0 &&
                        sk->in_length + length > sk->in_capacity) {
                 memmove(sk->in, sk->in + sk->in_off,

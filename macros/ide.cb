@@ -16,34 +16,177 @@
  */
 
 /*
- * The control server for an IDE: start it, stop it and say how it is.  The
- * primitives ide_start, ide_stop and ide_clients do the work; the protocol
- * is in docs/IDE-PROTOCOL.txt.  No key is assigned: run the commands by
- * name, for example "ide::start".
+ * The control server for an IDE: another program can read and change lmsb
+ * while it runs, through a Unix domain socket, with one JSON object on each
+ * line (the protocol is in docs/IDE-PROTOCOL.txt).  The server is written in
+ * macros on the sockets (socket_listen), the JSON trees (json_parse) and the
+ * primitives which reach buffers and windows by number (buffer_read_hex,
+ * buffer_watch, window_list and the others).  No key is assigned: run the
+ * commands by name, for example "ide::start".
+ *
+ * How it works.  socket_listen gives each line of a client to on_line.  The
+ * request is parsed, a macro of the module answers it (cmd_NAME), and the
+ * answer is posted with event_post, so that it is written after the change
+ * notifications which the request caused (they are events which were queued
+ * before).  Every buffer is watched with buffer_watch from the start, which
+ * counts its changes (the version) and gives each one, with its text, to
+ * on_change.
  */
 
 module ide {
-    /* Start the server on the default socket (LMSB_SOCKET, or a name in
-     * XDG_RUNTIME_DIR) and say where it is. */
+    int server;                 // The listening socket, or 0.
+    string where;               // The path of the socket.
+    int busy;                   // A request is being answered.
+    int stop_later;             // ide::stop was run by a request.
+    int subs_all;               // The map: clients which hear all buffers.
+    int subs;                   // The map: "client:buffer" of a buffer.
+    int counts;                 // The map: subscriptions of each client.
+    string bad;                 // The reason which an argument gave.
+    int num;                    // The number which an argument gave.
+    string hex;                 // The bytes which an argument gave.
+    int out_line;
+    int out_offset;
+    int out_column;
+    int answer_buffer;          // The buffer of the request.
+    int current_conn;           // The client whose request runs.
+
+    // The limits of a request (docs/IDE-PROTOCOL.txt).
+    static int max_fields(void)
+    {
+        return 16;
+    }
+
+
+    static string number_text(int n)
+    {
+        string t;
+
+        sprintf(t, "%d", n);
+        return t;
+    }
+
+
+    // The path of the socket when none is given: LMSB_SOCKET, else
+    // $XDG_RUNTIME_DIR/lmsb-PID.sock, else $TMPDIR (or /tmp)/lmsb-UID-PID.sock.
+    string default_path(void)
+    {
+        string fixed = inq_environment("LMSB_SOCKET");
+        string runtime = inq_environment("XDG_RUNTIME_DIR");
+        string temporary = inq_environment("TMPDIR");
+
+        if (fixed != "") {
+            return fixed;
+        }
+        if (substr(runtime, 1, 1) == "/") {
+            return runtime + "/lmsb-" + number_text(inq_pid()) + ".sock";
+        }
+        if (substr(temporary, 1, 1) != "/") {
+            temporary = "/tmp";
+        }
+        return temporary + "/lmsb-" + number_text(inq_uid()) + "-" +
+            number_text(inq_pid()) + ".sock";
+    }
+
+
+    // Start the server on the socket at the path ("" for the default one).
+    // Gives "" or the reason.
+    static string start_server(string name)
+    {
+        string path = name;
+        int buffers;
+        int i;
+        list ids;
+
+        if (server != 0) {
+            return "The control server runs already on " + where + ".";
+        }
+        if (path == "") {
+            path = default_path();
+        }
+        if (substr(path, 1, 1) != "/") {
+            return "The socket path must be absolute: " + path + ".";
+        }
+        server = socket_listen(path, ["", "ide::on_line", "ide::on_end",
+                                      "ide::on_long"], 1, 8, 4194304, "");
+        if (server == 0) {
+            return inq_core_error();
+        }
+        where = socket_path(server);
+        subs_all = map_new();
+        subs = map_new();
+        counts = map_new();
+        busy = 0;
+        stop_later = 0;
+        ids = buffer_list();
+        i = 1;
+        while (i <= list_count(ids)) {
+            buffer_watch(list_get(ids, i), "ide::on_change");
+            i++;
+        }
+        event_register("buffer_created", "ide::on_created");
+        event_register("buffer_deleted", "ide::on_deleted");
+        return "";
+    }
+
+
+    // Stop the server: close the clients and the socket and end the watches.
+    static void stop_server(void)
+    {
+        int i;
+        list ids;
+
+        if (server == 0) {
+            return;
+        }
+        ids = socket_list();
+        i = 1;
+        while (i <= list_count(ids)) {
+            if (socket_listener(list_get(ids, i)) == server) {
+                socket_close(list_get(ids, i), 1);
+            }
+            i++;
+        }
+        socket_close(server, 0);
+        server = 0;
+        event_unregister("buffer_created", "ide::on_created");
+        event_unregister("buffer_deleted", "ide::on_deleted");
+        ids = buffer_list();
+        i = 1;
+        while (i <= list_count(ids)) {
+            buffer_unwatch(list_get(ids, i));
+            i++;
+        }
+        map_free(subs_all);
+        map_free(subs);
+        map_free(counts);
+    }
+
+
+    // Start the server on the default socket and say where it is.
     void start(void)
     {
-        string path;
+        string reason = start_server("");
 
-        if (ide_start("", path)) {
-            message("Control server on %s.", path);
+        if (reason == "") {
+            message("Control server on %s.", where);
+        } else {
+            error("%s", reason);
         }
     }
 
 
-    /* Start the server on a socket which the person names. */
+    // Start the server on a socket which the person names.
     void start_at(void)
     {
         string name;
-        string path;
+        string reason;
 
         if (read_string("Socket: ", name)) {
-            if (ide_start(name, path)) {
-                message("Control server on %s.", path);
+            reason = start_server(name);
+            if (reason == "") {
+                message("Control server on %s.", where);
+            } else {
+                error("%s", reason);
             }
         } else {
             error("Cancelled.");
@@ -51,28 +194,1318 @@ module ide {
     }
 
 
-    /* Stop the server and disconnect its clients. */
-    void stop(void)
+    // Start the server on a socket named by the start of the program
+    // (the option --ide=PATH); an empty name is the default socket.
+    void start_named(string name)
     {
-        if (ide_stop()) {
-            message("The control server stopped.");
+        string reason = start_server(name);
+
+        if (reason == "") {
+            message("Control server on %s.", where);
         } else {
-            error("The control server is not running.");
+            error("%s", reason);
         }
     }
 
 
-    /* Say how many programs are connected. */
+    // Stop the server and disconnect its clients.  Run by a request, the
+    // stop waits until the answer is written.
+    void stop(void)
+    {
+        if (server == 0) {
+            error("The control server is not running.");
+            return;
+        }
+        if (busy != 0) {
+            stop_later = 1;
+        } else {
+            stop_server();
+        }
+        message("The control server stopped.");
+    }
+
+
+    static void finish_stop(void)
+    {
+        stop_server();
+    }
+
+
+    // Whether the server runs.
+    int running(void)
+    {
+        return server != 0;
+    }
+
+
+    // How many programs are connected.
+    int clients(void)
+    {
+        int count = 0;
+        int i = 1;
+        list ids;
+
+        if (server == 0) {
+            return 0;
+        }
+        ids = socket_list();
+        while (i <= list_count(ids)) {
+            if (socket_listener(list_get(ids, i)) == server) {
+                count++;
+            }
+            i++;
+        }
+        return count;
+    }
+
+
+    // Say how many programs are connected.
     void status(void)
     {
-        int count;
+        int count = clients();
 
-        count = ide_clients();
         if (count == 1) {
             message("1 client is connected to the control server.");
         } else {
             message("%d clients are connected to the control server.",
                     count);
+        }
+    }
+
+
+    // ---- Answers and notifications ----
+
+    // Write a line to a client; a client which does not read is cut off.
+    static void send_line(int conn, string line)
+    {
+        if (socket_write(conn, line + "\n") == 0) {
+            if (socket_state(conn) != 0) {
+                forget_client(conn);
+                socket_close(conn, 0);
+            }
+        }
+    }
+
+
+    static void forget_client(int conn)
+    {
+        list keys = map_keys(subs);
+        string prefix = number_text(conn) + ":";
+        int i = 1;
+
+        while (i <= list_count(keys)) {
+            if (substr(list_get(keys, i), 1, strlen(prefix)) == prefix) {
+                map_remove(subs, list_get(keys, i));
+            }
+            i++;
+        }
+        map_remove(subs_all, number_text(conn));
+        map_remove(counts, number_text(conn));
+    }
+
+
+    // The clients which hear a buffer (all=0), or hear every buffer (all=1).
+    static int hears(int conn, int buffer)
+    {
+        if (map_has(subs_all, number_text(conn)) != 0) {
+            return 1;
+        }
+        return map_has(subs, number_text(conn) + ":" + number_text(buffer));
+    }
+
+
+    // Send a line to every client which hears a buffer.
+    static void send_to_hearers(int buffer, string line)
+    {
+        list ids = socket_list();
+        int i = 1;
+
+        while (i <= list_count(ids)) {
+            if (socket_listener(list_get(ids, i)) == server &&
+                hears(list_get(ids, i), buffer) != 0) {
+                send_line(list_get(ids, i), line);
+            }
+            i++;
+        }
+    }
+
+
+    static int anyone_hears(int buffer)
+    {
+        list ids = socket_list();
+        int i = 1;
+
+        while (i <= list_count(ids)) {
+            if (socket_listener(list_get(ids, i)) == server &&
+                hears(list_get(ids, i), buffer) != 0) {
+                return 1;
+            }
+            i++;
+        }
+        return 0;
+    }
+
+
+    // A change of a buffer (from buffer_watch).
+    static void on_change(int buffer, int version, string kind, int line,
+                          int offset, int end_line, int end_offset,
+                          string text)
+    {
+        int t;
+        string line_text;
+
+        if (server == 0 || anyone_hears(buffer) == 0) {
+            return;
+        }
+        t = json_new();
+        json_set(t, ["event"], "change");
+        json_set(t, ["buffer"], buffer);
+        json_set(t, ["version"], version);
+        json_set(t, ["kind"], kind);
+        if (kind == "reset") {
+            json_set(t, ["lines"], line);
+        } else {
+            json_set(t, ["line"], line);
+            json_set(t, ["offset"], offset);
+            json_set(t, ["end_line"], end_line);
+            json_set(t, ["end_offset"], end_offset);
+            json_set_hex(t, ["text"], text);
+        }
+        line_text = json_text(t, []);
+        json_free(t);
+        send_to_hearers(buffer, line_text);
+    }
+
+
+    // A buffer was made: follow it and tell the clients which hear all.
+    static void on_created(int buffer)
+    {
+        int t;
+        string name;
+        string file;
+        int modified;
+        int scratch;
+        int views;
+        list keys;
+        int i;
+        string text;
+
+        if (server == 0) {
+            return;
+        }
+        buffer_watch(buffer, "ide::on_change");
+        if (inq_buffer_info(buffer, name, file, modified, scratch,
+                            views) == 0) {
+            return;
+        }
+        t = json_new();
+        json_set(t, ["event"], "buffer_opened");
+        json_set(t, ["buffer"], buffer);
+        json_set(t, ["name"], name);
+        text = json_text(t, []);
+        json_free(t);
+        keys = socket_list();
+        i = 1;
+        while (i <= list_count(keys)) {
+            if (socket_listener(list_get(keys, i)) == server &&
+                map_has(subs_all, number_text(list_get(keys, i))) != 0) {
+                send_line(list_get(keys, i), text);
+            }
+            i++;
+        }
+    }
+
+
+    // A buffer is gone: tell the clients which heard it, and forget it.
+    static void on_deleted(int buffer)
+    {
+        list ids;
+        list keys;
+        string text;
+        string suffix = ":" + number_text(buffer);
+        string key;
+        string who;
+        int i;
+
+        if (server == 0) {
+            return;
+        }
+        text = "{\"event\":\"buffer_closed\",\"buffer\":" +
+            number_text(buffer) + "}";
+        send_to_hearers(buffer, text);
+        keys = map_keys(subs);
+        i = 1;
+        while (i <= list_count(keys)) {
+            key = list_get(keys, i);
+            if (strlen(key) > strlen(suffix) &&
+                substr(key, strlen(key) - strlen(suffix) + 1,
+                       strlen(suffix)) == suffix) {
+                who = substr(key, 1, strlen(key) - strlen(suffix));
+                map_remove(subs, key);
+                map_set(counts, who, map_get(counts, who) - 1);
+            }
+            i++;
+        }
+    }
+
+
+    // A client ended: forget what it heard.
+    static void on_end(int conn, string reason)
+    {
+        forget_client(conn);
+    }
+
+
+    // A line was longer than the limit: answer, and close.
+    static void on_long(int conn)
+    {
+        socket_write(conn, error_answer("", "The request line is too long.") +
+                     "\n");
+        forget_client(conn);
+        socket_close(conn, 1);
+    }
+
+
+    // The answer is written after the notifications which the request caused.
+    static void answer(int conn, string text)
+    {
+        if (socket_state(conn) != 0) {
+            send_line(conn, text);
+        }
+    }
+
+
+    static string error_answer(string id_text, string reason)
+    {
+        int t = json_new();
+        string text;
+
+        if (id_text != "") {
+            json_set(t, ["id"], id_text);
+        }
+        json_set_kind(t, ["ok"], "false");
+        json_set(t, ["error"], reason);
+        text = json_text(t, []);
+        json_free(t);
+        return text;
+    }
+
+
+    // ---- The arguments of a request ----
+
+    // An integer field; a field which is missing gives the fallback unless
+    // it is required.  Gives "" or the reason; the value is in "num".
+    static string int_arg(int t, string key, int required, int fallback)
+    {
+        string kind = json_kind(t, [key]);
+
+        if (kind == "" || kind == "null") {
+            if (required != 0) {
+                return "The field \"" + key + "\" is needed.";
+            }
+            num = fallback;
+            return "";
+        }
+        if (kind != "integer") {
+            return "The field \"" + key + "\" must be an integer.";
+        }
+        num = json_get(t, [key]);
+        return "";
+    }
+
+
+    // A string field as bytes (hexadecimal text in "hex").
+    static string string_arg(int t, string key, int required)
+    {
+        string kind = json_kind(t, [key]);
+
+        if (kind == "" || kind == "null") {
+            if (required != 0) {
+                return "The field \"" + key + "\" is needed.";
+            }
+            hex = "";
+            return "";
+        }
+        if (kind != "string") {
+            return "The field \"" + key + "\" must be a string.";
+        }
+        hex = json_get_hex(t, [key]);
+        return "";
+    }
+
+
+    int bool_value;
+
+    static string bool_arg(int t, string key)
+    {
+        string kind = json_kind(t, [key]);
+
+        bool_value = 0;
+        if (kind == "" || kind == "null") {
+            return "";
+        }
+        if (kind != "true" && kind != "false") {
+            return "The field \"" + key + "\" must be true or false.";
+        }
+        bool_value = kind == "true";
+        return "";
+    }
+
+
+    // A position: two required integers which are not negative.
+    int pos_line;
+    int pos_offset;
+
+    static string position_arg(int t, string line_key, string offset_key)
+    {
+        string reason = int_arg(t, line_key, 1, 0);
+        int line;
+
+        if (reason != "") {
+            return reason;
+        }
+        line = num;
+        reason = int_arg(t, offset_key, 1, 0);
+        if (reason != "") {
+            return reason;
+        }
+        if (line < 0 || num < 0) {
+            return "A line or offset is negative.";
+        }
+        pos_line = line;
+        pos_offset = num;
+        return "";
+    }
+
+
+    // The buffer of the request: the field "buffer", the current buffer when
+    // it is left out.  The number is in "answer_buffer".
+    static string buffer_arg(int t)
+    {
+        string reason = int_arg(t, "buffer", 0, 0);
+        int lines;
+        int bytes;
+
+        if (reason != "") {
+            return reason;
+        }
+        if (num == 0) {
+            num = inq_buffer();
+        }
+        if (buffer_size(num, lines, bytes) == 0) {
+            return "There is no buffer " + number_text(num) + ".";
+        }
+        answer_buffer = num;
+        return "";
+    }
+
+
+    // The text of a field which names a file or a command: not empty, no
+    // zero byte.  Gives the text, or "" and the reason in "bad".
+    static string plain_arg(int t, string key, string what)
+    {
+        string reason = string_arg(t, key, 1);
+        string text;
+
+        bad = "";
+        if (reason != "") {
+            bad = reason;
+            return "";
+        }
+        text = json_get(t, [key]);
+        if (hex == "" || bytes_to_hex(text) != hex) {
+            bad = "The " + what + " is empty or has a NUL byte.";
+            return "";
+        }
+        return text;
+    }
+
+
+    static int version_of(int buffer)
+    {
+        int v = buffer_version(buffer);
+
+        if (v < 0) {
+            return 0;
+        }
+        return v;
+    }
+
+
+    // ---- The commands ----
+
+    static string cmd_hello(int t, int o)
+    {
+        json_set(o, ["program"], "lmsb");
+        json_set(o, ["protocol"], 2);
+        json_set(o, ["pid"], inq_pid());
+        return "";
+    }
+
+
+    static string cmd_ping(int t, int o)
+    {
+        string reason = buffer_arg(t);
+
+        if (reason != "") {
+            return reason;
+        }
+        json_set(o, ["version"], version_of(answer_buffer));
+        return "";
+    }
+
+
+    static string cmd_buffers(int t, int o)
+    {
+        list ids = buffer_list();
+        int i = 1;
+        int id;
+        string name;
+        string file;
+        int modified;
+        int scratch;
+        int views;
+        int lines;
+        int bytes;
+
+        json_set_kind(o, ["buffers"], "array");
+        while (i <= list_count(ids)) {
+            id = list_get(ids, i);
+            inq_buffer_info(id, name, file, modified, scratch, views);
+            buffer_size(id, lines, bytes);
+            json_set(o, ["buffers", i, "id"], id);
+            json_set(o, ["buffers", i, "name"], name);
+            json_set(o, ["buffers", i, "path"], file);
+            json_set(o, ["buffers", i, "lines"], lines);
+            json_set(o, ["buffers", i, "bytes"], bytes);
+            if (modified != 0) {
+                json_set_kind(o, ["buffers", i, "modified"], "true");
+            } else {
+                json_set_kind(o, ["buffers", i, "modified"], "false");
+            }
+            json_set(o, ["buffers", i, "version"], version_of(id));
+            if (id == inq_buffer()) {
+                json_set_kind(o, ["buffers", i, "current"], "true");
+            } else {
+                json_set_kind(o, ["buffers", i, "current"], "false");
+            }
+            if (scratch != 0) {
+                json_set_kind(o, ["buffers", i, "scratch"], "true");
+            } else {
+                json_set_kind(o, ["buffers", i, "scratch"], "false");
+            }
+            i++;
+        }
+        return "";
+    }
+
+
+    static string cmd_read(int t, int o)
+    {
+        string reason = buffer_arg(t);
+        int id = answer_buffer;
+        int line = 0;
+        int offset = 0;
+        int end_line;
+        int end_offset;
+        string text;
+
+        if (reason != "") {
+            return reason;
+        }
+        buffer_end(id, end_line, end_offset);
+        if (json_kind(t, ["line"]) != "") {
+            reason = position_arg(t, "line", "offset");
+            if (reason != "") {
+                return reason;
+            }
+            line = pos_line;
+            offset = pos_offset;
+        }
+        if (json_kind(t, ["end_line"]) != "") {
+            reason = position_arg(t, "end_line", "end_offset");
+            if (reason != "") {
+                return reason;
+            }
+            end_line = pos_line;
+            end_offset = pos_offset;
+        }
+        if (buffer_range_ok(id, line, offset, end_line, end_offset) == 0) {
+            return "The range is not valid.";
+        }
+        if (buffer_read_hex(id, line, offset, end_line, end_offset,
+                            text) == 0) {
+            return inq_core_error();
+        }
+        json_set_hex(o, ["text"], text);
+        json_set(o, ["version"], version_of(id));
+        return "";
+    }
+
+
+    // insert, delete and replace.
+    static string edit(int t, int o, int has_end, int has_text)
+    {
+        string reason = buffer_arg(t);
+        int id = answer_buffer;
+        int line;
+        int offset;
+        int end_line;
+        int end_offset;
+        int rc;
+        int new_line;
+        int new_offset;
+
+        if (reason != "") {
+            return reason;
+        }
+        reason = position_arg(t, "line", "offset");
+        if (reason != "") {
+            return reason;
+        }
+        line = pos_line;
+        offset = pos_offset;
+        end_line = line;
+        end_offset = offset;
+        if (has_end != 0) {
+            reason = position_arg(t, "end_line", "end_offset");
+            if (reason != "") {
+                return reason;
+            }
+            end_line = pos_line;
+            end_offset = pos_offset;
+        }
+        hex = "";
+        if (has_text != 0) {
+            reason = string_arg(t, "text", 1);
+            if (reason != "") {
+                return reason;
+            }
+        }
+        rc = buffer_replace_hex(id, line, offset, end_line, end_offset, hex,
+                                new_line, new_offset);
+        if (rc == 1) {
+            return "Buffer is read only.";
+        }
+        if (rc == 2) {
+            return "A position is not valid.";
+        }
+        if (rc != 0) {
+            return "Out of memory.";
+        }
+        json_set(o, ["end_line"], new_line);
+        json_set(o, ["end_offset"], new_offset);
+        json_set(o, ["version"], version_of(id));
+        return "";
+    }
+
+
+    static string cmd_insert(int t, int o)
+    {
+        return edit(t, o, 0, 1);
+    }
+
+
+    static string cmd_delete(int t, int o)
+    {
+        return edit(t, o, 1, 0);
+    }
+
+
+    static string cmd_replace(int t, int o)
+    {
+        return edit(t, o, 1, 1);
+    }
+
+
+    static string cmd_get_cursor(int t, int o)
+    {
+        string reason = buffer_arg(t);
+
+        if (reason != "") {
+            return reason;
+        }
+        buffer_cursor(answer_buffer, out_line, out_offset, out_column);
+        json_set(o, ["line"], out_line);
+        json_set(o, ["offset"], out_offset);
+        json_set(o, ["column"], out_column);
+        return "";
+    }
+
+
+    static string cmd_set_cursor(int t, int o)
+    {
+        string reason = buffer_arg(t);
+        int id = answer_buffer;
+
+        if (reason != "") {
+            return reason;
+        }
+        reason = position_arg(t, "line", "offset");
+        if (reason != "") {
+            return reason;
+        }
+        if (buffer_goto(id, pos_line, pos_offset, out_line,
+                        out_column) == 0) {
+            return "The position is not valid.";
+        }
+        json_set(o, ["line"], out_line);
+        json_set(o, ["column"], out_column);
+        return "";
+    }
+
+
+    static string cmd_get_mark(int t, int o)
+    {
+        string reason = buffer_arg(t);
+        int kind;
+
+        if (reason != "") {
+            return reason;
+        }
+        kind = buffer_mark(answer_buffer, out_line, out_column);
+        json_set(o, ["kind"], kind);
+        if (kind != 0) {
+            json_set(o, ["line"], out_line);
+            json_set(o, ["column"], out_column);
+        }
+        return "";
+    }
+
+
+    static string cmd_set_mark(int t, int o)
+    {
+        string reason = buffer_arg(t);
+        int id = answer_buffer;
+        int kind;
+
+        if (reason != "") {
+            return reason;
+        }
+        reason = int_arg(t, "kind", 1, 0);
+        if (reason != "") {
+            return reason;
+        }
+        kind = num;
+        reason = position_arg(t, "line", "offset");
+        if (reason != "") {
+            return reason;
+        }
+        if (kind < 1 || kind > 4 ||
+            buffer_mark_set(id, kind, pos_line, pos_offset) == 0) {
+            return "The kind is 1 (inclusive), 2 (column), 3 (line) or 4 " +
+                "(non-inclusive), and the position must be valid.";
+        }
+        return "";
+    }
+
+
+    static string cmd_clear_mark(int t, int o)
+    {
+        string reason = buffer_arg(t);
+
+        if (reason != "") {
+            return reason;
+        }
+        buffer_mark_clear(answer_buffer);
+        return "";
+    }
+
+
+    static string cmd_command(int t, int o)
+    {
+        string text = plain_arg(t, "command", "command");
+        string message;
+        int is_error;
+        int status;
+
+        if (bad != "") {
+            return bad;
+        }
+        status = command_run(text, message, is_error);
+        json_set(o, ["status"], status);
+        json_set(o, ["message"], message);
+        if (is_error != 0) {
+            json_set_kind(o, ["is_error"], "true");
+        } else {
+            json_set_kind(o, ["is_error"], "false");
+        }
+        json_set(o, ["version"], version_of(inq_buffer()));
+        json_set(o, ["buffer"], inq_buffer());
+        return "";
+    }
+
+
+    static string status_word(int code)
+    {
+        if (code == 1) {
+            return "new";
+        }
+        if (code == 2) {
+            return "pending";
+        }
+        return "ok";
+    }
+
+
+    static string cmd_open(int t, int o)
+    {
+        string path = plain_arg(t, "path", "path");
+        string reason;
+        int force;
+        string message;
+        int code;
+
+        if (bad != "") {
+            return bad;
+        }
+        reason = bool_arg(t, "force");
+        if (reason != "") {
+            return reason;
+        }
+        force = bool_value;
+        if (force == 0 && inq_modified() != 0) {
+            return "The buffer has changes which are not saved; save first " +
+                "or give \"force\":true.";
+        }
+        code = file_read_status(path, message);
+        if (code == 3) {
+            return message;
+        }
+        json_set(o, ["status"], status_word(code));
+        json_set(o, ["message"], message);
+        json_set(o, ["buffer"], inq_buffer());
+        return "";
+    }
+
+
+    static string cmd_open_buffer(int t, int o)
+    {
+        string path = plain_arg(t, "path", "path");
+        string reason;
+        int show;
+        string message;
+        int code;
+        int id;
+        int existing;
+
+        if (bad != "") {
+            return bad;
+        }
+        reason = bool_arg(t, "show");
+        if (reason != "") {
+            return reason;
+        }
+        show = bool_value;
+        code = buffer_open(path, show, id, message, existing);
+        if (code == 3) {
+            return message;
+        }
+        json_set(o, ["buffer"], id);
+        if (existing != 0) {
+            json_set(o, ["status"], "existing");
+        } else {
+            json_set(o, ["status"], status_word(code));
+        }
+        json_set(o, ["message"], message);
+        return "";
+    }
+
+
+    // The window of the field "window", or the current window (0).
+    int window_number;
+
+    static string window_arg(int t)
+    {
+        string reason = int_arg(t, "window", 0, 0);
+        list fields;
+
+        if (reason != "") {
+            return reason;
+        }
+        window_number = num;
+        if (num != 0 && window_info(num, fields) == 0) {
+            return "There is no window " + number_text(num) + ".";
+        }
+        return "";
+    }
+
+
+    // The number of the current window.
+    static int current_window(void)
+    {
+        list ids = window_list();
+        list fields;
+        int i = 1;
+
+        while (i <= list_count(ids)) {
+            window_info(list_get(ids, i), fields);
+            if (list_get(fields, 12) != 0) {
+                return list_get(ids, i);
+            }
+            i++;
+        }
+        return 0;
+    }
+
+
+    static string cmd_switch_buffer(int t, int o)
+    {
+        string reason = int_arg(t, "buffer", 1, 0);
+        int id;
+        int lines;
+        int bytes;
+        int window;
+
+        if (reason != "") {
+            return reason;
+        }
+        id = num;
+        reason = window_arg(t);
+        if (reason != "") {
+            return reason;
+        }
+        if (id == 0) {
+            return "There is no buffer 0 to switch to.";
+        }
+        if (buffer_size(id, lines, bytes) == 0) {
+            return "There is no buffer " + number_text(id) + ".";
+        }
+        window = window_attach(window_number, id);
+        json_set(o, ["buffer"], id);
+        json_set(o, ["window"], window);
+        return "";
+    }
+
+
+    static string cmd_close_buffer(int t, int o)
+    {
+        string reason = int_arg(t, "buffer", 1, 0);
+        int id;
+        int force;
+        string name;
+        string file;
+        int modified;
+        int scratch;
+        int views;
+
+        if (reason != "") {
+            return reason;
+        }
+        id = num;
+        reason = bool_arg(t, "force");
+        if (reason != "") {
+            return reason;
+        }
+        force = bool_value;
+        if (id == 0) {
+            return "Name the buffer to close by its number.";
+        }
+        if (inq_buffer_info(id, name, file, modified, scratch, views) == 0) {
+            return "There is no buffer " + number_text(id) + ".";
+        }
+        if (force == 0 && scratch == 0 && modified != 0) {
+            return "The buffer has changes which are not saved; save first " +
+                "or give \"force\":true.";
+        }
+        delete_buffer(id);
+        json_set(o, ["current"], inq_buffer());
+        return "";
+    }
+
+
+    static string cmd_save(int t, int o)
+    {
+        string reason = bool_arg(t, "force");
+        int force = bool_value;
+        string message;
+        int code;
+        int lines;
+        int bytes;
+
+        if (reason != "") {
+            return reason;
+        }
+        reason = int_arg(t, "buffer", 0, 0);
+        if (reason != "") {
+            return reason;
+        }
+        if (num == 0) {
+            num = inq_buffer();
+        }
+        if (buffer_size(num, lines, bytes) == 0) {
+            return "There is no buffer " + number_text(num) + ".";
+        }
+        code = buffer_save(num, force, message);
+        if (code == 3) {
+            return message;
+        }
+        if (code == 4) {
+            json_set(o, ["status"], "changed");
+        } else if (code == 2) {
+            json_set(o, ["status"], "pending");
+        } else {
+            json_set(o, ["status"], "ok");
+        }
+        json_set(o, ["message"], message);
+        return "";
+    }
+
+
+    static string cmd_windows(int t, int o)
+    {
+        list ids = window_list();
+        list fields;
+        int i = 1;
+        int k;
+        list names = ["buffer", "line", "column", "top", "left", "width",
+                      "height", "x", "y", "cols", "rows"];
+
+        json_set_kind(o, ["windows"], "array");
+        while (i <= list_count(ids)) {
+            window_info(list_get(ids, i), fields);
+            json_set(o, ["windows", i, "id"], list_get(ids, i));
+            k = 1;
+            while (k <= 11) {
+                json_set(o, ["windows", i, list_get(names, k)],
+                         list_get(fields, k));
+                k++;
+            }
+            if (list_get(fields, 12) != 0) {
+                json_set_kind(o, ["windows", i, "current"], "true");
+            } else {
+                json_set_kind(o, ["windows", i, "current"], "false");
+            }
+            i++;
+        }
+        return "";
+    }
+
+
+    static string cmd_split_window(int t, int o)
+    {
+        string reason = window_arg(t);
+        int window = window_number;
+        string how = "side";
+        int fresh;
+
+        if (reason != "") {
+            return reason;
+        }
+        if (json_kind(t, ["how"]) == "string") {
+            how = json_get(t, ["how"]);
+            if (how != "stacked" && how != "side") {
+                return "The field \"how\" is \"side\" or \"stacked\".";
+            }
+        } else if (json_kind(t, ["how"]) != "" &&
+                   json_kind(t, ["how"]) != "null") {
+            return "The field \"how\" is \"side\" or \"stacked\".";
+        }
+        if (how == "stacked") {
+            fresh = window_split(window, 1);
+        } else {
+            fresh = window_split(window, 0);
+        }
+        if (fresh == 0) {
+            return "The window cannot be split (too small, or out of " +
+                "memory).";
+        }
+        json_set(o, ["window"], fresh);
+        return "";
+    }
+
+
+    static string cmd_close_window(int t, int o)
+    {
+        string reason = window_arg(t);
+        int taken;
+
+        if (reason != "") {
+            return reason;
+        }
+        taken = window_close(window_number);
+        if (taken == 0) {
+            return "The only window cannot be closed.";
+        }
+        json_set(o, ["window"], taken);
+        json_set(o, ["current"], current_window());
+        return "";
+    }
+
+
+    static string cmd_focus_window(int t, int o)
+    {
+        string reason = window_arg(t);
+        list fields;
+        int window;
+
+        if (reason != "") {
+            return reason;
+        }
+        window = window_focus(window_number);
+        window_info(window, fields);
+        json_set(o, ["window"], window);
+        json_set(o, ["buffer"], list_get(fields, 1));
+        return "";
+    }
+
+
+    static string cmd_subscribe(int t, int o)
+    {
+        string reason = bool_arg(t, "all");
+        int all = bool_value;
+        string who = number_text(current_conn);
+        string key;
+
+        if (reason != "") {
+            return reason;
+        }
+        if (all != 0) {
+            map_set(subs_all, who, 1);
+            json_set(o, ["buffers"], list_count(buffer_list()));
+            return "";
+        }
+        reason = buffer_arg(t);
+        if (reason != "") {
+            return reason;
+        }
+        key = who + ":" + number_text(answer_buffer);
+        if (map_has(subs, key) == 0) {
+            if (map_has(counts, who) != 0 && map_get(counts, who) >= 256) {
+                return "Too many subscriptions.";
+            }
+            map_set(subs, key, 1);
+            if (map_has(counts, who) != 0) {
+                map_set(counts, who, map_get(counts, who) + 1);
+            } else {
+                map_set(counts, who, 1);
+            }
+        }
+        json_set(o, ["buffer"], answer_buffer);
+        json_set(o, ["version"], version_of(answer_buffer));
+        return "";
+    }
+
+
+    static string cmd_unsubscribe(int t, int o)
+    {
+        string reason = bool_arg(t, "all");
+        int all = bool_value;
+        int id;
+        string who = number_text(current_conn);
+        string key;
+        int lines;
+        int bytes;
+
+        if (reason != "") {
+            return reason;
+        }
+        reason = int_arg(t, "buffer", 0, -1);
+        if (reason != "") {
+            return reason;
+        }
+        id = num;
+        if (all != 0 || id < 0) {
+            forget_client(current_conn);
+            json_set(o, ["buffers"], 0);
+            return "";
+        }
+        if (id == 0) {
+            id = inq_buffer();
+        }
+        if (buffer_size(id, lines, bytes) == 0) {
+            return "There is no buffer " + number_text(id) + ".";
+        }
+        key = who + ":" + number_text(id);
+        if (map_has(subs, key) != 0) {
+            map_remove(subs, key);
+            map_set(counts, who, map_get(counts, who) - 1);
+        }
+        json_set(o, ["buffer"], id);
+        json_set(o, ["version"], version_of(id));
+        return "";
+    }
+
+
+    // Run the command of a request.  Gives "" or the reason.
+    static string dispatch(string name, int t, int o)
+    {
+        if (name == "hello") {
+            return cmd_hello(t, o);
+        }
+        if (name == "ping") {
+            return cmd_ping(t, o);
+        }
+        if (name == "buffers") {
+            return cmd_buffers(t, o);
+        }
+        if (name == "read") {
+            return cmd_read(t, o);
+        }
+        if (name == "insert") {
+            return cmd_insert(t, o);
+        }
+        if (name == "delete") {
+            return cmd_delete(t, o);
+        }
+        if (name == "replace") {
+            return cmd_replace(t, o);
+        }
+        if (name == "get_cursor") {
+            return cmd_get_cursor(t, o);
+        }
+        if (name == "set_cursor") {
+            return cmd_set_cursor(t, o);
+        }
+        if (name == "get_mark") {
+            return cmd_get_mark(t, o);
+        }
+        if (name == "set_mark") {
+            return cmd_set_mark(t, o);
+        }
+        if (name == "clear_mark") {
+            return cmd_clear_mark(t, o);
+        }
+        if (name == "command") {
+            return cmd_command(t, o);
+        }
+        if (name == "open") {
+            return cmd_open(t, o);
+        }
+        if (name == "open_buffer") {
+            return cmd_open_buffer(t, o);
+        }
+        if (name == "switch_buffer") {
+            return cmd_switch_buffer(t, o);
+        }
+        if (name == "close_buffer") {
+            return cmd_close_buffer(t, o);
+        }
+        if (name == "save") {
+            return cmd_save(t, o);
+        }
+        if (name == "windows") {
+            return cmd_windows(t, o);
+        }
+        if (name == "split_window") {
+            return cmd_split_window(t, o);
+        }
+        if (name == "close_window") {
+            return cmd_close_window(t, o);
+        }
+        if (name == "focus_window") {
+            return cmd_focus_window(t, o);
+        }
+        if (name == "subscribe") {
+            return cmd_subscribe(t, o);
+        }
+        if (name == "unsubscribe") {
+            return cmd_unsubscribe(t, o);
+        }
+        return "Unknown command \"" + substr(name, 1, 40) + "\".";
+    }
+
+
+    // Check the shape of a request: an object of at most 16 fields, with
+    // short keys, whose values are strings, integers, true, false or null.
+    // Gives "" or the reason.
+    static string check_request(int t)
+    {
+        list keys;
+        int i = 1;
+        string kind;
+
+        if (json_kind(t, []) != "object") {
+            return "a request is one JSON object";
+        }
+        keys = json_keys(t, []);
+        if (list_count(keys) > max_fields()) {
+            return "too many fields or a key which is too long";
+        }
+        while (i <= list_count(keys)) {
+            if (strlen(list_get(keys, i)) >= 24) {
+                return "too many fields or a key which is too long";
+            }
+            kind = json_kind(t, [list_get(keys, i)]);
+            if (kind == "number") {
+                return "numbers must be integers of at most 18 digits";
+            }
+            i++;
+        }
+        return "";
+    }
+
+
+    // One request line of a client.
+    static void on_line(int conn, string text)
+    {
+        int t;
+        int o;
+        string reason;
+        string name;
+        string id_text = "";
+        string kind;
+        string line;
+
+        if (text == "") {
+            return;
+        }
+        t = json_parse(text, 1, 1);
+        if (t == 0) {
+            reason = inq_core_error();
+            event_post("ide::answer", [conn, error_answer("", "Bad request: " +
+                                                          reason)]);
+            return;
+        }
+        reason = check_request(t);
+        if (reason != "") {
+            json_free(t);
+            event_post("ide::answer", [conn, error_answer("", "Bad request: " +
+                                                          reason + ".")]);
+            return;
+        }
+        o = json_new();
+        kind = json_kind(t, ["id"]);
+        if (kind == "integer") {
+            json_set(o, ["id"], json_get(t, ["id"]));
+        } else if (kind == "string" && strlen(json_get(t, ["id"])) < 40) {
+            json_set_hex(o, ["id"], json_get_hex(t, ["id"]));
+        } else if (kind != "") {
+            json_free(o);
+            json_free(t);
+            event_post("ide::answer",
+                       [conn, error_answer("", "The id must be an integer " +
+                                           "or a short string.")]);
+            return;
+        }
+        if (json_kind(t, ["cmd"]) != "string") {
+            reason = "The field \"cmd\" (a string) is needed.";
+        } else {
+            name = json_get(t, ["cmd"]);
+            json_set_kind(o, ["ok"], "true");
+            current_conn = conn;
+            busy = 1;
+            reason = dispatch(name, t, o);
+            busy = 0;
+        }
+        if (reason != "") {
+            json_free(o);
+            o = json_new();
+            if (kind == "integer") {
+                json_set(o, ["id"], json_get(t, ["id"]));
+            } else if (kind == "string") {
+                json_set_hex(o, ["id"], json_get_hex(t, ["id"]));
+            }
+            json_set_kind(o, ["ok"], "false");
+            json_set(o, ["error"], reason);
+        }
+        line = json_text(o, []);
+        json_free(o);
+        json_free(t);
+        event_post("ide::answer", [conn, line]);
+        if (stop_later != 0) {
+            stop_later = 0;
+            event_post("ide::finish_stop", []);
         }
     }
 }

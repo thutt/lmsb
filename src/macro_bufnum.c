@@ -497,6 +497,17 @@ prim_buffer_replace_hex(struct macro_call *call)
     if (core_hex_decode(macro_arg_string(call, 5), &bytes, &length) != 0) {
         return macro_return_int(call, 3);
     }
+
+    /* A buffer which is read only is not asked: the engine takes a refusal
+     * of the buffer layer during a primitive for the failure of a command,
+     * and gives 0 to the macro. */
+    if (buffer_read_only(entry->buffer) != 0 &&
+        (length != 0 || line != macro_arg_int(call, 3) ||
+         offset != macro_arg_int(call, 4))) {
+        free(bytes);
+
+        return macro_return_int(call, 1);
+    }
     end.line = conv_size(line);
     end.offset = conv_size(offset);
     observing = buffer_add_observer(entry->buffer, note_end, &end) == 0;
@@ -732,6 +743,9 @@ watch_observe(void *context, const struct change *change)
     if (change->kind == CHANGE_RESET) {
         macro_value_set_int(&args[3], conv_i64(
                                 buffer_line_count(watch->buffer)));
+        macro_value_set_int(&args[4], 0);
+        macro_value_set_int(&args[5], 0);
+        macro_value_set_int(&args[6], 0);
         macro_value_set_string(&args[7], "");
     } else {
         macro_value_set_int(&args[3], conv_i64(change->line));

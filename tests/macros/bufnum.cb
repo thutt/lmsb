@@ -65,6 +65,7 @@ module bufnum {
         int end_offset;
         int kind;
         int current;
+        int previous;
         string text;
         string message;
         int is_error;
@@ -133,6 +134,17 @@ module bufnum {
             return "wrong replace";
         }
 
+        // A buffer which is read only refuses a change.
+        previous = inq_buffer();
+        set_buffer(id);
+        set_read_only(1);
+        kind = buffer_replace_hex(id, 0, 0, 0, 0, "61", end_line,
+                                  end_offset);
+        set_read_only(0);
+        set_buffer(previous);
+        if (kind != 1) {
+            return "a read only buffer: " + num(kind) + " " + num(end_line) + " " + num(end_offset);
+        }
         // The cursor and the mark of a buffer which is not current.
         if (buffer_goto(id, 0, 3, line, column) != 1 ||
             buffer_cursor(id, line, offset, column) != 1 ||
