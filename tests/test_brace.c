@@ -465,9 +465,15 @@ test_editor(void)
 
     {
         static const char probe[] =
-            "module probe {\n    int code(void)\n    {\n"
-            "        int l;\n        int c;\n        string s;\n"
-            "        return check_brackets(0, l, c, s);\n    }\n}\n";
+            "module probe {\n"
+            "    int code(void)\n"
+            "    {\n"
+            "        int l;\n"
+            "        int c;\n"
+            "        string s;\n"
+            "        return check_brackets(0, l, c, s);\n"
+            "    }\n"
+            "}\n";
         struct macro_error error;
 
         start_editor(&editor, "c", "x (\n");

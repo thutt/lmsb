@@ -88,7 +88,7 @@ static const char helper_module[] =
     "        state_dir(p);\n"
     "        return p;\n"
     "    }\n"
-    "    int file_put(string path, int line, int col, int top)\n"
+    "    bool file_put(string path, int line, int col, int top)\n"
     "    {\n"
     "        return state_file_put(path, line, col, top);\n"
     "    }\n"

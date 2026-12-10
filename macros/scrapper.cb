@@ -72,16 +72,16 @@ module scrapper {
 
 
     /* Shift-Ins: choose a scrap from the ring and paste it. */
-    int paste_key(void)
+    bool paste_key(void)
     {
         int choice;
 
         choice = choose("Paste from the scrap ring");
         if (choice == 0) {
-            return 0;
+            return false;
         }
         if (!session_ring::use(choice)) {
-            return 0;
+            return false;
         }
 
         return paste();
@@ -109,12 +109,12 @@ module scrapper {
 
     /* Paste the scrap which came before the current one (number 2 of the
      * ring). */
-    int paste_older(void)
+    bool paste_older(void)
     {
         if (session_ring::count() < 2) {
             message("There is no older scrap.");
 
-            return 0;
+            return false;
         }
         session_ring::use(2);
 

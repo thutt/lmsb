@@ -56,13 +56,13 @@ prim_highlight_set(struct macro_call *call)
     int before;
 
     if (available(editor) == 0) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     before = highlight_get(editor->highlight, editor->buffers->active);
     highlight_set(editor->highlight, editor->buffers->active,
                   macro_arg_int(call, 0) != 0);
 
-    return macro_return_int(call, before != 0);
+    return macro_return_bool(call, before != 0);
 }
 
 
@@ -75,10 +75,10 @@ prim_highlight_inq(struct macro_call *call)
     struct macro_editor *editor = editor_of(call);
 
     if (available(editor) == 0) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
 
-    return macro_return_int(call, highlight_active(
+    return macro_return_bool(call, highlight_active(
                                 editor->highlight,
                                 editor->buffers->active) != 0);
 }

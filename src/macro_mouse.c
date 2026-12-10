@@ -60,7 +60,7 @@ prim_inq_mouse(struct macro_call *call)
         return 1;
     }
 
-    return macro_return_int(call, mouse->seen != 0);
+    return macro_return_bool(call, mouse->seen != 0);
 }
 
 
@@ -97,7 +97,7 @@ prim_mouse_goto(struct macro_call *call)
 {
     struct macro_editor *me = editor_of(call);
 
-    return macro_return_int(call, mouse_do_goto(me, me->mouse->column,
+    return macro_return_bool(call, mouse_do_goto(me, me->mouse->column,
                                                 me->mouse->row) != 0);
 }
 
@@ -120,7 +120,7 @@ prim_mouse_extend(struct macro_call *call)
 static int
 prim_mouse_word(struct macro_call *call)
 {
-    return macro_return_int(call, mouse_do_word(editor_of(call)) == 0);
+    return macro_return_bool(call, mouse_do_word(editor_of(call)) == 0);
 }
 
 
@@ -145,11 +145,11 @@ prim_mouse_drag(struct macro_call *call)
     int64_t kind = macro_arg_int(call, 0);
 
     if (kind < 0 || kind > 4) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     mouse_do_drag(me, me->mouse->column, me->mouse->row, conv_int(kind));
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -162,10 +162,10 @@ prim_mouse_paste(struct macro_call *call)
     int64_t which = macro_arg_int(call, 0);
 
     if (which < 1 || which > 2) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
 
-    return macro_return_int(call, mouse_do_paste(editor_of(call),
+    return macro_return_bool(call, mouse_do_paste(editor_of(call),
                                                  conv_int(which) - 1) == 0);
 }
 

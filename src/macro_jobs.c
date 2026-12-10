@@ -840,12 +840,12 @@ prim_job_close_input(struct macro_call *call)
     }
     job = find_job(core, macro_arg_int(call, 0));
     if (job == NULL || job->state == MJOB_ENDED) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     job->close_input = 1;
     job_flush(core, job);
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -860,7 +860,7 @@ prim_job_kill(struct macro_call *call)
     }
     job = find_job(core, macro_arg_int(call, 0));
     if (job == NULL || job->state == MJOB_ENDED) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (job->state == MJOB_WAITING) {
         struct macro_value args[4];
@@ -873,11 +873,11 @@ prim_job_kill(struct macro_call *call)
         job_event(job, 2, args, 4);
         job_finish(job);
 
-        return macro_return_int(call, 1);
+        return macro_return_bool(call, true);
     }
     jobs_stop(&core->jobs, job->run_id, macro_arg_int(call, 1) != 0);
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -991,7 +991,7 @@ prim_job_wait(struct macro_call *call)
         waited += 2;
     }
 
-    return macro_return_int(call, job == NULL || job->state == MJOB_ENDED);
+    return macro_return_bool(call, job == NULL || job->state == MJOB_ENDED);
 }
 
 

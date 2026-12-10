@@ -27,7 +27,7 @@ module session_files {
     /* Shift-Alt-W: write the marked block to a file, asking for its name.
      * Returns 1 if the block was written, else 0 (with no block marked the
      * message says so and nothing is asked). */
-    int write_key(void)
+    bool write_key(void)
     {
         int first_line;
         int first_column;
@@ -38,13 +38,13 @@ module session_files {
         if (!inq_marked(first_line, first_column, last_line, last_column)) {
             message("No block is marked.");
 
-            return 0;
+            return false;
         }
         if (!prompt_read("Write block to file: ", "file", "relative", "",
                          name) || name == "") {
             message("Cancelled.");
 
-            return 0;
+            return false;
         }
 
         return write_block(name);

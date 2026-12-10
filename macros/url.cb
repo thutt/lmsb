@@ -57,7 +57,7 @@ module url {
 
     static string get(int id, string field)
     {
-        if (map_has(jobs, key(id, field)) == 0) {
+        if (!map_has(jobs, key(id, field))) {
             return "";
         }
         return map_get(jobs, key(id, field));

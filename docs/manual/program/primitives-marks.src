@@ -128,7 +128,7 @@ Argument | Type
 {c:lines} | a variable of type int, set by the primitive
 {c:kind} | a variable of type int, set by the primitive
 .end
-Result: 1 if it holds something.
+Result: true if it holds something.
 Messages: none.
 Related: {c:inq_scrap_text}, {x:prog-primitives-marks-inq-scrap-text}.
 
@@ -185,7 +185,7 @@ to the end of the pasted text.
 paste ()
 .end
 Arguments: none.
-Result: 1, or 0 with the message "No scrap to insert.".
+Result: true, or false with the message "No scrap to insert.".
 Messages: "No scrap to insert."
 Related: {c:copy}, {x:prog-primitives-marks-copy}.
 
@@ -251,7 +251,7 @@ The anchor goes to the cursor and the cursor to where the anchor was.
 swap_anchor ()
 .end
 Arguments: none.
-Result: 1, or 0 if there is no mark.
+Result: true, or false if there is no mark.
 Messages: none.
 Related: {c:raise_anchor}, {x:prog-primitives-marks-raise-anchor}.
 
@@ -292,6 +292,6 @@ Arguments:
 Argument | Type
 {c:name} | a string
 .end
-Result: 1 if written, else 0.
+Result: true if written, else false.
 Messages: none.
 Related: {c:delete_block}, {x:prog-primitives-marks-delete-block}.

@@ -124,7 +124,7 @@ module core_events {
     }
 
 
-    static int reg(string event, string command)
+    static bool reg(string event, string command)
     {
         return event_register(event, "core_events::" + command);
     }
@@ -133,24 +133,24 @@ module core_events {
     string start(void)
     {
         log = [];
-        if (reg("startup", "h_startup") != 1 ||
-            reg("shutdown", "h_shutdown") != 1 ||
-            reg("file_opened", "h_file_opened") != 1 ||
-            reg("file_saved", "h_file_saved") != 1 ||
-            reg("file_closed", "h_file_closed") != 1 ||
-            reg("buffer_created", "h_buffer_created") != 1 ||
-            reg("buffer_deleted", "h_buffer_deleted") != 1 ||
-            reg("buffer_changed", "h_buffer_changed") != 1 ||
-            reg("language_set", "h_language_set") != 1 ||
-            reg("idle", "h_idle") != 1 ||
-            reg("key", "h_key") != 1 ||
-            reg("key", "h_key_extra") != 1 ||
-            reg("mouse", "h_mouse") != 1 ||
-            reg("resize", "h_resize") != 1) {
+        if (!reg("startup", "h_startup") ||
+            !reg("shutdown", "h_shutdown") ||
+            !reg("file_opened", "h_file_opened") ||
+            !reg("file_saved", "h_file_saved") ||
+            !reg("file_closed", "h_file_closed") ||
+            !reg("buffer_created", "h_buffer_created") ||
+            !reg("buffer_deleted", "h_buffer_deleted") ||
+            !reg("buffer_changed", "h_buffer_changed") ||
+            !reg("language_set", "h_language_set") ||
+            !reg("idle", "h_idle") ||
+            !reg("key", "h_key") ||
+            !reg("key", "h_key_extra") ||
+            !reg("mouse", "h_mouse") ||
+            !reg("resize", "h_resize")) {
             return "event_register";
         }
         // The same registration twice is one registration.
-        if (reg("key", "h_key") != 1) {
+        if (!reg("key", "h_key")) {
             return "event_register twice";
         }
         write_file_lines("ev.txt", ["one", "two"]);
@@ -165,8 +165,8 @@ module core_events {
     // The unknown name of an event is an error; unregistering works.
     string more(void)
     {
-        if (event_unregister("key", "core_events::h_key_extra") != 1 ||
-            event_unregister("key", "core_events::h_key_extra") != 0) {
+        if (!event_unregister("key", "core_events::h_key_extra") ||
+            event_unregister("key", "core_events::h_key_extra")) {
             return "event_unregister";
         }
         return "";

@@ -81,7 +81,7 @@ module bufnum {
         if (list_count(ids) < 2 || list_get(ids, list_count(ids)) != id) {
             return "the list of buffers";
         }
-        if (buffer_watch(id, "bufnum::on_change") != 1 ||
+        if (!buffer_watch(id, "bufnum::on_change") ||
             buffer_version(id) != 0) {
             return "watch";
         }
@@ -96,20 +96,20 @@ module bufnum {
         if (lines != 2 || bytes != 12 || buffer_version(id) != 1) {
             return "size " + num(lines) + " " + num(bytes);
         }
-        if (buffer_read_hex(id, 0, 1, 1, 2, text) != 1 ||
+        if (!buffer_read_hex(id, 0, 1, 1, 2, text) ||
             hex_to_bytes(text) != "ello\nwo") {
             return "read";
         }
-        if (buffer_range_ok(id, 1, 0, 0, 0) != 0 ||
-            buffer_range_ok(id, 0, 0, 2, 0) != 1 ||
-            buffer_range_ok(id, 0, 0, 2, 1) != 0 ||
-            buffer_position_ok(id, 2, 0) != 1 ||
-            buffer_position_ok(id, 3, 0) != 0 ||
-            buffer_position_ok(id, 0, 5) != 1 ||
-            buffer_position_ok(id, 0, 6) != 0) {
+        if (buffer_range_ok(id, 1, 0, 0, 0) ||
+            !buffer_range_ok(id, 0, 0, 2, 0) ||
+            buffer_range_ok(id, 0, 0, 2, 1) ||
+            !buffer_position_ok(id, 2, 0) ||
+            buffer_position_ok(id, 3, 0) ||
+            !buffer_position_ok(id, 0, 5) ||
+            buffer_position_ok(id, 0, 6)) {
             return "ranges";
         }
-        if (buffer_read_hex(id, 3, 0, 3, 0, text) != 0) {
+        if (buffer_read_hex(id, 3, 0, 3, 0, text)) {
             return "a range which is not valid was read";
         }
         buffer_end(id, line, offset);
@@ -120,7 +120,7 @@ module bufnum {
         // A zero byte and bytes which are not text.
         if (buffer_replace_hex(id, 1, 0, 1, 5, "5a005a", end_line,
                                end_offset) != 0 ||
-            buffer_read_hex(id, 1, 0, 1, 3, text) != 1 ||
+            !buffer_read_hex(id, 1, 0, 1, 3, text) ||
             text != "5a005a") {
             return "a zero byte";
         }
@@ -147,18 +147,18 @@ module bufnum {
             return "a read only buffer: " + num(kind) + " " + num(end_line) + " " + num(end_offset);
         }
         // The cursor and the mark of a buffer which is not current.
-        if (buffer_goto(id, 0, 3, line, column) != 1 ||
-            buffer_cursor(id, line, offset, column) != 1 ||
+        if (!buffer_goto(id, 0, 3, line, column) ||
+            !buffer_cursor(id, line, offset, column) ||
             line != 0 || offset != 3 || column != 3) {
             return "cursor " + num(line) + " " + num(offset);
         }
-        if (buffer_goto(id, 9, 0, line, column) != 0) {
+        if (buffer_goto(id, 9, 0, line, column)) {
             return "a cursor outside the text";
         }
         if (buffer_mark(id, line, column) != 0 ||
-            buffer_mark_set(id, 3, 0, 2) != 1 ||
+            !buffer_mark_set(id, 3, 0, 2) ||
             buffer_mark(id, line, column) != 3 ||
-            buffer_mark_set(id, 7, 0, 0) != 0) {
+            buffer_mark_set(id, 7, 0, 0)) {
             return "mark";
         }
         buffer_mark_clear(id);
@@ -168,7 +168,7 @@ module bufnum {
 
         // Windows: the numbers are those of the editor.
         ids = window_list();
-        if (list_count(ids) != 1 || window_info(0, fields) != 1 ||
+        if (list_count(ids) != 1 || !window_info(0, fields) ||
             list_get(fields, 12) != 1) {
             return "windows";
         }
@@ -177,7 +177,7 @@ module bufnum {
             return "split";
         }
         if (window_attach(current, id) != current ||
-            window_info(current, fields) != 1 || list_get(fields, 1) != id) {
+            !window_info(current, fields) || list_get(fields, 1) != id) {
             return "attach";
         }
         if (window_focus(current) != current || window_close(0) == 0 ||
@@ -216,7 +216,7 @@ module bufnum {
         if (posted != "7x") {
             return "event_post: " + posted;
         }
-        if (buffer_unwatch(id) != 1 || buffer_version(id) != -1) {
+        if (!buffer_unwatch(id) || buffer_version(id) != -1) {
             return "unwatch";
         }
         delete_buffer(id);

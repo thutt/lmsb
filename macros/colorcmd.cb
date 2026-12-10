@@ -80,7 +80,7 @@ module colorcmd {
         int best_distance;
         int this_distance;
 
-        if (color_get(role, foreground, background) == 0) {
+        if (!color_get(role, foreground, background)) {
             return fallback;
         }
         wanted = foreground;
@@ -275,7 +275,7 @@ module colorcmd {
 
             return;
         }
-        if (color_table_set(dialog_get_int(handle, "colors"), text) == 0) {
+        if (!color_table_set(dialog_get_int(handle, "colors"), text)) {
             return;
         }
         config_save();
@@ -513,7 +513,7 @@ module colorcmd {
             return 0;
         }
         name = list_get(names, choice);
-        if (color_scheme(name) == 0) {
+        if (!color_scheme(name)) {
             return 0;
         }
         config_save();

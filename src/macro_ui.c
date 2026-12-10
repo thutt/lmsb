@@ -152,7 +152,7 @@ prim_inq_font(struct macro_call *call)
     double size;
 
     if (ui == NULL || ui->font_family == NULL || ui->font_size == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     size = ui->font_size(ui->context);
     if (macro_out_string(call, 0, ui->font_family(ui->context)) != 0 ||
@@ -161,7 +161,7 @@ prim_inq_font(struct macro_call *call)
         return 1;
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 

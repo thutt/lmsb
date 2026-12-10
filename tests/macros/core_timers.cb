@@ -68,7 +68,7 @@ module core_timers {
         }
         again_id = timer_start(20, "core_timers::tick_again", 1);
         never_id = timer_start(40, "core_timers::tick_never", 0);
-        if (timer_cancel(never_id) != 1 || timer_cancel(never_id) != 0) {
+        if (!timer_cancel(never_id) || timer_cancel(never_id)) {
             return "timer_cancel";
         }
         timer_start(400, "core_timers::tick_last", 0);

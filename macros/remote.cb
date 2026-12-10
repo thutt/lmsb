@@ -99,7 +99,7 @@ module remote {
 
     static string get(int n, string field)
     {
-        if (map_has(ops, key(n, field)) == 0) {
+        if (!map_has(ops, key(n, field))) {
             return "";
         }
         return map_get(ops, key(n, field));
@@ -115,7 +115,7 @@ module remote {
     /* The text of hexadecimal text; "" if it is not text. */
     static string text_of(string hex)
     {
-        if (hex_decode_ok(hex) == 0) {
+        if (!hex_decode_ok(hex)) {
             return "";
         }
         return hex_to_bytes(hex);
@@ -289,7 +289,7 @@ module remote {
      * it is up. */
     static int host_state(string host)
     {
-        if (map_has(hosts, "state:" + host) == 0) {
+        if (!map_has(hosts, "state:" + host)) {
             return 0;
         }
         return atoi(map_get(hosts, "state:" + host), 10);
@@ -839,7 +839,7 @@ module remote {
             }
             identity(token, name, atoi(list_get(found, 2), 10),
                      atoi(list_get(found, 3), 10),
-                     map_has(files, name + "|set") != 0 ?
+                     map_has(files, name + "|set") ?
                      map_get(files, name + "|set") : "");
             file_op_done(token, 0, "");
             note = tagged(stdout_text, "B-NOTE");
@@ -1106,7 +1106,7 @@ module remote {
 
         qid = atoi(tag, 10);
         kind = "";
-        if (map_has(quest, tag) != 0) {
+        if (map_has(quest, tag)) {
             kind = map_get(quest, tag);
             map_remove(quest, tag);
         }
@@ -1199,11 +1199,11 @@ module remote {
         }
         ensure_questions();
         expect = "none";
-        if (map_has(files, name + "|id") != 0) {
+        if (map_has(files, name + "|id")) {
             expect = map_get(files, name + "|id");
         }
         rec = "";
-        if (map_has(files, name + "|set") != 0) {
+        if (map_has(files, name + "|set")) {
             rec = string_replace(map_get(files, name + "|set"), " [01]$", "",
                                  1, 0);
         }
@@ -1344,7 +1344,7 @@ module remote {
             part = substr(rest, 1, slash - 1);
             tail = substr(rest, slash, strlen(rest));
         }
-        if (map_has(hosts, "home:" + host_of(name) + ":" + part) == 0) {
+        if (!map_has(hosts, "home:" + host_of(name) + ":" + part)) {
             return "";
         }
         return "/ssh:" + host_of(name) + ":" +
@@ -1576,7 +1576,7 @@ module remote {
      * have: read it, without a message (the person asks again). */
     void want(string directory)
     {
-        if (map_has(ops, "want:" + directory) != 0) {
+        if (map_has(ops, "want:" + directory)) {
             return;
         }
         map_set(ops, "want:" + directory, "1");

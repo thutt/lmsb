@@ -79,7 +79,8 @@ Argument | Type
 {c:start} | a string
 {c:commands} | a list of up to six strings
 .end
-Result: 1, or 0 with the reason in {c:inq_core_error} (32 handlers at most).
+Result: true, or false with the reason in {c:inq_core_error} (32 handlers at
+most).
 Messages: The start is empty or longer than 63 bytes; at most 6 commands; the
 commands must be strings.
 Related: {c:file_handler_unregister},
@@ -95,7 +96,7 @@ Arguments:
 Argument | Type
 {c:start} | a string
 .end
-Result: 1, or 0 if there was none.
+Result: true, or false if there was none.
 Messages: none.
 Related: {c:file_handler_register},
 {x:prog-primitives-handlers-file-handler-register}.
@@ -127,7 +128,7 @@ Argument | Type
 {c:token} | an int
 {c:entries} | a list
 .end
-Result: 1, or 0 if the token is not that of a list.
+Result: true, or false if the token is not that of a list.
 Messages: none.
 Related: {c:file_dir_list}, {x:prog-primitives-handlers-file-dir-list}.
 
@@ -150,7 +151,7 @@ Argument | Type
 {c:status} | an int
 {c:message} | a string
 .end
-Result: 1, or 0 if there is no such operation.
+Result: true, or false if there is no such operation.
 Messages: The status is from 0 to 4.  The messages of the operation are shown
 as messages of the editor.
 Related: {c:file_op_identity}, {x:prog-primitives-handlers-file-op-identity}.
@@ -180,7 +181,7 @@ Argument | Type
 {c:group} | an int
 {c:writable} | an int
 .end
-Result: 1, or 0 if there is no such operation.
+Result: true, or false if there is no such operation.
 Messages: none.
 Related: {c:file_op_done}, {x:prog-primitives-handlers-file-op-done}.
 
@@ -214,7 +215,7 @@ Argument | Type
 {c:token} | an int, the token of a read or of a write
 {c:name} | a string, the whole name, with the start of the handler
 .end
-Result: 1, or 0 if the token is not that of a read or of a write.
+Result: true, or false if the token is not that of a read or of a write.
 Messages: none.
 Errors: An empty name is an error.
 Related: {c:file_op_done}, {x:prog-primitives-handlers-file-op-done}.
@@ -231,7 +232,7 @@ Argument | Type
 {c:token} | an int
 {c:text} | a string
 .end
-Result: 1, or 0 if the token is not that of a read.
+Result: true, or false if the token is not that of a read.
 Messages: The text is longer than 1 GiB.
 Related: {c:file_op_text_hex}, {x:prog-primitives-handlers-file-op-text-hex}.
 
@@ -282,6 +283,6 @@ Argument | Type
 {c:token} | an int
 {c:hex} | a string
 .end
-Result: 1, or 0 if the token is not that of a read.
+Result: true, or false if the token is not that of a read.
 Messages: Not hexadecimal text.
 Related: {c:file_op_text}, {x:prog-primitives-handlers-file-op-text}.

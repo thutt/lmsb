@@ -260,11 +260,11 @@ module core_sockets {
             i++;
         }
         c1 = socket_connect(path, ["", "", "", ""], 0, 0, "");
-        if (c1 == 0 || socket_write(c1, big) != 1 ||
-            socket_write(c1, big) != 1) {
+        if (c1 == 0 || !socket_write(c1, big) ||
+            !socket_write(c1, big)) {
             return "a queue of 16 MiB: " + inq_core_error();
         }
-        if (socket_write(c1, big) != 0 ||
+        if (socket_write(c1, big) ||
             index(inq_core_error(), "full") == 0) {
             return "the queue is not limited";
         }
@@ -272,7 +272,7 @@ module core_sockets {
             return "pending: " + number(socket_pending(c1));
         }
         socket_close(c1, 0);
-        if (socket_state(c1) != 0 || socket_write(c1, "x") != 0) {
+        if (socket_state(c1) != 0 || socket_write(c1, "x")) {
             return "a closed socket";
         }
 

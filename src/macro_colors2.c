@@ -305,22 +305,22 @@ prim_color_table_set(struct macro_call *call)
     int role;
 
     if (env == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (entry < 0 || entry >= COLOR_LIMIT) {
         complain(call, "Invalid color: must be 0-255");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (colors_parse_color(macro_arg_string(call, 1), &color) != 0) {
         complain(call, "A color is #rrggbb, #rgb or X11::name.");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (colors_table_set(&env->scheme, conv_uint(entry), &color) != 0) {
         complain(call, "Another entry of the table has that color.");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     for (role = 0; role < ROLE_COUNT; role++) {
         enum color_role r = colors_role_of(role);
@@ -336,7 +336,7 @@ prim_color_table_set(struct macro_call *call)
     }
     env->palette_serial++;
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -355,22 +355,22 @@ prim_color_role_set(struct macro_call *call)
     struct rgb background;
 
     if (env == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     role = role_arg(call, 0);
     if (role < 0) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (fg < 0 || fg >= COLOR_LIMIT || bg < 0 || bg >= COLOR_LIMIT) {
         complain(call, "Invalid color: must be 0-255");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     foreground = colors_table_rgb(&env->scheme, conv_uint(fg));
     background = colors_table_rgb(&env->scheme, conv_uint(bg));
     set_rgb_role(env, role, &foreground, &background);
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -385,7 +385,7 @@ prim_color_table(struct macro_call *call)
     char text[8];
 
     if (env == NULL || entry < 0 || entry >= COLOR_LIMIT) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     color = colors_table_rgb(&env->scheme, conv_uint(entry));
     colors_format_color(&color, text);
@@ -393,7 +393,7 @@ prim_color_table(struct macro_call *call)
         return 1;
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -517,21 +517,21 @@ prim_color_style(struct macro_call *call)
     uint8_t attr = 0;
 
     if (env == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     role = role_arg(call, 0);
     if (role < 0) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (colors_parse_style(macro_arg_string(call, 1), &attr) != 0) {
         complain(call, "A style is bold, italic, underline or plain.");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     colors_set_style(&env->scheme, colors_role_of(role), attr);
     env->palette_serial++;
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -545,11 +545,11 @@ prim_color_style_get(struct macro_call *call)
     char text[32];
 
     if (env == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     role = role_arg(call, 0);
     if (role < 0) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     colors_format_style(colors_role_attr(&env->scheme, colors_role_of(role)),
                         text, sizeof text);
@@ -557,7 +557,7 @@ prim_color_style_get(struct macro_call *call)
         return 1;
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -630,14 +630,14 @@ prim_color_role_list(struct macro_call *call)
     int64_t index = macro_arg_int(call, 0);
 
     if (index < 0 || index >= ROLE_COUNT) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (macro_out_string(call, 1, colors_role_name(
             colors_role_of(conv_uint_to_int(conv_uint(index))))) != 0) {
         return 1;
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 

@@ -280,7 +280,7 @@ module helpdata {
             flush();
             key = fold(rest);
             before = list_count(t_name);
-            if (map_has(index_map, key) == 0) {
+            if (!map_has(index_map, key)) {
                 add_topic(rest, key);
             }
             topic = map_get(index_map, key);
@@ -448,7 +448,7 @@ module helpdata {
             alias = list_get(a_key, i);
             topic = list_get(a_topic, i);
             list_set(search, topic, list_get(search, topic) + "\n" + alias);
-            if (map_has(alias_map, alias) == 0) {
+            if (!map_has(alias_map, alias)) {
                 map_set(alias_map, alias, topic);
             }
             i++;
@@ -458,7 +458,7 @@ module helpdata {
             command = list_get(c_key, i);
             topic = list_get(c_topic, i);
             list_set(cmds, topic, list_get(cmds, topic) + command + "\n");
-            if (map_has(command_map, command) == 0) {
+            if (!map_has(command_map, command)) {
                 map_set(command_map, command, topic);
             }
             i++;
@@ -592,10 +592,10 @@ module helpdata {
         if (key == "") {
             return 0;
         }
-        if (map_has(index_map, key) != 0) {
+        if (map_has(index_map, key)) {
             return map_get(index_map, key);
         }
-        if (map_has(alias_map, key) != 0) {
+        if (map_has(alias_map, key)) {
             return map_get(alias_map, key);
         }
 
@@ -612,13 +612,13 @@ module helpdata {
         if (command == "") {
             return 0;
         }
-        if (map_has(command_map, command) != 0) {
+        if (map_has(command_map, command)) {
             return map_get(command_map, command);
         }
         blank = index(command, " ");
         if (blank != 0) {
             command = substr(command, 1, blank - 1);
-            if (map_has(command_map, command) != 0) {
+            if (map_has(command_map, command)) {
                 return map_get(command_map, command);
             }
         }

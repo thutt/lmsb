@@ -317,9 +317,9 @@ prim_map_has(struct macro_call *call)
         return 1;
     }
 
-    return macro_return_int(call,
-                            lookup(map, macro_arg_string(call, 1), NULL) !=
-                            NULL);
+    return macro_return_bool(call,
+                             lookup(map, macro_arg_string(call, 1), NULL) !=
+                             NULL);
 }
 
 
@@ -335,14 +335,14 @@ prim_map_remove(struct macro_call *call)
     }
     item = lookup(map, macro_arg_string(call, 1), &slot);
     if (item == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     map->hash[slot] = SLOT_REMOVED;
     free(item->key);
     item->key = NULL;
     macro_value_clear(&item->value);
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 

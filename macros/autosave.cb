@@ -229,7 +229,7 @@ module autosave {
     {
         string path;
 
-        if (map_has(written, str(id)) != 0) {
+        if (map_has(written, str(id))) {
             path = map_get(written, str(id));
             if (remove != 0) {
                 delete_file(path, 0);
@@ -267,7 +267,7 @@ module autosave {
         if (path == "") {
             return "Autosave failed: no recovery directory.";
         }
-        if (buffer_write_file(id, path) == 0) {
+        if (!buffer_write_file(id, path)) {
             return "Autosave failed: " + inq_core_error();
         }
         map_set(written, str(id), path);
@@ -307,7 +307,7 @@ module autosave {
         }
         idle_due = inq_idle_time() >= idle;
         interval_due = now - map_get(dirty, str(id)) >= interval * 1000;
-        retry_ok = map_has(retry, str(id)) == 0 ||
+        retry_ok = !map_has(retry, str(id)) ||
                    now >= map_get(retry, str(id));
         if (!retry_ok || (!idle_due && !interval_due)) {
             return "";
@@ -361,7 +361,7 @@ module autosave {
     void on_changed(int buffer, string kind, int line, int column, int length,
                     int end_line, int end_column)
     {
-        if (map_has(dirty, str(buffer)) == 0) {
+        if (!map_has(dirty, str(buffer))) {
             map_set(dirty, str(buffer), clock_ms());
             arm();
         }
@@ -426,10 +426,10 @@ module autosave {
             return "";
         }
         recovery = recovery_of(id, file);
-        if (recovery == "" || file_mtime(recovery, secs, nsecs) == 0) {
+        if (recovery == "" || !file_mtime(recovery, secs, nsecs)) {
             return "";
         }
-        if (file_mtime(file, file_secs, file_nsecs) != 0 &&
+        if (file_mtime(file, file_secs, file_nsecs) &&
             (secs < file_secs || (secs == file_secs &&
                                   nsecs < file_nsecs))) {
             return "";
@@ -454,7 +454,7 @@ module autosave {
             return;
         }
         if (key == 'y') {
-            if (buffer_read_file(id, recovery) == 0) {
+            if (!buffer_read_file(id, recovery)) {
                 error("%s", inq_core_error());
                 return;
             }

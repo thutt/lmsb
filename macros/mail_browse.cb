@@ -451,7 +451,7 @@ module mail_browse {
         int number = 0;
 
         if (state_map == 0 ||
-            map_has(state_map, number_key(inq_buffer())) == 0) {
+            !map_has(state_map, number_key(inq_buffer()))) {
             message("This is not a list of messages.");
 
             return 0;

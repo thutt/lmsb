@@ -81,7 +81,7 @@ module mail {
     /* The text of a map entry, or the empty string. */
     static string entry(int map, int id)
     {
-        if (map_has(map, key(id)) == 0) {
+        if (!map_has(map, key(id))) {
             return "";
         }
 
@@ -852,7 +852,7 @@ module mail {
         if (text == "" || substr(text, strlen(text), 1) == "\n") {
             lines = list_slice(lines, 1, list_count(lines) - 1);
         }
-        if (write_file_lines(file, lines) != 1) {
+        if (!write_file_lines(file, lines)) {
             reason = inq_core_error();
             wipe();
             delete_file(tmpdir, 1);

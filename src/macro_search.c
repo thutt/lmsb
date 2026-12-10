@@ -776,7 +776,7 @@ prim_inq_search_match(struct macro_call *call)
     r = &state->match;
     if (state->has_match == 0 ||
         r->end.line > buffer_line_count(buffer)) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (macro_out_int(call, 0, to_int(r->start.line, 1)) != 0 ||
         macro_out_int(call, 1, to_int(buffer_column_of_offset(
@@ -789,7 +789,7 @@ prim_inq_search_match(struct macro_call *call)
         return 1;
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 

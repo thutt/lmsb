@@ -245,7 +245,7 @@ module build {
         string here;
 
         if (substr(path, 1, 1) != "/") {
-            if (inq_cwd(here) == 0) {
+            if (!inq_cwd(here)) {
                 return "";
             }
             path = here + "/" + path;
@@ -262,7 +262,7 @@ module build {
         string here;
 
         if (path == "") {
-            if (inq_cwd(here) == 0) {
+            if (!inq_cwd(here)) {
                 return "";
             }
             return here;
@@ -313,7 +313,7 @@ module build {
         list fields;
         string mode;
 
-        if (file_stat(path, fields) == 0) {
+        if (!file_stat(path, fields)) {
             return false;
         }
         if (list_get(fields, 8) != "-") {
@@ -1119,7 +1119,7 @@ module build {
             dir = directory_of(full);
             extension = extension_of(full);
         } else {
-            if (inq_cwd(dir) == 0) {
+            if (!inq_cwd(dir)) {
                 return "Cannot find the working directory.";
             }
         }
@@ -1942,10 +1942,10 @@ module build {
 
     /* Ask the running build to end (SIGTERM, or SIGKILL when force is not
      * zero).  Returns 1 if a build was running, else 0. */
-    int stop(int force)
+    bool stop(int force)
     {
         if (state != 1 || job == 0) {
-            return 0;
+            return false;
         }
         return job_kill(job, bool_to_int(force != 0));
     }

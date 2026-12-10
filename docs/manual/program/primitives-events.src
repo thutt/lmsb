@@ -82,7 +82,7 @@ Argument | Type
 {c:command} | a string, a command of the caller
 {c:args} | a list of ints and strings
 .end
-Result: 1, or 0 if the queue of events is full.
+Result: true, or false if the queue of events is full.
 Messages: none.
 Related: {c:event_register}, {x:prog-primitives-events-event-register}.
 
@@ -99,7 +99,7 @@ Argument | Type
 {c:event} | a string
 {c:command} | a command (a macro name with arguments)
 .end
-Result: 1, or 0 if there are too many commands for the event.
+Result: true, or false if there are too many commands for the event.
 Messages: There is no event of that name; the command is empty.
 Related: {c:event_unregister}, {x:prog-primitives-events-event-unregister}.
 
@@ -114,7 +114,7 @@ Argument | Type
 {c:event} | a string
 {c:command} | a command (a macro name with arguments)
 .end
-Result: 1, or 0 if it was not registered.
+Result: true, or false if it was not registered.
 Messages: There is no event of that name.
 Related: {c:event_register}, {x:prog-primitives-events-event-register}.
 
@@ -132,7 +132,7 @@ Argument | Type
 {c:height} | an int
 {c:role} | an int
 .end
-Result: 1, or 0 if there is no layer.
+Result: true, or false if there is no layer.
 Messages: The role is from 0 to 7.
 Related: {c:layer_text}, {x:prog-primitives-events-layer-text}.
 
@@ -151,7 +151,7 @@ Arguments:
 Argument | Type
 {c:command} | a command (a macro name with arguments)
 .end
-Result: 1, or 0 if there is no layer.
+Result: true, or false if there is no layer.
 Messages: none.
 Related: {c:layer_push}, {x:prog-primitives-events-layer-push}.
 
@@ -161,7 +161,7 @@ Closes the layer of a macro which is on top.
 layer_pop ()
 .end
 Arguments: none.
-Result: 1, or 0 if there is none.
+Result: true, or false if there is none.
 Messages: none.
 Related: {c:layer_push}, {x:prog-primitives-events-layer-push}.
 
@@ -206,7 +206,7 @@ Argument | Type
 {c:text} | a string
 {c:role} | an int
 .end
-Result: 1, or 0 if there is no layer.
+Result: true, or false if there is no layer.
 Messages: The role is from 0 to 7.
 Related: {c:layer_fill}, {x:prog-primitives-events-layer-fill}.
 
@@ -220,8 +220,8 @@ result of an ordinary call.
 layer_wait ()
 .end
 Arguments: none.
-Result: 1, or 0 with the reason in {c:inq_core_error} when there is no layer or
-the editor has no front end.
+Result: true, or false with the reason in {c:inq_core_error} when there is no
+layer or the editor has no front end.
 Messages: none.
 Related: {c:layer_push}, {x:prog-primitives-events-layer-push}.
 
@@ -235,7 +235,7 @@ Arguments:
 Argument | Type
 {c:id} | an int
 .end
-Result: 1, or 0 if there is no such timer.
+Result: true, or false if there is no such timer.
 Messages: none.
 Related: {c:timer_start}, {x:prog-primitives-events-timer-start}.
 

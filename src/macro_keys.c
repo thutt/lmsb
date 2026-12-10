@@ -742,11 +742,11 @@ prim_key_times(struct macro_call *call)
     int64_t count = macro_arg_int(call, 0);
 
     if (count < 0 || count > KEY_TIMES_MAX) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     keys->times = conv_ulong(count);
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -841,13 +841,13 @@ prim_key_send(struct macro_call *call)
 
     if (keys->deliver == NULL || strlen(name) + 3 > sizeof bracketed ||
         strlen(name) >= sizeof key.name || strlen(text) >= sizeof key.text) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     snprintf(bracketed, sizeof bracketed, "<%s>", name);
     if (keystroke_key_from_name(bracketed, &key) != 0) {
         mods = kt_name_mods(name, &base);
         if (mods < 0) {
-            return macro_return_int(call, 0);
+            return macro_return_bool(call, false);
         }
         memset(&key, 0, sizeof key);
         snprintf(key.name, sizeof key.name, "%s", name);
@@ -857,7 +857,7 @@ prim_key_send(struct macro_call *call)
         snprintf(key.text, sizeof key.text, "%s", text);
     }
 
-    return macro_return_int(call, keys->deliver(keys->deliver_context,
+    return macro_return_bool(call, keys->deliver(keys->deliver_context,
                                                 &key) == 0);
 }
 
@@ -1008,10 +1008,10 @@ prim_save_user_key(struct macro_call *call)
                             sizeof message) != 0) {
         macro_call_message(call, 1, message);
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -1024,10 +1024,10 @@ prim_remove_user_key(struct macro_call *call)
                             message, sizeof message) != 0) {
         macro_call_message(call, 1, message);
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -1040,10 +1040,10 @@ prim_reset_user_key(struct macro_call *call)
                               message, sizeof message) != 0) {
         macro_call_message(call, 1, message);
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -1235,13 +1235,13 @@ prim_read_data_text(struct macro_call *call)
                        &text, &length) != 0) {
         macro_out_string(call, 1, "");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (memchr(text, '\0', length) != NULL) {
         free(text);
         macro_out_string(call, 1, "");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     whole = malloc(length + 1);
     if (whole == NULL) {
@@ -1258,7 +1258,7 @@ prim_read_data_text(struct macro_call *call)
         return 1;
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 

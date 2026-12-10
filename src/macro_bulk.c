@@ -350,7 +350,7 @@ prim_write_file_lines(struct macro_call *call)
     if (strlen(path) + 8 > sizeof temp) {
         macro_core_set_error(core, "The name %s is too long.", path);
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     snprintf(temp, sizeof temp, "%s.XXXXXX", path);
     fd = mkstemp(temp);
@@ -358,7 +358,7 @@ prim_write_file_lines(struct macro_call *call)
         macro_core_set_error(core, "Cannot write %s: %s.", path,
                              strerror(errno));
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     mask = umask(0);
     umask(mask);
@@ -368,7 +368,7 @@ prim_write_file_lines(struct macro_call *call)
         close(fd);
         unlink(temp);
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     for (i = 0; i < list->count && bad == 0; i++) {
         char digits[32];
@@ -397,10 +397,10 @@ prim_write_file_lines(struct macro_call *call)
                              strerror(errno));
         unlink(temp);
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -450,7 +450,7 @@ prim_buffer_append_hex(struct macro_call *call)
     }
     buffer = buffer_by_id(call, core, macro_arg_int(call, 0));
     if (buffer == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     rc = core_hex_decode(macro_arg_string(call, 1), &bytes, &length);
     if (rc == 2) {
@@ -459,13 +459,13 @@ prim_buffer_append_hex(struct macro_call *call)
     if (rc != 0) {
         macro_core_set_error(core, "The text is not hexadecimal.");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (buffer_read_only(buffer) != 0) {
         free(bytes);
         macro_core_set_error(core, "The buffer is read only.");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     buffer_end_position(buffer, &line, &offset);
     rc = length == 0 ? 0 : buffer_insert(buffer, line, offset, bytes, length);
@@ -473,10 +473,10 @@ prim_buffer_append_hex(struct macro_call *call)
     if (rc != 0) {
         macro_core_set_error(core, "Out of memory.");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -525,13 +525,13 @@ prim_buffer_write_file(struct macro_call *call)
     }
     buffer = buffer_by_id(call, core, macro_arg_int(call, 0));
     if (buffer == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     bytes = buffer_to_bytes(buffer, &length);
     if (bytes == NULL) {
         macro_core_set_error(core, "Out of memory.");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     rc = config_write_atomic(macro_arg_string(call, 1), bytes, length,
                              message, sizeof message);
@@ -539,10 +539,10 @@ prim_buffer_write_file(struct macro_call *call)
     if (rc != 0) {
         macro_core_set_error(core, "%s", message);
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -567,28 +567,28 @@ prim_buffer_read_file(struct macro_call *call)
     }
     buffer = buffer_by_id(call, core, macro_arg_int(call, 0));
     if (buffer == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (buffer_read_only(buffer) != 0) {
         macro_core_set_error(core, "The buffer is read only.");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     rc = config_read_file(path, &bytes, &length);
     if (rc != 0) {
         macro_core_set_error(core, "Cannot read %s.", path);
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     rc = buffer_load_bytes(buffer, bytes, length);
     free(bytes);
     if (rc != 0) {
         macro_core_set_error(core, "Out of memory.");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 

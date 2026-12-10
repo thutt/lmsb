@@ -72,7 +72,7 @@ module dir_lists {
     {
         string text;
 
-        sprintf(text, "%d%d%d%d", dir_match("*.txt", "a.txt"),
+        sprintf(text, "%s%s%s%s", dir_match("*.txt", "a.txt"),
                 dir_match("*.txt", "a.c"), dir_match("txt", "b.txt"),
                 dir_match("", "any"));
         return dir_absolute(root + "/tree/sub/../a.txt") + " " + text;

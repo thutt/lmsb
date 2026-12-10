@@ -18,75 +18,76 @@
 /*
  * The command line for the other modules.  Each macro asks the person for a
  * line on the bottom row, with the history of its own kind of prompt (Up and
- * Down), and returns 1 if the person gave a line (it is put in the last
- * argument, a variable) and 0 if the person pressed Esc.  The primitives are
- * prompt_read, ask_key and history_add (docs/MACRO-PRIMITIVES.txt).
+ * Down), and returns true if the person gave a line (it is put in the last
+ * argument, a variable) and false if the person pressed Esc.  The
+ * primitives are prompt_read, ask_key and history_add
+ * (docs/MACRO-PRIMITIVES.txt).
  */
 
 module prompt {
     /* A line of text.  "history" names the kind of prompt. */
-    int line(string question, string history, string initial, string answer)
+    bool line(string question, string history, string initial, string answer)
     {
         string text;
 
         if (prompt_read(question, history, "none", initial, text)) {
             put_parm(3, text);
 
-            return 1;
+            return true;
         }
 
-        return 0;
+        return false;
     }
 
 
     /* A file name: Tab completes it, and the history is the one of files. */
-    int file(string question, string initial, string answer)
+    bool file(string question, string initial, string answer)
     {
         string text;
 
         if (prompt_read(question, "file", "file", initial, text)) {
             put_parm(2, text);
 
-            return 1;
+            return true;
         }
 
-        return 0;
+        return false;
     }
 
 
     /* A file name which is relative to something other than the current
      * directory: Tab completes it, but the line starts empty. */
-    int relative(string question, string initial, string answer)
+    bool relative(string question, string initial, string answer)
     {
         string text;
 
         if (prompt_read(question, "file", "relative", initial, text)) {
             put_parm(2, text);
 
-            return 1;
+            return true;
         }
 
-        return 0;
+        return false;
     }
 
 
     /* The name of a command: Tab completes it from the names which
      * prompt_names gave. */
-    int command(string question, string initial, string answer)
+    bool command(string question, string initial, string answer)
     {
         string text;
 
         if (prompt_read(question, "command", "name", initial, text)) {
             put_parm(2, text);
 
-            return 1;
+            return true;
         }
 
-        return 0;
+        return false;
     }
 
 
-    /* A question which is answered with y or n.  Returns 1 for y. */
+    /* A question which is answered with y or n.  Returns true for y. */
     bool yes_no(string question)
     {
         return ask_key(question + " (y/n)", "yn") == 'y';
@@ -158,16 +159,16 @@ module prompt {
     /* Add a line to the history of the kind.  An empty line is not added; a
      * line which is there already moves to the end; the oldest line goes
      * when there are more than the state keeps (the setting
-     * state::history_lines).  Returns 1 if the line is in the history, 0 if
-     * the state refused it (a kind whose name says it holds secrets, a line
-     * with a line end). */
-    int history_add(string kind, string text)
+     * state::history_lines).  Returns true if the line is in the history,
+     * false if the state refused it (a kind whose name says it holds
+     * secrets, a line with a line end). */
+    bool history_add(string kind, string text)
     {
         if (history_name(kind) == "") {
-            return 0;
+            return false;
         }
 
-        return state_history_add(history_name(kind), text);
+        return state_history_add(history_name(kind), text) != 0;
     }
 
 
@@ -179,22 +180,22 @@ module prompt {
 
 
     /* The line of the history of the kind with the number (from 1, the oldest
-     * is 1) is put in the last argument, a variable.  Returns 1, or 0 when
-     * there is no such line (the variable is then not changed). */
-    int history_get(string kind, int number, string text)
+     * is 1) is put in the last argument, a variable.  Returns true, or false
+     * when there is no such line (the variable is then not changed). */
+    bool history_get(string kind, int number, string text)
     {
         string line;
         int count;
 
         count = history_count(kind);
         if (number < 1 || number > count) {
-            return 0;
+            return false;
         }
-        if (!state_history_get(history_name(kind), count - number, line)) {
-            return 0;
+        if (state_history_get(history_name(kind), count - number, line) == 0) {
+            return false;
         }
         put_parm(2, line);
 
-        return 1;
+        return true;
     }
 }

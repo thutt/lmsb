@@ -55,7 +55,7 @@ module core_files {
     {
         string old = "";
 
-        if (map_has(texts, key(id)) != 0) {
+        if (map_has(texts, key(id))) {
             old = map_get(texts, key(id));
         }
         map_set(texts, key(id), old + text);
@@ -75,7 +75,7 @@ module core_files {
         int token = map_get(tokens, key(id));
         string text = "";
 
-        if (map_has(texts, key(id)) != 0) {
+        if (map_has(texts, key(id))) {
             text = map_get(texts, key(id));
         }
         if (status == 0 &&
@@ -217,11 +217,11 @@ module core_files {
         finals = map_new();
         texts = map_new();
         finished = 0;
-        if (file_handler_register("echo:", ["core_files::h_open",
+        if (!file_handler_register("echo:", ["core_files::h_open",
                                             "core_files::h_save",
                                             "core_files::h_identity",
                                             "core_files::h_identity", "",
-                                            "core_files::h_list"]) != 1) {
+                                            "core_files::h_list"])) {
             return "file_handler_register";
         }
         return "";

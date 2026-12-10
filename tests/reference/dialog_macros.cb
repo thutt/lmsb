@@ -25,8 +25,8 @@ module dialog_macros {
     {
         string text;
 
-        return dialog::confirm("Title", "Really?") +
-            dialog::ask_string("Title", "Name:", "x", text) +
+        return bool_to_int(dialog::confirm("Title", "Really?")) +
+            bool_to_int(dialog::ask_string("Title", "Name:", "x", text)) +
             bool_to_int(prompt::yes_no("Go on?"));
     }
 }

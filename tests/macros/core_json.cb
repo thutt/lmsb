@@ -98,17 +98,17 @@ module core_json {
         if (json_text(t, []) != want) {
             return "build: " + json_text(t, []);
         }
-        if (json_remove(t, ["buffers", 1]) != 1 ||
+        if (!json_remove(t, ["buffers", 1]) ||
             json_count(t, ["buffers"]) != 1 ||
             json_get(t, ["buffers", 1, "id"]) != 2) {
             return "remove";
         }
-        if (json_remove(t, ["nothing"]) != 0) {
+        if (json_remove(t, ["nothing"])) {
             return "remove of what is not there";
         }
         // A key needs an object and a place after the end is not allowed.
-        if (json_set(t, ["id", "x"], 1) != 0 ||
-            json_set(t, ["list", 9], 1) != 0) {
+        if (json_set(t, ["id", "x"], 1) ||
+            json_set(t, ["list", 9], 1)) {
             return "wrong paths";
         }
         json_free(t);

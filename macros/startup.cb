@@ -164,7 +164,7 @@ module startup {
     /* Choose the language by its name (an empty name: find it again). */
     int choose_language(string name)
     {
-        if (set_language(name) == 0) {
+        if (!set_language(name)) {
             error("There is no language %s.", name);
             return 0;
         }
@@ -191,7 +191,7 @@ module startup {
     /* Change one parameter of the language of the buffer. */
     int change(string key, string value)
     {
-        if (language_param("", key, value) == 0) {
+        if (!language_param("", key, value)) {
             return 0;
         }
         message("%s is %s.", key, language_setting("", key));
@@ -216,7 +216,7 @@ module startup {
     {
         string text;
 
-        if (language_notes(text) == 0) {
+        if (!language_notes(text)) {
             message("The languages are configured without problems.");
             return 0;
         }

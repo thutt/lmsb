@@ -452,7 +452,7 @@ test_font_primitives(void)
         "  }"
         "  int inq() {"
         "    string f; int s; int ok;"
-        "    ok = inq_font(f, s);"
+        "    ok = bool_to_int(inq_font(f, s));"
         "    if (ok == 0) { return 0 - 1; }"
         "    if (f != \"Beta\") { return 100; }"
         "    return s;"

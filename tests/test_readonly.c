@@ -449,7 +449,7 @@ test_macro_goes_on(void)
         "        if (delete_char(1) == 0) { count = count + 1; }\n"
         "        insert(\"x\");\n"
         "        count = count + 10;\n"
-        "        if (paste() == 0) { count = count + 100; }\n"
+        "        if (!paste()) { count = count + 100; }\n"
         "        return count;\n"
         "    }\n"
         "}\n";

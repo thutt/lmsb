@@ -245,12 +245,12 @@ Messages: none.
 Related: {c:restore_position}, {x:prog-primitives-text-restore-position}.
 
 .h3 inq_read_only [prog-primitives-text-inq-read-only]
-Returns the read only flag of the current buffer, 0 or 1.
+Returns the read only flag of the current buffer, true or false.
 .code
 inq_read_only ()
 .end
 Arguments: none.
-Result: The read only flag of the current buffer, 0 or 1.
+Result: The read only flag of the current buffer, true or false.
 Messages: none.
 Related: {c:inq_buffer_read_only},
 {x:prog-primitives-text-inq-buffer-read-only}.
@@ -480,7 +480,7 @@ Arguments:
 Argument | Type
 {c:flag} | an int
 .end
-Result: The old flag, 0 or 1.
+Result: The old flag: 1 when the buffer was modified, else 0.
 Messages: none.
 Related: {c:inq_modified}, {x:prog-primitives-text-inq-modified}.
 
@@ -572,6 +572,7 @@ Arguments:
 Argument | Type
 Further values | Any number of values.
 .end
-Result: The old setting, "y" or "n" for a string argument, else 1 or 0.
+Result: The old setting, "y" or "n" for a string argument, else a number
+with the meaning of the argument.
 Messages: none.
 Related: {c:prev_char}, {x:prog-primitives-text-prev-char}.

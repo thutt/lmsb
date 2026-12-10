@@ -267,7 +267,7 @@ test_search_prims(void)
     run(&fx, "move_abs 1 1");
     CHECK(go(&fx, FWD("{t}{w}{o}", "1", "1", "0", "f")) == 3);
     CHECK(go(&fx, "int a; int b; int c; int d; int f; "
-            "f = inq_search_match(a, b, c, d); "
+            "f = bool_to_int(inq_search_match(a, b, c, d)); "
             "return f * 10000 + a * 1000 + b * 100 + c * 10 + d;") == 11518);
     CHECK(go(&fx, "string s; int f; f = inq_search_tag(1, s); "
             "if (s != \"w\") { return 100; } return f;") == 1);

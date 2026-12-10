@@ -283,14 +283,14 @@ prim_event_register(struct macro_call *call)
     }
     for (i = 0; i < core->ev_count[event]; i++) {
         if (strcmp(core->ev[event][i].command, command) == 0) {
-            return macro_return_int(call, 1);
+            return macro_return_bool(call, true);
         }
     }
     if (core->ev_count[event] >= EV_HANDLERS) {
         macro_core_set_error(core, "Too many commands for the event %s.",
                              name);
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     core->ev[event][i].command = copy_text(command);
     core->ev[event][i].module = module != NULL ? copy_text(module) : NULL;
@@ -302,7 +302,7 @@ prim_event_register(struct macro_call *call)
     }
     core->ev_count[event]++;
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -331,11 +331,11 @@ prim_event_unregister(struct macro_call *call)
             memset(&core->ev[event][i], 0, sizeof core->ev[event][i]);
             core->ev_count[event]--;
 
-            return macro_return_int(call, 1);
+            return macro_return_bool(call, true);
         }
     }
 
-    return macro_return_int(call, 0);
+    return macro_return_bool(call, false);
 }
 
 
@@ -359,10 +359,10 @@ prim_event_post(struct macro_call *call)
                          list->count) != 0) {
         macro_core_set_error(core, "The queue of events is full.");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 

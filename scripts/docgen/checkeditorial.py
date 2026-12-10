@@ -88,6 +88,9 @@
 #       slash, a tilde, a backslash or a letter that makes it look like part
 #       of a path or of another word.  The only one is e-TeX (the allow
 #       file).  The documents that are made are checked by checkstrata.py.
+#   E33 The words of a number for a boolean: "1 or 0", "0 or 1", "1 for
+#       yes", "0 for no", "1 for no", "0 for yes".  A boolean is true or
+#       false (worklist item C208).
 #   E27 The widths of a table that add up to more than the line holds
 #       (MK.table_room: 61 for two columns, 60 for three, 58 for four and
 #       56 for five): the last column of such a table gets less than its
@@ -290,6 +293,9 @@ HEDGE = re.compile(
 
 # E19: the manual points to other places with See, never with See also.
 SEE_ALSO = re.compile(r"\bsee also\b", re.IGNORECASE)
+NUMBER_BOOLEAN = re.compile(r"\b(?:1 or 0|0 or 1|"
+                            r"[01] for (?:yes|no)\b(?!\s+[a-z]))",
+                            re.IGNORECASE)
 
 CONTRACTION = re.compile(r"\b[A-Za-z]+n't\b|\b(?:it|that|there|here|what|"
                          r"who|he|she)'s\b|\b[A-Za-z]+'(?:ll|re|ve|d)\b",
@@ -884,7 +890,8 @@ def check_file(path, allow, terms, sentence_index, capital_ok):
         for rx, rule in ((FILLER, "E1"), (NARRATION, "E2"), (NOTICE, "E2"),
                          (STALE, "E3"), (SOON, "E3"),
                          (USED_TO, "E3"), (NEW_IN, "E3"), (HEDGE, "E4"),
-                         (CONTRACTION, "E5"), (SEE_ALSO, "E23")):
+                         (CONTRACTION, "E5"), (SEE_ALSO, "E23"),
+                         (NUMBER_BOOLEAN, "E33")):
             for m in rx.finditer(masked):
                 ctx = masked[max(0, m.start() - 40):m.end() + 40]
                 if rule == "E1" and m.group(0).lower() == "just" and \

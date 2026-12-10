@@ -615,12 +615,12 @@ prim_file_handler_register(struct macro_call *call)
         handler_clear(&fresh);
         macro_core_set_error(core, "Too many file handlers.");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     handler_clear(slot);
     *slot = fresh;
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -639,11 +639,11 @@ prim_file_handler_unregister(struct macro_call *call)
             strcmp(core->handler[i].prefix, prefix) == 0) {
             handler_clear(&core->handler[i]);
 
-            return macro_return_int(call, 1);
+            return macro_return_bool(call, true);
         }
     }
 
-    return macro_return_int(call, 0);
+    return macro_return_bool(call, false);
 }
 
 
@@ -700,13 +700,13 @@ prim_file_op_text(struct macro_call *call)
     }
     op = op_arg(call, core, FOP_OPEN);
     if (op == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (stage(call, op, text, strlen(text)) != 0) {
         return 1;
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -724,7 +724,7 @@ prim_file_op_text_hex(struct macro_call *call)
     }
     op = op_arg(call, core, FOP_OPEN);
     if (op == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     rc = core_hex_decode(macro_arg_string(call, 1), &bytes, &length);
     if (rc != 0) {
@@ -736,7 +736,7 @@ prim_file_op_text_hex(struct macro_call *call)
         return 1;
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -756,7 +756,7 @@ prim_file_op_name(struct macro_call *call)
         op = op_arg(call, core, FOP_SAVE);
     }
     if (op == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (name[0] == '\0') {
         return macro_fail(call, "file_op_name: the name is empty");
@@ -768,7 +768,7 @@ prim_file_op_name(struct macro_call *call)
     free(op->name);
     op->name = copy;
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -786,7 +786,7 @@ prim_file_op_identity(struct macro_call *call)
         return 1;
     }
     if (op == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     id = &op->identity;
     memset(id, 0, sizeof *id);
@@ -803,7 +803,7 @@ prim_file_op_identity(struct macro_call *call)
     }
     op->have_identity = 1;
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -1021,7 +1021,7 @@ prim_file_op_done(struct macro_call *call)
     }
     op = fop_find(core, macro_arg_int(call, 0));
     if (op == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (status < 0 || status > 4) {
         return macro_fail(call, "file_op_done: the status is from 0 to 4");
@@ -1049,7 +1049,7 @@ prim_file_op_done(struct macro_call *call)
     }
     fop_clear(op);
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -1205,14 +1205,14 @@ prim_file_op_dir(struct macro_call *call)
     }
     op = op_arg(call, core, FOP_DIR);
     if (op == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     macro_value_clear(&op->entries);
     if (macro_value_copy(&op->entries, macro_arg_value(call, 1)) != 0) {
         return macro_fail(call, "out of memory");
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 

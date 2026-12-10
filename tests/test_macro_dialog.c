@@ -667,16 +667,16 @@ test_prompt_read(void)
               "prompt::history_add(\"names\", \"second\");"
               "prompt::history_add(\"names\", \"\");"
               "if (prompt::history_count(\"names\") != 2) { return 100; }"
-              "if (prompt::history_get(\"names\", 1, s) != 1 ||"
+              "if (!prompt::history_get(\"names\", 1, s) ||"
               "    s != \"abcd\") { return 101; }"
-              "if (prompt::history_get(\"names\", 2, s) != 1 ||"
+              "if (!prompt::history_get(\"names\", 2, s) ||"
               "    s != \"second\") { return 102; }"
               "s = \"keep\";"
-              "if (prompt::history_get(\"names\", 3, s) != 0 ||"
+              "if (prompt::history_get(\"names\", 3, s) ||"
               "    s != \"keep\") { return 103; }"
-              "if (prompt::history_get(\"names\", 0, s) != 0) { return 104; }"
-              "if (prompt::history_get(\"names\", -1, s) != 0) { return 105; }"
-              "if (prompt::history_get(\"nothing\", 1, s) != 0) { return 106; }"
+              "if (prompt::history_get(\"names\", 0, s)) { return 104; }"
+              "if (prompt::history_get(\"names\", -1, s)) { return 105; }"
+              "if (prompt::history_get(\"nothing\", 1, s)) { return 106; }"
               "if (prompt::history_count(\"nothing\") != 0) { return 107; }"
               "return 7;") == 7);
     CHECK(store_count(history_double_store(), "names") == 2);
@@ -1083,24 +1083,24 @@ test_modules(void)
     script_reset(&fx.script);
     script_type(&fx.script, "!");
     script_key(&fx.script, "Enter", "\r", 0);
-    CHECK(run(&fx, "string s; int r;"
+    CHECK(run(&fx, "string s; bool r;"
               "r = dialog::ask_string(\"T\", \"Name:\", \"init\", s);"
-              "if (r != 1 || s != \"init!\") { return 100; }"
+              "if (!r || s != \"init!\") { return 100; }"
               "return 7;") == 7);
     script_reset(&fx.script);
     script_type(&fx.script, "!");
     script_key(&fx.script, "Esc", "\033", 0);
-    CHECK(run(&fx, "string s; int r; s = \"keep\";"
+    CHECK(run(&fx, "string s; bool r; s = \"keep\";"
               "r = dialog::ask_string(\"T\", \"Name:\", \"init\", s);"
-              "if (r != 0 || s != \"keep\") { return 100; }"
+              "if (r || s != \"keep\") { return 100; }"
               "return 7;") == 7);
     script_reset(&fx.script);
     script_key(&fx.script, "Enter", "\r", 0);
-    CHECK(run(&fx, "string s; int r;"
+    CHECK(run(&fx, "string s; bool r;"
               "r = dialog::ask_string(\"A \\\"long\\\" title for the box\", "
               "\"A label which is long enough to widen the dialog box:\", "
               "\"a \\\"quoted\\\" start\", s);"
-              "if (r != 1 || s != \"a \\\"quoted\\\" start\") {"
+              "if (!r || s != \"a \\\"quoted\\\" start\") {"
               "  return 100; }"
               "return 7;") == 7);
 
@@ -1109,23 +1109,23 @@ test_modules(void)
     script_reset(&fx.script);
     script_type(&fx.script, "!");
     script_key(&fx.script, "Enter", "\r", 0);
-    CHECK(run(&fx, "string s; int r;"
+    CHECK(run(&fx, "string s; bool r;"
               "r = dialog::ask_selected(\"T\", \"Name:\", \"init\", s);"
-              "if (r != 1 || s != \"!\") { return 100; }"
+              "if (!r || s != \"!\") { return 100; }"
               "return 7;") == 7);
     script_reset(&fx.script);
     script_key(&fx.script, "Home", "", 0);
     script_type(&fx.script, "!");
     script_key(&fx.script, "Enter", "\r", 0);
-    CHECK(run(&fx, "string s; int r;"
+    CHECK(run(&fx, "string s; bool r;"
               "r = dialog::ask_selected(\"T\", \"Name:\", \"init\", s);"
-              "if (r != 1 || s != \"!init\") { return 100; }"
+              "if (!r || s != \"!init\") { return 100; }"
               "return 7;") == 7);
     script_reset(&fx.script);
     script_key(&fx.script, "Enter", "\r", 0);
-    CHECK(run(&fx, "string s; int r;"
+    CHECK(run(&fx, "string s; bool r;"
               "r = dialog::ask_selected(\"T\", \"Name:\", \"\", s);"
-              "if (r != 1 || s != \"\") { return 100; }"
+              "if (!r || s != \"\") { return 100; }"
               "return 7;") == 7);
 
     /* The macro pick. */
@@ -1145,14 +1145,14 @@ test_modules(void)
     script_type(&fx.script, "c");
     script_key(&fx.script, "Enter", "\r", 0);
     CHECK(run(&fx, "string s;"
-              "if (prompt::line(\"Q: \", \"h\", \"ab\", s) != 1) {"
+              "if (!prompt::line(\"Q: \", \"h\", \"ab\", s)) {"
               "  return 100; }"
               "if (s != \"abc\") { return 101; }"
               "return prompt::history_count(\"h\");") == 1);
     script_reset(&fx.script);
     script_key(&fx.script, "Esc", "\033", 0);
     CHECK(run(&fx, "string s; s = \"keep\";"
-              "if (prompt::line(\"Q: \", \"h\", \"ab\", s) != 0) {"
+              "if (prompt::line(\"Q: \", \"h\", \"ab\", s)) {"
               "  return 100; }"
               "if (s != \"keep\") { return 101; }"
               "return 7;") == 7);
@@ -1164,7 +1164,7 @@ test_modules(void)
     script_key(&fx.script, "Tab", "\t", 0);
     script_key(&fx.script, "Enter", "\r", 0);
     CHECK(run(&fx, "string s;"
-              "if (prompt::file(\"F: \", \"\", s) != 1) { return 100; }"
+              "if (!prompt::file(\"F: \", \"\", s)) { return 100; }"
               "if (s != \"@ROOT@/beta\") { return 101; }"
               "return prompt::history_count(\"file\");") == 1);
     script_reset(&fx.script);
@@ -1178,7 +1178,7 @@ test_modules(void)
     script_key(&fx.script, "Enter", "\r", 0);
     CHECK(run(&fx, "string s;"
               "prompt_names([\"gamma\", \"delta\"]);"
-              "if (prompt::command(\"C: \", \"\", s) != 1) { return 100; }"
+              "if (!prompt::command(\"C: \", \"\", s)) { return 100; }"
               "if (s != \"gamma\") { return 101; }"
               "return 7;") == 7);
     script_reset(&fx.script);

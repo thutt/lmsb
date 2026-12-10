@@ -15,11 +15,11 @@
 
 buffer one\ntwo\n
 run readonly::flags
-result "0 0 1 1 0"
+result "false 0 true 1 false"
 run readonly::refused
 result 0
 error-message Buffer is read only.
 buffer-is one\ntwo\n
 run readonly::moves
-result "2,4 1 1"
+result "2,4 true 1"
 buffer-is one\ntwo\n

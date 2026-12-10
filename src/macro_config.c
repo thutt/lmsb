@@ -716,13 +716,13 @@ prim_config_unknown(struct macro_call *call)
         key = config_unknown_key(&env->config, conv_size(index));
     }
     if (key == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (macro_out_string(call, 1, key) != 0) {
         return 1;
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -738,7 +738,7 @@ prim_config_path(struct macro_call *call)
         return 1;
     }
 
-    return macro_return_int(call, path[0] != '\0');
+    return macro_return_bool(call, path[0] != '\0');
 }
 
 
@@ -755,7 +755,7 @@ prim_state_path(struct macro_call *call)
         return 1;
     }
 
-    return macro_return_int(call, path[0] != '\0');
+    return macro_return_bool(call, path[0] != '\0');
 }
 
 
@@ -831,18 +831,18 @@ prim_state_restore(struct macro_call *call)
     size_t i;
 
     if (env == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (ed->file == NULL || ed->view == NULL) {
         complain(call, "There is no file.");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (file_is_modified(ed->file) != 0) {
         complain(call, "The buffer has changes; the session is not "
                  "restored.");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     missing[0] = '\0';
     for (i = 0; i < env->state.file_count; i++) {
@@ -878,7 +878,7 @@ prim_state_restore(struct macro_call *call)
                  missing[0] != '\0' ? "  Missing: " : "", missing);
         macro_call_message(call, missing[0] != '\0', message);
 
-        return macro_return_int(call, 1);
+        return macro_return_bool(call, true);
     }
     if (missing[0] != '\0') {
         snprintf(message, sizeof message, "The file %s of the session is "
@@ -886,7 +886,7 @@ prim_state_restore(struct macro_call *call)
         complain(call, message);
     }
 
-    return macro_return_int(call, 0);
+    return macro_return_bool(call, false);
 }
 
 
@@ -958,16 +958,17 @@ prim_state_bookmark_set(struct macro_call *call)
     char name[PATH_MAX * 2];
 
     if (env == NULL || number < 0 || number >= STATE_MAX_MARKS) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     whole_name(macro_arg_string(call, 1), name, sizeof name);
 
-    return macro_return_int(call,
-                            state_mark_set(&env->state, conv_int(number), name,
-                                           position_of(macro_arg_int(call, 2)),
-                                           position_of(macro_arg_int(call,
-                                                                     3))) ==
-                            0);
+    return macro_return_bool(call,
+                             state_mark_set(&env->state, conv_int(number),
+                                            name,
+                                            position_of(macro_arg_int(call, 2)),
+                                            position_of(macro_arg_int(call,
+                                                                      3))) ==
+                             0);
 }
 
 
@@ -984,7 +985,7 @@ prim_state_bookmark_get(struct macro_call *call)
         mark = state_mark_get(&env->state, conv_int(number));
     }
     if (mark == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (macro_out_string(call, 1, mark->path) != 0 ||
         macro_out_int(call, 2, conv_i64(mark->line)) != 0 ||
@@ -992,7 +993,7 @@ prim_state_bookmark_get(struct macro_call *call)
         return 1;
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -1023,7 +1024,7 @@ prim_state_scrap_get(struct macro_call *call)
     struct session_env *env = need_env(call);
 
     if (env == NULL || env->state.has_scrap == 0) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (macro_out_string(call, 0, env->state.scrap_type) != 0 ||
         macro_out_string(call, 1, env->state.scrap_text != NULL ?
@@ -1031,7 +1032,7 @@ prim_state_scrap_get(struct macro_call *call)
         return 1;
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -1066,7 +1067,7 @@ prim_state_search_get(struct macro_call *call)
     struct session_env *env = need_env(call);
 
     if (env == NULL || env->state.has_search == 0) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (macro_out_string(call, 0, env->state.search_pattern) != 0 ||
         macro_out_string(call, 1, env->state.search_replacement) != 0 ||
@@ -1077,7 +1078,7 @@ prim_state_search_get(struct macro_call *call)
         return 1;
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -1200,25 +1201,25 @@ prim_color_set(struct macro_call *call)
     char text[200];
 
     if (env == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (role < 0) {
         snprintf(text, sizeof text, "'%s' is not a color role.",
                  macro_arg_string(call, 0));
         complain(call, text);
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (colors_parse_color(macro_arg_string(call, 1), &fg) != 0 ||
         colors_parse_color(macro_arg_string(call, 2), &bg) != 0) {
         complain(call, "A color is #rrggbb, #rgb or X11::name.");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     colors_set_role(&env->scheme, colors_role_of(role), &fg, &bg);
     env->palette_serial++;
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -1235,7 +1236,7 @@ prim_color_get(struct macro_call *call)
     char bg_text[8];
 
     if (env == NULL || role < 0) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     colors_get_role(&env->scheme, colors_role_of(role), &fg, &bg);
     colors_format_color(&fg, fg_text);
@@ -1245,7 +1246,7 @@ prim_color_get(struct macro_call *call)
         return 1;
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -1260,7 +1261,7 @@ prim_color_palette(struct macro_call *call)
     char text[8];
 
     if (env == NULL || number < 0 || number >= TABLE_COUNT) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     color = colors_rgb(&env->scheme, conv_uint(number));
     colors_format_color(&color, text);
@@ -1268,7 +1269,7 @@ prim_color_palette(struct macro_call *call)
         return 1;
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -1286,14 +1287,14 @@ prim_color_scheme(struct macro_call *call)
     enum colors_status status;
 
     if (env == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     status = colors_load(&env->scheme, env->dirs, env->dir_count, name, NULL,
                          message, sizeof message);
     if (status == COLORS_NOT_FOUND || status == COLORS_ERROR) {
         complain(call, message);
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     macro_colors2_clear(env);
     if (status == COLORS_PROBLEMS) {
@@ -1302,7 +1303,7 @@ prim_color_scheme(struct macro_call *call)
     env->palette_serial++;
     config_set(&env->config, "colors::scheme", name);
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -1335,12 +1336,12 @@ prim_state_file_get(struct macro_call *call)
     char name[PATH_MAX * 2];
 
     if (env == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     whole_name(macro_arg_string(call, 0), name, sizeof name);
     if (statedir_record_get(&env->dir, name, &record, message,
                             sizeof message) != STATEDIR_OK) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (macro_out_int(call, 1, conv_i64(record.line)) != 0 ||
         macro_out_int(call, 2, conv_i64(record.column)) != 0 ||
@@ -1348,7 +1349,7 @@ prim_state_file_get(struct macro_call *call)
         return 1;
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -1362,12 +1363,12 @@ prim_state_file_put(struct macro_call *call)
     char name[PATH_MAX * 2];
 
     if (env == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (env->dir.root[0] == '\0') {
         complain(call, "There is no state directory.");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     whole_name(macro_arg_string(call, 0), name, sizeof name);
     if (write_record(env, name, position_of(macro_arg_int(call, 1)),
@@ -1376,10 +1377,10 @@ prim_state_file_put(struct macro_call *call)
                      sizeof message) != STATEDIR_OK) {
         complain(call, message);
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -1422,7 +1423,7 @@ prim_state_dir(struct macro_call *call)
         return 1;
     }
 
-    return macro_return_int(call, path[0] != '\0');
+    return macro_return_bool(call, path[0] != '\0');
 }
 
 

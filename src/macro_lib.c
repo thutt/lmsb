@@ -1252,9 +1252,9 @@ prim_first_time(struct macro_call *call)
     struct macro_frame *frame = macro_current_frame(call->engine);
 
     if (frame == NULL || frame->func == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
-    return macro_return_int(call, frame->first != 0);
+    return macro_return_bool(call, frame->first != 0);
 }
 
 

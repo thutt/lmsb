@@ -814,7 +814,7 @@ prim_hex_decode_ok(struct macro_call *call)
 
     free(bytes);
 
-    return macro_return_int(call, ok);
+    return macro_return_bool(call, ok);
 }
 
 

@@ -505,7 +505,7 @@ prim_set_language(struct macro_call *call)
     const struct language *lang;
 
     if (state == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     scan_dirs(state);
     if (editor->highlight != NULL && editor->buffers != NULL &&
@@ -522,11 +522,11 @@ prim_set_language(struct macro_call *call)
         state->current = NULL;
         current_language(editor, state);
 
-        return macro_return_int(call, state->current != NULL);
+        return macro_return_bool(call, state->current != NULL);
     }
     lang = lang_set_find_name(&state->set, name);
     if (lang == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     state->buffer = editor->view->buffer;
     state->current = lang;
@@ -538,7 +538,7 @@ prim_set_language(struct macro_call *call)
                         conv_long(macro_core_buffer_id(editor)), lang->name);
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -1114,17 +1114,17 @@ prim_lang_electric(struct macro_call *call)
     if (lang == NULL || lang->indent_mode != LANG_INDENT_SMART ||
         lang_words_has(&lang->electric, typed, strlen(typed), 1) == 0 ||
         lang_line_electric(&state->an, line) == 0) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     width = lang_calc_indent(&state->an, line);
     if (width == current_indent(editor->view->buffer, line)) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (indent_line_to(editor, lang, line, width) != 0) {
         return macro_fail(call, "lang_electric failed (memory)");
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -1401,7 +1401,7 @@ prim_language_param(struct macro_call *call)
     size_t i;
 
     if (state == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     for (i = 0; i < state->set.count; i++) {
         struct language *item = state->set.items[i];
@@ -1413,19 +1413,19 @@ prim_language_param(struct macro_call *call)
     if (target == NULL) {
         macro_call_message(call, 1, "There is no such language.");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (lang_param_set(target, key, value, error, sizeof error) != 0) {
         snprintf(text, sizeof text, "%s.", error);
         macro_call_message(call, 1, text);
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (target == current) {
         lang_apply_tabs(target, editor->view->buffer);
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -1461,13 +1461,13 @@ prim_language_notes(struct macro_call *call)
         scan_dirs(state);
     }
     if (state == NULL || state->notes[0] == '\0') {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (macro_out_string(call, 0, state->notes) != 0) {
         return 1;
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 

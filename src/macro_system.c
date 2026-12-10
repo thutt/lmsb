@@ -145,13 +145,13 @@ prim_getwd(struct macro_call *call)
     if (getcwd(directory, sizeof directory) == NULL) {
         say_failure(call, ".", strerror(errno));
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (macro_out_string(call, 0, directory) != 0) {
         return 1;
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -186,14 +186,14 @@ prim_file_mtime(struct macro_call *call)
 
     if (name[0] == '\0' || complete_expand(name, path, sizeof path) != 0 ||
         stat(path, &info) != 0) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (macro_out_int(call, 1, info.st_mtim.tv_sec) != 0 ||
         macro_out_int(call, 2, info.st_mtim.tv_nsec) != 0) {
         return 1;
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -675,13 +675,13 @@ prim_string_unquote(struct macro_call *call)
     if (text[0] != '"' || config_unquote(text, &value, &length, &end) != 0) {
         macro_out_string(call, 1, "");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (end[0] != '\0' || strlen(value) != length) {
         free(value);
         macro_out_string(call, 1, "");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     rc = macro_out_string(call, 1, value);
     free(value);
@@ -689,7 +689,7 @@ prim_string_unquote(struct macro_call *call)
         return 1;
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 

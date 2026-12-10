@@ -87,7 +87,7 @@ static const char helper_module[] =
     "        name = detect_language(source);\n"
     "        return name + \"/\" + source;\n"
     "    }\n"
-    "    int param(string name, string key, string value)\n"
+    "    bool param(string name, string key, string value)\n"
     "    {\n"
     "        return language_param(name, key, value);\n"
     "    }\n"

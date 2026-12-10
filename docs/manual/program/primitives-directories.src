@@ -233,7 +233,7 @@ Argument | Type
 {c:pattern} | a string
 {c:name} | a string
 .end
-Result: 1 if the name matches.
+Result: true if the name matches.
 Messages: none.
 Related: {c:dir_mark_match}, {x:prog-primitives-directories-dir-mark-match}.
 
@@ -305,7 +305,7 @@ Arguments:
 Argument | Type
 {c:path} | a string, the whole name of a directory
 .end
-Result: 1 if they are, else 0.
+Result: true if they are, else false.
 Messages: none.
 Related: {c:dircache_put}, {x:prog-primitives-directories-dircache-put}.
 
@@ -385,7 +385,7 @@ Argument | Type
 {c:path} | a string
 {c:fields} | a variable of type list, set by the primitive
 .end
-Result: 1, or 0 with the reason kept.
+Result: true, or false with the reason kept.
 Messages: none.
 Related: {c:rename_file}, {x:prog-primitives-directories-rename-file}.
 
@@ -412,7 +412,7 @@ Arguments:
 Argument | Type
 {c:text} | a variable of type string, set by the primitive
 .end
-Result: 1, or 0 with the reason kept (the directory was removed, say).
+Result: true, or false with the reason kept (the directory was removed, say).
 Messages: none.
 Related: {c:set_cwd}, {x:prog-primitives-directories-set-cwd}.
 
@@ -514,7 +514,7 @@ Arguments:
 Argument | Type
 {c:path} | a string
 .end
-Result: 1, or 0 with the reason kept ({c:inq_dir_error}) when the path is
-empty, is not a directory or cannot be entered.
+Result: true, or false with the reason kept ({c:inq_dir_error}) when the path
+is empty, is not a directory or cannot be entered.
 Messages: none.
 Related: {c:inq_dir_error}, {x:prog-primitives-directories-inq-dir-error}.

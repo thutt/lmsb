@@ -241,11 +241,11 @@ prim_swap_anchor(struct macro_call *call)
 
     other_command(state);
     if (marks_swap(&state->marks, &line, &column) != 0) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     view_goto(state->view, line, column);
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -464,7 +464,7 @@ prim_paste(struct macro_call *call)
     if (result == 1) {
         complain(call, "No scrap to insert.");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (result != 0) {
         return macro_fail(call, "paste failed (position or memory)");
@@ -473,7 +473,7 @@ prim_paste(struct macro_call *call)
     macro_call_message(call, 0, kind == SCRAP_COLUMN ? "Columns inserted." :
                        "Scrap inserted.");
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -490,7 +490,7 @@ prim_inq_scrap(struct macro_call *call)
         return 1;
     }
 
-    return macro_return_int(call, state->scrap.kind != SCRAP_NONE);
+    return macro_return_bool(call, state->scrap.kind != SCRAP_NONE);
 }
 
 
@@ -636,13 +636,13 @@ prim_write_block(struct macro_call *call)
                     &block) != 0) {
         complain(call, "No block is marked.");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (name[0] == '\0' || access(name, F_OK) == 0) {
         complain(call, name[0] == '\0' ? "There is no file name." :
                  "The file exists; it is not overwritten.");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (scrap_extract(state->buffer, &block, &bytes, &length, &width) != 0) {
         return macro_fail(call, "out of memory");
@@ -660,10 +660,10 @@ prim_write_block(struct macro_call *call)
     if (ok == 0) {
         complain(call, "The block could not be written.");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 

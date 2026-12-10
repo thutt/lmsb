@@ -43,7 +43,7 @@ Arguments:
 Argument | Type
 {c:id} | an int
 .end
-Result: 1, or 0 if there is no such terminal.
+Result: true, or false if there is no such terminal.
 Messages: none.
 Related: {c:term_copy}, {x:prog-primitives-terminals-term-copy}.
 
@@ -59,7 +59,7 @@ Argument | Type
 {c:id} | an int
 {c:what} | an int
 .end
-Result: 1, or 0 when there is nothing to copy.
+Result: true, or false when there is nothing to copy.
 Messages: none.
 Related: {c:term_close}, {x:prog-primitives-terminals-term-close}.
 
@@ -99,7 +99,7 @@ Arguments:
 Argument | Type
 {c:id} | an int
 .end
-Result: 1 if the current window shows the terminal live, else 0.
+Result: true if the current window shows the terminal live, else false.
 Messages: none.
 Related: {c:term_list}, {x:prog-primitives-terminals-term-list}.
 
@@ -137,7 +137,7 @@ Argument | Type
 {c:id} | an int
 {c:text} | a string
 .end
-Result: 1, or 0 as {c:term_send} does.
+Result: true, or false as {c:term_send} does.
 Messages: none.
 Related: {c:term_send}, {x:prog-primitives-terminals-term-send}.
 
@@ -153,7 +153,7 @@ Arguments:
 Argument | Type
 {c:id} | an int
 .end
-Result: 1, or 0 when nothing is marked or the terminal is not there.
+Result: true, or false when nothing is marked or the terminal is not there.
 Messages: none.
 Related: {c:term_paste}, {x:prog-primitives-terminals-term-paste}.
 
@@ -170,8 +170,8 @@ Argument | Type
 {c:id} | an int
 {c:on} | an int
 .end
-Result: 1, or 0 if there is no such terminal or the window does not show its
-buffer.
+Result: true, or false if there is no such terminal or the window does not show
+its buffer.
 Messages: none.
 Related: {c:term_paste_marked},
 {x:prog-primitives-terminals-term-paste-marked}.
@@ -188,7 +188,7 @@ Argument | Type
 {c:id} | an int
 {c:text} | a string
 .end
-Result: 1, or 0 if there is no such terminal or its program has ended.
+Result: true, or false if there is no such terminal or its program has ended.
 Messages: none.
 Related: {c:term_scrollback}, {x:prog-primitives-terminals-term-scrollback}.
 
@@ -204,7 +204,7 @@ Arguments:
 Argument | Type
 {c:key} | a string
 .end
-Result: 1, or 0 for an empty name.
+Result: true, or false for an empty name.
 Messages: none.
 Related: {c:term_send}, {x:prog-primitives-terminals-term-send}.
 

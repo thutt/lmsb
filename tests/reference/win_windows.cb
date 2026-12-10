@@ -150,10 +150,10 @@ module win_windows {
         string trail;
 
         split_window(0);
-        trail = number(zoom_window());
+        trail = number(bool_to_int(zoom_window()));
         inq_window_info(other, left, top, width, height);
         trail += " " + number(width);
-        trail += " " + number(zoom_window());
+        trail += " " + number(bool_to_int(zoom_window()));
         return trail;
     }
 

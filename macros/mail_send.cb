@@ -166,7 +166,7 @@ module mail_send {
 
         if (account == "") {
             if (account_map == 0 ||
-                map_has(account_map, number_key(id)) == 0) {
+                !map_has(account_map, number_key(id))) {
                 error("This is not a message from mail_send::compose.");
 
                 return;

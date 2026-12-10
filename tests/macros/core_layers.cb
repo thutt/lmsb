@@ -93,7 +93,7 @@ module core_layers {
         if (id == 0) {
             return "layer_push";
         }
-        if (layer_pop() != 1 || layer_pop() != 0) {
+        if (!layer_pop() || layer_pop()) {
             return "layer_pop";
         }
         return "";

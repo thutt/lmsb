@@ -15,7 +15,7 @@
 
 module mouse_demo {
     // No mouse event has been seen yet, so inq_mouse returns 0.
-    int unseen(void)
+    bool unseen(void)
     {
         int column, row, button, clicks, mods;
 
@@ -31,6 +31,7 @@ module mouse_demo {
     // With no selection and no kind of that number, these return 0.
     int refused(void)
     {
-        return mouse_paste(1) + mouse_paste(7) + mouse_drag(9);
+        return bool_to_int(mouse_paste(1)) + bool_to_int(mouse_paste(7)) +
+            bool_to_int(mouse_drag(9));
     }
 }

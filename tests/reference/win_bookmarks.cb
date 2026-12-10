@@ -30,12 +30,13 @@ module win_bookmarks {
         string trail;
 
         move_abs(2, 3);
-        trail = number(drop_bookmark(7));
+        trail = number(bool_to_int(drop_bookmark(7)));
         move_abs(1, 1);
-        trail += number(inq_bookmark(7, line, column, buffer));
+        trail += number(bool_to_int(inq_bookmark(7, line, column,
+            buffer)));
         trail += " " + number(line) + "," + number(column);
         trail += " " + number(bool_to_int(buffer == inq_buffer()));
-        trail += " " + number(goto_bookmark(7));
+        trail += " " + number(bool_to_int(goto_bookmark(7)));
         inq_position(line, column);
         trail += " " + number(line) + "," + number(column);
         return trail;
@@ -61,10 +62,11 @@ module win_bookmarks {
         string trail;
 
         drop_bookmark(4);
-        trail = number(clear_bookmark(4));
-        trail += number(inq_bookmark(4, line, column, buffer));
-        trail += number(goto_bookmark(4));
-        trail += number(drop_bookmark(100));
+        trail = number(bool_to_int(clear_bookmark(4)));
+        trail += number(bool_to_int(inq_bookmark(4, line, column,
+            buffer)));
+        trail += number(bool_to_int(goto_bookmark(4)));
+        trail += number(bool_to_int(drop_bookmark(100)));
         return trail;
     }
 }

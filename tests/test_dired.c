@@ -647,7 +647,7 @@ static const char *const helper_module =
     "        return name;\n"
     "    }\n"
     "\n"
-    "    int read_only(void)\n"
+    "    bool read_only(void)\n"
     "    {\n"
     "        return inq_read_only();\n"
     "    }\n"

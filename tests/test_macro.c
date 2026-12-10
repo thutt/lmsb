@@ -2936,10 +2936,11 @@ test_macros(void)
 
     /* The primitive first_time is true once for each macro. */
     CHECK(load(e, "f.cb", "int ft() { if (first_time()) { return 1; }"
-               " return 0; } int ft2() { return first_time(); }") == 0);
+               " return 0; } bool ft2() { return first_time(); }") == 0);
     CHECK_INT(run_int(e, "int t() { return f::ft() * 100 + f::ft() * 10 +"
                       " f::ft(); }"), 100);
-    CHECK_INT(run_int(e, "int t() { return f::ft2() * 10 + f::ft2(); }"), 10);
+    CHECK_INT(run_int(e, "int t() { return bool_to_int(f::ft2()) * 10 + "
+                      "bool_to_int(f::ft2()); }"), 10);
     macro_engine_free(e);
 }
 

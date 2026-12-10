@@ -44,8 +44,8 @@ Argument | Type
 {c:id} | an int, the number of the buffer; 0 is the current buffer
 {c:hex} | a string of hexadecimal digits, two for each byte
 .end
-Result: 1 if the bytes were appended, else 0 and {c:inq_core_error} gives the
-reason.
+Result: true if the bytes were appended, else false and {c:inq_core_error}
+gives the reason.
 Messages: none.
 Related: {c:buffer_mark_saved}, {x:prog-primitives-general-buffer-mark-saved}.
 
@@ -107,8 +107,8 @@ Argument | Type
 {c:id} | an int, the number of the buffer; 0 is the current buffer
 {c:path} | a string, a local file
 .end
-Result: 1, or 0 for a file which cannot be read, a buffer which is not there or
-is read only ({c:inq_core_error} gives the reason).
+Result: true, or false for a file which cannot be read, a buffer which is not
+there or is read only ({c:inq_core_error} gives the reason).
 Messages: none.
 Related: {c:buffer_write_file}, {x:prog-primitives-general-buffer-write-file}.
 
@@ -148,7 +148,7 @@ Argument | Type
 {c:id} | an int
 {c:listed} | an int
 .end
-Result: 1, or 0 if there is no such buffer.
+Result: true, or false if there is no such buffer.
 Messages: none.
 Related: {c:buffer_line_count}, {x:prog-primitives-general-buffer-line-count}.
 
@@ -168,8 +168,8 @@ Argument | Type
 {c:id} | an int, the number of the buffer; 0 is the current buffer
 {c:path} | a string, a local file
 .end
-Result: 1, or 0 for a buffer which is not there or a file which cannot be
-written ({c:inq_core_error} gives the reason).
+Result: true, or false for a buffer which is not there or a file which cannot
+be written ({c:inq_core_error} gives the reason).
 Messages: none.
 Related: {c:buffer_read_file}, {x:prog-primitives-general-buffer-read-file}.
 
@@ -215,7 +215,7 @@ Argument | Type
 {c:seconds} | a variable of type int, set by the primitive
 {c:nanoseconds} | a variable of type int, set by the primitive
 .end
-Result: 1, or 0 when there is no such file.
+Result: true, or false when there is no such file.
 Messages: none.
 Related: {c:exist}, {x:prog-primitives-files-exist}.
 
@@ -229,7 +229,7 @@ Arguments:
 Argument | Type
 {c:hex} | a string
 .end
-Result: 1 or 0.
+Result: true or false.
 Messages: none.
 Related: {c:hex_to_bytes}, {x:prog-primitives-general-hex-to-bytes}.
 
@@ -275,7 +275,7 @@ Arguments:
 Argument | Type
 {c:tree} | an int
 .end
-Result: 1, or 0 if there is no such tree.
+Result: true, or false if there is no such tree.
 Messages: none.
 Related: {c:json_new}, {x:prog-primitives-general-json-new}.
 
@@ -416,7 +416,7 @@ Argument | Type
 {c:path} | a list: strings are the keys of objects, ints the places in arrays
  (from 1)
 .end
-Result: 1, or 0 for a place which is not there or the whole tree.
+Result: true, or false for a place which is not there or the whole tree.
 Messages: The tree does not exist.  A path holds keys and numbers.
 Related: {c:json_set}, {x:prog-primitives-general-json-set}.
 
@@ -436,8 +436,8 @@ Argument | Type
  (from 1)
 {c:v} | an int, a string or a list of those
 .end
-Result: 1, or 0 with the reason in {c:inq_core_error} (a key at a place which
-is not an object, a number beyond the end of an array, too many values).
+Result: true, or false with the reason in {c:inq_core_error} (a key at a place
+which is not an object, a number beyond the end of an array, too many values).
 Messages: The tree does not exist.  A path holds keys and numbers.
 Related: {c:json_set_kind}, {x:prog-primitives-general-json-set-kind}.
 
@@ -455,7 +455,7 @@ Argument | Type
  (from 1)
 {c:hex} | a string of hexadecimal digits, two for each byte
 .end
-Result: 1, or 0 with the reason in {c:inq_core_error}.
+Result: true, or false with the reason in {c:inq_core_error}.
 Messages: The tree does not exist.  A path holds keys and numbers.  Not
 hexadecimal text.
 Related: {c:json_get_hex}, {x:prog-primitives-general-json-get-hex}.
@@ -474,7 +474,7 @@ Argument | Type
  (from 1)
 {c:kind} | a string: true, false, null, object or array
 .end
-Result: 1, or 0 with the reason in {c:inq_core_error}.
+Result: true, or false with the reason in {c:inq_core_error}.
 Messages: The tree does not exist.  A path holds keys and numbers.  The kind is
 wrong.
 Related: {c:json_set}, {x:prog-primitives-general-json-set}.
@@ -600,7 +600,7 @@ Argument | Type
 {c:map} | an int
 {c:key} | a string
 .end
-Result: 1 or 0.
+Result: true or false.
 Messages: The map does not exist.
 Related: {c:map_get}, {x:prog-primitives-general-map-get}.
 
@@ -639,7 +639,7 @@ Argument | Type
 {c:map} | an int
 {c:key} | a string
 .end
-Result: 1 if it was there, else 0.
+Result: true if it was there, else false.
 Messages: The map does not exist.
 Related: {c:map_set}, {x:prog-primitives-general-map-set}.
 
@@ -795,7 +795,7 @@ Argument | Type
 {c:s} | a string
 {c:value} | a variable of type string, set by the primitive
 .end
-Result: 1, or 0 for a text which is not good (the value is then empty).
+Result: true, or false for a text which is not good (the value is then empty).
 Messages: none.
 Related: {c:string_quote}, {x:prog-primitives-general-string-quote}.
 
@@ -811,6 +811,6 @@ Argument | Type
 {c:path} | a string
 {c:lines} | a list
 .end
-Result: 1, or 0 with the reason in {c:inq_core_error}.
+Result: true, or false with the reason in {c:inq_core_error}.
 Messages: none.
 Related: {c:read_file_lines}, {x:prog-primitives-general-read-file-lines}.

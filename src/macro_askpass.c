@@ -196,14 +196,14 @@ prim_ask_cancel(struct macro_call *call)
     }
     id = conv_int(macro_arg_int(call, 0));
     if (question_find(core, id) == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (core->asker.cancel != NULL) {
         core->asker.cancel(core->asker.context, id);
     }
     macro_core_answer(core, id, NULL);
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 

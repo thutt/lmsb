@@ -78,7 +78,7 @@ Arguments:
 Argument | Type
 {c:id} | an int
 .end
-Result: 1, or 0 if there is no such job.
+Result: true, or false if there is no such job.
 Messages: none.
 Related: {c:job_write}, {x:prog-primitives-jobs-job-write}.
 
@@ -94,7 +94,7 @@ Argument | Type
 {c:id} | an int
 {c:force} | an int
 .end
-Result: 1, or 0 if there is no such job.
+Result: true, or false if there is no such job.
 Messages: none.
 Related: {c:job_state}, {x:prog-primitives-jobs-job-state}.
 
@@ -190,7 +190,7 @@ Argument | Type
 {c:id} | an int
 {c:ms} | an int
 .end
-Result: 1 if the job has ended, else 0.
+Result: true if the job has ended, else false.
 Messages: {c:job_wait}: wait from 0 to 5000 ms.
 Related: {c:job_start}, {x:prog-primitives-jobs-job-start}.
 
@@ -240,7 +240,7 @@ Argument | Type
 {c:id} | an int
 {c:flush} | an int
 .end
-Result: 1, or 0 if there is no such socket.
+Result: true, or false if there is no such socket.
 Messages: none.
 Related: {c:socket_state}, {x:prog-primitives-jobs-socket-state}.
 
@@ -385,7 +385,7 @@ Argument | Type
 {c:id} | an int
 {c:text} | a string
 .end
-Result: 1 if the text was queued, else 0 (no such connection, the connection is
-closing, or the queue is full: {c:inq_core_error} says so).
+Result: true if the text was queued, else false (no such connection, the
+connection is closing, or the queue is full: {c:inq_core_error} says so).
 Messages: none.
 Related: {c:socket_pending}, {x:prog-primitives-jobs-socket-pending}.

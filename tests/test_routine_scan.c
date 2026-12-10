@@ -73,7 +73,7 @@ static const char helper_module[] =
     "        }\n"
     "        return out;\n"
     "    }\n"
-    "    int language(string name)\n"
+    "    bool language(string name)\n"
     "    {\n"
     "        return set_language(name);\n"
     "    }\n"

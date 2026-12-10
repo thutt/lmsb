@@ -1426,7 +1426,7 @@ prim_file_stat(struct macro_call *call)
     if (path[0] == '\0') {
         set_reason("(empty)", "there is no file name");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     memset(&entry, 0, sizeof entry);
     leads[0] = '?';
@@ -1437,7 +1437,7 @@ prim_file_stat(struct macro_call *call)
         if (dircache_stat(path, &found, reason, sizeof reason) == 2) {
             set_trimmed(path, reason);
 
-            return macro_return_int(call, 0);
+            return macro_return_bool(call, false);
         }
         take_remote(&entry, &found);
         base_name(path, name, sizeof name);
@@ -1446,7 +1446,7 @@ prim_file_stat(struct macro_call *call)
     } else if (ops->lstat(path, &info) != 0) {
         set_error(path, errno);
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     } else {
         entry.known = 1;
         entry.type = type_letter(info.st_mode);
@@ -1488,7 +1488,7 @@ prim_file_stat(struct macro_call *call)
         return 1;
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -1588,13 +1588,13 @@ prim_dir_match(struct macro_call *call)
     const char *name = macro_arg_string(call, 1);
 
     if (pattern[0] == '\0') {
-        return macro_return_int(call, 1);
+        return macro_return_bool(call, true);
     }
     if (strpbrk(pattern, "*?[") == NULL) {
-        return macro_return_int(call, strstr(name, pattern) != NULL);
+        return macro_return_bool(call, strstr(name, pattern) != NULL);
     }
 
-    return macro_return_int(call, fnmatch(pattern, name, 0) == 0);
+    return macro_return_bool(call, fnmatch(pattern, name, 0) == 0);
 }
 
 
@@ -2362,8 +2362,8 @@ prim_dircache_forget(struct macro_call *call)
 static int
 prim_dircache_has(struct macro_call *call)
 {
-    return macro_return_int(call, dircache_get(macro_arg_string(call, 0)) !=
-                            NULL);
+    return macro_return_bool(call, dircache_get(macro_arg_string(call, 0)) !=
+                             NULL);
 }
 
 

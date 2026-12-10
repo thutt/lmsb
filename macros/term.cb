@@ -139,7 +139,7 @@ module term {
         int id;
 
         id = term_id();
-        if (id == 0 || term_copy(id, 1) == 0) {
+        if (id == 0 || !term_copy(id, 1)) {
             error("Nothing to copy.");
         }
     }
