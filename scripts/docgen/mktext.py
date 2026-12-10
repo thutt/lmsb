@@ -485,6 +485,20 @@ class Renderer:
             widest = max(candidates, key=lambda i: sizes[i])
             sizes[widest] -= 1
         self.sizes = sizes
+        # The room which the widths of the source leave is given to the
+        # columns whose text does not fit on one line, so that a cell is
+        # wrapped only when the page is full.
+        natural = []
+        for column in range(count):
+            natural.append(max(len(" ".join(row[column]).replace(HOLD, " "))
+                               for row in cells))
+        while sum(sizes) < room:
+            hungry = [i for i in range(count) if sizes[i] < natural[i]]
+            if not hungry:
+                break
+            most = max(natural[i] - sizes[i] for i in hungry)
+            last = [i for i in hungry if natural[i] - sizes[i] == most][-1]
+            sizes[last] += 1
         wrapped = []
         for row in cells:
             wrapped.append([self.wrap(row[i], "", "", sizes[i], False)
