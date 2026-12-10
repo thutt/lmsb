@@ -139,8 +139,8 @@ Report | Case
 "'cursor' is not LINE,COLUMN; the line is
  skipped" | A bad cursor or top
  | line of a record.
-"'FLAG' must be 0 or 1; the line is skipped" | A search flag that is
- | not 0 or 1.
+"'FLAG' must be 0 or 1; the line is skipped" | A search flag with a value other
+ | than 0 and 1.
 "the history 'NAME' may hold secrets and
  is dropped" | A history whose name
  | holds a word of
@@ -269,7 +269,8 @@ recent="/home/me/src/util.c"
 Item | Meaning
 {c:[search]} | The options of search and translate: the pattern, the
  replacement and the flags {c:regex}, {c:case}, {c:block} and {c:backward}
- (0 or 1).  A flag that is missing is 0, except {c:case}, which is 1.
+ (written as the numbers 0 and 1).  A flag that is missing is 0, except
+ {c:case}, which is 1.
 {c:[history]} | The histories by name, the oldest first, one line for each
  entry; an entry has no line end.  Any good name is allowed ({c:search},
  {c:translate}, {c:edit}, {c:shell} and the names that other prompts give).

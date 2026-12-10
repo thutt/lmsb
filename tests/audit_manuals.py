@@ -58,8 +58,8 @@ LINK = re.compile(r"\[\[([^\[\]]{1,80})\]\]")
 MARK = re.compile(r"\{[a-zA-Z]+:")
 DIRECTIVE = re.compile(r"^\.(h[1-4]|ix|table|rows|code|end|note|caution|"
                        r"behavior|doc|include|if|endif)\b")
-SECTION = re.compile(r"[Ss]ection (\d+(?:\.\d+){0,3})\b"
-                     r"(?: \([^)]*\))?( of \[\[([^\[\]]*)\]\])?")
+SECTION = re.compile(r"(?<!\.txt, )[Ss]ection (\d+(?:\.\d+){0,3})\b"
+                     r"(?:\s+\([^)]*\))?(\s+of\s+\[\[([^\[\]]*)\]\])?")
 BOOLEANS = (
     (re.compile(r"(?<![\w.])1 or 0(?!\w|\.\d)"), "1 or 0"),
     (re.compile(r"(?<![\w.])0 or 1(?!\w|\.\d)"), "0 or 1"),
@@ -79,6 +79,14 @@ NAMED = ("Backspace", "Del", "Down", "End", "Enter", "Esc", "Home", "Ins",
 # backups on or off" is no boolean value.
 SWITCH = re.compile(r"\b(switch|switches|turn|turns|toggle|toggles)\b",
                     re.I)
+# Keycaps which name a key that the default key tables do not bind, and are
+# right: the example of a key for the user's table, and the keys which a
+# window manager takes.
+UNBOUND_OK = (("mac-copyright", "alt-f11"), ("mac-s1_keys", "alt-f5"),
+              ("mac-s1_keys", "alt-f6"))
+# Text of the manuals that quotes a message of the program, which is as the
+# program writes it.
+BOOLEAN_OK = (("prog-state-files", "must be 0 or 1"),)
 FUNCTION = re.compile(r"F([1-9]|1[0-9]|2[0-4])$")
 
 
@@ -152,7 +160,8 @@ def check_keys(name, text, bound):
             continue
         mods, base = found
         if mods != [] and FUNCTION.match(base) is not None and \
-                cap.lower() not in bound:
+                cap.lower() not in bound and \
+                (name, cap.lower()) not in UNBOUND_OK:
             problems.append("K2 %s: {k:%s} is not bound in the key tables"
                             % (name, cap))
 
@@ -164,6 +173,8 @@ def check_booleans(name, text):
     for pattern, shown in BOOLEANS:
         for match in pattern.finditer(text):
             around = text[max(0, match.start() - 30):match.end() + 30]
+            if any(n == name and w in around for n, w in BOOLEAN_OK):
+                continue
             if shown == "on or off" and SWITCH.search(
                     text[max(0, match.start() - 60):match.start()]):
                 continue
@@ -308,7 +319,7 @@ def check_sections(name, text, own, sections):
     problems = []
     for match in SECTION.finditer(text):
         number = match.group(1)
-        topic = fold(match.group(3)) if match.group(2) else own
+        topic = fold(match.group(3)) if match.group(2) is not None else own
         have = sections.get(topic)
         if have is not None and number not in have:
             problems.append("L2 %s: %s has no section %s"
@@ -438,6 +449,8 @@ def selftest():
     expect("a known link", check_links("m", "see [[A]]", {"a"}), None)
     expect("a section", check_sections(
         "m", "section 9.1 of [[A]]", "a", {"a": {"1"}}), "L2")
+    expect("a section of a file", check_sections(
+        "m", "see FILE.txt, section 9", "a", {"a": {"1"}}), None)
     expect("a good section", check_sections(
         "m", "section 1 of [[A]]", "a", {"a": {"1"}}), None)
     expect("a key", check_keys("m", "press {k:Ctrl-Bogus}", set()), "K1")

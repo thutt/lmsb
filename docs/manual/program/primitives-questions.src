@@ -23,7 +23,7 @@
 does not wait: the answer is given later to a command, which is a macro name
 with arguments (the form of {c:execute_macro}).  The command is run as the
 module of the macro which asked, from the main loop, with the number of the
-question, the tag, the status (1 for an answer, 0 for a cancel) and the
+question, the tag, the status (true for an answer, false for a cancel) and the
 answer.  The core does not store the answer: the string which holds it is
 wiped when its last owner goes, and it is written in no message and no log. A
 macro should pass it on at once (for example to {c:job_write}) and not keep
@@ -56,8 +56,8 @@ Related: {c:ask_user}, {x:prog-primitives-questions-ask-user}.
 Shows a question in a dialog.  kind is "secret" (a hidden field), "yesno"
 (buttons Yes and No) or "info" (OK).  The answer goes to the command as the
 arguments ID TAG STATUS ANSWER: the number which this primitive returned, the
-tag, 1 for an answer or 0 for a cancel (Esc), and the text ("yes" or "no" for
-a yesno, "" for an info or a cancel).  16 questions may be open.
+tag, true for an answer or false for a cancel (Esc), and the text ("yes" or
+"no" for a yesno, "" for an info or a cancel).  16 questions may be open.
 .code
 ask_user (string kind, string prompt, string command, string tag)
 .end
@@ -173,6 +173,6 @@ Arguments:
 Argument | Type
 {c:tag} | a string
 .end
-Result: 1 or 0.
+Result: true or false.
 Messages: none.
 Related: {c:askpass_cancel}, {x:prog-primitives-questions-askpass-cancel}.
