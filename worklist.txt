@@ -3339,6 +3339,49 @@ C211 open    [R1 p1] The roles dialog (Shift-Ctrl-F10) is confusing (owner,
              the keys of the manual, the manual of colorcmd::roles with the
              picture of the dialog as text.  M.
 
+C212 open    [R1 p1] Test every macro, not only the ones the tests happen to run
+             (owner, 2026-12-09: "create a worklist item to do a better job on
+             testing the macros -- so that they are all run during some
+             non-routine testing, perhaps?").  Why: the strict bool mode (C208)
+             reports a type error only when the line runs.  After the merge the
+             verify found three such errors in macros that no unit test ran far
+             enough (dired::is_root, build::wait_key, win_bookmarks) and the
+             lint (C208) finds only the paths that the tests run.  Decisions
+             (coordinator): (1) a static check first, because it needs no test:
+             a "check" mode of the engine (and a tool lmsb-check-macros, run by
+             lmsb-build verify) that reads every macro file of macros/,
+             macros/lang, examples and tests/macros, resolves the names, and
+             checks the types of every expression, argument, return, condition
+             and assignment of every macro without running it, with the
+             primitive signatures of the table of primitives, and prints
+             "FILE:LINE: message" for each error; it must find the three errors
+             above in the unfixed sources (a test that keeps the old text of the
+             three macros in tests/macros/typeerr_*.cb and expects the three
+             messages); (2) a run check second, for what a static check cannot
+             tell (values, order of events): a non-routine test target
+             (lmsb-build macro-coverage, not part of verify, run before every
+             merge into a main branch and nightly) which runs every macro that
+             takes no argument or only simple ones, with the engine in strict
+             mode and in a private editor with a few buffers, and writes a
+             report of the macros that ran and the lines of macros that did
+             not (the engine counts the lines it executes per macro file:
+             a counter per line, off in normal use); the report lists the
+             macros and lines never run by any test, so that each is given a
+             test or marked "not testable" in a list kept in the repository
+             (tests/macro-coverage-exceptions.txt, one line and one reason
+             each); (3) a rule in RULES-LMSB.txt and the manual of testing: a
+             new macro needs a test that runs it, and the check of (1) must be
+             clean; (4) the same for the primitives that return int where a bool
+             belongs (the 45 of C208): the check lists them so that they can be
+             converted later; (5) the job also runs every window script in
+             coverage mode once and merges the lines run, so that the macros
+             that only the window scripts run count as run; (6) tests: the
+             typeerr files, a count of the macros of the tree equal to the count
+             that the check read, the coverage report has a stable format and the
+             exceptions file has no line for a macro that is run.  L (the static
+             check is the larger part, about 2 to 3 hours; the coverage run
+             about 2).
+
 Modules to reimplement (details in the module notes)
 ------------------------------------------------------
 "Probe" is how far the original has been observed.  Status is the state of
