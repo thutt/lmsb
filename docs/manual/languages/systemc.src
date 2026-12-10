@@ -49,10 +49,10 @@ five lines of a file name this language.
 
 The extensions are those of C++, which the language {c:c} has as well (see
 {n:lang-c}).  The extension alone does not tell a SystemC file from another
-C++ file, so the data file says {c:needs-first-lines include systemc systemc.h tlm
-tlm.h tlm_utils/}: the
-extension rule gives this language to a file only when one of its first 100
-lines is an include of the library, and gives the file to {c:c} otherwise.  An
+C++ file, so the data file lists the headers in the line
+{c:needs-first-lines}: the extension rule gives this language to a file only
+when one of its first 100 lines is an include of the library, and gives the
+file to {c:c} otherwise.  An
 include line has {c:#} (blanks may stand before it and after it), {c:include},
 and then a name in angle brackets or in quotes.  The name, without a path in
 front of it, is {c:systemc}, {c:systemc.h}, {c:tlm} or {c:tlm.h}; a name that
