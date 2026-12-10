@@ -9456,6 +9456,15 @@ none, and mouse_paste returns 0.
       the click (1 to 3) and the modifiers (1 Shift, 2 Ctrl, 4 Alt).  Returns
       1 if there has been an event, else 0.
 
+  inq_mouse_state (out int down, out int dragging, out int column,
+                   out int row, out int clicks, out int mods)
+      The state of the click machine.  down is the button which is held (1 to
+      3) or 0, dragging is 1 while it is held and the pointer has left the cell
+      of the press, column and row (from one) are the cell of the last press,
+      clicks its number (1 to 3) and mods its modifiers (1 Shift, 2 Ctrl, 4
+      Alt).  The place, the number and the modifiers stay after the release.
+      Returns 1 while a button is held, else 0.
+
   inq_mouse_text (out int line, out int column)
       The line and column of the text under the last event, or 0 and 0 when it
       was not on text.  Returns what it hit: 0 nothing, 1 text, 2 a title
@@ -11137,6 +11146,7 @@ names, with the place where each is described.
   inq_macro_dirs                     9.12
   inq_mode                           9.15
   inq_mouse                          9.23
+  inq_mouse_state                    9.23
   inq_mouse_text                     9.23
   inq_pid                            9.25
   inq_system                         9.9

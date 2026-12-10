@@ -54,6 +54,39 @@ Result: 1 if there has been an event, else 0.
 Messages: none.
 Related: {c:inq_mouse_text}, {x:prog-primitives-mouse-inq-mouse-text}.
 
+.h3 inq_mouse_state [prog-primitives-mouse-inq-mouse-state]
+The state of the click machine: the button which is held and the place of the
+press.
+.code
+inq_mouse_state (out int down,
+                 out int dragging,
+                 out int column,
+                 out int row,
+                 out int clicks,
+                 out int mods)
+.end
+{c:down} is the button which is held (1 to 3), or 0 when none is.
+{c:dragging} is 1 while the button is held and the pointer has left the cell
+of the press.
+{c:column} and {c:row} are the cell of the last press (counted from 1),
+{c:clicks} its number (1 to 3) and {c:mods} its modifiers (1 Shift, 2 Ctrl, 4
+Alt).  The place, the number and the modifiers stay after the button is
+released; a wheel notch does not change them.  A macro that is run by a drag
+or by a release reads here what the press was.
+Arguments:
+.table 18 43
+Argument | Type
+{c:down} | a variable of type int, set by the primitive
+{c:dragging} | a variable of type int, set by the primitive
+{c:column} | a variable of type int, set by the primitive
+{c:row} | a variable of type int, set by the primitive
+{c:clicks} | a variable of type int, set by the primitive
+{c:mods} | a variable of type int, set by the primitive
+.end
+Result: 1 while a button is held, else 0.
+Messages: none.
+Related: {c:inq_mouse}, {x:prog-primitives-mouse-inq-mouse}.
+
 .h3 inq_mouse_text [prog-primitives-mouse-inq-mouse-text]
 The line and column of the text under the last event, or 0 and 0 when it was
 not on text.

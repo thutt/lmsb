@@ -102,6 +102,16 @@ static const char *const probe_module =
     "        insert(text);\n"
     "    }\n"
     "\n"
+    "    void state(void)\n"
+    "    {\n"
+    "        int d, g, c, r, n, m;\n"
+    "        string text;\n"
+    "        int held = inq_mouse_state(d, g, c, r, n, m);\n"
+    "\n"
+    "        sprintf(text, \"s%d:%d,%d,%d,%d,%d,%d;\", held, d, g, c, r, n, m);\n"
+    "        insert(text);\n"
+    "    }\n"
+    "\n"
     "    void cell(void)\n"
     "    {\n"
     "        string text;\n"
@@ -1362,6 +1372,48 @@ test_keys_and_primitives(void)
 }
 
 
+/* The state of the click machine, as a macro reads it. */
+static void
+test_mouse_state(void)
+{
+    char text[512];
+    char want[64];
+    int x;
+    int y;
+
+    start(sample);
+    editor_command(&editor, "mt::setup");
+
+    /* Nothing was pressed yet. */
+    CHECK(editor_command(&editor, "mt::state") == 0);
+    buffer_text(text, sizeof text);
+    CHECK(strstr(text, "s0:0,0,1,1,0,0;") != NULL);
+
+    /* A double click with Shift is held: the cell is from one. */
+    cell_of(1, 3, &x, &y);
+    send(MOUSE_PRESS, 1, x, y, MOD_SHIFT, 2);
+    CHECK(editor_command(&editor, "mt::state") == 0);
+    buffer_text(text, sizeof text);
+    snprintf(want, sizeof want, "s1:1,0,%d,%d,2,1;", x + 1, y + 1);
+    CHECK(strstr(text, want) != NULL);
+
+    /* Moving into another cell is a drag; the press stays. */
+    send(MOUSE_MOVE, 0, x + 2, y, MOD_SHIFT, 1);
+    CHECK(editor_command(&editor, "mt::state") == 0);
+    buffer_text(text, sizeof text);
+    snprintf(want, sizeof want, "s1:1,1,%d,%d,2,1;", x + 1, y + 1);
+    CHECK(strstr(text, want) != NULL);
+
+    /* After the release no button is held; the press is remembered. */
+    send(MOUSE_RELEASE, 1, x + 2, y, MOD_SHIFT, 1);
+    CHECK(editor_command(&editor, "mt::state") == 0);
+    buffer_text(text, sizeof text);
+    snprintf(want, sizeof want, "s0:0,0,%d,%d,2,1;", x + 1, y + 1);
+    CHECK(strstr(text, want) != NULL);
+    stop();
+}
+
+
 static void
 test_status_and_disable(void)
 {
@@ -1497,6 +1549,7 @@ main(void)
     test_title_drag();
     test_edge_split();
     test_keys_and_primitives();
+    test_mouse_state();
     test_status_and_disable();
     test_key_sequence();
     test_wheel_off();

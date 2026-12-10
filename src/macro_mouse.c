@@ -64,6 +64,32 @@ prim_inq_mouse(struct macro_call *call)
 }
 
 
+/* inq_mouse_state (out down, out dragging, out column, out row, out clicks,
+ * out mods): the state of the click machine.  down is the button which is
+ * held (1 to 3) or 0; dragging is 1 while a button is held and the pointer
+ * has left the cell of the press; column and row (from one) are the cell of the press, clicks its
+ * number (1 to 3) and mods its modifiers (1 Shift, 2 Ctrl, 4 Alt).  Returns 1
+ * while a button is held, else 0; the place, the number and the modifiers of
+ * the last press stay after the release. */
+static int
+prim_inq_mouse_state(struct macro_call *call)
+{
+    const struct mouse *mouse = editor_of(call)->mouse;
+
+    if (macro_out_int(call, 0, mouse->down) != 0 ||
+        macro_out_int(call, 1,
+                      mouse->down != 0 && mouse->dragging != 0) != 0 ||
+        macro_out_int(call, 2, mouse->press_column + 1) != 0 ||
+        macro_out_int(call, 3, mouse->press_row + 1) != 0 ||
+        macro_out_int(call, 4, mouse->press_clicks) != 0 ||
+        macro_out_int(call, 5, mouse->press_mods) != 0) {
+        return 1;
+    }
+
+    return macro_return_int(call, mouse->down != 0);
+}
+
+
 /* inq_mouse_text (out line, out column): the text place of the last event
  * (zero when it was not on text).  Returns what the event hit: 0 nothing,
  * 1 text, 2 a title row, 3 a border, 4 a scroll bar, 5 the status row. */
@@ -202,6 +228,7 @@ prim_mouse_cell(struct macro_call *call)
 
 static const struct macro_primitive primitives[] = {
     { "inq_mouse", "IIIII", prim_inq_mouse },
+    { "inq_mouse_state", "IIIIII", prim_inq_mouse_state },
     { "inq_mouse_text", "II", prim_inq_mouse_text },
     { "mouse_goto", "", prim_mouse_goto },
     { "mouse_extend", "", prim_mouse_extend },
