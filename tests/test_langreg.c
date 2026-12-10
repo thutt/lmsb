@@ -876,10 +876,13 @@ test_systemc_include(void)
         { "include <systemc>", 0 }, { "#include <tlm_utils>", 0 },
         { "#include <tlm_utils/>", 0 }, { "#include <tlmx>", 0 }
     };
+    const struct language *systemc = lang_set_find(&set, "systemc");
     size_t i;
 
-    for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
-        if (lang_is_systemc_include(cases[i].line, strlen(cases[i].line)) !=
+    CHECK(systemc != NULL);
+    for (i = 0; i < sizeof cases / sizeof cases[0] && systemc != NULL; i++) {
+        if (lang_is_listed_include(systemc, cases[i].line,
+                                   strlen(cases[i].line)) !=
             cases[i].is_include) {
             printf("FAILED systemc include \"%s\": wanted %d\n",
                    cases[i].line, cases[i].is_include);

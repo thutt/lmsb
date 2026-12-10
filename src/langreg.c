@@ -412,19 +412,18 @@ lang_is_make_rule(const char *text, size_t length)
 }
 
 
-int
-lang_is_fsharp_line(const char *text, size_t length)
+/* Whether the line starts with one of the words which the language says
+ * ("unless-first-line starts WORD..."): the bytes must be the same. */
+static int
+starts_with_word(const struct language *lang, const char *text, size_t length)
 {
-    static const char *const starts[] = {
-        "//", "(*", "[<", "module ", "namespace ", "open ", "let ", "#light",
-        "#r ", "#load ", "#nowarn", "#if "
-    };
     size_t i;
 
-    for (i = 0; i < sizeof starts / sizeof starts[0]; i++) {
-        size_t n = strlen(starts[i]);
+    for (i = 0; i < lang->unless_starts.count; i++) {
+        const char *word = lang->unless_starts.items[i];
+        size_t size = strlen(word);
 
-        if (length >= n && memcmp(text, starts[i], n) == 0) {
+        if (length >= size && memcmp(text, word, size) == 0) {
             return 1;
         }
     }
@@ -440,7 +439,7 @@ lang_registry_excluded(const struct language *lang,
     const char *text;
     size_t length;
 
-    if ((lang->unless_make_rule == 0 && lang->unless_fsharp == 0) ||
+    if ((lang->unless_make_rule == 0 && lang->unless_starts.count == 0) ||
         buffer == NULL || buffer_line_count(buffer) == 0) {
         return 0;
     }
@@ -448,7 +447,7 @@ lang_registry_excluded(const struct language *lang,
 
     return (lang->unless_make_rule != 0 &&
             lang_is_make_rule(text, length) != 0) ||
-        (lang->unless_fsharp != 0 && lang_is_fsharp_line(text, length) != 0);
+        starts_with_word(lang, text, length) != 0;
 }
 
 
@@ -487,12 +486,45 @@ holds_mark(const char *text, size_t length, const char *mark)
 }
 
 
+/* Whether the name of a header is one which the language lists: a word
+ * which ends with a slash is a directory, and any header in it (at least one
+ * byte after the slash) is listed; any other word is the name of a header,
+ * without the part before its last slash. */
+static int
+include_listed(const struct language *lang, const char *name, size_t length)
+{
+    const char *base = name;
+    size_t base_length = length;
+    size_t i;
+
+    while (base_length > 0 && base[base_length - 1] != '/') {
+        base_length--;
+    }
+    base = name + base_length;
+    base_length = length - base_length;
+    for (i = 0; i < lang->include_names.count; i++) {
+        const char *word = lang->include_names.items[i];
+        size_t size = strlen(word);
+
+        if (word[size - 1] == '/') {
+            if (length > size && memcmp(name, word, size) == 0) {
+                return 1;
+            }
+        } else if (base_length == size && memcmp(base, word, size) == 0) {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+
 int
-lang_is_systemc_include(const char *text, size_t length)
+lang_is_listed_include(const struct language *lang, const char *text,
+                       size_t length)
 {
     size_t i = 0;
     size_t start;
-    size_t end;
     char close;
 
     while (i < length && is_blank(text[i]) != 0) {
@@ -524,21 +556,8 @@ lang_is_systemc_include(const char *text, size_t length)
     if (i == length) {
         return 0;
     }
-    end = i;
-    if (end - start > 10 && strncmp(text + start, "tlm_utils/", 10) == 0) {
-        return 1;
-    }
-    i = end;
-    while (i > start && text[i - 1] != '/') {
-        i--;
-    }
-    text += i;
-    end -= i;
 
-    return (end == 7 && strncmp(text, "systemc", 7) == 0) ||
-           (end == 9 && strncmp(text, "systemc.h", 9) == 0) ||
-           (end == 3 && strncmp(text, "tlm", 3) == 0) ||
-           (end == 5 && strncmp(text, "tlm.h", 5) == 0);
+    return include_listed(lang, text + start, i - start);
 }
 
 
@@ -649,7 +668,7 @@ lang_registry_passed_over(const struct language *lang,
             size_t length;
             const char *text = buffer_line_text(buffer, i, &length);
 
-            if (lang_is_systemc_include(text, length) != 0) {
+            if (lang_is_listed_include(lang, text, length) != 0) {
                 return 0;
             }
         }

@@ -110,19 +110,10 @@ lang_is_make_rule(const char *text, size_t length);
 
 
 /*
- * Whether a line is the first line of an F# file: it starts with a comment
- * (// or (*), an attribute ([<), or one of the words module, namespace, open
- * and let, or with #light, #r, #load, #nowarn or #if.  A file foo.fs of
- * that kind is no Forth.
- */
-int
-lang_is_fsharp_line(const char *text, size_t length);
-
-
-/*
  * Whether the data of the language say "unless-first-line make-rule" and the
- * first line of the buffer is a rule of make: the language does not fit the
- * file then, whatever its name.
+ * first line of the buffer is a rule of make, or "unless-first-line starts
+ * WORD..." and the first line starts with one of the words: the language does
+ * not fit the file then, whatever its name.
  */
 int
 lang_registry_excluded(const struct language *lang,
@@ -153,13 +144,16 @@ lang_registry_by_first_line(const struct lang_set *set, const char *path,
 
 
 /*
- * Whether a line is a preprocessor line which includes a header of SystemC:
- * "#include" (with blanks allowed) and then <systemc>, <systemc.h>, <tlm>,
- * <tlm.h> or a header of tlm_utils/, with a path in front of the name and
- * with quotes in place of the angle brackets allowed.
+ * Whether a line is a preprocessor line which includes a header which the
+ * language lists ("needs-first-lines include NAME..."): "#include" (with
+ * blanks allowed) and then <NAME> or "NAME", where NAME, without the part
+ * before its last slash, is a listed name, or starts with a listed directory
+ * (a word which ends with a slash) and has something after it.  A path in
+ * front of the name is allowed.
  */
 int
-lang_is_systemc_include(const char *text, size_t length);
+lang_is_listed_include(const struct language *lang, const char *text,
+                       size_t length);
 
 
 /* The number of lines at the start of a file which are read for it. */
@@ -169,8 +163,9 @@ lang_is_systemc_include(const char *text, size_t length);
 /*
  * Whether the language is passed over for the buffer: it says
  * "unless-first-line make-rule" and the first line is a rule of make, or it
- * says "needs-first-lines systemc-include" and none of the first lines is
- * such an include.  A NULL buffer passes over nothing.
+ * says "unless-first-line starts WORD..." and the first line starts with one
+ * of the words, or it says "needs-first-lines include NAME..." and none of
+ * the first lines is such an include.  A NULL buffer passes over nothing.
  */
 int
 lang_registry_passed_over(const struct language *lang,

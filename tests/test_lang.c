@@ -159,8 +159,14 @@ static const struct bad_case bad_cases[] = {
       "unknown kind of first line" },
     { "language x\nstring \"a\" \"b\" code\n", "unknown option" },
     { "language x\nneeds-first-lines\n", "unknown directive or wrong" },
-    { "language x\nneeds-first-lines make-rule\n",
+    { "language x\nneeds-first-lines include\n",
+      "unknown directive or wrong" },
+    { "language x\nneeds-first-lines make-rule x\n",
       "unknown kind of first lines" },
+    { "language x\nunless-first-line starts\n",
+      "unknown kind of first line" },
+    { "language x\nunless-first-line shebang x\n",
+      "unknown kind of first line" },
     { "language x\nword-numbers\n", "unknown directive or wrong" },
     { "language x\nword-numbers maybe\n", "expected true or false" }
 };
@@ -190,6 +196,40 @@ test_bad_data(void)
             failures++;
         }
     }
+}
+
+
+/* The data words of the detection by the first lines (item C200): the
+ * words which a first line starts with, and the headers which an include
+ * must name. */
+static void
+test_first_line_words(void)
+{
+    static const char text[] =
+        "language x\n"
+        "unless-first-line starts \"let \" \"//\"\n"
+        "unless-first-line starts \"#r \"\n"
+        "needs-first-lines include a.h dir/\n";
+    char error[200];
+    struct language *lang = lang_parse(text, strlen(text), error,
+                                       sizeof error);
+
+    CHECK(lang != NULL);
+    if (lang != NULL) {
+        CHECK(lang->unless_starts.count == 3);
+        CHECK(lang->include_names.count == 2);
+        CHECK(lang->needs_include == 1);
+        CHECK(lang->unless_make_rule == 0);
+        CHECK_TEXT(lang->unless_starts.items[0], "let ");
+        CHECK_TEXT(lang->unless_starts.items[2], "#r ");
+        lang_free(lang);
+    }
+    CHECK(find("forth")->unless_starts.count == 12);
+    CHECK(find("forth")->needs_include == 0);
+    CHECK(find("systemc")->include_names.count == 5);
+    CHECK(find("systemc")->needs_include == 1);
+    CHECK(find("d")->unless_make_rule == 1);
+    CHECK(find("d")->unless_starts.count == 0);
 }
 
 
@@ -1769,6 +1809,7 @@ main(void)
     snprintf(dir, sizeof dir, "%s/lang", LMSB_MACROS_SOURCE);
     lang_set_scan(&set, dir);
     test_bad_data();
+    test_first_line_words();
     test_good_data();
     test_scanner_directives();
     test_set();

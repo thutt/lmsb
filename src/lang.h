@@ -404,8 +404,12 @@ struct language {
     int symbol_roles[4];        /* The role of the symbol of each mark. */
     size_t symbol_mark_count;
     int unless_make_rule;       /* Not for a file whose first line is a rule. */
-    int needs_include;          /* Only for a file which includes systemc. */
-    int unless_fsharp;          /* Not for a file whose first line is F#. */
+    int needs_include;          /* Only for a file which includes a header. */
+    /* The first line of a file starts with one of these: not this language. */
+    struct lang_words unless_starts;
+    /* The headers (names, or directories which end with a slash) one of whose
+     * includes the first lines must hold, for this language. */
+    struct lang_words include_names;
     /* Forms of lang_forms.c (docs/LANGUAGE-DATA.txt). */
     int quote_multiline;
     int regex_after_word;

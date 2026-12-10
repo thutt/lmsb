@@ -46,7 +46,9 @@ aliases gforth fth
 interpreters gforth gforth-fast gforth-itc pfe vfx vfxlin swiftforth iforth
 interpreters sf
 trim-on-save true
-unless-first-line fsharp
+# A file foo.fs whose first line starts like a file of F# is no Forth.
+unless-first-line starts "//" "(*" "[<" "module " "namespace " "open " "let "
+unless-first-line starts "#light" "#r " "#load " "#nowarn" "#if "
 
 word-chars "!\"#$%&'()*+,-./:;<=>?@[\\]^`{|}~"
 word-numbers true

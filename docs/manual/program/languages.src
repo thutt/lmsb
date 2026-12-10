@@ -102,12 +102,13 @@ Rule | Source | Detail
  of Prolog; otherwise the other languages of the extension decide
  ({c:perl} for {c:pl}, {c:pascal} for {c:P}).
  not D.
- A language that has the data line {c:needs-first-lines systemc-include}
+ A language that has the data line {c:needs-first-lines include NAME...}
  ({c:systemc}) is given to a file of its extensions only when one of the
- first 100 lines includes a header of SystemC; the file goes to the next
- language of the extension ({c:c}) otherwise.
- not D.  A language that has {c:unless-first-line fsharp} ({c:forth}) is
- passed over when the first line is the first line of an F# file.
+ first 100 lines includes one of the listed headers; the file goes to the
+ next language of the extension ({c:c}) otherwise.
+ not D.  A language that has {c:unless-first-line starts WORD...} ({c:forth}) is
+ passed over when the first line starts with one of the words, which are the
+ starts of the first line of an F# file for {c:forth}.
 7 | Interpreter | The first line {c:#!/path/prog} or {c:#!/usr/bin/env prog}.
  A version at the end of the name is cut off ({c:python3.11} is
  {c:python}).

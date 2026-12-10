@@ -2136,3 +2136,14 @@ The build and the error list are macros (C199, 2026-12-09)
     dir_mark_match are removed (the decision of 2026-12-03 above, that the
     layout is made in C because a list was copied, no longer holds: the
     engine has values by reference).
+  - Item C200, language detection: the words of the rules of the first lines
+    are .lang data now.  "unless-first-line starts WORD..." lists the starts
+    of a first line which keep a language away (forth.lang: the F# starts;
+    the kind "fsharp" and lang_is_fsharp_line are gone), and
+    "needs-first-lines include NAME..." lists the headers (names, or
+    directories ending in a slash) of the include which a language needs
+    (systemc.lang; the kind "systemc-include" and lang_is_systemc_include are
+    replaced by lang_is_listed_include).  What stays in C are the procedures
+    which are not words: the rule of make, the clause line of Prolog and the
+    scan of an include line.  The control types of the dialog by name (P14)
+    need new code in the widget of the dialog and are not done.
