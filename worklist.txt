@@ -3281,8 +3281,12 @@ C210 open    [R1 p3] Ctrl-G in a macro file lists the macros (owner, 2026-12-09:
              contains: the macros are written as "int name(...)", "void name(...)",
              "string name(...)" or "static ... name(...)" inside "module NAME {
              ... }", one level of braces deeper than a C function.  Decisions
-             (coordinator): (1) a rules file macros/lang/cb.routines gives each
-             module as a routine of kind module and each macro defined inside a
+             (coordinator): (1) a rules file macros/lang/cb.routines (like the 34 that
+             exist, data of the language, patterns only: it does not list the
+             macros of any file; the editor applies the patterns to the open
+             buffer, as for C or Pascal; the owner asked on 2026-12-09 whether a
+             cb file needs another file with its macros: it does not) says that
+             each module is a routine of kind module and each macro defined inside a
              module (a return type word, optional static, a name and a "(") as a
              routine of kind macro, named "module::name" (static macros marked),
              and skips declarations of variables, calls, keywords such as if,
