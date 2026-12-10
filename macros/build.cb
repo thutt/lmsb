@@ -1706,7 +1706,7 @@ module build {
         }
         if (name == "Esc" || name == "Ctrl-Break" || name == "Ctrl-Pause") {
             user_stopped = 1;
-            job_kill(job, stops > 0);
+            job_kill(job, bool_to_int(stops > 0));
             stops++;
             return 1;
         }
