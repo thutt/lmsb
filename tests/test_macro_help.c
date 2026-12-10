@@ -221,7 +221,7 @@ run(const char *command)
 
         return -1;
     }
-    number = result.type == MACRO_INT ? result.i : -2;
+    number = RESULT_IS_NUMBER(result) ? result.i : -2;
     macro_value_clear(&result);
 
     return number;

@@ -209,7 +209,7 @@ run(struct fixture *fx, const char *body)
     int64_t value = BAD;
 
     expand_root(body, text_body, sizeof text_body);
-    snprintf(source, sizeof source, "module t { int t() { %s } }", text_body);
+    snprintf(source, sizeof source, "module t { t() { %s } }", text_body);
     memset(&result, 0, sizeof result);
     if (macro_load_string(fx->engine, "t.cb", source, strlen(source),
                           &error) != 0 ||
@@ -221,7 +221,7 @@ run(struct fixture *fx, const char *body)
             printf("  run failed: %s\n", text);
         }
         snprintf(fx->shown[0], sizeof fx->shown[0], "%s", text);
-    } else if (result.type == MACRO_INT) {
+    } else if (RESULT_IS_NUMBER(result)) {
         value = result.i;
     }
     macro_value_clear(&result);

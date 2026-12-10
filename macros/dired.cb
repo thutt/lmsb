@@ -347,10 +347,10 @@ module dired {
 
         /* 32 asks dir_layout for the entry "..". */
         flags = list_get(sorts, k) * 4 + 32;
-        if (list_get(hide, k) == 0) {
+        if (!list_get(hide, k)) {
             flags = flags + 1;
         }
-        if (list_get(firsts, k) != 0) {
+        if (list_get(firsts, k)) {
             flags = flags + 2;
         }
         count = dir_layout(list_get(dirs, k), flags, list_get(narrows, k),
@@ -405,14 +405,14 @@ module dired {
 
 
     /* Whether a name is one on another computer. */
-    static int is_remote(string path)
+    static bool is_remote(string path)
     {
         return substr(path, 1, 5) == "/ssh:";
     }
 
 
     /* Whether a name on another computer starts its path with a tilde. */
-    static int has_tilde(string path)
+    static bool has_tilde(string path)
     {
         string rest;
 
@@ -815,8 +815,8 @@ module dired {
             list_append(dirs, whole);
             list_append(sorts, 0);
             list_append(narrows, "");
-            list_append(hide, 0);
-            list_append(firsts, 0);
+            list_append(hide, false);
+            list_append(firsts, false);
             list_append(blobs, "");
             list_append(counts, 0);
             list_append(columns, 1);
@@ -1277,7 +1277,7 @@ module dired {
     void key_dirs_first(void)
     {
         int k;
-        int first;
+        bool first;
 
         k = current_slot();
         if (k == 0) {
@@ -1298,7 +1298,7 @@ module dired {
     void key_hidden(void)
     {
         int k;
-        int flag;
+        bool flag;
 
         k = current_slot();
         if (k == 0) {
@@ -1349,7 +1349,7 @@ module dired {
         int failed;
         int skipped;
         int ok;
-        int asked;
+        bool asked;
 
         k = current_slot();
         if (k == 0) {
@@ -1380,7 +1380,7 @@ module dired {
             name = list_get(names, i);
             path = path_of(list_get(dirs, k), name);
             ok = 0;
-            asked = 1;
+            asked = true;
             if (!file_stat(path, information)) {
                 kind = "?";
             } else {
@@ -1413,7 +1413,7 @@ module dired {
 
     /* The new name of an entry which moves or is copied: "to" is the name
      * typed, and a directory takes the entry into itself. */
-    static string destination(string to, int into, string name)
+    static string destination(string to, bool into, string name)
     {
         if (into) {
             return path_of(to, name);
@@ -1546,7 +1546,7 @@ module dired {
         int failed;
         int skipped;
         int flags;
-        int go;
+        bool go;
 
         k = current_slot();
         if (k == 0) {
@@ -1583,7 +1583,7 @@ module dired {
             name = list_get(names, i);
             to = destination(target, into == "1", name);
             flags = 0;
-            go = 1;
+            go = true;
             if (file_stat(path_of(list_get(dirs, k), name), information)) {
                 if (list_get(information, 6) == "d") {
                     flags = 2;

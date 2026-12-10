@@ -232,7 +232,7 @@ module ide {
 
 
     // Whether the server runs.
-    int running(void)
+    bool running(void)
     {
         return server != 0;
     }
@@ -534,13 +534,13 @@ module ide {
     }
 
 
-    int bool_value;
+    bool bool_value;
 
     static string bool_arg(int t, string key)
     {
         string kind = json_kind(t, [key]);
 
-        bool_value = 0;
+        bool_value = false;
         if (kind == "" || kind == "null") {
             return "";
         }
@@ -952,7 +952,7 @@ module ide {
     {
         string path = plain_arg(t, "path", "path");
         string reason;
-        int force;
+        bool force;
         string message;
         int code;
 
@@ -964,7 +964,7 @@ module ide {
             return reason;
         }
         force = bool_value;
-        if (force == 0 && inq_modified() != 0) {
+        if (!force && inq_modified() != 0) {
             return "The buffer has changes which are not saved; save first " +
                 "or give \"force\":true.";
         }
@@ -983,7 +983,7 @@ module ide {
     {
         string path = plain_arg(t, "path", "path");
         string reason;
-        int show;
+        bool show;
         string message;
         int code;
         int id;
@@ -997,7 +997,7 @@ module ide {
             return reason;
         }
         show = bool_value;
-        code = buffer_open(path, show, id, message, existing);
+        code = buffer_open(path, bool_to_int(show), id, message, existing);
         if (code == 3) {
             return message;
         }
@@ -1082,7 +1082,7 @@ module ide {
     {
         string reason = int_arg(t, "buffer", 1, 0);
         int id;
-        int force;
+        bool force;
         string name;
         string file;
         int modified;
@@ -1104,7 +1104,7 @@ module ide {
         if (inq_buffer_info(id, name, file, modified, scratch, views) == 0) {
             return "There is no buffer " + number_text(id) + ".";
         }
-        if (force == 0 && scratch == 0 && modified != 0) {
+        if (!force && scratch == 0 && modified != 0) {
             return "The buffer has changes which are not saved; save first " +
                 "or give \"force\":true.";
         }
@@ -1117,7 +1117,7 @@ module ide {
     static string cmd_save(int t, int o)
     {
         string reason = bool_arg(t, "force");
-        int force = bool_value;
+        bool force = bool_value;
         string message;
         int code;
         int lines;
@@ -1136,7 +1136,7 @@ module ide {
         if (buffer_size(num, lines, bytes) == 0) {
             return "There is no buffer " + number_text(num) + ".";
         }
-        code = buffer_save(num, force, message);
+        code = buffer_save(num, bool_to_int(force), message);
         if (code == 3) {
             return message;
         }
@@ -1253,14 +1253,14 @@ module ide {
     static string cmd_subscribe(int t, int o)
     {
         string reason = bool_arg(t, "all");
-        int all = bool_value;
+        bool all = bool_value;
         string who = number_text(current_conn);
         string key;
 
         if (reason != "") {
             return reason;
         }
-        if (all != 0) {
+        if (all) {
             map_set(subs_all, who, 1);
             json_set(o, ["buffers"], list_count(buffer_list()));
             return "";
@@ -1290,7 +1290,7 @@ module ide {
     static string cmd_unsubscribe(int t, int o)
     {
         string reason = bool_arg(t, "all");
-        int all = bool_value;
+        bool all = bool_value;
         int id;
         string who = number_text(current_conn);
         string key;
@@ -1305,7 +1305,7 @@ module ide {
             return reason;
         }
         id = num;
-        if (all != 0 || id < 0) {
+        if (all || id < 0) {
             forget_client(current_conn);
             json_set(o, ["buffers"], 0);
             return "";

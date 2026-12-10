@@ -265,8 +265,9 @@ prim_map_set(struct macro_call *call)
     if (map == NULL) {
         return 1;
     }
-    if (value->type != MACRO_INT && value->type != MACRO_STRING) {
-        return macro_fail(call, "a map holds ints and strings");
+    if (value->type != MACRO_INT && value->type != MACRO_STRING &&
+        value->type != MACRO_BOOL) {
+        return macro_fail(call, "a map holds ints, strings and bools");
     }
     item = lookup(map, key, NULL);
     if (item != NULL) {

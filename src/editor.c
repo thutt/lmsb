@@ -745,7 +745,8 @@ run_task_command(struct editor *editor, const char *module,
     macro_set_run_budget(editor->engine, IDLE_RUN_BUDGET_MS);
     rc = macro_execute_in(editor->engine, module[0] != '\0' ? module : NULL,
                           command, &result, &error);
-    more = rc == 0 && result.type == MACRO_INT && result.i != 0;
+    more = rc == 0 && (result.type == MACRO_INT ||
+                       result.type == MACRO_BOOL) && result.i != 0;
     finish_command(editor, rc, &error, &result);
 
     return more;

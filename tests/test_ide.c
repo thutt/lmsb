@@ -163,7 +163,7 @@ macro_number(const char *command)
 
     memset(&result, 0, sizeof result);
     CHECK(macro_execute(editor.engine, command, &result, &error) == 0);
-    if (result.type == MACRO_INT) {
+    if (RESULT_IS_NUMBER(result)) {
         number = result.i;
     }
     macro_value_clear(&result);

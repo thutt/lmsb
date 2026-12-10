@@ -1560,7 +1560,7 @@ number_of(struct editor *editor, const char *command)
 
     memset(&result, 0, sizeof result);
     if (macro_execute(editor->engine, command, &result, &error) == 0 &&
-        result.type == MACRO_INT) {
+        RESULT_IS_NUMBER(result)) {
         number = result.i;
     }
     macro_value_clear(&result);

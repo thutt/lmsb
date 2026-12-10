@@ -29,7 +29,8 @@ module keys_queue {
         string trail;
 
         trail = number(push_back(key_to_int("<z>")));
-        trail += " " + number(inq_kbd_char() == key_to_int("<z>"));
+        trail += " " +
+            number(bool_to_int(inq_kbd_char() == key_to_int("<z>")));
         keyboard_flush();
         trail += " " + number(inq_kbd_char());
         // push_keys pushes a list of keys; a name which is no key pushes
@@ -59,7 +60,7 @@ module keys_queue {
         trail += number(inq_idle_default()) + " ";
         trail += number(insert_mode()) + " ";
         trail += number(set_ctrl_state(5)) + number(set_ctrl_state(0));
-        trail += " " + number(inq_idle_time() >= 0);
+        trail += " " + number(bool_to_int(inq_idle_time() >= 0));
         return trail;
     }
 

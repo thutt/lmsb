@@ -105,12 +105,12 @@ module compile {
      * with status 0.  A file on another computer needs the answer of the
      * conditions of the table, which only the build key asks for: until then
      * the build does not start. */
-    int build_now(void)
+    bool build_now(void)
     {
         int state;
 
         if (!saved()) {
-            return 0;
+            return false;
         }
         state = run("", 0);
         if (state == 3 && build::count(1) > 0) {

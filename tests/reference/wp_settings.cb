@@ -32,12 +32,12 @@ module wp_settings {
 
         trail = number(wp::set_margin(30));
         trail += " " + number(wp::inq_margin());
-        trail += " " + number(wp::set_wrap(1));
-        trail += number(wp::inq_wrap());
-        trail += " " + number(wp::set_justify(5));
-        trail += number(wp::inq_justify());
-        trail += " " + number(wp::set_wrap(0));
-        trail += number(wp::inq_wrap());
+        trail += " " + number(bool_to_int(wp::set_wrap(1)));
+        trail += number(bool_to_int(wp::inq_wrap()));
+        trail += " " + number(bool_to_int(wp::set_justify(5)));
+        trail += number(bool_to_int(wp::inq_justify()));
+        trail += " " + number(bool_to_int(wp::set_wrap(0)));
+        trail += number(bool_to_int(wp::inq_wrap()));
         return trail;
     }
 

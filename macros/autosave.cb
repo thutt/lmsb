@@ -293,9 +293,9 @@ module autosave {
         int modified;
         int scratch;
         int views;
-        int idle_due;
-        int interval_due;
-        int retry_ok;
+        bool idle_due;
+        bool interval_due;
+        bool retry_ok;
 
         if (inq_buffer_info(id, name, file, modified, scratch, views) == 0 ||
             modified == 0) {
@@ -309,7 +309,7 @@ module autosave {
         interval_due = now - map_get(dirty, str(id)) >= interval * 1000;
         retry_ok = map_has(retry, str(id)) == 0 ||
                    now >= map_get(retry, str(id));
-        if (retry_ok == 0 || (idle_due == 0 && interval_due == 0)) {
+        if (!retry_ok || (!idle_due && !interval_due)) {
             return "";
         }
         reason = write_recovery(id, file);

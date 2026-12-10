@@ -197,7 +197,8 @@ static int
 is_type_token(enum macro_tok kind)
 {
     return kind == TOK_KW_INT || kind == TOK_KW_STRING ||
-           kind == TOK_KW_VOID || kind == TOK_KW_LIST;
+           kind == TOK_KW_VOID || kind == TOK_KW_LIST ||
+           kind == TOK_KW_BOOL;
 }
 
 
@@ -212,6 +213,9 @@ type_of_token(enum macro_tok kind)
     }
     if (kind == TOK_KW_LIST) {
         return MACRO_LIST;
+    }
+    if (kind == TOK_KW_BOOL) {
+        return MACRO_BOOL;
     }
     if (kind == TOK_KW_VOID) {
         return MACRO_VOID;
@@ -232,6 +236,9 @@ type_name(enum macro_type type)
 
     case MACRO_LIST:
         return "list";
+
+    case MACRO_BOOL:
+        return "bool";
 
     case MACRO_VOID:
         return "void";
@@ -254,6 +261,9 @@ static_type(const struct macro_node *node)
     }
     if (node->kind == N_STR) {
         return MACRO_STRING;
+    }
+    if (node->kind == N_BOOL) {
+        return MACRO_BOOL;
     }
     if (node->kind == N_LIST) {
         return MACRO_LIST;
@@ -507,6 +517,14 @@ parse_primary(struct parser *p)
         node = node_new(p, N_INT, tok);
         if (node != NULL) {
             node->ival = tok->value;
+        }
+        advance(p);
+        return node;
+    }
+    if (tok->kind == TOK_KW_TRUE || tok->kind == TOK_KW_FALSE) {
+        node = node_new(p, N_BOOL, tok);
+        if (node != NULL) {
+            node->ival = tok->kind == TOK_KW_TRUE ? 1 : 0;
         }
         advance(p);
         return node;
@@ -1118,6 +1136,7 @@ parse_statement_inner(struct parser *p)
     case TOK_KW_STRING:
     case TOK_KW_VOID:
     case TOK_KW_LIST:
+    case TOK_KW_BOOL:
         return parse_local_declaration(p);
 
     case TOK_KW_IF:
@@ -1230,6 +1249,8 @@ parse_statement_inner(struct parser *p)
 
     case TOK_EOF:
     case TOK_INT:
+    case TOK_KW_TRUE:
+    case TOK_KW_FALSE:
     case TOK_STRING:
     case TOK_IDENT:
     case TOK_KW_STATIC:

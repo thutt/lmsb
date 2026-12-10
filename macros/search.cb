@@ -224,7 +224,8 @@ module search {
     {
         string last, last_translate, last_replacement, pattern, replacement;
         int count;
-        int marked, a, b, c, d;
+        int a, b, c, d;
+        bool marked;
 
         inq_search_pattern(last, last_translate, last_replacement);
         if (!ask(question("Pattern", ": "), "translate", last_translate,
@@ -247,7 +248,7 @@ module search {
         state_history_add("replace", replacement);
         marked = inq_marked(a, b, c, d) != 0;
         count = translate(pattern, replacement, syntax_code(),
-                          inq_search("case"), forward, marked, 2);
+                          inq_search("case"), forward, bool_to_int(marked), 2);
         translated(count);
     }
 
@@ -322,10 +323,10 @@ module search {
      * goes back one action. */
     string is_pattern;
     list is_trail;
-    int is_back;
-    int is_fold;
-    int is_found;
-    int is_failing;
+    bool is_back;
+    bool is_fold;
+    bool is_found;
+    bool is_failing;
     int is_wrapped;
     int is_accepted;
     int is_line;
@@ -371,14 +372,16 @@ module search {
         int length;
 
         if (is_pattern == "") {
-            is_found = 1;
-            is_failing = 0;
+            is_found = true;
+            is_failing = false;
             return;
         }
         if (is_back) {
-            is_found = search_back(is_pattern, 0, !is_fold, length, 0) != 0;
+            is_found = search_back(is_pattern, 0, bool_to_int(!is_fold),
+                                   length, 0) != 0;
         } else {
-            is_found = search_fwd(is_pattern, 0, !is_fold, length, 0) != 0;
+            is_found = search_fwd(is_pattern, 0, bool_to_int(!is_fold),
+                                  length, 0) != 0;
         }
         is_failing = !is_found;
     }
@@ -405,14 +408,14 @@ module search {
                 is_wrapped = 1;
             } else {
                 move_abs(line, column);
-                is_found = 0;
-                is_failing = 1;
+                is_found = false;
+                is_failing = true;
             }
             return;
         }
         set_search_pattern(is_pattern, is_saved_translate,
                            is_saved_replacement);
-        set_search("forward", !is_back);
+        set_search("forward", bool_to_int(!is_back));
         is_found = search_again() != 0;
         is_failing = !is_found;
     }
@@ -436,7 +439,7 @@ module search {
             move_abs(list_get(is_trail, at + 1), list_get(is_trail, at + 2));
             if (is_pattern != "") {
                 // Show the match again: a forward search from its start.
-                search_fwd(is_pattern, 0, !is_fold, length, 0);
+                search_fwd(is_pattern, 0, bool_to_int(!is_fold), length, 0);
             }
         }
         while (list_count(is_trail) >= at) {
@@ -529,10 +532,10 @@ module search {
         }
         is_pattern = "";
         is_trail = [];
-        is_back = back;
+        is_back = int_to_bool(back);
         is_fold = !inq_search("case");
-        is_found = 1;
-        is_failing = 0;
+        is_found = true;
+        is_failing = false;
         is_wrapped = 0;
         is_accepted = 0;
         inq_position(is_line, is_column);
@@ -571,7 +574,8 @@ module search {
 
         inq_search_pattern(pattern, last_translate, replacement);
         state_search_set(pattern, replacement, inq_search("regexp"),
-                         inq_search("case"), 0, !inq_search("forward"));
+                         inq_search("case"), 0,
+                         bool_to_int(!inq_search("forward")));
     }
 
 
@@ -587,7 +591,7 @@ module search {
             set_search("regexp", regexp);
             set_search("case", sensitive);
             set_search("block", 0);
-            set_search("forward", !backward);
+            set_search("forward", bool_to_int(!backward));
         }
     }
 }

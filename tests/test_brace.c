@@ -371,7 +371,7 @@ run(struct editor *editor, const char *command)
     memset(&result, 0, sizeof result);
     if (macro_execute(editor->engine, command, &result, &error) != 0) {
         macro_error_format(&error, text, sizeof text);
-    } else if (result.type == MACRO_INT) {
+    } else if (RESULT_IS_NUMBER(result)) {
         snprintf(text, sizeof text, "%ld", conv_long(result.i));
     } else {
         snprintf(text, sizeof text, "void");

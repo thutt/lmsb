@@ -97,7 +97,7 @@ run(struct core_layer *ml, const char *command, const struct macro_value *args,
         macro_error_format(&error, text, sizeof text);
         macro_engine_message(core->engine, 1, text);
         *failed = 1;
-    } else if (result.type == MACRO_INT) {
+    } else if (result.type == MACRO_INT || result.type == MACRO_BOOL) {
         value = result.i;
     }
     macro_set_run_budget(core->engine, 0);

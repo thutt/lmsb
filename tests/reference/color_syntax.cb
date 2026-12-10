@@ -46,8 +46,10 @@ module color_syntax {
         color_get("string", string_color, other);
         color_get("keyword", keyword, other);
         color_get("number", number_color, other);
-        return number(comment != text && string_color != text &&
-                      comment != string_color && keyword != number_color);
+        return number(bool_to_int(comment != text &&
+                                  string_color != text &&
+                                  comment != string_color &&
+                                  keyword != number_color));
     }
 
     // A number outside 0 to 255 is refused with a message.

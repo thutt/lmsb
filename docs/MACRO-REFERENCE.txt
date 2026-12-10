@@ -29,14 +29,14 @@ CALL       name (a, b)   module::name (a)   ::primitive (a)   execute_macro
 STATEMENTS if (c) s else s     while (c) s     do s while (c);
            loop s     break;     switch (v) { case x: s default: s }
            return v;  expr;  { block }   (no for, no continue, no goto, no
-           fall through in switch; c must be an int)
+           fall through in switch; c must be a bool)
 OPERATORS  from the loosest to the tightest:
              ,                          comma, value of the last
              = += -= *= /= %= &= |= ^= <<= >>=      right to left
              ?:                         right to left
-             ||  then  &&               stop early, give 0 or 1
+             ||  then  &&               stop early, give a bool
              |  then  ^  then  &
-             == !=       < > <= >=      0 or 1; strings by bytes
+             == !=       < > <= >=      a bool; strings by bytes
              << >>                      >> keeps the sign; count 0 to 63
              + -                        + joins strings and lists
              * / %                      / % by zero is an error
@@ -562,21 +562,23 @@ well formed: a string which is not closed is an error there too.
 3  Types and values
 ====================
 
-The language has four types.
+The language has five types.
 
   int      A signed 64 bit number.  Overflow wraps around and is no error.
-           A comparison, ! && and || give 0 or 1.
+  bool     true or false (the literals true and false).  A comparison, ! &&
+           and || give a bool.  A bool is not an int and an int is not a
+           bool.
   string   A string of bytes without a zero byte, at most 1048576 bytes.
            It is compared byte by byte (part 6).
-  list     A list of ints and strings, at most 100000 items.  A list holds no
-           list.  Items are counted from ONE (part 9.2).
+  list     A list of ints, strings and bools, at most 100000 items.  A list
+           holds no list.  Items are counted from ONE (part 9.2).
   void     What a macro gives which returns nothing.  It cannot be stored,
            passed or used in an expression.
 
-A variable which is not given a value is 0, the empty string, or the empty
-list.  A value is copied when it is assigned, passed or returned; a list is
-copied whole, so two lists never share an item.  There are no references and
-no NULL.
+A variable which is not given a value is 0, false, the empty string, or the
+empty list.  A value is copied when it is assigned, passed or returned; a
+list is copied whole, so two lists never share an item.  There are no
+references and no NULL.
 
 The type of a value is checked when the program runs.  There is no
 conversion between int and string, in either direction: "5" + 1 is an error,
@@ -584,7 +586,11 @@ and so are a string used as a condition and an int given to a parameter which
 is a string.  (A literal of the wrong type in an assignment or a declaration
 with initializer is found when the file is loaded: "cannot assign string to
 int".)  To go from text to number use atoi, and from number to text use
-sprintf (part 9.1).
+sprintf (part 9.1).  A bool is neither an int nor a string: true + 1 is an
+error, and a bool is not given to a parameter which is an int.  bool_to_int
+(1 for true, 0 for false) and int_to_bool (false for 0, true for any other
+int) convert (part 9.1).  A bool shows as true or false in sprintf and message
+(the conversion %s).
 
   [types_basic.cb]
       module types_basic {
@@ -659,8 +665,8 @@ sprintf (part 9.1).
       }
   [err_condition.expect]
       run err_condition::f
-      error err_condition.cb:6:13: a condition must be an int, not string (in
-        err_condition::f)
+      error err_condition.cb:6:13: a condition must be true or false, not string
+        (in err_condition::f)
 
   [err_void.cb]
       module err_void {
@@ -682,7 +688,7 @@ sprintf (part 9.1).
 
   [err_list_op.cb]
       module err_list_op {
-          int f(void)
+          bool f(void)
           {
               list a = [1];
               list b = [1];
@@ -1342,16 +1348,17 @@ to get wrong:
           }
 
           // The bit operators bind more loosely than the comparisons, as in C:
-          // this is 6 & (3 == 3), which is 6 & 1.
-          int bits(void)
+          // 6 & 3 == 3 is 6 & (3 == 3), which mixes an int and a bool and is an
+          // error, so the parentheses are needed: this is (6 & 3) == 3.
+          bool bits(void)
           {
-              return 6 & 3 == 3;
+              return (6 & 3) == 3;
           }
 
-          // || is looser than &&: this is 1 || (0 && 0).
-          int logic(void)
+          // || is looser than &&: this is true || (false && false).
+          bool logic(void)
           {
-              return 1 || 0 && 0;
+              return true || false && false;
           }
       }
   [ops_order.expect]
@@ -1360,9 +1367,9 @@ to get wrong:
       run ops_order::weights
       result 21
       run ops_order::bits
-      result 0
+      result false
       run ops_order::logic
-      result 1
+      result true
 
 6.2  Int operations
 
@@ -1374,7 +1381,8 @@ zero".  A shift count must be from 0 to 63, or the error is "shift count N is
 not from 0 to 63".  << shifts in zero bits and wraps; >> is an ARITHMETIC
 shift which copies the sign bit (-8 >> 1 is -4, -1 >> 63 is -1); it is not
 a logical shift.  ~ is the bit complement.  A comparison, !, && and || give
-0 or 1; && and || do not run the right side when the left one decides.
+a bool; && and || do not run the right side when the left one decides.  Two
+bools can be compared with == and !=; no other operator takes a bool.
 
   [ops_int.cb]
       module ops_int {
@@ -1384,8 +1392,15 @@ a logical shift.  ~ is the bit complement.  A comparison, !, && and || give
           int shifts(void) { return (1 << 62) + (-8 >> 1); }
           int arithmetic_shift(void) { return -1 >> 63; }
           int wrap_left(void) { return 1 << 63; }
-          int compare(void) { return (1 < 2) + (2 <= 2) + (3 == 4) + (3 != 4); }
-          int negate(void) { return -(-5) + +3 + !0 + !7; }
+          int compare(void)
+          {
+              return bool_to_int(1 < 2) + bool_to_int(2 <= 2) +
+                  bool_to_int(3 == 4) + bool_to_int(3 != 4);
+          }
+          int negate(void)
+          {
+              return -(-5) + +3 + bool_to_int(!false) + bool_to_int(!true);
+          }
           int ternary(int n) { return n > 0 ? 1 : n < 0 ? -1 : 0; }
           int comma(void) { int a; a = (1, 2, 3); return a; }
       }
@@ -1427,18 +1442,18 @@ a logical shift.  ~ is the bit complement.  A comparison, !, && and || give
           {
               int m = 0x8000000000000000;
 
-              return (m / -1 == m) + (m % -1 == 0) * 2;
+              return bool_to_int(m / -1 == m) + bool_to_int(m % -1 == 0) * 2;
           }
 
-          // Comparisons give 0 or 1, so they can be compared again.
-          int chained(void)
+          // Comparisons give a bool, which can be compared with another bool.
+          bool chained(void)
           {
-              return 1 < 2 < 3;
+              return (1 < 2) == (2 < 3);
           }
 
           int unary(void)
           {
-              return - - 3 + ~~5 + !!4;
+              return - - 3 + ~~5 + bool_to_int(!!int_to_bool(4));
           }
 
           // A comma gives the last value.  In an argument list it needs
@@ -1459,7 +1474,7 @@ a logical shift.  ~ is the bit complement.  A comparison, !, && and || give
       run ops_edge::smallest
       result 3
       run ops_edge::chained
-      result 1
+      result true
       run ops_edge::unary
       result 9
       run ops_edge::comma
@@ -1584,12 +1599,12 @@ for itself.  switch uses the same equality.
           {
               int r = 0;
 
-              r = r + ("Z" < "a");                // Upper case first.
-              r = r + 2 * ("a" < "\xc3\xa9");     // e acute (UTF-8) after z.
-              r = r + 4 * ("\xc3\xa9" < "\xe2\x82\xac");   // Euro sign last.
-              r = r + 8 * ("ab" < "abc");         // A prefix is smaller.
-              r = r + 16 * ("abc" == "abc");
-              r = r + 32 * ("abc" != "abd");
+              r = r + bool_to_int("Z" < "a");     // Upper case first.
+              r = r + 2 * bool_to_int("a" < "\xc3\xa9");   // e acute last.
+              r = r + 4 * bool_to_int("\xc3\xa9" < "\xe2\x82\xac");
+              r = r + 8 * bool_to_int("ab" < "abc");      // Prefix.
+              r = r + 16 * bool_to_int("abc" == "abc");
+              r = r + 32 * bool_to_int("abc" != "abd");
               return r;
           }
 
@@ -1618,15 +1633,19 @@ list".  Items are ints or strings.
 6.6  Logic, conditions and the conditional
 
 A condition (of if, while, do, ?: and the operands of !, && and ||) must be
-an int; a string or a list there is the error "a condition must be an int,
-not string".  Every non-zero int is true.  ?: gives the side which is taken, of
-any type.
+a bool; a string or a list there is the error "a condition must be true or
+false, not string".  While the macros are converted an int is still accepted
+(every non-zero int is true); the mode strict of the engine refuses it with
+the error "a condition must be true or false, not int".  The environment
+variable LMSB_CONDITION_MODE chooses lax, warn (each such place is reported
+once with its file, line and macro) or strict.  ?: gives the side which is
+taken, of any type.
 
   [ops_logic.cb]
       module ops_logic {
           int calls;
 
-          int touch(int value)
+          bool touch(bool value)
           {
               calls = calls + 1;
               return value;
@@ -1635,12 +1654,13 @@ any type.
           // The right side of && and || runs only when it is needed.
           int short_circuit(void)
           {
-              int a = 0 && touch(1);
-              int b = 1 || touch(1);
-              int c = 1 && touch(5);      // Gives 1, not 5.
-              int d = 0 || touch(0);
+              bool first = false && touch(true);
+              bool second = true || touch(true);
+              bool third = true && touch(true);
+              bool fourth = false || touch(false);
 
-              return a * 1000 + b * 100 + c * 10 + d + calls * 10000;
+              return bool_to_int(first) * 1000 + bool_to_int(second) * 100 +
+                  bool_to_int(third) * 10 + bool_to_int(fourth) + calls * 10000;
           }
       }
   [ops_logic.expect]
@@ -2510,6 +2530,14 @@ bytes.  A character of UTF-8 which has more than one byte counts for each.
   lower (string s)
       s with the ASCII capitals made small letters.
 
+  bool_to_int (bool value)
+      1 for true, 0 for false.  A bool is not a number: this is the only
+      way to use one as a number.
+
+  int_to_bool (int n)
+      false for 0, true for any other int.  An int is not a bool: this is
+      the only way to use one as a bool.
+
   atoi (string s, int base)
       The number which s holds: blanks are skipped, then a sign, then
       digits in the base.  The base is 0 (0x gives hex, a leading 0 gives
@@ -2688,7 +2716,8 @@ operators + and += (part 6.5) and the literal [1, "two"].
       run err_list::f
       error err_list.cb:6:16: list index 3 is not from 1 to 2 (in err_list::f)
       run err_list::g
-      error err_list.cb:13:9: a list holds ints and strings (in err_list::g)
+      error err_list.cb:13:9: a list holds ints, strings and bools (in
+        err_list::g)
 
 9.3  Formats and messages
 
@@ -4358,10 +4387,10 @@ time; it follows the text and is kept in the state file of the session.
               int scratch = create_buffer("tmp", "", 1);
               string trail = number(inq_buffer_count());
 
-              trail += " " + number(inq_buffer() == first);
-              trail += " " + number(find_buffer("notes") == notes);
-              trail += " " + number(find_buffer("no such") == 0);
-              trail += " " + number(notes != scratch);
+              trail += " " + number(bool_to_int(inq_buffer() == first));
+              trail += " " + number(bool_to_int(find_buffer("notes") == notes));
+              trail += " " + number(bool_to_int(find_buffer("no such") == 0));
+              trail += " " + number(bool_to_int(notes != scratch));
               return trail;
           }
 
@@ -4390,7 +4419,7 @@ time; it follows the text and is kept in the state file of the session.
               trail += number(inq_views(other)) + number(inq_views(home));
               insert("text");
               attach_buffer(home);
-              trail += " " + number(inq_buffer() == home);
+              trail += " " + number(bool_to_int(inq_buffer() == home));
               trail += " " + number(set_buffer(9999));
               return trail;
           }
@@ -4414,10 +4443,10 @@ time; it follows the text and is kept in the state file of the session.
               string trail;
 
               create_buffer("second", "", 0);
-              trail = number(next_buffer() != first);
-              trail += number(inq_buffer_at(1) == inq_buffer());
-              trail += number(prev_buffer() == first);
-              trail += number(inq_buffer_at(1) == first);
+              trail = number(bool_to_int(next_buffer() != first));
+              trail += number(bool_to_int(inq_buffer_at(1) == inq_buffer()));
+              trail += number(bool_to_int(prev_buffer() == first));
+              trail += number(bool_to_int(inq_buffer_at(1) == first));
               return trail;
           }
 
@@ -4429,7 +4458,7 @@ time; it follows the text and is kept in the state file of the session.
               string trail;
 
               trail = number(delete_buffer(doomed));
-              trail += number(inq_buffer_count() == count - 1);
+              trail += number(bool_to_int(inq_buffer_count() == count - 1));
               trail += number(delete_buffer(doomed));
               return trail;
           }
@@ -4443,7 +4472,7 @@ time; it follows the text and is kept in the state file of the session.
               set_buffer(scratch);
               insert("changes");
               delete_curr_buffer();
-              return number(inq_buffer_count() == count - 1);
+              return number(bool_to_int(inq_buffer_count() == count - 1));
           }
 
           // delete_buffer_ask asks about the changes of the buffer; one with
@@ -4467,8 +4496,9 @@ time; it follows the text and is kept in the state file of the session.
 
               open_buffer(name);
               inq_names(full, extension, short_name);
-              return number(inq_buffer() != before) + " " + short_name + " " +
-                  number(find_buffer(name) == inq_buffer());
+              return number(bool_to_int(inq_buffer() != before)) + " " +
+                  short_name + " " +
+                  number(bool_to_int(find_buffer(name) == inq_buffer()));
           }
       }
   [win_buffers.expect]
@@ -4521,11 +4551,11 @@ time; it follows the text and is kept in the state file of the session.
               string trail;
 
               trail = number(inq_window_count());
-              trail += number(inq_window() == second);
-              trail += number(change_window(0) == first);
-              trail += number(neighbor_window(first, 1) == second);
+              trail += number(bool_to_int(inq_window() == second));
+              trail += number(bool_to_int(change_window(0) == first));
+              trail += number(bool_to_int(neighbor_window(first, 1) == second));
               trail += number(neighbor_window(first, 0));
-              trail += number(inq_window_id(1) == first);
+              trail += number(bool_to_int(inq_window_id(1) == first));
               trail += number(inq_window_id(3));
               return trail;
           }
@@ -4556,10 +4586,10 @@ time; it follows the text and is kept in the state file of the session.
               int second = split_window(0);
               string trail;
 
-              trail = number(next_window() == first);
-              trail += number(prev_window() == second);
+              trail = number(bool_to_int(next_window() == first));
+              trail += number(bool_to_int(prev_window() == second));
               trail += number(set_window(first));
-              trail += number(inq_window() == first);
+              trail += number(bool_to_int(inq_window() == first));
               trail += number(set_window(9999));
               return trail;
           }
@@ -4599,7 +4629,7 @@ time; it follows the text and is kept in the state file of the session.
               int a = create_window(1, 10, 40, 1, "");
               int b = create_tiled_window(1, 20, 80, 1, "");
 
-              return number(a != 0) + number(b != 0) +
+              return number(bool_to_int(a != 0)) + number(bool_to_int(b != 0)) +
                   number(inq_window_count());
           }
 
@@ -4720,7 +4750,7 @@ time; it follows the text and is kept in the state file of the session.
               move_abs(1, 1);
               trail += number(inq_bookmark(7, line, column, buffer));
               trail += " " + number(line) + "," + number(column);
-              trail += " " + number(buffer == inq_buffer());
+              trail += " " + number(bool_to_int(buffer == inq_buffer()));
               trail += " " + number(goto_bookmark(7));
               inq_position(line, column);
               trail += " " + number(line) + "," + number(column);
@@ -5262,7 +5292,7 @@ primitive which waits for the person returns 0.
           }
       }
   [history_demo.expect]
-      editor
+      session
       run history_demo::lines
       result "beta alpha"
       run history_demo::levels
@@ -5289,7 +5319,7 @@ prompt::file, prompt::command and prompt::yes_no.
 
               return dialog::confirm("Title", "Really?") +
                   dialog::ask_string("Title", "Name:", "x", text) +
-                  prompt::yes_no("Go on?");
+                  bool_to_int(prompt::yes_no("Go on?"));
           }
       }
   [dialog_macros.expect]
@@ -5633,7 +5663,7 @@ an .expect file) with its files in a directory made for the test.
               int has_path = state_path(path);
 
               state_history_add("find", "word");
-              return number(has_path) + number(path != "") +
+              return number(has_path) + number(bool_to_int(path != "")) +
                   number(state_history_count("find")) + number(state_restore());
           }
 
@@ -5869,8 +5899,10 @@ an .expect file) with its files in a directory made for the test.
               color_get("string", string_color, other);
               color_get("keyword", keyword, other);
               color_get("number", number_color, other);
-              return number(comment != text && string_color != text &&
-                            comment != string_color && keyword != number_color);
+              return number(bool_to_int(comment != text &&
+                                        string_color != text &&
+                                        comment != string_color &&
+                                        keyword != number_color));
           }
 
           // A number outside 0 to 255 is refused with a message.
@@ -7394,8 +7426,8 @@ which is pushed back is handled after the command which pushed it.
               keyboard_push(map);
               assign_to_key("<Alt-F12>", "keys_maps::hello");
               trail = inq_assignment("<Alt-F12>");
-              trail += " " + number(inq_keyboard() == map);
-              trail += " " + number(keyboard_pop(0) == map);
+              trail += " " + number(bool_to_int(inq_keyboard() == map));
+              trail += " " + number(bool_to_int(keyboard_pop(0) == map));
               trail += " [" + inq_assignment("<Alt-F12>") + "]";
               return trail;
           }
@@ -7427,7 +7459,8 @@ which is pushed back is handled after the command which pushed it.
               assign_to_key("<Alt-F12>", "keys_maps::hello");
               keyboard_pop(0);
               old = use_local_keyboard(map);
-              return number(old) + number(inq_local_keyboard() == map) + " " +
+              return number(old) +
+                  number(bool_to_int(inq_local_keyboard() == map)) + " " +
                   inq_assignment("<Alt-F12>");
           }
 
@@ -7470,7 +7503,7 @@ which is pushed back is handled after the command which pushed it.
 
           // read_data_file gives the lines of a data file without the blank
           // lines and the comments.
-          int lines(void)
+          bool lines(void)
           {
               list found;
               int count = read_data_file("keytables/common.keys", found);
@@ -7487,7 +7520,7 @@ which is pushed back is handled after the command which pushed it.
 
           // read_data_lines keeps the comments and the blank lines, and says
           // -1 for a file which is not there.
-          int raw(void)
+          bool raw(void)
           {
               list found;
               int count = read_data_lines("keytables/common.keys", found);
@@ -7509,11 +7542,11 @@ which is pushed back is handled after the command which pushed it.
       run keys_tables::load
       result 0
       run keys_tables::lines
-      result 1
+      result true
       run keys_tables::missing
       result 0
       run keys_tables::raw
-      result 1
+      result true
       run keys_tables::raw_missing
       result -1
 
@@ -7586,7 +7619,8 @@ which is pushed back is handled after the command which pushed it.
               string trail;
 
               trail = number(push_back(key_to_int("<z>")));
-              trail += " " + number(inq_kbd_char() == key_to_int("<z>"));
+              trail += " " +
+                  number(bool_to_int(inq_kbd_char() == key_to_int("<z>")));
               keyboard_flush();
               trail += " " + number(inq_kbd_char());
               // push_keys pushes a list of keys; a name which is no key pushes
@@ -7616,7 +7650,7 @@ which is pushed back is handled after the command which pushed it.
               trail += number(inq_idle_default()) + " ";
               trail += number(insert_mode()) + " ";
               trail += number(set_ctrl_state(5)) + number(set_ctrl_state(0));
-              trail += " " + number(inq_idle_time() >= 0);
+              trail += " " + number(bool_to_int(inq_idle_time() >= 0));
               return trail;
           }
 
@@ -8428,7 +8462,7 @@ before it, so that it does not join the typing before it.
           }
 
           // The margin is a column from 2 to 1000.
-          int bad_margin(void)
+          bool bad_margin(void)
           {
               return wp::format_text("a b", 1, 0) == "";
           }
@@ -8446,7 +8480,7 @@ before it, so that it does not join the typing before it.
       run wp_text::paragraphs
       buffer-is a b\n\nlonger-than-that\nx\n\n
       run wp_text::bad_margin
-      error wp.cb:207:13: wp::format_text: the margin is a column from 2 to
+      error wp.cb:214:13: wp::format_text: the margin is a column from 2 to
         1000 (in wp::check_margin)
 
   [wp_settings.cb]
@@ -8469,12 +8503,12 @@ before it, so that it does not join the typing before it.
 
               trail = number(wp::set_margin(30));
               trail += " " + number(wp::inq_margin());
-              trail += " " + number(wp::set_wrap(1));
-              trail += number(wp::inq_wrap());
-              trail += " " + number(wp::set_justify(5));
-              trail += number(wp::inq_justify());
-              trail += " " + number(wp::set_wrap(0));
-              trail += number(wp::inq_wrap());
+              trail += " " + number(bool_to_int(wp::set_wrap(1)));
+              trail += number(bool_to_int(wp::inq_wrap()));
+              trail += " " + number(bool_to_int(wp::set_justify(5)));
+              trail += number(bool_to_int(wp::inq_justify()));
+              trail += " " + number(bool_to_int(wp::set_wrap(0)));
+              trail += number(bool_to_int(wp::inq_wrap()));
               return trail;
           }
 
@@ -8498,7 +8532,7 @@ before it, so that it does not join the typing before it.
       run wp_settings::settings
       result "70 30 01 01 10"
       run wp_settings::bad_margin
-      error wp.cb:207:13: wp::set_margin: the margin is a column from 2 to 1000
+      error wp.cb:214:13: wp::set_margin: the margin is a column from 2 to 1000
         (in wp::check_margin)
       run wp_settings::typed
       result 0
@@ -8561,7 +8595,7 @@ before it, so that it does not join the typing before it.
           {
               wp::set_margin(11);
               move_abs(1, 5);
-              return number(wp::center_line()) + " " + at();
+              return number(bool_to_int(wp::center_line())) + " " + at();
           }
       }
   [wp_edit.expect]
@@ -8800,7 +8834,7 @@ are those of Ctrl-Left and Ctrl-Right (the word notes).
           }
 
           // The list has the primitives and the macros which are not static.
-          int commands(void)
+          bool commands(void)
           {
               list names;
 
@@ -8808,7 +8842,7 @@ are those of Ctrl-Left and Ctrl-Right (the word notes).
               if (list_find(names, "ui_demo::commands") == 0 ||
                   list_find(names, "ui_demo::hidden") != 0 ||
                   list_find(names, "insert") == 0) {
-                  return 0;
+                  return false;
               }
               return list_count(names) > 50;
           }
@@ -8818,7 +8852,7 @@ are those of Ctrl-Left and Ctrl-Right (the word notes).
       run ui_demo::fonts
       result "0 0 0"
       run ui_demo::commands
-      result 1
+      result true
       buffer one two three\nfour\n
       run ui_demo::words
       result "1 1"
@@ -9345,15 +9379,15 @@ is "YYYY-MM-DD HH:MM" in the local time of the file.
               output_file(work + "/src/f.txt");
               write_buffer();
               trail = digit(copy_file(work + "/src", work + "/copy", 0));
-              trail += digit(index(why(), "is a directory") != 0);
+              trail += digit(bool_to_int(index(why(), "is a directory") != 0));
               trail += digit(copy_file(work + "/src", work + "/copy", 2));
               trail += digit(rename_file(work + "/copy", work + "/moved"));
               trail += digit(rename_file(work + "/src", work + "/moved"));
-              trail += digit(index(why(), "the file exists") != 0);
+              trail += digit(bool_to_int(index(why(), "the file exists") != 0));
               trail += digit(delete_file(work + "/moved", 0));
               trail += digit(delete_file(work + "/moved", 1));
               trail += digit(delete_file("/", 1));
-              trail += digit(index(why(), "refused") != 0);
+              trail += digit(bool_to_int(index(why(), "refused") != 0));
               return trail;
           }
 
@@ -9433,7 +9467,8 @@ is "YYYY-MM-DD HH:MM" in the local time of the file.
               output_file(root + "/d/a.txt");
               write_buffer();
               dired::here();
-              trail = digit(find_buffer("dired: " + root + "/d") != 0);
+              trail = digit(bool_to_int(find_buffer("dired: " + root + "/d") !=
+                                        0));
               trail += digit(inq_read_only());
               trail += " " + read(100);
               dired::key_next();
@@ -9882,7 +9917,7 @@ of the file system is not an error of the macro: it writes a message and gives
   [sys_small.cb]
       module sys_small {
           // The forms of the date and the time, whatever the clock says.
-          int forms(void)
+          bool forms(void)
           {
               int year, month, day, hours, minutes;
               string name;
@@ -9916,7 +9951,7 @@ of the file system is not an error of the macro: it writes a message and gives
   [sys_small.expect]
       editor
       run sys_small::forms
-      result 1
+      result true
       run sys_small::number
       result "1.0 1"
       run sys_small::shell
@@ -10566,12 +10601,12 @@ stand for what the engine puts in):
 
 10.3  Errors of running
 
-  Types.  "a condition must be an int, not string", "operator '+' cannot be
-  applied to string and int", "operator '-' needs an int, not string",
-  "operator '==' cannot be applied to a list", "switch needs an int or a
-  string, not list", "case value is string but the switch is on int", "a list
-  holds ints and strings, not list", "cannot assign string to a variable of
-  type int", "macro 'M::f' must return string, not int".
+  Types.  "a condition must be true or false, not string", "operator '+'
+  cannot be applied to string and int", "operator '-' needs an int, not
+  string", "operator '==' cannot be applied to a list", "switch needs an int
+  or a string, not list", "case value is string but the switch is on int", "a
+  list holds ints, strings and bools, not list", "cannot assign string to a
+  variable of type int", "macro 'M::f' must return string, not int".
 
   Values.  "division by zero", "shift count N is not from 0 to 63", "a value
   which is void cannot be stored", "variable 'a' is not initialized", "string
@@ -10746,7 +10781,7 @@ Things to remember, which come up again and again:
   - There is no conversion: atoi for a number from text, sprintf for text
     from a number, and the comparison of a string with an int is an error.
   - Lines, columns, string positions and list items count from ONE.
-  - A condition is an int: write "if (n != 0)" and "if (s != \"\")".
+  - A condition is a bool: write "if (n != 0)" and "if (s != \"\")".
   - A command string, a key assignment and register_macro name a macro by its
     full name, module::macro; a plain name there is a primitive.
   - A macro of another module is called by its full name; its variables too.
@@ -11028,6 +11063,7 @@ names, with the place where each is described.
   autosave::off                      9.14
   autosave::on                       9.14
   beep                               9.25
+  bool_to_int                        9.1
   buffer_append_hex                  9.27
   buffer_cursor                      9.9
   buffer_end                         9.9
@@ -11432,6 +11468,7 @@ names, with the place where each is described.
   insert                             9.6
   insert_mode                        9.15
   int                                3
+  int_to_bool                        9.1
   int_to_key                         9.15
   key::capture                       9.14
   key::describe                      9.14

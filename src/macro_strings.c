@@ -524,6 +524,8 @@ item_text(const struct macro_value *item, char *buffer, size_t size,
 
     if (item->type == MACRO_INT) {
         snprintf(buffer, size, "%" PRId64, item->i);
+    } else if (item->type == MACRO_BOOL) {
+        snprintf(buffer, size, "%s", item->i != 0 ? "true" : "false");
     } else {
         text = item->s;
     }
@@ -643,10 +645,10 @@ prim_list_sort(struct macro_call *call)
 static size_t
 item_hash(const struct macro_value *item)
 {
-    size_t hash = item->type == MACRO_INT ? 7u : 13u;
+    size_t hash = item->type != MACRO_STRING ? 7u : 13u;
     size_t i;
 
-    if (item->type == MACRO_INT) {
+    if (item->type != MACRO_STRING) {
         uint64_t bits = macro_int_bits(item->i);
 
         for (i = 0; i < 8; i++) {
@@ -670,7 +672,7 @@ item_equal(const struct macro_value *a, const struct macro_value *b)
         return 0;
     }
 
-    return a->type == MACRO_INT ? a->i == b->i : strcmp(a->s, b->s) == 0;
+    return a->type != MACRO_STRING ? a->i == b->i : strcmp(a->s, b->s) == 0;
 }
 
 

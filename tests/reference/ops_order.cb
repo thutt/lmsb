@@ -31,15 +31,16 @@ module ops_order {
     }
 
     // The bit operators bind more loosely than the comparisons, as in C:
-    // this is 6 & (3 == 3), which is 6 & 1.
-    int bits(void)
+    // 6 & 3 == 3 is 6 & (3 == 3), which mixes an int and a bool and is an
+    // error, so the parentheses are needed: this is (6 & 3) == 3.
+    bool bits(void)
     {
-        return 6 & 3 == 3;
+        return (6 & 3) == 3;
     }
 
-    // || is looser than &&: this is 1 || (0 && 0).
-    int logic(void)
+    // || is looser than &&: this is true || (false && false).
+    bool logic(void)
     {
-        return 1 || 0 && 0;
+        return true || false && false;
     }
 }

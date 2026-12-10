@@ -104,7 +104,7 @@ go(struct fixture *fx, const char *body)
     struct macro_error error;
     int64_t value = BAD;
 
-    snprintf(source, sizeof source, "module t { int t() { %s } }", body);
+    snprintf(source, sizeof source, "module t { t() { %s } }", body);
     memset(&result, 0, sizeof result);
     if (macro_load_string(fx->editor.engine, "t.cb", source, strlen(source),
                           &error) != 0 ||
@@ -114,7 +114,7 @@ go(struct fixture *fx, const char *body)
         macro_error_format(&error, text, sizeof text);
         snprintf(fx->editor.message, sizeof fx->editor.message, "%s", text);
         fx->editor.message_is_error = 1;
-    } else if (result.type == MACRO_INT) {
+    } else if (RESULT_IS_NUMBER(result)) {
         value = result.i;
     }
     macro_value_clear(&result);

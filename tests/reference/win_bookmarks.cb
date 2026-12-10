@@ -34,7 +34,7 @@ module win_bookmarks {
         move_abs(1, 1);
         trail += number(inq_bookmark(7, line, column, buffer));
         trail += " " + number(line) + "," + number(column);
-        trail += " " + number(buffer == inq_buffer());
+        trail += " " + number(bool_to_int(buffer == inq_buffer()));
         trail += " " + number(goto_bookmark(7));
         inq_position(line, column);
         trail += " " + number(line) + "," + number(column);

@@ -70,7 +70,7 @@ module routine_scan {
     string s_state;     // The state of the scan (the open braces).
     int s_done;         // Whether every line was read.
     string s_name;      // The name of the rules ("" for the routine words).
-    int s_join;         // Whether an entry like the one before is left out.
+    bool s_join;         // Whether an entry like the one before is left out.
     int got;            // The number of lines of the last call of rows.
 
     // The words of a line, split at blanks and tabs.
@@ -106,8 +106,8 @@ module routine_scan {
     string p_problem;
     int p_problem_line;
     int p_bad;
-    int p_fold;
-    int p_join;
+    bool p_fold;
+    bool p_join;
     int p_mask;
     list p_kinds;       // kind, expression, fold flag, for each rule.
     list p_lines;       // The line of each rule in the file.
@@ -230,7 +230,7 @@ module routine_scan {
             } else {
                 list_append(p_kinds, kind);
                 list_append(p_kinds, expression);
-                list_append(p_kinds, p_fold);
+                list_append(p_kinds, bool_to_int(p_fold));
                 list_append(p_lines, number);
             }
         }
@@ -311,8 +311,8 @@ module routine_scan {
         p_problem = "";
         p_problem_line = 0;
         p_bad = 0;
-        p_fold = 0;
-        p_join = 0;
+        p_fold = false;
+        p_join = false;
         p_mask = 7;
         p_kinds = [];
         p_lines = [];
@@ -326,8 +326,8 @@ module routine_scan {
         }
         parse_text(text);
         taken = routine_rules_set(language, p_kinds,
-                                  p_mask + 8 * p_join, p_container,
-                                  p_outside, errors);
+                                  p_mask + 8 * bool_to_int(p_join),
+                                  p_container, p_outside, errors);
         at = 1;
         while (at <= list_count(errors)) {
             if (list_get(errors, at) != "") {
@@ -341,7 +341,7 @@ module routine_scan {
             }
             at = at + 1;
         }
-        sprintf(value, "1|%d|%s", p_join, p_problem);
+        sprintf(value, "1|%d|%s", bool_to_int(p_join), p_problem);
         map_set(rule_sets, language, value);
         if (p_problem != "") {
             note = language + ".routines: " + p_problem;
@@ -352,7 +352,7 @@ module routine_scan {
 
     // The rules of the language are ready.  Returns 1 when the language has
     // a file of rules, else 0.
-    static int ensure_rules(string language)
+    static bool ensure_rules(string language)
     {
         string value;
 
@@ -404,12 +404,12 @@ module routine_scan {
     {
         string key;
         int id;
-        int found;
+        bool found;
         string value;
 
         id = inq_buffer();
         found = ensure_rules(language);
-        sprintf(key, "%s|%d|%s|%d|%d", language, found, inq_language(),
+        sprintf(key, "%s|%s|%s|%d|%d", language, found, inq_language(),
                 inq_buffer_size(id), inq_buffer_changes(id));
         if (id == s_id && key == s_key) {
             return 1;
@@ -427,7 +427,7 @@ module routine_scan {
             s_join = substr(value, 3, 1) == "1";
         } else {
             s_name = "";
-            s_join = 0;
+            s_join = false;
         }
 
         return 1;

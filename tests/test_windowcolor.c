@@ -85,7 +85,7 @@ run(const char *command)
                error.line);
         failures++;
     }
-    result_int = result.type == MACRO_INT ? result.i : -999;
+    result_int = RESULT_IS_NUMBER(result) ? result.i : -999;
     macro_value_clear(&result);
 
     return status;

@@ -205,7 +205,7 @@ module build {
         list result;
         string part;
         string text;
-        int absolute;
+        bool absolute;
         int i;
         int n;
 
@@ -220,7 +220,7 @@ module build {
                 if (list_count(result) > 0 &&
                     list_get(result, list_count(result)) != "..") {
                     list_remove(result, list_count(result));
-                } else if (absolute == 0) {
+                } else if (!absolute) {
                     list_append(result, "..");
                 }
             } else if (part != "" && part != ".") {
@@ -277,7 +277,7 @@ module build {
 
     /* Whether a program is found: by its path if the name has a slash, and
      * in the directories of PATH if not. */
-    static int program_exists(string name)
+    static bool program_exists(string name)
     {
         list dirs;
         list fields;
@@ -300,24 +300,24 @@ module build {
             }
             candidate = dir + "/" + name;
             if (is_program(candidate)) {
-                return 1;
+                return true;
             }
         }
-        return 0;
+        return false;
     }
 
 
     /* Whether a path is a regular file which may be run. */
-    static int is_program(string path)
+    static bool is_program(string path)
     {
         list fields;
         string mode;
 
         if (file_stat(path, fields) == 0) {
-            return 0;
+            return false;
         }
         if (list_get(fields, 8) != "-") {
-            return 0;
+            return false;
         }
         mode = list_get(fields, 3);
         return substr(mode, 4, 1) == "x" || substr(mode, 7, 1) == "x" ||
@@ -464,7 +464,7 @@ module build {
     int q_text;
     int q_dir;
     int q_fixed;
-    int q_open;
+    bool q_open;
     int q_groups;
 
 
@@ -484,7 +484,7 @@ module build {
         q_text = -1;
         q_dir = -1;
         q_fixed = 0;
-        q_open = 0;
+        q_open = false;
     }
 
 
@@ -659,7 +659,7 @@ module build {
         int at;
         int n;
         int first;
-        int continued;
+        bool continued;
         string more;
 
         tool = name;
@@ -669,7 +669,7 @@ module build {
         while (at <= n) {
             first = at;
             line = "";
-            continued = 1;
+            continued = true;
             while (continued) {
                 more = list_get(lines, at);
                 if (line != "") {
@@ -915,7 +915,7 @@ module build {
     /* ---- The plan ---- */
 
     /* Whether a name is the one of a file on another computer. */
-    static int is_remote(string name)
+    static bool is_remote(string name)
     {
         return substr(name, 1, 5) == "/ssh:" &&
             index(substr(name, 6, strlen(name)), ":") != 0;
@@ -1079,11 +1079,11 @@ module build {
         int pass;
         int count;
         int i;
-        int remote;
+        bool remote;
         int number;
-        int holds;
+        bool holds;
         int kind;
-        int ok;
+        bool ok;
 
         full = "";
         plan_host = "";
@@ -1134,7 +1134,7 @@ module build {
             i = 0;
             while (i < count) {
                 i++;
-                ok = 1;
+                ok = true;
                 if (pass == 0) {
                     ok = list_get(over_ext, i) == extension;
                     kind = 0;
@@ -1197,7 +1197,7 @@ module build {
         int count;
         int i;
 
-        if (is_remote(path) == 0) {
+        if (!is_remote(path)) {
             error("That is not a remote file name.");
             return "";
         }
@@ -1460,7 +1460,7 @@ module build {
                       group_number(caps, list_get(p_line, i)),
                       group_number(caps, list_get(p_col, i)), kind,
                       group_text(caps, list_get(p_text, i)), output_line,
-                      list_get(p_open, i));
+                      bool_to_int(list_get(p_open, i)));
         } else if (action == 1) {
             held_text = group_text(caps, list_get(p_text, i));
             held_kind = rule_kind(rule, caps, 1);
@@ -1730,7 +1730,7 @@ module build {
 
 
     static string start_job(string line, string run_in, string cmd,
-                            string dir, string pre, int only, int foreground)
+                            string dir, string pre, int only, bool foreground)
     {
         list lines;
         list caps;
@@ -1880,7 +1880,7 @@ module build {
             run_in = "";
         }
         what = start_job(line, run_in, plan_command, dir, prefix_text,
-                         (flags & 2) != 0, (flags & 1) == 0);
+                         bool_to_int((flags & 2) != 0), (flags & 1) == 0);
         if (what != "") {
             error("%s", what);
             return 0;
@@ -1947,7 +1947,7 @@ module build {
         if (state != 1 || job == 0) {
             return 0;
         }
-        return job_kill(job, force != 0);
+        return job_kill(job, bool_to_int(force != 0));
     }
 
 
@@ -1967,7 +1967,7 @@ module build {
 
 
     /* Whether a build runs. */
-    int running(void)
+    bool running(void)
     {
         return state == 1;
     }

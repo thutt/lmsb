@@ -519,7 +519,7 @@ run(const char *command, int64_t *number)
         failures++;
     }
     if (number != NULL) {
-        *number = result.type == MACRO_INT ? result.i : -99;
+        *number = RESULT_IS_NUMBER(result) ? result.i : -99;
     }
     macro_value_clear(&result);
 
@@ -622,7 +622,7 @@ static const char *const helper_module =
     "        return c;\n"
     "    }\n"
     "\n"
-    "    int named(string want)\n"
+    "    bool named(string want)\n"
     "    {\n"
     "        string full;\n"
     "        string extension;\n"
@@ -632,7 +632,7 @@ static const char *const helper_module =
     "        return name == want;\n"
     "    }\n"
     "\n"
-    "    int has_buffer(string want)\n"
+    "    bool has_buffer(string want)\n"
     "    {\n"
     "        return find_buffer(want) != 0;\n"
     "    }\n"

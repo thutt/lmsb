@@ -129,16 +129,19 @@ module pp_define {
 .table 12 49
 Type | Values
 {c:int} | A signed number of 64 bits.  An overflow wraps around and is no
- | error.  A comparison and the operators {c:!}, {c:&&} and {c:||} give 0 or
- | 1.
+ | error.
+{c:bool} | true or false.  The literals are {c:true} and {c:false}.  A
+ | comparison and the operators {c:!}, {c:&&} and {c:||} give a bool.  A bool
+ | is not an int and an int is not a bool.
 {c:string} | A string of bytes without a zero byte, at most 1048576 bytes.  It
  | is compared byte by byte ({n:prog-macro-expressions-strings}).
-{c:list} | A list of ints and strings, at most 100000 items.  A list holds no
- | list.  The items are counted from 1.
+{c:list} | A list of ints, strings and bools, at most 100000 items.  A list
+ | holds no list.  The items are counted from 1.
 {c:void} | What a macro gives when it returns nothing.  A void value cannot be
  | stored, passed or used in an expression.
 .end
-A variable that is not given a value is 0, the empty string or the empty list.
+A variable that is not given a value is 0, false, the empty string or the
+empty list.
 A value is copied when it is assigned, passed or returned; a list is copied
 whole, so two lists never share an item.  There are no references and no null
 value.
@@ -146,6 +149,12 @@ value.
 The type of a value is checked when a macro runs.  There is no conversion
 between int and string in either direction: {c:"5" + 1} is an error, and so are
 a string used as a condition and an int given to a parameter that is a string.
+A bool is neither an int nor a string either: {c:true + 1} is an error, and a
+bool is not given to a parameter that is an int.  The functions
+{c:bool_to_int} (1 for true, 0 for false) and {c:int_to_bool} (false for 0,
+true for any other int) convert in the two directions
+({n:prog-primitives-strings}).  A bool shows as {c:true} or {c:false} in
+{c:sprintf} and {c:message} (the conversion {c:%s}).
 A literal of the wrong type in an assignment or in a declaration with an
 initializer is found when the file is loaded: "cannot assign string to int".
 To go from text to a number use {c:atoi}, and to go from a number to text use

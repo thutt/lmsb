@@ -989,7 +989,7 @@ run(const char *command)
     if (macro_execute(editor.engine, command, &result, &error) != 0) {
         printf("FAILED: %s: %s\n", command, error.message);
         failures++;
-    } else if (result.type == MACRO_INT) {
+    } else if (RESULT_IS_NUMBER(result)) {
         value = result.i;
     }
     macro_value_clear(&result);

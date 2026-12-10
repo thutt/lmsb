@@ -157,7 +157,7 @@ run_check(const char *command)
             printf("FAILED: %s: %s\n", command, result.s);
             failures++;
         }
-    } else if (result.type == MACRO_INT) {
+    } else if (RESULT_IS_NUMBER(result)) {
         number = result.i;
     }
     macro_value_clear(&result);

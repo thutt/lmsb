@@ -26,10 +26,10 @@ The text of a string is bytes.  The primitives that look inside a string
 count bytes: a character of UTF-8 that has more than one byte counts for
 each of them.  The positions in a string count from 1.
 
-A list holds ints and strings, counted from 1.  A primitive that changes a
-list takes the list as a variable and puts a new list into it.  A list is a
-value: a copy does not share the items.  The operators {c:+} and {c:+=} join
-lists, and {c:[1, "two"]} is a list literal.
+A list holds ints, strings and bools, counted from 1.  A primitive that
+changes a list takes the list as a variable and puts a new list into it.  A
+list is a value: a copy does not share the items.  The operators {c:+} and
+{c:+=} join lists, and {c:[1, "two"]} is a list literal.
 
 The formats of {c:sprintf}, {c:message}, {c:error} and {c:insert} follow
 the format of the C library, reduced to what a macro needs.  After a percent
@@ -42,13 +42,13 @@ Conversion | Meaning
 {c:x} {c:X} {c:o} | Hexadecimal (small letters, capitals) and octal, as
  | unsigned numbers.
 {c:c} | An int from 1 to 255 as one byte.
-{c:s} | A string; the precision cuts it.
+{c:s} | A string, or a bool as true or false; the precision cuts it.
 {c:%} | A percent sign.
 .end
 A conversion takes the next value.  A missing value is the error "the
 format needs more arguments".  A value of the wrong type is the error "%d
-needs an int argument" (or "%s needs a string argument").  Another letter is
-the error "bad conversion in format".
+needs an int argument" (or "%s needs a string or a bool argument").
+Another letter is the error "bad conversion in format".
 
 .h2 The primitives [prog-primitives-strings-list]
 .h3 atoi [prog-primitives-strings-atoi]
@@ -69,6 +69,21 @@ Result: The number which s holds: blanks are skipped, then a sign, then digits
 in the base.
 Messages: none.
 Related: {c:sprintf}, {x:prog-primitives-strings-sprintf}.
+
+.h3 bool_to_int [prog-primitives-strings-bool-to-int]
+Returns 1 for true and 0 for false.
+.code
+bool_to_int (bool value)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:value} | a bool
+.end
+Result: 1 for true, 0 for false.  A bool is not a number: this is the only
+way to use one as a number.
+Messages: none.
+Related: {c:int_to_bool}, {x:prog-primitives-strings-int-to-bool}.
 
 .h3 compress [prog-primitives-strings-compress]
 Returns s with every run of blanks (spaces and tabs) cut to its last character
@@ -143,6 +158,21 @@ Arguments: none.
 Result: The level, from 0 to 3.
 Messages: none.
 Related: {c:set_msg_level}, {x:prog-primitives-strings-set-msg-level}.
+
+.h3 int_to_bool [prog-primitives-strings-int-to-bool]
+Returns false for 0 and true for any other int.
+.code
+int_to_bool (int n)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:n} | an int
+.end
+Result: false for 0, true for any other int.  An int is not a bool: this is
+the only way to use one as a bool.
+Messages: none.
+Related: {c:bool_to_int}, {x:prog-primitives-strings-bool-to-int}.
 
 .h3 list_append [prog-primitives-strings-list-append]
 Adds the item at the end.

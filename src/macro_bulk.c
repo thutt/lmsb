@@ -132,6 +132,10 @@ add_item(struct macro_value *text, const struct macro_value *item)
 
         return macro_string_append(text, digits, strlen(digits));
     }
+    if (item->type == MACRO_BOOL) {
+        return macro_string_append(text, item->i != 0 ? "true" : "false",
+                                   item->i != 0 ? 4 : 5);
+    }
 
     return macro_string_append(text, item->s, strlen(item->s));
 }
@@ -372,6 +376,8 @@ prim_write_file_lines(struct macro_call *call)
 
         if (list->items[i].type == MACRO_INT) {
             snprintf(digits, sizeof digits, "%" PRId64, list->items[i].i);
+        } else if (list->items[i].type == MACRO_BOOL) {
+            text = list->items[i].i != 0 ? "true" : "false";
         } else {
             text = list->items[i].s;
         }

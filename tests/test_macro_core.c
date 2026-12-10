@@ -474,7 +474,7 @@ run_steps(struct env *env, const char *name, const char *phase, int seconds)
 
             return;
         }
-        finished = result.type == MACRO_INT && result.i != 0;
+        finished = RESULT_IS_NUMBER(result) && result.i != 0;
         macro_value_clear(&result);
         if (finished == 0) {
             struct timespec pause = { 0, 5000000 };
@@ -860,7 +860,7 @@ call_int(struct env *env, const char *command)
 
     memset(&result, 0, sizeof result);
     if (macro_execute(env->engine, command, &result, &error) == 0 &&
-        result.type == MACRO_INT) {
+        RESULT_IS_NUMBER(result)) {
         value = conv_int(result.i);
     }
     macro_value_clear(&result);

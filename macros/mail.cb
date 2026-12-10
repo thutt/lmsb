@@ -131,15 +131,15 @@ module mail {
 
     /* Whether the account name is a plain word: from 1 to 64 letters,
      * digits, dot, underscore and dash, and no dot at the start. */
-    static int name_is_good(string name)
+    static bool name_is_good(string name)
     {
         list captures;
 
         if (strlen(name) < 1 || strlen(name) > 64 || index(name, "\n") != 0) {
-            return 0;
+            return false;
         }
         if (substr(name, 1, 1) == ".") {
-            return 0;
+            return false;
         }
 
         return string_match(name, "^[A-Za-z0-9._-]+$", 1, 1, captures) != 0;
@@ -393,7 +393,7 @@ module mail {
 
     /* Whether the host is made of safe characters (it goes into an
      * address). */
-    static int host_is_good(string host)
+    static bool host_is_good(string host)
     {
         list captures;
 
@@ -409,7 +409,7 @@ module mail {
         list captures;
         string port = "";
         string url;
-        int pop = substr(account_protocol, 1, 4) == "pop3";
+        bool pop = substr(account_protocol, 1, 4) == "pop3";
 
         if (!host_is_good(account_host) || strlen(mailbox) > 512) {
             return "";
@@ -456,9 +456,9 @@ module mail {
         string url = build_url(mailbox, number);
         string config;
         string who;
-        int plain = substr(account_protocol, strlen(account_protocol), 1)
+        bool plain = substr(account_protocol, strlen(account_protocol), 1)
             != "s";
-        int pop = substr(account_protocol, 1, 4) == "pop3";
+        bool pop = substr(account_protocol, 1, 4) == "pop3";
 
         quote_bad = 0;
         if (url == "") {
@@ -654,7 +654,7 @@ module mail {
     /* Whether the text is the address of a mailbox: no blank, no quote, no
      * bracket and no separator in the part before the @, and a host name
      * after it. */
-    static int address_is_good(string address)
+    static bool address_is_good(string address)
     {
         list captures;
 

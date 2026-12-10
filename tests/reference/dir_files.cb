@@ -46,15 +46,15 @@ module dir_files {
         output_file(work + "/src/f.txt");
         write_buffer();
         trail = digit(copy_file(work + "/src", work + "/copy", 0));
-        trail += digit(index(why(), "is a directory") != 0);
+        trail += digit(bool_to_int(index(why(), "is a directory") != 0));
         trail += digit(copy_file(work + "/src", work + "/copy", 2));
         trail += digit(rename_file(work + "/copy", work + "/moved"));
         trail += digit(rename_file(work + "/src", work + "/moved"));
-        trail += digit(index(why(), "the file exists") != 0);
+        trail += digit(bool_to_int(index(why(), "the file exists") != 0));
         trail += digit(delete_file(work + "/moved", 0));
         trail += digit(delete_file(work + "/moved", 1));
         trail += digit(delete_file("/", 1));
-        trail += digit(index(why(), "refused") != 0);
+        trail += digit(bool_to_int(index(why(), "refused") != 0));
         return trail;
     }
 

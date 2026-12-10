@@ -39,6 +39,7 @@
 
 enum node_kind {
     N_INT,
+    N_BOOL,
     N_STR,
     N_LOCAL,
     N_UNITVAR,
@@ -88,11 +89,12 @@ struct macro_var {
 
 /*
  * One node of the tree.  Which fields a kind uses is listed here, one kind to
- * a sentence.  N_INT uses ival.  N_STR uses text and length.  N_LOCAL uses
- * slot and type.  N_UNITVAR uses var and type.  N_NAME is a plain name which
- * is not yet known to be a variable of the module; the parser turns it into
- * N_UNITVAR when the module is complete, or reports an error, so the tree
- * which is run holds none.  N_QVAR uses qualifier, the module, and text, the
+ * a sentence.  N_INT uses ival.  N_BOOL uses ival, which is 1 for true and 0
+ * for false.  N_STR uses text and length.  N_LOCAL uses slot and type.
+ * N_UNITVAR uses var and type.  N_NAME is a plain name which is not yet known
+ * to be a variable of the module; the parser turns it into N_UNITVAR when
+ * the module is complete, or reports an error, so the tree which is run
+ * holds none.  N_QVAR uses qualifier, the module, and text, the
  * variable.  N_CALL uses text, the name, scope, qualifier (the module of
  * module::name), a, the first argument (the others are linked by next), slot,
  * the number of arguments, and name, which caches the entry of the table.

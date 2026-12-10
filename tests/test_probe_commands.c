@@ -400,7 +400,7 @@ run(const char *command, int64_t *number)
         failures++;
     }
     if (number != NULL) {
-        *number = result.type == MACRO_INT ? result.i : -99;
+        *number = RESULT_IS_NUMBER(result) ? result.i : -99;
     }
     macro_value_clear(&result);
 

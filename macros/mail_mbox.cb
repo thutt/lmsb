@@ -89,10 +89,10 @@ module mail_mbox {
         string from = mail_browse::header_value(lines, first + 1, "From");
         string subject = mail_browse::header_value(lines, first + 1,
                                                    "Subject");
-        int unread = mail_browse::header_value(lines, first + 1,
+        bool unread = mail_browse::header_value(lines, first + 1,
                                                "Status") == "";
 
-        return mail_browse::summary_line(number, unread, date,
+        return mail_browse::summary_line(number, bool_to_int(unread), date,
                                          sender_of(from), subject);
     }
 

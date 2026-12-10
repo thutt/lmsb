@@ -67,7 +67,7 @@ module complete {
 
 
     /* Whether the name starts with the base, with case ignored if asked. */
-    static int starts_with(string name, string base, int ignore_case)
+    static bool starts_with(string name, string base, int ignore_case)
     {
         if (ignore_case) {
             return lower(substr(name, 1, strlen(base))) == lower(base);
@@ -78,12 +78,12 @@ module complete {
 
 
     /* Whether the path is a directory, a link to a directory included. */
-    static int is_directory(string path)
+    static bool is_directory(string path)
     {
         list fields;
 
         if (!file_stat(path, fields)) {
-            return 0;
+            return false;
         }
 
         return list_get(fields, 8) == "d";
@@ -120,8 +120,8 @@ module complete {
         int remote;
         int count;
         int at;
-        int hidden;
-        int is_dir;
+        bool hidden;
+        bool is_dir;
 
         prefix = rindex(text, "/");
         shown = substr(text, 1, prefix);
@@ -150,7 +150,7 @@ module complete {
 
         /* The hidden names are asked for only when a dot was typed. */
         hidden = substr(base, 1, 1) == ".";
-        count = dir_names(directory, names, hidden);
+        count = dir_names(directory, names, bool_to_int(hidden));
         if (count < 0) {
             if (remote > 0 && !dircache_has(directory)) {
                 dircache_miss(directory);
@@ -203,7 +203,7 @@ module complete {
 
 
     /* Whether the hay contains the needle, with case ignored. */
-    static int contains(string hay, string needle)
+    static bool contains(string hay, string needle)
     {
         return needle == "" || index(lower(hay), lower(needle)) > 0;
     }

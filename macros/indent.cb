@@ -219,7 +219,7 @@ module indent {
 
 
     /* Whether a block is marked: the Tab key then slides it in. */
-    int block_is_marked(void)
+    bool block_is_marked(void)
     {
         int line;
         int column;
@@ -229,7 +229,7 @@ module indent {
         if (inq_macro("inq_marked")) {
             return inq_marked(line, column, end_line, end_column) != 0;
         }
-        return 0;
+        return false;
     }
 
 

@@ -97,6 +97,14 @@ struct macro_message {
     int is_error;
 };
 
+#define MAX_LINT_PLACES 512
+
+/* A place which the lint of conditions has reported. */
+struct macro_lint_place {
+    char file[80];
+    int line;
+};
+
 struct macro_engine {
     struct macro_limits limits;
     struct macro_name *names[NAME_BUCKETS];
@@ -126,6 +134,9 @@ struct macro_engine {
     struct macro_error error;
     int failed;
     int running;
+    enum macro_condition_mode condition_mode;
+    struct macro_lint_place lint_seen[MAX_LINT_PLACES];
+    size_t lint_count;
 
     struct macro_key *keys;
     size_t key_count;

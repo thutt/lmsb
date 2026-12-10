@@ -49,6 +49,14 @@ Variable | What it does
 {c:LMSB_SSH_CONFIG} | A file of the configuration of {c:ssh}, given to it with
  {c:-F} in place of {c:~/.ssh/config} for remote files.  The tests use it.  When
  it is not set, the configuration of the person is used.
+{c:LMSB_CONDITION_MODE} | What a condition of a macro does with an int, which
+ is not a bool: {c:lax} (the default) accepts it, {c:warn} accepts it and
+ reports the place once, {c:strict} refuses it with the error "a condition must
+ be true or false".  For the lint of the macro files
+ ({c:scripts/lint-conditions}).
+{c:LMSB_CONDITION_LINT} | In the mode {c:warn}, the name of a file to which the
+ engine appends one line for each place: the file, the line, the macro and the
+ words "condition is an int".
 {c:LMSB_ASKPASS_HELPER} | The program that {c:ssh} runs to ask a question
  (a password, a passphrase, a host key).  By default
  {c:lmsb-askpass} in the directory of {c:lmsb}.

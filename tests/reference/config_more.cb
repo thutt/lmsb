@@ -54,7 +54,7 @@ module config_more {
         int has_path = state_path(path);
 
         state_history_add("find", "word");
-        return number(has_path) + number(path != "") +
+        return number(has_path) + number(bool_to_int(path != "")) +
             number(state_history_count("find")) + number(state_restore());
     }
 

@@ -214,7 +214,9 @@ show_value(const struct macro_value *value, char *out, size_t size)
     size_t i;
 
     out[0] = '\0';
-    if (value->type == MACRO_INT) {
+    if (value->type == MACRO_BOOL) {
+        append(out, size, 0, value->i != 0 ? "true" : "false");
+    } else if (value->type == MACRO_INT) {
         snprintf(number, sizeof number, "%" PRId64, value->i);
         append(out, size, 0, number);
     } else if (value->type == MACRO_STRING) {
@@ -227,7 +229,9 @@ show_value(const struct macro_value *value, char *out, size_t size)
             if (i > 0) {
                 at = append(out, size, at, ", ");
             }
-            if (item->type == MACRO_INT) {
+            if (item->type == MACRO_BOOL) {
+                at = append(out, size, at, item->i != 0 ? "true" : "false");
+            } else if (item->type == MACRO_INT) {
                 snprintf(number, sizeof number, "%" PRId64, item->i);
                 at = append(out, size, at, number);
             } else {

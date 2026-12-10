@@ -187,7 +187,12 @@ string   A string of bytes without zero bytes.  Compared byte by byte,
          unsigned (see "Order of strings" in section 7).  The size of one
          string is limited (section 16).  [O] for the type, [N] for the
          rest.
-list     A list of ints and strings (not of lists).  [N]  See section 11.
+bool     true or false (the literals true and false).  A comparison, ! && and
+         || give a bool.  A bool is not an int: bool_to_int and int_to_bool
+         convert.  [N]  (Owner's decision, item C208: "boolean is only true
+         and false".)
+list     A list of ints, strings and bools (not of lists).  [N]  See section
+         11.
 void     The result of a macro which returns nothing.  It cannot be stored,
          passed or used in an expression.  [N]
          There is no NULL: every argument must be given (section 9).  [N]
@@ -272,8 +277,9 @@ the compound forms which they did not use.
 
 Int operations as in C on 64 bits, computed on unsigned numbers so that
 overflow wraps.  A comparison
-or ! gives 0 or 1.  && and || give 0 or 1 and do not run the right side
-when the left decides.  [N]
+or ! gives a bool.  && and || give a bool and do not run the right side
+when the left decides.  A condition is a bool; an int is accepted by the
+mode lax and the mode warn of the engine and refused by the mode strict.  [N]
 
 String operations: + joins; == != < > <= >= compare.  [O]  Nothing else.
 
@@ -466,7 +472,7 @@ it and decides the names.  [O]
 11  Lists
 --------
 
-New.  [N]  The sources use no list type.  A list holds ints and strings.
+New.  [N]  The sources use no list type.  A list holds ints, strings and bools.
 
   list l = [1, "two", 3];     a literal; a trailing comma is allowed
   l += 4;  l += ["a", "b"];   an item is added, or a list is joined

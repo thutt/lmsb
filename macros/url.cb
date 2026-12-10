@@ -199,12 +199,12 @@ module url {
         string label;
         string reason;
         int buffer;
-        int failed;
+        bool failed;
 
         label = get(id, "label");
         buffer = atoi(get(id, "buffer"), 10);
         failed = status != 0 || signaled != 0;
-        if (failed == 0 && truncated == 0) {
+        if (!failed && truncated == 0) {
             if (get(id, "carry") != "") {
                 buffer_append_hex(buffer, get(id, "carry"));
             }
@@ -213,7 +213,7 @@ module url {
             message("Read %s bytes from %s.", get(id, "bytes"), label);
         } else {
             delete_buffer(buffer);
-            if (failed != 0) {
+            if (failed) {
                 reason = last_line(get(id, "error"));
                 if (reason == "") {
                     reason = "the transfer failed";

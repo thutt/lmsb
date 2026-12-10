@@ -206,7 +206,8 @@ macro_core_key_filter(struct macro_core *core, const char *name,
 
             macro_error_format(&error, message, sizeof message);
             macro_engine_message(core->engine, 1, message);
-        } else if (result.type == MACRO_INT && result.i == 1) {
+        } else if ((result.type == MACRO_INT ||
+                    result.type == MACRO_BOOL) && result.i == 1) {
             consumed = 1;
         }
         macro_set_run_budget(core->engine, 0);

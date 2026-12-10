@@ -122,7 +122,8 @@ module mail_browse {
         }
 
         return summary_line(atoi(list_get(captures, 2), 10),
-                            index(list_get(captures, 3), "\\Seen") == 0,
+                            bool_to_int(index(list_get(captures, 3),
+                                              "\\Seen") == 0),
                             unquote(list_get(captures, 4)), who,
                             unquote(list_get(captures, 5)));
     }

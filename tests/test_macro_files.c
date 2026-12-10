@@ -162,7 +162,7 @@ run(struct fixture *fx, const char *body)
     struct macro_error error;
     int64_t value = -999999;
 
-    snprintf(source, sizeof source, "module t { int t() { %s } }", body);
+    snprintf(source, sizeof source, "module t { t() { %s } }", body);
     memset(&result, 0, sizeof result);
     macro_message_clear(fx->engine);
     if (macro_load_string(fx->engine, "t.cb", source, strlen(source),
@@ -174,7 +174,7 @@ run(struct fixture *fx, const char *body)
         if (quiet == 0) {
             printf("  run failed: %s\n", text);
         }
-    } else if (result.type == MACRO_INT) {
+    } else if (RESULT_IS_NUMBER(result)) {
         value = result.i;
     }
     macro_value_clear(&result);
@@ -880,8 +880,8 @@ test_file_system(void)
     CHECK(run_path(&fx, "return cd(", sub, ");") == 1);
     CHECK(realpath(sub, real) != NULL);
     CHECK(getcwd(now, sizeof now) != NULL && strcmp(now, real) == 0);
-    snprintf(body, sizeof body, "string d; return getwd(d) && d == \"%s\";",
-             real);
+    snprintf(body, sizeof body, "string d; if (getwd(d) && d == \"%s\") { "
+             "return 1; } return 0;", real);
     CHECK(run(&fx, body) == 1);
     CHECK(run(&fx, "return cd();") == 1);
     CHECK(message_has(&fx, real, 0));

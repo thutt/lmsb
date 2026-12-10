@@ -42,7 +42,8 @@ module bufnum {
                           int offset, int end_line, int end_offset,
                           string hex)
     {
-        log += kind + " " + num(buffer == id) + " " + num(version) + " " +
+        log += kind + " " + num(bool_to_int(buffer == id)) + " " +
+            num(version) + " " +
             num(line) + "," + num(offset) + "-" + num(end_line) + "," +
             num(end_offset) + " " + hex + ";";
     }

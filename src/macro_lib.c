@@ -474,10 +474,15 @@ macro_format(struct macro_call *call, size_t fmt, char **text)
             return macro_fail(call, "the format needs more arguments");
         }
         next++;
-        if (sp.conv == 's') {
+        if (sp.conv == 's' && arg->type == MACRO_BOOL) {
+            const char *word = arg->i != 0 ? "true" : "false";
+
+            format_string(&sb, &sp, word, strlen(word));
+        } else if (sp.conv == 's') {
             if (arg->type != MACRO_STRING) {
                 free(sb.data);
-                return macro_fail(call, "%%s needs a string argument");
+                return macro_fail(call, "%%s needs a string or a bool "
+                                  "argument");
             }
             format_string(&sb, &sp, arg->s, strlen(arg->s));
         } else if (arg->type != MACRO_INT) {
@@ -567,6 +572,22 @@ prim_nothing(struct macro_call *call)
 
 
 /* Strings. */
+
+/* The conversions between a bool and an int are explicit: a bool is not a
+ * number.  true is 1 and false is 0; any int but 0 is true. */
+static int
+prim_bool_to_int(struct macro_call *call)
+{
+    return macro_return_int(call, macro_arg_bool(call, 0) ? 1 : 0);
+}
+
+
+static int
+prim_int_to_bool(struct macro_call *call)
+{
+    return macro_return_bool(call, macro_arg_int(call, 0) != 0);
+}
+
 
 static int
 prim_strlen(struct macro_call *call)
@@ -919,8 +940,9 @@ check_item(struct macro_call *call, size_t n)
 {
     const struct macro_value *v = macro_arg_value(call, n);
 
-    if (v->type != MACRO_INT && v->type != MACRO_STRING) {
-        return macro_fail(call, "a list holds ints and strings");
+    if (v->type != MACRO_INT && v->type != MACRO_STRING &&
+        v->type != MACRO_BOOL) {
+        return macro_fail(call, "a list holds ints, strings and bools");
     }
     return 0;
 }
@@ -1043,7 +1065,8 @@ prim_list_find(struct macro_call *call)
         const struct macro_value *item = &list->items[i];
 
         if (item->type == want->type &&
-            ((item->type == MACRO_INT && item->i == want->i) ||
+            (((item->type == MACRO_INT || item->type == MACRO_BOOL) &&
+              item->i == want->i) ||
              (item->type == MACRO_STRING && strcmp(item->s, want->s) == 0))) {
             return macro_return_int(call, list_limit(i + 1));
         }
@@ -1073,6 +1096,9 @@ prim_list_join(struct macro_call *call)
         }
         if (item->type == MACRO_STRING) {
             sb_add(&sb, item->s, strlen(item->s));
+        } else if (item->type == MACRO_BOOL) {
+            sb_add(&sb, item->i != 0 ? "true" : "false",
+                   item->i != 0 ? 4 : 5);
         } else {
             struct sbuf one;
 
@@ -1506,6 +1532,8 @@ static const struct macro_primitive library[] = {
     { "sprintf", "Ss*", prim_sprintf },
     { "nothing", "", prim_nothing },
     { "strlen", "s", prim_strlen },
+    { "bool_to_int", "t", prim_bool_to_int },
+    { "int_to_bool", "i", prim_int_to_bool },
     { "substr", "sii", prim_substr },
     { "index", "ss", prim_index },
     { "rindex", "ss", prim_rindex },

@@ -76,7 +76,7 @@ static const char *const test_module =
     "        return inq_marked(a, b, c, d);\n"
     "    }\n"
     "\n"
-    "    int scrap_is_first_line(void)\n"
+    "    bool scrap_is_first_line(void)\n"
     "    {\n"
     "        int kind;\n"
     "        string text;\n"
@@ -187,7 +187,7 @@ run(const char *command, int64_t *number)
         failures++;
     }
     if (number != NULL) {
-        *number = result.type == MACRO_INT ? result.i : -99;
+        *number = RESULT_IS_NUMBER(result) ? result.i : -99;
     }
     macro_value_clear(&result);
 
