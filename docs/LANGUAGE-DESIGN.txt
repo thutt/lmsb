@@ -68,8 +68,9 @@ interpreter comes last because it is guessed from the content; it exists for
 the files without an extension, and a file with an extension is never
 reclassified by its first line.
 
-A language with "unless-first-line make-rule" (d) or with "needs-first-lines
-systemc-include" (systemc, item C159) is passed over by the extension rule
+A language with "unless-first-line make-rule" (d), with "unless-first-line
+starts WORD..." (forth) or with "needs-first-lines include NAME..." (systemc,
+item C159; the words are data since item C200) is passed over by the extension rule
 (and by the colors) for a file whose text does not fit it; systemc is taken
 before the other languages of its extensions (cpp, h and the like) when the
 first 100 lines include a header of SystemC (lang_registry_for_file and

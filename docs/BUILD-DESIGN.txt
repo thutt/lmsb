@@ -47,8 +47,8 @@ primitive inq_macro_dirs, checks the expressions of the format files with the
 new primitive string_pattern, matches each line with string_match, runs a
 background build with job_start (one event for each line, parsed in the
 slice of the event) and keeps the list of errors in lists of the module.  A
-build which waits for its end uses run_command; the keys of the foreground
-build (buildkeys, decision 16) are not kept, so Esc does not stop it.  The
+build which waits for its end starts the same job and waits with the
+primitive process_step (item C205, decision 16 below).  The
 primitives compile, compile_status, compile_output, compile_command, stop_job,
 next_error, previous_error, first_error, error_count, error_current,
 error_clear, error_parse, build_remote_rules and build_remote_answer are
@@ -452,6 +452,16 @@ in another way, that line goes.
     which runs behind the back of the editor, and poll with a slice of 25 ms
     notices an ended process soon enough.
 
+
+Update of 2026-12-09 (item C205): the wait is a macro now.  build::start_job
+starts the job as for a background build and loops on the primitive
+process_step until the end event of the job has been delivered.  The module
+registers the macro build::wait_key for the event key_filter for the time of
+the wait: Esc, Ctrl-Break and Ctrl-Pause stop the build (job_kill with
+SIGTERM; the next one with SIGKILL), every other key is taken and given to
+push_keys after the wait, at most 256 of them.  The test is test_interrupt
+of tests/test_macro_build.c.  The description below is the one of the C
+version which this replaces.
 
 16  The interruptible foreground build (C29).  While compile waits for a
     foreground build, build_wait (src/build.c) works in slices of 20 ms and

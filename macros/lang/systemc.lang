@@ -17,8 +17,8 @@
 # library.  The files are ordinary C++ files, so the language has the
 # extensions of C++ and is chosen only for a file which includes <systemc>,
 # <systemc.h>, <tlm>, <tlm.h> or a header of tlm_utils/ in its first 100
-# lines ("needs-first-lines systemc-include"); any other file of these
-# extensions is C or C++.  A modeline, the configuration and set_language
+# lines ("needs-first-lines include"); any other file of these extensions is C
+# or C++.  A modeline, the configuration and set_language
 # choose it for any file.  The raw string R"(...)" has no escapes and goes
 # over lines; a raw string with a delimiter (R"x(...)x") is read up to its
 # first quote which follows a parenthesis.  The member after "." or "->" is a
@@ -37,7 +37,7 @@ indent-mode smart
 aliases sc system-c
 trim-on-save true
 brace-styles true
-needs-first-lines systemc-include
+needs-first-lines include systemc systemc.h tlm tlm.h tlm_utils/
 
 line-comment //
 block-comment /* */

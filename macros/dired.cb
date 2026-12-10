@@ -310,6 +310,306 @@ module dired {
 
 
     /*
+     * The layout of a directory (item C192).  layout makes the lines of the
+     * entries of a directory for a dired buffer and gives its results in the
+     * variables lay_chunks, lay_names, lay_marks and lay_column, because a
+     * macro cannot have an out argument.  pick and mark_match work on the
+     * names (joined with slashes) and the marks (one character for each
+     * name) which layout gives.
+     */
+    list lay_chunks;    // The lines of the entries, in chunks of whole lines.
+    string lay_names;   // The names of the entries joined with slashes.
+    string lay_marks;   // One mark for each entry.
+    int lay_column;     // The column where the names start (from 1).
+    string lay_reason;  // Why layout failed, when it was not dir_list.
+    string mark_result; // The marks which mark_match made.
+
+
+    /* Whether a directory is the root, which has no parent. */
+    static int is_root(string path)
+    {
+        string rest;
+        int at;
+
+        rest = path;
+        if (is_remote(path)) {
+            rest = substr(path, 6, strlen(path) - 5);
+            at = index(rest, ":");
+            if (at > 0) {
+                rest = substr(rest, at + 1, strlen(rest));
+            }
+        }
+
+        return rest == "/";
+    }
+
+
+    /* The marks which the names had before: a map from a name to its mark.
+     * Returns the map, or 0 when no name had a mark. */
+    static int old_marks_map(string old_names, string old_marks)
+    {
+        list before;
+        int map;
+        int i;
+        int n;
+
+        if (trim(old_marks) == "") {
+            return 0;
+        }
+        before = list_split(old_names, "/");
+        map = map_new();
+        n = list_count(before);
+        if (n > strlen(old_marks)) {
+            n = strlen(old_marks);
+        }
+        i = 1;
+        while (i <= n) {
+            if (!map_has(map, list_get(before, i))) {
+                map_set(map, list_get(before, i), substr(old_marks, i, 1));
+            }
+            i++;
+        }
+
+        return map;
+    }
+
+
+    /* Lay out the entries of a directory.  The flags are those of dir_list,
+     * and 32 puts the entry ".." first (not at the root), whatever the
+     * pattern and the order; the pattern keeps the names which dir_match
+     * accepts (empty: all).  old_names and old_marks are the names and marks
+     * which a buffer had, so that a name keeps its mark.  Returns the number
+     * of entries, or -1 with the reason kept (at most 20000 entries are
+     * shown). */
+    int layout(string path, int flags, string pattern, string old_names,
+               string old_marks)
+    {
+        list names;
+        list modes;
+        list owners;
+        list sizes;
+        list times;
+        list e_name;
+        list e_mode;
+        list e_owner;
+        list e_size;
+        list e_time;
+        list fields;
+        string chunk;
+        string line;
+        string text;
+        string format;
+        string owner_format;
+        string size_format;
+        string mark;
+        string name;
+        string target;
+        int found;
+        int old;
+        int up;
+        int count;
+        int owner_width;
+        int size_width;
+        int i;
+
+        lay_chunks = [];
+        lay_names = "";
+        lay_marks = "";
+        lay_column = 0;
+        lay_reason = "";
+        found = dir_list(path, names, modes, owners, sizes, times,
+                         (flags & 15) + 16);
+        if (found < 0) {
+            return -1;
+        }
+        up = 0;
+        e_name = [];
+        e_mode = [];
+        e_owner = [];
+        e_size = [];
+        e_time = [];
+        i = 1;
+        while (i <= found) {
+            name = list_get(names, i);
+            if (name == "..") {
+                up = i;
+            } else if (name != "." &&
+                       (substr(name, 1, 1) != "." || (flags & 1) != 0) &&
+                       dir_match(pattern, name)) {
+                list_append(e_name, name);
+                list_append(e_mode, list_get(modes, i));
+                list_append(e_owner, list_get(owners, i));
+                list_append(e_size, list_get(sizes, i));
+                list_append(e_time, list_get(times, i));
+            }
+            i++;
+        }
+        count = list_count(e_name);
+        if (count > 20000) {
+            lay_reason = path + ": too many entries to show (the limit is "
+                + "20000)";
+
+            return -1;
+        }
+        if ((flags & 32) != 0 && up > 0 && !is_root(path)) {
+            list_insert(e_name, 1, "..");
+            if (is_remote(path) && file_stat(path_of(path, ".."), fields)) {
+                list_insert(e_mode, 1, list_get(fields, 3));
+                list_insert(e_owner, 1, list_get(fields, 4));
+                list_insert(e_size, 1, list_get(fields, 2));
+                list_insert(e_time, 1, list_get(fields, 5));
+            } else {
+                list_insert(e_mode, 1, list_get(modes, up));
+                list_insert(e_owner, 1, list_get(owners, up));
+                list_insert(e_size, 1, list_get(sizes, up));
+                list_insert(e_time, 1, list_get(times, up));
+            }
+            count++;
+        }
+        owner_width = 0;
+        size_width = 0;
+        i = 1;
+        while (i <= count) {
+            if (strlen(list_get(e_owner, i)) > owner_width) {
+                owner_width = strlen(list_get(e_owner, i));
+            }
+            if (strlen(list_get(e_size, i)) > size_width) {
+                size_width = strlen(list_get(e_size, i));
+            }
+            i++;
+        }
+        owner_format = "%s";
+        if (owner_width > 0) {
+            owner_format = sprintf_text("%%-%ds", owner_width);
+        }
+        size_format = "%s";
+        if (size_width > 0) {
+            size_format = sprintf_text("%%%ds", size_width);
+        }
+        format = "%s %s " + owner_format + " " + size_format + " %-16s %s";
+        old = old_marks_map(old_names, old_marks);
+        chunk = "";
+        lay_marks = "";
+        i = 1;
+        while (i <= count) {
+            name = list_get(e_name, i);
+            mark = " ";
+            if (old != 0 && map_has(old, name)) {
+                mark = map_get(old, name);
+            }
+            sprintf(line, format, mark, list_get(e_mode, i),
+                    list_get(e_owner, i), list_get(e_size, i),
+                    list_get(e_time, i), shown(name));
+            text = substr(list_get(e_mode, i), 1, 1);
+            if (text == "d") {
+                line += "/";
+            } else if (text == "l" && file_stat(path_of(path, name), fields)) {
+                target = list_get(fields, 7);
+                if (target != "") {
+                    line += " -> " + shown(target);
+                }
+            }
+            line += "\n";
+            if (chunk != "" && strlen(chunk) + strlen(line) > 60000) {
+                list_append(lay_chunks, chunk);
+                chunk = "";
+            }
+            chunk += line;
+            lay_marks += mark;
+            i++;
+        }
+        if (chunk != "") {
+            list_append(lay_chunks, chunk);
+        }
+        if (old != 0) {
+            map_free(old);
+        }
+        lay_names = list_join(e_name, "/");
+        if (strlen(lay_names) > 1000000) {
+            lay_reason = path + ": the names are too long to show";
+            lay_chunks = [];
+            lay_names = "";
+            lay_marks = "";
+
+            return -1;
+        }
+        lay_column = 2 + 10 + 1 + owner_width + 1 + size_width + 1 + 16 + 1 +
+            1;
+
+        return count;
+    }
+
+
+    /* The names of the entries which have the mark "kind" (one character)
+     * in the marks.  "names" is the names joined with slashes and "marks"
+     * has one character for each of them, as layout gives them. */
+    list pick(string blob, string marks, string kind)
+    {
+        list picked;
+        list names;
+        int i;
+        int n;
+
+        picked = [];
+        if (kind == "") {
+            return picked;
+        }
+        names = list_split(blob, "/");
+        n = strlen(marks);
+        if (n > list_count(names)) {
+            n = list_count(names);
+        }
+        i = 1;
+        while (i <= n) {
+            if (substr(marks, i, 1) == substr(kind, 1, 1)) {
+                list_append(picked, list_get(names, i));
+            }
+            i++;
+        }
+
+        return picked;
+    }
+
+
+    /* Put a star in the marks of every entry whose name matches the pattern
+     * as dir_match says; a mark which is not a blank stays.  The new marks
+     * are in mark_result.  Returns how many names match. */
+    int mark_match(string pattern, string blob, string marks)
+    {
+        list names;
+        string name;
+        string mark;
+        int count;
+        int i;
+        int n;
+
+        names = list_split(blob, "/");
+        n = strlen(marks);
+        count = 0;
+        mark_result = "";
+        i = 1;
+        while (i <= n) {
+            mark = substr(marks, i, 1);
+            name = "";
+            if (i <= list_count(names)) {
+                name = list_get(names, i);
+            }
+            if (i <= list_count(names) && name != ".." &&
+                dir_match(pattern, name)) {
+                count++;
+                if (mark == " ") {
+                    mark = "*";
+                }
+            }
+            mark_result += mark;
+            i++;
+        }
+
+        return count;
+    }
+
+
+    /*
      * Make the text of a dired buffer from the directory.  The marks of
      * names which are still there stay.  The cursor goes to the name "keep"
      * if there is one, else to the line "line" (or the last entry).  Returns
@@ -353,14 +653,17 @@ module dired {
         if (list_get(firsts, k) != 0) {
             flags = flags + 2;
         }
-        count = dir_layout(list_get(dirs, k), flags, list_get(narrows, k),
-                           list_get(blobs, k), list_get(marks, k), chunks,
-                           blob, new_marks, column);
+        count = layout(list_get(dirs, k), flags, list_get(narrows, k),
+                       list_get(blobs, k), list_get(marks, k));
         if (count < 0) {
             error("%s", reason());
 
             return 0;
         }
+        chunks = lay_chunks;
+        blob = lay_names;
+        new_marks = lay_marks;
+        column = lay_column;
         list_set(counts, k, count);
         list_set(columns, k, column);
         list_set(marks, k, new_marks);
@@ -508,6 +811,12 @@ module dired {
     {
         string text;
 
+        if (lay_reason != "") {
+            text = lay_reason;
+            lay_reason = "";
+
+            return text;
+        }
         inq_dir_error(text);
 
         return text;
@@ -701,7 +1010,7 @@ module dired {
         list names;
         string name;
 
-        dir_pick(list_get(blobs, k), list_get(marks, k), "*", names);
+        names = pick(list_get(blobs, k), list_get(marks, k), "*");
         if (list_count(names) == 0) {
             name = cursor_name(k);
             if (name != "" && name != "..") {
@@ -1221,9 +1530,8 @@ module dired {
 
             return;
         }
-        n = dir_mark_match(answer, list_get(blobs, k), list_get(marks, k),
-                           new_marks);
-        list_set(marks, k, new_marks);
+        n = mark_match(answer, list_get(blobs, k), list_get(marks, k));
+        list_set(marks, k, mark_result);
         redraw(k, cursor_name(k));
         message("%s marked.", files_text(n));
     }
@@ -1358,7 +1666,7 @@ module dired {
         if (busy()) {
             return;
         }
-        dir_pick(list_get(blobs, k), list_get(marks, k), "D", names);
+        names = pick(list_get(blobs, k), list_get(marks, k), "D");
         n = list_count(names);
         if (n == 0) {
             message("No files are marked for deletion.");

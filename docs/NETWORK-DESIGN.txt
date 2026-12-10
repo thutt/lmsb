@@ -367,11 +367,12 @@ name at a prompt) reads that cache; a directory which is not there is an error
 with the reason.  remdir_change builds a short script for sh, calls
 remote_exec and reads the answer (the changes forget the directories they
 touch).  The primitives of src/macro_dir.c take a name /ssh:HOST:/PATH in
-dir_list, dir_layout, file_stat, dir_absolute (the prefix stays, the dots are
+dir_list, file_stat, dir_absolute (the prefix stays, the dots are
 taken out of the path) and in the changes (rename_file, copy_file,
 make_directory, delete_file, chmod_file; one host only).  The entries come out
 of read_entries as for a local directory, with the owner as text; so the sort,
-the narrowing, the layout and the keys of dired are the same code.  dired.cb
+the narrowing, the layout (dired::layout) and the keys of dired are the same
+code.  dired.cb
 reads a remote directory first (show and build call remote::fetch_dir, and the
 answer calls dired::fetched or dired::refetched) and takes the parent of a
 remote name through dir_absolute.  complete_path (src/complete.c) asks the

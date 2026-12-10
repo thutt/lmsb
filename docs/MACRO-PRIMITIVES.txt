@@ -956,11 +956,17 @@ module macros/autosave.cb does the work on the events of the core.)
   set_search_pattern     done.  set_search_pattern (search, translate,
                          replacement): puts the last patterns back (a restored
                          session).  Returns 1.
+  set_translate_command  done.  C197.  set_translate_command (command): the
+                         macro command which the mode 2 of translate runs
+                         for each match (the place of the match, the
+                         replacement); it answers y n g o as a number, 0
+                         stops.  The first one is search::translate_choice.
+                         Returns the command set before.
   translate              done.  translate (pattern, replacement, regexp, case,
                          direction, block, mode): replaces the matches from
                          the cursor, forward if "direction" is not 0.  The mode
                          is 0 the first match only, 1 all of them, 2 ask for
-                         each (the question "Change [Yes|No|Global|One]?" with
+                         each (a macro asks "Change [Yes|No|Global|One]?" with
                          the keys y n g o; Esc stops).  The replacement has
                          \0 to \9, \c, \n, \t, \xHH, \\, \U, \L, \E.  Returns
                          the number of replacements.  One step of undo.  The
@@ -1378,15 +1384,11 @@ docs/MACRO-REFERENCE.txt, the module in docs/DIRED.txt.  All are new names.
                          link; "/", "." and ".." and names ending in them are
                          refused; it never asks.
   chmod_file             done (new).  chmod_file (path, mode): 0 to 07777.
-  dir_layout             done (new).  dir_layout (path, flags, pattern,
-                         old_names, old_marks, text, names, marks, column):
-                         the lines of a dired buffer for a directory (in
-                         chunks), the names joined with slashes, the marks
-                         and the column of the names.  Returns the count.
-  dir_pick               done (new).  dir_pick (names, marks, kind, picked):
-                         the names which have a mark.  Returns how many.
-  dir_mark_match         done (new).  dir_mark_match (pattern, names, marks,
-                         new_marks): a star for the names which match.
+  dir_layout             removed (C192); now the macro dired::layout over
+                         dir_list and file_stat (results in dired::lay_names,
+                         lay_marks, lay_chunks and lay_column).
+  dir_pick               removed (C192); now the macro dired::pick.
+  dir_mark_match         removed (C192); now the macro dired::mark_match.
   set_buffer_keyboard    done (new).  set_buffer_keyboard (map): the key map
                          of the current buffer (0 for none); returns the old
                          one.  Keys are looked up in it as in the local map.
@@ -1442,6 +1444,11 @@ macro sources of the original.
                          both ends included, to the cursor.
   process                done.  C62.  Runs keys until a key runs exit, which
                          then only ends this process.
+  process_step           done.  C205.  One turn of the loop of the editor: an
+                         event of the window is handled (a key goes through
+                         the event key_filter) and the queued events of the
+                         core are delivered.  Returns 1, or 0 when the window
+                         was closed.  compile::build_now waits with it.
 
 Missing, by what they need
 --------------------------

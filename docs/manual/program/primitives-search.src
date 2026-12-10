@@ -109,7 +109,9 @@ error "No such group in pattern." (status 2, nothing changes).  The modes of
 translate are 0 (the first match only), 1 (all matches) and 2 (ask for each
 match).  The question is "Change [Yes|No|Global|One]?": {k:y} changes and goes
 on, {k:n} goes on, {k:g} changes all the others without asking, {k:o} changes
-this one and stops, {k:Esc} stops.  A whole translate is one step of undo.
+this one and stops, {k:Esc} stops.  The question is asked by a macro command,
+which {x:prog-primitives-search-set-translate-command} can replace.  A whole
+translate is one step of undo.
 
 The keys of search are in the key table {c:macros/keytables/default.keys}:
 {k:F5} and {k:Alt-s} search forward, {k:Alt-p} backward, {k:Shift-F5} again in
@@ -323,6 +325,32 @@ Result: 1.
 Messages: none.
 Related: {c:inq_search_pattern},
 {x:prog-primitives-search-inq-search-pattern}.
+
+.h3 set_translate_command [prog-primitives-search-set-translate-command]
+Sets the command which a translate in the mode 2 runs for each match to ask
+whether to change it.  The cursor is at the start of the match when the
+command runs.  Its arguments are the line and the column of the start of the
+match, the line and the column of its end (all from one), and the replacement
+as it was given.  It answers with the number of a key: y (121) changes the
+match, n (110) leaves it, g (103) changes it and all the others without asking,
+o (111) changes it and stops; any other answer, a command which fails and no
+command at all stop the translate, with the status 5.  The first command is
+{c:search::translate_choice}, which asks the question "Change
+[Yes|No|Global|One]?" with {c:ask_key}.  The command must not change the
+text.
+.code
+set_translate_command (string command)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:command} | a string (at most 127 bytes), or "" for none
+.end
+Result: The command which was set before.
+Messages: none.
+Errors: A command of more than 127 bytes is an error of the macro.
+Related: {c:translate}, {x:prog-primitives-search-translate},
+{c:ask_key}, {x:prog-primitives-dialogs-ask-key}.
 
 .h3 translate [prog-primitives-search-translate]
 Replaces the matches from the cursor, forward if direction is not 0, else

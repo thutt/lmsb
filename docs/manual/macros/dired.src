@@ -97,6 +97,30 @@ directory, whatever the order and the pattern.  It cannot be marked: {k:m},
 {k:u} and {k:d} show the error "The entry .. cannot be marked.", {k:%} {k:m}
 does not mark it, and a command that works on files refuses it.
 
+.h3 The layout macros [mac-dired-layout]
+The text of a listing is made by three macros of the module, which other
+modules may call.  {c:dired::layout} (path, flags, pattern, {c:old_names},
+{c:old_marks}) reads the directory with {c:dir_list} and makes the lines of
+the entries.  The flags are those of {c:dir_list}, and 32 puts "../" first
+(not at the root).  The pattern keeps the names which {c:dir_match} accepts
+(empty: all).  {c:old_names} and {c:old_marks} are the names (joined with
+slashes) and the marks (one character for each name) which the buffer had
+before, so that
+a name keeps its mark.  It returns the number of entries, or -1 with the
+reason kept (the reason of {c:inq_dir_error}, or "too many entries to show",
+or "the names are too long to show"; the module shows it).  Its results are in
+the variables {c:dired::lay_chunks} (the lines, in chunks of whole lines of at
+most 60000 bytes), {c:dired::lay_names} (the names joined with slashes),
+{c:dired::lay_marks} and {c:dired::lay_column} (where the names start, from
+1); a macro cannot have an out argument.
+
+{c:dired::pick} (names, marks, kind) returns the list of the names which have
+the mark {c:kind} (one character).  {c:dired::mark_match} (pattern, names,
+marks) puts a star in the marks of the names which match the pattern as
+{c:dir_match} says (a mark which is not a blank stays, and "../" is never
+marked) and returns how many match; the new marks are in
+{c:dired::mark_result}.
+
 .h3 dired::here [mac-dired-here]
 The command shows the directory of the file of the current buffer in the
 current window, with the cursor on the name of the file.  In a listing it

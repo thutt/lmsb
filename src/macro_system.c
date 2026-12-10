@@ -28,6 +28,7 @@
 #include "config.h"
 #include "conv.h"
 #include "files.h"
+#include "macro_core.h"
 #include "macro_vm.h"
 #include "statedir.h"
 #include "version.h"
@@ -42,6 +43,9 @@
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
+
+/* The time which process_step gives to the events of the core. */
+#define STEP_BUDGET_MS 50
 
 #define VERSION_NOTICE "lmsb version " LMSB_VERSION \
     ", Copyright (c) 2026 Logic Magicians Software."
@@ -550,6 +554,78 @@ prim_process(struct macro_call *call)
 
 
 /*
+ * Deliver the queued events of the core (the output and the end of the jobs
+ * among them) for process_step: the loop of the editor does not deliver them
+ * while a macro waits in process.  Without a window loop (rest is not zero)
+ * the pipes of the jobs are read here too, and a little rest is taken when
+ * there was nothing to deliver.  The state of the engine is kept as
+ * process_event keeps it.
+ */
+static void
+process_deliver(struct macro_engine *engine, struct macro_editor *ed,
+                int rest)
+{
+    struct macro_frame *frame = engine->frame;
+    struct macro_error error = engine->error;
+    unsigned long steps = engine->steps;
+    int failed = engine->failed;
+    int refused = engine->refused_in_run;
+    struct timespec pause = { 0, 2000000 };
+    size_t done;
+
+    engine->frame = NULL;
+    engine->failed = 0;
+    engine->refused_in_run = 0;
+    engine->refusal_last = 0;
+    ed->core->modal = 1;
+    if (rest != 0) {
+        macro_core_poll(ed->core);
+    }
+    done = macro_core_deliver(ed->core, STEP_BUDGET_MS);
+    ed->core->modal = 0;
+    engine->frame = frame;
+    engine->error = error;
+    engine->steps = steps;
+    engine->failed = failed;
+    engine->refused_in_run = refused;
+    if (done == 0 && rest != 0) {
+        nanosleep(&pause, NULL);
+    }
+}
+
+
+/*
+ * process_step (): do one turn of what process does, then return.  With a
+ * window loop it waits for one event, handles it (a key goes through the
+ * event key_filter first) and delivers the events of the core and the jobs.
+ * Without one, only the jobs and the events of the core go on.  Returns 1
+ * when the editor goes on and 0 when it is about to end (the window was
+ * closed).
+ */
+static int
+prim_process_step(struct macro_call *call)
+{
+    struct macro_editor *ed = editor_of(call);
+    int more = 1;
+
+    if (ed->process != NULL) {
+        ed->process_depth++;
+        more = process_event(call->engine, ed);
+        if (ed->core != NULL) {
+            process_deliver(call->engine, ed, 0);
+        }
+        ed->process_depth--;
+    } else if (ed->core != NULL) {
+        ed->process_depth++;
+        process_deliver(call->engine, ed, 1);
+        ed->process_depth--;
+    }
+
+    return macro_return_int(call, more);
+}
+
+
+/*
  * clock_ms (): the milliseconds of a clock which never goes back, from an
  * unspecified start, to measure a time which passed.  An editor which has a
  * fixed time (the tests) gives that time in seconds, in milliseconds.
@@ -707,6 +783,7 @@ static const struct macro_primitive primitives[] = {
     { "clock_ms", "", prim_clock_ms },
     { "version", "*", prim_version },
     { "process", "", prim_process },
+    { "process_step", "", prim_process_step },
     { "inq_pid", "", prim_inq_pid },
     { "inq_uid", "", prim_inq_uid },
     { "pid_alive", "i", prim_pid_alive },

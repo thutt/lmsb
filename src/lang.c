@@ -269,6 +269,8 @@ lang_free(struct language *lang)
     words_free(&lang->patterns);
     words_free(&lang->interpreters);
     words_free(&lang->first_line_extensions);
+    words_free(&lang->unless_starts);
+    words_free(&lang->include_names);
     words_free(&lang->aliases);
     words_free(&lang->indent_after_unmatched);
     free(lang->hook);
@@ -1035,16 +1037,21 @@ parse_form(struct reader *reader, const char *name, char **rest, size_t n)
         return 0;
     }
     if (strcmp(name, "unless-first-line") == 0 && n == 1) {
-        if (strcmp(rest[0], "make-rule") == 0) {
-            lang->unless_make_rule = 1;
-        } else if (strcmp(rest[0], "fsharp") == 0) {
-            lang->unless_fsharp = 1;
-        } else {
+        if (strcmp(rest[0], "make-rule") != 0) {
+            return fail(reader, "unknown kind of first line \"%s\"",
+                        rest[0]);
+        }
+        lang->unless_make_rule = 1;
+
+        return 0;
+    }
+    if (strcmp(name, "unless-first-line") == 0 && n >= 2) {
+        if (strcmp(rest[0], "starts") != 0) {
             return fail(reader, "unknown kind of first line \"%s\"",
                         rest[0]);
         }
 
-        return 0;
+        return add_all(reader, &lang->unless_starts, rest + 1, n - 1);
     }
     if (strcmp(name, "extensions-if-first-line") == 0 && n >= 2) {
         if (strcmp(rest[0], "clause") != 0) {
@@ -1055,14 +1062,14 @@ parse_form(struct reader *reader, const char *name, char **rest, size_t n)
         return add_all(reader, &lang->first_line_extensions, rest + 1,
                        n - 1);
     }
-    if (strcmp(name, "needs-first-lines") == 0 && n == 1) {
-        if (strcmp(rest[0], "systemc-include") != 0) {
+    if (strcmp(name, "needs-first-lines") == 0 && n >= 2) {
+        if (strcmp(rest[0], "include") != 0) {
             return fail(reader, "unknown kind of first lines \"%s\"",
                         rest[0]);
         }
         lang->needs_include = 1;
 
-        return 0;
+        return add_all(reader, &lang->include_names, rest + 1, n - 1);
     }
     if (strcmp(name, "key-mark") == 0 && n == 1) {
         return parse_bytes(reader, name, rest[0], lang->key_mark,

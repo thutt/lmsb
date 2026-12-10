@@ -141,14 +141,17 @@ Names and files
                               with a comment mark of D is no rule, and so
                               is "import a.b : c;" (a target has a "." or a
                               "/" and no blank inside).  d.lang says it.
-  needs-first-lines systemc-include
+  needs-first-lines include NAME...
                               The language fits a file only when one of its
                               first 100 lines (LANG_FIRST_LINES) is an include
-                              of a header of SystemC: "#include" (blanks may
+                              of a listed header: "#include" (blanks may
                               stand around the "#"), then <NAME> or "NAME",
                               where NAME, without the part before the last
-                              "/", is systemc, systemc.h, tlm or tlm.h, or
-                              NAME starts with tlm_utils/.  The rule of the
+                              "/", is one of the words, or NAME starts with a
+                              word which ends with a slash (a directory) and
+                              has something after it.  systemc.lang lists
+                              systemc systemc.h tlm tlm.h tlm_utils/.  The
+                              rule of the
                               extension takes such a language before the
                               others of the same extension when the text has
                               the include, and passes over it when it has
@@ -160,14 +163,18 @@ Names and files
                               are stronger.  systemc.lang says it and shares
                               the extensions of c.lang.
 
-  unless-first-line fsharp    The language does not fit a file whose first
-                              line is the first line of an F# file: it
-                              starts in the first column with "//", "(*",
-                              "[<", "module ", "namespace ", "open ", "let
-                              ", "#light", "#r ", "#load ", "#nowarn" or
-                              "#if " (a file foo.fs is Forth or F#).  The
-                              effect is that of make-rule; forth.lang says
-                              it.  Both lines may stand in one file.
+  unless-first-line starts WORD...
+                              The language does not fit a file whose first
+                              line starts, in the first column, with one of
+                              the words (the bytes are compared; a word with
+                              a blank is in quotes, and the line may stand
+                              more than once to add words).  forth.lang lists
+                              "//", "(*", "[<", "module ", "namespace ",
+                              "open ", "let ", "#light", "#r ", "#load ",
+                              "#nowarn" and "#if ", the start of an F# file (a
+                              file foo.fs is Forth or F#).  The effect is that
+                              of make-rule; the lines may stand together in
+                              one file.
 
 The registry which uses these three lines, and the order of its rules, are in
 docs/LANGUAGE-DESIGN.txt.

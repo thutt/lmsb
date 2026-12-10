@@ -7761,6 +7761,18 @@ whole translate is one step of undo.
       not 0.  Returns the number of replacements.  The cursor ends after the
       last replacement.
 
+  set_translate_command (string command)
+      Sets the command which a translate in the mode 2 runs for each match to
+      ask whether to change it, with the cursor at the start of the match and
+      these arguments: the line and the column of the start of the match, the
+      line and the column of its end (from one) and the replacement as it was
+      given.  It answers with the number of a key: 121 (y) changes the match,
+      110 (n) leaves it, 103 (g) changes it and all the others, 111 (o)
+      changes it and stops; anything else, a failing command and no command
+      ("") stop the translate (status 5).  The command must not change the
+      text.  The first command is search::translate_choice.  Returns the
+      command which was set before.
+
   translate_again ()
       The last translate again, in its direction and mode.  Returns the
       number of replacements ("No previous translate pattern." if there was
@@ -9139,28 +9151,6 @@ is "YYYY-MM-DD HH:MM" in the local time of the file.
       octal numbers with a leading 0 in a command string,
       and atoi (text, 8) in a macro).  Returns 1, or 0 with the reason kept.
 
-  dir_layout (string path, int flags, string pattern, string old_names,
-              string old_marks, out list text, out string names,
-              out string marks, out int column)
-      Lays out a directory for a dired buffer.  The flags and the order are
-      those of dir_list; only the names which dir_match accepts with the
-      pattern are used.  Flag 32 puts the entry ".." first, except for the path
-      "/", whatever the pattern and the order (the entry is counted).  The text
-      is a list of strings, each of whole lines, one line for each entry: the
-      mark, the mode, the owner, the size (right aligned), the time and the
-      name (a line feed in it written \n, a "/" after a directory, " -> TARGET"
-      after a link), with every column as wide as its widest entry.  The names
-      are all the names joined with slashes (which no name has), the marks have
-      one character for each entry: the mark which the name had in old_names
-      (joined with slashes) and old_marks, else a blank.  The column is where
-      the names start (from 1).  Returns the number of entries, or -1 with the
-      reason kept.  More than 20000 entries, or names which together are longer
-      than a million bytes, are refused.
-
-  dir_pick (string names, string marks, string kind, out list picked)
-      The names which have the mark kind (one character) in the marks, as
-      dir_layout gives them.  Returns how many.
-
   dircache_forget (string path)
       Forgets the entries of a directory which dircache_put kept; an empty
       path forgets all of them.  Returns 1.
@@ -9171,7 +9161,7 @@ is "YYYY-MM-DD HH:MM" in the local time of the file.
 
   dircache_put (string path, string text)
       Keeps the entries of a directory which a macro has read, for dir_list,
-      dir_layout, file_stat and the completion of a name /ssh:HOST:/DIR.
+      file_stat and the completion of a name /ssh:HOST:/DIR.
       The text has a line for each entry, the fields separated by tabs: the
       type letter, the mode in octal, the owner, the size, the time in
       seconds, the target of a link, the type letter of what a link leads
@@ -9190,12 +9180,6 @@ is "YYYY-MM-DD HH:MM" in the local time of the file.
       The macro command which is queued, with the whole name of a directory,
       when the completion of a name finds the directory missing; it runs as
       the module of the caller.  An empty command takes it away.  Returns 1.
-
-  dir_mark_match (string pattern, string names, string marks,
-                  out string new_marks)
-      The marks with a star for every name which dir_match accepts with the
-      pattern, but never for ".."; a mark which is not a blank stays.
-      Returns how many names match.
 
   set_buffer_keyboard (int map)
       The keys of the current buffer are looked up in this key map (9.15)
@@ -9861,6 +9845,30 @@ of the file system is not an error of the macro: it writes a message and gives
       editor
       run process_demo::none
       result 0
+
+  process_step ()
+      Does one turn of what process does and returns: it waits for one event
+      of the window and handles it (a key goes through the event key_filter
+      first), and it delivers the queued events of the core, which include
+      the output and the end of the jobs, because the loop of the editor does
+      not deliver them while a macro waits.  With no window only the jobs and
+      the events go on, with a short rest.  A macro which waits for something
+      that an event brings calls it in a loop; a key filter which takes the
+      keys keeps the editor from running commands meanwhile.  Returns 1 when
+      the editor goes on, 0 when the window was closed.
+
+  [step_demo.cb]
+      module step_demo {
+          // With no window the turn only gives the events of the core.
+          int one(void)
+          {
+              return process_step();
+          }
+      }
+  [step_demo.expect]
+      editor
+      run step_demo::one
+      result 1
 
   beep ()
       Rings the bell of the window.  Returns 1.
@@ -11066,12 +11074,9 @@ names, with the place where each is described.
   delete_macro                       9.4
   detect_language                    9.12
   dir_absolute                       9.22
-  dir_layout                         9.22
   dir_list                           9.22
-  dir_mark_match                     9.22
   dir_match                          9.22
   dir_names                          9.22
-  dir_pick                           9.22
   dircache_forget                    9.22
   dircache_has                       9.22
   dircache_miss                      9.22
@@ -11523,6 +11528,7 @@ names, with the place where each is described.
   prev_window                        9.9
   prev_word                          9.6
   process                            9.25
+  process_step                       9.25
   prompt::command                    9.14
   prompt::file                       9.14
   prompt::history_add                9.10
@@ -11644,6 +11650,7 @@ names, with the place where each is described.
   set_search                         9.17
   set_search_pattern                 9.17
   set_top_left                       9.9
+  set_translate_command              9.17
   set_undo_limit                     9.8
   set_window                         9.9
   slide_in                           9.12

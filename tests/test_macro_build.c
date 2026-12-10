@@ -2414,6 +2414,99 @@ test_real_table(void)
 }
 
 
+/* The keys which the hook of the wait for a build gives, one for each turn
+ * of process_step: a key name, or "" for a turn with no key. */
+static const char *const *wait_keys;
+static size_t wait_next;
+static size_t wait_count;
+
+
+static int
+scripted_wait(void *context)
+{
+    struct timespec pause = { 0, 2000000 };
+
+    LMSB_UNUSED(context);
+    if (wait_next < wait_count) {
+        const char *key = wait_keys[wait_next];
+
+        wait_next++;
+        if (key[0] != '\0') {
+            editor_key(&editor, key, key, 0);
+        }
+    }
+    editor_poll(&editor);
+    nanosleep(&pause, NULL);
+
+    return 1;
+}
+
+
+/* The interruption of a build which is waited for (item C205): the keys
+ * Esc, Ctrl-Break and Ctrl-Pause stop it, any other key is kept for the
+ * editor, and a second stop key kills what ignores the first. */
+static void
+test_interrupt(void)
+{
+    static const char *const typed_then_esc[] = { "a", "b", "", "Esc" };
+    static const char *const ctrl_break[] = { "", "Ctrl-Break" };
+    static const char *const ctrl_pause[] = { "Ctrl-Pause" };
+    static const char *const twice[] = { "", "", "Esc", "", "Esc" };
+    time_t began;
+
+    start_editor();
+    open_file("main.xx");
+    editor.macros.process = scripted_wait;
+
+    /* Esc ends a build which would run for a day; the other keys are
+     * pushed back in order. */
+    wait_keys = typed_then_esc;
+    wait_count = sizeof typed_then_esc / sizeof typed_then_esc[0];
+    wait_next = 0;
+    began = time(NULL);
+    CHECK(compile_cmd("echo 'a.c:1:1: error: x'; sleep 86400", 0) == 4);
+    CHECK(time(NULL) - began < 20);
+    CHECK(message_is("Build stopped.", 1));
+    CHECK(build_state() == 4);
+    CHECK(run("return build::count(0);") == 1);
+    CHECK(run("return inq_kbd_char();") == 'a');
+    CHECK(run("return read_char();") == 'a');
+    CHECK(run("return read_char();") == 'b');
+    CHECK(run("return inq_kbd_char();") == 0);
+    CHECK(editor.macros.process_depth == 0);
+
+    /* A stopped build can be followed by another one at once. */
+    wait_next = wait_count;
+    CHECK(compile_cmd("echo fine", 0) == 2);
+
+    /* Ctrl-Break and Ctrl-Pause are stop keys too. */
+    wait_keys = ctrl_break;
+    wait_count = sizeof ctrl_break / sizeof ctrl_break[0];
+    wait_next = 0;
+    CHECK(compile_cmd("sleep 86400", 0) == 4);
+    wait_keys = ctrl_pause;
+    wait_count = sizeof ctrl_pause / sizeof ctrl_pause[0];
+    wait_next = 0;
+    CHECK(compile_cmd("sleep 86400", 0) == 4);
+
+    /* A build which ignores SIGTERM is killed by the second stop key. */
+    wait_keys = twice;
+    wait_count = sizeof twice / sizeof twice[0];
+    wait_next = 0;
+    CHECK(compile_cmd("trap '' TERM; while :; do sleep 86400 & wait $!; "
+                      "done", 0) == 4);
+    CHECK(message_is("Build stopped.", 1));
+    CHECK(run("return csa();") == 4);
+    CHECK(var_int("a") == 9);
+
+    /* The key filter is gone and no key was kept. */
+    CHECK(run("return inq_kbd_char();") == 0);
+    wait_next = wait_count;
+    editor.macros.process = NULL;
+    stop_editor();
+}
+
+
 int
 main(void)
 {
@@ -2451,6 +2544,7 @@ main(void)
     test_foreground_compile();
     test_background_and_incremental();
     test_stop();
+    test_interrupt();
     test_warnings_only();
     test_output_and_bytes();
     test_table_commands();

@@ -90,7 +90,9 @@ module build {
     int truncated;
     int user_stopped;
     int limit;          /* The most bytes of output; 0 for the default. */
-    int cut;            /* The foreground output was cut at the limit. */
+    int stops;          /* Keys which stopped the build being waited for. */
+    string typed;       /* Keys typed during that wait, names with blanks. */
+    int typed_count;
     list out;           /* The lines of the output. */
     string command;
     string directory;
@@ -1693,95 +1695,72 @@ module build {
     }
 
 
-    /* Start the job.  "line" is what the shell runs, in "run_in" ("" for the
-     * working directory); "dir" is what the names of the errors are relative
-     * to, and "pre" goes before the whole names of the errors (the name of
-     * another computer, or ""); "foreground" runs it to its end at once.
-     * Returns "" or the sentence which says why it did not start. */
-    /* Keep the lines of an output as far as the limit of the bytes goes (a
-     * line counts with its line end); sets cut when something was dropped. */
-    static list cut_output(list lines)
+    /* The event key_filter while a build is waited for.  Esc, Ctrl-Break and
+     * Ctrl-Pause end the build (SIGTERM, and SIGKILL for the next one); any
+     * other key is kept and given back to the editor after the wait.  Every
+     * key is taken, so that no command runs while the build runs. */
+    int wait_key(string name, string text)
     {
-        list kept;
-        string text;
-        int used;
-        int i;
-        int n;
-
-        cut = 0;
-        used = 0;
-        n = list_count(lines);
-        i = 0;
-        while (i < n && cut == 0) {
-            i++;
-            text = list_get(lines, i);
-            if (used + strlen(text) > limit) {
-                cut = 1;
-                if (used < limit) {
-                    list_append(kept, substr(text, 1, limit - used));
-                }
-            } else {
-                list_append(kept, text);
-                used += strlen(text) + 1;
-            }
+        if (state != 1 || job == 0) {
+            return 0;
         }
-        return kept;
+        if (name == "Esc" || name == "Ctrl-Break" || name == "Ctrl-Pause") {
+            user_stopped = 1;
+            job_kill(job, stops > 0);
+            stops++;
+            return 1;
+        }
+        if (typed_count < 256 && index(name, " ") == 0) {
+            typed = typed + " " + name;
+            typed_count++;
+        }
+        return 1;
     }
 
 
+    /* Wait for the end of the build which was started: the editor goes on
+     * (the window is drawn, the output is parsed as it comes, the events
+     * and the keys are handled) until the end event of the job.  A key
+     * which stops the build ends the wait too, when the job has ended; the
+     * keys which were typed meanwhile are pushed back afterwards. */
+    static void wait_end(void)
+    {
+        typed = "";
+        typed_count = 0;
+        stops = 0;
+        event_register("key_filter", "build::wait_key");
+        while (state == 1) {
+            if (process_step() == 0 && stops == 0) {
+                user_stopped = 1;
+                job_kill(job, 1);
+                stops++;
+            }
+        }
+        event_unregister("key_filter", "build::wait_key");
+        if (typed != "") {
+            push_keys(typed);
+        }
+        typed = "";
+    }
+
+
+    /* Start the job.  "line" is what the shell runs, in "run_in" ("" for the
+     * working directory); "dir" is what the names of the errors are relative
+     * to, and "pre" goes before the whole names of the errors (the name of
+     * another computer, or ""); "foreground" waits for its end, see
+     * wait_end.  Returns "" or the sentence which says why it did not
+     * start. */
     static string start_job(string line, string run_in, string cmd,
                             string dir, string pre, int only, int foreground)
     {
-        list lines;
-        list caps;
-        string shell;
         int id;
-        int status;
-        int i;
-        int n;
 
         if (state == 1) {
             return "A build is running; stop it first.";
         }
-        if (foreground) {
-            if (run_in != "" && exist(run_in) == 0) {
-                return "Cannot change to the directory " + run_in +
-                    ": No such file or directory.";
-            }
-            shell = line;
-            if (run_in != "") {
-                shell = "cd " + shell_quote(run_in) + " && " + line;
-            }
-            out = [];
-            cut = 0;
-            parse_start(dir, only, pre);
-            state = 1;
-            exit_status = 0;
-            truncated = 0;
-            user_stopped = 0;
-            command = cmd;
-            directory = dir;
-            status = run_command(shell, lines);
-            if (status < 0) {
-                state = 0;
-                return inq_core_error();
-            }
-            if (limit > 0) {
-                lines = cut_output(lines);
-            }
-            out = lines;
-            n = list_count(lines);
-            i = 0;
-            while (i < n) {
-                i++;
-                parse_line(list_get(lines, i), i - 1);
-            }
-            if (status >= 256) {
-                finish(status - 256, 1, cut);
-            } else {
-                finish(status, 0, cut);
-            }
-            return "";
+        if (foreground && run_in != "" && exist(run_in) == 0) {
+            return "Cannot change to the directory " + run_in +
+                ": No such file or directory.";
         }
         id = job_start([line], ["LC_MESSAGES=C", "TERM=dumb"], run_in,
                        ["build::on_out", "", "build::on_end"], "", 1 + 4,
@@ -1798,6 +1777,9 @@ module build {
         user_stopped = 0;
         command = cmd;
         directory = dir;
+        if (foreground) {
+            wait_end();
+        }
         return "";
     }
 

@@ -220,6 +220,19 @@ module search {
     }
 
 
+    /* The question of a translate which asks for each match: the command of
+     * the primitive set_translate_command.  The cursor is at the start of
+     * the match, which ends at (end_line, end_column); replacement is the
+     * replacement text as it was typed.  The answer is the key y (change
+     * the match), n (leave it), g (change it and all the others) or o
+     * (change it and stop), or 0 (Esc) to stop. */
+    int translate_choice(int line, int column, int end_line, int end_column,
+                         string replacement)
+    {
+        return ask_key("Change [Yes|No|Global|One]?", "yngo");
+    }
+
+
     static void translate_run(int forward)
     {
         string last, last_translate, last_replacement, pattern, replacement;
