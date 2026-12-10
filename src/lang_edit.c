@@ -1460,8 +1460,8 @@ code_zero(const struct language *lang)
 }
 
 
-static size_t
-step_up(const struct language *lang, size_t width)
+size_t
+lang_step_up(const struct language *lang, size_t width)
 {
     size_t zero = code_zero(lang);
 
@@ -2302,7 +2302,7 @@ step_operator(const struct language *lang, size_t width,
               const struct tok *token)
 {
     return token_in(lang, token, &lang->continue_wide) != 0 ?
-        width + lang->continue_width : step_up(lang, width);
+        width + lang->continue_width : lang_step_up(lang, width);
 }
 
 
@@ -2677,7 +2677,7 @@ next_indent(struct lang_an *an, size_t p, int *incomplete, size_t *base_out)
                 return buffer_column_of_offset(an->buffer, p, at);
             }
 
-            return step_up(lang, own);
+            return lang_step_up(lang, own);
         }
         while (k > 0) {
             k--;
@@ -2687,7 +2687,7 @@ next_indent(struct lang_an *an, size_t p, int *incomplete, size_t *base_out)
             steps++;
         }
         while (steps > 0) {
-            result = step_up(lang, result);
+            result = lang_step_up(lang, result);
             steps--;
         }
 
@@ -2698,17 +2698,17 @@ next_indent(struct lang_an *an, size_t p, int *incomplete, size_t *base_out)
         if (lang->control_in_brackets != 0 && f.total == 0 &&
             token_in(lang, &f.key, &lang->control_words) != 0 &&
             bare_control(an, p, &f) != 0) {
-            return step_up(lang, f.indent);
+            return lang_step_up(lang, f.indent);
         }
         return bracket_indent(an, &enc, p);
     }
     if (f.section != 0) {
-        return step_up(lang, f.indent);
+        return lang_step_up(lang, f.indent);
     }
     /* The body after a header of several lines (a port list). */
     if (inside != 0 && enc.line != p && statement_start(an, p) == enc.line &&
         pair_word_in(lang, enc.pair, &lang->header_body) != 0) {
-        return step_up(lang, lang_line_indent(an, enc.line));
+        return lang_step_up(lang, lang_line_indent(an, enc.line));
     }
     {
         size_t start;
@@ -2717,7 +2717,7 @@ next_indent(struct lang_an *an, size_t p, int *incomplete, size_t *base_out)
             *incomplete = 1;
             *base_out = lang_line_indent(an, start);
 
-            return step_up(lang, *base_out);
+            return lang_step_up(lang, *base_out);
         }
     }
     if (goes_on(an, p, &f) != 0) {
@@ -2731,7 +2731,7 @@ next_indent(struct lang_an *an, size_t p, int *incomplete, size_t *base_out)
         *incomplete = 1;
         *base_out = lang_line_indent(an, statement_start(an, p));
 
-        return step_up(lang, *base_out);
+        return lang_step_up(lang, *base_out);
     }
     if (lang->opens_part.count != 0 && f.total == 0 &&
         ends_with(&f, ";") == 0) {
@@ -2743,7 +2743,7 @@ next_indent(struct lang_an *an, size_t p, int *incomplete, size_t *base_out)
             *incomplete = 1;
             *base_out = lang_line_indent(an, start);
 
-            return step_up(lang, *base_out);
+            return lang_step_up(lang, *base_out);
         }
     }
     {
@@ -2753,7 +2753,7 @@ next_indent(struct lang_an *an, size_t p, int *incomplete, size_t *base_out)
             chain_is_header(an, &first, p, &f) != 0) {
             *incomplete = 1;
 
-            return step_up(lang, own);
+            return lang_step_up(lang, own);
         }
     }
     /* "const x = if (c)" with the value on the next line. */
@@ -2761,7 +2761,7 @@ next_indent(struct lang_an *an, size_t p, int *incomplete, size_t *base_out)
         f.last.kind == TOK_SYMBOL && bare_control(an, p, &f) != 0) {
         *incomplete = 1;
 
-        return step_up(lang, own);
+        return lang_step_up(lang, own);
     }
     if (f.ends_cont != 0 ||
         (f.host == 0 && f.total == 0 && ends_with_operator(an, p, &f) != 0)) {
@@ -2775,12 +2775,12 @@ next_indent(struct lang_an *an, size_t p, int *incomplete, size_t *base_out)
         token_in(lang, &f.last, &lang->statement_end) == 0) {
         *incomplete = 1;
 
-        return step_up(lang, own);
+        return lang_step_up(lang, own);
     }
     if (token_in(lang, &f.last, &lang->indent_after_end) != 0) {
         *incomplete = 1;
 
-        return step_up(lang, own);
+        return lang_step_up(lang, own);
     }
     if (token_in(lang, &f.real_first, &lang->chain_words) != 0 &&
         statement_continues(an, p, &f) != 0) {
@@ -2792,10 +2792,10 @@ next_indent(struct lang_an *an, size_t p, int *incomplete, size_t *base_out)
          enc.pair != f.last.pair)) {
         *incomplete = 1;
 
-        return step_up(lang, own);
+        return lang_step_up(lang, own);
     }
     if (token_in(lang, &f.real_first, &lang->indent_after_start) != 0) {
-        return step_up(lang, own);
+        return lang_step_up(lang, own);
     }
     if (token_in(lang, &f.real_first, &lang->dedent_after_start) != 0) {
         return step_down(lang, own);
@@ -2805,7 +2805,7 @@ next_indent(struct lang_an *an, size_t p, int *incomplete, size_t *base_out)
      * block bracket which is still open: the next line is inside it. */
     if (inside != 0 && is_block(an, &enc) != 0 && enc.line < p &&
         f.nstack == 0 && statement_start(an, p) == enc.line) {
-        return step_up(lang, lang_line_indent(an, enc.line));
+        return lang_step_up(lang, lang_line_indent(an, enc.line));
     }
 
     return statement_base(an, p);
@@ -3268,7 +3268,7 @@ inside_form(struct lang_an *an, size_t line, size_t *indent)
     }
     *indent = lang_line_indent(an, first);
     if (closes == 0) {
-        *indent = step_up(lang, *indent);
+        *indent = lang_step_up(lang, *indent);
     }
 
     return 1;
@@ -3398,7 +3398,7 @@ calc_natural(struct lang_an *an, size_t line)
         get_facts(an, p, &fq) == 0 && before_modifier(&fq) != 0) {
         size_t start = statement_line(an, p);
 
-        return start == p ? step_up(lang, fq.indent) : fq.indent;
+        return start == p ? lang_step_up(lang, fq.indent) : fq.indent;
     }
     if (fl.preproc != 0 && fl.soft == 0) {
         return lang_line_indent(an, line);
@@ -3468,7 +3468,7 @@ calc_natural(struct lang_an *an, size_t line)
                    get_facts(an, p, &fq) == 0 && fq.nstack == 0) {
             /* The first part of the first routine: no part above to line
              * up with, so it stands one step in from the heading. */
-            result = step_up(lang, statement_own(an, p));
+            result = lang_step_up(lang, statement_own(an, p));
         }
         /* The begin of a process in a generate is no part of the latter. */
         if (middle != NULL && fl.first.opener != 0 &&
@@ -3485,7 +3485,7 @@ calc_natural(struct lang_an *an, size_t line)
             result = found;
         } else if (get_facts(an, p, &fq) == 0 &&
                    label_continues(an, p, &fq, &found) != 0) {
-            result = step_up(lang, lang_line_indent(an, found));
+            result = lang_step_up(lang, lang_line_indent(an, found));
         } else if (get_facts(an, p, &fq) == 0 && fq.line_string != 0 &&
                    fq.total == 0) {
             /* The next line of the string stays, and so does the empty
@@ -3506,7 +3506,7 @@ calc_natural(struct lang_an *an, size_t line)
         if (get_facts(an, s, &fq) == 0) {
             result = lang_line_indent(an, s);
             if (token_in(lang, &fq.key, &lang->clause_words) == 0) {
-                result = step_up(lang, result);
+                result = lang_step_up(lang, result);
             }
         }
     }
@@ -3626,7 +3626,7 @@ model_adjust(struct lang_an *an, size_t line, size_t result)
                 return lang_line_indent(an, enc.line);
             }
             if (flag[LANG_INDENT_BLOCK_END] != 0) {
-                return step_up(lang, result);
+                return lang_step_up(lang, result);
             }
         }
 
@@ -3640,7 +3640,7 @@ model_adjust(struct lang_an *an, size_t line, size_t result)
             prev_code_line(an, line, &p) != 0 &&
             get_facts(an, p, &fp) == 0 &&
             token_in(lang, &fp.real_first, &lang->header_words) != 0) {
-            return step_up(lang, result);
+            return lang_step_up(lang, result);
         }
 
         return result;
@@ -3649,12 +3649,12 @@ model_adjust(struct lang_an *an, size_t line, size_t result)
     if (fl.real_first.kind == TOK_WORD &&
         token_in(lang, &fl.real_first, &lang->begin_words) != 0) {
         if (is_body(an, line) != 0) {
-            return flag[LANG_INDENT_BEGIN_END] != 0 ? step_up(lang, result) :
+            return flag[LANG_INDENT_BEGIN_END] != 0 ? lang_step_up(lang, result) :
                 result;
         }
         if (routine_begin(an, line) != 0) {
             return flag[LANG_INDENT_DECLARATIONS] != 0 ?
-                step_up(lang, result) : result;
+                lang_step_up(lang, result) : result;
         }
 
         return flag[LANG_INDENT_DECLARATIONS] != 0 ? result :
@@ -3666,7 +3666,7 @@ model_adjust(struct lang_an *an, size_t line, size_t result)
         is_body(an, line) == 0) {
         size_t opener = lang_line_indent(an, enc.line);
 
-        if (result == step_up(lang, opener)) {
+        if (result == lang_step_up(lang, opener)) {
             return opener;
         }
     }
@@ -3681,7 +3681,7 @@ calc_smart(struct lang_an *an, size_t line)
     size_t result = model_adjust(an, line, calc_natural(an, line));
 
     if (brace_shift(an, line) != 0) {
-        result = step_up(an->lang, result);
+        result = lang_step_up(an->lang, result);
     }
 
     return result;
@@ -3736,7 +3736,7 @@ lang_slide(struct lang_an *an, struct buffer *buffer, size_t first,
             continue;
         }
         width = f.indent;
-        target = out != 0 ? step_down(lang, width) : step_up(lang, width);
+        target = out != 0 ? step_down(lang, width) : lang_step_up(lang, width);
         if (out != 0 && width == 0) {
             continue;
         }
@@ -3750,416 +3750,6 @@ lang_slide(struct lang_an *an, struct buffer *buffer, size_t first,
     }
 
     return changed;
-}
-
-
-/* ---- A growing string ---- */
-
-struct sbuf {
-    char *text;
-    size_t length;
-    size_t capacity;
-    int failed;
-};
-
-
-static void
-sbuf_add(struct sbuf *sb, const char *bytes, size_t length)
-{
-    if (sb->failed != 0) {
-        return;
-    }
-    if (sb->length + length + 1 > sb->capacity) {
-        size_t capacity = sb->capacity == 0 ? 128 : sb->capacity;
-        char *grown;
-
-        while (capacity < sb->length + length + 1) {
-            capacity *= 2;
-        }
-        grown = realloc(sb->text, capacity);
-        if (grown == NULL) {
-            sb->failed = 1;
-
-            return;
-        }
-        sb->text = grown;
-        sb->capacity = capacity;
-    }
-    memcpy(sb->text + sb->length, bytes, length);
-    sb->length += length;
-    sb->text[sb->length] = '\0';
-}
-
-
-static void
-sbuf_add_indent(struct sbuf *sb, const struct language *lang,
-                const struct buffer *buffer, size_t width)
-{
-    char *room = malloc(width + 16);
-    size_t used;
-
-    if (room == NULL) {
-        sb->failed = 1;
-
-        return;
-    }
-    used = lang_indent_text(lang, buffer, width, room, width + 16);
-    sbuf_add(sb, room, used);
-    free(room);
-}
-
-
-static void
-sbuf_add_spaces(struct sbuf *sb, size_t count)
-{
-    while (count > 0) {
-        sbuf_add(sb, " ", 1);
-        count--;
-    }
-}
-
-
-/* ---- Comment and uncomment ---- */
-
-/* The line comment mark which a line starts with (after its indent); the
- * longest, or NULL. */
-static const char *
-line_mark_at(struct lang_an *an, size_t line, size_t *offset)
-{
-    const struct language *lang = an->lang;
-    const unsigned char *roles;
-    size_t length = an_structure(an, line, &roles);
-    const char *text = text_of(an, line, &length);
-    size_t i = lang_code_offset(lang, text, length);
-    const char *best = NULL;
-    size_t k;
-
-    while (i < length && is_blank(conv_uchar(text[i])) != 0) {
-        i++;
-    }
-    if (roles == NULL || i >= length || roles[i] != LANG_COMMENT) {
-        return NULL;
-    }
-    for (k = 0; k < lang->line_comments.count; k++) {
-        const char *mark = lang->line_comments.items[k];
-        size_t n = strlen(mark);
-
-        if (i + n <= length &&
-            word_is(text + i, n, mark,
-                    lang->case_sensitive != 0) != 0 &&
-            (best == NULL || n > strlen(best))) {
-            best = mark;
-        }
-    }
-    *offset = i;
-
-    return best;
-}
-
-
-/* Whether a line holds only the text (and blanks). */
-static int
-line_is_only(struct lang_an *an, size_t line, const char *mark)
-{
-    size_t length;
-    const char *text = text_of(an, line, &length);
-    size_t i = 0;
-    size_t n = strlen(mark);
-
-    while (i < length && is_blank(conv_uchar(text[i])) != 0) {
-        i++;
-    }
-    if (i + n > length || memcmp(text + i, mark, n) != 0) {
-        return 0;
-    }
-    i += n;
-    while (i < length && is_blank(conv_uchar(text[i])) != 0) {
-        i++;
-    }
-
-    return i == length;
-}
-
-
-static int
-range_has_text(struct lang_an *an, size_t first, size_t last, const char *mark)
-{
-    size_t l;
-
-    for (l = first; l <= last; l++) {
-        size_t length;
-        const char *text = text_of(an, l, &length);
-        size_t n = strlen(mark);
-        size_t i;
-
-        for (i = 0; i + n <= length; i++) {
-            if (memcmp(text + i, mark, n) == 0) {
-                return 1;
-            }
-        }
-    }
-
-    return 0;
-}
-
-
-size_t
-lang_comment_block(struct lang_an *an, struct buffer *buffer, size_t first,
-                   size_t last)
-{
-    const struct language *lang = an->lang;
-    size_t lines = buffer_line_count(buffer);
-    size_t margin = SIZE_MAX;
-    size_t l;
-    int as_block;
-    size_t changed = 0;
-    size_t *indents;
-    size_t *offsets;
-
-    if (lines == 0 || first >= lines || first > last) {
-        return 0;
-    }
-    if (last >= lines) {
-        last = lines - 1;
-    }
-    indents = malloc((last - first + 1) * sizeof *indents);
-    offsets = malloc((last - first + 1) * sizeof *offsets);
-    if (indents == NULL || offsets == NULL) {
-        free(indents);
-        free(offsets);
-
-        return 0;
-    }
-    for (l = first; l <= last; l++) {
-        struct facts f;
-        size_t length;
-        const char *text;
-
-        if (get_facts(an, l, &f) != 0) {
-            free(indents);
-            free(offsets);
-
-            return 0;
-        }
-        /* A blank line, and a comment line of the fixed form, which is
-         * already a comment, are marked by an offset of SIZE_MAX. */
-        text = text_of(an, l, &length);
-        if (lang_column_comment(lang, text, length) != 0) {
-            f.blank = 1;
-        }
-        indents[l - first] = f.indent;
-        offsets[l - first] = f.blank != 0 ? SIZE_MAX : f.first_off;
-        if (f.blank == 0 && f.indent < margin) {
-            margin = f.indent;
-        }
-    }
-    if (margin == SIZE_MAX) {
-        free(indents);
-        free(offsets);
-
-        return 0;
-    }
-    as_block = (lang->comment_block != 0 || lang->line_comments.count == 0) &&
-        lang->block_comment_count > 0;
-    if (as_block != 0 && lang->line_comments.count > 0 &&
-        range_has_text(an, first, last, lang->block_comments[0].close) != 0) {
-        as_block = 0;
-    }
-    if (as_block == 0 && lang->line_comments.count == 0) {
-        free(indents);
-        free(offsets);
-
-        return 0;
-    }
-
-    if (as_block != 0) {
-        struct sbuf sb;
-        size_t length;
-        int rc;
-
-        free(indents);
-        free(offsets);
-        memset(&sb, 0, sizeof sb);
-        sbuf_add_indent(&sb, lang, buffer, margin);
-        sbuf_add(&sb, lang->block_comments[0].close,
-                 strlen(lang->block_comments[0].close));
-        if (last + 1 == lines &&
-            buffer_line_end(buffer, last) == LINE_END_NONE) {
-            struct sbuf tail;
-
-            memset(&tail, 0, sizeof tail);
-            sbuf_add(&tail, "\n", 1);
-            sbuf_add(&tail, sb.text, sb.length);
-            buffer_line_text(buffer, last, &length);
-            rc = tail.failed != 0 ? 1 :
-                buffer_insert(buffer, last, length, tail.text, tail.length);
-            free(tail.text);
-        } else {
-            sbuf_add(&sb, "\n", 1);
-            rc = sb.failed != 0 ? 1 :
-                buffer_insert_lines(buffer, last + 1, sb.text, sb.length);
-        }
-        free(sb.text);
-        if (rc != 0) {
-            return 0;
-        }
-        memset(&sb, 0, sizeof sb);
-        sbuf_add_indent(&sb, lang, buffer, margin);
-        sbuf_add(&sb, lang->block_comments[0].open,
-                 strlen(lang->block_comments[0].open));
-        sbuf_add(&sb, "\n", 1);
-        rc = sb.failed != 0 ? 1 :
-            buffer_insert_lines(buffer, first, sb.text, sb.length);
-        free(sb.text);
-
-        return rc != 0 ? 0 : last - first + 3;
-    }
-
-    /* The lines are changed from the last to the first, so that what was
-     * learnt about the lines which are not changed yet stays true. */
-    for (l = last + 1; l > first; l--) {
-        size_t k = l - 1 - first;
-        struct sbuf sb;
-        const char *mark = lang->line_comments.items[0];
-        size_t start = 0;
-        int rc;
-
-        if (offsets[k] == SIZE_MAX) {
-            continue;
-        }
-        memset(&sb, 0, sizeof sb);
-        if (lang->sequence_end != 0) {
-            /* The columns before the code area are kept as they are. */
-            size_t n;
-            const char *line_text = buffer_line_text(buffer, l - 1, &n);
-
-            start = line_text == NULL ? 0 :
-                lang_code_offset(lang, line_text, n);
-            sbuf_add_spaces(&sb, margin - buffer_column_of_offset(
-                                buffer, l - 1, start));
-        } else {
-            sbuf_add_indent(&sb, lang, buffer, margin);
-        }
-        sbuf_add(&sb, mark, strlen(mark));
-        sbuf_add(&sb, " ", 1);
-        sbuf_add_spaces(&sb, indents[k] - margin);
-        rc = sb.failed != 0 ? 1 :
-            buffer_replace(buffer, l - 1, start, l - 1, offsets[k], sb.text,
-                           sb.length);
-        free(sb.text);
-        if (rc != 0) {
-            break;
-        }
-        changed++;
-    }
-    free(indents);
-    free(offsets);
-
-    return changed;
-}
-
-
-size_t
-lang_uncomment_block(struct lang_an *an, struct buffer *buffer, size_t first,
-                     size_t last)
-{
-    const struct language *lang = an->lang;
-    size_t lines = buffer_line_count(buffer);
-    size_t changed = 0;
-    size_t l;
-    size_t k;
-    size_t *places;
-    size_t *lengths;
-
-    if (lines == 0 || first >= lines || first > last) {
-        return 0;
-    }
-    if (last >= lines) {
-        last = lines - 1;
-    }
-    for (k = 0; k < lang->block_comment_count && last > first; k++) {
-        if (line_is_only(an, first, lang->block_comments[k].open) != 0 &&
-            line_is_only(an, last, lang->block_comments[k].close) != 0) {
-            size_t length = 0;
-            int rc;
-
-            if (buffer_line_end(buffer, last) == LINE_END_NONE) {
-                /* The last line has no end: take the end before it too. */
-                size_t before = 0;
-
-                buffer_line_text(buffer, last, &length);
-                buffer_line_text(buffer, last - 1, &before);
-                rc = buffer_delete(buffer, last - 1, before, last, length);
-            } else {
-                rc = buffer_delete_lines(buffer, last, 1);
-            }
-            if (rc != 0 || buffer_delete_lines(buffer, first, 1) != 0) {
-                return 0;
-            }
-
-            return 2;
-        }
-    }
-    places = malloc((last - first + 1) * sizeof *places);
-    lengths = malloc((last - first + 1) * sizeof *lengths);
-    if (places == NULL || lengths == NULL) {
-        free(places);
-        free(lengths);
-
-        return 0;
-    }
-    for (l = first; l <= last; l++) {
-        size_t at = 0;
-        const char *mark = line_mark_at(an, l, &at);
-        size_t length;
-        const char *text = text_of(an, l, &length);
-        size_t end;
-
-        places[l - first] = SIZE_MAX;
-        if (mark == NULL) {
-            continue;
-        }
-        end = at + strlen(mark);
-        if (end < length && text[end] == ' ') {
-            end++;
-        }
-        places[l - first] = at;
-        lengths[l - first] = end - at;
-    }
-    for (l = last + 1; l > first; l--) {
-        size_t i = l - 1 - first;
-
-        if (places[i] == SIZE_MAX) {
-            continue;
-        }
-        if (buffer_delete(buffer, l - 1, places[i], l - 1,
-                          places[i] + lengths[i]) != 0) {
-            break;
-        }
-        changed++;
-    }
-    free(places);
-    free(lengths);
-
-    return changed;
-}
-
-
-/* ---- Templates ---- */
-
-static const struct lang_template *
-find_template(const struct language *lang, const char *name, size_t length)
-{
-    size_t i;
-
-    for (i = 0; i < lang->template_count; i++) {
-        if (word_is(name, length, lang->templates[i].name,
-                    lang->case_sensitive) != 0) {
-            return &lang->templates[i];
-        }
-    }
-
-    return NULL;
 }
 
 
@@ -4275,140 +3865,6 @@ lang_brace_apply(int style, char *const *in, size_t count,
             brace_add(out, steps + depth * shift, body, length);
         }
     }
-}
-
-
-int
-lang_expand_template(struct lang_an *an, struct buffer *buffer, size_t line,
-                     size_t offset, size_t *cursor_line,
-                     size_t *cursor_column)
-{
-    const struct language *lang = an->lang;
-    size_t length;
-    const char *text = buffer_line_text(buffer, line, &length);
-    const struct lang_template *template;
-    struct lang_brace_lines braced;
-    const char **lines;
-    size_t count;
-    size_t first;
-    size_t base;
-    size_t k;
-    struct sbuf sb;
-    int rc;
-    int placed = 0;
-    int moved = 0;
-    size_t at_line = 0;
-    size_t at_column = 0;
-
-    if (text == NULL || offset > length) {
-        return 1;
-    }
-    first = lang_code_offset(lang, text, length);
-    while (first < length && is_blank(conv_uchar(text[first])) != 0) {
-        first++;
-    }
-    for (k = offset; k < length; k++) {
-        if (is_blank(conv_uchar(text[k])) == 0) {
-            return 1;
-        }
-    }
-    if (first >= offset) {
-        /* The abbreviation may stand in the sequence area (columns 1 to 6). */
-        first = 0;
-        while (first < length && is_blank(conv_uchar(text[first])) != 0) {
-            first++;
-        }
-        if (first >= offset) {
-            return 1;
-        }
-        moved = 1;
-    }
-    for (k = first; k < offset; k++) {
-        if (is_blank(conv_uchar(text[k])) != 0) {
-            return 1;
-        }
-    }
-    template = find_template(lang, text + first, offset - first);
-    if (template == NULL || template->count == 0) {
-        return 1;
-    }
-    lang_brace_apply(lang->brace_style, template->lines, template->count,
-                     &braced);
-    lines = braced.line;
-    count = braced.count;
-    memset(&sb, 0, sizeof sb);
-    if (moved != 0) {
-        /* The text starts in the code area, in place of the abbreviation. */
-        base = code_zero(lang);
-        sbuf_add_indent(&sb, lang, buffer, base);
-    } else {
-        base = buffer_column_of_offset(buffer, line, first);
-        sbuf_add(&sb, text, first);
-    }
-    for (k = 0; k < count; k++) {
-        const char *body = lines[k];
-        size_t steps = 0;
-        size_t width = base;
-        size_t emitted;
-        size_t i;
-        int stepped;
-
-        while (*body == '>') {
-            steps++;
-            body++;
-        }
-        stepped = steps > 0;
-        while (steps > 0) {
-            width = step_up(lang, width);
-            steps--;
-        }
-        if (k > 0) {
-            sbuf_add(&sb, "\n", 1);
-            if (*body != '\0' || stepped != 0) {
-                sbuf_add_indent(&sb, lang, buffer, width);
-            }
-        } else if (width > base) {
-            sbuf_add_spaces(&sb, width - base);
-        }
-        emitted = 0;
-        for (i = 0; body[i] != '\0'; i++) {
-            if (body[i] == '\\' && body[i + 1] == 'c') {
-                if (placed == 0) {
-                    placed = 1;
-                    at_line = line + k;
-                    at_column = width + emitted;
-                }
-                i++;
-            } else if (body[i] == '\\' && body[i + 1] == '\\') {
-                sbuf_add(&sb, "\\", 1);
-                emitted++;
-                i++;
-            } else {
-                sbuf_add(&sb, body + i, 1);
-                if ((conv_uchar(body[i]) & 0xc0) != 0x80) {
-                    emitted += buffer_char_columns(body, strlen(body), i);
-                }
-            }
-        }
-        if (placed == 0 && k + 1 == count) {
-            at_line = line + k;
-            at_column = width + emitted;
-        }
-    }
-    if (sb.failed != 0) {
-        free(sb.text);
-
-        return -1;
-    }
-    rc = buffer_replace(buffer, line, 0, line, length, sb.text, sb.length);
-    free(sb.text);
-    if (rc != 0) {
-        return -1;
-    }
-    *cursor_line = at_line;
-    *cursor_column = at_column;
-
-    return 0;
 }
 
 

@@ -32,6 +32,7 @@
 #include "conv.h"
 #include "unused.h"
 
+#include <ctype.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -426,22 +427,6 @@ to_int(size_t value)
 }
 
 
-/* The byte offset of the cursor in its line. */
-static size_t
-cursor_offset(const struct view *view)
-{
-    struct column_info info;
-    size_t length = 0;
-
-    if (buffer_line_text(view->buffer, view->line, &length) == NULL) {
-        return 0;
-    }
-    buffer_find_column(view->buffer, view->line, view->column, &info);
-
-    return info.beyond != 0 ? length : info.offset;
-}
-
-
 /* The width of the white space which starts a line. */
 static size_t
 current_indent(const struct buffer *buffer, size_t line)
@@ -664,6 +649,68 @@ join_words(const struct lang_words *words, char *out, size_t size)
 }
 
 
+/* Whether two template names are the same, ignoring the case of letters when
+ * the language does not tell them apart. */
+static int
+same_name(const struct language *lang, const char *a, const char *b)
+{
+    while (*a != '\0' && *b != '\0') {
+        int x = conv_uchar(*a);
+        int y = conv_uchar(*b);
+
+        if (lang->case_sensitive == 0) {
+            x = tolower(x);
+            y = tolower(y);
+        }
+        if (x != y) {
+            return 0;
+        }
+        a++;
+        b++;
+    }
+
+    return *a == *b;
+}
+
+
+/*
+ * The lines of the template of the given name of a language, with the brace
+ * style applied, as one string with a line feed between the lines.  The
+ * string is empty when the language has no such template.  The caller frees
+ * it; NULL means that there was no memory.
+ */
+static char *
+template_text(const struct language *lang, const char *name)
+{
+    size_t size = LANG_BRACE_LINES * (LANG_BRACE_LINE_WIDTH + 1) + 1;
+    char *text = malloc(size);
+    size_t i;
+
+    if (text == NULL) {
+        return NULL;
+    }
+    text[0] = '\0';
+    for (i = 0; i < lang->template_count; i++) {
+        if (same_name(lang, lang->templates[i].name, name) != 0) {
+            struct lang_brace_lines braced;
+            size_t k;
+
+            lang_brace_apply(lang->brace_style, lang->templates[i].lines,
+                             lang->templates[i].count, &braced);
+            for (k = 0; k < braced.count; k++) {
+                size_t used = strlen(text);
+
+                snprintf(text + used, size - used, "%s%s", k > 0 ? "\n" : "",
+                         braced.line[k]);
+            }
+            break;
+        }
+    }
+
+    return text;
+}
+
+
 /* language_setting (name, key): a value from the data of a language, as a
  * string.  An empty name is the language of the buffer. */
 static int
@@ -682,6 +729,18 @@ prim_language_setting(struct macro_call *call)
     text[0] = '\0';
     if (lang == NULL) {
         return macro_return_string(call, "");
+    }
+    if (strncmp(key, "template-lines-", 15) == 0) {
+        char *lines = template_text(lang, key + 15);
+        int rc;
+
+        if (lines == NULL) {
+            return macro_fail(call, "out of memory");
+        }
+        rc = macro_return_string(call, lines);
+        free(lines);
+
+        return rc;
     }
     if (lang_param_get(lang, key, text, sizeof text) != 0) {
         return macro_return_string(call, text);
@@ -745,12 +804,137 @@ prim_language_setting(struct macro_call *call)
         if (number >= 1 && number <= lang->sample_count) {
             snprintf(text, sizeof text, "%s", lang->sample[number - 1]);
         }
+    } else if (strcmp(key, "block-comments") == 0) {
+        /* Each pair of marks is a line of "open close". */
+        size_t i;
+
+        for (i = 0; i < lang->block_comment_count; i++) {
+            size_t used = strlen(text);
+
+            snprintf(text + used, sizeof text - used, "%s%s %s",
+                     used > 0 ? "\n" : "", lang->block_comments[i].open,
+                     lang->block_comments[i].close);
+        }
+    } else if (strcmp(key, "comment-block") == 0) {
+        snprintf(text, sizeof text, "%s",
+                 lang->comment_block != 0 ? "true" : "false");
+    } else if (strcmp(key, "sequence-end") == 0) {
+        snprintf(text, sizeof text, "%lu", lang->sequence_end);
+    } else if (strcmp(key, "code-column") == 0) {
+        snprintf(text, sizeof text, "%lu", lang->code_column);
     } else if (strcmp(key, "case-sensitive") == 0) {
         snprintf(text, sizeof text, "%s",
                  lang->case_sensitive != 0 ? "true" : "false");
     }
 
     return macro_return_string(call, text);
+}
+
+
+/*
+ * line_facts (line, indent, first, code): what the rules of a language need
+ * to know of a line.  The result is 1 for a blank line, 2 for a comment line
+ * of the fixed form (a mark in the comment column) and 0 for other lines.
+ * indent is the column of the first byte which is not blank in the code area
+ * (counted from zero), first its byte position from one (the length of the
+ * line plus one for a blank line), and code the byte position from one where
+ * the code area starts (1 for a language with no number area).
+ */
+static int
+prim_line_facts(struct macro_call *call)
+{
+    struct macro_editor *editor = editor_of(call);
+    struct macro_lang *state;
+    const struct language *lang = bind(call, &state);
+    struct buffer *buffer = editor->view->buffer;
+    size_t line = from_one(macro_arg_int(call, 0));
+    size_t length = 0;
+    const char *text;
+    size_t i;
+    size_t code;
+    int result;
+
+    if (lang == NULL || line >= buffer_line_count(buffer)) {
+        return macro_return_int(call, 1);
+    }
+    text = buffer_line_text(buffer, line, &length);
+    if (text == NULL) {
+        return macro_return_int(call, 1);
+    }
+    code = lang_code_offset(lang, text, length);
+    i = code;
+    while (i < length && (text[i] == ' ' || text[i] == '\t')) {
+        i++;
+    }
+    result = i == length ? 1 : 0;
+    if (lang_column_comment(lang, text, length) != 0) {
+        result = 2;
+    }
+    if (macro_out_int(call, 1, to_int(buffer_column_of_offset(buffer, line,
+                                                              i))) != 0 ||
+        macro_out_int(call, 2, to_one(i)) != 0 ||
+        macro_out_int(call, 3, to_one(code)) != 0) {
+        return 1;
+    }
+
+    return macro_return_int(call, result);
+}
+
+
+/* indent_text (width): the white space which makes a line start at the
+ * column width, with tabs when the language uses them. */
+static int
+prim_indent_text(struct macro_call *call)
+{
+    struct macro_editor *editor = editor_of(call);
+    struct macro_lang *state;
+    const struct language *lang = bind(call, &state);
+    int64_t width = macro_arg_int(call, 0);
+    size_t size;
+    char *room;
+    size_t used;
+    int rc;
+
+    if (lang == NULL || width < 0 || width > 4096) {
+        return macro_return_string(call, "");
+    }
+    size = conv_size(width) + 16;
+    room = malloc(size + 1);
+    if (room == NULL) {
+        return macro_fail(call, "out of memory");
+    }
+    used = lang_indent_text(lang, editor->view->buffer, conv_size(width),
+                            room, size);
+    room[used] = '\0';
+    rc = macro_return_string(call, room);
+    free(room);
+
+    return rc;
+}
+
+
+/* indent_step (width, steps): the column of the indent level which is the
+ * given number of steps deeper than the column width. */
+static int
+prim_indent_step(struct macro_call *call)
+{
+    struct macro_lang *state;
+    const struct language *lang = bind(call, &state);
+    int64_t width = macro_arg_int(call, 0);
+    int64_t steps = macro_arg_int(call, 1);
+    size_t column;
+
+    if (lang == NULL || width < 0 || steps < 0 || steps > 64 ||
+        width > 4096) {
+        return macro_return_int(call, width);
+    }
+    column = conv_size(width);
+    while (steps > 0) {
+        column = lang_step_up(lang, column);
+        steps--;
+    }
+
+    return macro_return_int(call, to_int(column));
 }
 
 
@@ -944,36 +1128,6 @@ prim_lang_electric(struct macro_call *call)
 }
 
 
-static int
-prim_expand_template(struct macro_call *call)
-{
-    struct macro_editor *editor = editor_of(call);
-    struct view *view = editor->view;
-    struct macro_lang *state;
-    const struct language *lang = bind(call, &state);
-    size_t cursor_line;
-    size_t cursor_column;
-    int rc;
-
-    if (lang == NULL) {
-        return macro_return_int(call, 0);
-    }
-    rc = lang_expand_template(&state->an, view->buffer, view->line,
-                              cursor_offset(view), &cursor_line,
-                              &cursor_column);
-    if (rc < 0) {
-        return macro_fail(call, "expand_template failed (memory)");
-    }
-    if (rc != 0) {
-        return macro_return_int(call, 0);
-    }
-    view_validate(view);
-    view_goto(view, cursor_line, cursor_column);
-
-    return macro_return_int(call, 1);
-}
-
-
 /* The lines "first" and "last" of a block operation, as zero based. */
 static int
 block_lines(struct macro_call *call, size_t *first, size_t *last)
@@ -1025,48 +1179,6 @@ static int
 prim_slide_out(struct macro_call *call)
 {
     return prim_slide(call, 1);
-}
-
-
-static int
-prim_comment_block(struct macro_call *call)
-{
-    struct macro_editor *editor = editor_of(call);
-    struct macro_lang *state;
-    const struct language *lang = bind(call, &state);
-    size_t first;
-    size_t last;
-    size_t changed;
-
-    if (lang == NULL || block_lines(call, &first, &last) != 0) {
-        return macro_return_int(call, 0);
-    }
-    changed = lang_comment_block(&state->an, editor->view->buffer, first,
-                                 last);
-    view_validate(editor->view);
-
-    return macro_return_int(call, to_int(changed));
-}
-
-
-static int
-prim_uncomment_block(struct macro_call *call)
-{
-    struct macro_editor *editor = editor_of(call);
-    struct macro_lang *state;
-    const struct language *lang = bind(call, &state);
-    size_t first;
-    size_t last;
-    size_t changed;
-
-    if (lang == NULL || block_lines(call, &first, &last) != 0) {
-        return macro_return_int(call, 0);
-    }
-    changed = lang_uncomment_block(&state->an, editor->view->buffer, first,
-                                   last);
-    view_validate(editor->view);
-
-    return macro_return_int(call, to_int(changed));
 }
 
 
@@ -1403,17 +1515,17 @@ static const struct macro_primitive primitives[] = {
     { "reapply_language", "", prim_reapply_language },
     { "language_notes", "S", prim_language_notes },
     { "language_note_add", "s", prim_language_note_add },
+    { "line_facts", "iIII", prim_line_facts },
+    { "indent_text", "i", prim_indent_text },
+    { "indent_step", "ii", prim_indent_step },
     { "line_indent", "i", prim_line_indent },
     { "set_indent", "ii", prim_set_indent },
     { "calc_indent", "i", prim_calc_indent },
     { "indent_line", "i", prim_indent_line },
     { "lang_enter", "", prim_lang_enter },
     { "lang_electric", "s", prim_lang_electric },
-    { "expand_template", "", prim_expand_template },
     { "slide_in", "ii", prim_slide_in },
     { "slide_out", "ii", prim_slide_out },
-    { "comment_block", "ii", prim_comment_block },
-    { "uncomment_block", "ii", prim_uncomment_block },
     { "match_bracket", "iiII", prim_match_bracket },
     { "check_brackets", "iIIS", prim_check_brackets },
     { "line_roles", "iS", prim_line_roles },

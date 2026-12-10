@@ -127,8 +127,13 @@ The module has also functions which other macros call: {c:indent::indent_lines},
 the first and the last line; {c:indent::indent_current} indents the cursor
 line; {c:indent::block_is_marked} tells whether a block is marked and
 {c:indent::detect} chooses the language of the buffer by its file name.  They
-use the primitives {c:indent_line}, {c:slide_in}, {c:slide_out},
-{c:comment_block} and {c:uncomment_block}.
+use the primitives {c:indent_line}, {c:slide_in} and {c:slide_out}.
+{c:indent::comment_lines} and {c:indent::uncomment_lines} call the macros
+{c:lang_comment::block} and {c:lang_comment::unblock} of the file
+{c:macros/lang_comment.cb}, which are written over the lines of the buffer
+({c:buffer_get_lines}, {c:buffer_set_lines}), the roles of {c:line_roles} and
+the data of the language ({c:language_setting}).  They return the number of
+lines changed, removed or added.
 
 .h2 Settings [mac-indent-settings]
 The module reads no setting of its own.  The language of the buffer gives the

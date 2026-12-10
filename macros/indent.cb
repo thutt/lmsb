@@ -112,13 +112,13 @@ module indent {
     /* Comment the lines out, or take the comment away. */
     int comment_lines(int first, int last)
     {
-        return comment_block(first, last);
+        return lang_comment::block(first, last);
     }
 
 
     int uncomment_lines(int first, int last)
     {
-        return uncomment_block(first, last);
+        return lang_comment::unblock(first, last);
     }
 
 
@@ -149,7 +149,7 @@ module indent {
         int last;
 
         marked_lines(first, last);
-        return comment_block(first, last);
+        return lang_comment::block(first, last);
     }
 
 
@@ -159,7 +159,7 @@ module indent {
         int last;
 
         marked_lines(first, last);
-        return uncomment_block(first, last);
+        return lang_comment::unblock(first, last);
     }
 
 

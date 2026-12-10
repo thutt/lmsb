@@ -266,7 +266,7 @@ Comments, strings and the scanner
 ---------------------------------
 
   line-comment MARK...        A comment which runs to the end of the line.
-                              The first mark is the one comment_block writes.
+                              The first mark is the one lang_comment::block writes.
                               A mark which starts or ends with a letter
                               (REM) must not stand in a longer word.  In a
                               language which is not case sensitive the case
@@ -1064,7 +1064,7 @@ lines which start inside a string do not move.  The range is two line numbers
 (indent::slide_in_key and the others) ask inq_marked of the mark package when
 the editor has it, and use the line of the cursor until then.
 
-comment_block (first, last) comments the lines out: with the first line
+lang_comment::block (first, last) comments the lines out: with the first line
 comment mark of the language, put in the column of the least indent of the
 lines, followed by a blank (blank lines stay as they are); or, when the data
 say "comment-block yes" or the language has no line comment, as a block: the
@@ -1072,8 +1072,8 @@ opening mark on a line of its own above the lines and the closing mark on a
 line of its own below them, both in the column where the block opens (the
 rule of the original: the closing mark is in the column where the comment
 opened).  A range which holds the closing mark of the block form is
-commented with line marks instead, if the language has them.  uncomment_block
-undoes it: the two lines of a block comment, or the mark and one following
+commented with line marks instead, if the language has them.
+lang_comment::unblock undoes it: the two lines of a block comment, or the mark and one following
 blank at the start of each line which has one.  A language which has neither
 comment form (JSON, plain text) does nothing.
 
@@ -1106,7 +1106,7 @@ A template is expanded when the line holds only the abbreviation (after its
 indent) before the cursor and nothing after it.  The abbreviation is compared
 with the case of the language (Pascal accepts b and B, Modula-2 only B).  The
 text goes in place of it with the indent of the line, and the cursor goes to
-its place.  Primitive expand_template; it returns 1 if it did.
+its place.  The macro template::expand does it; it returns 1 if it did.
 
 Fixed form (COBOL, FORTRAN)
 ---------------------------
@@ -1186,7 +1186,7 @@ The probes and the catalog (the module notes, the probe notes) say little: the
 original has packages for each file extension (template, smart, regular), the
 templates i, w, f, sw, d for C, upper case templates for Pascal and the others,
 Modula-2 with case, tab stops 1, 4, 7 for C, slide in to the next tab stop and
-out to the one before, and comment_block with the closing mark in the column of
+out to the one before, and lang_comment::block with the closing mark in the column of
 the opening.  Smart indent was probed for Pascal only (an "if ... then" indents
 the next line one level).  Where the sources are silent the decisions are
 these, and they are all in the data, so that they can be changed without code:

@@ -1,0 +1,80 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module lang_comment.
+.doc The lang_comment module
+.h1 The lang_comment module [mac-lang-comment]
+.ix lang_comment module
+.ix Comment out
+.ix Uncomment
+The module {c:lang_comment} comments a range of lines out and takes the
+comment away again.  The marks come from the language of the buffer: its line
+comment marks and its block comment marks.  The module is the work behind the
+keys {k:Ctrl-/} and {k:Ctrl-\}, which {x:mac-indent} describes as
+{c:indent::comment_key} and {c:indent::uncomment_key}; it has no key of its
+own.
+
+.h2 Commands [mac-lang-comment-commands]
+.table 26 14 20
+Command | Arguments | What it does
+{c:lang_comment::block} | first, last | Comment the lines out.
+{c:lang_comment::unblock} | first, last | Take the comment away.
+.end
+
+.h3 lang_comment::block [mac-lang-comment-block]
+The command comments out the lines from {c:first} to {c:last} (counted from
+one; the order of the two does not matter and a last line beyond the buffer is
+the last line).  With a line comment mark the first mark of the language is put
+in the column of the least indent of the lines, followed by a blank; the
+indent of a line which is deeper stays behind the mark, and blank lines stay as
+they are.  The language may say {c:comment-block true}, or may have no line
+comment mark: then the opening mark of its first block comment goes on a line
+of its own above the lines and the closing mark on a line of its own below
+them, both in the column of the least indent.  When the lines already hold the
+closing mark of the block form and the language has a line comment mark, the
+line marks are used.  A language of the fixed form (COBOL, FORTRAN) keeps the
+number area, and its comment lines stay.  A language which has no comment mark
+does nothing.  The command returns the number of lines changed or added, and 0
+when it did nothing.  One undo takes it back.
+
+.h3 lang_comment::unblock [mac-lang-comment-unblock]
+The command undoes {c:lang_comment::block}.  When the first line of the range
+holds only an opening block comment mark and the last line only its closing
+mark, both lines are removed (the command returns 2).  Otherwise it removes,
+from each line which starts with a comment, the longest line comment mark and
+one blank after it; a mark inside a string, or after code, is left alone, as
+the roles of the bytes of the line say ({c:line_roles}).  It returns the number
+of lines changed, and 0 when there was nothing to do.
+
+.h2 Settings [mac-lang-comment-settings]
+The module reads no setting of the configuration file.  The data file of the
+language gives the marks ({c:comment}, {c:block-comment}) and the form
+({c:comment-block}); {x:prog-lang-data} describes them.
+
+.h2 Messages [mac-lang-comment-messages]
+The module shows no message.
+
+.h2 Example [mac-lang-comment-example]
+Comment out two lines of a C file.
+.code
+   x = 1;
+   y = 2;        mark both lines, press Ctrl-/
+   the lines are between "/*" and "*/", each on a line of its own
+   Ctrl-\        mark the three lines and press it: the two lines are removed
+.end
+
+.h2 Related [mac-lang-comment-related]
+{x:mac-indent} has the keys, and {x:mac-template} expands the abbreviations of
+a language.

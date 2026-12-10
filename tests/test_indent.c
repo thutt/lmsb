@@ -36,6 +36,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #ifndef LMSB_MACROS_SOURCE
 #error "the makefile defines LMSB_MACROS_SOURCE"
@@ -1449,50 +1450,50 @@ static const struct block_case block_cases[] = {
     { "python", "a\n    b", "slide_out 1 2", "a\nb" },
     { "python", "a\n    b", "slide_in 1 2", "    a\n        b" },
     { "text", "x", "slide_in 1 1", "\tx" },
-    { "batch", "echo a", "comment_block 1 1", "REM echo a" },
-    { "batch", "rem a", "uncomment_block 1 1", "a" },
+    { "batch", "echo a", "lang_comment::block 1 1", "REM echo a" },
+    { "batch", "rem a", "lang_comment::unblock 1 1", "a" },
     { "cobol", "       a", "slide_in 1 1", "           a" },
     { "cobol", "           a", "slide_out 1 1", "       a" },
     { "cobol", "       a", "slide_out 1 1", "       a" },
-    { "c", "a\n  b\n  c\nd", "comment_block 2 3", "a\n  /*\n  b\n  c\n  */\n"
+    { "c", "a\n  b\n  c\nd", "lang_comment::block 2 3", "a\n  /*\n  b\n  c\n  */\n"
       "d" },
-    { "c", "a\n  /*\n  b\n  c\n  */\nd", "uncomment_block 2 5",
+    { "c", "a\n  /*\n  b\n  c\n  */\nd", "lang_comment::unblock 2 5",
       "a\n  b\n  c\nd" },
-    { "c", "  x /* c */\n  y", "comment_block 1 2",
+    { "c", "  x /* c */\n  y", "lang_comment::block 1 2",
       "  // x /* c */\n  // y" },
-    { "c", "  // x /* c */\n  // y", "uncomment_block 1 2",
+    { "c", "  // x /* c */\n  // y", "lang_comment::unblock 1 2",
       "  x /* c */\n  y" },
-    { "c", "a\n\nb", "comment_block 1 3", "/*\na\n\nb\n*/" },
-    { "c", "a", "comment_block 1 1", "/*\na\n*/" },
-    { "c", "a\nb\n", "comment_block 1 2", "/*\na\nb\n*/\n" },
-    { "c", "/*\na\n*/", "uncomment_block 1 3", "a" },
-    { "c", "a\n  b", "comment_block 1 9", "/*\na\n  b\n*/" },
-    { "c", "\n\n", "comment_block 1 2", "\n\n" },
-    { "c", "//a\n// b\nc", "uncomment_block 1 3", "a\nb\nc" },
-    { "c", "  //a\n    // b", "uncomment_block 1 2", "  a\n    b" },
-    { "c", "x // y", "uncomment_block 1 1", "x // y" },
-    { "c", "s = \"// a\";", "uncomment_block 1 1", "s = \"// a\";" },
-    { "python", "a\n  b\n\n    c\nd", "comment_block 2 4",
+    { "c", "a\n\nb", "lang_comment::block 1 3", "/*\na\n\nb\n*/" },
+    { "c", "a", "lang_comment::block 1 1", "/*\na\n*/" },
+    { "c", "a\nb\n", "lang_comment::block 1 2", "/*\na\nb\n*/\n" },
+    { "c", "/*\na\n*/", "lang_comment::unblock 1 3", "a" },
+    { "c", "a\n  b", "lang_comment::block 1 9", "/*\na\n  b\n*/" },
+    { "c", "\n\n", "lang_comment::block 1 2", "\n\n" },
+    { "c", "//a\n// b\nc", "lang_comment::unblock 1 3", "a\nb\nc" },
+    { "c", "  //a\n    // b", "lang_comment::unblock 1 2", "  a\n    b" },
+    { "c", "x // y", "lang_comment::unblock 1 1", "x // y" },
+    { "c", "s = \"// a\";", "lang_comment::unblock 1 1", "s = \"// a\";" },
+    { "python", "a\n  b\n\n    c\nd", "lang_comment::block 2 4",
       "a\n  # b\n\n  #   c\nd" },
-    { "python", "a\n  # b\n\n  #   c\nd", "uncomment_block 2 4",
+    { "python", "a\n  # b\n\n  #   c\nd", "lang_comment::unblock 2 4",
       "a\n  b\n\n    c\nd" },
-    { "python", "# a\nb\n# c", "uncomment_block 1 3", "a\nb\nc" },
-    { "python", "#a\n#  b", "uncomment_block 1 2", "a\n b" },
-    { "shell", "x", "comment_block 1 1", "# x" },
-    { "go", "\tx\n\ty", "comment_block 1 2", "\t// x\n\t// y" },
-    { "go", "\t// x\n\t// y", "uncomment_block 1 2", "\tx\n\ty" },
-    { "html", "<a>\n  <b/>\n</a>", "comment_block 2 2",
+    { "python", "# a\nb\n# c", "lang_comment::unblock 1 3", "a\nb\nc" },
+    { "python", "#a\n#  b", "lang_comment::unblock 1 2", "a\n b" },
+    { "shell", "x", "lang_comment::block 1 1", "# x" },
+    { "go", "\tx\n\ty", "lang_comment::block 1 2", "\t// x\n\t// y" },
+    { "go", "\t// x\n\t// y", "lang_comment::unblock 1 2", "\tx\n\ty" },
+    { "html", "<a>\n  <b/>\n</a>", "lang_comment::block 2 2",
       "<a>\n  <!--\n  <b/>\n  -->\n</a>" },
-    { "html", "<a>\n  <!--\n  <b/>\n  -->\n</a>", "uncomment_block 2 4",
+    { "html", "<a>\n  <!--\n  <b/>\n  -->\n</a>", "lang_comment::unblock 2 4",
       "<a>\n  <b/>\n</a>" },
-    { "json", "x", "comment_block 1 1", "x" },
-    { "text", "x", "comment_block 1 1", "x" },
-    { "pascal", "a\nb", "comment_block 1 2", "// a\n// b" },
-    { "pascal", "a", "comment_block 1 1", "// a" },
-    { "rust", "a", "comment_block 1 1", "// a" },
-    { "ada", "a", "comment_block 1 1", "-- a" },
-    { "basic", "a", "comment_block 1 1", "' a" },
-    { "fortran", "      X = 1", "comment_block 1 1", "      ! X = 1" },
+    { "json", "x", "lang_comment::block 1 1", "x" },
+    { "text", "x", "lang_comment::block 1 1", "x" },
+    { "pascal", "a\nb", "lang_comment::block 1 2", "// a\n// b" },
+    { "pascal", "a", "lang_comment::block 1 1", "// a" },
+    { "rust", "a", "lang_comment::block 1 1", "// a" },
+    { "ada", "a", "lang_comment::block 1 1", "-- a" },
+    { "basic", "a", "lang_comment::block 1 1", "' a" },
+    { "fortran", "      X = 1", "lang_comment::block 1 1", "      ! X = 1" },
     { "c", "int f() {\nx();\n   if (a) {\n  y();\n }\n}",
       "indent::indent_lines 1 6",
       "int f() {\n   x();\n   if (a) {\n      y();\n      }\n}" },
@@ -1511,11 +1512,11 @@ static const struct block_case block_cases[] = {
     { "go", "x\n y", "set_indent 2 8", "x\n\t\ty" },
     { "go", "x\n y", "set_indent 2 5", "x\n\t y" },
     { "cobol", "000100 MOVE A\n      * note\n      / page",
-      "comment_block 1 3",
+      "lang_comment::block 1 3",
       "000100 *> MOVE A\n      * note\n      / page" },
     { "fortran", "10    X = 1\nC note\n*note",
-      "comment_block 1 3", "10    ! X = 1\nC note\n*note" },
-    { "cobol", "000100 MOVE A\n000200   B", "comment_block 1 2",
+      "lang_comment::block 1 3", "10    ! X = 1\nC note\n*note" },
+    { "cobol", "000100 MOVE A\n000200   B", "lang_comment::block 1 2",
       "000100 *> MOVE A\n000200 *>   B" },
     { "cobol", "       MOVE A\n      * note\n      / page\n       MOVE B",
       "indent_line 2",
@@ -1589,8 +1590,8 @@ test_numbers(void)
     CHECK(number_of(&editor, "slide_out 1 1") == 1);
     CHECK(number_of(&editor, "slide_out 3 3") == 0);
     CHECK(number_of(&editor, "slide_in 1 2") == 2);
-    CHECK(number_of(&editor, "comment_block 3 3") == 0);
-    CHECK(number_of(&editor, "expand_template") == 0);
+    CHECK(number_of(&editor, "lang_comment::block 3 3") == 0);
+    CHECK(number_of(&editor, "template::expand") == 0);
     CHECK(number_of(&editor, "indent_line 2") == 6);
     editor_free(&editor);
 
@@ -1601,44 +1602,37 @@ test_numbers(void)
 }
 
 
+/* Expand at a place of a line: the result of the macro, and the cursor. */
+static int64_t
+expand_at(struct editor *editor, const char *place)
+{
+    CHECK(editor_command(editor, place) == 0);
+
+    return number_of(editor, "template::expand");
+}
+
+
 static void
 test_template_api(void)
 {
     struct editor editor;
-    struct lang_set languages;
-    char dir[600];
-    struct buffer *buffer = buffer_new();
-    struct lang_an an;
-    size_t line = 0;
-    size_t column = 0;
 
-    lang_set_init(&languages);
-    snprintf(dir, sizeof dir, "%s/lang", LMSB_MACROS_SOURCE);
-    lang_set_scan(&languages, dir);
-    CHECK(buffer != NULL);
-    lang_an_init(&an);
-    lang_an_bind(&an, lang_set_find(&languages, "c"), buffer);
-    CHECK(buffer_load_bytes(buffer, "  i", 3) == 0);
-    lang_an_bind(&an, lang_set_find(&languages, "c"), buffer);
     /* Not at the end, or in the indent, or not an abbreviation. */
-    CHECK(lang_expand_template(&an, buffer, 0, 2, &line, &column) == 1);
-    CHECK(lang_expand_template(&an, buffer, 0, 0, &line, &column) == 1);
-    CHECK(lang_expand_template(&an, buffer, 5, 0, &line, &column) == 1);
-    CHECK(lang_expand_template(&an, buffer, 0, 9, &line, &column) == 1);
-    CHECK(lang_expand_template(&an, buffer, 0, 3, &line, &column) == 0);
-    CHECK(line == 0 && column == 6);
-    CHECK(buffer_load_bytes(buffer, "i  ", 3) == 0);
-    lang_an_bind(&an, lang_set_find(&languages, "c"), buffer);
-    CHECK(lang_expand_template(&an, buffer, 0, 1, &line, &column) == 0);
-    CHECK(line == 0 && column == 4);
-    CHECK(buffer_load_bytes(buffer, "i x", 3) == 0);
-    lang_an_bind(&an, lang_set_find(&languages, "c"), buffer);
-    CHECK(lang_expand_template(&an, buffer, 0, 1, &line, &column) == 1);
-    CHECK(lang_expand_template(&an, buffer, 0, 3, &line, &column) == 1);
-    lang_an_free(&an);
-    buffer_free(buffer);
-    lang_set_free(&languages);
-    LMSB_UNUSED(editor);
+    start(&editor, "c", "  i");
+    CHECK(expand_at(&editor, "move_abs 1 3") == 0);
+    CHECK(expand_at(&editor, "move_abs 1 1") == 0);
+    CHECK(expand_at(&editor, "move_abs 1 4") == 1);
+    CHECK(editor.view.line == 0 && editor.view.column == 6);
+    editor_free(&editor);
+    start(&editor, "c", "i  ");
+    CHECK(expand_at(&editor, "move_abs 1 2") == 1);
+    CHECK(editor.view.line == 0 && editor.view.column == 4);
+    editor_free(&editor);
+    start(&editor, "c", "i x");
+    CHECK(expand_at(&editor, "move_abs 1 2") == 0);
+    CHECK(expand_at(&editor, "move_abs 1 4") == 0);
+    text_is(&editor, "i x", "template which must not expand");
+    editor_free(&editor);
 }
 
 
@@ -1648,46 +1642,98 @@ test_template_sequence_area(void)
     static const struct {
         const char *language;
         const char *text;
-        size_t offset;
+        const char *place;
         const char *first_line;
     } cases[] = {
-        { "cobol", "mov", 3, "       MOVE  TO" },
-        { "cobol", "  MOV", 5, "       MOVE  TO" },
-        { "fortran", "pro", 3, "      PROGRAM " }
+        { "cobol", "mov", "move_abs 1 4", "       MOVE  TO" },
+        { "cobol", "  MOV", "move_abs 1 6", "       MOVE  TO" },
+        { "fortran", "pro", "move_abs 1 4", "      PROGRAM " }
     };
-    struct lang_set languages;
-    char dir[600];
     size_t i;
 
-    lang_set_init(&languages);
-    snprintf(dir, sizeof dir, "%s/lang", LMSB_MACROS_SOURCE);
-    lang_set_scan(&languages, dir);
     for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
-        struct buffer *buffer = buffer_new();
-        struct lang_an an;
-        size_t line = 0;
-        size_t column = 0;
-        size_t length = 0;
-        const char *text;
+        struct editor editor;
+        char *text;
+        size_t length = strlen(cases[i].first_line);
 
-        CHECK(buffer != NULL);
-        lang_an_init(&an);
-        CHECK(buffer_load_bytes(buffer, cases[i].text,
-                                strlen(cases[i].text)) == 0);
-        lang_an_bind(&an, lang_set_find(&languages, cases[i].language),
-                     buffer);
-        CHECK(lang_expand_template(&an, buffer, 0, cases[i].offset, &line,
-                                   &column) == 0);
-        text = buffer_line_text(buffer, 0, &length);
+        start(&editor, cases[i].language, cases[i].text);
+        CHECK(expand_at(&editor, cases[i].place) == 1);
+        text = contents(&editor);
         CHECK(text != NULL);
         if (text != NULL) {
-            CHECK(length == strlen(cases[i].first_line));
             CHECK(strncmp(text, cases[i].first_line, length) == 0);
+            CHECK(text[length] == '\n' || text[length] == '\0');
         }
-        lang_an_free(&an);
-        buffer_free(buffer);
+        free(text);
+        editor_free(&editor);
     }
-    lang_set_free(&languages);
+}
+
+
+/* ---- The speed of the rules which are macros ---- */
+
+/* The time in milliseconds of a clock which never goes back. */
+static long
+milliseconds(void)
+{
+    struct timespec now;
+
+    clock_gettime(CLOCK_MONOTONIC, &now);
+
+    return now.tv_sec * 1000L + now.tv_nsec / 1000000L;
+}
+
+
+/*
+ * A comment block of 200 lines, in both forms, and 50 expansions of a
+ * template must not take a time which a person notices.  The limits are
+ * loose, so that a debug build on a busy machine passes; the times are
+ * printed so that a release build can be measured.
+ */
+static void
+test_rule_speed(void)
+{
+    struct editor editor;
+    char text[200 * 9 + 1];
+    long begin;
+    long block_ms;
+    long lines_ms;
+    long template_ms;
+    size_t i;
+
+    for (i = 0; i < 200; i++) {
+        memcpy(text + i * 9, "  x = 1;\n", 9);
+    }
+    text[200 * 9] = '\0';
+    start(&editor, "c", text);
+    begin = milliseconds();
+    CHECK(number_of(&editor, "lang_comment::block 1 200") == 202);
+    CHECK(number_of(&editor, "lang_comment::unblock 1 202") == 2);
+    block_ms = milliseconds() - begin;
+    editor_free(&editor);
+
+    start(&editor, "python", text);
+    begin = milliseconds();
+    CHECK(number_of(&editor, "lang_comment::block 1 200") == 200);
+    CHECK(number_of(&editor, "lang_comment::unblock 1 200") == 200);
+    lines_ms = milliseconds() - begin;
+    editor_free(&editor);
+
+    start(&editor, "c", "i");
+    begin = milliseconds();
+    for (i = 0; i < 50; i++) {
+        CHECK(editor_command(&editor, "move_abs 1 2") == 0);
+        CHECK(number_of(&editor, "template::expand") == 1);
+        CHECK(editor_command(&editor, "undo 1") == 0);
+    }
+    template_ms = milliseconds() - begin;
+    editor_free(&editor);
+    printf("comment block of 200 lines (block form): %ld ms\n", block_ms);
+    printf("comment block of 200 lines (line marks): %ld ms\n", lines_ms);
+    printf("50 expansions of a template: %ld ms\n", template_ms);
+    CHECK(block_ms < 2000);
+    CHECK(lines_ms < 2000);
+    CHECK(template_ms < 2000);
 }
 
 
@@ -2047,9 +2093,9 @@ test_big(void)
     classic_braces(&editor, "c");
     indent_all(&editor, n);
     text_is(&editor, program, "big C file indented again");
-    snprintf(command, sizeof command, "comment_block 1 %lu", n);
+    snprintf(command, sizeof command, "lang_comment::block 1 %lu", n);
     CHECK(editor_command(&editor, command) == 0);
-    snprintf(command, sizeof command, "uncomment_block 1 %lu",
+    snprintf(command, sizeof command, "lang_comment::unblock 1 %lu",
              n);
     CHECK(editor_command(&editor, command) == 0);
     text_is(&editor, program, "big C file after comment and uncomment");
@@ -2346,6 +2392,7 @@ main(void)
     test_c140_braces();
     test_template_api();
     test_template_sequence_area();
+    test_rule_speed();
     test_model(40, 30, 4, 1);
     test_big();
     if (failures != 0) {
