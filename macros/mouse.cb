@@ -15,18 +15,158 @@
  * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
  */
 /*
- * Commands for the mouse, ready to be assigned to mouse keys with
- * assign_to_key, for example
+ * The mouse in the text, and commands for the mouse which can be assigned to
+ * mouse keys with assign_to_key, for example
  *
  *     assign_to_key("<Double-1>", "mouse::word_here");
  *     assign_to_key("<Shift-Drag-1>", "mouse::drag_column");
  *
- * The default actions of the mouse are built in and need none of these; a
- * command assigned to a mouse key takes the place of the default.  The
- * primitives are described in docs/MACRO-REFERENCE.txt, part 9.23.
+ * The default actions of the mouse are the commands default_press,
+ * default_drag and default_release of this module, which start registers
+ * with mouse_default (lmsb::user_keys calls it); a command assigned to a
+ * mouse key takes the place of the default.  The press of button 1 places
+ * the cursor; Shift extends the mark; a double click marks the word and a
+ * triple click the line; a drag marks a stream (a column with Ctrl or Alt);
+ * the middle button pastes the primary selection; the right button opens the
+ * pop-up menu; a press in the status row asks for a command; a double click
+ * on a title row zooms the window and on an edge splits it; a title row
+ * dragged to another window shows its buffer there.  The primitives are
+ * described in docs/MACRO-REFERENCE.txt, part 9.23.
  */
 
 module mouse {
+    int title_id;       // The window whose title row was pressed, or 0.
+
+    /* Register the default commands of the mouse. */
+    void start(void)
+    {
+        mouse_default(1, "mouse::default_press");
+        mouse_default(2, "mouse::default_drag");
+        mouse_default(3, "mouse::default_release");
+    }
+
+
+    /* The default for a press of any button, single, double or triple. */
+    void default_press(void)
+    {
+        int column;
+        int row;
+        int button;
+        int clicks;
+        int mods;
+        int line;
+        int text_column;
+        int area;
+        int handle;
+
+        inq_mouse(column, row, button, clicks, mods);
+        area = inq_mouse_text(line, text_column);
+        if (button == 3) {
+            popup::open();
+
+            return;
+        }
+        if (button == 2) {
+            if (area == 1) {
+                mouse_place();
+                if (!mouse_paste(1)) {
+                    message("Nothing is selected.");
+                }
+            }
+
+            return;
+        }
+        title_id = 0;
+        if (area == 5) {
+            if (clicks == 1) {
+                execute::prompt_key();
+            }
+
+            return;
+        }
+        handle = mouse_title();
+        if (clicks == 2 && mouse_edge_split() != 0) {
+            return;
+        }
+        if (clicks == 2 && area == 2) {
+            zoom_window();
+
+            return;
+        }
+        if ((mods & 1) != 0 && area == 1) {
+            mouse_extend();
+
+            return;
+        }
+        mouse_goto();
+        if (handle != 0 && clicks == 1) {
+            mouse_grab(handle);
+            title_id = handle;
+        }
+        if (area != 1 || mouse_edge(0) != 0) {
+            return;
+        }
+        if (clicks == 2) {
+            mouse_word();
+        } else if (clicks == 3) {
+            mouse_line();
+        }
+    }
+
+
+    /* The default for a drag: an edge which was pressed moves; a press in
+     * the text marks. */
+    void default_drag(void)
+    {
+        int column;
+        int row;
+        int button;
+        int clicks;
+        int mods;
+        int down;
+        int dragging;
+        int press_column;
+        int press_row;
+
+        inq_mouse(column, row, button, clicks, mods);
+        if (button != 1) {
+            return;
+        }
+        if (mouse_edge(1) != 0) {
+            return;
+        }
+        inq_mouse_state(down, dragging, press_column, press_row, clicks, mods);
+        if (mouse_cell(press_column, press_row) == 1) {
+            mouse_drag(0);
+        }
+    }
+
+
+    /* The default for a release: an edge is let go, a title row which was
+     * dragged drops its buffer, and the mark which the mouse made becomes the
+     * primary selection. */
+    void default_release(void)
+    {
+        int column;
+        int row;
+        int button;
+        int clicks;
+        int mods;
+        int id;
+
+        inq_mouse(column, row, button, clicks, mods);
+        id = 0;
+        if (button == 1) {
+            id = title_id;
+            title_id = 0;
+        }
+        mouse_drop(id);
+        if (button == 1 && mouse_made() != 0) {
+            mouse_primary();
+        }
+    }
+
+
     /* Put the cursor where the mouse is. */
     void place(void)
     {

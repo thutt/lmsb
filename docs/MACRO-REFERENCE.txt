@@ -9510,6 +9510,45 @@ none, and mouse_paste returns 0.
       Makes the marked block the primary selection of the X Window System, as
       the release of the button does.  Returns 1.
 
+  mouse_default (int kind, string command)
+      The command which handles a mouse event when no key is assigned to it:
+      kind 1 a press (single, double or triple), 2 a drag, 3 a release.  An
+      empty command takes the default away.  Returns 1, or 0 for another kind or
+      a command of 128 bytes or more.
+
+  mouse_drop (int window)
+      A button was released: no edge is dragged any more and, when window is not
+      0, its buffer is dropped at the last event (shown by the window there, or
+      in a window made at its title row or border).  Returns 1, or 0 when a
+      window would have been too small (with the message).
+
+  mouse_edge (int move)
+      Whether the press was on an edge between windows, which a drag moves; with
+      move not 0 the edge goes to the last event.  Returns 1 if an edge is
+      dragged, else 0.
+
+  mouse_edge_split ()
+      Splits a window at the edge under the last event (the double click on an
+      edge).  Returns 1 if it did, 2 if the window would have been too small
+      (with the message), 0 if the event is not on an edge.
+
+  mouse_grab (int window)
+      A title row was pressed: no edge is dragged and the window becomes
+      current.  Returns 1.
+
+  mouse_made ()
+      Whether the mark is one which the mouse made.  Returns 1 or 0.
+
+  mouse_place ()
+      Puts the cursor at the last event in its window, which becomes current; a
+      mark which the mouse made stays.  Returns 1 if the event was on a window,
+      else 0.
+
+  mouse_title ()
+      The number of the window whose title row is under the last event when a
+      press there takes the window (to drag its buffer to another window), else
+      0.
+
   [mouse_demo.cb]
       module mouse_demo {
           // No mouse event has been seen yet, so inq_mouse returns 0.
@@ -11515,6 +11554,14 @@ names, with the place where each is described.
   mouse_line                         9.23
   mouse_paste                        9.23
   mouse_primary                      9.23
+  mouse_default                      9.23
+  mouse_drop                         9.23
+  mouse_edge                         9.23
+  mouse_edge_split                   9.23
+  mouse_grab                         9.23
+  mouse_made                         9.23
+  mouse_place                        9.23
+  mouse_title                        9.23
   mouse_word                         9.23
   move_abs                           9.6
   move_edge                          9.9

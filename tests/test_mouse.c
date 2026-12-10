@@ -112,6 +112,24 @@ static const char *const probe_module =
     "        insert(text);\n"
     "    }\n"
     "\n"
+    "    void defaults(void)\n"
+    "    {\n"
+    "        string text;\n"
+    "        string many;\n"
+    "        int n;\n"
+    "\n"
+    "        many = \"mouse::\";\n"
+    "        n = 0;\n"
+    "        while (n < 20) {\n"
+    "            many = many + \"0123456789\" + \"0123456789\";\n"
+    "            n = n + 1;\n"
+    "        }\n"
+    "        sprintf(text, \"e%d%d%d%d;\", mouse_default(0, \"x\"),\n"
+    "                mouse_default(4, \"x\"), mouse_default(1, many),\n"
+    "                mouse_default(1, \"\"));\n"
+    "        insert(text);\n"
+    "    }\n"
+    "\n"
     "    void cell(void)\n"
     "    {\n"
     "        string text;\n"
@@ -270,6 +288,19 @@ release_at(size_t line, size_t column, int button, int mods)
 
     cell_of(line, column, &x, &y);
     send(MOUSE_RELEASE, button, x, y, mods, 1);
+}
+
+
+/* The window whose title row was pressed, which the module mouse keeps. */
+static int64_t
+title_id_now(void)
+{
+    const struct macro_value *value = macro_variable(editor.engine,
+                                                     "mouse::title_id");
+
+    CHECK(value != NULL);
+
+    return value != NULL ? value->i : -1;
 }
 
 
@@ -1202,10 +1233,10 @@ test_title_drag(void)
     CHECK(lower != NULL);
     windows_layout(ws);
     send(MOUSE_PRESS, 1, lower->x + 1, lower->y, 0, 1);
-    CHECK(editor.mouse.edge == NULL && editor.mouse.title_id == lower->id);
+    CHECK(editor.mouse.edge == NULL && title_id_now() == lower->id);
     send(MOUSE_RELEASE, 1, lower->x + 1, lower->y, 0, 1);
     send(MOUSE_PRESS, 1, lower->x + 40, lower->y, 0, 1);
-    CHECK(editor.mouse.edge != NULL && editor.mouse.title_id == 0);
+    CHECK(editor.mouse.edge != NULL && title_id_now() == 0);
     send(MOUSE_RELEASE, 1, lower->x + 40, lower->y, 0, 1);
     stop();
 }
@@ -1368,6 +1399,37 @@ test_keys_and_primitives(void)
     CHECK(editor_command(&editor, "mt::cell") == 0);
     buffer_text(text, sizeof text);
     CHECK(strstr(text, "c210;") != NULL);
+    stop();
+}
+
+
+/* The commands which handle the mouse when no key is assigned. */
+static void
+test_mouse_defaults(void)
+{
+    char text[512];
+    int x;
+    int y;
+
+    start(sample);
+    editor_command(&editor, "mt::setup");
+    cell_of(0, 6, &x, &y);
+
+    /* A kind which is no kind and a command which is too long are refused;
+     * an empty command takes the default away. */
+    CHECK(editor_command(&editor, "mt::defaults") == 0);
+    buffer_text(text, sizeof text);
+    CHECK(strstr(text, "e0001;") != NULL);
+    view_goto(&editor.view, 0, 0);
+    send(MOUSE_PRESS, 1, x, y, 0, 1);
+    send(MOUSE_RELEASE, 1, x, y, 0, 1);
+    CHECK(editor.view.line == 0 && editor.view.column == 0);
+
+    /* The module gives it back. */
+    CHECK(editor_command(&editor, "mouse::start") == 0);
+    send(MOUSE_PRESS, 1, x, y, 0, 1);
+    send(MOUSE_RELEASE, 1, x, y, 0, 1);
+    CHECK(editor.view.column == 6);
     stop();
 }
 
@@ -1550,6 +1612,7 @@ main(void)
     test_edge_split();
     test_keys_and_primitives();
     test_mouse_state();
+    test_mouse_defaults();
     test_status_and_disable();
     test_key_sequence();
     test_wheel_off();

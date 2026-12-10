@@ -19,14 +19,28 @@
 .ix mouse module
 .ix Mouse commands
 .ix Mouse keys
-The module {c:mouse} has nine commands for the mouse, ready to be assigned to
-mouse keys.  The default actions of the mouse are part of the program and need
-none of them: the module is for a person who wants a mouse key to do
-something else, or the same thing on another key.  A command that is assigned
-to a mouse key takes the place of the default action of that key.
+The module {c:mouse} is the mouse in the text.  It has the commands which the
+default mouse runs, and nine commands which can be assigned to mouse keys.  A
+command that is assigned to a mouse key takes the place of the default action
+of that key.
+
+The default actions are the commands {c:mouse::default_press},
+{c:mouse::default_drag} and {c:mouse::default_release}.  {c:mouse::start}
+registers them with the primitive {c:mouse_default} when the editor starts.
+The program only counts the clicks and runs the registered command for a
+press, a drag or a release when no mouse key is assigned; the commands decide
+what the mouse does.  A press of button 1 places the cursor, with
+{k:Shift} it extends the mark, a double click marks the word and a triple click
+the line.  A drag marks a stream, or a column when {k:Ctrl} or {k:Alt} was down.
+Button 2 pastes the primary selection and button 3 opens the pop-up menu.  A
+press in the status row asks for a command.  A double click on a title row
+zooms the window, and on an edge it splits the window.  A title row which is
+dragged to another window shows its buffer there.  A drag of an edge between
+windows moves it.  The release of button 1 makes a mark which the mouse made
+the primary selection.
 
 .h2 Commands [mac-mouse-commands]
-No key of the key table runs a command of the module.  A command is assigned
+No key of the key table runs one of these nine commands.  A command is assigned
 to a mouse key with {c:assign_to_key} (in the file {c:user.cb} of the
 person, or in a macro).  The names of the mouse keys are {c:<Mouse-1>},
 {c:<Double-1>}, {c:<Triple-1>} and {c:<Drag-1>}, and the same with the
