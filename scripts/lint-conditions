@@ -1,0 +1,113 @@
+#!/bin/bash
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+#
+# List every place of the macro files (macros/, tests/macros/, the macros of
+# the examples and of the tests) where a condition is an int and not a bool
+# (worklist item C208).  Usage, after "source scripts/setup":
+#
+#     lint-conditions [TEST ...]
+#     lint-conditions --report FILE
+#
+# The program runs the tests of the build with the engine in the mode "warn"
+# (the environment variable LMSB_CONDITION_MODE): each time a condition, or
+# the operand of !, && or ||, turns out to be an int, the engine appends a
+# line "FILE:LINE: macro NAME: condition is an int, not a bool" to the file
+# named by LMSB_CONDITION_LINT.  Without TEST names all tests run; a TEST is
+# the name of a test program, for example test_macro_wp.  The places are
+# found when the macro runs, so only code that a test (or a window script
+# run with the same two variables) runs is listed.
+#
+# With --report the program does not run anything: it prints the places of
+# a report file of an earlier run.
+#
+# The places are printed once each, sorted, and counted.  The exit status is
+# zero when there are none, and 1 when there are some.
+#
+set -o pipefail;
+set -o nounset;
+set -o errexit;
+
+scripts="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd -P)";
+readonly scripts;
+
+
+function usage
+{
+    echo "usage: lint-conditions [TEST ...]" >&2;
+    echo "       lint-conditions --report FILE" >&2;
+}
+
+
+# Print the places of a report file, once each, and set the status.
+function show_places
+{
+    local report="${1}";
+    local count;
+
+    if [[ ! -s "${report}" ]]; then
+        echo "lint-conditions: no condition is an int";
+
+        return 0;
+    fi;
+    sort -u "${report}";
+    count="$(sort -u "${report}" | wc -l)";
+    echo "lint-conditions: ${count} places where a condition is an int";
+
+    return 1;
+}
+
+
+if [[ "${#}" -ge 1 && "${1}" == "--report" ]]; then
+    if [[ "${#}" -ne 2 ]]; then
+        usage;
+        exit 2;
+    fi;
+    show_places "${2}";
+    exit "${?}";
+fi;
+
+if [[ -z "${LMSB_BUILD_DIR:-}" ]]; then
+    echo "lint-conditions: run 'source scripts/setup' first" >&2;
+    exit 2;
+fi;
+
+work="$(mktemp -d "${TMPDIR:-/tmp}/lint-conditions.XXXXXX")";
+readonly work;
+trap 'rm -rf "${work}"' EXIT;
+report="${work}/places.txt";
+readonly report;
+: > "${report}";
+
+export LMSB_CONDITION_MODE="warn";
+export LMSB_CONDITION_LINT="${report}";
+source_tree="$(cd "${scripts}/.." && pwd -P)";
+readonly source_tree;
+
+if [[ "${#}" -eq 0 ]]; then
+    targets="test";
+else
+    targets="all";
+    for name in "${@}"; do
+        targets="${targets} run-${name}";
+    done;
+fi;
+
+# The tests which fail for another reason must not hide the places which
+# were found, so the status of make is not used.
+make --no-print-directory --output-sync=target -k -j 4 \
+    -C "${source_tree}" ${targets} > "${work}/make.log" 2>&1 || true;
+show_places "${report}" || status="${?}";
+exit "${status:-0}";
