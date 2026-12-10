@@ -342,8 +342,9 @@ test_primitives(void)
     start(help_dir);
     CHECK(run("helpdata::count") == 0);
     macro_message_clear(editor.engine);
-    CHECK(run("helpdata::load") > 500);
+    CHECK(run("helpdata::load") > 0);
     CHECK(macro_message_count(editor.engine) == 0);
+    CHECK(run("helpdata::load_rest") > 500);
     CHECK(run("helpdata::count") > 500);
     CHECK(run("helpdata::find \"STRLEN\"") > 0);
     CHECK(run("helpdata::find \"no such topic\"") == 0);
@@ -401,7 +402,8 @@ test_every_key_and_primitive(void)
     const char *args;
 
     start(help_dir);
-    CHECK(run("helpdata::load") > 500);
+    CHECK(run("helpdata::load") > 0);
+    CHECK(run("helpdata::load_rest") > 500);
     CHECK(run("keys::style common") == 0);
     count = keytable_count(&editor.keys.table, KT_GLOBAL);
     CHECK(count > 120);
@@ -931,6 +933,32 @@ test_file_problems(void)
     CHECK(run("helpdata::find \"two\"") > 0);
     CHECK(run("helpdata::find \"three\"") == 0);
     CHECK(run("helpdata::find \"strlen\"") == 0);
+
+    /* A lazy file (a tilde) is read when a name is not found, and its
+     * problems are reported then. */
+    tmp_write("bad/help", "files.txt", "good.hlp\n~later.hlp\n"
+              "~?absent.hlp\n~wrong.hlp\n", 0);
+    tmp_write("bad/help", "later.hlp", "%topic Later One\n%title L\ny\n",
+              0);
+    tmp_write("bad/help", "wrong.hlp", "%topic Last\n%wrong thing\n", 0);
+    macro_message_clear(editor.engine);
+    CHECK(run("helpdata::load") == 1);
+    CHECK(macro_message_count(editor.engine) == 0);
+    CHECK(run("helpdata::find \"only one\"") == 1);
+    CHECK(macro_message_count(editor.engine) == 0);
+    CHECK(run("helpdata::find \"later one\"") > 0);
+    CHECK(run("helpdata::count") == 2);
+    CHECK(macro_message_count(editor.engine) == 0);
+    CHECK(run("helpdata::find \"nowhere\"") == 0);
+    CHECK(macro_message_count(editor.engine) == 1);
+    {
+        int is_error = 0;
+
+        CHECK(strstr(macro_message_text(editor.engine, 0, &is_error),
+                     "help/wrong.hlp:2: this directive is not known") != NULL);
+        CHECK(is_error != 0);
+    }
+    CHECK(run("helpdata::more") == 0);
     finish();
 
     /* A source tree with no file list has no topics and says so. */

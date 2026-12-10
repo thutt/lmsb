@@ -30,10 +30,11 @@ it holds.  A macro of the person may use it to make a page of its own.
 The topics are read from the help files named in the file {c:help/files.txt}
 of the macro path, with the primitive {c:read_data_lines}.  A topic has a
 number, from 1, in the order of the names (letters of different case count as
-the same); a number is good until {c:helpdata::load} or {c:helpdata::finish}
-runs again.  A number that is no topic is an error of the macro.  A column
-counts from 1.  A link is a topic name between double square brackets, of 1 to
-80 characters that are not brackets.
+the same); a number is good until {c:helpdata::load}, {c:helpdata::finish},
+{c:helpdata::more} or a function that reads a lazy file (see
+{n:mac-helpdata-lazy}) runs again.  A number that is no topic is an error of
+the macro.  A column counts from 1.  A link is a topic name between double
+square brackets, of 1 to 80 characters that are not brackets.
 
 .h2 Commands [mac-helpdata-commands]
 .table 30 30
@@ -46,7 +47,8 @@ Function | What it does
 {c:helpdata::group(t)} | Its group, or "".
 {c:helpdata::text(t)} | Its text, one line feed after each line.
 {c:helpdata::see(t)} | The names of its "see" lines, as a list.
-{c:helpdata::find(name)} | The topic of a name or an alias, or 0.
+{c:helpdata::find(name)} | The topic of a name or an alias, or 0; reads
+ | lazy files when the name is not known.
 {c:helpdata::for_command(c)} | The topic of a command, or 0.
 {c:helpdata::commands(t)} | The commands the topic names, as a list.
 {c:helpdata::filter(text)} | The topics which a text selects, best
@@ -71,17 +73,40 @@ Function | What it does
 {c:helpdata::load_text(label, lines)} | Add the lines of a help file; "" or
  | the problem as "LABEL:LINE: text".
 {c:helpdata::finish()} | Order the topics and make the search.
+{c:helpdata::more()} | Read the next lazy file; 1, or 0 when none is
+ | left.
+{c:helpdata::load_manuals()} | Read the lazy files of the manuals; the
+ | number of topics.
+{c:helpdata::load_rest()} | Read all lazy files; the number of topics.
 .end
 
 .h3 helpdata::load [mac-helpdata-load]
 The function reads the files named in {c:help/files.txt} (a name which starts
-with a question mark may be missing) and makes the topics and the history
+with a question mark may be missing; a name which starts with a tilde is
+read later, see {n:mac-helpdata-lazy}) and makes the topics and the history
 anew.  A file that is wrong gives the error message "FILE:LINE: text" and the
 topics before the wrong line stay.  A file that is not found gives the message
 "The help file help/NAME was not found.".
 
+.h3 Lazy files [mac-helpdata-lazy]
+A name in {c:help/files.txt} that starts with a tilde, for example
+{c:~?manual-program.hlp}, is a lazy file: {c:helpdata::load} does not read it.
+It is read when it is needed.  {c:helpdata::find} reads the lazy files one
+after the other until the name is found; for a name that starts with
+"manual" or "index:" the files whose names start with {c:manual-} come first,
+for any other name they come last.  {c:helpdata::for_command} reads the lazy
+files that are not manuals until the command has a topic.
+{c:helpdata::filter}, {c:helpdata::load_rest} and
+{c:helpdata::more} read the others.  Every reading orders all the topics
+again, so the numbers of the topics change and the history is renumbered;
+a macro keeps no number across a call of {c:find} or {c:for_command} but
+asks for the number again.  The pages of lmsb take about 0.13 seconds to open
+the first manual, where reading every file at once took about 0.6 seconds in a
+release build.
+
 .h3 helpdata::filter [mac-helpdata-filter]
-The text is folded to lower case with single blanks and cut into words.  A
+The function first reads all lazy files.  The text is folded to lower case with
+single blanks and cut into words.  A
 topic is selected if every word occurs in its name, its title or one of its
 aliases.  The order is the rank: 0 the name is the text, 1 the name starts
 with it, 2 the name holds it, 3 the others; an empty text selects all, in rank

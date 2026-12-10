@@ -107,7 +107,16 @@ before the first %topic, text before the first %topic, a topic name which is
 empty or too long.  The topics before the line stay.
 
 help/files.txt names the files in the order they are read, one on a line; a
-name which starts with a question mark may be missing.  The files are found
+name which starts with a question mark may be missing.  A name which starts
+with a tilde (before the question mark, if there is one) is a lazy file: it
+is read when a topic name is not found in the files read so far, when a
+command has no topic yet, or when the whole index or the list of manuals is
+shown (helpdata::more, load_manuals and load_rest).  The files whose names
+start with manual- are tried first for the names that start with manual or
+index:, and are not read for a command.  The reading of all the files took
+about 0.6 s in a release build; the base files take a few milliseconds and the
+first manual about 0.13 s.  The numbers of the topics change when a lazy file
+is read; the history is renumbered with them.  The files are found
 in the macro path as every data file (the directory help).  Files which are
 not in the source tree are made at build time: help/generated.hlp.
 
