@@ -307,6 +307,9 @@ class Renderer:
         self.labels = labels
         self.current = None
         self.counted = 0
+        # The widths of the columns of the last table, or None when it was
+        # set as paragraphs.
+        self.sizes = None
 
     def reference(self, kind, name):
         """The words of {x:name} or {n:name}, as an unbreakable run
@@ -459,6 +462,7 @@ class Renderer:
 
     def table(self, widths, rows, heading):
         """A table in plain columns."""
+        self.sizes = None
         cells = [[self.words(c) for c in row] for row in rows]
         count = len(widths)
         need = []
@@ -480,6 +484,7 @@ class Renderer:
                 return self.stacked(cells, heading)
             widest = max(candidates, key=lambda i: sizes[i])
             sizes[widest] -= 1
+        self.sizes = sizes
         wrapped = []
         for row in cells:
             wrapped.append([self.wrap(row[i], "", "", sizes[i], False)
