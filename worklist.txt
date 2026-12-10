@@ -3092,10 +3092,17 @@ C200 open    [R1 p3] Control types of the dialog by name; language detection as
              heuristics of langreg.c (about 250 lines: make rules, fsharp,
              systemc, clause lines, interpreters) into words of the .lang data.
 
-C201 open    [R1 p3] Move the language rules into macros [L].  Comment blocks,
+C201 partly  [R1 p3] Move the language rules into macros [L].  Comment blocks,
              templates, brackets and the routine list of lang_edit.c and
              macro_lang.c (about 1800 lines) over bulk text and line_roles.  The
              indent engine (about 4500 lines) stays in C behind calc_indent.
+             Done on development-1-macro-redesign-lang: the comment blocks
+             (lang_comment::block and unblock) and the templates
+             (template::expand) are macros and their C is removed.  Left in C,
+             and why: the bracket and tag matching (a pass over the structure
+             roles of the whole buffer, too many steps for a macro), the
+             routine list (behind routine_scan_lines), slide, the Enter key
+             and the electric keys (they use the view and the engine facts).
 
 C202 open    [R1 p3] Move the control server into macros [H].  ide.c and its
              glue (about 3080 lines) over sockets, fd events and JSON text (P15,
