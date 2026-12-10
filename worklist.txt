@@ -3301,6 +3301,40 @@ C210 open    [R1 p3] Ctrl-G in a macro file lists the macros (owner, 2026-12-09:
              of the routines module; the list of all routines (Shift-Ctrl-G) shows
              the macros of every open macro file too.  S.
 
+C211 open    [R1 p1] The roles dialog (Shift-Ctrl-F10) is confusing (owner,
+             2026-12-09: "Ctrl-Shift-F10 is very confusing.  I don't think all
+             the columns are properly presented on the dialog.").  The dialog is
+             colorcmd::roles (macros/colorcmd.cb, roles_description): a list of
+             the roles 30 columns wide (each row the name of the role in the
+             colors of the role, with a patch of its foreground and one of its
+             background at the end of the row), under it two fields Foreground
+             and Background, three buttons and, at the right, the grid of the
+             256 colors; the owner sees the columns of the list wrong and does
+             not understand what to do.  Decisions (coordinator): (1) first look
+             at it: make a screenshot of the dialog in a window (a script with
+             Xvfb, as xcolorgrid does) at the usual window size and at a small
+             one, and write in the report what is wrong with each column: a
+             row cut at 30 columns, the patches not under a heading, the name
+             not aligned, the two patches not told apart (which is the
+             foreground and which the background), the grid at 34 columns
+             overlapping or cut, the fields not tied to the chosen role; (2) give
+             the list a header row with the column names (Role, Fore, Back) and
+             a fixed width for each column (the name padded, the two patches of
+             a fixed number of cells with the colors drawn in them and the
+             hexadecimal value or the table number beside the patch if it fits);
+             (3) the dialog says in one line what to do ("Choose a role, then a
+             color in the grid for Foreground or Background, then Set role") and
+             the fields show the colors of the chosen role at once, without Load
+             (the button Load goes away; a change of the chosen role loads the
+             fields); (4) the dialog is as wide as the window allows and the
+             list and the grid never overlap, whatever the window size; (5) the
+             keys are visible on the buttons and in the manual, the order of
+             the Tab key follows the order on the screen; (6) tests: a screen
+             test of the dialog layout at two sizes that compares the text of the
+             rows and the cells of the patches, a window script (xroles) with
+             the keys of the manual, the manual of colorcmd::roles with the
+             picture of the dialog as text.  M.
+
 Modules to reimplement (details in the module notes)
 ------------------------------------------------------
 "Probe" is how far the original has been observed.  Status is the state of
