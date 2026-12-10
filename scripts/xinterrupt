@@ -1,0 +1,197 @@
+#!/bin/bash
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+#
+# Checks the interruption of a build which waits (item C205) in the window,
+# under a virtual display (Xvfb) with real keys (xdotool, which uses the XTEST
+# extension): a macro of user.cb (Ctrl-Alt-b) runs compile::run with a command
+# which sleeps for a minute and waits for it; Esc must end the build at once
+# with the message "Build stopped."; the script types the letter q during a
+# second build, which is kept for the editor and given back after Esc (it is
+# then inserted in the text); Ctrl-Break stops a third build.  It needs Xvfb,
+# xdotool and a DEBUG build in the build directory of the environment
+# (scripts/setup), because it reads the text of the screen which a debug build
+# writes to LMSB_SCREEN_DUMP.  Usage:
+#
+#     source scripts/setup -b debug /tmp/lmsb-build
+#     lmsb-build
+#     scripts/xinterrupt
+#
+# It prints what it saw and "xinterrupt: ok" and exits with status 0 if all
+# was as expected.  It uses a folder of its own for the configuration and the
+# state, stops only the processes which it started and removes its folder.
+#
+set -o pipefail;
+set -o nounset;
+set -o errexit;
+
+limit=300;
+readonly limit;
+work="";
+xvfb_pid="";
+lmsb_pid="";
+program="";
+start="";
+now="";
+
+
+function cleanup
+{
+    if [[ -n "${lmsb_pid}" ]] && kill -0 "${lmsb_pid}" 2>/dev/null; then
+        kill "${lmsb_pid}" 2>/dev/null || true;
+    fi;
+    if [[ -n "${xvfb_pid}" ]] && kill -0 "${xvfb_pid}" 2>/dev/null; then
+        kill "${xvfb_pid}" 2>/dev/null || true;
+    fi;
+    if [[ -n "${work}" ]]; then
+        rm -rf "${work}";
+    fi;
+}
+
+
+function fail
+{
+    echo "xinterrupt: FAILED: ${*}" >&2;
+    if [[ -f "${work}/screen.txt" ]]; then
+        cat "${work}/screen.txt" >&2;
+    fi;
+    exit 1;
+}
+
+
+# Wait until the command succeeds, at most ${limit} tenths of a second.
+function wait_for
+{
+    local what="${1}";
+    local count=0;
+
+    shift;
+    until "${@}"; do
+        count=$((count + 1));
+        if (( count > limit )); then
+            fail "timed out waiting for ${what}";
+        fi;
+        sleep 0.1;
+    done;
+}
+
+
+function file_not_empty
+{
+    [[ -s "${1}" ]];
+}
+
+
+function screen_has
+{
+    grep -qF -- "${1}" "${work}/screen.txt" 2>/dev/null;
+}
+
+
+function screen_lacks
+{
+    ! screen_has "${1}";
+}
+
+
+function main
+{
+    if [[ -z "${LMSB_BUILD_DIR-}" || "${LMSB_BUILD_TYPE-}" != "debug" ]]; then
+        echo "xinterrupt: needs a debug build; run: source scripts/setup -b" \
+            "debug /tmp/lmsb-build" >&2;
+        exit 1;
+    fi;
+    program="${LMSB_BUILD_DIR}/lmsb";
+    [[ -x "${program}" ]] || fail "no program ${program}; run lmsb-build first";
+    command -v Xvfb >/dev/null || fail "Xvfb is not installed";
+    command -v xdotool >/dev/null || fail "xdotool is not installed";
+
+    work="$(mktemp -d "${TMPDIR:-/tmp}/bseq.XXXXXX")";
+    trap cleanup EXIT;
+    export HOME="${work}/home";
+    export LMSB_CONFIG="${work}/cfg/config";
+    export LMSB_STATE_DIR="${work}/state";
+    export LMSB_SCREEN_DUMP="${work}/screen.txt";
+    unset LMSB_STATE XDG_CONFIG_HOME XDG_STATE_HOME LMSB_MACRO_PATH;
+    mkdir -p "${HOME}" "${work}/proj" "${work}/cfg";
+    seq 1 20 | sed 's/^/line /' > "${work}/proj/a.txt";
+    : > "${work}/proj/b.txt";
+    {
+        echo "window::columns = 80";
+        echo "window::rows = 30";
+        echo "autosave = false";
+    } > "${LMSB_CONFIG}";
+    cat > "${work}/cfg/user.cb" <<'EOF'
+module user {
+    void slow(void)
+    {
+        compile::run("sleep 60", 0);
+    }
+
+
+    void _init(void)
+    {
+        assign_to_key("<Ctrl-Alt-b>", "user::slow");
+    }
+}
+EOF
+
+    Xvfb -screen 0 1280x800x24 -nolisten tcp -displayfd 3 \
+        3>"${work}/display" 2>"${work}/xvfb.log" &
+    xvfb_pid=${!};
+    wait_for "the display" file_not_empty "${work}/display";
+    export DISPLAY=":$(cat "${work}/display")";
+
+    (cd "${work}/proj" && exec "${program}" a.txt) 2> "${work}/err.txt" &
+    lmsb_pid=${!};
+    wait_for "the first screen" screen_has "line 1";
+    xdotool mousemove 300 300;
+
+    # 1. A build which waits for a minute is stopped by Esc at once.
+    start="$(date +%s)";
+    xdotool key ctrl+alt+b;
+    sleep 2;
+    xdotool key Escape;
+    wait_for "the message" screen_has "Build stopped.";
+    now="$(date +%s)";
+    if (( now - start > 30 )); then
+        fail "the build was not stopped at once";
+    fi;
+    echo "xinterrupt: Esc stopped the build in $((now - start)) seconds";
+
+    # 2. A key typed during the build is kept, and given back afterwards.
+    xdotool key ctrl+alt+b;
+    sleep 2;
+    xdotool key q;
+    sleep 0.5;
+    screen_lacks "qline 1" || fail "the key was handled during the build";
+    xdotool key Escape;
+    wait_for "the key given back" screen_has "qline 1";
+    echo "xinterrupt: the key typed during the build was kept";
+
+    # 3. The editor goes on: Ctrl-Break stops a build too.
+    xdotool key ctrl+alt+b;
+    sleep 1;
+    xdotool key ctrl+Pause;
+    wait_for "the second stop" screen_has "Build stopped.";
+    echo "xinterrupt: Ctrl-Break stopped a build too";
+
+    kill "${lmsb_pid}" 2>/dev/null || true;
+    lmsb_pid="";
+    echo "xinterrupt: ok";
+}
+
+
+main "${@}";
