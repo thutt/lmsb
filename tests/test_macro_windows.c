@@ -92,6 +92,14 @@ static const char probe_source[] =
     "        l += 9;\n"
     "        f = bookmarks::go(l, choice);\n"
     "    }\n"
+    "    void column(int id, int line, int column)\n"
+    "    {\n"
+    "        f = column_offset(id, line, column, a, b);\n"
+    "    }\n"
+    "    void offset(int id, int line, int offset)\n"
+    "    {\n"
+    "        f = offset_column(id, line, offset);\n"
+    "    }\n"
     "    void names(void)\n"
     "    {\n"
     "        inq_names(s1, s2, s3);\n"
@@ -1149,6 +1157,55 @@ test_menu_helpers(void)
 }
 
 
+/* The conversions between a byte offset and a screen column. */
+static void
+test_column_primitives(void)
+{
+    static const char text[] = "ab\tc\nxyz\n\n";
+    char path[PATH_MAX * 2];
+
+    helper_path(project, "c.txt", path, sizeof path);
+    CHECK(helper_put(path, text, sizeof text - 1) == 0);
+    setup();
+    snprintf(result_text, sizeof result_text, "open_buffer \"%s\"", path);
+    CHECK(run(result_text) == 0);
+
+    /* A column inside the text, at a tab, inside the tab and past it. */
+    CHECK(run("probe::column 2 1 2") == 0 && probe_int("f") == 1);
+    CHECK(probe_int("a") == 2 && probe_int("b") == 0);
+    CHECK(run("probe::column 2 1 3") == 0 && probe_int("a") == 3 &&
+          probe_int("b") == 0);
+    CHECK(run("probe::column 2 1 6") == 0 && probe_int("a") == 3 &&
+          probe_int("b") == 3);
+    CHECK(run("probe::column 2 1 9") == 0 && probe_int("a") == 4 &&
+          probe_int("b") == 0);
+
+    /* Beyond the end of the line: the length plus one, and the columns. */
+    CHECK(run("probe::column 2 2 7") == 0 && probe_int("f") == 1);
+    CHECK(probe_int("a") == 4 && probe_int("b") == 3);
+    CHECK(run("probe::column 2 3 1") == 0 && probe_int("a") == 1 &&
+          probe_int("b") == 0);
+
+    /* No such buffer, line or column. */
+    CHECK(run("probe::column 99 1 1") == 0 && probe_int("f") == 0);
+    CHECK(run("probe::column 2 0 1") == 0 && probe_int("f") == 0);
+    CHECK(run("probe::column 2 40 1") == 0 && probe_int("f") == 0);
+    CHECK(run("probe::column 2 1 0") == 0 && probe_int("f") == 0);
+
+    /* The other way: the columns of the offsets of the first line. */
+    CHECK(run("probe::offset 2 1 1") == 0 && probe_int("f") == 1);
+    CHECK(run("probe::offset 2 1 3") == 0 && probe_int("f") == 3);
+    CHECK(run("probe::offset 2 1 4") == 0 && probe_int("f") == 9);
+    CHECK(run("probe::offset 2 1 5") == 0 && probe_int("f") == 10);
+    CHECK(run("probe::offset 2 1 50") == 0 && probe_int("f") == 10);
+    CHECK(run("probe::offset 2 3 1") == 0 && probe_int("f") == 1);
+    CHECK(run("probe::offset 99 1 1") == 0 && probe_int("f") == 0);
+    CHECK(run("probe::offset 2 99 1") == 0 && probe_int("f") == 0);
+    CHECK(run("probe::offset 2 1 0") == 0 && probe_int("f") == 0);
+    teardown();
+}
+
+
 static void
 test_bookmark_menu(void)
 {
@@ -1560,6 +1617,7 @@ main(void)
     test_bookmark_primitives();
     test_menu_helpers();
     test_bookmark_menu();
+    test_column_primitives();
     test_name_follows_file();
     test_keys();
     test_dialog_keys_without_dialogs();

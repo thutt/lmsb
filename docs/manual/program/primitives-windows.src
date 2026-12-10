@@ -459,6 +459,31 @@ Result: 1, or 0.
 Messages: none.
 Related: {c:drop_bookmark}, {x:prog-primitives-windows-drop-bookmark}.
 
+.h3 column_offset [prog-primitives-windows-column-offset]
+Where a screen column of a line lies in bytes.
+.code
+column_offset (int buffer, int line, int column, out int offset,
+               out int extra)
+.end
+Gives the byte offset (from 1) of the character which covers screen column
+{c:column} (from 1) of line {c:line} (from 1) of the buffer: the length of
+the line plus one when the column is beyond its end.  {c:extra} is the number
+of columns between the start of that character and the column: inside a tab
+or in the virtual space beyond the end of the line.  A tab and a wide
+character cover several columns.
+Arguments:
+.table 18 43
+Argument | Type
+{c:buffer} | an int
+{c:line} | an int
+{c:column} | an int
+{c:offset} | a variable of type int, set by the primitive
+{c:extra} | a variable of type int, set by the primitive
+.end
+Result: 1, or 0 if there is no such buffer or line.
+Messages: none.
+Related: {c:offset_column}, {x:prog-primitives-windows-offset-column}.
+
 .h3 command_run [prog-primitives-windows-command-run]
 Runs a command as {c:assign_to_key} takes it (a macro by its full name or a
 primitive, with arguments separated by blanks) and gives the last message of
@@ -960,6 +985,26 @@ Arguments: none.
 Result: Its number.
 Messages: none.
 Related: {c:next_buffer}, {x:prog-primitives-windows-next-buffer}.
+
+.h3 offset_column [prog-primitives-windows-offset-column]
+The screen column of a byte offset of a line.
+.code
+offset_column (int buffer, int line, int offset)
+.end
+Gives the screen column (from 1) at which the character at byte {c:offset}
+(from 1) of line {c:line} (from 1) of the buffer starts, with tabs and wide
+characters counted.  An offset beyond the end of the line gives the column
+after its last character.
+Arguments:
+.table 18 43
+Argument | Type
+{c:buffer} | an int
+{c:line} | an int
+{c:offset} | an int
+.end
+Result: The column, or 0 if there is no such buffer or line.
+Messages: none.
+Related: {c:column_offset}, {x:prog-primitives-windows-column-offset}.
 
 .h3 open_buffer [prog-primitives-windows-open-buffer]
 Edits a file in a buffer of its own, which the current window shows; the

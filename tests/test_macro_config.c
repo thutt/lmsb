@@ -668,6 +668,16 @@ test_state_primitives(void)
     CHECK(run("t::mark 100") == 0);
     CHECK_TEXT(text_result, "-");
 
+    /* The primitive state_bookmark_clear takes a bookmark out of the state. */
+    CHECK(run("state_bookmark_clear 5") == 0 && int_result == 1);
+    CHECK(run("t::mark 5") == 0);
+    CHECK_TEXT(text_result, "-");
+    CHECK(run("state_bookmark_clear 5") == 0 && int_result == 0);
+    CHECK(run("state_bookmark_clear 100") == 0 && int_result == 0);
+    CHECK(run("state_bookmark_clear -1") == 0 && int_result == 0);
+    CHECK(run("t::mark 3") == 0);
+    CHECK_TEXT(text_result, "/abs/x.c:12,4");
+
     CHECK(run("t::scrap") == 0);
     CHECK_TEXT(text_result, "-");
     CHECK(run("state_scrap_set line \"a\\nb\"") == 0 && int_result == 1);

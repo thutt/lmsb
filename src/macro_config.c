@@ -971,6 +971,24 @@ prim_state_bookmark_set(struct macro_call *call)
 }
 
 
+/* state_bookmark_clear (number): remove the bookmark with the number from the
+ * state.  Returns 1 if there was one, else 0. */
+static int
+prim_state_bookmark_clear(struct macro_call *call)
+{
+    struct session_env *env = need_env(call);
+    int64_t number = macro_arg_int(call, 0);
+
+    if (env == NULL || number < 0 || number >= STATE_MAX_MARKS) {
+        return macro_return_int(call, 0);
+    }
+
+    return macro_return_int(call,
+                            state_mark_clear(&env->state,
+                                             conv_int(number)) == 0);
+}
+
+
 /* state_bookmark_get (number, path, line, column): the bookmark with the
  * number.  Returns 1 if there is one, else 0. */
 static int
@@ -1522,6 +1540,7 @@ static const struct macro_primitive primitives[] = {
     { "state_history_get", "siS", prim_state_history_get },
     { "state_bookmark_set", "isii", prim_state_bookmark_set },
     { "state_bookmark_get", "iSII", prim_state_bookmark_get },
+    { "state_bookmark_clear", "i", prim_state_bookmark_clear },
     { "state_scrap_set", "ss", prim_state_scrap_set },
     { "state_scrap_get", "SS", prim_state_scrap_get },
     { "state_search_set", "ssiiii", prim_state_search_set },

@@ -1675,6 +1675,67 @@ prim_clear_bookmark(struct macro_call *call)
 }
 
 
+/* The primitive column_offset (buffer, line, column, offset, extra) works as
+ * follows.  Where screen column "column" (from 1) of line "line" (from 1) of
+ * the buffer lies in bytes: the offset (from 1) of the character which
+ * covers the column (the length of the line plus one past its end), and the
+ * number of columns of "column" after the start of that character (inside a
+ * tab, or the columns beyond the end of the line).  Returns 1, or 0 when
+ * there is no such buffer or line. */
+static int
+prim_column_offset(struct macro_call *call)
+{
+    struct bufent *entry = entry_arg(call, 0);
+    int64_t line = macro_arg_int(call, 1);
+    int64_t column = macro_arg_int(call, 2);
+    struct column_info info;
+
+    if (entry == NULL || line < 1 || column < 1 ||
+        to_size(line) >= buffer_cursor_lines(entry->buffer)) {
+        return macro_return_int(call, 0);
+    }
+    buffer_find_column(entry->buffer, to_size(line), to_size(column), &info);
+    if (macro_out_int(call, 3, from_size(info.offset) + 1) != 0 ||
+        macro_out_int(call, 4,
+                      from_size(to_size(column) - info.start)) != 0) {
+        return 1;
+    }
+
+    return macro_return_int(call, 1);
+}
+
+
+/* The primitive offset_column (buffer, line, offset) gives the screen column
+ * (from 1) at which the byte offset (from 1) of line "line" (from 1) of the
+ * buffer starts; an offset beyond the end of the line gives the column after
+ * its last character.  Returns 0 when there is no such buffer or line. */
+static int
+prim_offset_column(struct macro_call *call)
+{
+    struct bufent *entry = entry_arg(call, 0);
+    int64_t line = macro_arg_int(call, 1);
+    int64_t offset = macro_arg_int(call, 2);
+    size_t length = 0;
+
+    if (entry == NULL || line < 1 || offset < 1 ||
+        to_size(line) >= buffer_cursor_lines(entry->buffer) ||
+        buffer_line_text(entry->buffer, to_size(line), &length) == NULL) {
+        return macro_return_int(call, 0);
+    }
+    if (to_size(offset) > length) {
+        return macro_return_int(call,
+                                from_size(buffer_end_column(entry->buffer,
+                                                            to_size(line))) +
+                                1);
+    }
+
+    return macro_return_int(call,
+                            from_size(buffer_column_of_offset(
+                                          entry->buffer, to_size(line),
+                                          to_size(offset))) + 1);
+}
+
+
 /*
  * inq_system (buffer): 1 if the buffer is a system buffer (one which a macro
  * made for its own use: no question is asked when its changes are left), else
@@ -1866,7 +1927,9 @@ static const struct macro_primitive primitives[] = {
     { "drop_bookmark", "i", prim_drop_bookmark },
     { "goto_bookmark", "i", prim_goto_bookmark },
     { "inq_bookmark", "iIII", prim_inq_bookmark },
-    { "clear_bookmark", "i", prim_clear_bookmark }
+    { "clear_bookmark", "i", prim_clear_bookmark },
+    { "column_offset", "iiiII", prim_column_offset },
+    { "offset_column", "iii", prim_offset_column }
 };
 
 
