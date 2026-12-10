@@ -142,7 +142,6 @@ load_into(struct macro_editor *ed, struct bufent *entry, const char *path,
         macro_ui_file_opened(ed);
         entry->titled = 0;
         bufferlist_sync_name(ed->buffers);
-        bufferlist_bookmark_claim(ed->buffers, entry);
         macro_config_file_opened(path, ed->view);
         if (ed->core != NULL) {
             macro_core_fire(ed->core, EV_FILE_OPENED, "is",
@@ -1546,135 +1545,6 @@ prim_inq_window_color(struct macro_call *call)
 }
 
 
-/* The primitives of the bookmarks. */
-
-/* The primitive drop_bookmark (number) works as follows.  Put bookmark
- * number (0 to 99) at the cursor.  It moves from any other place; it follows
- * the changes of the text.  Returns 1, or 0 for a number out of range. */
-static int
-prim_drop_bookmark(struct macro_call *call)
-{
-    struct macro_editor *ed = editor_of(call);
-    int number = to_int(macro_arg_int(call, 0));
-    char text[64];
-
-    if (have(call) == 0) {
-        return macro_return_int(call, 0);
-    }
-    if (bufferlist_bookmark_drop(ed->buffers, ed->buffers->active, number,
-                                 ed->view->line, ed->view->column) != 0) {
-        complain(call, "A bookmark number is 0 to 99.");
-
-        return macro_return_int(call, 0);
-    }
-    snprintf(text, sizeof text, "Bookmark %d dropped.", number);
-    macro_call_message(call, 0, text);
-
-    return macro_return_int(call, 1);
-}
-
-
-/* The primitive goto_bookmark (number) works as follows.  Go to the
- * bookmark, showing its buffer in the current window if it is another one (a
- * file of the session which is not open is opened).  Returns 1, or 0 when
- * there is no such bookmark. */
-static int
-prim_goto_bookmark(struct macro_call *call)
-{
-    struct macro_editor *ed = editor_of(call);
-    int number = to_int(macro_arg_int(call, 0));
-    const struct bookmark_pending *pending;
-    struct bufent *entry;
-    size_t line = 0;
-    size_t column = 0;
-    char text[PATH_MAX + 128];
-
-    if (have(call) == 0) {
-        return macro_return_int(call, 0);
-    }
-    pending = bufferlist_bookmark_pending(ed->buffers, number);
-    if (pending != NULL) {
-        char path[PATH_MAX];
-        int is_new = 0;
-
-        snprintf(path, sizeof path, "%s", pending->path);
-        entry = bufferlist_find_path(ed->buffers, path);
-        if (entry == NULL) {
-            entry = make_buffer_for(ed, path, &is_new, text, sizeof text);
-        }
-        if (entry == NULL) {
-            complain(call, text);
-
-            return macro_return_int(call, 0);
-        }
-        bufferlist_bookmark_claim(ed->buffers, entry);
-    }
-    entry = bufferlist_bookmark_find(ed->buffers, number, &line, &column);
-    if (entry == NULL) {
-        snprintf(text, sizeof text, "There is no bookmark %d.", number);
-        complain(call, text);
-
-        return macro_return_int(call, 0);
-    }
-    if (entry != ed->buffers->active) {
-        windows_attach(ed->windows, ed->windows->current, entry);
-    }
-    view_other_command(ed->view);
-    view_goto(ed->view, line, column);
-
-    return macro_return_int(call, 1);
-}
-
-
-/* The primitive inq_bookmark (number, line, column, buffer) works as
- * follows.  Where bookmark number is: the line and column (from one) and the
- * number of the buffer.  Returns 1, or 0 when there is no such bookmark. */
-static int
-prim_inq_bookmark(struct macro_call *call)
-{
-    struct macro_editor *ed = editor_of(call);
-    int number = to_int(macro_arg_int(call, 0));
-    struct bufent *entry;
-    size_t line = 0;
-    size_t column = 0;
-
-    if (have(call) == 0) {
-        return macro_return_int(call, 0);
-    }
-    entry = bufferlist_bookmark_find(ed->buffers, number, &line, &column);
-    if (entry == NULL) {
-        return macro_return_int(call, 0);
-    }
-    if (macro_out_int(call, 1, from_size(line) + 1) != 0 ||
-        macro_out_int(call, 2, from_size(column) + 1) != 0 ||
-        macro_out_int(call, 3, entry->id) != 0) {
-        return 1;
-    }
-
-    return macro_return_int(call, 1);
-}
-
-
-/* The primitive clear_bookmark (number) works as follows.  Remove the
- * bookmark.  Returns 1, or 0 for a number out of range. */
-static int
-prim_clear_bookmark(struct macro_call *call)
-{
-    struct macro_editor *ed = editor_of(call);
-    int number = to_int(macro_arg_int(call, 0));
-
-    if (have(call) == 0) {
-        return macro_return_int(call, 0);
-    }
-    if (number < 0 || number >= BUFFERLIST_BOOKMARKS) {
-        return macro_return_int(call, 0);
-    }
-    bufferlist_bookmark_clear(ed->buffers, number);
-
-    return macro_return_int(call, 1);
-}
-
-
 /* The primitive column_offset (buffer, line, column, offset, extra) works as
  * follows.  Where screen column "column" (from 1) of line "line" (from 1) of
  * the buffer lies in bytes: the offset (from 1) of the character which
@@ -1924,10 +1794,6 @@ static const struct macro_primitive primitives[] = {
     { "refresh", "", prim_refresh },
     { "window_color", "i", prim_window_color },
     { "inq_window_color", "", prim_inq_window_color },
-    { "drop_bookmark", "i", prim_drop_bookmark },
-    { "goto_bookmark", "i", prim_goto_bookmark },
-    { "inq_bookmark", "iIII", prim_inq_bookmark },
-    { "clear_bookmark", "i", prim_clear_bookmark },
     { "column_offset", "iiiII", prim_column_offset },
     { "offset_column", "iii", prim_offset_column }
 };
@@ -2075,7 +1941,6 @@ macro_windows_state_save(struct macro_editor *ed, struct session_state *state)
     struct bufent *order[BUFFERLIST_MAX];
     size_t count;
     size_t i;
-    int number;
 
     if (ed->buffers == NULL || ed->windows == NULL) {
         return;
@@ -2095,32 +1960,6 @@ macro_windows_state_save(struct macro_editor *ed, struct session_state *state)
         if (remote_present(whole) != 0) {
             state_file_note(state, whole, view->top + 1, view->left + 1,
                             view->line + 1, view->column + 1);
-        }
-    }
-    for (number = 0; number < BUFFERLIST_BOOKMARKS; number++) {
-        size_t line = 0;
-        size_t column = 0;
-        struct bufent *entry = bufferlist_bookmark_find(ed->buffers, number,
-                                                        &line, &column);
-        const struct bookmark_pending *pending =
-            bufferlist_bookmark_pending(ed->buffers, number);
-
-        if (entry != NULL) {
-            struct file *file = bufferlist_file(ed->buffers, entry);
-            char whole[PATH_MAX * 2];
-
-            if (file->path != NULL) {
-                whole_name(file->path, whole, sizeof whole);
-                state_mark_set(state, number, whole, line + 1, column + 1);
-            } else {
-                state_mark_clear(state, number);
-            }
-        } else if (pending != NULL) {
-            state_mark_set(state, number, pending->path, pending->line + 1,
-                           pending->column + 1);
-        } else if (ed->buffers->cleared[number] != 0) {
-            state_mark_clear(state, number);
-            ed->buffers->cleared[number] = 0;
         }
     }
     state_windows(ed, state);
@@ -2253,7 +2092,6 @@ macro_windows_state_restore(struct macro_editor *ed,
 {
     size_t opened = 0;
     size_t i;
-    int number;
     const struct state_section *section;
 
     if (ed->buffers == NULL || ed->windows == NULL) {
@@ -2283,24 +2121,6 @@ macro_windows_state_restore(struct macro_editor *ed,
             place(&entry->last, file->line, file->column, file->top_line,
                   file->top_column);
             opened++;
-        }
-    }
-    for (number = 0; number < STATE_MAX_MARKS; number++) {
-        const struct state_mark *mark = state_mark_get(state, number);
-        struct bufent *entry;
-
-        if (mark == NULL || number >= BUFFERLIST_BOOKMARKS) {
-            continue;
-        }
-        entry = bufferlist_find_path(ed->buffers, mark->path);
-        if (entry != NULL) {
-            bufferlist_bookmark_drop(ed->buffers, entry, number,
-                                     mark->line > 0 ? mark->line - 1 : 0,
-                                     mark->column > 0 ? mark->column - 1 : 0);
-        } else if (remote_present(mark->path) != 0) {
-            bufferlist_bookmark_pend(ed->buffers, number, mark->path,
-                                     mark->line > 0 ? mark->line - 1 : 0,
-                                     mark->column > 0 ? mark->column - 1 : 0);
         }
     }
     section = state_section_get(state, SECTION_WINDOWS);

@@ -18,7 +18,7 @@
  * Unit test of the table of buffers (src/bufferlist.c): making, finding and
  * numbering buffers, the names, the order of use, the exchange of the slot
  * (every buffer keeps its own text, file, mark and history of undo), the
- * bookmarks, and the freeing of everything.  The
+ * and the freeing of everything.  The
  * editor is used as a whole, so that the slot is the one of the program.  No
  * display is needed.
  */
@@ -321,117 +321,6 @@ test_limit(void)
 
 
 static void
-test_bookmarks(void)
-{
-    struct bufent *first;
-    struct bufent *second;
-    size_t line = 99;
-    size_t column = 99;
-
-    start();
-    first = editor.buffers.active;
-    second = bufferlist_add(&editor.buffers, "second", 0);
-    CHECK(editor_command(&editor, "insert \"one\\ntwo\\nthree\\n\"") == 0);
-    CHECK(bufferlist_bookmark_drop(&editor.buffers, first, 3, 1, 2) == 0);
-    CHECK(bufferlist_bookmark_find(&editor.buffers, 3, &line, &column) ==
-          first);
-    CHECK(line == 1 && column == 2);
-    CHECK(bufferlist_bookmark_find(&editor.buffers, 4, &line, &column) ==
-          NULL);
-    CHECK(bufferlist_bookmark_drop(&editor.buffers, first, -1, 0, 0) != 0);
-    CHECK(bufferlist_bookmark_drop(&editor.buffers, first, 100, 0, 0) != 0);
-    CHECK(bufferlist_bookmark_drop(&editor.buffers, first, 99, 0, 0) == 0);
-
-    /* The bookmark follows the text: a line inserted before it. */
-    view_goto(&editor.view, 0, 0);
-    CHECK(editor_command(&editor, "insert \"new\\n\"") == 0);
-    CHECK(bufferlist_bookmark_find(&editor.buffers, 3, &line, &column) ==
-          first);
-    CHECK(line == 2 && column == 2);
-    CHECK(bufferlist_bookmark_find(&editor.buffers, 99, &line, &column) ==
-          first);
-    CHECK(line == 0 && column == 0);
-
-    /* The same number in another buffer moves it. */
-    CHECK(bufferlist_bookmark_drop(&editor.buffers, second, 3, 0, 0) == 0);
-    CHECK(bufferlist_bookmark_find(&editor.buffers, 3, &line, &column) ==
-          second);
-    CHECK(first->bookmarks[3].set == 0);
-
-    /* Bookmarks of a buffer which is not current follow no edit, and the
-     * ones of the current buffer do. */
-    show(second);
-    CHECK(editor_command(&editor, "insert \"x\\ny\\n\"") == 0);
-    CHECK(bufferlist_bookmark_drop(&editor.buffers, second, 3, 1, 0) == 0);
-    view_goto(&editor.view, 0, 0);
-    CHECK(editor_command(&editor, "insert \"abc\\n\"") == 0);
-    CHECK(bufferlist_bookmark_find(&editor.buffers, 3, &line, &column) ==
-          second);
-    CHECK(line == 2 && column == 0);
-    CHECK(bufferlist_bookmark_find(&editor.buffers, 99, &line, &column) ==
-          first);
-    CHECK(line == 0);
-
-    /* Clearing. */
-    bufferlist_bookmark_clear(&editor.buffers, 3);
-    CHECK(bufferlist_bookmark_find(&editor.buffers, 3, &line, &column) ==
-          NULL);
-    CHECK(editor.buffers.cleared[3] == 1);
-
-    /* A deletion which covers the bookmark puts it at the start. */
-    show(first);
-    view_goto(&editor.view, 0, 0);
-    CHECK(editor_command(&editor, "delete_char 12") == 0);
-    CHECK(bufferlist_bookmark_find(&editor.buffers, 99, &line, &column) ==
-          first);
-    stop();
-}
-
-
-static void
-test_pending_bookmarks(void)
-{
-    struct bufent *first;
-    const struct bookmark_pending *pending;
-    char message[256];
-    size_t line = 0;
-    size_t column = 0;
-
-    start();
-    first = editor.buffers.active;
-    CHECK(bufferlist_bookmark_pend(&editor.buffers, 5, "/tmp/one.txt", 4, 1) ==
-          0);
-    CHECK(bufferlist_bookmark_pend(&editor.buffers, 100, "/tmp/one.txt", 4,
-                                   1) != 0);
-    pending = bufferlist_bookmark_pending(&editor.buffers, 5);
-    CHECK(pending != NULL && strcmp(pending->path, "/tmp/one.txt") == 0);
-    CHECK(pending->line == 4 && pending->column == 1);
-    CHECK(bufferlist_bookmark_pending(&editor.buffers, 6) == NULL);
-
-    /* A buffer of another file does not take it. */
-    file_set_path(&editor.file, "/tmp/two.txt", message, sizeof message);
-    CHECK(editor_command(&editor, "insert \"1\\n2\\n3\\n4\\n5\\n6\\n\"") == 0);
-    bufferlist_bookmark_claim(&editor.buffers, first);
-    CHECK(bufferlist_bookmark_pending(&editor.buffers, 5) != NULL);
-
-    /* The buffer of the file does. */
-    file_set_path(&editor.file, "/tmp/one.txt", message, sizeof message);
-    bufferlist_bookmark_claim(&editor.buffers, first);
-    CHECK(bufferlist_bookmark_pending(&editor.buffers, 5) == NULL);
-    CHECK(bufferlist_bookmark_find(&editor.buffers, 5, &line, &column) ==
-          first);
-    CHECK(line == 4 && column == 1);
-
-    /* A pending bookmark is replaced by a drop of the number. */
-    CHECK(bufferlist_bookmark_pend(&editor.buffers, 7, "/tmp/x.txt", 1, 1) ==
-          0);
-    CHECK(bufferlist_bookmark_drop(&editor.buffers, first, 7, 0, 0) == 0);
-    CHECK(bufferlist_bookmark_pending(&editor.buffers, 7) == NULL);
-    stop();
-}
-
-
-static void
 test_sync_name(void)
 {
     struct bufent *first;
@@ -542,8 +431,6 @@ main(void)
     test_slot_exchange();
     test_remove();
     test_limit();
-    test_bookmarks();
-    test_pending_bookmarks();
     test_sync_name();
     test_change_hook();
     test_file_in_buffers();

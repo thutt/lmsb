@@ -1268,16 +1268,21 @@ docs/WINDOW-DESIGN.txt.  Names marked (new) are not in the primitive list.
                          the old one, minus one for none.  inq_window_color ()
                          gives it.  Item C24 (the window argument of the
                          original is not taken: set_window comes first).
-  drop_bookmark          done.  drop_bookmark (number).  Bookmark 0 to 99 at the
-                         cursor.  A number is held by one place; dropping it
-                         again moves it, from any buffer.  It follows the text
-                         and is kept in the session state.  1, or 0.
-  goto_bookmark          done.  goto_bookmark (number).  Goes there, showing
-                         its buffer in the current window; a file of the
-                         session which is not open is opened.  1, or 0.
-  inq_bookmark           done (new).  inq_bookmark (number, line, column,
-                         buffer).  Where it is.  Returns 1 or 0.
-  clear_bookmark         done (new).  clear_bookmark (number).  1, or 0.
+  bookmarks::drop        done (module macros/bookmarks.cb since C206; was the
+                         primitive drop_bookmark).  bookmarks::drop (number):
+                         bookmark 0 to 99 at the cursor.  A number is held by
+                         one place; dropping it again moves it, from any
+                         buffer.  It follows the text (the events
+                         buffer_changed and buffer_deleted) and is kept in the
+                         session state.  1, or 0.
+  bookmarks::show        done (was goto_bookmark).  bookmarks::show (number).
+                         Goes there, showing its buffer in the current window;
+                         a file of the session which is not open is opened.
+                         1, or 0.
+  bookmarks::line_of     done (was inq_bookmark).  line_of, column_of and
+                         buffer_of (number) tell where it is; 0 for none.
+  bookmarks::clear       done (was clear_bookmark).  bookmarks::clear
+                         (number).  1, or 0.
   wp::set_margin         done (C195, macros/wp.cb; was the primitive
                          wrap_set_margin).  wp::set_margin (column): the right
                          margin of the current buffer, a column from 2 to 1000
@@ -1495,7 +1500,7 @@ arguments gets them in the command string: "delete_char 1".
 
   beginning_of_line      done
   down                   done
-  drop_bookmark          done
+  bookmarks::drop       done (module)
   end_of_buffer          done
   end_of_line            done
   exit                   done

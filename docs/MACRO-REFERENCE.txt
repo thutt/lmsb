@@ -4325,19 +4325,9 @@ time; it follows the text and is kept in the state file of the session.
   refresh ()
       Does nothing (the screen is drawn after every key).  Returns 1.
 
-  drop_bookmark (int number)
-      Puts bookmark 0 to 99 at the cursor; dropping a number again moves it,
-      also from another buffer.  Returns 1, or 0 for a bad number.
 
-  goto_bookmark (int number)
-      Goes there, showing its buffer in the current window (a file of the
-      session which is not open is opened).  Returns 1, or 0.
 
-  inq_bookmark (int number, out int line, out int column, out int buffer)
-      Where the bookmark is.  Returns 1, or 0 if there is none.
 
-  clear_bookmark (int number)
-      Takes the bookmark away.  Returns 1, or 0.
 
   column_offset (int buffer, int line, int column, out int offset,
                  out int extra)
@@ -4723,48 +4713,47 @@ time; it follows the text and is kept in the state file of the session.
           }
 
           // A bookmark is a number from 0 to 99; it follows the text.
-          // inq_bookmark gives its line, column and buffer.
+          // The module bookmarks gives its line, column and buffer.
           string marking(void)
           {
-              int line, column, buffer;
               string trail;
+              int line, column;
 
               move_abs(2, 3);
-              trail = number(drop_bookmark(7));
+              trail = number(bookmarks::drop(7));
               move_abs(1, 1);
-              trail += number(inq_bookmark(7, line, column, buffer));
-              trail += " " + number(line) + "," + number(column);
-              trail += " " + number(buffer == inq_buffer());
-              trail += " " + number(goto_bookmark(7));
+              trail += number(bookmarks::buffer_of(7) != 0);
+              trail += " " + number(bookmarks::line_of(7)) + "," +
+                  number(bookmarks::column_of(7));
+              trail += " " + number(bookmarks::buffer_of(7) == inq_buffer());
+              trail += " " + number(bookmarks::show(7));
               inq_position(line, column);
               trail += " " + number(line) + "," + number(column);
               return trail;
           }
 
-          // The text moves the bookmark.
+          // The text moves the bookmark, but the module learns of an edit when
+          // its event is delivered, which is after the step that edited: here
+          // the line is still the old one.
           string following(void)
           {
-              int line, column, buffer;
-
               move_abs(2, 1);
-              drop_bookmark(3);
+              bookmarks::drop(3);
               move_abs(1, 1);
               insert("new line\n");
-              inq_bookmark(3, line, column, buffer);
-              return number(line);
+              return number(bookmarks::line_of(3));
           }
 
-          // clear_bookmark takes it away; then it is not there.
+          // bookmarks::clear takes it away; then it is not there.
           string clearing(void)
           {
-              int line, column, buffer;
               string trail;
 
-              drop_bookmark(4);
-              trail = number(clear_bookmark(4));
-              trail += number(inq_bookmark(4, line, column, buffer));
-              trail += number(goto_bookmark(4));
-              trail += number(drop_bookmark(100));
+              bookmarks::drop(4);
+              trail = number(bookmarks::clear(4));
+              trail += number(bookmarks::buffer_of(4) != 0);
+              trail += number(bookmarks::show(4));
+              trail += number(bookmarks::drop(100));
               return trail;
           }
       }
@@ -4774,7 +4763,7 @@ time; it follows the text and is kept in the state file of the session.
       result "11 2,3 1 1 2,3"
       buffer one\ntwo\nthree\n
       run win_bookmarks::following
-      result "3"
+      result "2"
       run win_bookmarks::clearing
       result "1000"
 
@@ -11259,7 +11248,6 @@ names, with the place where each is described.
   claude::send_location             9.21
   claude::send_selection            9.21
   claude::target                    9.21
-  clear_bookmark                     9.9
   column_offset                      9.9
   offset_column                      9.9
   color_set_role                     9.11
@@ -11351,7 +11339,6 @@ names, with the place where each is described.
   do                                 7.2
   down                               9.6
   drop_anchor                        9.8
-  drop_bookmark                      9.9
   edit_file                          9.7
   else                               7.1
   end_of_buffer                      9.6
@@ -11372,7 +11359,6 @@ names, with the place where each is described.
   font_names                         9.20
   for                                7
   get_parm                           9.4
-  goto_bookmark                      9.9
   goto_line                          9.6
   highlight::toggle                  9.14
   highlight::toggle_key              9.14
@@ -11410,7 +11396,6 @@ names, with the place where each is described.
   indent_line                        9.12
   index                              9.1
   inq_assignment                     9.15
-  inq_bookmark                       9.9
   inq_buffer                         9.9
   inq_buffer_at                      9.9
   inq_buffer_count                   9.9

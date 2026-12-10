@@ -72,7 +72,6 @@ filebuf_open(struct bufferlist *list, struct windows *windows,
     } else if (status == FILES_OK || status == FILES_NEW) {
         entry->titled = 0;
         bufferlist_sync_name(list);
-        bufferlist_bookmark_claim(list, entry);
     }
     if (show == 0 || status == FILES_ERROR) {
         windows_attach(windows, windows->current, old);

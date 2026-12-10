@@ -18,8 +18,8 @@
  * The table of buffers of lmsb.
  *
  * lmsb holds several buffers.  Each one has its own text (buffer.h), file
- * (files.h), mark and history of undo (macro_marks.h), a name, a number, ten
- * or more bookmarks and the place where the cursor was last (a view).  The
+ * (files.h), mark and history of undo (macro_marks.h), a name, a number and
+ * the place where the cursor was last (a view).  The
  * scrap and the repeat state belong to the editor and are shared.
  *
  * The slot.  The editor has ONE set of working structures: the buffer
@@ -36,10 +36,6 @@
  * go round in that order); bufferlist_order gives the current buffer first
  * and then the others in the order of use, the most recently used first (the
  * buffer list of the person).
- *
- * Bookmarks.  A bookmark has a number from 0 to 99.  A number is held by one
- * buffer at a time (as in the original): dropping it again, in any buffer,
- * moves it.  A bookmark follows the changes of the text.
  */
 
 #ifndef BUFFERLIST_H
@@ -56,7 +52,6 @@
 #include <stddef.h>
 
 #define BUFFERLIST_NAME 256
-#define BUFFERLIST_BOOKMARKS 100
 #define BUFFERLIST_MAX 200
 
 struct bufferlist_slot {
@@ -64,11 +59,6 @@ struct bufferlist_slot {
     struct view *view;
     struct file *file;
     struct macro_marks *marks;
-};
-
-struct bookmark {
-    int set;
-    struct marks mark;
 };
 
 struct bufent {
@@ -84,7 +74,6 @@ struct bufent {
     struct marks marks;         /* As file. */
     struct undo *undo;          /* As file. */
     struct view last;           /* Where the cursor was last. */
-    struct bookmark bookmarks[BUFFERLIST_BOOKMARKS];
     unsigned long used;
     struct hl_cache *hl;        /* Syntax highlighting (highlight.h). */
     int keymap;                 /* Key map of the buffer, 0 for none. */
@@ -98,17 +87,8 @@ typedef void (*bufferlist_change)(void *context, struct bufent *entry,
 typedef void (*bufferlist_lifetime)(void *context, int id, int created,
                                     const char *path);
 
-/* A bookmark of the state file whose file is not open yet. */
-struct bookmark_pending {
-    char *path;
-    size_t line;
-    size_t column;
-};
-
 struct bufferlist {
     struct bufferlist_slot slot;
-    struct bookmark_pending pending[BUFFERLIST_BOOKMARKS];
-    unsigned char cleared[BUFFERLIST_BOOKMARKS];
     struct bufent **entries;
     size_t count;
     size_t capacity;
@@ -244,46 +224,5 @@ bufferlist_sync_name(struct bufferlist *list);
 /* Note that the entry was used now (for the order of use). */
 void
 bufferlist_touch(struct bufferlist *list, struct bufent *entry);
-
-
-/* The bookmarks of the table. */
-
-/* Drop bookmark "number" in the entry at a line and column (from zero),
- * taking it from any other entry.  Returns nonzero for a bad number. */
-int
-bufferlist_bookmark_drop(struct bufferlist *list, struct bufent *entry,
-                         int number, size_t line, size_t column);
-
-
-/* Where the bookmark is: the entry which holds it, or NULL; line and column
- * from zero. */
-struct bufent *
-bufferlist_bookmark_find(const struct bufferlist *list, int number,
-                         size_t *line, size_t *column);
-
-
-/* Remove the bookmark of the number from every entry, and note that it is
- * to go from the state file too (cleared). */
-void
-bufferlist_bookmark_clear(struct bufferlist *list, int number);
-
-
-/* A bookmark of the state file whose file is not open: kept (a copy of the
- * path) until the file is opened (bufferlist_bookmark_claim) or the number
- * is dropped or cleared.  Returns nonzero if memory is short or the number
- * is bad. */
-int
-bufferlist_bookmark_pend(struct bufferlist *list, int number, const char *path,
-                         size_t line, size_t column);
-
-
-/* The pending bookmark of the number, or NULL. */
-const struct bookmark_pending *
-bufferlist_bookmark_pending(const struct bufferlist *list, int number);
-
-
-/* Turn the pending bookmarks of the file of this entry into real ones. */
-void
-bufferlist_bookmark_claim(struct bufferlist *list, struct bufent *entry);
 
 #endif

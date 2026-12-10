@@ -570,7 +570,7 @@ its arguments after it.
           void _init(void)
           {
               assign_to_key("<Alt-g>", "guide_hello::say");
-              assign_to_key("<Ctrl-g>", "drop_bookmark 7");
+              assign_to_key("<Ctrl-g>", "bookmarks::drop 7");
           }
 
           // The command which a key runs now, "" if none.
@@ -584,7 +584,7 @@ its arguments after it.
       run guide_keys::who_runs "<Alt-g>"
       result "guide_hello::say"
       run guide_keys::who_runs "<Ctrl-g>"
-      result "drop_bookmark 7"
+      result "bookmarks::drop 7"
 
 The keys of the editor are data, not code: a key table is a file
 keytables/NAME.keys of the macro path, one key and command on each line, and

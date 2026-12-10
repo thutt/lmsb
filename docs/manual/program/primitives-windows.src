@@ -37,7 +37,10 @@ split that would make a smaller window is refused.  A direction is 0 left, 1
 right, 2 up or 3 down.  The columns and rows of windows count from 1.
 
 A bookmark is a number from 0 to 99 that one place holds at a time.  It
-follows the text and is kept in the state file of the session.
+follows the text and is kept in the state file of the session.  The bookmarks
+are the commands of the module {x:mac-bookmarks}; the primitives
+{c:column_offset} and {c:offset_column} convert between byte offsets and screen
+columns for them.
 
 .h2 The primitives [prog-primitives-windows-list]
 .h3 above [prog-primitives-windows-above]
@@ -445,20 +448,6 @@ Messages: none.
 Related: {c:create_tiled_window},
 {x:prog-primitives-windows-create-tiled-window}.
 
-.h3 clear_bookmark [prog-primitives-windows-clear-bookmark]
-Takes the bookmark away.
-.code
-clear_bookmark (int number)
-.end
-Arguments:
-.table 18 43
-Argument | Type
-{c:number} | an int
-.end
-Result: 1, or 0.
-Messages: none.
-Related: {c:drop_bookmark}, {x:prog-primitives-windows-drop-bookmark}.
-
 .h3 column_offset [prog-primitives-windows-column-offset]
 Where a screen column of a line lies in bytes.
 .code
@@ -648,21 +637,6 @@ Result: The old setting.
 Messages: none.
 Related: {c:refresh}, {x:prog-primitives-windows-refresh}.
 
-.h3 drop_bookmark [prog-primitives-windows-drop-bookmark]
-Puts bookmark 0 to 99 at the cursor; dropping a number again moves it, also
-from another buffer.
-.code
-drop_bookmark (int number)
-.end
-Arguments:
-.table 18 43
-Argument | Type
-{c:number} | an int
-.end
-Result: 1, or 0 for a bad number.
-Messages: none.
-Related: {c:goto_bookmark}, {x:prog-primitives-windows-goto-bookmark}.
-
 .h3 file_read_status [prog-primitives-windows-file-read-status]
 Reads a file into the current buffer as {c:edit_file} does, and tells how it
 went.
@@ -693,38 +667,6 @@ Argument | Type
 Result: The buffer which has this name or whose file has this name; 0 if none.
 Messages: none.
 Related: {c:inq_buffer}, {x:prog-primitives-windows-inq-buffer}.
-
-.h3 goto_bookmark [prog-primitives-windows-goto-bookmark]
-Goes there, showing its buffer in the current window (a file of the session
-which is not open is opened).
-.code
-goto_bookmark (int number)
-.end
-Arguments:
-.table 18 43
-Argument | Type
-{c:number} | an int
-.end
-Result: 1, or 0.
-Messages: none.
-Related: {c:inq_bookmark}, {x:prog-primitives-windows-inq-bookmark}.
-
-.h3 inq_bookmark [prog-primitives-windows-inq-bookmark]
-Where the bookmark is.
-.code
-inq_bookmark (int number, out int line, out int column, out int buffer)
-.end
-Arguments:
-.table 18 43
-Argument | Type
-{c:number} | an int
-{c:line} | a variable of type int, set by the primitive
-{c:column} | a variable of type int, set by the primitive
-{c:buffer} | a variable of type int, set by the primitive
-.end
-Result: 1, or 0 if there is none.
-Messages: none.
-Related: {c:goto_bookmark}, {x:prog-primitives-windows-goto-bookmark}.
 
 .h3 inq_buffer [prog-primitives-windows-inq-buffer]
 Returns the number of the current buffer.

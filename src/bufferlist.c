@@ -30,22 +30,15 @@
 
 
 /* The observer of the current buffer, called by the state of the marks after
- * the mark and the history: the bookmarks of the current entry follow the
- * change, and the owner of the table is told. */
+ * the mark and the history: the owner of the table is told. */
 static void
 chain_observe(void *context, const struct change *change)
 {
     struct bufferlist *list = context;
     struct bufent *entry = list->active;
-    size_t i;
 
     if (entry == NULL) {
         return;
-    }
-    for (i = 0; i < BUFFERLIST_BOOKMARKS; i++) {
-        if (entry->bookmarks[i].set != 0) {
-            marks_observe(&entry->bookmarks[i].mark, change);
-        }
     }
     if (list->changed != NULL) {
         list->changed(list->changed_context, entry, change);
@@ -168,10 +161,6 @@ bufferlist_free(struct bufferlist *list)
         struct bufent *entry = list->entries[i];
 
         entry_free(entry, entry != list->active);
-    }
-    for (i = 0; i < BUFFERLIST_BOOKMARKS; i++) {
-        free(list->pending[i].path);
-        list->pending[i].path = NULL;
     }
     free(list->entries);
     list->entries = NULL;
@@ -508,126 +497,4 @@ bufferlist_touch(struct bufferlist *list, struct bufent *entry)
 {
     list->serial++;
     entry->used = list->serial;
-}
-
-
-int
-bufferlist_bookmark_drop(struct bufferlist *list, struct bufent *entry,
-                         int number, size_t line, size_t column)
-{
-    struct bookmark *bookmark;
-
-    if (number < 0 || number >= BUFFERLIST_BOOKMARKS) {
-        return 1;
-    }
-    bufferlist_bookmark_clear(list, number);
-    list->cleared[number] = 0;
-    bookmark = &entry->bookmarks[number];
-    marks_init(&bookmark->mark, entry->buffer);
-    if (marks_drop(&bookmark->mark, MARK_INCLUSIVE, line, column) != 0) {
-        return 1;
-    }
-    bookmark->set = 1;
-
-    return 0;
-}
-
-
-struct bufent *
-bufferlist_bookmark_find(const struct bufferlist *list, int number,
-                         size_t *line, size_t *column)
-{
-    size_t i;
-
-    if (number < 0 || number >= BUFFERLIST_BOOKMARKS) {
-        return NULL;
-    }
-    for (i = 0; i < list->count; i++) {
-        struct bookmark *bookmark = &list->entries[i]->bookmarks[number];
-
-        if (bookmark->set != 0 &&
-            marks_anchor(&bookmark->mark, line, column) == 0) {
-            return list->entries[i];
-        }
-    }
-
-    return NULL;
-}
-
-
-void
-bufferlist_bookmark_clear(struct bufferlist *list, int number)
-{
-    size_t i;
-
-    if (number < 0 || number >= BUFFERLIST_BOOKMARKS) {
-        return;
-    }
-    for (i = 0; i < list->count; i++) {
-        list->entries[i]->bookmarks[number].set = 0;
-    }
-    free(list->pending[number].path);
-    list->pending[number].path = NULL;
-    list->cleared[number] = 1;
-}
-
-
-int
-bufferlist_bookmark_pend(struct bufferlist *list, int number, const char *path,
-                         size_t line, size_t column)
-{
-    char *copy;
-
-    if (number < 0 || number >= BUFFERLIST_BOOKMARKS) {
-        return 1;
-    }
-    copy = malloc(strlen(path) + 1);
-    if (copy == NULL) {
-        return 1;
-    }
-    strcpy(copy, path);
-    bufferlist_bookmark_clear(list, number);
-    list->cleared[number] = 0;
-    list->pending[number].path = copy;
-    list->pending[number].line = line;
-    list->pending[number].column = column;
-
-    return 0;
-}
-
-
-const struct bookmark_pending *
-bufferlist_bookmark_pending(const struct bufferlist *list, int number)
-{
-    if (number < 0 || number >= BUFFERLIST_BOOKMARKS ||
-        list->pending[number].path == NULL) {
-        return NULL;
-    }
-
-    return &list->pending[number];
-}
-
-
-void
-bufferlist_bookmark_claim(struct bufferlist *list, struct bufent *entry)
-{
-    int number;
-
-    for (number = 0; number < BUFFERLIST_BOOKMARKS; number++) {
-        char *path = list->pending[number].path;
-        struct file *file = bufferlist_file(list, entry);
-        char have[PATH_MAX * 2];
-        char want[PATH_MAX * 2];
-        size_t line = list->pending[number].line;
-        size_t column = list->pending[number].column;
-
-        if (path == NULL || file->path == NULL) {
-            continue;
-        }
-        whole_path(file->path, have, sizeof have);
-        whole_path(path, want, sizeof want);
-        if (strcmp(have, want) == 0) {
-            bufferlist_bookmark_drop(list, entry, number, line, column);
-        }
-    }
 }
