@@ -58,8 +58,9 @@
 #                 BUILD_DIR/macro-coverage.txt and check it against
 #                 tests/macro-coverage-exceptions.txt.  A debug build also
 #                 runs every window script once with the count on
-#                 (lmsb-window-coverage) and merges the lines which they
-#                 ran into the report (tests/merge_macro_coverage.py).
+#                 (lmsb-window-coverage) and the unit tests of C, and merges
+#                 the lines which they ran into the report
+#                 (tests/merge_macro_coverage.py).
 #                 Not part of verify:
 #                 run it before a merge into a main branch and nightly.
 #   check-tools   Report the programs and libraries that are missing.
@@ -292,6 +293,20 @@ function main
             if [[ "${LMSB_BUILD_TYPE}" == "debug" ]]; then
                 "${here}/lmsb-window-coverage" \
                     "${LMSB_BUILD_DIR}/window-coverage";
+                # The unit tests of C run macros too: their count is the
+                # file c-tests.cov of the same directory.
+                local test_rc=0;
+                local cdir="${LMSB_BUILD_DIR}/window-coverage";
+
+                rm -f "${cdir}/c-tests.cov";
+                LMSB_COVERAGE_OUT="${cdir}/c-tests.cov" run_make debug test \
+                    > "${cdir}/c-tests.log" 2>&1 || test_rc=${?};
+                if [[ "${test_rc}" -eq 0 ]]; then
+                    echo "c-tests: ran" >> "${cdir}/windows.txt";
+                else
+                    echo "c-tests: cannot run in coverage mode: a test" \
+                        "failed (status ${test_rc})" >> "${cdir}/windows.txt";
+                fi;
                 python3 -I -B "${source_tree}/tests/merge_macro_coverage.py" \
                     "${LMSB_BUILD_DIR}/macro-coverage-unit.txt" \
                     "${LMSB_BUILD_DIR}/window-coverage" \

@@ -116,12 +116,14 @@ own directory under TMPDIR.
                          tests/macro-coverage-exceptions.txt, one line and
                          one reason for each line which no test runs.  In
                          a debug build it also runs every window script
-                         (scripts/x*) once with the count on and merges the
-                         lines which they ran into the report; the program
-                         writes its count to the file named by the
-                         variable LMSB_COVERAGE_OUT when it ends (a debug
-                         build only).  A script which cannot run in this
-                         mode is listed in the report, with a number sign.
+                         (scripts/x*) once with the count on and the unit
+                         tests of C, and merges the lines which they ran
+                         into the report; a program which unloads a macro
+                         module appends the lines of that module which ran
+                         to the file named by the variable
+                         LMSB_COVERAGE_OUT (a debug build only).  A script
+                         or a test run which cannot run in this mode is
+                         listed in the report, with a number sign.
                          It is not part of verify: run it before a merge
                          into a main branch and nightly.
   scripts/lmsb-window-coverage DIRECTORY [SCRIPT ...]

@@ -23,6 +23,7 @@
  * module) is never reported.
  */
 
+#include "buildtype.h"
 #include "macro_vm.h"
 #include "macro_parse.h"
 
@@ -736,6 +737,44 @@ cover_walk(struct cover *v, const struct macro_node *n)
     default:
         break;
     }
+}
+
+
+void
+macro_coverage_note_free(const struct macro_module *module)
+{
+    const char *path = lmsb_debug ? getenv("LMSB_COVERAGE_OUT") : NULL;
+    FILE *stream;
+    size_t i;
+
+    if (path == NULL || path[0] == '\0' || module == NULL) {
+        return;
+    }
+    stream = fopen(path, "a");
+    if (stream == NULL) {
+        return;
+    }
+    for (i = 0; i < module->func_count; i++) {
+        const struct macro_func *func = module->funcs[i];
+        struct cover v;
+        size_t k;
+
+        if (func->kind != FUNC_USER || func->body == NULL) {
+            continue;
+        }
+        memset(&v, 0, sizeof v);
+        cover_walk(&v, func->body);
+        if (v.failed == 0) {
+            for (k = 0; k < v.count; k++) {
+                if (v.lines[k].ran != 0) {
+                    fprintf(stream, "%s:%d: ran\n", func->full,
+                            v.lines[k].line);
+                }
+            }
+        }
+        free(v.lines);
+    }
+    fclose(stream);
 }
 
 

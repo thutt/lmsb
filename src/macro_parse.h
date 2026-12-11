@@ -234,4 +234,15 @@ macro_base_name(const char *file, char *base, size_t size);
 void
 macro_module_free(struct macro_module *module);
 
+
+/*
+ * A debug build with the variable LMSB_COVERAGE_OUT set appends the lines of
+ * the macros of the module which ran (as "module::macro:LINE: ran") to the
+ * file which the variable names; macro_module_free calls it before the
+ * module goes, so that every program and every test which runs macros adds
+ * its count (worklist item C212).  It does nothing in any other case.
+ */
+void
+macro_coverage_note_free(const struct macro_module *module);
+
 #endif

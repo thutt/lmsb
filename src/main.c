@@ -90,45 +90,17 @@ terminate_handler(int number)
 }
 
 
-/* Writes one statement line of the count of the macros which ran. */
-static void
-write_coverage_line(void *context, const char *macro, int line, int ran)
-{
-    fprintf(context, "%s:%d: %s\n", macro, line, ran != 0 ? "ran" : "never");
-}
-
-
 /* A debug build with the variable LMSB_COVERAGE_OUT counts the statements of
- * the macros which run and, when the program ends, appends each line of each
- * macro to that file as "module::macro:LINE: ran" or "never" (worklist item
- * C212; scripts/lmsb-window-coverage merges the files of the window scripts
- * into the report of the unit tests).  A release build never does.  The
- * result is nonzero if the count is on. */
+ * the macros which run and writes the count when the engine is freed (worklist
+ * item C212; scripts/lmsb-window-coverage merges the files of the window
+ * scripts into the report of the unit tests).  A release build never does.
+ * The result is nonzero if the count is on. */
 static int
 coverage_wanted(void)
 {
     const char *path = getenv("LMSB_COVERAGE_OUT");
 
     return lmsb_debug && path != NULL && path[0] != '\0';
-}
-
-
-static void
-write_coverage(struct editor *editor)
-{
-    FILE *stream;
-    size_t macros = 0;
-
-    if (!coverage_wanted()) {
-        return;
-    }
-    stream = fopen(getenv("LMSB_COVERAGE_OUT"), "a");
-    if (stream == NULL) {
-        return;
-    }
-    macro_coverage_report(editor->engine, NULL, write_coverage_line, stream,
-                          &macros);
-    fclose(stream);
 }
 
 
@@ -1049,9 +1021,6 @@ main(int argc, char **argv)
         editor->macros.program_arg_count = conv_size(argc - 1);
     }
     program_path(argv[0], program, sizeof program);
-    if (coverage_wanted()) {
-        macro_set_coverage(editor->engine, 1);
-    }
     macro_path = getenv("LMSB_MACRO_PATH");
     if (macro_path == NULL || macro_path[0] == '\0') {
         macro_path = config_string(&session->config, "macro::path", NULL);
@@ -1240,7 +1209,6 @@ main(int argc, char **argv)
     }
     macro_core_fire(&editor->core, EV_SHUTDOWN, "");
     macro_core_deliver(&editor->core, SHUTDOWN_BUDGET_MS);
-    write_coverage(editor);
     macro_config_attach(NULL);
     editor->macros.bell = NULL;
     fe_close(state.fe);

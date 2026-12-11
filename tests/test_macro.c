@@ -29,6 +29,7 @@
 
 #define _POSIX_C_SOURCE 200809L
 
+#include "buildtype.h"
 #include "check.h"
 #include "cursor.h"
 #include "macro.h"
@@ -4266,6 +4267,58 @@ test_coverage_report_all(void)
 }
 
 
+/* A debug build with LMSB_COVERAGE_OUT set counts the statements and, when a
+ * module goes (here, when the engine is freed), appends the lines which ran
+ * to that file; a line which did not run is not written.  A release build
+ * writes nothing. */
+static void
+test_coverage_note_free(void)
+{
+    char path[400];
+    char line[200];
+    char seen[2000] = "";
+    const char *home = getenv("HOME");
+    const char *source = "module cvc {\n    int h(void)\n    {\n"
+        "        int x = 1;\n        if (x > 5) {\n            x++;\n"
+        "        }\n        return x;\n    }\n}\n";
+    struct macro_engine *e;
+    struct macro_error error;
+    struct macro_value result;
+    FILE *stream;
+
+    CHECK(home != NULL);
+    snprintf(path, sizeof path, "%s/coverage-out.txt", home);
+    remove(path);
+    CHECK(setenv("LMSB_COVERAGE_OUT", path, 1) == 0);
+    e = new_engine();
+    CHECK(macro_load_string(e, "cvc.cb", source, strlen(source), &error) ==
+          0);
+    memset(&result, 0, sizeof result);
+    CHECK(macro_call(e, "cvc::h", NULL, 0, &result, &error) == 0);
+    macro_value_clear(&result);
+    macro_engine_free(e);
+    unsetenv("LMSB_COVERAGE_OUT");
+    stream = fopen(path, "r");
+    if (stream != NULL) {
+        while (fgets(line, sizeof line, stream) != NULL) {
+            if (strlen(seen) + strlen(line) < sizeof seen) {
+                strcat(seen, line);
+            }
+        }
+        fclose(stream);
+    }
+    remove(path);
+    if (lmsb_debug) {
+        CHECK(stream != NULL);
+        CHECK(strstr(seen, "cvc::h:4: ran\n") != NULL);
+        CHECK(strstr(seen, "cvc::h:8: ran\n") != NULL);
+        CHECK(strstr(seen, "cvc::h:6") == NULL);
+    } else {
+        CHECK(stream == NULL);
+    }
+}
+
+
 /* goto_old_line: the numbers which the lines had when the text was loaded
  * or last saved. */
 static void
@@ -4404,6 +4457,7 @@ main(void)
     test_system_primitives();
     test_tab_primitives();
     test_coverage_report_all();
+    test_coverage_note_free();
     test_macro_table_primitives();
     test_probe_primitives();
     test_goto_old_line();

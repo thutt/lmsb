@@ -22,10 +22,11 @@
 #
 # UNIT_REPORT is the output of lmsbcb --coverage.  WINDOW_DIR is the directory
 # which scripts/lmsb-window-coverage made: a file NAME.cov for each window
-# script (lines "module::macro:LINE: ran" or "never", as the report has them,
-# possibly repeated, because a script may start the program more than once)
-# and the file windows.txt (a line "NAME: ran" or "NAME: cannot run in
-# coverage mode: REASON" for each script).  OUT is the merged report: the
+# script and for the unit tests of C (c-tests.cov); lines "module::macro:LINE:
+# ran" (a line which never ran may be there too, as "never"), repeated as
+# often as the program ran the module; and the file windows.txt (a line
+# "NAME: ran" or "NAME: cannot run in coverage mode: REASON" for each script
+# and for the tests).  OUT is the merged report: the
 # lines of the unit report, a line which ran in any of the files is "ran", the
 # summary line computed again, and, after it, comment lines (they start with
 # a number sign) which give the status of each window script and how many
