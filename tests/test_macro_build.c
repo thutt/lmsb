@@ -2689,6 +2689,10 @@ test_build_events_and_forms(void)
     struct mb build;
 
     start_editor();
+
+    /* The module errors_keys has nothing to do in its _init (the keys are in
+     * the key table), but loading it must work and run it. */
+    CHECK(run("load_macro(\"errors_keys.cb\"); return 1;") == 1);
     CHECK(run("build::on_out(999, \"a.c:1:1: error: x\"); "
               "return build::output_count();") == 0);
     CHECK(run("build::on_end(999, 7, 0, 0); return build::status();") == 0);
@@ -2801,6 +2805,57 @@ test_working_directory_gone(void)
 }
 
 
+/*
+ * Item C212: a build with a command on another computer.  A program ssh of
+ * the test (it ends at once) stands in the directory first in PATH, so that
+ * no connection is made: the build says that the connection is being made.
+ */
+static void
+test_remote_build_command(void)
+{
+    char old_path[PATH_MAX * 4];
+    char new_path[PATH_MAX * 5];
+    const char *saved = getenv("PATH");
+
+    snprintf(old_path, sizeof old_path, "%s", saved != NULL ? saved : "");
+    tmp_mkdir("fakebin");
+    tmp_write("fakebin", "ssh", "#!/bin/sh\nexit 255\n", 0755);
+    tmp_path(new_path, sizeof new_path, "", "fakebin");
+    snprintf(new_path + strlen(new_path), sizeof new_path - strlen(new_path),
+             ":%s", old_path);
+    CHECK(setenv("PATH", new_path, 1) == 0);
+    start_editor();
+    macro_message_clear(editor.engine);
+    CHECK(run("return build::compile_file(\"/ssh:fakehost:/a/b/x.c\", "
+              "\"echo hi\", 0);") == 0);
+    CHECK(message_seen("is being made"));
+    macro_message_clear(editor.engine);
+    CHECK(run("return build::compile_file(\"/ssh:fakehost:/x.c\", "
+              "\"echo hi\", 0);") == 0);
+    CHECK(message_seen("is being made"));
+    macro_message_clear(editor.engine);
+    CHECK(run("return build::compile_file(\"/ssh:fakehost:x.c\", "
+              "\"echo hi\", 0);") == 0);
+    CHECK(message_seen("is being made"));
+    CHECK(run("return build::status();") == 0);
+    stop_editor();
+    CHECK(setenv("PATH", old_path, 1) == 0);
+
+    /* Without the macro module remote the command cannot go to another
+     * computer.  A module of that name with nothing in it comes first in
+     * the directories of the macros. */
+    tmp_write("m", "remote.cb", "module remote {\n}\n", 0);
+    start_editor();
+    macro_message_clear(editor.engine);
+    CHECK(run("return build::compile_file(\"/ssh:fakehost:/a/x.c\", "
+              "\"echo hi\", 0);") == 0);
+    CHECK(message_seen("need the macro module remote"));
+    stop_editor();
+    tmp_path(old_path, sizeof old_path, "m", "remote.cb");
+    CHECK(unlink(old_path) == 0);
+}
+
+
 int
 main(void)
 {
@@ -2865,6 +2920,7 @@ main(void)
     test_load_and_program_directory();
     test_build_events_and_forms();
     test_working_directory_gone();
+    test_remote_build_command();
 
     tmp_remove_tree(root);
     if (failures != 0) {
