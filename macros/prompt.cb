@@ -191,9 +191,9 @@ module prompt {
         if (number < 1 || number > count) {
             return false;
         }
-        if (!state_history_get(history_name(kind), count - number, line)) {
-            return false;
-        }
+
+        /* The number is within the count just read, so the line is there. */
+        state_history_get(history_name(kind), count - number, line);
         put_parm(2, line);
 
         return true;

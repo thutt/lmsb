@@ -1076,6 +1076,15 @@ test_cwd_primitives(void)
     CHECK(run("probe::cwd_get") == 0);
     CHECK(run("probe::why") == 1);
     CHECK(strstr(probe_text("s2"), "No such file or directory") != NULL);
+
+    /* The keys which show the directory and put it in the scrap give the
+     * reason as an error. */
+    run("cwd::pwd_key");
+    CHECK(editor.message_is_error == 1);
+    CHECK(strstr(editor.message, "No such file or directory") != NULL);
+    run("cwd::to_scrap");
+    CHECK(editor.message_is_error == 1);
+    CHECK_TEXT(editor.message, "The current directory cannot be found.");
     CHECK(chdir(here) == 0);
     CHECK(chdir(root) == 0);
 }

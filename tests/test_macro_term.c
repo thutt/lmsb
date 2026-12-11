@@ -301,6 +301,40 @@ test_shell_directory(void)
 }
 
 
+/* The terminal of a file in the root directory starts in the root, and that
+ * of a file renamed with output_file starts in the directory it names. */
+static void
+test_shell_directory_edges(void)
+{
+    char script[PATH_MAX * 2];
+    char want[PATH_MAX * 4];
+    char cwd[PATH_MAX];
+    int id;
+
+    make_script("edges.sh", "echo \"PWD:$(pwd)END\"\nread x\n", script,
+                sizeof script);
+    setenv("SHELL", script, 1);
+    setup();
+    CHECK(getcwd(cwd, sizeof cwd) != NULL);
+
+    run("open_buffer \"/lmsb-gap-term.txt\"");
+    run("term::shell");
+    id = only_terminal();
+    CHECK(id != 0);
+    CHECK(wait_for_text(id, "PWD:/END") != 0);
+    CHECK(terms_close(&editor.terms, id) == 0);
+
+    run("output_file \"plain-name.txt\"");
+    run("term::shell");
+    id = only_terminal();
+    CHECK(id != 0);
+    snprintf(want, sizeof want, "PWD:%sEND", cwd);
+    CHECK(wait_for_text(id, want) != 0);
+    teardown();
+}
+
+
+
 static void
 test_command_prompt(void)
 {
@@ -653,6 +687,7 @@ main(void)
         return 1;
     }
     test_shell_directory();
+    test_shell_directory_edges();
     test_command_prompt();
     test_claude_run();
     test_send_location();
