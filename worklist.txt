@@ -3382,6 +3382,45 @@ C212 open    [R1 p1] Test every macro, not only the ones the tests happen to run
              check is the larger part, about 2 to 3 hours; the coverage run
              about 2).
 
+C213 open    [R2 p5] A macro module that finds likely weaknesses in the
+             program being edited (owner, 2026-12-10: "some sort of macro
+             module that would help programmers").  The module is macros, so
+             that a programmer can add or change rules without changing the C.
+             Decisions (coordinator): (1) a command lists the likely weaknesses
+             in the current buffer, each with its line and its CWE ID, in a
+             read-only buffer like the buffer list; Enter jumps to the line;
+             (2) the rules are data: a rules file for each language (like the
+             routine files of C210) with a pattern, a message and a CWE ID;
+             the first rules are for C only: gets, strcpy and sprintf into a
+             fixed buffer (CWE-120, CWE-787), system() built from a variable
+             (CWE-78), an unchecked malloc result (CWE-476); (3) the next and
+             previous finding keys walk the list as the routine keys do; (4) a
+             marker comment says that a finding was reviewed, and the finding
+             is then left out of the list; (5) an event, off by default, runs
+             the scan on save; (6) the manual says plainly that the scan is a
+             heuristic: it reports false positives and misses real problems, so
+             it helps a reviewer but does not replace an analyzer; (7) tests: a
+             file with one example of each rule, the marker, the list and the
+             keys, and a rules file for a second language added with no C
+             change.  M.
+
+C214 open    [R2 p6] A checklist of the CWE items as a reference system (owner,
+             2026-12-10).  A reference page, in the manual and in the
+             Strata documents, that lists the CWE items the editor and the
+             macro module of C213 use, with the CWE ID, the name, a short
+             description, the rule of C213 that refers to it, and the place of
+             the code that carries the weakness in lmsb, so that a programmer
+             can look up any ID.  Decisions (coordinator): (1) the checklist is
+             data, one line for each item, kept in one file that the manual and
+             the lookup command both read; (2) a lookup command (Ctrl-F1-like
+             help topic, as the other references) shows the item for an ID;
+             (3) the audit of the manuals checks that every CWE ID in a rule of
+             C213 is in the checklist and that every ID in the checklist has a
+             name; (4) the names and descriptions are written from the CWE
+             catalogue in plain English, and the page says which version of the
+             catalogue it follows; (5) tests: the audit, and the lookup of three
+             IDs.  S.
+
 Modules to reimplement (details in the module notes)
 ------------------------------------------------------
 "Probe" is how far the original has been observed.  Status is the state of
