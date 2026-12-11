@@ -44,7 +44,7 @@ the job ends, the message gives the status and the counts.
 A build which waits for its end (the modes without 1) starts the same job and
 waits for its end in {c:process_step}: the window is drawn, the output is
 read and looked at as it comes, and the keys go to the event {c:key_filter}
-of the module.  Esc, Ctrl-Break and Ctrl-Pause end the build (SIGTERM; a
+of the module.  Esc and Ctrl-Pause end the build (SIGTERM; a
 second one sends SIGKILL, for a tool which ignores the first) and the message
 is "Build stopped.".  Every other key is kept and given back to the editor
 when the wait is over, in the order in which it was typed.
@@ -97,6 +97,10 @@ Message | When it appears
 "FILE:LINE: MESSAGE" | A mistake in the table or in a form file.
 "There is no build command for | The table has no line for the
  the extension EXT." | extension.
+"There is no build command for | The file has no extension, and
+ files without one." | the table has no line for it.
+"Cannot find the directory of | The name of the file gives no
+ the file." | directory.
 "The command cannot be kept: | {c:build::set_command} has no room
  too many or too long." | or the text is too long.
 .end

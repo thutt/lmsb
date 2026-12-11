@@ -1695,16 +1695,16 @@ module build {
     }
 
 
-    /* The event key_filter while a build is waited for.  Esc, Ctrl-Break and
-     * Ctrl-Pause end the build (SIGTERM, and SIGKILL for the next one); any
-     * other key is kept and given back to the editor after the wait.  Every
-     * key is taken, so that no command runs while the build runs. */
+    /* The event key_filter while a build is waited for.  Esc and Ctrl-Pause
+     * end the build (SIGTERM, and SIGKILL for the next one); any other key is
+     * kept and given back to the editor after the wait.  Every key is taken,
+     * so that no command runs while the build runs. */
     int wait_key(string name, string text)
     {
         if (state != 1 || job == 0) {
             return 0;
         }
-        if (name == "Esc" || name == "Ctrl-Break" || name == "Ctrl-Pause") {
+        if (name == "Esc" || name == "Ctrl-Pause") {
             user_stopped = 1;
             job_kill(job, bool_to_int(stops > 0));
             stops++;

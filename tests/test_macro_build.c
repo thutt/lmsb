@@ -2443,13 +2443,12 @@ scripted_wait(void *context)
 
 
 /* The interruption of a build which is waited for (item C205): the keys
- * Esc, Ctrl-Break and Ctrl-Pause stop it, any other key is kept for the
+ * Esc and Ctrl-Pause stop it, any other key is kept for the
  * editor, and a second stop key kills what ignores the first. */
 static void
 test_interrupt(void)
 {
     static const char *const typed_then_esc[] = { "a", "b", "", "Esc" };
-    static const char *const ctrl_break[] = { "", "Ctrl-Break" };
     static const char *const ctrl_pause[] = { "Ctrl-Pause" };
     static const char *const twice[] = { "", "", "Esc", "", "Esc" };
     time_t began;
@@ -2479,11 +2478,7 @@ test_interrupt(void)
     wait_next = wait_count;
     CHECK(compile_cmd("echo fine", 0) == 2);
 
-    /* Ctrl-Break and Ctrl-Pause are stop keys too. */
-    wait_keys = ctrl_break;
-    wait_count = sizeof ctrl_break / sizeof ctrl_break[0];
-    wait_next = 0;
-    CHECK(compile_cmd("sleep 86400", 0) == 4);
+    /* Ctrl-Pause is a stop key too. */
     wait_keys = ctrl_pause;
     wait_count = sizeof ctrl_pause / sizeof ctrl_pause[0];
     wait_next = 0;

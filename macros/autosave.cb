@@ -241,6 +241,27 @@ module autosave {
     }
 
 
+    /* Remove the recovery file of a buffer which was offered at the start and
+     * not recovered; it is not in the table of the written files. */
+    static void drop_pending(int id)
+    {
+        string name;
+        string file;
+        string path;
+        int modified;
+        int scratch;
+        int views;
+
+        if (inq_buffer_info(id, name, file, modified, scratch, views) == 0) {
+            return;
+        }
+        path = recovery_of(id, file);
+        if (path != "") {
+            delete_file(path, 0);
+        }
+    }
+
+
     /* Start the timer when a buffer waits, stop it when none does. */
     static void arm(void)
     {
@@ -372,6 +393,7 @@ module autosave {
     void on_saved(int buffer, string path)
     {
         forget(buffer, 1);
+        drop_pending(buffer);
         arm();
     }
 
@@ -606,8 +628,12 @@ module autosave {
     /* Remove the recovery file of the buffer. */
     void discard(void)
     {
+        int id;
+
         start();
-        forget(inq_buffer(), 1);
+        id = inq_buffer();
+        forget(id, 1);
+        drop_pending(id);
         arm();
     }
 

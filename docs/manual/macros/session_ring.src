@@ -32,20 +32,35 @@ ring.  A scrap which is copied and replaced again before the event is
 delivered is not noted.
 
 .h2 Commands [mac-session-ring-commands]
-.table 26 28
-Command | What it does
-{c:session_ring::count} | The number of scraps in the ring.
-{c:session_ring::label} | The line of a list for a scrap (its number, 1 is the
- | newest): the first line and the kind and size; empty for a number which is
- | out of range.
-{c:session_ring::use} | Makes the scrap with the number the current scrap and
- | moves it to the front of the ring.  1, or 0 for a bad number.
-{c:session_ring::clear} | Empties the ring and the scrap; the number of scraps
- | which were in the ring.
-{c:session_ring::save} | Writes the ring file when the ring changed since it
- | was written; removes it when the ring is empty.
-{c:session_ring::start} | Registers the handlers of the events and forgets
- | what was read.
+.table 24 8 26
+Command | Key | What it does
+{c:session_ring::count} | none | The number of scraps in the ring.
+{c:session_ring::label} | none | The line of a list for a scrap (its number,
+ | | 1 is the newest): the first line and the kind and size; empty for a
+ | | number which is out of range.
+{c:session_ring::use} | none | Makes the scrap with the number the current
+ | | scrap and moves it to the front of the ring.  true, or false for a bad
+ | | number.
+{c:session_ring::clear} | none | Empties the ring and the scrap; the number of
+ | | scraps which were in the ring.
+{c:session_ring::save} | none | Writes the ring file when the ring changed
+ | | since it was written; removes it when the ring is empty.
+{c:session_ring::start} | none | Registers the handlers of the events and
+ | | forgets what was read.
+.end
+
+The first line of a scrap in the label is cut at 48 characters and ends with
+"...", and a control character in it is shown as a blank.
+
+.h2 Settings [mac-session-ring-settings]
+The module reads the two settings of the scrapper ({n:mac-scrapper-settings}).
+.table 20 14 26
+Setting | Default | Meaning
+{c:scrap::ring} | 10 | The number of scraps that the ring keeps,
+ | | 0 to 100; 0 turns the ring off.
+{c:scrap::ring_bytes} | 65536 | The longest scrap that the ring keeps,
+ | | in bytes, 1 to 1048576.  A longer scrap
+ | | is the scrap but is not in the ring.
 .end
 
 An empty scrap is never put in.  A scrap longer than {c:scrap::ring_bytes} is
@@ -68,6 +83,10 @@ Message | When it appears
 "FILE: the ring file is not good; moved to NAME." | The file was no ring file.
 "FILE: the ring file is of a newer version; moved to NAME." | The version is
  | above 1.
+"FILE: the ring file cannot be read." | The file cannot be read at all; it
+ | is left alone.
+"FILE: the ring file is not good and cannot be moved aside; it is ignored." |
+ | The file could not be renamed.
 .end
 
 .h2 Related [mac-session-ring-related]

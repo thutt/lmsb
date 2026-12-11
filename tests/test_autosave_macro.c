@@ -530,6 +530,8 @@ test_discard(void)
     char second[PATH_MAX];
     char path_first[PATH_MAX * 2];
     char path_second[PATH_MAX * 2];
+    char third[PATH_MAX];
+    char path_third[PATH_MAX * 2];
 
     config_with(text, sizeof text, "");
     setup(text);
@@ -562,6 +564,15 @@ test_discard(void)
     CHECK(run("delete_curr_buffer") == 0);
     deliver();
     CHECK(helper_exists(path_second) == 0);
+
+    /* A recovery file which was offered at the start and not recovered has
+     * no entry in the table of the written files; discard removes it too. */
+    open_file("three.txt", "3\n", third);
+    recovery_of(third, path_third);
+    CHECK(helper_put(path_third, "x", 1) == 0);
+    CHECK(helper_exists(path_third) != 0);
+    CHECK(run("autosave::discard") == 0);
+    CHECK(helper_exists(path_third) == 0);
     teardown();
 }
 

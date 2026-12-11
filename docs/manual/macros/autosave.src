@@ -59,11 +59,12 @@ nothing to write, the message "Nothing to autosave." is shown.
 {c:autosave::on} takes the idle time and the forced interval, both in seconds
 from 1 to 86400, switches autosave on and shows "Autosave is on.".
 {c:autosave::off} switches autosave off, keeps the times and shows "Autosave
-is off.".  While autosave is off, no recovery file is written.
+is off.".  While autosave is off, the timed writes stop; {c:autosave::now}
+still writes the recovery file of the current buffer.
 
 .h3 autosave::discard [mac-autosave-discard]
-The command removes the recovery file of the current buffer and gives no
-message.
+The command removes the recovery file of the current buffer, also one which
+was offered at the start and not recovered, and gives no message.
 
 .h3 The recovery after a crash [mac-autosave-recover]
 The module removes the recovery file after the buffer is saved, when the
@@ -105,14 +106,21 @@ Message | When it appears
 "Nothing to autosave." | {c:autosave::now} found no changes.
 "Autosave is on." | {c:autosave::on} ran.
 "Autosave is off." | {c:autosave::off} ran.
+"Recovered the autosaved text." | A recovery file was read into the buffer
+ when it was opened.
+"Autosave failed: no recovery | The directory of the recovery files is not
+ directory." | known.
+"Autosave failed: " and the reason | The file could not be written.
+"The times of autosave are from | {c:autosave::on} got a time which is not
+ 1 to 86400 seconds." | in that range.
 .end
 
 .h2 Example [mac-autosave-example]
 Write at once, and switch autosave off for a session of editing.
 .code
-   Shift-Alt-x   assign_to_key <Ctrl-K> autosave::now
+   Shift-Alt-x   assign_to_key "<Ctrl-K>" "autosave::now"
    Ctrl-K        the message "Autosave complete."
-   Shift-Alt-x   assign_to_key <Ctrl-L> autosave::off
+   Shift-Alt-x   assign_to_key "<Ctrl-L>" "autosave::off"
    Ctrl-L        the message "Autosave is off."
 .end
 

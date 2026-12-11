@@ -29,8 +29,10 @@ regular expressions and the block search on and off.
 A pattern is a regular expression, unless the regular expressions are off
 (see {n:mac-search-patterns}).  Each prompt keeps a history of its own: Up
 brings an older line back, and an empty answer takes the last pattern.  The
-options, the last patterns and the direction are kept when lmsb ends and are
-taken back at the next start.  A search begins at the cursor: a forward
+regular expressions and case options, the last search pattern, the last
+replacement and the direction are kept when lmsb ends and are taken back at
+the next start; the block option is off at the start, and the last translate
+pattern is not kept.  A search begins at the cursor: a forward
 search finds the match that starts at the cursor too, so that {k:F5} with the
 same pattern again does not move; {k:Shift-F5} first steps one character on.
 
@@ -148,8 +150,9 @@ The translate is limited to a marked block whatever the block search says.
 .h3 search::incremental and incremental_back [mac-search-incremental]
 The commands search as the person types, with a line at the bottom of the
 window: "I-search: TEXT" (forward) or "I-search backward: TEXT", with " (any
-case)" after the word I-search while the case is off, "(failing)" when
-the text is not found and "   (wrapped)" when the search went round the end.
+case)" after the word I-search, or after backward, while the case is off,
+"(failing)" when the text is not found and "   (wrapped)" when the search
+went round the end.
 The pattern is plain text.  The cursor goes to the match after each key.
 The commands are written in the macro language: a layer ({c:layer_push}) takes
 the keys and draws the line, and the search is {c:search_fwd},

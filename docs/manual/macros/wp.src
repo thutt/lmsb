@@ -47,9 +47,9 @@ cursor, which a number cannot say.  Run by name with {k:Shift-Alt-x}
 ({n:mac-execute}) once a key of the module has loaded it, the argument is
 written in quotes: {c:wp::set_margin_from "20"} sets the margin to column 20
 and {c:wp::set_margin_from ""} sets it to the column of the cursor.  A number
-without quotes, as in {c:wp::set_margin_from 20}, gives the error "argument 1
-must be a string".  The macro language is typed: a function that takes text
-does not take a number.
+without quotes, as in {c:wp::set_margin_from 20}, gives the error
+"wp::set_margin_from: argument 1 must be a string (put it in quotes)."  The
+macro language is typed: a function that takes text does not take a number.
 
 .h3 wp::paragraph_key [mac-wp-paragraph-key]
 The command reformats the marked lines when a block is marked, and
@@ -92,8 +92,9 @@ runs of characters that are not blanks, are put into lines again: the first
 line with the indent of the old first line, the others with the indent of the
 old second line, the words one space apart, and no blanks at the end.  A word
 is never split, so a word that is wider than the margin has a line of its own.
-When justification is on, every line of the paragraph but the last is filled
-out to the margin with spaces between the words.  The line ends of the buffer
+When justification is on, every line of the paragraph but the last, when it
+has more than one word, is filled out to the margin with spaces between the
+words.  The line ends of the buffer
 are kept, and a paragraph that is formatted already is not changed.
 
 Widths count the columns of the buffer ({c:string_columns}): a character of
@@ -116,8 +117,9 @@ same for justification.
 
 .h3 wp::paragraph [mac-wp-paragraph]
 {c:wp::paragraph} reformats the marked lines (every paragraph in them, and
-the mark goes away; a mark of characters which ends at the start of a line does
-not take that line, a column mark takes the lines of its two ends), or, with no
+the mark goes away; a mark of characters which is not inclusive and ends at
+the start of a line does not take that line, a column mark takes the lines of
+its two ends), or, with no
 mark, the paragraph of the cursor line.  The cursor goes to the start of the
 line after the text which was reformatted, or to the end of the last line.  It
 gives 1, or 0 if there was nothing to reformat (the cursor line is empty, or
@@ -130,10 +132,11 @@ spaces (no tabs) are put in front; a line wider than the space has no indent.
 The cursor keeps its place in the line: in the blanks before the text it goes
 to the start of the text, inside the text it moves with the text, and after
 the end of the text it keeps its distance from the end.  The anchor of a mark
-of characters or a column mark in the line moves in the same way.  It gives 1,
-or 0 when the cursor is beyond the last line.  {c:wp::center_text} takes the
-text of a line, the left margin and the right margin, and gives the centered
-text of the line; nothing in the editor changes.
+of characters or a column mark in the line moves in the same way.  It gives
+true, or false when the cursor is beyond the last line.
+{c:wp::center_text} takes the text of a line, the left margin and the right
+margin, and gives the centered text of the line; nothing in the editor
+changes.
 
 .h3 wp::typed [mac-wp-typed]
 {c:wp::typed} is for the key of a typed character: {c:lmsb::_invalid_key}
