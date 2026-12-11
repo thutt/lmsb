@@ -1614,17 +1614,19 @@ draw_list(const struct dialog *dialog, int index)
             size_t length = strlen(control->items[item]);
             size_t used;
 
-            if (length > sizeof shown - 8) {
-                length = sizeof shown - 8;
-            }
-            used = buffer_fit_columns(control->items[item], length,
-                                      conv_size(control->width - 1), NULL);
-            memcpy(shown, control->items[item], used);
-            shown[used] = '\0';
-            screen_text(surface, x, y + r, shown, role);
             if (control->roles != 0) {
                 draw_role_row(surface, x, y + r, control->width - 1, item,
                               role);
+            } else {
+                if (length > sizeof shown - 8) {
+                    length = sizeof shown - 8;
+                }
+                used = buffer_fit_columns(control->items[item], length,
+                                          conv_size(control->width - 1),
+                                          NULL);
+                memcpy(shown, control->items[item], used);
+                shown[used] = '\0';
+                screen_text(surface, x, y + r, shown, role);
             }
         }
     }

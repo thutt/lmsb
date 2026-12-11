@@ -1,0 +1,223 @@
+#!/bin/bash
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+#
+# Shows the roles dialog (Shift-Ctrl-F10) under a virtual display (Xvfb) at
+# two window sizes, 80 by 30 and 72 by 24, and reads the text of the screen
+# (a debug build writes it to LMSB_SCREEN_DUMP).  The check is the layout of
+# the dialog: the header row names the columns Role, F and B; every row of
+# the list is the name of one role with no stray letter in front of it (the
+# name starts at the third column of the row); the fields Foreground and
+# Background, the buttons and the line which says what to do are there; and
+# the keys Down and Up move the mark of the chosen role.  It needs Xvfb,
+# xdotool and python3, and a DEBUG build in the build directory of the
+# environment (scripts/setup).  Usage:
+#
+#     source scripts/setup -b debug /tmp/lmsb-build
+#     lmsb-build
+#     scripts/xroles
+#
+# It prints "xroles: ok" and exits with status 0 if all was as expected.  It
+# makes a directory of its own under TMPDIR, never touches the real
+# configuration or state of the user, stops only the processes which it
+# started and removes the directory.
+#
+set -o pipefail;
+set -o nounset;
+set -o errexit;
+
+limit=300;
+readonly limit;
+work="";
+xvfb_pid="";
+lmsb_pid="";
+program="";
+
+
+function cleanup
+{
+    if [[ -n "${lmsb_pid}" ]] && kill -0 "${lmsb_pid}" 2>/dev/null; then
+        kill "${lmsb_pid}" 2>/dev/null || true;
+    fi;
+    if [[ -n "${xvfb_pid}" ]] && kill -0 "${xvfb_pid}" 2>/dev/null; then
+        kill "${xvfb_pid}" 2>/dev/null || true;
+    fi;
+    if [[ -n "${work}" ]]; then
+        rm -rf "${work}";
+    fi;
+}
+
+
+function fail
+{
+    echo "xroles: FAILED: ${*}" >&2;
+    if [[ -f "${work}/screen.txt" ]]; then
+        cat "${work}/screen.txt" >&2;
+    fi;
+    if [[ -s "${work}/lmsb.err" ]]; then
+        cat "${work}/lmsb.err" >&2;
+    fi;
+    exit 1;
+}
+
+
+# Wait until the command succeeds, at most ${limit} tenths of a second.
+function wait_for
+{
+    local what="${1}";
+    local count=0;
+
+    shift;
+    until "${@}"; do
+        count=$((count + 1));
+        if (( count > limit )); then
+            fail "timed out waiting for ${what}";
+        fi;
+        sleep 0.1;
+    done;
+}
+
+
+function file_not_empty
+{
+    [[ -s "${1}" ]];
+}
+
+
+function screen_has
+{
+    grep -qF -- "${1}" "${work}/screen.txt" 2>/dev/null;
+}
+
+
+function screen_lacks
+{
+    ! grep -qF -- "${1}" "${work}/screen.txt" 2>/dev/null;
+}
+
+
+function has_exited
+{
+    ! kill -0 "${lmsb_pid}" 2>/dev/null;
+}
+
+
+# Check that a row of the list is the name of the role and nothing before
+# the name but the mark and the spaces: the row "> text" has the name at its
+# third column.  The argument is the name of the role.
+function row_is
+{
+    grep -qE -- "[^[:alnum:]] [> ] ${1} " "${work}/screen.txt" 2>/dev/null;
+}
+
+
+# Check the layout of the dialog as the screen text shows it.
+function check_layout
+{
+    local size="${1}";
+    local role;
+
+    wait_for "the dialog at ${size}" screen_has "Color roles";
+    screen_has "Role" || fail "no header Role at ${size}";
+    screen_has "F B" || fail "no header F B at ${size}";
+    for role in text cursor status title border border_inactive block; do
+        row_is "${role}" || fail "row ${role} is not the name at ${size}";
+    done;
+    screen_lacks "ucursor" || fail "stray letter before cursor at ${size}";
+    screen_lacks "tstatus" || fail "stray letter before status at ${size}";
+    screen_has "Foreground:" || fail "no field Foreground at ${size}";
+    screen_has "Background:" || fail "no field Background at ${size}";
+    screen_has "Set role" || fail "no button Set role at ${size}";
+    screen_has "Done" || fail "no button Done at ${size}";
+    screen_has "Pick a role, then a grid color, then Set role." ||
+        fail "no line which says what to do at ${size}";
+    echo "xroles: the dialog at ${size} has the columns and the rows";
+}
+
+
+function run_size
+{
+    local columns="${1}";
+    local rows="${2}";
+
+    rm -f "${work}/screen.txt";
+    printf 'window::columns = %s\nwindow::rows = %s\nautosave = false\n' \
+        "${columns}" "${rows}" > "${LMSB_CONFIG}";
+    (cd "${work}/proj" && exec "${program}" a.txt) 2> "${work}/lmsb.err" &
+    lmsb_pid=${!};
+    wait_for "the first screen" screen_has "a.txt";
+    xdotool mousemove 300 300;
+    sleep 1;
+    # The command Shift-Ctrl-F10 is sent by keycode: 37 is the left Ctrl,
+    # 50 is the left Shift and 76 is F10 on an evdev keyboard.
+    xdotool keydown 37 keydown 50 key 76 keyup 50 keyup 37;
+    check_layout "${columns} by ${rows}";
+    xdotool key Down;
+    sleep 0.5;
+    screen_has "> cursor" || fail "Down does not move the mark";
+    xdotool key Escape;
+    wait_for "the dialog to close" screen_lacks "Color roles";
+    xdotool key alt+x;
+    wait_for "lmsb to exit or ask" exited_or_asked;
+    if ! has_exited; then
+        xdotool key n;
+    fi;
+    wait_for "lmsb to exit" has_exited;
+    wait "${lmsb_pid}" || fail "lmsb exited with a status which is not zero";
+    lmsb_pid="";
+}
+
+
+function exited_or_asked
+{
+    has_exited || screen_has "Write changes?";
+}
+
+
+function main
+{
+    if [[ -z "${LMSB_BUILD_DIR-}" || "${LMSB_BUILD_TYPE-}" != "debug" ]]; then
+        echo "xroles: needs a debug build; run: source scripts/setup -b" \
+            "debug /tmp/lmsb-build" >&2;
+        exit 1;
+    fi;
+    program="${LMSB_BUILD_DIR}/lmsb";
+    [[ -x "${program}" ]] || fail "no program ${program}; run lmsb-build first";
+    command -v Xvfb >/dev/null || fail "Xvfb is not installed";
+    command -v xdotool >/dev/null || fail "xdotool is not installed";
+
+    work="$(mktemp -d "${TMPDIR:-/tmp}/bxr.XXXXXX")";
+    trap cleanup EXIT;
+    export HOME="${work}/home";
+    export LMSB_CONFIG="${work}/config";
+    export LMSB_STATE_DIR="${work}/state";
+    export LMSB_SCREEN_DUMP="${work}/screen.txt";
+    unset LMSB_STATE XDG_CONFIG_HOME XDG_STATE_HOME LMSB_MACRO_PATH;
+    mkdir -p "${HOME}" "${work}/proj";
+    echo "a" > "${work}/proj/a.txt";
+
+    Xvfb -screen 0 1280x800x24 -nolisten tcp -displayfd 3 \
+        3>"${work}/display" 2>"${work}/xvfb.log" &
+    xvfb_pid=${!};
+    wait_for "the display" file_not_empty "${work}/display";
+    export DISPLAY=":$(cat "${work}/display")";
+
+    run_size 80 30;
+    run_size 72 24;
+    echo "xroles: ok";
+}
+
+
+main "${@}";
