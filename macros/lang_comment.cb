@@ -44,18 +44,13 @@ module lang_comment {
     }
 
 
-    /* The marks of one pair, a line of the setting block-comments. */
+    /* The marks of one pair, a line "open close" of the setting
+     * block-comments (a block-comment of the data has both marks). */
     static string mark_of(string pair, int which)
     {
         int at;
 
         at = index(pair, " ");
-        if (at == 0) {
-            if (which == 1) {
-                return pair;
-            }
-            return "";
-        }
         if (which == 1) {
             return substr(pair, 1, at - 1);
         }

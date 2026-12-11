@@ -104,6 +104,10 @@ static const char helper_module[] =
     "    {\n"
     "        return routine_scan::problem(language);\n"
     "    }\n"
+    "    void reset(void)\n"
+    "    {\n"
+    "        routine_scan::reset();\n"
+    "    }\n"
     "    int started(void)\n"
     "    {\n"
     "        return routine_scan::started();\n"
@@ -1277,12 +1281,80 @@ test_speed(void)
 }
 
 
+/* The less common paths of the rules and of the scan (item C212): a file of
+ * rules with CR LF line ends and a last line which goes on, the mask of
+ * characters, too long or too many kinds, the rules which the scanner
+ * dropped and which are read again, a buffer with no language, and the
+ * lines of a list outside its range. */
+static void
+test_edges(void)
+{
+    char text[256];
+    char name[32];
+    int i;
+
+    setup();
+    open_text("edge.txt", "a1\nb2\nc3\n");
+    make_rules("rcr", "rule one ^(a\\w)\r\nrule two ^(b\\w)\r\n"
+               "mask character\r\nrule three ^(c\\w) \\");
+    says("rt::describe \"rcr\"", "one a1 1;two b2 2;three c3 3");
+    says("rt::problem \"rcr\"", "");
+
+    /* A kind which is too long, and too many kinds. */
+    make_rules("rkinds", "container aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+               "rule one ^(a\\w)\n");
+    run("rt::problem \"rkinds\"");
+    CHECK(strstr(text_result, "a kind is too long or too many") != NULL);
+    make_rules("rmanykinds", "container k1 k2 k3 k4 k5 k6 k7 k8 k9\n"
+               "outside-bodies o1 o2 o3 o4 o5 o6 o7 o8 o9\n");
+    run("rt::problem \"rmanykinds\"");
+    CHECK(strstr(text_result, "line 1: a kind is too long or too many") !=
+          NULL);
+
+    /* The rules are forgotten, and read again at the next scan. */
+    run("rt::reset");
+    says("rt::describe \"rcr\"", "one a1 1;two b2 2;three c3 3");
+
+    /* More sets of rules than the scanner keeps: the first ones are dropped
+     * and the macro reads them again, with and without join-same. */
+    make_rules("rjoin0", "join-same true\nrule k ^(\\w)\\w\n");
+    make_rules("rplain0", "rule k ^(\\w)\\w\n");
+    says("rt::describe \"rplain0\"", "k a 1;k b 2;k c 3");
+    says("rt::describe \"rjoin0\"", "k a 1;k b 2;k c 3");
+    for (i = 0; i < 66; i++) {
+        snprintf(name, sizeof name, "rfill%d", i);
+        snprintf(text, sizeof text, "rule k ^(\\w)\\w\n");
+        make_rules(name, text);
+        snprintf(text, sizeof text, "rt::describe \"%s\"", name);
+        run(text);
+    }
+    says("rt::describe \"rplain0\"", "k a 1;k b 2;k c 3");
+    says("rt::describe \"rjoin0\"", "k a 1;k b 2;k c 3");
+
+    /* A buffer with no language (the macro path has no data of languages)
+     * and a language with no rules: no way to read it, for the whole scan
+     * and for a step. */
+    editor_set_dirs(&editor, &dirs[1], 1);
+    open_text("nolanguage.zzqq", "a1\n");
+    says("rt::describe \"nonesuch\"", "-1");
+    counts("rt::one_step \"nonesuch\"", -1);
+    counts("rt::steps \"nonesuch\"", -1);
+
+    /* A list which is asked for from line zero or with a negative count
+     * is empty, and says that it is not a list. */
+    says("rt::rows \"rcr\" 0 5 \"\"", "|-1");
+    says("rt::rows \"rcr\" 1 -1 \"\"", "|-1");
+    teardown();
+}
+
+
 int
 main(void)
 {
     test_samples();
     test_masks();
     test_rules_text();
+    test_edges();
     test_cache();
     test_steps();
     test_large();

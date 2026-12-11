@@ -274,6 +274,9 @@ TESTS = test_screen test_keynames test_boxdraw test_buffer test_cursor \
 	test_langclasses \
 	test_startup \
 	test_reindent test_reformat \
+	test_reformat_edges \
+	test_keys_edges \
+	test_comment_edges \
 	test_phpps \
 	test_indent \
 	test_indentparams \

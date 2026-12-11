@@ -31,6 +31,7 @@
 #include "layer.h"
 #include "macro_config.h"
 #include "macro_dialog.h"
+#include "mouse_text.h"
 #include "session_helpers.h"
 #include "session_prims.h"
 
@@ -769,6 +770,277 @@ test_cb_macros(void)
 }
 
 
+/* ---- The less common paths of the lists (item C212) ---- */
+
+static const char edge_source[] =
+    "module edge {\n"
+    "    list filler;\n"
+    "    list tasks;\n"
+    "    int fill_buffers(void)\n"
+    "    {\n"
+    "        int id;\n"
+    "        id = create_buffer(\"filler\", \"\", 1);\n"
+    "        while (id != 0) {\n"
+    "            list_append(filler, id);\n"
+    "            id = create_buffer(\"filler\", \"\", 1);\n"
+    "        }\n"
+    "        return list_count(filler);\n"
+    "    }\n"
+    "    int drop_buffers(void)\n"
+    "    {\n"
+    "        int at;\n"
+    "        at = 1;\n"
+    "        while (at <= list_count(filler)) {\n"
+    "            delete_buffer(list_get(filler, at));\n"
+    "            at = at + 1;\n"
+    "        }\n"
+    "        return list_count(filler);\n"
+    "    }\n"
+    "    bool drop(string name)\n"
+    "    {\n"
+    "        return delete_buffer(find_buffer(name));\n"
+    "    }\n"
+    "    int list_size(void)\n"
+    "    {\n"
+    "        return inq_buffer_size(find_buffer(\"Routines\"));\n"
+    "    }\n"
+    "    int line(void)\n"
+    "    {\n"
+    "        int l;\n"
+    "        int c;\n"
+    "        inq_position(l, c);\n"
+    "        return l;\n"
+    "    }\n"
+    "    int nothing(void)\n"
+    "    {\n"
+    "        return 0;\n"
+    "    }\n"
+    "    int hog_tasks(void)\n"
+    "    {\n"
+    "        int id;\n"
+    "        id = idle_task(\"edge::nothing\");\n"
+    "        while (id != 0) {\n"
+    "            list_append(tasks, id);\n"
+    "            id = idle_task(\"edge::nothing\");\n"
+    "        }\n"
+    "        return inq_idle_count();\n"
+    "    }\n"
+    "    int free_tasks(void)\n"
+    "    {\n"
+    "        int at;\n"
+    "        at = 1;\n"
+    "        while (at <= list_count(tasks)) {\n"
+    "            idle_cancel(list_get(tasks, at));\n"
+    "            at = at + 1;\n"
+    "        }\n"
+    "        return inq_idle_count();\n"
+    "    }\n"
+    "    int touch_all(void)\n"
+    "    {\n"
+    "        int home;\n"
+    "        int at;\n"
+    "        int id;\n"
+    "        int n;\n"
+    "        string name;\n"
+    "        string file;\n"
+    "        int modified;\n"
+    "        int scratch;\n"
+    "        int views;\n"
+    "        home = inq_buffer();\n"
+    "        n = 0;\n"
+    "        at = 1;\n"
+    "        while (at <= inq_buffer_count()) {\n"
+    "            id = inq_buffer_at(at);\n"
+    "            inq_buffer_info(id, name, file, modified, scratch, views);\n"
+    "            if (substr(name, 1, 4) == \"lst_\") {\n"
+    "                set_buffer(id);\n"
+    "                move_abs(1, 1);\n"
+    "                insert(\"/* x */\\n\");\n"
+    "                n = n + 1;\n"
+    "            }\n"
+    "            at = at + 1;\n"
+    "        }\n"
+    "        set_buffer(home);\n"
+    "        return n;\n"
+    "    }\n"
+    "}\n";
+
+
+/* A message of the last key, for a check. */
+static int
+said(const char *part)
+{
+    return strstr(editor.message, part) != NULL;
+}
+
+
+static void
+test_edges(void)
+{
+    struct macro_error error;
+    char command[PATH_MAX * 3];
+    char path[PATH_MAX * 2];
+    int64_t source;
+    int64_t list;
+    int64_t id;
+    size_t i;
+    size_t found = 0;
+
+    start();
+    CHECK(macro_load_string(editor.engine, "edge.cb", edge_source,
+                            strlen(edge_source), &error) == 0);
+
+    /* A buffer with no routine: the list says so, a line which is no
+     * routine goes nowhere, and Ctrl-G in the list reads the buffer again. */
+    helper_path(project, "empty.c", path, sizeof path);
+    CHECK(helper_put(path, "", 0) == 0);
+    snprintf(command, sizeof command, "open_buffer \"%s\"", path);
+    CHECK(run(command) == 1);
+    source = run("inq_buffer");
+    CHECK(run("routines::choose_key") == 0);
+    press_ctrl_g();
+    pump_timed();
+    list = run("inq_buffer");
+    CHECK(list != source);
+    fetch_rows();
+    CHECK(row_count == 1 && strcmp(rows[0],
+          "There are no routines in this buffer.") == 0);
+    free_rows();
+    run("move_abs 1 1");
+    CHECK(run("routines::choose_key") == 0);
+    CHECK(said("There is no routine on this line."));
+    press_ctrl_g();
+    pump_timed();
+    CHECK(run("inq_buffer") != source);
+    fetch_rows();
+    CHECK(row_count == 1);
+    free_rows();
+
+    /* The buffer of the list is gone: Ctrl-G in the list says so. */
+    snprintf(command, sizeof command, "delete_buffer %d", conv_int(source));
+    run(command);
+    press_ctrl_g();
+    CHECK(said("The buffer of this list is gone."));
+    CHECK(editor.idle.count == 0);
+
+    /* A list of one buffer: Enter goes to the routine, and when the buffer
+     * is gone a line of the list says so. */
+    open_files(1, 3);
+    source = run("inq_buffer");
+    press_ctrl_g();
+    pump_timed();
+    run("move_abs 2 1");
+    CHECK(run("routines::choose_key") == 6);
+    CHECK(run("inq_buffer") == source);
+    press_ctrl_g();
+    pump_timed();
+
+    /* A click on a line of the list goes to its routine too. */
+    {
+        struct mouse_event event;
+        int tx;
+        int ty;
+        int width;
+        int height;
+
+        windows_text_rect(&editor.windows, editor.windows.current, &tx, &ty,
+                          &width, &height);
+        memset(&event, 0, sizeof event);
+        event.action = MOUSE_PRESS;
+        event.button = 1;
+        event.column = tx + 2;
+        event.row = ty + 1;
+        event.clicks = 1;
+        mouse_handle(&editor, &event);
+        event.action = MOUSE_RELEASE;
+        mouse_handle(&editor, &event);
+        CHECK(run("inq_buffer") == source);
+        CHECK(run("edge::line") == 6);
+    }
+    press_ctrl_g();
+    pump_timed();
+    snprintf(command, sizeof command, "delete_buffer %d", conv_int(source));
+    run(command);
+    run("move_abs 2 1");
+    CHECK(run("routines::choose_key") == 0);
+    CHECK(said("The buffer of this routine is gone."));
+    run("routines::stop_key");
+
+    /* The buffer changes while its rows are written: the list is read
+     * again and is whole in the end. */
+    open_files(1, 30000);
+    press_ctrl_g();
+    for (i = 0; i < 200 && run("edge::list_size") <= 0; i++) {
+        editor_idle_run(&editor, IDLE_BUDGET_MS);
+    }
+    CHECK(i < 200);
+    CHECK(run("edge::touch_all") == 1);
+    pump_timed();
+    fetch_rows();
+    CHECK(row_count == 30000);
+    free_rows();
+    run("edge::drop \"lst_00.c\"");
+
+    /* A buffer which goes away before the list of all buffers reads it is
+     * skipped. */
+    open_files(3, 4);
+    press_shift_ctrl_g();
+    id = run("find_buffer \"lst_01.c\"");
+    snprintf(command, sizeof command, "delete_buffer %d", conv_int(id));
+    run(command);
+    pump_timed();
+    fetch_rows();
+    CHECK(row_count == 8);
+    for (i = 0; i < row_count; i++) {
+        found += strstr(rows[i], "lst_01.c") != NULL;
+    }
+    CHECK(found == 0);
+    free_rows();
+
+    /* Buffers which change while the list of all buffers is made: the
+     * work reads them again and the list is whole in the end. */
+    run("delete_buffer 1");
+    run("edge::drop \"lst_00.c\"");
+    run("edge::drop \"lst_02.c\"");
+    open_files(6, 2000);
+    press_shift_ctrl_g();
+    editor_idle_run(&editor, IDLE_BUDGET_MS);
+    CHECK(run("edge::touch_all") == 6);
+    editor_idle_run(&editor, IDLE_BUDGET_MS);
+    CHECK(run("edge::touch_all") == 6);
+    pump_timed();
+    fetch_rows();
+    CHECK(row_count == 12000);
+    free_rows();
+
+    /* No room for the buffer of the list, and no idle task for it. */
+    run("edge::drop \"Routines\"");
+    run("edge::drop \"All routines\"");
+    CHECK(run("edge::fill_buffers") > 100);
+    press_ctrl_g();
+    CHECK(said("There is no room for the list of the routines."));
+    run("edge::drop_buffers");
+    CHECK(run("edge::hog_tasks") == 8);
+    press_ctrl_g();
+    CHECK(said("There are too many idle tasks."));
+    CHECK(run("edge::free_tasks") == 0);
+    stop();
+
+    /* A buffer with no language at all has no list of entries. */
+    start();
+    run("insert \"int f(void)\\n{\\n}\\n\"");
+    run("set_language \"c\"");
+    CHECK(run("probe::n") == 1);
+    snprintf(dirs[0], sizeof dirs[0], "%s", top);
+    editor_set_dirs(&editor, dirs, 1);
+    run("probe::language");
+    CHECK_TEXT(result_text, "");
+    run("insert \"int f(void)\\n{\\n}\\n\"");
+    CHECK(run("probe::n") == 0);
+    stop();
+}
+
+
 /* END-NEW */
 
 
@@ -798,6 +1070,7 @@ main(void)
             test_limit();
             test_stop_and_big();
             test_cb_macros();
+            test_edges();
         }
     }
     /* END-NEW */
