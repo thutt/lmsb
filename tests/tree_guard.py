@@ -29,8 +29,15 @@ import json
 import os
 import sys
 
-HERE = os.path.dirname(os.path.dirname(os.path.dirname(
-    os.path.abspath(__file__))))
+# The root of the repository holds this script two directories down.  In a
+# clone the project directory is the parent of the repository.  In a git
+# worktree that parent is shared with other worktrees, so the worktree itself
+# is the directory to watch.
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if os.path.isfile(os.path.join(REPO, ".git")):
+    HERE = REPO
+else:
+    HERE = os.path.dirname(REPO)
 SKIP = (".git", ".claude")
 
 
