@@ -853,6 +853,26 @@ test_popup_data(void)
 }
 
 
+/* The pop-up menu with no menu file in the macro path says so. */
+static void
+test_popup_missing(void)
+{
+    struct macro_error error;
+    char dirs[EDITOR_DIRS][PATH_MAX];
+
+    start(NULL);
+    CHECK(macro_load_file(editor.engine, "popup.cb", &error) == 0);
+    tmp_path(dirs[0], PATH_MAX, "", "");
+    editor_set_dirs(&editor, dirs, 1);
+    run("popup::open");
+    CHECK(editor.message_is_error == 1);
+    CHECK_TEXT(editor.message,
+               "The pop-up menu file popup.txt is empty or missing.");
+    finish();
+}
+
+
+
 static void
 test_macro_files(void)
 {
@@ -2446,6 +2466,7 @@ main(void)
     test_short_keys();
     test_shipped_table();
     test_popup_data();
+    test_popup_missing();
     test_macro_files();
     test_keys_in_editor();
     test_user_table();

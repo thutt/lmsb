@@ -3479,6 +3479,35 @@ test_big_refused(void)
 }
 
 
+/* The menu of the bookmarks: the second of two bookmarks is chosen with Down
+ * and Enter, and the cursor goes there. */
+static void
+test_bookmark_menu(void)
+{
+    fresh();
+    call("th::kill_dired \"%s\"", tree);
+    call("open_buffer \"%s\"", pth("a.txt"));
+    run("insert \"one\\ntwo\\nthree\\nfour\\n\"", NULL);
+    run("move_abs 2 1", NULL);
+    CHECK(value_of("bookmarks::drop 3") == 1);
+    run("move_abs 4 2", NULL);
+    CHECK(value_of("bookmarks::drop 7") == 1);
+    run("move_abs 1 1", NULL);
+    script_reset(&script);
+    script_key(&script, "Down", "", 0);
+    script_key(&script, "Enter", "\r", 0);
+    CHECK(value_of("bookmarks::jump_key") == 1);
+    CHECK(line_now() == 4);
+    CHECK(column_now() == 2);
+    run("bookmarks::clear 3", NULL);
+    run("bookmarks::clear 7", NULL);
+    script_reset(&script);
+    CHECK(value_of("bookmarks::jump_key") == 0);
+    CHECK_TEXT(last_message(), "There are no bookmarks.");
+}
+
+
+
 int
 main(void)
 {
@@ -3517,6 +3546,7 @@ main(void)
     test_vanished_and_special();
     test_key_answers();
     test_big_refused();
+    test_bookmark_menu();
     finish();
     if (failures != 0) {
         printf("test_dired: %d checks failed\n", failures);

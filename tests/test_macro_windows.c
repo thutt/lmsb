@@ -1287,6 +1287,70 @@ test_column_primitives(void)
 }
 
 
+/* The bookmarks in the corners: a number out of range, an insertion at the
+ * very place of a bookmark, a place which the file does not have any more, a
+ * bookmark of a buffer which has no file, a bookmark which was cleared, and a
+ * file which cannot be opened. */
+static void
+test_bookmark_gaps(void)
+{
+    char a[PATH_MAX * 2];
+    char g[PATH_MAX * 2];
+
+    forget_state();
+    make_file("ga.txt", 20);
+    make_file("gb.txt", 20);
+    helper_path(project, "ga.txt", a, sizeof a);
+    helper_path(project, "gb.txt", g, sizeof g);
+    setup();
+    snprintf(result_text, sizeof result_text, "open_buffer \"%s\"", a);
+    CHECK(run(result_text) == 0);
+
+    /* A number out of range is no buffer. */
+    CHECK(run("bookmarks::buffer_of 100") == 0 && result_int == 0);
+    CHECK(run("bookmarks::buffer_of -1") == 0 && result_int == 0);
+
+    /* An insertion at the place of a bookmark leaves it where it is. */
+    view_goto(&editor.view, 6, 2);
+    CHECK(run("bookmarks::drop 2") == 0 && result_int == 1);
+    CHECK(run("insert \"Z\"") == 0);
+    deliver();
+    CHECK(run("probe::bookmark 2") == 0);
+    CHECK(probe_int("a") == 7 && probe_int("b") == 3);
+
+    /* A place which is past the end of the file is not taken. */
+    CHECK(state_mark_set(&env->state, 5, a, 9999, 1) == 0);
+    CHECK(run("bookmarks::restore_state") == 0);
+    CHECK(run("probe::bookmark 5") == 0 && probe_int("f") == 0);
+
+    /* A bookmark of a buffer without a file leaves no record, and a
+     * bookmark which was cleared takes its record away. */
+    CHECK(state_mark_set(&env->state, 8, a, 4, 2) == 0);
+    CHECK(state_mark_set(&env->state, 9, a, 5, 2) == 0);
+    CHECK(run("bookmarks::drop 9") == 0 && result_int == 1);
+    CHECK(run("bookmarks::clear 9") == 0 && result_int == 1);
+    CHECK(run("create_buffer \"scratch\" \"\" 1") == 0 && result_int > 0);
+    snprintf(result_text, sizeof result_text, "set_buffer %ld",
+             conv_long(result_int));
+    CHECK(run(result_text) == 0);
+    CHECK(run("bookmarks::drop 8") == 0 && result_int == 1);
+    CHECK(run("session::save_quiet") == 0);
+    CHECK(state_mark_get(&env->state, 8) == NULL);
+    CHECK(state_mark_get(&env->state, 9) == NULL);
+
+    /* A bookmark which waits for a file which cannot be opened any more
+     * (a directory has taken its place) says so and does not move. */
+    CHECK(state_mark_set(&env->state, 6, g, 4, 2) == 0);
+    CHECK(run("bookmarks::restore_state") == 0);
+    CHECK(unlink(g) == 0);
+    CHECK(mkdir(g, 0700) == 0);
+    CHECK(run("bookmarks::show 6") == 0 && result_int == 0);
+    CHECK(rmdir(g) == 0);
+    teardown();
+}
+
+
+
 static void
 test_bookmark_menu(void)
 {
@@ -1694,6 +1758,7 @@ main(void)
     test_screen_primitives();
     test_bookmark_primitives();
     test_bookmark_follow();
+    test_bookmark_gaps();
     test_menu_helpers();
     test_bookmark_menu();
     test_column_primitives();

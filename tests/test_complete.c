@@ -457,6 +457,22 @@ test_special_places(void)
             free(long_text);
         }
     }
+
+    /* A variable which names no directory is not completed, and a text
+     * which only starts like a remote name is a local name. */
+    CHECK(setenv("LMT_NOT_A_DIRECTORY", "/nonexistent/lmt", 1) == 0);
+    CHECK(service_path("$LMT_NOT_A_DIRECTORY", 0, 0, &c) == 0);
+    CHECK(c.count == 0);
+    completion_free(&c);
+    CHECK(unsetenv("LMT_NOT_A_DIRECTORY") == 0);
+    CHECK(service_path("/ssh:nohost", 0, 0, &c) == 0);
+    CHECK(c.count == 0);
+    completion_free(&c);
+
+    /* A remote name whose directory is not typed yet has no choices. */
+    CHECK(service_path("/ssh:nohost:name", 0, 0, &c) == 0);
+    CHECK(c.count == 0);
+    completion_free(&c);
 }
 
 
@@ -686,6 +702,14 @@ test_buffers(void)
     found = service_rank("mak", list, 7, out);
     CHECK(service_text("mak", list, out, found, text, 5) != 0);
     CHECK(service_text("mak", list, out, found, text, 0) != 0);
+
+    /* Two names which differ inside a character have no text to add. */
+    list[0] = buffer_of("caf\xc3\xa9", NULL, 0, 0);
+    list[1] = buffer_of("caf\xc3\xa8", NULL, 1, 0);
+    found = service_rank("caf", list, 2, out);
+    CHECK(found == 2);
+    CHECK(service_text("caf", list, out, found, text, sizeof text) == 0);
+    CHECK_TEXT(text, "");
 }
 
 
