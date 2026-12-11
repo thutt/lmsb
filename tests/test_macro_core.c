@@ -727,6 +727,18 @@ test_files(void)
     CHECK(env.file.path != NULL && strcmp(env.file.path, "echo:bad.txt") == 0);
     CHECK(buffer_size(env.buffer) == 0);
     CHECK(env.file.identity.exists == 0);
+
+    /* A file which the handler read and then found gone: the identity says
+     * that the file does not exist, and the text is kept. */
+    run_steps(&env, "core_files", "vanish", 20);
+    CHECK(env.file.identity.exists == 0);
+
+    /* A write which the handler cannot do ends with an error, and the
+     * buffer keeps its changes. */
+    run_steps(&env, "core_files", "wfail_open", 20);
+    run_steps(&env, "core_files", "wfail_write", 20);
+    CHECK(buffer_modified(env.buffer) != 0);
+
     macro_core_free(&env.core);
     macro_engine_free(env.engine);
     macro_system_release(&env.editor);
