@@ -31,6 +31,7 @@
 #include "editor.h"
 #include "lang.h"
 #include "conv.h"
+#include "test_tmp.h"
 #include "unused.h"
 
 #include <stdio.h>
@@ -1678,6 +1679,100 @@ test_template_sequence_area(void)
 }
 
 
+/* A language of the test: a fixed form with a number area and the default
+ * code column, and templates with a first line which is indented, a backslash, an
+ * unknown escape and no place for the cursor. */
+static const char tpl_language[] =
+    "language tpl\n"
+    "extensions tpl\n"
+    "tabs 4\n"
+    "use-tabs false\n"
+    "indent-mode smart\n"
+    "sequence-end 6\n"
+    "template-keys tab\n"
+    "template st\n"
+    "    |> top\n"
+    "    | next\n"
+    "end\n"
+    "template bs\n"
+    "    | a\\\\b\\qc \\c|\n"
+    "end\n"
+    "template nc\n"
+    "    | plain\n"
+    "end\n";
+
+
+/* An editor whose language files are the real ones and the ones of a
+ * directory of the test. */
+static void
+start_tpl(struct editor *editor, const char *text)
+{
+    char dirs[EDITOR_DIRS][PATH_MAX];
+    char message[EDITOR_MESSAGE];
+    struct macro_error error;
+
+    CHECK(editor_init(editor, 80, 24) == 0);
+    snprintf(dirs[0], PATH_MAX, "%s", LMSB_MACROS_SOURCE);
+    tmp_path(dirs[1], PATH_MAX, "", "tpl");
+    editor_set_dirs(editor, dirs, 2);
+    CHECK(editor_startup(editor, message, sizeof message) == 0);
+    CHECK(macro_load_file(editor->engine, "lang_keys.cb", &error) == 0);
+    CHECK(buffer_load_bytes(editor->buffer, text, strlen(text)) == 0);
+    view_end_of_buffer(&editor->view);
+    CHECK(editor_command(editor, "set_language tpl") == 0);
+}
+
+
+/* Item C212: the escapes of a template, a first line with an indent step,
+ * the number area of a language with no code column (it is column 1), a
+ * template with no place for the cursor, and an empty buffer. */
+static void
+test_template_edges(void)
+{
+    struct editor editor;
+
+    tmp_mkdir("tpl");
+    tmp_mkdir("tpl/lang");
+    tmp_write("tpl/lang", "tpl.lang", tpl_language, 0);
+
+    /* The first line is indented by a step; the next one is not. */
+    start_tpl(&editor, "      st");
+    CHECK(expand_at(&editor, "move_abs 1 9") == 1);
+    text_is(&editor, "        top\n      next", "template st");
+    CHECK(editor.view.line == 1 && editor.view.column == 10);
+    editor_free(&editor);
+
+    /* A double backslash is one backslash, another escape keeps its
+     * backslash, and \c marks the cursor. */
+    start_tpl(&editor, "      bs");
+    CHECK(expand_at(&editor, "move_abs 1 9") == 1);
+    text_is(&editor, "      a\\b\\qc |", "template bs");
+    CHECK(editor.view.line == 0 && editor.view.column == 13);
+    editor_free(&editor);
+
+    /* Without a mark the cursor goes to the end of the text. */
+    start_tpl(&editor, "      nc");
+    CHECK(expand_at(&editor, "move_abs 1 9") == 1);
+    text_is(&editor, "      plain", "template nc");
+    CHECK(editor.view.line == 0 && editor.view.column == 11);
+    editor_free(&editor);
+
+    /* In the number area, with no column for the code, the text starts at
+     * the first column. */
+    start_tpl(&editor, "bs");
+    CHECK(expand_at(&editor, "move_abs 1 3") == 1);
+    text_is(&editor, "a\\b\\qc |", "template in the number area");
+    editor_free(&editor);
+
+    /* An empty buffer has no line to expand. */
+    start(&editor, "c", "");
+    CHECK(expand_at(&editor, "move_abs 1 1") == 0);
+    text_is(&editor, "", "template in an empty buffer");
+    editor_free(&editor);
+
+}
+
+
 /* ---- The speed of the rules which are macros ---- */
 
 /* The time in milliseconds of a clock which never goes back. */
@@ -2367,6 +2462,9 @@ test_forth_typed_equals_reindent(void)
 int
 main(void)
 {
+    if (tmp_make_root("tind") != 0) {
+        return 1;
+    }
     run_key_cases("c", c_cases, sizeof c_cases / sizeof c_cases[0]);
     run_key_cases("python", python_cases,
                   sizeof python_cases / sizeof python_cases[0]);
@@ -2400,9 +2498,11 @@ main(void)
     test_c140_braces();
     test_template_api();
     test_template_sequence_area();
+    test_template_edges();
     test_rule_speed();
     test_model(40, 30, 4, 1);
     test_big();
+    tmp_remove_tree(root);
     if (failures != 0) {
         printf("test_indent: %d failures\n", failures);
 
