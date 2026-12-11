@@ -826,6 +826,75 @@ test_file_errors(void)
 }
 
 
+/*
+ * The commands on a buffer which has no language, a cancelled choice, the
+ * report of a .lang file with an error through startup::problems, and the
+ * indent numbers which are true only for some languages (item C212).
+ */
+static void
+test_commands_edges(void)
+{
+    static const char numbers_language[] =
+        "language numbers\n"
+        "extensions num\n"
+        "indent-function-braces true\n"
+        "indent-block-end true\n";
+    static const char broken_language[] =
+        "language broken\n"
+        "extensions brk\n"
+        "nonsense here\n";
+    char path[PATH_MAX];
+
+    setup("");
+    helper_path(root, "macros/lang/numbers.lang", path, sizeof path);
+    CHECK(helper_put(path, numbers_language, strlen(numbers_language)) == 0);
+    helper_path(root, "macros/lang/broken.lang", path, sizeof path);
+    CHECK(helper_put(path, broken_language, strlen(broken_language)) == 0);
+    make_file("a.num", "x\n");
+    make_file("b.nolang", "x\n");
+
+    /* The box of the indent numbers lists every number which is true. */
+    open_file("a.num");
+    script_reset(&script);
+    script_key(&script, "Enter", "", 0);
+    host.next_event = probing_next;
+    shot = screen_new(SCREEN_COLUMNS, SCREEN_ROWS);
+    CHECK(shot != NULL);
+    CHECK(run("startup::show") == 0 && int_result == 1);
+    host.next_event = script_next;
+    CHECK(script.next == 1);
+    CHECK(shot_has("function-braces"));
+    CHECK(shot_has("block-end"));
+    screen_free(shot);
+    shot = NULL;
+
+    /* A cancelled prompt chooses nothing. */
+    open_file("a.num");
+    script_reset(&script);
+    script_key(&script, "Escape", "", 0);
+    CHECK(run("startup::choose") == 0 && int_result == 0);
+    says("t::lang", "numbers");
+
+    /* A file with an error is reported by name by startup::problems. */
+    CHECK(run("startup::problems") == 0 && int_result == 1);
+    CHECK(message_has("broken.lang: line 3"));
+
+    /* A buffer without a language (no data file knows one, not even plain
+     * text): the commands say so and change nothing. */
+    helper_path(root, "work", dirs[0], sizeof dirs[0]);
+    editor_set_dirs(&editor, dirs, 1);
+    open_file("b.nolang");
+    says("t::lang", "");
+    script_reset(&script);
+    CHECK(run("startup::show") == 0 && int_result == 0);
+    CHECK(message_has("The buffer has no language."));
+    CHECK(script.next == 0);
+    CHECK(run("startup::reapply") == 0 && int_result == 0);
+    CHECK(message_has("The buffer has no language."));
+    teardown();
+}
+
+
 int
 main(void)
 {
@@ -839,6 +908,7 @@ main(void)
     test_save();
     test_commands();
     test_file_errors();
+    test_commands_edges();
     if (failures != 0) {
         printf("test_startup: %d failures\n", failures);
 

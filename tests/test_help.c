@@ -166,6 +166,68 @@ run_check(const char *command)
 }
 
 
+/* The text of the last message of the engine ("" if none). */
+static const char *
+last_message(void)
+{
+    size_t count = macro_message_count(editor.engine);
+    int is_error = 0;
+
+    return count > 0 ? macro_message_text(editor.engine, count - 1,
+                                          &is_error) : "";
+}
+
+
+/* Make a file inside the directory of the fixture. */
+static void
+fixture_file(const char *name, const char *text)
+{
+    char path[PATH_MAX * 3];
+    FILE *stream;
+
+    snprintf(path, sizeof path, "%s/%s", help_dir, name);
+    stream = fopen(path, "wb");
+    CHECK(stream != NULL);
+    if (stream != NULL) {
+        fputs(text, stream);
+        fclose(stream);
+    }
+}
+
+
+/*
+ * Item C212: a list of help files with an ordinary lazy file and a lazy file
+ * of manuals, where a name which is only in the second is found after the
+ * first was read, and a macro path with no list of help files.
+ */
+static void
+test_fixture_lists(void)
+{
+    char dirs[EDITOR_DIRS][PATH_MAX];
+
+    CHECK(snprintf(help_dir, sizeof help_dir, "%s/fx", root) > 0);
+    CHECK(mkdir(help_dir, 0700) == 0);
+    CHECK(snprintf(user_path, sizeof user_path, "%s/fx/help", root) > 0);
+    CHECK(mkdir(user_path, 0700) == 0);
+    CHECK(snprintf(help_dir, sizeof help_dir, "%s/fx/help", root) > 0);
+    fixture_file("files.txt", "plain.hlp\n~gen.hlp\n~manual-x.hlp\n");
+    fixture_file("plain.hlp", "%topic Plain\n%title The plain one\nx\n");
+    fixture_file("gen.hlp", "%topic Generated\n%command gen\nx\n");
+    fixture_file("manual-x.hlp", "%topic Hidden Thing\nx\n");
+    CHECK(snprintf(help_dir, sizeof help_dir, "%s/fx", root) > 0);
+    start(help_dir);
+    run_check("help_data::fixture_lazy");
+
+    /* No list of the files in any directory of the macros. */
+    CHECK(snprintf(dirs[0], PATH_MAX, "%s/fx/help", root) > 0);
+    editor_set_dirs(&editor, dirs, 1);
+    CHECK(run_check("helpdata::load") == 0);
+    CHECK(strstr(last_message(), "The help file list help/files.txt was not "
+                 "found.") != NULL);
+    editor_free(&editor);
+}
+
+
 int
 main(void)
 {
@@ -193,6 +255,7 @@ main(void)
         run_check(command);
     }
     editor_free(&editor);
+    test_fixture_lists();
     tmp_remove_tree(root);
     if (failures != 0) {
         printf("test_help: %d checks failed\n", failures);

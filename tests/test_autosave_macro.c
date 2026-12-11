@@ -767,6 +767,72 @@ test_shutdown(void)
 }
 
 
+/*
+ * Item C212: the default directory when XDG_STATE_HOME is set, a buffer which
+ * is not modified any more when the timer looks at it, an answer for a buffer
+ * which has no recovery file, and a recovery file which cannot be read.
+ */
+static void
+test_edges(void)
+{
+    char text[PATH_MAX * 2];
+    char original[PATH_MAX];
+    char recovery[PATH_MAX * 2];
+    char xdg[PATH_MAX];
+    char want[PATH_MAX * 2];
+
+    /* No directory in the configuration: the state directory of XDG. */
+    helper_path(root, "xdgstate", xdg, sizeof xdg);
+    CHECK(setenv("XDG_STATE_HOME", xdg, 1) == 0);
+    setup("# No directory.\n");
+    open_file("xdg.txt", "z\n", original);
+    recovery_of(original, recovery);
+    snprintf(want, sizeof want, "%s/lmsb/recovery/", xdg);
+    CHECK(strncmp(recovery, want, strlen(want)) == 0);
+    type("1");
+    CHECK(run("autosave::now") == 0);
+    CHECK(helper_file_is(recovery, "z\n1", 3));
+    teardown();
+    CHECK(unsetenv("XDG_STATE_HOME") == 0);
+
+    config_with(text, sizeof text, "");
+    setup(text);
+    open_file("edge.txt", "e\n", original);
+    recovery_of(original, recovery);
+
+    /* An answer for a buffer which has no recovery file does nothing. */
+    answer(121);
+    CHECK(buffer_modified(editor.buffer) == 0);
+    answer(110);
+
+    /* A buffer which is not modified any more when the timer looks at it
+     * loses its recovery file. */
+    type("1");
+    CHECK(run("autosave::now") == 0);
+    CHECK(helper_file_is(recovery, "e\n1", 3));
+    type("2");
+    CHECK(run("set_modified 0") == 0);
+    advance(60);
+    tick();
+    CHECK(helper_exists(recovery) == 0);
+    teardown();
+
+    /* A recovery file which cannot be read: an error, the buffer stays. */
+    config_with(text, sizeof text, "");
+    setup(text);
+    open_file("edge2.txt", "e\n", original);
+    recovery_of(original, recovery);
+    CHECK(helper_put(recovery, "old", 3) == 0);
+    set_mtime(recovery, 4000000000L);
+    CHECK(chmod(recovery, 0) == 0);
+    answer(121);
+    CHECK(message_is_error() != 0);
+    CHECK(buffer_modified(editor.buffer) == 0);
+    CHECK(chmod(recovery, 0600) == 0);
+    teardown();
+}
+
+
 int
 main(void)
 {
@@ -794,6 +860,7 @@ main(void)
     test_unnamed();
     test_recover();
     test_shutdown();
+    test_edges();
     helper_remove_tree(root);
     if (failures != 0) {
         printf("test_autosave_macro: %d checks failed\n", failures);

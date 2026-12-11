@@ -29,7 +29,10 @@
 #include "check.h"
 #include "config.h"
 #include "editor.h"
+#include "events.h"
 #include "keynames.h"
+#include "layer.h"
+#include "macro_dialog.h"
 #include "keytable.h"
 #include "test_tmp.h"
 #include "conv.h"
@@ -49,9 +52,9 @@ static char user_path[PATH_MAX * 2];
 static char help_dir[PATH_MAX * 2];
 
 /* The keys which the fake reader gives to read_char. */
-static struct ks_key script[4];
-static size_t script_count;
-static size_t script_next;
+static struct ks_key key_script[4];
+static size_t key_script_count;
+static size_t key_script_next;
 
 static const char *const test_module =
     "module th {\n"
@@ -101,6 +104,21 @@ static const char *const test_module =
     "    {\n"
     "        return helpdata::group(helpdata::find(name));\n"
     "    }\n"
+    "    void assign_nohelp(void)\n"
+    "    {\n"
+    "        assign_to_key(\"<Ctrl-F11>\", \"th::where\");\n"
+    "    }\n"
+    "    int fill(void)\n"
+    "    {\n"
+    "        int made;\n"
+    "\n"
+    "        made = 0;\n"
+    "        while (create_buffer(\"filler\", \"\", 1) != 0) {\n"
+    "            made++;\n"
+    "        }\n"
+    "\n"
+    "        return made;\n"
+    "    }\n"
     "    int item_count(void)\n"
     "    {\n"
     "        return list_count(help::topic_items());\n"
@@ -116,11 +134,11 @@ static int
 fake_reader(void *context, struct ks_key *key)
 {
     LMSB_UNUSED(context);
-    if (script_next >= script_count) {
+    if (key_script_next >= key_script_count) {
         return 0;
     }
-    *key = script[script_next];
-    script_next++;
+    *key = key_script[key_script_next];
+    key_script_next++;
 
     return 1;
 }
@@ -129,9 +147,9 @@ fake_reader(void *context, struct ks_key *key)
 static void
 set_script(const char *name)
 {
-    script_count = 1;
-    script_next = 0;
-    CHECK(keystroke_key_from_name(name, &script[0]) == 0);
+    key_script_count = 1;
+    key_script_next = 0;
+    CHECK(keystroke_key_from_name(name, &key_script[0]) == 0);
 }
 
 
@@ -177,8 +195,8 @@ start(const char *directory)
     editor_set_dirs(&editor, dirs, 2);
     CHECK(editor_startup(&editor, message, sizeof message) == 0);
     CHECK(editor.builtin_keys == 0);
-    script_count = 0;
-    script_next = 0;
+    key_script_count = 0;
+    key_script_next = 0;
     if (macro_load_file(editor.engine, "helpdata.cb", &error) != 0) {
         macro_error_format(&error, detail, sizeof detail);
         printf("FAILED: helpdata.cb: %s\n", detail);
@@ -525,8 +543,8 @@ test_key_lookup(void)
     CHECK(strncmp(text_start(), "keys::bindings\n", 15) == 0);
 
     /* No key can be read. */
-    script_count = 0;
-    script_next = 0;
+    key_script_count = 0;
+    key_script_next = 0;
     press("<Shift-Ctrl-F4>");
     CHECK(message_is("No key could be read."));
     finish();
@@ -970,6 +988,155 @@ test_file_problems(void)
 }
 
 
+/*
+ * Item C212: the lookup of a command by name (the answer is cancelled, a
+ * command which no key runs), a key which runs a command with no topic, the
+ * history before any topic was shown, and a buffer list which is full.
+ */
+static struct layer_stack stack;
+static struct layer_host host;
+static struct script keys;
+static struct macro_dialog dialogs;
+
+
+/* The dialogs of the editor answer from the keys of the test. */
+static void
+dialogs_up(void)
+{
+    layer_stack_init(&stack);
+    script_host(&host, &stack, &keys);
+    script_reset(&keys);
+    macro_dialog_init(&dialogs, &host);
+    macro_dialog_install(&editor.macros, &dialogs);
+}
+
+
+static void
+dialogs_down(void)
+{
+    macro_dialog_free(&dialogs);
+}
+
+
+static void
+test_lookups_and_full_list(void)
+{
+    start(help_dir);
+    dialogs_up();
+
+    /* No topic has been shown yet. */
+    CHECK(run("help::history") != -1);
+    CHECK(message_is("No topic has been shown."));
+
+    /* The prompt for a command is cancelled; a command which no key runs
+     * still shows its topic. */
+    script_reset(&keys);
+    script_key(&keys, "Escape", "", 0);
+    CHECK(run("help::command_lookup") != -1);
+    CHECK(run("find_buffer \"Help\"") == 0);
+    script_reset(&keys);
+    script_type(&keys, "strlen");
+    script_key(&keys, "Enter", "\r", 0);
+    CHECK(run("help::command_lookup") != -1);
+    CHECK(page_starts("strlen"));
+    CHECK(message_is("No key runs strlen."));
+    script_reset(&keys);
+    script_type(&keys, "write_buffer");
+    script_key(&keys, "Enter", "\r", 0);
+    CHECK(run("help::command_lookup") != -1);
+    CHECK(strncmp(editor.message, "write_buffer runs: ", 18) == 0);
+
+    /* A key which runs a command which has no topic. */
+    CHECK(run("th::assign_nohelp") != -1);
+    set_script("<Ctrl-F11>");
+    press("<Shift-Ctrl-F4>");
+    CHECK(strstr(editor.message, "runs th::where, which has no help topic.") !=
+          NULL);
+
+    /* With every buffer used the pages cannot be made. */
+    CHECK(run("help::quit") != -1);
+    CHECK(run("find_buffer \"Help\"") == 0);
+    CHECK(run("th::fill") > 100);
+    CHECK(run("help::context") != -1);
+    CHECK(message_is("There is no room for a buffer of the help."));
+    CHECK(run("help::manual_index") != -1);
+    CHECK(message_is("There is no room for the list of the manuals."));
+    dialogs_down();
+    finish();
+}
+
+
+/*
+ * Item C212: help files which are not there, a link to a topic which does not
+ * exist, a list of manuals which is empty, and Enter on a line of a buffer
+ * which is not the list of the manuals.
+ */
+static void
+test_missing_help(void)
+{
+    char path[PATH_MAX * 3];
+    char dirs[EDITOR_DIRS][PATH_MAX];
+
+    snprintf(path, sizeof path, "%s/lonely", root);
+    CHECK(mkdir(path, 0700) == 0);
+    snprintf(path, sizeof path, "%s/lonely/help", root);
+    CHECK(mkdir(path, 0700) == 0);
+    tmp_write("lonely/help", "files.txt", "lonely.hlp\n", 0);
+    tmp_write("lonely/help", "lonely.hlp",
+              "%topic Help\n%title The help\nSee [[Nowhere]] for more.\n", 0);
+    snprintf(path, sizeof path, "%s/lonely", root);
+    start(path);
+
+    /* A link to a topic which does not exist. */
+    CHECK(run("help::context") != -1);
+    CHECK(page_starts("Help"));
+    press("<Tab>");
+    press("<Enter>");
+    CHECK(message_is("There is no help topic Nowhere."));
+    CHECK(page_starts("Help"));
+
+    /* The list of the manuals has nothing to list; Enter in another buffer
+     * shows no manual. */
+    CHECK(run("help::manual_index") != -1);
+    CHECK(message_is("The manuals were not found in the help files."));
+    CHECK(run("find_buffer \"Manuals\"") == 0);
+    CHECK(run("help::manuals_choose") != -1);
+    CHECK(message_is("There is no manual on this line."));
+
+    /* No help file in any directory: nothing can be shown. */
+    tmp_mkdir("none");
+    tmp_path(dirs[0], PATH_MAX, "", "none");
+    editor_set_dirs(&editor, dirs, 1);
+    CHECK(run("helpdata::clear") != -1);
+    CHECK(run("help::context") != -1);
+    CHECK(message_is("The help files were not found."));
+    CHECK(run("help::topics") != -1);
+    CHECK(message_is("The help files were not found."));
+    finish();
+}
+
+
+/* The list of the topics seen: the choice shows the topic again. */
+static void
+test_history_choice(void)
+{
+    start(help_dir);
+    dialogs_up();
+    CHECK(run("help::context") != -1);
+    CHECK(run("help::show_topic \"strlen\"") == 1);
+    CHECK(page_starts("strlen"));
+    script_key(&keys, "Enter", "", 0);
+    CHECK(run("help::history") != -1);
+    CHECK(keys.next == 1);
+
+    /* The first line of the list was chosen: the oldest topic is shown. */
+    CHECK(page_starts("Help"));
+    CHECK(message_is("Help: Help"));
+    dialogs_down();
+    finish();
+}
+
+
 int
 main(void)
 {
@@ -994,6 +1161,9 @@ main(void)
     test_index();
     test_history_list();
     test_file_problems();
+    test_lookups_and_full_list();
+    test_missing_help();
+    test_history_choice();
     tmp_remove_tree(root);
     if (failures != 0) {
         printf("test_macro_help: %d checks failed\n", failures);
