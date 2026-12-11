@@ -188,7 +188,7 @@ module session_ring {
             } else {
                 sprintf(name, "%s.bad.%d", path, number);
             }
-            if (exist(name) == 0) {
+            if (!exist(name)) {
                 if (rename_file(path, name) != 0) {
                     return name;
                 }
@@ -244,7 +244,7 @@ module session_ring {
         texts = [];
         widths = [];
         path = ring_file();
-        if (path == "" || exist(path) == 0) {
+        if (path == "" || !exist(path)) {
             return;
         }
         if (read_file_lines(path, lines) < 0) {
@@ -414,7 +414,7 @@ module session_ring {
         trim();
         text = "";
         kind = 0;
-        if (inq_scrap_text(text, kind) == 0 || text == "" || kind == 0) {
+        if (!inq_scrap_text(text, kind) || text == "" || kind == 0) {
             return;
         }
         width = 0;

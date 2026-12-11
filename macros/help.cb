@@ -597,7 +597,7 @@ module help {
             move_abs(row, start);
             return;
         }
-        while (down() != 0) {
+        while (down()) {
             line = current_line();
             start = helpdata::link_next(line, 0);
             if (start != 0) {
@@ -627,7 +627,7 @@ module help {
             move_abs(row, start);
             return;
         }
-        while (up() != 0) {
+        while (up()) {
             line = current_line();
             start = helpdata::link_prev(line, 100000);
             if (start != 0) {

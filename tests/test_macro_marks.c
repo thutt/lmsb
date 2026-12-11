@@ -60,7 +60,7 @@ static const char probe_source[] =
     "    }\n"
     "    void scrap_text(void)\n"
     "    {\n"
-    "        found = inq_scrap_text(text, scrap_kind);\n"
+    "        found = bool_to_int(inq_scrap_text(text, scrap_kind));\n"
     "    }\n"
     "    void mark_size(void) { size = inq_mark_size(); }\n"
     "    void raised(void) { found = raise_anchor(); }\n"

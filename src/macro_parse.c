@@ -1782,6 +1782,7 @@ macro_module_free(struct macro_module *module)
     if (module == NULL) {
         return;
     }
+    macro_coverage_note_free(module);
     for (i = 0; i < module->func_count; i++) {
         free(module->funcs[i]);
     }

@@ -67,6 +67,11 @@
  * who started the editor from a terminal presses Ctrl-C). */
 static struct macro_engine *volatile stop_target;
 
+/* Set by a SIGTERM when a debug build counts the statements of the macros
+ * which run (the variable LMSB_COVERAGE_OUT): the program then leaves its loop
+ * and writes the count, which a script cannot ask for after a kill. */
+static volatile sig_atomic_t terminate_requested;
+
 
 static void
 stop_handler(int number)
@@ -75,6 +80,28 @@ stop_handler(int number)
     if (stop_target != NULL) {
         macro_request_stop(stop_target);
     }
+}
+
+
+static void
+terminate_handler(int number)
+{
+    LMSB_UNUSED(number);
+    terminate_requested = 1;
+}
+
+
+/* A debug build with the variable LMSB_COVERAGE_OUT counts the statements of
+ * the macros which run and writes the count when the engine is freed (worklist
+ * item C212; scripts/lmsb-window-coverage merges the files of the window
+ * scripts into the report of the unit tests).  A release build never does.
+ * The result is nonzero if the count is on. */
+static int
+coverage_wanted(void)
+{
+    const char *path = getenv("LMSB_COVERAGE_OUT");
+
+    return lmsb_debug && path != NULL && path[0] != '\0';
 }
 
 
@@ -1213,10 +1240,17 @@ main(int argc, char **argv)
         sigemptyset(&action.sa_mask);
         stop_target = editor->engine;
         sigaction(SIGINT, &action, NULL);
+        if (coverage_wanted()) {
+            action.sa_handler = terminate_handler;
+            sigaction(SIGTERM, &action, NULL);
+        }
     }
     macro_core_fire(&editor->core, EV_STARTUP, "");
     while (state.quit == 0) {
         loop_step(&state);
+        if (terminate_requested != 0) {
+            state.quit = 1;
+        }
 
         /* The window was closed while a macro ran process. */
         if (state.close_pending != 0) {
@@ -1245,6 +1279,10 @@ main(int argc, char **argv)
     }
     macro_core_fire(&editor->core, EV_SHUTDOWN, "");
     macro_core_deliver(&editor->core, SHUTDOWN_BUDGET_MS);
+
+    /* A script which stops the program also stops the display at once, and
+     * the program ends when it loses the display: write the count first. */
+    macro_coverage_flush(editor->engine);
     macro_config_attach(NULL);
     editor->macros.bell = NULL;
     fe_close(state.fe);

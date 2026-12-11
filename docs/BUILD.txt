@@ -114,9 +114,22 @@ own directory under TMPDIR.
                          count of the statements on, write the report to
                          BUILD_DIR/macro-coverage.txt and check it against
                          tests/macro-coverage-exceptions.txt, one line and
-                         one reason for each line which no test runs.  It
-                         is not part of verify: run it before a merge into
-                         a main branch and nightly.
+                         one reason for each line which no test runs.  In
+                         a debug build it also runs every window script
+                         (scripts/x*) once with the count on and the unit
+                         tests of C, and merges the lines which they ran
+                         into the report; a program which unloads a macro
+                         module appends the lines of that module which ran
+                         to the file named by the variable
+                         LMSB_COVERAGE_OUT (a debug build only).  A script
+                         or a test run which cannot run in this mode is
+                         listed in the report, with a number sign.
+                         It is not part of verify: run it before a merge
+                         into a main branch and nightly.
+  scripts/lmsb-window-coverage DIRECTORY [SCRIPT ...]
+                         The window part of macro-coverage by itself:
+                         the count of each script in DIRECTORY/NAME.cov
+                         and the status of each in DIRECTORY/windows.txt.
   lmsb-build check-tools Report the missing programs, libraries and fonts.
   lmsb-build help        List the commands and the targets of make.
 

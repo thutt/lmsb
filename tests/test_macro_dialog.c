@@ -949,7 +949,7 @@ test_messages(void)
     CHECK(fx.shown_count == 2);
     CHECK_TEXT(fx.shown[0], "hello");
     CHECK(fx.shown_error[0] == 0 && fx.shown_error[1] == 1);
-    CHECK(run(&fx, "string m; if (inq_message(m) != 1) { return 100; }"
+    CHECK(run(&fx, "string m; if (!inq_message(m)) { return 100; }"
               "if (m != \"bad\") { return 101; }"
               "return 7;") == 7);
 

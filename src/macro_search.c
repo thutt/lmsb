@@ -861,7 +861,7 @@ prim_inq_search_tag(struct macro_call *call)
         return 1;
     }
 
-    return macro_return_int(call, state->tags[n] != NULL);
+    return macro_return_bool(call, state->tags[n] != NULL);
 }
 
 

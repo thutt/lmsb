@@ -27,7 +27,7 @@ module compile {
      * from the disk.  Returns 1 if the build may go on. */
     static int saved(void)
     {
-        if (inq_modified() != 0) {
+        if (inq_modified()) {
             return write_buffer();
         }
         return 1;

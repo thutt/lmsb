@@ -27,10 +27,10 @@ module sys_files {
         while (find_file(name, size) != 0) {
             seen = seen + name + " ";
         }
-        there = exist("one.demo");
+        there = bool_to_int(exist("one.demo"));
         del("one.demo");
         sprintf(text, "%d %s%d %d", count, seen, there,
-                exist("one.demo"));
+                bool_to_int(exist("one.demo")));
         del("two.demo");
         cd(before);
 

@@ -42,10 +42,10 @@ module edit_more {
     // inq_modified says whether the buffer has changes not written.
     int modified(void)
     {
-        int before = inq_modified();
+        int before = bool_to_int(inq_modified());
 
         insert("x");
-        return before * 10 + inq_modified();
+        return before * 10 + bool_to_int(inq_modified());
     }
 
     // The window primitives keep the column.  A short buffer fits in the

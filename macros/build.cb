@@ -339,7 +339,7 @@ module build {
         level = -1;
         while (level < search_levels() - 1) {
             level++;
-            if (exist(dir + "/" + name) != 0) {
+            if (exist(dir + "/" + name)) {
                 return dir;
             }
             if (dir == "/" || dir == ".") {
@@ -811,7 +811,7 @@ module build {
         while (i < n && found_table == 0) {
             i++;
             path = list_get(dirs, i) + "/tools/compile.txt";
-            if (exist(path) != 0) {
+            if (exist(path)) {
                 found_table = i;
                 if (read_file_lines(path, lines) < 0) {
                     message = "Cannot read " + path + ".";
@@ -1758,7 +1758,7 @@ module build {
         if (state == 1) {
             return "A build is running; stop it first.";
         }
-        if (foreground && run_in != "" && exist(run_in) == 0) {
+        if (foreground && run_in != "" && !exist(run_in)) {
             return "Cannot change to the directory " + run_in +
                 ": No such file or directory.";
         }

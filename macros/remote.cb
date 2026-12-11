@@ -570,7 +570,7 @@ module remote {
     {
         string why;
 
-        if (askpass_was_cancelled(get(n, "tag")) != 0) {
+        if (askpass_was_cancelled(get(n, "tag"))) {
             return "cancelled: the question of ssh was not answered.";
         }
         why = tagged(stdout_text, "B-ERR");

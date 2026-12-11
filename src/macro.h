@@ -417,6 +417,17 @@ macro_set_coverage(struct macro_engine *engine, int on);
 
 
 /*
+ * Write the count of every module now, as macro_coverage_note_free does when
+ * a module goes (see macro_parse.h).  A program which may be stopped from
+ * outside before it frees the engine calls it as early as it can; a line
+ * which is written twice is harmless.  It does nothing in a release build or
+ * when LMSB_COVERAGE_OUT is not set.
+ */
+void
+macro_coverage_flush(struct macro_engine *engine);
+
+
+/*
  * One statement of a macro, found by macro_coverage_report: the macro as
  * module::name, the line, and whether the statement ran since the engine was
  * made with the count on.  Several statements of one line give one call.
@@ -427,9 +438,10 @@ typedef void (*macro_coverage_sink)(void *context, const char *macro,
 
 /*
  * Give, for each user macro of the module loaded from "file", each line which
- * has a statement, and whether any statement of that line ran.  "macros"
- * receives the number of macros given.  Returns zero, or nonzero if no module
- * has that file; 2 if memory ran out.
+ * has a statement, and whether any statement of that line ran.  A "file" of
+ * NULL gives the macros of every module.  "macros" receives the number of
+ * macros given.  Returns zero, or nonzero if no module has that file; 2 if
+ * memory ran out.
  */
 int
 macro_coverage_report(struct macro_engine *engine, const char *file,

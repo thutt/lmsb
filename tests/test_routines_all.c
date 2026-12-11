@@ -698,6 +698,18 @@ test_cb_macros(void)
     CHECK(run(command) == 1);
     run("probe::language");
     CHECK_TEXT(result_text, "cb");
+
+    /* The routine of a name, and the routine which holds a line (worklist
+     * C212: the macros find and at_line need a test which runs them). */
+    CHECK(run("routines::find \"alpha\"") == 1);
+    CHECK(run("routines::find \"beta\"") == 12);
+    CHECK(run("routines::find \"nothing\"") == 0);
+    run("routines::at_line 6");
+    CHECK_TEXT(result_text, "alpha");
+    run("routines::at_line 14");
+    CHECK_TEXT(result_text, "beta");
+    run("routines::at_line 0");
+    CHECK_TEXT(result_text, "");
     press_ctrl_g();
     pump_timed();
     fetch_rows();

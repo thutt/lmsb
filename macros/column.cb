@@ -117,10 +117,10 @@ module column {
     {
         string text;
         int kind;
-        int found;
+        bool found;
 
         found = inq_scrap_text(text, kind);
-        if (found != 0 && kind != KIND_COLUMN) {
+        if (found && kind != KIND_COLUMN) {
             set_scrap_info(as_rows(text), KIND_COLUMN);
             ::paste();
             set_scrap_info(text, kind);

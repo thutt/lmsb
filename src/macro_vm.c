@@ -24,6 +24,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "macro_vm.h"
+#include "buildtype.h"
 #include "conv.h"
 
 #include <errno.h>
@@ -76,6 +77,13 @@ macro_engine_new(void)
     const char *mode = getenv("LMSB_CONDITION_MODE");
 
     if (engine != NULL) {
+        const char *cover = getenv("LMSB_COVERAGE_OUT");
+
+        /* A debug build counts the statements for the file of the variable
+         * (macro_coverage_note_free writes the count). */
+        if (lmsb_debug && cover != NULL && cover[0] != '\0') {
+            engine->coverage = 1;
+        }
         macro_limits_default(&engine->limits);
         engine->condition_mode = MACRO_CONDITION_STRICT;
         if (mode != NULL && strcmp(mode, "warn") == 0) {

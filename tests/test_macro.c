@@ -29,6 +29,7 @@
 
 #define _POSIX_C_SOURCE 200809L
 
+#include "buildtype.h"
 #include "check.h"
 #include "cursor.h"
 #include "macro.h"
@@ -1854,8 +1855,9 @@ test_functions(void)
                       " return x * 10 + strlen(y); }"), 84);
     CHECK_INT(run_int(e, "int pass(int a) { return a; }"
                       " int t() { int x = 3; pass(x); return x; }"), 3);
-    CHECK_INT(run_int(e, "int t(void) { int v = 0; return get_parm(0, v)"
-                      " * 10 + get_parm(1, v); }"), 0);
+    CHECK_INT(run_int(e, "int t(void) { int v = 0; return"
+                      " bool_to_int(get_parm(0, v)) * 10 +"
+                      " bool_to_int(get_parm(1, v)); }"), 0);
     expect_error(e, "int t() { int v; return get_parm(0, v, \"Name: \"); }",
                  "too many arguments for 'get_parm': it takes 2", 1, 25, "t");
     expect_error(e, "int t() { return get_parm(0); }", "too few arguments "
@@ -3469,16 +3471,21 @@ test_move_primitives(void)
                      " return l * 100 + c;"), 101);
 
     /* The moves up, down, left and right tell whether they moved. */
-    CHECK_INT(fx_int(&fx, "return up();"), 0);
-    CHECK_INT(fx_int(&fx, "return left();"), 0);
-    CHECK_INT(fx_int(&fx, "return down() * 100 + down() * 10 + down();"), 111);
+    CHECK_BOOL(fx_bool(&fx, "return up();"), false);
+    CHECK_BOOL(fx_bool(&fx, "return left();"), false);
+    CHECK_INT(fx_int(&fx, "return bool_to_int(down()) * 100 +"
+                     " bool_to_int(down()) * 10 + bool_to_int(down());"),
+              111);
     CHECK_INT(fx_int(&fx, "int l, c; inq_position(l, c); return l;"), 4);
-    CHECK_INT(fx_int(&fx, "return down();"), 0);
-    CHECK_INT(fx_int(&fx, "return down();"), 0);
-    CHECK_INT(fx_int(&fx, "return up() + up() + up() + up();"), 3);
-    CHECK_INT(fx_int(&fx, "return right() * 10 + right();"), 11);
+    CHECK_BOOL(fx_bool(&fx, "return down();"), false);
+    CHECK_BOOL(fx_bool(&fx, "return down();"), false);
+    CHECK_INT(fx_int(&fx, "return bool_to_int(up()) + bool_to_int(up()) +"
+                     " bool_to_int(up()) + bool_to_int(up());"), 3);
+    CHECK_INT(fx_int(&fx, "return bool_to_int(right()) * 10 +"
+                     " bool_to_int(right());"), 11);
     CHECK_INT(fx_int(&fx, "int l, c; inq_position(l, c); return c;"), 3);
-    CHECK_INT(fx_int(&fx, "return left() * 10 + left() + left();"), 11);
+    CHECK_INT(fx_int(&fx, "return bool_to_int(left()) * 10 +"
+                     " bool_to_int(left()) + bool_to_int(left());"), 11);
     CHECK_INT(fx_int(&fx, "if (down()) { return 7; } return 8;"), 7);
 
     /* The wanted column is kept by up and down, as the cursor module does. */
@@ -3553,8 +3560,8 @@ test_window_primitives(void)
                                   "line %02d\n", i));
     }
     fixture_init(&fx, text);
-    CHECK_INT(fx_int(&fx, "return page_up();"), 0);
-    CHECK_INT(fx_int(&fx, "return page_down();"), 1);
+    CHECK_BOOL(fx_bool(&fx, "return page_up();"), false);
+    CHECK_BOOL(fx_bool(&fx, "return page_down();"), true);
     CHECK_INT(fx_int(&fx, "int l, c; inq_position(l, c); return l;"), 11);
     CHECK_INT(fx.view.top > 0, 1);
     CHECK_INT(fx_int(&fx, "move_abs(1, 3); top_of_window(); int l, c;"
@@ -3562,12 +3569,13 @@ test_window_primitives(void)
               conv_uint_to_int(fx.view.top) * 100 + 100 + 3);
     CHECK_INT(fx_int(&fx, "end_of_window(); int l, c; inq_position(l, c);"
                      " return l;"), conv_uint_to_int(fx.view.top + 10));
-    CHECK_INT(fx_int(&fx, "return page_up();"), 1);
+    CHECK_BOOL(fx_bool(&fx, "return page_up();"), true);
     CHECK_INT(fx_int(&fx, "move_abs(1, 1); int i; int n = 0;"
-                     " i = 0; while (i < 20) { n += page_down(); i++; }"
+                     " i = 0; while (i < 20) { n += bool_to_int(page_down());"
+                     " i++; }"
                      " return n;"), 6);
     CHECK_INT(fx_int(&fx, "int l, c; inq_position(l, c); return l;"), 61);
-    CHECK_INT(fx_int(&fx, "return page_down();"), 0);
+    CHECK_BOOL(fx_bool(&fx, "return page_down();"), false);
     fixture_done(&fx);
 }
 
@@ -3586,7 +3594,7 @@ test_edit_primitives(void)
     CHECK_INT(fx_int(&fx, "insert(\"100%%\"); return 1;"), 1);
     CHECK_TEXT_OF(&fx, "X5Y100%abc\ndef\n");
     CHECK_INT(fx_int(&fx, "insert(\"\"); return 1;"), 1);
-    CHECK_INT(fx_int(&fx, "return inq_modified();"), 1);
+    CHECK_BOOL(fx_bool(&fx, "return inq_modified();"), true);
 
     /* Text with a line end makes a new line. */
     fx_int(&fx, "top_of_buffer(); insert(\"A\\nB\"); return 0;");
@@ -3643,7 +3651,7 @@ test_edit_primitives(void)
     fixture_init(&fx, "one two");
     CHECK_INT(fx_int(&fx, "end_of_line(); int l, c; inq_position(l, c);"
                      " return c;"), 8);
-    CHECK_INT(fx_int(&fx, "return down();"), 0);
+    CHECK_BOOL(fx_bool(&fx, "return down();"), false);
     fx_int(&fx, "insert(\"!\"); return 0;");
     CHECK_TEXT_OF(&fx, "one two!");
     fixture_done(&fx);
@@ -3652,7 +3660,7 @@ test_edit_primitives(void)
     fixture_init(&fx, "");
     CHECK_INT(fx_int(&fx, "int l, c; inq_position(l, c); return l * 100 + c;"),
               101);
-    CHECK_INT(fx_int(&fx, "return up() + down() + left();"), 0);
+    CHECK_BOOL(fx_bool(&fx, "return up() || down() || left();"), false);
     fx_int(&fx, "insert(\"hello\"); return 0;");
     CHECK_TEXT_OF(&fx, "hello");
     fx_int(&fx, "top_of_buffer(); delete_line(); return 0;");
@@ -4199,6 +4207,118 @@ test_probe_primitives(void)
 }
 
 
+/* The sink of the coverage report: remembers each macro, line and state in a
+ * text, as the report of lmsbcb writes them ("m::a:3 ran;"). */
+static void
+coverage_text(void *context, const char *macro, int line, int ran)
+{
+    char *text = context;
+    size_t used = strlen(text);
+
+    snprintf(text + used, 400 - used, "%s:%d %s;", macro, line,
+             ran != 0 ? "ran" : "never");
+}
+
+
+/* The count of the statements run (worklist item C212): the report of one
+ * file, and the report of every module of the engine (a file of NULL), which
+ * the program writes when it ends if LMSB_COVERAGE_OUT names a file. */
+static void
+test_coverage_report_all(void)
+{
+    struct macro_engine *e = new_engine();
+    struct macro_error error;
+    struct macro_value result;
+    char text[400] = "";
+    size_t macros = 0;
+    const char *first = "module cva {\n    void f(void)\n    {\n"
+        "        int x = 1;\n        if (x > 0) {\n            x++;\n"
+        "        }\n    }\n}\n";
+    const char *second = "module cvb {\n    int g(void)\n    {\n"
+        "        return 1;\n    }\n}\n";
+
+    macro_set_coverage(e, 1);
+    CHECK(macro_load_string(e, "cva.cb", first, strlen(first), &error) == 0);
+    CHECK(macro_load_string(e, "cvb.cb", second, strlen(second), &error) ==
+          0);
+    memset(&result, 0, sizeof result);
+    CHECK(macro_call(e, "cva::f", NULL, 0, &result, &error) == 0);
+    macro_value_clear(&result);
+
+    /* One file: its macros only. */
+    CHECK(macro_coverage_report(e, "cvb.cb", coverage_text, text, &macros) ==
+          0);
+    CHECK(macros == 1);
+    CHECK_TEXT(text, "cvb::g:3 never;cvb::g:4 never;");
+
+    /* Every module: the macros of both files. */
+    text[0] = '\0';
+    macros = 0;
+    CHECK(macro_coverage_report(e, NULL, coverage_text, text, &macros) == 0);
+    CHECK(macros == 2);
+    CHECK(strstr(text, "cvb::g:4 never;") != NULL);
+    CHECK(strstr(text, "cva::f:4 ran;") != NULL);
+    CHECK(strstr(text, "cva::f:6 ran;") != NULL);
+
+    /* A file which is not loaded is still reported as missing. */
+    CHECK(macro_coverage_report(e, "none.cb", coverage_text, text, &macros) !=
+          0);
+    macro_engine_free(e);
+}
+
+
+/* A debug build with LMSB_COVERAGE_OUT set counts the statements and, when a
+ * module goes (here, when the engine is freed), appends the lines which ran
+ * to that file; a line which did not run is not written.  A release build
+ * writes nothing. */
+static void
+test_coverage_note_free(void)
+{
+    char path[400];
+    char line[200];
+    char seen[2000] = "";
+    const char *home = getenv("HOME");
+    const char *source = "module cvc {\n    int h(void)\n    {\n"
+        "        int x = 1;\n        if (x > 5) {\n            x++;\n"
+        "        }\n        return x;\n    }\n}\n";
+    struct macro_engine *e;
+    struct macro_error error;
+    struct macro_value result;
+    FILE *stream;
+
+    CHECK(home != NULL);
+    snprintf(path, sizeof path, "%s/coverage-out.txt", home);
+    remove(path);
+    CHECK(setenv("LMSB_COVERAGE_OUT", path, 1) == 0);
+    e = new_engine();
+    CHECK(macro_load_string(e, "cvc.cb", source, strlen(source), &error) ==
+          0);
+    memset(&result, 0, sizeof result);
+    CHECK(macro_call(e, "cvc::h", NULL, 0, &result, &error) == 0);
+    macro_value_clear(&result);
+    macro_engine_free(e);
+    unsetenv("LMSB_COVERAGE_OUT");
+    stream = fopen(path, "r");
+    if (stream != NULL) {
+        while (fgets(line, sizeof line, stream) != NULL) {
+            if (strlen(seen) + strlen(line) < sizeof seen) {
+                strcat(seen, line);
+            }
+        }
+        fclose(stream);
+    }
+    remove(path);
+    if (lmsb_debug) {
+        CHECK(stream != NULL);
+        CHECK(strstr(seen, "cvc::h:4: ran\n") != NULL);
+        CHECK(strstr(seen, "cvc::h:8: ran\n") != NULL);
+        CHECK(strstr(seen, "cvc::h:6") == NULL);
+    } else {
+        CHECK(stream == NULL);
+    }
+}
+
+
 /* goto_old_line: the numbers which the lines had when the text was loaded
  * or last saved. */
 static void
@@ -4336,6 +4456,8 @@ main(void)
     test_real_macro();
     test_system_primitives();
     test_tab_primitives();
+    test_coverage_report_all();
+    test_coverage_note_free();
     test_macro_table_primitives();
     test_probe_primitives();
     test_goto_old_line();

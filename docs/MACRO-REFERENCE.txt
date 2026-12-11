@@ -2273,7 +2273,7 @@ a macro which wants an answer from the person calls a primitive which asks.
               int n = 1;
               int value;
 
-              while (get_parm(n, value) != 0) {
+              while (get_parm(n, value)) {
                   total += value;
                   n++;
               }
@@ -2768,8 +2768,8 @@ format".
       error lib_raise_error.cb:6:9: bad input x (in lib_raise_error::check)
 
   inq_message (out string text)
-      The last message which was shown goes into text.  Returns 1 if there is
-      one, else 0.  A message which the level kept back is not it.
+      The last message which was shown goes into text.  Returns true if there is
+      one, else false.  A message which the level kept back is not it.
 
   set_msg_level (int level)
       0 shows only errors; 1 to 3 show every message (3 is the start value).
@@ -2899,7 +2899,8 @@ format".
 
   get_parm (int n, out value variable)
       Argument n (from 0) of the running macro goes into the variable, which
-      must have its type.  Returns 1, or 0 if the macro has no such argument.
+      must have its type.  Returns true, or false if the macro has no such
+      argument.
 
   put_parm (int n, value v)
       Sets argument n of the running macro to v, and the variable which the
@@ -3098,24 +3099,24 @@ outside the buffer stops at its edge.
       limit.
 
   up ()
-      One line up.  Returns 1 if the cursor moved, else 0.
+      One line up.  Returns true if the cursor moved, else false.
 
   down ()
-      One line down.  Returns 1 if the cursor moved, else 0.
+      One line down.  Returns true if the cursor moved, else false.
 
   left ()
-      One column left.  Returns 1 if the cursor moved, else 0.
+      One column left.  Returns true if the cursor moved, else false.
 
   right ()
-      One column right.  Returns 1 if the cursor moved, else 0.
+      One column right.  Returns true if the cursor moved, else false.
 
   next_word ()
-      To the start of the next word (the key Ctrl-Right).  Returns 1 if the
-      cursor moved, else 0.
+      To the start of the next word (the key Ctrl-Right).  Returns true if the
+      cursor moved, else false.
 
   prev_word ()
-      To the start of the word before (the key Ctrl-Left).  Returns 1 if the
-      cursor moved, else 0.
+      To the start of the word before (the key Ctrl-Left).  Returns true if the
+      cursor moved, else false.
 
   beginning_of_line ()
       The key Home: column 1; pressed again at once it goes to the top of the
@@ -3140,10 +3141,10 @@ outside the buffer stops at its edge.
       the column is kept.  Returns 1.
 
   page_down ()
-      A page down.  Returns 1 if the line changed, else 0.
+      A page down.  Returns true if the line changed, else false.
 
   page_up ()
-      A page up.  Returns 1 if the line changed, else 0.
+      A page up.  Returns true if the line changed, else false.
 
   goto_line (int line)
       Goes to the line (from 1); a line past the end goes to the last.  The
@@ -3301,7 +3302,7 @@ outside the buffer stops at its edge.
       goes there.  Returns 1, or 0 with a message if none is saved.
 
   inq_modified ()
-      1 if the buffer has changes which are not written, else 0.
+      true if the buffer has changes which are not written, else false.
 
   set_modified (int flag)
       Sets the modified flag of the current buffer (flag not 0: modified, 0:
@@ -3441,11 +3442,12 @@ outside the buffer stops at its edge.
               return trail;
           }
 
-          // up, down, left and right give 1 if the cursor moved, else 0.
+          // up, down, left and right give true if the cursor moved.
           int stops(void)
           {
               top_of_buffer();
-              return up() * 10 + left() + down() * 100;
+              return bool_to_int(up()) * 10 + bool_to_int(left()) +
+                  bool_to_int(down()) * 100;
           }
 
           string positions(void)
@@ -3570,10 +3572,10 @@ outside the buffer stops at its edge.
           // inq_modified says whether the buffer has changes not written.
           int modified(void)
           {
-              int before = inq_modified();
+              int before = bool_to_int(inq_modified());
 
               insert("x");
-              return before * 10 + inq_modified();
+              return before * 10 + bool_to_int(inq_modified());
           }
 
           // The window primitives keep the column.  A short buffer fits in the
@@ -3854,7 +3856,7 @@ was cut or copied, with its kind: 1 characters, 2 columns, 3 lines.
       1 if it holds something.
 
   inq_scrap_text (out string text, out int kind)
-      The bytes of the scrap as a string.  Returns 1 if there are some a
+      The bytes of the scrap as a string.  Returns true if there are some a
       string can hold (no zero byte).
 
   set_scrap_info (string text, int kind)
@@ -5701,7 +5703,7 @@ an .expect file) with its files in a directory made for the test.
           {
               insert("x");
               autosave::discard();
-              return inq_modified();
+              return bool_to_int(inq_modified());
           }
       }
   [config_more.expect]
@@ -7845,8 +7847,8 @@ whole translate is one step of undo.
       it.  Returns 1 if there was one.
 
   inq_search_tag (int n, out string text)
-      The text which the tag n (0 to 9) of the last match matched.  Returns 1
-      if the tag took part, else 0 and "".
+      The text which the tag n (0 to 9) of the last match matched.  Returns true
+      if the tag took part, else false and "".
 
   inq_search_pattern (out string search, out string translate,
                       out string replacement)
@@ -8248,8 +8250,8 @@ the module search (9.14).
               inq_search_tag(5, empty);
               return number(a) + "," + number(b) + "-" + number(c) + "," +
                   number(d) + " " + tag + " [" + empty + "] " +
-                  number(inq_search_tag(1, tag)) +
-                  number(inq_search_tag(5, tag));
+                  number(bool_to_int(inq_search_tag(1, tag))) +
+                  number(bool_to_int(inq_search_tag(5, tag)));
           }
       }
   [find_match.expect]
@@ -9168,7 +9170,7 @@ is "YYYY-MM-DD HH:MM" in the local time of the file.
   inq_dir_error (out string text)
       Puts the reason of the last failure of a primitive of this part into
       text: the path, a colon and a sentence, or "" if the last one worked.
-      Returns 1 if there is a reason, else 0.
+      Returns true if there is a reason, else false.
 
   rename_file (string from, string to)
       Renames or moves a file or directory.  A target which exists is an error
@@ -9434,7 +9436,7 @@ is "YYYY-MM-DD HH:MM" in the local time of the file.
               out = out + digit(bool_to_int(set_cwd(here +
                   "/no/such/directory")));
               out = out + digit(bool_to_int(set_cwd("")));
-              out = out + digit(inq_dir_error(reason));
+              out = out + digit(bool_to_int(inq_dir_error(reason)));
               out = out + digit(bool_to_int(inq_cwd(again)));
               if (here == again) {
                   out = out + " same";
@@ -9824,10 +9826,10 @@ of the file system is not an error of the macro: it writes a message and gives
 
   pid_alive (int pid)
       Whether a process with the number exists (one of another user too).
-      Returns 1 or 0.
+      Returns true or false.
 
   exist (string name)
-      1 if there is a file or directory of the name, else 0.
+      true if there is a file or directory of the name, else false.
 
   del (string name)
       Deletes a file; this cannot be undone.  A directory, and a file which a
@@ -9865,10 +9867,10 @@ of the file system is not an error of the macro: it writes a message and gives
               while (find_file(name, size) != 0) {
                   seen = seen + name + " ";
               }
-              there = exist("one.demo");
+              there = bool_to_int(exist("one.demo"));
               del("one.demo");
               sprintf(text, "%d %s%d %d", count, seen, there,
-                      exist("one.demo"));
+                      bool_to_int(exist("one.demo")));
               del("two.demo");
               cd(before);
 
@@ -10485,7 +10487,7 @@ design is in docs/MACRO-REDESIGN.txt, section 5.
 
   askpass_was_cancelled (string tag)
       Tells whether the person cancelled a question of the job with the tag.
-      Returns: 1 or 0.
+      Returns: true or false.
 
 9.30  Events of the core, timers and layers
 

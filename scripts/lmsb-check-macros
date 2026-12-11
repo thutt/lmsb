@@ -71,13 +71,18 @@ function main
         # cannot change the count of the lines which run.
         local work;
 
+        report="$(readlink -m "${report}")";
         work="$(dirname "${report}")/coverage-work";
         rm -rf "${work}";
         mkdir -p "${work}/home" "${work}/config" "${work}/state" \
             "${work}/tmp";
-        HOME="${work}/home" LMSB_CONFIG="${work}/config" \
+        # The macros which run write files in the current directory (a test
+        # macro does), so the run starts in the private directory and never
+        # in the source tree.
+        (cd "${work}/tmp" && \
+            HOME="${work}/home" LMSB_CONFIG="${work}/config" \
             LMSB_STATE_DIR="${work}/state" TMPDIR="${work}/tmp" \
-            "${lmsbcb}" --coverage "${files[@]}" > "${report}";
+            "${lmsbcb}" --coverage "${files[@]}" > "${report}");
         rm -rf "${work}";
     else
         "${lmsbcb}" --check "${files[@]}";

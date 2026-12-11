@@ -150,7 +150,7 @@ module core_sockets {
             return "listen: " + inq_core_error();
         }
         path = socket_path(server);
-        if (exist(path) == 0 || substr(path, 1, 1) != "/") {
+        if (!exist(path) || substr(path, 1, 1) != "/") {
             return "the socket is not there: " + path;
         }
         dir = substr(path, 1, strlen(path) - 2);
@@ -247,7 +247,7 @@ module core_sockets {
         if (index(use_reason, "in use") == 0) {
             return "socket in use: " + use_reason;
         }
-        if (stale_id == 0 || exist(stale_path) == 0) {
+        if (stale_id == 0 || !exist(stale_path)) {
             return "stale socket: " + stale_reason;
         }
 
@@ -278,7 +278,7 @@ module core_sockets {
 
         // A listener which is closed leaves no file and no directory.
         socket_close(server, 0);
-        if (exist(path) != 0 || exist(dir) != 0 ||
+        if (exist(path) || exist(dir) ||
             socket_state(server) != 0) {
             return "the listener left its file: " + path;
         }

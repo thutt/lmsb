@@ -514,7 +514,7 @@ prim_inq_scrap_text(struct macro_call *call)
             return 1;
         }
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     text = malloc(length + 1);
     if (text == NULL) {
@@ -529,7 +529,7 @@ prim_inq_scrap_text(struct macro_call *call)
         return 1;
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
