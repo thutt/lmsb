@@ -1209,6 +1209,10 @@ main(int argc, char **argv)
     }
     macro_core_fire(&editor->core, EV_SHUTDOWN, "");
     macro_core_deliver(&editor->core, SHUTDOWN_BUDGET_MS);
+
+    /* A script which stops the program also stops the display at once, and
+     * the program ends when it loses the display: write the count first. */
+    macro_coverage_flush(editor->engine);
     macro_config_attach(NULL);
     editor->macros.bell = NULL;
     fe_close(state.fe);

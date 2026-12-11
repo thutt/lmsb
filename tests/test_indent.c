@@ -1466,6 +1466,14 @@ static const struct block_case block_cases[] = {
     { "c", "a\n\nb", "lang_comment::block 1 3", "/*\na\n\nb\n*/" },
     { "c", "a", "lang_comment::block 1 1", "/*\na\n*/" },
     { "c", "a\nb\n", "lang_comment::block 1 2", "/*\na\nb\n*/\n" },
+
+    /* The macros of indent which give the same to the keys (worklist C212:
+     * a macro needs a test which runs it). */
+    { "c", "a\nb\nc", "indent::slide_lines_in 2 2", "a\n   b\nc" },
+    { "c", "   x\n      y\n x\nz", "indent::slide_lines_out 1 4",
+      "x\n   y\nx\nz" },
+    { "c", "a", "indent::comment_lines 1 1", "/*\na\n*/" },
+    { "c", "/*\na\n*/", "indent::uncomment_lines 1 3", "a" },
     { "c", "/*\na\n*/", "lang_comment::unblock 1 3", "a" },
     { "c", "a\n  b", "lang_comment::block 1 9", "/*\na\n  b\n*/" },
     { "c", "\n\n", "lang_comment::block 1 2", "\n\n" },

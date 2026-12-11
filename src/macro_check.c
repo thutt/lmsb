@@ -778,6 +778,17 @@ macro_coverage_note_free(const struct macro_module *module)
 }
 
 
+void
+macro_coverage_flush(struct macro_engine *engine)
+{
+    const struct macro_module *module;
+
+    for (module = engine->modules; module != NULL; module = module->next) {
+        macro_coverage_note_free(module);
+    }
+}
+
+
 int
 macro_coverage_report(struct macro_engine *engine, const char *file,
                       macro_coverage_sink sink, void *context,
