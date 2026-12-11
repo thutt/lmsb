@@ -1288,8 +1288,8 @@ delete_tree(const char *path, int depth)
  * delete_file (path, flags): delete a file, a symbolic link (the link, never
  * what it points to) or an empty directory; flag 1 deletes a directory with
  * everything in it.  The root, an empty name and a name which ends in "." or
- * ".." are refused.  It asks nothing: the macro asks.  Returns 1, or 0 with
- * the reason kept.
+ * ".." are refused.  It asks nothing: the macro asks.  Returns true, or false
+ * with the reason kept.
  */
 static int
 prim_delete_file(struct macro_call *call)
@@ -1303,27 +1303,27 @@ prim_delete_file(struct macro_call *call)
     if (refused_name(path) != 0) {
         set_reason(path, "refused: that name is never deleted");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (remote_is_name(path) != 0) {
-        return macro_return_int(call, remote_refused(path));
+        return macro_return_bool(call, remote_refused(path) != 0);
     }
     if (ops->lstat(path, &info) != 0) {
         set_error(path, errno);
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (S_ISDIR(info.st_mode) != 0 && (flags & DELETE_RECURSIVE) == 0) {
         if (ops->rmdir(path) != 0) {
             set_error(path, errno);
 
-            return macro_return_int(call, 0);
+            return macro_return_bool(call, false);
         }
 
-        return macro_return_int(call, 1);
+        return macro_return_bool(call, true);
     }
 
-    return macro_return_int(call, delete_tree(path, 0) == 0);
+    return macro_return_bool(call, delete_tree(path, 0) == 0);
 }
 
 
@@ -1594,7 +1594,8 @@ copy_tree(const char *from, const char *to, int flags, int depth,
  * with flag 2, a directory with everything in it (links in it are copied as
  * links, never followed).  A target which exists is an error unless flag 1
  * (overwrite) is given.  "to" is the new name, not a directory to copy into.
- * Returns 1, or 0 with the reason kept; a tree stops at its first failure.
+ * Returns true, or false with the reason kept; a tree stops at its first
+ * failure.
  */
 static int
 prim_copy_file(struct macro_call *call)
@@ -1609,20 +1610,21 @@ prim_copy_file(struct macro_call *call)
     if (from[0] == '\0' || to[0] == '\0') {
         set_reason("(empty)", "there is no file name");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (remote_is_name(from) != 0 || remote_is_name(to) != 0) {
-        return macro_return_int(call, remote_refused(from));
+        return macro_return_bool(call, remote_refused(from) != 0);
     }
 
-    return macro_return_int(call, copy_tree(from, to, flags, 0, NULL) == 0);
+    return macro_return_bool(call,
+                             copy_tree(from, to, flags, 0, NULL) == 0);
 }
 
 
 /*
  * rename_file (from, to): rename or move a file or directory.  A target which
- * exists is an error (nothing is replaced).  Between two file systems the
- * tree is copied and then deleted.  Returns 1, or 0 with the reason kept.
+ * exists is an error (nothing is replaced).  Between two file systems the tree
+ * is copied and then deleted.  Returns true, or false with the reason kept.
  */
 static int
 prim_rename_file(struct macro_call *call)
@@ -1637,33 +1639,33 @@ prim_rename_file(struct macro_call *call)
     if (from[0] == '\0' || to[0] == '\0') {
         set_reason("(empty)", "there is no file name");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (refused_name(from) != 0) {
         set_reason(from, "refused: that name is never moved");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (remote_is_name(from) != 0 || remote_is_name(to) != 0) {
-        return macro_return_int(call, remote_refused(from));
+        return macro_return_bool(call, remote_refused(from) != 0);
     }
     if (ops->lstat(from, &info) != 0) {
         set_error(from, errno);
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (ops->lstat(to, &info) == 0) {
         set_reason(to, "the file exists");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (ops->rename(from, to) == 0) {
-        return macro_return_int(call, 1);
+        return macro_return_bool(call, true);
     }
     if (errno != EXDEV) {
         set_error(from, errno);
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (copy_tree(from, to, COPY_RECURSIVE, 0, NULL) != 0) {
         char reason[TEXT_SIZE];
@@ -1672,18 +1674,18 @@ prim_rename_file(struct macro_call *call)
         delete_tree(to, 0);
         snprintf(error_text, sizeof error_text, "%s", reason);
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
 
-    return macro_return_int(call, delete_tree(from, 0) == 0);
+    return macro_return_bool(call, delete_tree(from, 0) == 0);
 }
 
 
 /*
- * make_directory (path, parents): make a directory with the mode 0777 less
- * the umask.  With parents not 0 the missing directories on the way are made
- * as well, and one which exists is no error.  Returns 1, or 0 with the reason
- * kept.
+ * make_directory (path, parents): make a directory with the mode 0777 less the
+ * umask.  With parents not 0 the missing directories on the way are made as
+ * well, and one which exists is no error.  Returns true, or false with the
+ * reason kept.
  */
 static int
 prim_make_directory(struct macro_call *call)
@@ -1698,15 +1700,15 @@ prim_make_directory(struct macro_call *call)
     if (path[0] == '\0') {
         set_reason("(empty)", "there is no directory name");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (strlen(path) >= sizeof copy) {
         set_reason(path, "the name is too long");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (remote_is_name(path) != 0) {
-        return macro_return_int(call, remote_refused(path));
+        return macro_return_bool(call, remote_refused(path) != 0);
     }
     snprintf(copy, sizeof copy, "%s", path);
     if (parents != 0) {
@@ -1716,7 +1718,7 @@ prim_make_directory(struct macro_call *call)
                 if (ops->mkdir(copy, 0777) != 0 && errno != EEXIST) {
                     set_error(copy, errno);
 
-                    return macro_return_int(call, 0);
+                    return macro_return_bool(call, false);
                 }
                 copy[i] = '/';
             }
@@ -1727,20 +1729,20 @@ prim_make_directory(struct macro_call *call)
 
         if (number == EEXIST && parents != 0 &&
             ops->stat(copy, &info) == 0 && S_ISDIR(info.st_mode) != 0) {
-            return macro_return_int(call, 1);
+            return macro_return_bool(call, true);
         }
         set_error(path, number);
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
 /* chmod_file (path, mode): set the permission bits (0 to 07777; write octal
- * numbers with a leading 0 in the language).  Returns 1, or 0 with the reason
- * kept. */
+ * numbers with a leading 0 in the language).  Returns true, or false with the
+ * reason kept. */
 static int
 prim_chmod_file(struct macro_call *call)
 {
@@ -1751,18 +1753,18 @@ prim_chmod_file(struct macro_call *call)
     if (mode < 0 || mode > 07777) {
         set_reason(path, "the mode must be from 0 to 07777");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (remote_is_name(path) != 0) {
-        return macro_return_int(call, remote_refused(path));
+        return macro_return_bool(call, remote_refused(path) != 0);
     }
     if (ops->chmod(path, mode & 07777) != 0) {
         set_error(path, errno);
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 

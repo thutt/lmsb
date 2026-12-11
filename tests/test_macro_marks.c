@@ -63,7 +63,7 @@ static const char probe_source[] =
     "        found = bool_to_int(inq_scrap_text(text, scrap_kind));\n"
     "    }\n"
     "    void mark_size(void) { size = inq_mark_size(); }\n"
-    "    void raised(void) { found = raise_anchor(); }\n"
+    "    void raised(void) { found = bool_to_int(raise_anchor()); }\n"
     "    void swapped(void) { found = bool_to_int(swap_anchor()); }\n"
     "    void undo_info(void) { found = inq_undo(undoable, redoable); }\n"
     "    void one_step(void) { insert(\"a\"); insert(\"b\"); insert(\"c\"); }\n"

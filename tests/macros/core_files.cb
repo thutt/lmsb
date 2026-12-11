@@ -316,7 +316,7 @@ module core_files {
     {
         finished = 0;
         buffer_set_lines(1, 0, ["gamma", "delta", "epsilon"]);
-        if (write_buffer() != 1) {
+        if (!write_buffer()) {
             return "write_buffer of a handled name";
         }
         return "";

@@ -1730,7 +1730,7 @@ module build {
         stops = 0;
         event_register("key_filter", "build::wait_key");
         while (state == 1) {
-            if (process_step() == 0 && stops == 0) {
+            if (!process_step() && stops == 0) {
                 user_stopped = 1;
                 job_kill(job, 1);
                 stops++;

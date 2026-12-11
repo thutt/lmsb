@@ -442,12 +442,12 @@ delete_asking(struct macro_call *call, struct macro_editor *ed,
         answer = ask(ed, question, "yn");
         if (answer == 'y') {
             if (save_entry(call, ed, entry) == 0) {
-                return macro_return_int(call, 0);
+                return macro_return_bool(call, false);
             }
         } else if (answer != 'n') {
             complain(call, "Cancelled.");
 
-            return macro_return_int(call, 0);
+            return macro_return_bool(call, false);
         }
     }
     if (entry->scratch == 0) {
@@ -458,15 +458,15 @@ delete_asking(struct macro_call *call, struct macro_editor *ed,
     if (windows_delete_buffer(ed->windows, entry) == NULL) {
         complain(call, "Out of memory.");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
 /* The primitive delete_curr_buffer () works as follows.  Remove the current
- * buffer, asking first as delete_asking says.  Returns 1 if it was
+ * buffer, asking first as delete_asking says.  Returns true if it was
  * removed. */
 static int
 prim_delete_curr_buffer(struct macro_call *call)
@@ -474,7 +474,7 @@ prim_delete_curr_buffer(struct macro_call *call)
     struct macro_editor *ed = editor_of(call);
 
     if (have(call) == 0) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
 
     return delete_asking(call, ed, ed->buffers->active);
@@ -482,8 +482,8 @@ prim_delete_curr_buffer(struct macro_call *call)
 
 
 /* The primitive delete_buffer_ask (id) works as follows.  Like
- * delete_curr_buffer, for the buffer with the number.  Returns 1 if it was
- * removed, 0 if not or for a number which is no buffer. */
+ * delete_curr_buffer, for the buffer with the number.  Returns true if it was
+ * removed, false if not or for a number which is no buffer. */
 static int
 prim_delete_buffer_ask(struct macro_call *call)
 {
@@ -491,11 +491,11 @@ prim_delete_buffer_ask(struct macro_call *call)
     struct bufent *entry;
 
     if (have(call) == 0) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     entry = entry_arg(call, 0);
     if (entry == NULL) {
-        return no_buffer(call);
+        return no_buffer_flag(call);
     }
 
     return delete_asking(call, ed, entry);

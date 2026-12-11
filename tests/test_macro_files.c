@@ -391,7 +391,8 @@ test_write_buffer(void)
 
     /* No file name: a message, the result 0, and the macro goes on. */
     fixture_start(&fx, "text\n");
-    CHECK(run(&fx, "int a = write_buffer(); return a + 10;") == 10);
+    CHECK(run(&fx, "int a = bool_to_int(write_buffer()); return a + "
+                   "10;") == 10);
     CHECK(message_has(&fx, "no file name", 1));
     CHECK(asked_count == 0);
     fixture_stop(&fx);
@@ -400,7 +401,8 @@ test_write_buffer(void)
     fixture_start(&fx, "text\n");
     CHECK(file_set_path(&fx.file, "/proc/b-none/x.txt", path, sizeof path) ==
           FILES_OK);
-    CHECK(run(&fx, "int a = write_buffer(); return a + 10;") == 10);
+    CHECK(run(&fx, "int a = bool_to_int(write_buffer()); return a + "
+                   "10;") == 10);
     CHECK(message_has(&fx, "/proc/b-none/x.txt", 1));
     CHECK(message_has(&fx, strerror(ENOENT), 1));
     fixture_stop(&fx);

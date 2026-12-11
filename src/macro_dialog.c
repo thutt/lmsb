@@ -745,8 +745,8 @@ prim_dialog_focus(struct macro_call *call)
 
 
 /* dialog_set_focus (handle, name): the control which has the focus when the
- * dialog runs next (or now, if it is open).  Returns 1, or 0 if there is no
- * such control or it cannot have the focus. */
+ * dialog runs next (or now, if it is open).  Returns true, or false if there
+ * is no such control or it cannot have the focus. */
 static int
 prim_dialog_set_focus(struct macro_call *call)
 {
@@ -761,8 +761,8 @@ prim_dialog_set_focus(struct macro_call *call)
         return 1;
     }
 
-    return macro_return_int(call, dialog_set_focus(
-                                dialog, macro_arg_string(call, 1)) == 0);
+    return macro_return_bool(call, dialog_set_focus(
+                                 dialog, macro_arg_string(call, 1)) == 0);
 }
 
 
@@ -856,8 +856,8 @@ prim_dialog_get_int(struct macro_call *call)
 }
 
 
-/* Set a field.  Returns 1 if it was set, and 0 if the value does not suit
- * the field (a list field takes only one of its items, an integer field
+/* Set a field.  Returns true if it was set, and false if the value does not
+ * suit the field (a list field takes only one of its items, an integer field
  * only a number); a field which does not exist is an error. */
 static int
 prim_dialog_set(struct macro_call *call)
@@ -879,9 +879,9 @@ prim_dialog_set(struct macro_call *call)
                           name);
     }
 
-    return macro_return_int(call, dialog_set_text(dialog, name,
-                                                  macro_arg_string(call, 2))
-                            == 0);
+    return macro_return_bool(call, dialog_set_text(dialog, name,
+                                                   macro_arg_string(call, 2))
+                             == 0);
 }
 
 
@@ -905,9 +905,9 @@ prim_dialog_set_int(struct macro_call *call)
                           name);
     }
 
-    return macro_return_int(call, dialog_set_int(dialog, name,
-                                                 macro_arg_int(call, 2))
-                            == 0);
+    return macro_return_bool(call, dialog_set_int(dialog, name,
+                                                  macro_arg_int(call, 2))
+                             == 0);
 }
 
 

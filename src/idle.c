@@ -188,19 +188,20 @@ prim_idle_task(struct macro_call *call)
 }
 
 
-/* idle_cancel (id): end a task.  Returns 1, or 0 for no such task. */
+/* idle_cancel (id): end a task.  Returns true, or false for no such task. */
 static int
 prim_idle_cancel(struct macro_call *call)
 {
     struct idle *idle = idle_of(call);
 
     if (idle == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
 
-    return macro_return_int(call, idle_cancel(idle,
-                                              conv_int(macro_arg_int(call,
-                                                                     0))));
+    return macro_return_bool(call,
+                             idle_cancel(idle, conv_int(macro_arg_int(call,
+                                                                      0))) !=
+                             0);
 }
 
 

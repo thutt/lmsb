@@ -599,8 +599,8 @@ process_deliver(struct macro_engine *engine, struct macro_editor *ed,
  * process_step (): do one turn of what process does, then return.  With a
  * window loop it waits for one event, handles it (a key goes through the
  * event key_filter first) and delivers the events of the core and the jobs.
- * Without one, only the jobs and the events of the core go on.  Returns 1
- * when the editor goes on and 0 when it is about to end (the window was
+ * Without one, only the jobs and the events of the core go on.  Returns true
+ * when the editor goes on and false when it is about to end (the window was
  * closed).
  */
 static int
@@ -622,7 +622,7 @@ prim_process_step(struct macro_call *call)
         ed->process_depth--;
     }
 
-    return macro_return_int(call, more);
+    return macro_return_bool(call, more != 0);
 }
 
 

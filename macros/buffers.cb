@@ -247,7 +247,7 @@ module buffers {
             return 0;
         }
         inq_position(line, column);
-        if (delete_buffer_ask(id) == 0) {
+        if (!delete_buffer_ask(id)) {
             return 0;
         }
         show_list(line);
@@ -346,7 +346,7 @@ module buffers {
      * changes). */
     void delete_key(void)
     {
-        if (delete_curr_buffer() != 0) {
+        if (delete_curr_buffer()) {
             message("Buffer deleted.");
         }
     }

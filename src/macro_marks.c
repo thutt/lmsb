@@ -199,13 +199,14 @@ prim_raise_anchor(struct macro_call *call)
     marks_raise(&state->marks);
     other_command(state);
 
-    return macro_return_int(call, marked);
+    return macro_return_bool(call, marked != 0);
 }
 
 
 /* The primitive mark (kind): the key Alt-M of the original.  With no mark it
  * drops one; with a mark of the same kind it takes the mark away; with a mark
- * of another kind it changes the kind.  Returns 1 if there is a mark after. */
+ * of another kind it changes the kind.  Returns true if there is a mark after.
+ */
 static int
 prim_mark(struct macro_call *call)
 {
@@ -228,7 +229,7 @@ prim_mark(struct macro_call *call)
     }
     other_command(state);
 
-    return macro_return_int(call, marked);
+    return macro_return_bool(call, marked != 0);
 }
 
 

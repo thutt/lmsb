@@ -40,9 +40,12 @@ module dialog_swatch {
 
         dialog_focus(handle, name);
         result = name;
-        result = result + " " + number(dialog_set_focus(handle, "bg"));
-        result = result + number(dialog_set_focus(handle, "pick"));
-        result = result + number(dialog_set_focus(handle, "nothing"));
+        result = result + " " +
+            number(bool_to_int(dialog_set_focus(handle, "bg")));
+        result = result +
+            number(bool_to_int(dialog_set_focus(handle, "pick")));
+        result = result +
+            number(bool_to_int(dialog_set_focus(handle, "nothing")));
         dialog_free(handle);
         return result;
     }

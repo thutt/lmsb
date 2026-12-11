@@ -2944,8 +2944,8 @@ format".
 
   idle_cancel (int task)
       Ends a task: the command does not run again.  A task may end itself,
-      with the number which inq_idle_task () gives.  Returns 1, or 0 if there
-      is no such task.
+      with the number which inq_idle_task () gives.  Returns true, or false if
+      there is no such task.
 
   inq_idle_budget ()
       The milliseconds which are left of the slice of the task which runs
@@ -3699,8 +3699,8 @@ overwritten) answers with Esc when there is no way to ask, so no text is lost.
 
   write_buffer ()
       Writes the buffer to its file.  If the file on the disk is not the one
-      which was read it asks "Overwrite? (y/n/Esc)".  Returns 1 if written,
-      else 0 with a message.  The message of success is "Wrote N bytes to
+      which was read it asks "Overwrite? (y/n/Esc)".  Returns true if written,
+      else false with a message.  The message of success is "Wrote N bytes to
       NAME."
 
   edit_file (string name)
@@ -3810,12 +3810,12 @@ was cut or copied, with its kind: 1 characters, 2 columns, 3 lines.
       Another kind is an error.  Returns 1.
 
   raise_anchor ()
-      Takes the mark away.  Returns 1 if there was one.
+      Takes the mark away.  Returns true if there was one.
 
   mark (int kind)
       The key Alt-M: with no mark it drops one of the kind; with a mark of
       the same kind it takes it away; with a mark of another kind it
-      changes the kind and keeps the anchor.  Returns 1 if there is a mark
+      changes the kind and keeps the anchor.  Returns true if there is a mark
       afterwards.
 
   swap_anchor ()
@@ -3974,11 +3974,12 @@ was cut or copied, with its kind: 1 characters, 2 columns, 3 lines.
           string toggling(void)
           {
               string trail;
-              int first = mark(3);        // Drops a line mark: 1.
-              int second = mark(1);       // Another kind: the mark changes.
-              int third = mark(1);        // The same kind: the mark goes: 0.
+              bool first = mark(3);       // Drops a line mark: true.
+              bool second = mark(1);      // Another kind: the mark changes.
+              bool third = mark(1);       // The same kind: it goes: false.
 
-              sprintf(trail, "%d %d %d", first, second, third);
+              sprintf(trail, "%d %d %d", bool_to_int(first),
+                      bool_to_int(second), bool_to_int(third));
               return trail;
           }
 
@@ -4235,14 +4236,14 @@ time; it follows the text and is kept in the state file of the session.
   delete_buffer_ask (int id)
       Like delete_curr_buffer for the buffer with this number, which need not
       be shown: with changes (and not scratch) it asks "Buffer NAME has
-      changes.  Write them? (y/n/Esc)".  Returns 1 if the buffer was removed,
-      0 if not or for a number which is no buffer.  The buffer list (Alt-B)
+      changes.  Write them? (y/n/Esc)".  Returns true if the buffer was removed,
+      false if not or for a number which is no buffer.  The buffer list (Alt-B)
       deletes with it.
 
   delete_curr_buffer ()
       The key Ctrl-minus: deletes the current buffer.  With changes (and not
       scratch) it asks "Write them? (y/n/Esc)": y writes first, n drops, Esc
-      cancels.  Returns void.
+      cancels.  Returns true if the buffer was removed, else false.
 
   inq_window ()
       The number of the current window.
@@ -4492,8 +4493,8 @@ time; it follows the text and is kept in the state file of the session.
               int doomed = create_buffer("unchanged", "", 0);
               string trail;
 
-              trail = number(delete_buffer_ask(doomed));
-              trail += number(delete_buffer_ask(doomed));
+              trail = number(bool_to_int(delete_buffer_ask(doomed)));
+              trail += number(bool_to_int(delete_buffer_ask(doomed)));
               return trail;
           }
 
@@ -4976,12 +4977,12 @@ primitive which waits for the person returns 0.
       a list box with no selection 0).
 
   dialog_set (int handle, string name, string value)
-      Sets a field from a string.  Returns 1, or 0 if the text does not suit
-      the field (a list field, list box and radio group take only one of
+      Sets a field from a string.  Returns true, or false if the text does not
+      suit the field (a list field, list box and radio group take only one of
       their items; an int field only a number).
 
   dialog_set_int (int handle, string name, int value)
-      Sets a field from a number.  Returns 1, or 0 if it does not suit.
+      Sets a field from a number.  Returns true, or false if it does not suit.
 
   dialog_set_items (int handle, string name, list items)
       Replaces the items of a list box or list field; the first is selected.
@@ -4993,8 +4994,8 @@ primitive which waits for the person returns 0.
 
   dialog_set_focus (int handle, string name)
       Puts the focus on the field of that name in the next run of the dialog
-      (at once if it is open).  Returns 1; 0 if there is no such control or
-      it cannot have the focus (a text, a swatch).
+      (at once if it is open).  Returns true; false if there is no such control
+      or it cannot have the focus (a text, a swatch).
 
   dialog_free (int handle)
       Throws the dialog away.  Returns 1.
@@ -5245,9 +5246,12 @@ primitive which waits for the person returns 0.
 
               dialog_focus(handle, name);
               result = name;
-              result = result + " " + number(dialog_set_focus(handle, "bg"));
-              result = result + number(dialog_set_focus(handle, "pick"));
-              result = result + number(dialog_set_focus(handle, "nothing"));
+              result = result + " " +
+                  number(bool_to_int(dialog_set_focus(handle, "bg")));
+              result = result +
+                  number(bool_to_int(dialog_set_focus(handle, "pick")));
+              result = result +
+                  number(bool_to_int(dialog_set_focus(handle, "nothing")));
               dialog_free(handle);
               return result;
           }
@@ -5265,7 +5269,7 @@ primitive which waits for the person returns 0.
       run dialog_swatch::focus
       result "fg 100"
       run dialog_swatch::bad
-      error dialog_swatch.cb:39:16: Dialog description: line 2: x is not an
+      error dialog_swatch.cb:42:16: Dialog description: line 2: x is not an
         int or color field defined above (in dialog_swatch::bad)
 
   [history_demo.cb]
@@ -9182,7 +9186,7 @@ is "YYYY-MM-DD HH:MM" in the local time of the file.
       Renames or moves a file or directory.  A target which exists is an error
       (nothing is replaced).  Between two file systems the tree is copied and
       then deleted; the names "/", "." and ".." and any name which ends in
-      them are refused.  Returns 1, or 0 with the reason kept.
+      them are refused.  Returns true, or false with the reason kept.
 
   copy_file (string from, string to, int flags)
       Copies a file, a symbolic link (as a link) or, with flag 2, a directory
@@ -9193,24 +9197,25 @@ is "YYYY-MM-DD HH:MM" in the local time of the file.
       or link is then replaced (a link is never written through) and a
       directory is merged.  The new file gets the mode of the old one, also a
       mode which cannot be written.  A copy which fails is removed again.
-      Returns 1, or 0 with the reason kept.
+      Returns true, or false with the reason kept.
 
   make_directory (string path, int parents)
       Makes a directory (mode 0777 less the umask).  With parents not 0 the
       directories on the way are made too, and one which exists is no error.
-      Returns 1, or 0 with the reason kept.
+      Returns true, or false with the reason kept.
 
   delete_file (string path, int flags)
       Deletes a file, a symbolic link (the link, never what it points to) or
       an empty directory; flag 1 deletes a directory with everything in it
       (more than 64 levels are refused).  It never asks: a macro asks first.
       The name "/", an empty name and any name which ends in "." or ".." are
-      refused.  Returns 1, or 0 with the reason kept.
+      refused.  Returns true, or false with the reason kept.
 
   chmod_file (string path, int mode)
       Sets the permission bits to the mode, a number from 0 to 07777 (write
       octal numbers with a leading 0 in a command string,
-      and atoi (text, 8) in a macro).  Returns 1, or 0 with the reason kept.
+      and atoi (text, 8) in a macro).  Returns true, or false with the reason
+      kept.
 
   dircache_forget (string path)
       Forgets the entries of a directory which dircache_put kept; an empty
@@ -9367,11 +9372,11 @@ is "YYYY-MM-DD HH:MM" in the local time of the file.
               return reason;
           }
 
-          static string digit(int n)
+          static string digit(bool flag)
           {
               string text;
 
-              sprintf(text, "%d", n);
+              sprintf(text, "%d", bool_to_int(flag));
               return text;
           }
 
@@ -9390,15 +9395,15 @@ is "YYYY-MM-DD HH:MM" in the local time of the file.
               output_file(work + "/src/f.txt");
               write_buffer();
               trail = digit(copy_file(work + "/src", work + "/copy", 0));
-              trail += digit(bool_to_int(index(why(), "is a directory") != 0));
+              trail += digit(index(why(), "is a directory") != 0);
               trail += digit(copy_file(work + "/src", work + "/copy", 2));
               trail += digit(rename_file(work + "/copy", work + "/moved"));
               trail += digit(rename_file(work + "/src", work + "/moved"));
-              trail += digit(bool_to_int(index(why(), "the file exists") != 0));
+              trail += digit(index(why(), "the file exists") != 0);
               trail += digit(delete_file(work + "/moved", 0));
               trail += digit(delete_file(work + "/moved", 1));
               trail += digit(delete_file("/", 1));
-              trail += digit(bool_to_int(index(why(), "refused") != 0));
+              trail += digit(index(why(), "refused") != 0);
               return trail;
           }
 
@@ -9918,13 +9923,13 @@ of the file system is not an error of the macro: it writes a message and gives
       not deliver them while a macro waits.  With no window only the jobs and
       the events go on, with a short rest.  A macro which waits for something
       that an event brings calls it in a loop; a key filter which takes the
-      keys keeps the editor from running commands meanwhile.  Returns 1 when
-      the editor goes on, 0 when the window was closed.
+      keys keeps the editor from running commands meanwhile.  Returns true when
+      the editor goes on, false when the window was closed.
 
   [step_demo.cb]
       module step_demo {
           // With no window the turn only gives the events of the core.
-          int one(void)
+          bool one(void)
           {
               return process_step();
           }
@@ -9932,7 +9937,7 @@ of the file system is not an error of the macro: it writes a message and gives
   [step_demo.expect]
       editor
       run step_demo::one
-      result 1
+      result true
 
   beep ()
       Rings the bell of the window.  Returns 1.

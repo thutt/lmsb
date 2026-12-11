@@ -127,8 +127,8 @@ module win_buffers {
         int doomed = create_buffer("unchanged", "", 0);
         string trail;
 
-        trail = number(delete_buffer_ask(doomed));
-        trail += number(delete_buffer_ask(doomed));
+        trail = number(bool_to_int(delete_buffer_ask(doomed)));
+        trail += number(bool_to_int(delete_buffer_ask(doomed)));
         return trail;
     }
 

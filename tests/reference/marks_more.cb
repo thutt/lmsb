@@ -55,11 +55,12 @@ module marks_more {
     string toggling(void)
     {
         string trail;
-        int first = mark(3);        // Drops a line mark: 1.
-        int second = mark(1);       // Another kind: the mark changes.
-        int third = mark(1);        // The same kind: the mark goes: 0.
+        bool first = mark(3);       // Drops a line mark: true.
+        bool second = mark(1);      // Another kind: the mark changes.
+        bool third = mark(1);       // The same kind: it goes: false.
 
-        sprintf(trail, "%d %d %d", first, second, third);
+        sprintf(trail, "%d %d %d", bool_to_int(first),
+                bool_to_int(second), bool_to_int(third));
         return trail;
     }
 

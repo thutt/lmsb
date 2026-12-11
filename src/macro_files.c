@@ -149,11 +149,11 @@ save(struct macro_call *call, struct macro_editor *ed)
 }
 
 
-/* write_buffer: write the file.  Returns 1 if it was written, else 0. */
+/* write_buffer: write the file.  Returns true if it was written, else false. */
 static int
 prim_write_buffer(struct macro_call *call)
 {
-    return macro_return_int(call, save(call, editor_of(call)));
+    return macro_return_bool(call, save(call, editor_of(call)) != 0);
 }
 
 

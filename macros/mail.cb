@@ -746,8 +746,8 @@ module mail {
         while (n < 100) {
             sprintf(name, "%s/lmsb-mail-%s-%d", base,
                     string_replace(time(), ":", "", 2, 1), n);
-            if (make_directory(name, 0) != 0) {
-                if (chmod_file(name, 448) != 0) {
+            if (make_directory(name, 0)) {
+                if (chmod_file(name, 448)) {
                     return name;
                 }
                 delete_file(name, 1);
