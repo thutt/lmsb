@@ -269,13 +269,20 @@ function main
     done;
     echo "inside" > "${work}/proj/sub/inner.txt";
     chmod 000 "${work}/proj/locked";
+    # The name of the work directory can be long, and a path longer than the
+    # window is cut on the screen; the window is wide enough for the whole
+    # path and some text (a cell is at most 12 pixels wide).
+    wide=$((${#work} + 70));
+    if (( wide < 80 )); then
+        wide=80;
+    fi;
     {
-        echo "window::columns = 80";
+        echo "window::columns = ${wide}";
         echo "window::rows = 30";
         echo "autosave = false";
     } > "${LMSB_CONFIG}";
 
-    Xvfb -screen 0 1280x800x24 -nolisten tcp -displayfd 3 \
+    Xvfb -screen 0 $((wide * 12 + 100))x800x24 -nolisten tcp -displayfd 3 \
         3>"${work}/display" 2>"${work}/xvfb.log" &
     xvfb_pid=${!};
     wait_for "the display" file_not_empty "${work}/display";
