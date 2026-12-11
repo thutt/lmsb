@@ -6729,10 +6729,12 @@ buffer; "void" macros return nothing.)
       The dialog of the roles (Shift-Ctrl-F10): a list of all the roles of the
       editor, each row the name of the role in its own colors with a patch of
       its foreground and one of its background, two color fields and the grid
-      of the 256 entries of the color table.  Load shows the colors of the
-      chosen role in the fields, and Set role gives the role the two colors
-      and keeps them in the configuration (colors::role::NAME).  Returns 1 if
-      a role was set, else 0.
+      of the 256 entries of the color table.  The fields show the colors of
+      the chosen role as soon as the choice moves, and Set role gives the role
+      the two colors and keeps them in the configuration (colors::role::NAME).
+      Returns 1 if a role was set, else 0.  A window smaller than 72 by 24
+      does not open the dialog; the status line says "Roles need a 72 by 24
+      window.".
   colorcmd::problem (int background, int foreground, int title,
                      int message, int error)
       The first fault of the five numbers as the message of BRIEF, or an

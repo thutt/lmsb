@@ -126,6 +126,7 @@ struct control {
     int pressable;                  /* A click on a swatch ends the dialog. */
     int cursor;                     /* A grid or color field: 0 to 255. */
     int roles;                      /* A list of the roles: see rolelist. */
+    int role_shown;                 /* The role in the fields, or minus one. */
     char refs[SAMPLE_REFS][DIALOG_NAME];    /* The fields of a sample. */
 };
 
@@ -165,6 +166,10 @@ dialog_mouse(struct layer *layer, const struct layer_event *event);
 
 static void
 dialog_close(struct layer *layer);
+
+
+static void
+roles_follow(struct dialog *dialog);
 
 
 static const struct layer_ops dialog_ops = {
@@ -772,12 +777,14 @@ parse_list(struct dialog *dialog, struct control *control, struct scan *scan,
 
 
 /*
- * Parse "rolelist NAME X Y WIDTH HEIGHT": a list box with one item for each
- * role of the color scheme (colors.h), item N being the role N.  Each row
- * shows the name of the role in the colors of the role, so that the places
- * where the foreground and the background of every role are chosen are all
- * on the screen, and two small patches at its end with the foreground and
- * the background of the role.  The value is the name of the role chosen.
+ * Parse "rolelist NAME X Y WIDTH HEIGHT FG BG": a list box with one item for
+ * each role of the color scheme (colors.h), item N being the role N.  Each
+ * row shows the name of the role in the colors of the role, so that the
+ * places where the foreground and the background of every role are chosen
+ * are all on the screen, and two small patches at its end with the
+ * foreground and the background of the role.  The value is the name of the
+ * role chosen.  The fields FG and BG are the color fields which show the
+ * colors of the chosen role; roles_follow sets them when the choice moves.
  */
 static int
 parse_rolelist(struct dialog *dialog, struct control *control,
@@ -810,6 +817,22 @@ parse_rolelist(struct dialog *dialog, struct control *control,
         return fail(message, "a list of roles is at least 12 wide and 3 "
                     "high");
     }
+    if (need_word(scan, &token, "the field of the foreground", message) != 0) {
+        return 1;
+    }
+    if (valid_name(token.text) == 0) {
+        return fail(message, "the field names must be letters, digits and "
+                    "underscores, 31 at most");
+    }
+    snprintf(control->field_fg, DIALOG_NAME, "%.31s", token.text);
+    if (need_word(scan, &token, "the field of the background", message) != 0) {
+        return 1;
+    }
+    if (valid_name(token.text) == 0) {
+        return fail(message, "the field names must be letters, digits and "
+                    "underscores, 31 at most");
+    }
+    snprintf(control->field_bg, DIALOG_NAME, "%.31s", token.text);
     if (next_token(scan, &token) != 0) {
         return fail(message, "nothing may follow a list of roles");
     }
@@ -824,6 +847,7 @@ parse_rolelist(struct dialog *dialog, struct control *control,
     }
     control->selected = 0;
     control->roles = 1;
+    control->role_shown = -1;
 
     return 0;
 }
@@ -3067,6 +3091,7 @@ dialog_key(struct layer *layer, const struct layer_event *event)
         }
     }
     focus_changed(dialog, old_focus);
+    roles_follow(dialog);
     if (dialog->done == 0) {
         draw_dialog(dialog);
     }
@@ -3266,6 +3291,7 @@ dialog_mouse(struct layer *layer, const struct layer_event *event)
         }
     }
     focus_changed(dialog, old_focus);
+    roles_follow(dialog);
     if (dialog->done == 0) {
         draw_dialog(dialog);
     }
@@ -3319,6 +3345,7 @@ dialog_open(struct dialog *dialog, int columns, int rows)
         dialog->focus = dialog->start_focus;
     }
     dialog->start_focus = -1;
+    roles_follow(dialog);
     draw_dialog(dialog);
 
     return dialog->layer;
@@ -3712,6 +3739,39 @@ dialog_set_items(struct dialog *dialog, const char *name, char *const *items,
     }
 
     return rc;
+}
+
+
+/* The color fields of a list of the roles show the colors of the chosen
+ * role.  This runs after each key and mouse event and when the dialog opens;
+ * the fields are set only when the choice has moved since the last time. */
+static void
+roles_follow(struct dialog *dialog)
+{
+    const struct color_scheme *scheme = colors_active();
+    struct control *control = NULL;
+    unsigned int role;
+    int i;
+
+    for (i = 0; i < dialog->count; i++) {
+        if (dialog->controls[i].type == CONTROL_LIST &&
+            dialog->controls[i].roles != 0) {
+            control = &dialog->controls[i];
+            break;
+        }
+    }
+    if (control == NULL) {
+        return;
+    }
+    if (control->selected < 0 || control->selected == control->role_shown) {
+        return;
+    }
+    role = conv_uint(control->selected);
+    control->role_shown = control->selected;
+    set_int(dialog, control->field_fg,
+            colors_role_entry(scheme, role, 0));
+    set_int(dialog, control->field_bg,
+            colors_role_entry(scheme, role, 1));
 }
 
 

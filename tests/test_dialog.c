@@ -2714,6 +2714,66 @@ test_color_field(void)
 }
 
 
+/* A list of the roles: the two color fields it names show the colors of the
+ * chosen role when the dialog opens and each time the choice moves. */
+static void
+test_roles_list(void)
+{
+    static const char *const bad[] = {
+        "dialog 66 21 \"T\"\nrolelist r 0 1 30 15\n",
+        "dialog 66 21 \"T\"\nrolelist r 0 1 30 15 fg\n",
+        "dialog 66 21 \"T\"\nrolelist r 0 1 30 15 fg bg x\n",
+        "dialog 66 21 \"T\"\nrolelist r 0 1 30 15 fg \"b g\"\n"
+    };
+    const struct color_scheme *scheme = colors_active();
+    struct fixture fx;
+    char name[DIALOG_LABEL];
+    int64_t value = -1;
+    size_t i;
+
+    for (i = 0; i < sizeof bad / sizeof bad[0]; i++) {
+        struct dialog *dialog = NULL;
+        char error[200];
+
+        CHECK(dialog_parse(bad[i], &dialog, error, sizeof error) != 0);
+        CHECK(dialog == NULL);
+    }
+
+    open_text(&fx, "dialog 66 21 \"T\"\nrolelist roles 0 1 30 15 fg bg\n"
+              "color fg 13 17 8 0\ncolor bg 13 18 8 0\n"
+              "button done 22 19 \"Done\" default\n");
+    CHECK(dialog_focus_name(fx.dialog, name, sizeof name) == 0);
+    CHECK(strcmp(name, "roles") == 0);
+    CHECK(dialog_get_int(fx.dialog, "fg", &value) == 0);
+    CHECK(value == colors_role_entry(scheme, 0, 0));
+    CHECK(dialog_get_int(fx.dialog, "bg", &value) == 0);
+    CHECK(value == colors_role_entry(scheme, 0, 1));
+
+    /* Down moves the choice to the role 1, Down again to the role 2, and
+     * Up back to the role 1: the fields follow each move. */
+    key(&fx, "Down");
+    CHECK(dialog_get_int(fx.dialog, "fg", &value) == 0);
+    CHECK(value == colors_role_entry(scheme, 1, 0));
+    CHECK(dialog_get_int(fx.dialog, "bg", &value) == 0);
+    CHECK(value == colors_role_entry(scheme, 1, 1));
+    key(&fx, "Down");
+    CHECK(dialog_get_int(fx.dialog, "fg", &value) == 0);
+    CHECK(value == colors_role_entry(scheme, 2, 0));
+    key(&fx, "Up");
+    CHECK(dialog_get_int(fx.dialog, "fg", &value) == 0);
+    CHECK(value == colors_role_entry(scheme, 1, 0));
+    CHECK(dialog_get_int(fx.dialog, "bg", &value) == 0);
+    CHECK(value == colors_role_entry(scheme, 1, 1));
+
+    /* A key which does not move the choice leaves the fields as they are. */
+    CHECK(dialog_set_int(fx.dialog, "fg", 77) == 0);
+    key(&fx, "Tab");
+    key(&fx, "Shift-Tab");
+    CHECK(dialog_get_int(fx.dialog, "fg", &value) == 0 && value == 77);
+    close_fixture(&fx);
+}
+
+
 /* All 256 colors are drawn: the front end paints each tile from the color
  * table of the screen over its two cells, and the cursor has marks at the
  * left and below. */
@@ -3174,6 +3234,7 @@ main(void)
     test_grid_hover();
     test_grid_keys();
     test_color_field();
+    test_roles_list();
     test_grid_enter();
     test_grid_mouse();
     test_controls();
