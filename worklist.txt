@@ -3311,7 +3311,7 @@ C210 done    [R1 p3] Ctrl-G in a macro file lists the macros (owner, 2026-12-09:
              nothing in C changed.  Limit: the scan does not know where a module
              ends.  Tests: test_routine_scan, test_routines_all, scripts/
              xcbroutines.
-C211 open    [R1 p1] The roles dialog (Shift-Ctrl-F10) is confusing (owner,
+C211 done    [R1 p1] The roles dialog (Shift-Ctrl-F10) is confusing (owner,
              2026-12-09: "Ctrl-Shift-F10 is very confusing.  I don't think all
              the columns are properly presented on the dialog.").  The dialog is
              colorcmd::roles (macros/colorcmd.cb, roles_description): a list of
@@ -3344,6 +3344,19 @@ C211 open    [R1 p1] The roles dialog (Shift-Ctrl-F10) is confusing (owner,
              rows and the cells of the patches, a window script (xroles) with
              the keys of the manual, the manual of colorcmd::roles with the
              picture of the dialog as text.  M.
+
+             Done (c211-farm): the notice is whole on the status line at 60
+             by 20 and 70 by 20 ("Roles need a 72 by 24 window."; it was cut
+             at about 64 columns); the Load button is gone and the rolelist
+             names its two color fields ("rolelist roles 0 1 30 15 fg bg"), so
+             the fields show the chosen role at once (roles_follow in
+             src/dialog.c, run after each key and mouse event and on open).
+             Tests: test_roles_list (tests/test_dialog.c); scripts/xroles at
+             80 by 30, 72 by 24, 70 by 24, 70 by 20, 66 by 23 and 60 by 20.
+             Left of the decisions above: the fixed widths of the columns and
+             the hexadecimal beside each patch (2), the dialog as wide as the
+             window (4), the keys on the buttons (5), and a full manual
+             picture at the new layout (6).
 
 C212 open    [R1 p1] Test every macro, not only the ones the tests happen to run
              (owner, 2026-12-09: "create a worklist item to do a better job on

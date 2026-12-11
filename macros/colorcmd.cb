@@ -425,14 +425,13 @@ module colorcmd {
         source = source + "text 2 0 \"Role\"\n";
         source = source + "text 25 0 \"F\"\n";
         source = source + "text 27 0 \"B\"\n";
-        source = source + "rolelist roles 0 1 30 15\n";
+        source = source + "rolelist roles 0 1 30 15 fg bg\n";
         source = source + "text 0 17 \"&Foreground:\"\n";
         source = source + "color fg 13 17 8 0\n";
         source = source + "text 0 18 \"&Background:\"\n";
         source = source + "color bg 13 18 8 0\n";
         source = source + "button set 0 19 \"Set &role\"\n";
-        source = source + "button load 13 19 \"&Load\"\n";
-        source = source + "button done 22 19 \"Done\" default\n";
+        source = source + "button done 13 19 \"Done\" default\n";
         source = source + "text 0 20 \"Pick a role, then a grid color, then ";
         source = source + "Set role.\"\n";
         source = source + "grid colors 34 0\n";
@@ -441,21 +440,10 @@ module colorcmd {
     }
 
 
-    /* Show the colors of the role which is chosen in the two fields. */
-    static void load_role(int handle)
-    {
-        string name;
-
-        dialog_get(handle, "roles", name);
-        dialog_set_int(handle, "fg", color_role_entry(name, 0));
-        dialog_set_int(handle, "bg", color_role_entry(name, 1));
-    }
-
-
     /* The command roles: the places of the colors of all the roles of the
-     * editor.  "Load" shows the colors of the chosen role in the fields,
-     * the grid sets a field, and "Set role" gives the role the two colors
-     * and keeps them in the configuration.  Returns 1 if a role was set. */
+     * editor.  The two fields show the colors of the chosen role, and the
+     * grid sets a field; "Set role" gives the role the two colors and keeps
+     * them in the configuration.  Returns 1 if a role was set. */
     int roles(void)
     {
         string button;
@@ -472,19 +460,16 @@ module colorcmd {
             return 0;
         }
         if (columns < 72 || rows < 24) {
-            error("Roles need a window of 72 by 24 or larger.");
+            error("Roles need a 72 by 24 window.");
 
             return 0;
         }
         handle = dialog_create(roles_description());
-        load_role(handle);
         changed = 0;
         done = 0;
         while (done == 0) {
             if (dialog_run(handle, button) == 0) {
                 done = 1;
-            } else if (button == "load") {
-                load_role(handle);
             } else if (button == "set") {
                 dialog_get(handle, "roles", name);
                 if (color_role_set(name, dialog_get_int(handle, "fg"),

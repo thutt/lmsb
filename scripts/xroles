@@ -23,8 +23,10 @@
 # row); the fields Foreground and Background, the buttons and the line which
 # says what to do are there; the keys Down moves the mark of the chosen role;
 # the patches of the role text have the colors of its configuration entry
-# (red and blue); and the grid has 256 colors.  Windows of 70 by 24 and of
-# 66 by 23 do not open the dialog; they show the notice about the size.  It
+# (red and blue); and the grid has 256 colors.  Windows of 70 by 24, 70 by
+# 20, 66 by 23 and 60 by 20 do not open the dialog; they show the whole
+# notice about the size on the status line.  The dialog has no Load button.
+# It
 # needs Xvfb, xdotool, xwd, ImageMagick (convert) and python3 with PIL, and a
 # DEBUG build in the build directory of the environment (scripts/setup).
 # Usage:
@@ -145,6 +147,7 @@ function check_layout
     screen_has "Background:" || fail "no field Background at ${size}";
     screen_has "Set role" || fail "no button Set role at ${size}";
     screen_has "Done" || fail "no button Done at ${size}";
+    screen_lacks "Load" || fail "the button Load is still at ${size}";
     screen_has "Pick a role, then a grid color, then Set role." ||
         fail "no line which says what to do at ${size}";
     echo "xroles: the dialog at ${size} has the columns and the rows";
@@ -195,7 +198,8 @@ function run_small
     xdotool mousemove 300 300;
     sleep 1;
     xdotool keydown 37 keydown 50 key 76 keyup 50 keyup 37;
-    wait_for "the notice of the size" screen_has "Roles need a window";
+    wait_for "the notice of the size" \
+        screen_has "Roles need a 72 by 24 window.";
     screen_lacks "Color roles" || fail "the dialog opens in a small window";
     echo "xroles: the small window at ${columns} by ${rows} has the notice";
     stop_lmsb;
@@ -317,7 +321,9 @@ function main
     run_size 80 30;
     run_size 72 24;
     run_small 70 24;
+    run_small 70 20;
     run_small 66 23;
+    run_small 60 20;
     echo "xroles: ok";
 }
 
