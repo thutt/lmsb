@@ -31,6 +31,7 @@
 #include "layer.h"
 #include "macro_config.h"
 #include "macro_dialog.h"
+#include "mouse_text.h"
 #include "session_helpers.h"
 #include "session_prims.h"
 
@@ -803,6 +804,13 @@ static const char edge_source[] =
     "    {\n"
     "        return inq_buffer_size(find_buffer(\"Routines\"));\n"
     "    }\n"
+    "    int line(void)\n"
+    "    {\n"
+    "        int l;\n"
+    "        int c;\n"
+    "        inq_position(l, c);\n"
+    "        return l;\n"
+    "    }\n"
     "    int nothing(void)\n"
     "    {\n"
     "        return 0;\n"
@@ -924,6 +932,31 @@ test_edges(void)
     run("move_abs 2 1");
     CHECK(run("routines::choose_key") == 6);
     CHECK(run("inq_buffer") == source);
+    press_ctrl_g();
+    pump_timed();
+
+    /* A click on a line of the list goes to its routine too. */
+    {
+        struct mouse_event event;
+        int tx;
+        int ty;
+        int width;
+        int height;
+
+        windows_text_rect(&editor.windows, editor.windows.current, &tx, &ty,
+                          &width, &height);
+        memset(&event, 0, sizeof event);
+        event.action = MOUSE_PRESS;
+        event.button = 1;
+        event.column = tx + 2;
+        event.row = ty + 1;
+        event.clicks = 1;
+        mouse_handle(&editor, &event);
+        event.action = MOUSE_RELEASE;
+        mouse_handle(&editor, &event);
+        CHECK(run("inq_buffer") == source);
+        CHECK(run("edge::line") == 6);
+    }
     press_ctrl_g();
     pump_timed();
     snprintf(command, sizeof command, "delete_buffer %d", conv_int(source));

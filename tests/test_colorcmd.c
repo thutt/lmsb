@@ -804,6 +804,10 @@ test_edges(void)
     script_reset(&script);
     key("Enter");
     CHECK(run("colorcmd::roles") == 0 && result_int == 0);
+    windows_resize(&editor.windows, 60, 20);
+    CHECK(run("colorcmd::roles") == 0 && result_int == 0);
+    CHECK(strstr(editor.message, "Roles need a 72 by 24 window.") != NULL);
+    windows_resize(&editor.windows, 80, 24);
     editor.macros.windows = NULL;
     CHECK(run("colorcmd::roles") == 0 && result_int == 0);
     CHECK(strstr(editor.message, "The roles need a screen.") != NULL);
@@ -829,9 +833,10 @@ test_edges(void)
 
 
 /* The language dialog (macros/langcfg.cb, item C212): a buffer with no
- * language, an indent and a tab stop out of range, a tab stop and the use of
- * tabs which change (and change back), nothing changed, a language with no
- * example, and no room for the buffer of the example. */
+ * language, an indent and a tab stop out of range, a line of the example
+ * with a backquote, a tab stop and the use of tabs which change (and change
+ * back), nothing changed, a language with no example, and no room for the
+ * buffer of the example. */
 static const char fill_source[] =
     "module lf {\n"
     "    int fill(void)\n"
@@ -883,6 +888,21 @@ test_langcfg(void)
     key("Enter");
     CHECK(run("langcfg::edit") == 0 && result_int == 0);
     CHECK(strstr(editor.message, "The language c is not changed.") != NULL);
+
+    /* A line of the example with a backquote (batch files have one). */
+    {
+        char note[PATH_MAX];
+
+        CHECK(file_set_path(&editor.file, "x.bat", note, sizeof note) ==
+              FILES_OK);
+        CHECK(run("inq_language") == 0);
+        CHECK_TEXT(result_text, "batch");
+        script_reset(&script);
+        key("Esc");
+        CHECK(run("langcfg::edit") == 0 && result_int == 0);
+        CHECK(file_set_path(&editor.file, "x.c", note, sizeof note) ==
+              FILES_OK);
+    }
 
     /* An indent and a tab stop out of range are refused, and the dialog
      * goes on until Cancel. */
