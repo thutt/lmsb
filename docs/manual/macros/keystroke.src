@@ -43,6 +43,13 @@ the message "Keystrokes remembered."; the key which stopped it is not
 recorded.  It gives 1 while recording.  While a playback runs it gives 0 and
 the message "Cannot record while playing back.".
 
+A recording holds at most 100000 keys.  When the 100000 keys are kept, the
+recording stops by itself, with no message: the key which would have been
+the 100001st is not kept, but it still reaches the editor.  The keys kept so
+far can be played back as they are.  {c:keystroke::state} gives 0 after the
+stop, and {c:keystroke::count} gives 100000.  A call of {c:remember} after
+the stop starts a new recording and throws the kept keys away.
+
 .h3 keystroke::playback [mac-keystroke-playback]
 {c:keystroke::playback 3} plays the recording three times.  The result is 0
 when every key worked, and otherwise one of these, each with a message:
@@ -60,9 +67,11 @@ Nothing is recorded during a playback.
 .h3 keystroke::save and keystroke::load [mac-keystroke-files]
 The commands take the name of a file.  The file is plain text with one key on
 each line in angle brackets, as in {c:<Alt-x>}; a key which makes text other
-than its name has the text after the key ({c:<space> x}).  A line with a
-{c:#} and an empty line are ignored.  Both give 1, or 0 with a message; a
-file with a bad key changes nothing.
+than its name has the text after the key ({c:<space> x}).  A line which
+begins with {c:#} and an empty line are ignored.  Both give 1, or 0 with a
+message; a file with a bad key changes nothing.  A file with more than
+100000 keys is refused with the message "FILE: too many keys." and the
+recording stays as it was.
 
 .h3 What is not recorded [mac-keystroke-notes]
 The keys which the repeat count uses up (the digits, {k:Esc} and {k:Ctrl-R})
