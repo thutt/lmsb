@@ -762,7 +762,41 @@ static const struct sample samples[] = {
       "greet --> [hello].\n"
       "greet(X) --> [hi].\n"
       "f(3).\n",
-      "module demo 1;pred f 2;pred g 6;dcg greet 7;pred f 9" }
+      "module demo 1;pred f 2;pred g 6;dcg greet 7;pred f 9" },
+    /* The macro language (C210): the module first and its macros after it
+     * in the order of the file, with the module name as a prefix; a static
+     * macro has its own kind; the braces of a body, a call and a variable
+     * of the module are no macros; the brace of a module or of a macro may
+     * stand on the next line. */
+    { "cb",
+      "// A line with the word module in a comment.\n"
+      "module alpha {\n"
+      "    int total;\n"
+      "    int add(int a, int b)\n"
+      "    {\n"
+      "        if (a > 0) {\n"
+      "            helper(a);\n"
+      "        }\n"
+      "        return a + b;\n"
+      "    }\n"
+      "    static void note(string s)\n"
+      "    {\n"
+      "        while (s != \"\") {\n"
+      "            message(s);\n"
+      "        }\n"
+      "    }\n"
+      "}\n"
+      "\n"
+      "module beta\n"
+      "{\n"
+      "    string name(void)\n"
+      "    {\n"
+      "        return name2(1);\n"
+      "    }\n"
+      "}\n"
+      "}\n",
+      "module alpha 2;macro alpha::add 4;static alpha::note 11;"
+      "module beta 19;macro beta::name 21" }
 };
 
 
@@ -810,7 +844,20 @@ static const struct mask_case mask_cases[] = {
     { "r",
       "setClass(\"Acc\")\n"
       "# setClass(\"Hid\")\n",
-      "class Acc 1", "" }
+      "class Acc 1", "" },
+    { "cb",
+      "/*\n"
+      "module ghost {\n"
+      "int hidden(int a)\n"
+      "*/\n"
+      "module real {\n"
+      "    // module shadow { int unseen(void)\n"
+      "    int shown(int a)\n"
+      "    {\n"
+      "        return a;\n"
+      "    }\n"
+      "}\n",
+      "module real 5;macro real::shown 7", "ghost" }
 };
 
 

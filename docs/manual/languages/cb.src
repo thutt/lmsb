@@ -109,17 +109,25 @@ The language has no template.  {k:Tab} inserts blanks up to the next tab stop,
 because {c:use-tabs} is false.
 
 .h2 The routine list [lang-cb-routines]
-The routine list of a macro file names the modules of the file: each line
-that has the word {c:module} followed by a name is a routine.  The functions
-inside a module are not listed.  {k:Ctrl-G} opens a list with the title
-{c:Routines}, a field {c:Filter:} and one row for each module, such as
-"routine    startup  (line 34)".  The letters typed narrow the list.
-{k:Enter} chooses the row and puts the cursor in the first column of its
-line; {k:Esc} shows "Cancelled."  A file with no module gives the message
-"There are no routines in this buffer."  {k:Ctrl-PgDn} goes to the next
-module below the cursor and shows its row; {k:Ctrl-PgUp} goes to the module
-before the cursor.  The messages "There is no next routine." and "There is no
-previous routine." are shown at the ends.
+The routine list of a macro file names each module and, after it, the macros
+of the module in the order of the file.  The rules are in
+{c:macros/lang/cb.routines}.  A macro is a line with a return type word, a
+name and a parenthesis, at the depth of the module, so a call or a variable in
+a module and anything inside the body of a macro is not listed, and neither is
+a word {c:module} in a comment or in a string.  The name of a macro is written
+with the name of its module, and a macro written with {c:static} has the kind
+{c:static}.  {k:Ctrl-G} writes the list in the read only buffer {c:Routines},
+one row for each module and macro, such as "module     startup  (line 34)",
+"macro      startup::first  (line 40)" and "static     startup::note  (line
+52)".  {k:Enter} or a click on a row goes to that line.  A file with no
+module and no macro gives the message "There are no routines in this buffer."
+{k:Ctrl-PgDn} goes to the next module or macro below the cursor and shows its
+row; {k:Ctrl-PgUp} goes to the one before the cursor.  The messages "There is
+no next routine." and "There is no previous routine." are shown at the ends.
+{k:Shift-Ctrl-G} lists the routines of all open buffers, so it shows the
+macros of every open macro file too.  The rules do not know where a module
+ends: a macro written after the closing brace of a module, outside any
+module, is shown with the name of the module before it.
 
 .h2 Keys [lang-cb-keys]
 .table 22 38
@@ -148,9 +156,9 @@ Key | What it does
 {k:Shift-F3} | Give the marked lines, or the cursor line, the indent that the
  | language says.
 {k:Shift-F4} | Insert the scrap and indent the inserted lines.
-{k:Ctrl-G} | List the modules of the file and go to the one chosen.
-{k:Ctrl-PgUp} | Go to the module before the cursor.
-{k:Ctrl-PgDn} | Go to the module after the cursor.
+{k:Ctrl-G} | List the modules and macros of the file and go to the one chosen.
+{k:Ctrl-PgUp} | Go to the module or macro before the cursor.
+{k:Ctrl-PgDn} | Go to the module or macro after the cursor.
 {k:Shift-F7} | Show the language of the buffer and its main parameters.
 {k:Ctrl-F3} | Choose the language of the buffer by its name.
 {k:Ctrl-F4} | Give the buffer the tab stops of its language again.

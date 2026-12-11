@@ -654,18 +654,46 @@ test_stop_and_big(void)
     stop();
 }
 
-/* A language with no rules file is read by its routine words, and a buffer
- * over highlight::limit is skipped with a line which says so. */
+/* The macro language (C210): the list has each module and, after it in the
+ * order of the file, its macros with the module name as a prefix, a static
+ * macro with its own kind; Ctrl-PgDn and Ctrl-PgUp walk the same list;
+ * Shift-Ctrl-G shows the macros of every open macro file; a buffer over
+ * highlight::limit is skipped with a line which says so. */
 static void
-test_words_and_limit(void)
+test_cb_macros(void)
 {
     char path[PATH_MAX * 2];
     char command[PATH_MAX * 3];
-    const char *text = "module alpha {\n    int x;\n}\n\nmodule beta {\n}\n";
+    const char *first =
+        "module alpha {\n"
+        "    int x;\n"
+        "    int one(int a)\n"
+        "    {\n"
+        "        if (a > 0) {\n"
+        "            return a;\n"
+        "        }\n"
+        "        return 0;\n"
+        "    }\n"
+        "}\n"
+        "\n"
+        "module beta {\n"
+        "    static int two(void)\n"
+        "    {\n"
+        "        return 2;\n"
+        "    }\n"
+        "}\n";
+    const char *second =
+        "module gamma {\n"
+        "    void three(void)\n"
+        "    {\n"
+        "    }\n"
+        "}\n";
+    size_t i;
+    int found = 0;
 
     start();
     helper_path(project, "w.cb", path, sizeof path);
-    CHECK(helper_put(path, text, strlen(text)) == 0);
+    CHECK(helper_put(path, first, strlen(first)) == 0);
     snprintf(command, sizeof command, "open_buffer \"%s\"", path);
     CHECK(run(command) == 1);
     run("probe::language");
@@ -673,15 +701,57 @@ test_words_and_limit(void)
     press_ctrl_g();
     pump_timed();
     fetch_rows();
-    CHECK(row_count == 2);
-    CHECK(row_count == 2 && strcmp(rows[0], "routine    alpha  (line 1)") == 0);
-    CHECK(row_count == 2 && strcmp(rows[1], "routine    beta  (line 5)") == 0);
+    CHECK(row_count == 4);
+    CHECK(row_count == 4 && strcmp(rows[0], "module     alpha  (line 1)") == 0);
+    CHECK(row_count == 4 &&
+          strcmp(rows[1], "macro      alpha::one  (line 3)") == 0);
+    CHECK(row_count == 4 && strcmp(rows[2], "module     beta  (line 12)") == 0);
+    CHECK(row_count == 4 &&
+          strcmp(rows[3], "static     beta::two  (line 13)") == 0);
+    free_rows();
+
+    /* The keys walk the list, from the macro file and not from the list. */
+    snprintf(command, sizeof command, "set_buffer %d",
+             conv_int(run("find_buffer \"w.cb\"")));
+    run(command);
+    run("move_abs 1 1");
+    CHECK(run("routines::next_key") == 3);
+    CHECK(run("routines::next_key") == 12);
+    CHECK(run("routines::next_key") == 13);
+    CHECK(run("routines::next_key") == 0);
+    CHECK(run("routines::prev_key") == 12);
+    CHECK(run("routines::prev_key") == 3);
+    CHECK(run("routines::prev_key") == 1);
+    CHECK(run("routines::prev_key") == 0);
+
+    /* All the buffers: the macros of every macro file. */
+    helper_path(project, "v.cb", path, sizeof path);
+    CHECK(helper_put(path, second, strlen(second)) == 0);
+    snprintf(command, sizeof command, "open_buffer \"%s\"", path);
+    CHECK(run(command) == 1);
+    press_shift_ctrl_g();
+    pump_timed();
+    fetch_rows();
+    for (i = 0; i < row_count; i++) {
+        if (strcmp(rows[i], "macro      gamma::three  (v.cb:2)") == 0 ||
+            strcmp(rows[i], "macro      alpha::one  (w.cb:3)") == 0 ||
+            strcmp(rows[i], "static     beta::two  (w.cb:13)") == 0 ||
+            strcmp(rows[i], "module     gamma  (v.cb:1)") == 0) {
+            found++;
+        }
+    }
+    CHECK(found == 4);
+    free_rows();
+
+    snprintf(command, sizeof command, "set_buffer %d",
+             conv_int(run("find_buffer \"v.cb\"")));
+    run(command);
     run("highlight_set_limit 10");
     press_ctrl_g();
     pump_timed();
     fetch_rows();
     CHECK(row_count == 1);
-    CHECK(row_count == 1 && strstr(rows[0], "Too big to read: w.cb") != NULL);
+    CHECK(row_count == 1 && strstr(rows[0], "Too big to read: v.cb") != NULL);
     free_rows();
     stop();
 }
@@ -715,7 +785,7 @@ main(void)
             test_all_lists(30, 3000);
             test_limit();
             test_stop_and_big();
-            test_words_and_limit();
+            test_cb_macros();
         }
     }
     /* END-NEW */

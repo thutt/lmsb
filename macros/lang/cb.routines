@@ -1,0 +1,38 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The symbol list rules of the macro language (worklist item C210).  A file
+# holds modules, and a module holds the macros: each is a return type word,
+# an optional static, a name and a parenthesis, at the depth of the module
+# (one brace in), so that a call or a declaration inside the body of a macro
+# is no macro.  The list has the module first and its macros after it in the
+# order of the file; the name of a macro is written MODULE::NAME ("qualify"),
+# and a static macro has the kind static.  The rules do not know where a
+# module ends: a macro written after the closing brace of a module, outside
+# any module, is shown with the prefix of the module before it.
+#
+# A module opens a scope with its next brace, so that its macros are found
+# and the bodies of the macros are not.  The first rule which matches a line
+# decides: the words of the control flow come first.  The rules read the line
+# without its comments and strings, so that the word module in them is no
+# module.
+container module
+outside-bodies macro static
+qualify module macro static
+rule skip ^\s*(if|else|while|for|do|switch|case|default| \
+    return|break|continue|loop)\b
+rule module ^\s*module\s+([A-Za-z_]\w*)
+rule static ^\s*static\s+[A-Za-z_]\w*\s+([A-Za-z_]\w*)\s*\(
+rule macro ^\s*[A-Za-z_]\w*\s+([A-Za-z_]\w*)\s*\(
