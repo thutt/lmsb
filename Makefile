@@ -168,7 +168,7 @@ VPATH := src:tests
 OBJ = $(O)/obj
 PROGRAM_OBJECTS = main args charwidth screen boxdraw ctldraw keynames buffer \
 	cursor xfront \
-	files prompt editor macro_lex macro_parse macro_vm macro_value \
+	files prompt editor macro_lex macro_parse macro_check macro_vm macro_value \
 	macro_lib macro_edit macro_files \
 	macro_system \
 	macro_core macro_events macro_timers macro_layers macro_jobs macro_socket macro_askpass macro_filehandler macro_maps macro_json macro_strings macro_bulk \

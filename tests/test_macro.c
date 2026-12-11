@@ -4206,6 +4206,66 @@ test_probe_primitives(void)
 }
 
 
+/* The sink of the coverage report: remembers each macro, line and state in a
+ * text, as the report of lmsbcb writes them ("m::a:3 ran;"). */
+static void
+coverage_text(void *context, const char *macro, int line, int ran)
+{
+    char *text = context;
+    size_t used = strlen(text);
+
+    snprintf(text + used, 400 - used, "%s:%d %s;", macro, line,
+             ran != 0 ? "ran" : "never");
+}
+
+
+/* The count of the statements run (worklist item C212): the report of one
+ * file, and the report of every module of the engine (a file of NULL), which
+ * the program writes when it ends if LMSB_COVERAGE_OUT names a file. */
+static void
+test_coverage_report_all(void)
+{
+    struct macro_engine *e = new_engine();
+    struct macro_error error;
+    struct macro_value result;
+    char text[400] = "";
+    size_t macros = 0;
+    const char *first = "module cva {\n    void f(void)\n    {\n"
+        "        int x = 1;\n        if (x > 0) {\n            x++;\n"
+        "        }\n    }\n}\n";
+    const char *second = "module cvb {\n    int g(void)\n    {\n"
+        "        return 1;\n    }\n}\n";
+
+    macro_set_coverage(e, 1);
+    CHECK(macro_load_string(e, "cva.cb", first, strlen(first), &error) == 0);
+    CHECK(macro_load_string(e, "cvb.cb", second, strlen(second), &error) ==
+          0);
+    memset(&result, 0, sizeof result);
+    CHECK(macro_call(e, "cva::f", NULL, 0, &result, &error) == 0);
+    macro_value_clear(&result);
+
+    /* One file: its macros only. */
+    CHECK(macro_coverage_report(e, "cvb.cb", coverage_text, text, &macros) ==
+          0);
+    CHECK(macros == 1);
+    CHECK_TEXT(text, "cvb::g:3 never;cvb::g:4 never;");
+
+    /* Every module: the macros of both files. */
+    text[0] = '\0';
+    macros = 0;
+    CHECK(macro_coverage_report(e, NULL, coverage_text, text, &macros) == 0);
+    CHECK(macros == 2);
+    CHECK(strstr(text, "cvb::g:4 never;") != NULL);
+    CHECK(strstr(text, "cva::f:4 ran;") != NULL);
+    CHECK(strstr(text, "cva::f:6 ran;") != NULL);
+
+    /* A file which is not loaded is still reported as missing. */
+    CHECK(macro_coverage_report(e, "none.cb", coverage_text, text, &macros) !=
+          0);
+    macro_engine_free(e);
+}
+
+
 /* goto_old_line: the numbers which the lines had when the text was loaded
  * or last saved. */
 static void
@@ -4343,6 +4403,7 @@ main(void)
     test_real_macro();
     test_system_primitives();
     test_tab_primitives();
+    test_coverage_report_all();
     test_macro_table_primitives();
     test_probe_primitives();
     test_goto_old_line();

@@ -751,7 +751,7 @@ macro_coverage_report(struct macro_engine *engine, const char *file,
     for (module = engine->modules; module != NULL; module = module->next) {
         size_t i;
 
-        if (strcmp(module->file, file) != 0) {
+        if (file != NULL && strcmp(module->file, file) != 0) {
             continue;
         }
         loaded = 1;

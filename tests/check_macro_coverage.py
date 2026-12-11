@@ -26,7 +26,9 @@
 # --coverage).  EXCEPTIONS lists the lines which no test runs and which are
 # marked "not testable": one line for each, with the macro, the line and a
 # reason, as "module::macro LINE reason".  The checks are:
-# 1. the summary line of the report agrees with the lines of the report;
+# 1. the summary line of the report agrees with the lines of the report (a
+#    line which starts with a number sign is a comment: the merged report
+#    lists the window scripts so);
 # 2. every line of the exceptions file is well formed, has a reason, is not
 #    repeated, and names a line which the report gives as "never": a line
 #    which runs needs no exception, and a line which is not in the report is
@@ -50,6 +52,8 @@ def read_report(lines):
     summary = None
     problems = []
     for text in lines:
+        if text.startswith("#"):
+            continue
         match = LINE.match(text)
         if match is not None:
             key = (match.group(1), int(match.group(2)))
@@ -125,6 +129,8 @@ def selftest():
     assert unlisted == 1, unlisted
     problems, _ = check(report, ["m::a 3 wrong: it runs"])
     assert any("runs" in p for p in problems), problems
+    problems, _ = check(report + ["# window script xdemo: ran"], [])
+    assert problems == [], problems
     problems, _ = check(report, ["m::c 1 stale: no line"])
     assert any("not a line" in p for p in problems), problems
     problems, _ = check(report, ["m::a 4"])

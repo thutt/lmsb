@@ -427,9 +427,10 @@ typedef void (*macro_coverage_sink)(void *context, const char *macro,
 
 /*
  * Give, for each user macro of the module loaded from "file", each line which
- * has a statement, and whether any statement of that line ran.  "macros"
- * receives the number of macros given.  Returns zero, or nonzero if no module
- * has that file; 2 if memory ran out.
+ * has a statement, and whether any statement of that line ran.  A "file" of
+ * NULL gives the macros of every module.  "macros" receives the number of
+ * macros given.  Returns zero, or nonzero if no module has that file; 2 if
+ * memory ran out.
  */
 int
 macro_coverage_report(struct macro_engine *engine, const char *file,

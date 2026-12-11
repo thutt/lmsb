@@ -56,7 +56,11 @@
 #   macro-coverage  Run every macro of the program which takes no argument
 #                 with the count of the statements on, write the report to
 #                 BUILD_DIR/macro-coverage.txt and check it against
-#                 tests/macro-coverage-exceptions.txt.  Not part of verify:
+#                 tests/macro-coverage-exceptions.txt.  A debug build also
+#                 runs every window script once with the count on
+#                 (lmsb-window-coverage) and merges the lines which they
+#                 ran into the report (tests/merge_macro_coverage.py).
+#                 Not part of verify:
 #                 run it before a merge into a main branch and nightly.
 #   check-tools   Report the programs and libraries that are missing.
 #   help          List the commands and the targets of make.
@@ -202,6 +206,7 @@ function verify
         "${source_tree}" "${LMSB_BUILD_ROOT}/debug/lmsbcb";
     "${here}/lmsb-check-macros";
     python3 -I -B "${source_tree}/tests/check_macro_coverage.py" --selftest;
+    python3 -I -B "${source_tree}/tests/merge_macro_coverage.py" --selftest;
     echo "== license notices";
     python3 -I -B "${source_tree}/tests/check_notices.py" "${source_tree}";
     echo "== program name";
@@ -283,7 +288,20 @@ function main
         macro-coverage)
             need_environment;
             "${here}/lmsb-check-macros" --coverage \
-                "${LMSB_BUILD_DIR}/macro-coverage.txt";
+                "${LMSB_BUILD_DIR}/macro-coverage-unit.txt";
+            if [[ "${LMSB_BUILD_TYPE}" == "debug" ]]; then
+                "${here}/lmsb-window-coverage" \
+                    "${LMSB_BUILD_DIR}/window-coverage";
+                python3 -I -B "${source_tree}/tests/merge_macro_coverage.py" \
+                    "${LMSB_BUILD_DIR}/macro-coverage-unit.txt" \
+                    "${LMSB_BUILD_DIR}/window-coverage" \
+                    "${LMSB_BUILD_DIR}/macro-coverage.txt";
+            else
+                cp "${LMSB_BUILD_DIR}/macro-coverage-unit.txt" \
+                    "${LMSB_BUILD_DIR}/macro-coverage.txt";
+                echo "# window scripts: not run (only a debug build counts)" \
+                    >> "${LMSB_BUILD_DIR}/macro-coverage.txt";
+            fi;
             python3 -I -B "${source_tree}/tests/check_macro_coverage.py" \
                 "${LMSB_BUILD_DIR}/macro-coverage.txt" \
                 "${source_tree}/tests/macro-coverage-exceptions.txt";;
