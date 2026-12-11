@@ -76,6 +76,7 @@ static const char probe_source[] =
     "        inq_scrap_text(s1, n1);\n"
     "        return n1;\n"
     "    }\n"
+
     "    string scrap_text(void)\n"
     "    {\n"
     "        s1 = \"\";\n"
@@ -438,6 +439,47 @@ test_ring_keys(void)
     script_reset(&script);
     press("Shift-Ins", "", MOD_SHIFT);
     CHECK(strstr(editor.message, "scrap ring is empty") != NULL);
+    stop();
+}
+
+
+/* A ring which cannot give the scrap which was chosen (a stand-in module
+ * for the ring which lists one scrap and refuses to use it): Shift-Ins and
+ * Ctrl-Ins do nothing (item C212). */
+static const char stub_ring[] =
+    "module session_ring {\n"
+    "    int count(void)\n"
+    "    {\n"
+    "        return 1;\n"
+    "    }\n"
+    "    string label(int n)\n"
+    "    {\n"
+    "        return \"stub\";\n"
+    "    }\n"
+    "    int use(int n)\n"
+    "    {\n"
+    "        return 0;\n"
+    "    }\n"
+    "}\n";
+
+
+static void
+test_ring_changes(void)
+{
+    struct macro_error error;
+
+    start();
+    CHECK(macro_load_string(editor.engine, "session_ring.cb", stub_ring,
+                            strlen(stub_ring), &error) == 0);
+    script_reset(&script);
+    enter();
+    CHECK(run("scrapper::paste_key") == 0);
+    CHECK(run("probe::text") == -999);
+    CHECK_TEXT(result_text, "");
+    script_reset(&script);
+    enter();
+    CHECK(run("scrapper::pick_key") == 0);
+    CHECK(strstr(editor.message, "The scrap is now the one chosen.") == NULL);
     stop();
 }
 
@@ -1428,6 +1470,7 @@ main(void)
     CHECK(mkdir(project, 0700) == 0);
     CHECK(chdir(project) == 0);
     test_ring_keys();
+    test_ring_changes();
     test_state_round_trip();
     test_recent_files();
     test_recent_after_restore();

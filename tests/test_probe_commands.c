@@ -1394,6 +1394,17 @@ test_key_editor_menus(void)
     CHECK_STR(string_of("th::assignment \"<Alt-F6>\""), "top_of_buffer");
     CHECK(strstr(file_text_of(user_path), "<Alt-F6>") != NULL);
 
+    /* Esc at the question of the command adds nothing. */
+    CHECK(run("tb::push_key \"<Alt-F7>\"", NULL) == 0);
+    press_with("Shift-F9", "Enter Esc Esc");
+    CHECK(seen_has("Command of <Alt-F7>:"));
+    CHECK_STR(string_of("th::assignment \"<Alt-F7>\""), "");
+
+    /* The command which shows a key: its name and its numbers (C212). */
+    CHECK(run("tb::push_key \"<a>\"", NULL) == 0);
+    press_with("Ctrl-F9", "Enter");
+    CHECK(seen_has("<a>   (number 97, hexadecimal 61)"));
+
     /* The key which was added runs at once. */
     type_text("one");
     press("Home");
