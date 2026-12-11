@@ -96,6 +96,13 @@ macro_set_condition_mode(struct macro_engine *engine,
 }
 
 
+void
+macro_set_coverage(struct macro_engine *engine, int on)
+{
+    engine->coverage = on != 0;
+}
+
+
 /* Unload a module: run its _final, drop its macros, free it.  See below. */
 static void
 module_remove(struct macro_engine *engine, struct macro_module *module,
@@ -1947,6 +1954,9 @@ exec(struct macro_engine *e, struct macro_frame *f, struct macro_node *n)
 {
     if (step_over(e, n) != 0) {
         return EX_ERROR;
+    }
+    if (e->coverage != 0) {
+        n->hits++;
     }
     switch (n->kind) {
     case N_EXPR:

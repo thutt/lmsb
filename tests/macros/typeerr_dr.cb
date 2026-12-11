@@ -1,0 +1,41 @@
+/*
+ * Copyright (c) 2026 Logic Magicians Software
+ *
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * Test input for the static check of types.  It is the text of dired::is_root
+ * before commit 176650c: an int macro which returns the result of a
+ * comparison.  The check must report the return.
+ */
+
+module typeerr_dr {
+    /* Whether a directory is the root, which has no parent. */
+    static int is_root(string path)
+    {
+        string rest;
+        int at;
+
+        rest = path;
+        if (rest != "") {
+            at = index(rest, ":");
+            if (at > 0) {
+                rest = substr(rest, at + 1, strlen(rest));
+            }
+        }
+
+        return rest == "/";
+    }
+}

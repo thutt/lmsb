@@ -1,0 +1,41 @@
+/*
+ * Copyright (c) 2026 Logic Magicians Software
+ *
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * Test input for the static check of types.  It is the text of three
+ * comparisons given to number before commit 176650c.  The check must report
+ * each argument, which is a bool where number takes an int.
+ */
+
+module typeerr_bm {
+    /* The text of an int. */
+    static string number(int n)
+    {
+        return "" + n;
+    }
+
+
+    static string compare(int buffer, int other)
+    {
+        string trail;
+
+        trail = number(buffer != 0);
+        trail += " " + number(buffer == other);
+        trail += number(buffer != other);
+        return trail;
+    }
+}

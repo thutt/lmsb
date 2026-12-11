@@ -96,13 +96,27 @@ own directory under TMPDIR.
                          casts (tests/check_casts.py), that no test touches
                          the user's data (tests/check_isolation.py), then
                          prove that the source tree is unchanged
-                         (tests/tree_guard.py).
+                         (tests/tree_guard.py), and the types of every
+                         macro (check-macros, below).
   lmsb-build analyze     Run the static analyzer of gcc (-fanalyzer) over the
                          sources; it fails when it reports anything.
   lmsb-build harden      Check the hardening of the programs of this build
                          type (see below).
   lmsb-build clean       Remove the products of this type from the build
                          directory.
+  lmsb-build check-macros
+                         Check the types of every macro of the program
+                         without running it (lmsbcb --check over macros/
+                         and tests/macros, except the typeerr_ inputs of
+                         tests/check_macro_types.py).  verify runs it.
+  lmsb-build macro-coverage
+                         Run every macro which takes no argument with the
+                         count of the statements on, write the report to
+                         BUILD_DIR/macro-coverage.txt and check it against
+                         tests/macro-coverage-exceptions.txt, one line and
+                         one reason for each line which no test runs.  It
+                         is not part of verify: run it before a merge into
+                         a main branch and nightly.
   lmsb-build check-tools Report the missing programs, libraries and fonts.
   lmsb-build help        List the commands and the targets of make.
 
@@ -149,6 +163,10 @@ list and the reasons are in the Makefile).  It is used by setting CC:
 lmsb-build verify also builds and tests the debug type with clang, in
 BUILD_ROOT/clang, when clang is installed and CC is not clang already.
 lmsb-build check-tools lists clang.
+
+A new macro needs a test that runs it.  The check-macros result must be
+clean, and the lines which macro-coverage reports as never run need a test
+or a line in tests/macro-coverage-exceptions.txt.
 
 Hardening
 ---------

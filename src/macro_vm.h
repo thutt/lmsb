@@ -135,6 +135,7 @@ struct macro_engine {
     int failed;
     int running;
     enum macro_condition_mode condition_mode;
+    int coverage;                       /* Count the statements run. */
     struct macro_lint_place lint_seen[MAX_LINT_PLACES];
     size_t lint_count;
 

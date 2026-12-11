@@ -163,6 +163,7 @@ node_new(struct parser *p, enum node_kind kind, const struct macro_token *tok)
     node->line = tok->line;
     node->column = tok->column;
     node->file = tok->file;
+    node->hits = 0;
     return node;
 }
 

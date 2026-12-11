@@ -632,10 +632,22 @@ test_files(void)
     enum files_status status = FILES_OK;
     struct macro_value result;
     struct macro_error error;
+    char saved[PATH_MAX];
+    char work[256];
+    const char *base = getenv("TMPDIR");
 
+    /* The macros of core_files name their files relative to the directory
+     * of the process, so the test runs in a directory of its own, under
+     * TMPDIR, and not in the directory where the test is started. */
+    CHECK(getcwd(saved, sizeof saved) != NULL);
+    snprintf(work, sizeof work, "%s/corefilesXXXXXX",
+             base != NULL && base[0] != '\0' ? base : "/tmp");
+    CHECK(mkdtemp(work) != NULL);
+    CHECK(chdir(work) == 0);
     env_start(&env, "");
     if (load_module(env.engine, "core_files") != 0) {
         env_stop(&env);
+        CHECK(chdir(saved) == 0);
 
         return;
     }
@@ -689,6 +701,7 @@ test_files(void)
     macro_system_release(&env.editor);
     file_release(&env.file);
     buffer_free(env.buffer);
+    CHECK(chdir(saved) == 0);
 }
 
 
