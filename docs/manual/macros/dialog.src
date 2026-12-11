@@ -59,11 +59,11 @@ Enter presses OK and closes the dialog.  The function returns 1.
 text and the buttons Yes and No.  The dialog is at least 17 columns wide.
 .table 22 38
 Key | Result
-{k:Alt-Y} | The dialog closes; the function returns 1.
-{k:Enter} | The default button is Yes: the function returns 1.
-{k:Alt-N} | The dialog closes; the function returns 0.
-{k:Esc} | The dialog closes; the function returns 0.
-{k:Tab}, {k:Space} | Move to the button No and press it; 0.
+{k:Alt-Y} | The dialog closes; the function returns true.
+{k:Enter} | The default button is Yes: the function returns true.
+{k:Alt-N} | The dialog closes; the function returns false.
+{k:Esc} | The dialog closes; the function returns false.
+{k:Tab}, {k:Space} | Move to the button No and press it; false.
 .end
 A plain {k:y} or {k:n} does not answer: the dialog stays open.
 
@@ -72,8 +72,8 @@ A plain {k:y} or {k:n} does not answer: the dialog stays open.
 label above a field that holds the initial text, and the buttons OK and
 Cancel.  The dialog is at least 30 columns wide.  The fourth argument is a
 variable: after OK the function puts the text of the field in it and returns
-1.  After Cancel or {k:Esc} the function returns 0 and the variable is not
-changed.  The field is edited as a line of text: {k:Backspace} removes the
+true.  After Cancel or {k:Esc} the function returns false and the variable is
+not changed.  The field is edited as a line of text: {k:Backspace} removes the
 last character.
 
 .h3 dialog::ask_selected [mac-dialog-ask-selected]
