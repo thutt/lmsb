@@ -248,7 +248,8 @@ static int
 moved(struct macro_call *call, const struct view *view, size_t line,
       size_t column)
 {
-    return macro_return_int(call, view->line != line || view->column != column);
+    return macro_return_bool(call,
+                             view->line != line || view->column != column);
 }
 
 
@@ -813,7 +814,7 @@ prim_page_down(struct macro_call *call)
     size_t line = view->line;
 
     view_page_down(view);
-    return macro_return_int(call, view->line != line);
+    return macro_return_bool(call, view->line != line);
 }
 
 
@@ -824,7 +825,7 @@ prim_page_up(struct macro_call *call)
     size_t line = view->line;
 
     view_page_up(view);
-    return macro_return_int(call, view->line != line);
+    return macro_return_bool(call, view->line != line);
 }
 
 
@@ -1006,8 +1007,9 @@ prim_read(struct macro_call *call)
 static int
 prim_inq_modified(struct macro_call *call)
 {
-    return macro_return_int(call,
-                            buffer_modified(editor_of(call)->view->buffer));
+    return macro_return_bool(call,
+                             buffer_modified(editor_of(call)->view->buffer) !=
+                             0);
 }
 
 

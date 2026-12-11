@@ -964,7 +964,7 @@ module ide {
             return reason;
         }
         force = bool_value;
-        if (!force && inq_modified() != 0) {
+        if (!force && inq_modified()) {
             return "The buffer has changes which are not saved; save first " +
                 "or give \"force\":true.";
         }

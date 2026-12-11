@@ -1211,9 +1211,9 @@ prim_get_parm(struct macro_call *call)
         if (macro_out_value(call, 1, &frame->args[n].value) != 0) {
             return 1;
         }
-        return macro_return_int(call, 1);
+        return macro_return_bool(call, true);
     }
-    return macro_return_int(call, 0);
+    return macro_return_bool(call, false);
 }
 
 

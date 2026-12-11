@@ -168,10 +168,10 @@ prim_exist(struct macro_call *call)
     struct stat info;
 
     if (name[0] == '\0' || complete_expand(name, path, sizeof path) != 0) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
 
-    return macro_return_int(call, stat(path, &info) == 0);
+    return macro_return_bool(call, stat(path, &info) == 0);
 }
 
 
@@ -674,11 +674,11 @@ prim_pid_alive(struct macro_call *call)
     int alive;
 
     if (number <= 0 || number > INT_MAX) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     alive = kill(pid, 0) == 0 || errno == EPERM;
 
-    return macro_return_int(call, alive);
+    return macro_return_bool(call, alive);
 }
 
 

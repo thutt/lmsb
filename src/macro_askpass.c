@@ -446,10 +446,10 @@ prim_askpass_was_cancelled(struct macro_call *call)
         return 1;
     }
 
-    return macro_return_int(call, core->service_on != 0 &&
-                            askpass_was_cancelled(&core->service,
-                                                  macro_arg_string(call, 0)) !=
-                            0);
+    return macro_return_bool(call, core->service_on != 0 &&
+                             askpass_was_cancelled(&core->service,
+                                                   macro_arg_string(call, 0)) !=
+                             0);
 }
 
 

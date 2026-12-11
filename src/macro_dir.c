@@ -1099,7 +1099,7 @@ prim_inq_dir_error(struct macro_call *call)
         return 1;
     }
 
-    return macro_return_int(call, error_text[0] != '\0');
+    return macro_return_bool(call, error_text[0] != '\0');
 }
 
 

@@ -57,11 +57,12 @@ module edit_move {
         return trail;
     }
 
-    // up, down, left and right give 1 if the cursor moved, else 0.
+    // up, down, left and right give true if the cursor moved.
     int stops(void)
     {
         top_of_buffer();
-        return up() * 10 + left() + down() * 100;
+        return bool_to_int(up()) * 10 + bool_to_int(left()) +
+            bool_to_int(down()) * 100;
     }
 
     string positions(void)

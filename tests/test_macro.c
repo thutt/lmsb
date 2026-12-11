@@ -1854,8 +1854,9 @@ test_functions(void)
                       " return x * 10 + strlen(y); }"), 84);
     CHECK_INT(run_int(e, "int pass(int a) { return a; }"
                       " int t() { int x = 3; pass(x); return x; }"), 3);
-    CHECK_INT(run_int(e, "int t(void) { int v = 0; return get_parm(0, v)"
-                      " * 10 + get_parm(1, v); }"), 0);
+    CHECK_INT(run_int(e, "int t(void) { int v = 0; return"
+                      " bool_to_int(get_parm(0, v)) * 10 +"
+                      " bool_to_int(get_parm(1, v)); }"), 0);
     expect_error(e, "int t() { int v; return get_parm(0, v, \"Name: \"); }",
                  "too many arguments for 'get_parm': it takes 2", 1, 25, "t");
     expect_error(e, "int t() { return get_parm(0); }", "too few arguments "
@@ -3469,16 +3470,21 @@ test_move_primitives(void)
                      " return l * 100 + c;"), 101);
 
     /* The moves up, down, left and right tell whether they moved. */
-    CHECK_INT(fx_int(&fx, "return up();"), 0);
-    CHECK_INT(fx_int(&fx, "return left();"), 0);
-    CHECK_INT(fx_int(&fx, "return down() * 100 + down() * 10 + down();"), 111);
+    CHECK_BOOL(fx_bool(&fx, "return up();"), false);
+    CHECK_BOOL(fx_bool(&fx, "return left();"), false);
+    CHECK_INT(fx_int(&fx, "return bool_to_int(down()) * 100 +"
+                     " bool_to_int(down()) * 10 + bool_to_int(down());"),
+              111);
     CHECK_INT(fx_int(&fx, "int l, c; inq_position(l, c); return l;"), 4);
-    CHECK_INT(fx_int(&fx, "return down();"), 0);
-    CHECK_INT(fx_int(&fx, "return down();"), 0);
-    CHECK_INT(fx_int(&fx, "return up() + up() + up() + up();"), 3);
-    CHECK_INT(fx_int(&fx, "return right() * 10 + right();"), 11);
+    CHECK_BOOL(fx_bool(&fx, "return down();"), false);
+    CHECK_BOOL(fx_bool(&fx, "return down();"), false);
+    CHECK_INT(fx_int(&fx, "return bool_to_int(up()) + bool_to_int(up()) +"
+                     " bool_to_int(up()) + bool_to_int(up());"), 3);
+    CHECK_INT(fx_int(&fx, "return bool_to_int(right()) * 10 +"
+                     " bool_to_int(right());"), 11);
     CHECK_INT(fx_int(&fx, "int l, c; inq_position(l, c); return c;"), 3);
-    CHECK_INT(fx_int(&fx, "return left() * 10 + left() + left();"), 11);
+    CHECK_INT(fx_int(&fx, "return bool_to_int(left()) * 10 +"
+                     " bool_to_int(left()) + bool_to_int(left());"), 11);
     CHECK_INT(fx_int(&fx, "if (down()) { return 7; } return 8;"), 7);
 
     /* The wanted column is kept by up and down, as the cursor module does. */
@@ -3553,8 +3559,8 @@ test_window_primitives(void)
                                   "line %02d\n", i));
     }
     fixture_init(&fx, text);
-    CHECK_INT(fx_int(&fx, "return page_up();"), 0);
-    CHECK_INT(fx_int(&fx, "return page_down();"), 1);
+    CHECK_BOOL(fx_bool(&fx, "return page_up();"), false);
+    CHECK_BOOL(fx_bool(&fx, "return page_down();"), true);
     CHECK_INT(fx_int(&fx, "int l, c; inq_position(l, c); return l;"), 11);
     CHECK_INT(fx.view.top > 0, 1);
     CHECK_INT(fx_int(&fx, "move_abs(1, 3); top_of_window(); int l, c;"
@@ -3562,12 +3568,13 @@ test_window_primitives(void)
               conv_uint_to_int(fx.view.top) * 100 + 100 + 3);
     CHECK_INT(fx_int(&fx, "end_of_window(); int l, c; inq_position(l, c);"
                      " return l;"), conv_uint_to_int(fx.view.top + 10));
-    CHECK_INT(fx_int(&fx, "return page_up();"), 1);
+    CHECK_BOOL(fx_bool(&fx, "return page_up();"), true);
     CHECK_INT(fx_int(&fx, "move_abs(1, 1); int i; int n = 0;"
-                     " i = 0; while (i < 20) { n += page_down(); i++; }"
+                     " i = 0; while (i < 20) { n += bool_to_int(page_down());"
+                     " i++; }"
                      " return n;"), 6);
     CHECK_INT(fx_int(&fx, "int l, c; inq_position(l, c); return l;"), 61);
-    CHECK_INT(fx_int(&fx, "return page_down();"), 0);
+    CHECK_BOOL(fx_bool(&fx, "return page_down();"), false);
     fixture_done(&fx);
 }
 
@@ -3586,7 +3593,7 @@ test_edit_primitives(void)
     CHECK_INT(fx_int(&fx, "insert(\"100%%\"); return 1;"), 1);
     CHECK_TEXT_OF(&fx, "X5Y100%abc\ndef\n");
     CHECK_INT(fx_int(&fx, "insert(\"\"); return 1;"), 1);
-    CHECK_INT(fx_int(&fx, "return inq_modified();"), 1);
+    CHECK_BOOL(fx_bool(&fx, "return inq_modified();"), true);
 
     /* Text with a line end makes a new line. */
     fx_int(&fx, "top_of_buffer(); insert(\"A\\nB\"); return 0;");
@@ -3643,7 +3650,7 @@ test_edit_primitives(void)
     fixture_init(&fx, "one two");
     CHECK_INT(fx_int(&fx, "end_of_line(); int l, c; inq_position(l, c);"
                      " return c;"), 8);
-    CHECK_INT(fx_int(&fx, "return down();"), 0);
+    CHECK_BOOL(fx_bool(&fx, "return down();"), false);
     fx_int(&fx, "insert(\"!\"); return 0;");
     CHECK_TEXT_OF(&fx, "one two!");
     fixture_done(&fx);
@@ -3652,7 +3659,7 @@ test_edit_primitives(void)
     fixture_init(&fx, "");
     CHECK_INT(fx_int(&fx, "int l, c; inq_position(l, c); return l * 100 + c;"),
               101);
-    CHECK_INT(fx_int(&fx, "return up() + down() + left();"), 0);
+    CHECK_BOOL(fx_bool(&fx, "return up() || down() || left();"), false);
     fx_int(&fx, "insert(\"hello\"); return 0;");
     CHECK_TEXT_OF(&fx, "hello");
     fx_int(&fx, "top_of_buffer(); delete_line(); return 0;");

@@ -269,9 +269,9 @@ test_search_prims(void)
     CHECK(go(&fx, "int a; int b; int c; int d; int f; "
             "f = bool_to_int(inq_search_match(a, b, c, d)); "
             "return f * 10000 + a * 1000 + b * 100 + c * 10 + d;") == 11518);
-    CHECK(go(&fx, "string s; int f; f = inq_search_tag(1, s); "
+    CHECK(go(&fx, "string s; int f; f = bool_to_int(inq_search_tag(1, s)); "
             "if (s != \"w\") { return 100; } return f;") == 1);
-    CHECK(go(&fx, "string s; int f; f = inq_search_tag(5, s); "
+    CHECK(go(&fx, "string s; int f; f = bool_to_int(inq_search_tag(5, s)); "
             "if (s != \"\") { return 100; } return f;") == 0);
     CHECK(go(&fx, "string s; return inq_search_tag(10, s);") == BAD);
     CHECK(go(&fx, "string a, b, c; int f; f = inq_search_pattern(a, b, c); "
