@@ -950,6 +950,90 @@ test_isearch(void)
 }
 
 
+/* The less common paths of the search keys (item C212): the toggle of the
+ * block, the block in the question of a prompt, a translate whose
+ * replacement is cancelled, the incremental search with no pattern, a
+ * failure which wraps (and a failure which does not find it either), more
+ * keys than the trail keeps, Backspace with nothing to undo, and no screen. */
+static void
+test_search_edges(void)
+{
+    struct fixture fx;
+    int i;
+
+    start(&fx, "one\ntwo\nthree\nfour\nfive\n");
+    macro_core_set_layers(&fx.editor.core, &fx.stack);
+    run(&fx, "search::toggle_block");
+    CHECK_TEXT(fx.editor.message, "Block search on.");
+    CHECK(go(&fx, "return inq_search(\"block\");") == 1);
+
+    /* The search is limited to the block while the toggle is on. */
+    run(&fx, "move_abs 2 1");
+    run(&fx, "mark 3");
+    run(&fx, "move_abs 3 1");
+    script_type(&fx.script, "o");
+    script_key(&fx.script, "Enter", "\r", 0);
+    press(&fx, "F5", 0);
+    CHECK(cursor_is(&fx, 2, 3));
+    run(&fx, "search::toggle_block");
+    CHECK_TEXT(fx.editor.message, "Block search off.");
+    CHECK(go(&fx, "return inq_search(\"block\");") == 0);
+
+    /* A replacement which is cancelled changes nothing. */
+    script_reset(&fx.script);
+    script_type(&fx.script, "t");
+    script_key(&fx.script, "Enter", "\r", 0);
+    script_key(&fx.script, "Esc", "\033", 0);
+    run(&fx, "move_abs 1 1");
+    press(&fx, "F6", 0);
+    CHECK_TEXT(fx.editor.message, "Cancelled.");
+    CHECK(buffer_is(&fx, "one\ntwo\nthree\nfour\nfive\n"));
+
+    /* No pattern: Ctrl-s and Backspace do nothing. */
+    run(&fx, "move_abs 2 2");
+    run(&fx, "search::incremental");
+    send(&fx, "Backspace", "");
+    send(&fx, "Ctrl-s", "");
+    CHECK(cursor_is(&fx, 2, 2));
+    CHECK(layer_open(&fx) != 0);
+
+    /* A failure wraps to the top; a pattern which is not there stays
+     * failing and the cursor stays. */
+    send(&fx, "f", "f");
+    send(&fx, "o", "o");
+    send(&fx, "u", "u");
+    send(&fx, "r", "r");
+    CHECK(cursor_is(&fx, 4, 1));
+    send(&fx, "Ctrl-s", "");
+    send(&fx, "Ctrl-s", "");
+    CHECK(cursor_is(&fx, 4, 1));
+    send(&fx, "x", "x");
+    CHECK(cursor_is(&fx, 4, 1));
+    send(&fx, "Ctrl-s", "");
+    CHECK(cursor_is(&fx, 4, 1));
+    send(&fx, "Esc", "\033");
+    CHECK(layer_open(&fx) == 0);
+
+    /* More actions than the trail keeps: the search still works. */
+    run(&fx, "move_abs 1 1");
+    run(&fx, "search::incremental");
+    send(&fx, "t", "t");
+    for (i = 0; i < 260; i++) {
+        send(&fx, "Ctrl-s", "");
+    }
+    CHECK(layer_open(&fx) != 0);
+    send(&fx, "Esc", "\033");
+    CHECK(cursor_is(&fx, 1, 1));
+
+    /* No screen: an error and no layer. */
+    fx.editor.macros.windows = NULL;
+    editor_command(&fx.editor, "search::incremental");
+    CHECK_TEXT(fx.editor.message, "Incremental search needs a screen.");
+    CHECK(layer_open(&fx) == 0);
+    finish(&fx);
+}
+
+
 static void
 test_state(void)
 {
@@ -1027,6 +1111,7 @@ main(void)
     test_wrap();
     test_translate_keys();
     test_isearch();
+    test_search_edges();
     test_state();
     test_big();
     if (failures != 0) {
