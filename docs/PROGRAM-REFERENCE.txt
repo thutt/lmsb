@@ -148,6 +148,11 @@ Environment variables which lmsb reads:
   LMSB_SCREEN_DUMP  Debug builds only: the file to which the text of the
                     screen is written after every draw, so that a script can
                     check the screen.  A release build never writes it.
+  LMSB_COVERAGE_OUT Debug builds only: the file to which the program appends
+                    the lines of the macros which ran (module::macro:LINE:
+                    ran) when a module of macros is unloaded, for the
+                    report of lmsb-build macro-coverage.  A release build
+                    never writes it.
   LMSB_SSH_CONFIG   A file of the configuration of ssh, which is given to ssh
                     with -F in place of ~/.ssh/config for remote files (the
                     tests use it).  Not set: the configuration of the user.
