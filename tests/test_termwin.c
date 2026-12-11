@@ -117,6 +117,29 @@ wait_for_text(struct editor *editor, int id, const char *wanted)
 }
 
 
+/* Draw the screen of the editor again and again until the cell of column and
+ * row has the role, or until five seconds have passed.  The cursor of a
+ * terminal moves when the program's output is processed, which can be after
+ * the text of the output is seen, so a check of the cursor waits for it. */
+static int
+wait_for_role(struct editor *editor, struct screen *screen, int column,
+              int row, uint8_t role)
+{
+    int round;
+
+    for (round = 0; round < 50; round++) {
+        windraw_draw(&editor->windows, screen);
+        if (screen_cell(screen, column, row)->role == role) {
+            return 1;
+        }
+        editor_poll(editor);
+        poll(NULL, 0, 100);
+    }
+
+    return 0;
+}
+
+
 static int
 open_script(struct editor *editor, const char *body, const char *name)
 {
@@ -969,12 +992,14 @@ test_drawing(void)
     /* The title row has the name of the buffer; the cell under the cursor of
      * the terminal has the colors of the cursor. */
     CHECK(strncmp(text, "second", 6) == 0);
+    CHECK(wait_for_role(&ed, screen, 0, 3, ROLE_CURSOR) != 0);
     cell = screen_cell(screen, 0, 3);
     CHECK(cell->role == ROLE_CURSOR);
 
     /* The cursor is not drawn when the program hid it. */
     terms_send(&ed.terms, id, "\n", 1);
     CHECK(wait_for_text(&ed, id, "second") != 0);
+    CHECK(wait_for_role(&ed, screen, 0, 4, ROLE_CURSOR) != 0);
     ed.terms.table[0]->term->cursor_visible = 0;
     windraw_draw(&ed.windows, screen);
     cell = screen_cell(screen, 0, 3);
