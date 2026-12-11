@@ -184,9 +184,6 @@ module helpdata {
         while (length >= 2 && substr(text, length - 1, 2) == "\n\n") {
             length--;
         }
-        if (length == 1 && substr(text, 1, 1) == "\n") {
-            return "";
-        }
         if (length < strlen(text)) {
             return substr(text, 1, length);
         }
@@ -303,9 +300,6 @@ module helpdata {
         }
         if (rest == "") {
             return "the directive has no text";
-        }
-        if (strlen(rest) > 120) {
-            return "the directive text is too long";
         }
         if (word == "%title") {
             if (list_get(t_title, cur_topic) == "") {
@@ -819,8 +813,6 @@ module helpdata {
                 return 0;
             }
         }
-
-        return 0;
     }
 
 
@@ -1058,8 +1050,6 @@ module helpdata {
             }
             from = start + 1;
         }
-
-        return 0;
     }
 
 
