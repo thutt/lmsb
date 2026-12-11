@@ -593,6 +593,62 @@ test_manual(void)
 }
 
 
+/* The column at which the kind of the manual named is shown in the list:
+ * the number of characters from the start of its line to "manual". */
+static ptrdiff_t
+kind_column(const char *text, const char *name)
+{
+    const char *line;
+    const char *kind;
+
+    line = strstr(text, name);
+    if (line == NULL) {
+        return -1;
+    }
+    while (line > text && line[-1] != '\n') {
+        line--;
+    }
+    kind = strstr(line, "manual");
+
+    return kind - line;
+}
+
+
+/* The list of the manuals (item C207, part 3) reads only the file of the
+ * index of the manuals at first: the files of the manuals are read when a
+ * manual is shown.  The kinds are in one column, as wide as the longest
+ * name and two more, for every line of the list. */
+static void
+test_manual_lazy(void)
+{
+    int64_t lazy;
+    int64_t full;
+    ptrdiff_t column;
+
+    start(help_dir);
+    press("<Shift-Ctrl-F7>");
+    lazy = run("helpdata::count");
+    CHECK(strncmp(text_start(), "Building and terminal windows", 29) == 0);
+    column = kind_column(text_start(), "Building and terminal windows");
+    CHECK(column > 0);
+    CHECK(column == kind_column(text_start(), "Editing text"));
+    CHECK(column == kind_column(text_start(),
+                                "Primitives for terminals, the shell and "
+                                "claude"));
+    CHECK(column == kind_column(text_start(),
+                                "The expressions and operators of the macro "
+                                "language"));
+    finish();
+
+    start(help_dir);
+    run("helpdata::load");
+    full = run("helpdata::load_rest");
+    CHECK(lazy > 0);
+    CHECK(lazy < full);
+    finish();
+}
+
+
 /* The list of the manuals (item C176) is the read only buffer "Manuals",
  * made again at every call, with a line for each manual; Enter shows the
  * manual of the line in the Help buffer, and a line with no manual says so. */
@@ -988,6 +1044,7 @@ main(void)
     test_key_lookup();
     test_manual();
     test_manual_list();
+    test_manual_lazy();
     test_manual_missing();
     test_links_and_history();
     test_walk();

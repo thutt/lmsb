@@ -636,9 +636,8 @@ module helpdata {
     }
 
 
-    /* True if the entry of the list of files names a file of manuals (its
-     * name starts with "manual-"). */
-    static bool manual_entry(string entry)
+    /* The name of a file of the list without its tilde and question mark. */
+    static string bare_name(string entry)
     {
         string name;
 
@@ -650,7 +649,15 @@ module helpdata {
             name = substr(name, 2, strlen(name) - 1);
         }
 
-        return substr(name, 1, 7) == "manual-";
+        return name;
+    }
+
+
+    /* True if the entry of the list of files names a file of manuals (its
+     * name starts with "manual-"). */
+    static bool manual_entry(string entry)
+    {
+        return substr(bare_name(entry), 1, 7) == "manual-";
     }
 
 
@@ -739,6 +746,37 @@ module helpdata {
         any = 0;
         while (load_next(1) != 0) {
             any = 1;
+        }
+        if (any != 0) {
+            finish();
+        }
+
+        return count();
+    }
+
+
+    /*
+     * Read the file manual-index.hlp, which has the names of all the manuals,
+     * and no other lazy file: the files of the manuals stay unread until a
+     * manual is shown.  Returns the number of topics.
+     */
+    int load_index_file(void)
+    {
+        int any;
+        int i;
+        string entry;
+
+        any = 0;
+        i = 1;
+        while (i <= list_count(pending)) {
+            entry = list_get(pending, i);
+            if (bare_name(entry) == "manual-index.hlp") {
+                list_remove(pending, i);
+                load_entry(entry);
+                any = 1;
+            } else {
+                i++;
+            }
         }
         if (any != 0) {
             finish();

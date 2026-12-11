@@ -26,7 +26,7 @@
 module help {
     static int keys_map;
     static int manuals_map;
-    static list manual_topics;
+    static list manual_entries;
 
 
     /* Load the topics once. */
@@ -353,34 +353,65 @@ module help {
      * "Manuals", which is made again at every call and shown in the current
      * window, like the buffer list of Alt-B.  A line has the title of the
      * manual and its kind; Enter or a click of the left mouse button on a
-     * line shows the manual in the Help buffer.  The manuals are the topics
-     * whose names start with "Manual: ".  The cursor starts on the first
-     * line.
+     * line shows the manual in the Help buffer.  The names and the kinds come
+     * from the file manual-index.hlp, the only file read for the list; the
+     * file of a manual is read when the manual is shown.  The lines are in
+     * the order of their names, and the kinds start at one column for all.
+     * The cursor starts on the first line.
      */
     void manual_index(void)
     {
-        list found;
+        list lines;
+        list entries;
         string line;
+        string entry;
+        string title;
         string name;
-        int count;
+        int width;
+        int topic;
+        int end;
         int old;
         int id;
         int i;
 
         ensure();
-        count = helpdata::load_manuals();
-        i = 1;
-        while (i <= count) {
-            if (starts_with(helpdata::name(i), "Manual: ")) {
-                list_append(found, i);
-            }
-            i++;
-        }
-        if (list_count(found) == 0) {
+        helpdata::load_index_file();
+        topic = helpdata::find("manuals");
+        if (topic == 0) {
             error("The manuals were not found in the help files.");
             return;
         }
-        manual_topics = found;
+        lines = list_split(helpdata::text(topic), "\n");
+        title = "";
+        i = 1;
+        while (i <= list_count(lines)) {
+            line = list_get(lines, i);
+            if (starts_with(line, "  [[Manual: ")) {
+                end = index(line, "]]");
+                name = substr(line, 5, end - 5);
+                list_append(entries, helpdata::fold(name) + "\t" + name
+                            + "\t" + title);
+            } else if (strlen(line) > 0 && substr(line, 1, 1) != " "
+                       && substr(line, 1, 1) != "-") {
+                title = line;
+            }
+            i++;
+        }
+        if (list_count(entries) == 0) {
+            error("The manuals were not found in the help files.");
+            return;
+        }
+        list_sort(entries, 0);
+        manual_entries = entries;
+        width = 0;
+        i = 1;
+        while (i <= list_count(entries)) {
+            name = manual_display(list_get(entries, i));
+            if (strlen(name) > width) {
+                width = strlen(name);
+            }
+            i++;
+        }
         old = find_buffer("Manuals");
         if (old != 0) {
             set_buffer(old);
@@ -396,10 +427,11 @@ module help {
         ensure_manuals_map();
         set_buffer_keyboard(manuals_map);
         i = 1;
-        while (i <= list_count(manual_topics)) {
-            name = helpdata::name(list_get(manual_topics, i));
-            sprintf(line, "%-46s %s", substr(name, 9, strlen(name) - 8),
-                    helpdata::title(list_get(manual_topics, i)));
+        while (i <= list_count(manual_entries)) {
+            entry = list_get(manual_entries, i);
+            name = manual_display(entry);
+            line = name + pad_spaces(width + 2 - strlen(name))
+                + manual_kind(entry);
             insert("%s\n", line);
             i++;
         }
@@ -409,7 +441,60 @@ module help {
     }
 
 
-    /* The topic of the line of the cursor in the list of the manuals, or 0. */
+    /* The fields of an entry of the list of the manuals: the name in lower
+     * case (for the order), the name of the topic and the title of its kind,
+     * separated by tabs. */
+    static string manual_full(string entry)
+    {
+        list parts;
+
+        parts = list_split(entry, "\t");
+
+        return list_get(parts, 2);
+    }
+
+
+    /* The name of a manual as the list shows it: without "Manual: ". */
+    static string manual_display(string entry)
+    {
+        string full;
+
+        full = manual_full(entry);
+
+        return substr(full, 9, strlen(full) - 8);
+    }
+
+
+    /* The title of the kind of a manual, as the list shows it. */
+    static string manual_kind(string entry)
+    {
+        list parts;
+
+        parts = list_split(entry, "\t");
+
+        return list_get(parts, 3);
+    }
+
+
+    /* A number of blanks, none when the number is not positive. */
+    static string pad_spaces(int count)
+    {
+        string pad;
+
+        pad = "";
+        while (count > 0) {
+            pad = pad + " ";
+            count--;
+        }
+
+        return pad;
+    }
+
+
+    /*
+     * The topic of the line of the cursor in the list of the manuals, or 0.
+     * The file of the manual is read now, when it is not read yet.
+     */
     static int manuals_line_topic(void)
     {
         int line;
@@ -419,11 +504,11 @@ module help {
             return 0;
         }
         inq_position(line, column);
-        if (line < 1 || line > list_count(manual_topics)) {
+        if (line < 1 || line > list_count(manual_entries)) {
             return 0;
         }
 
-        return list_get(manual_topics, line);
+        return helpdata::find(manual_full(list_get(manual_entries, line)));
     }
 
 
@@ -514,7 +599,10 @@ module help {
     }
 
 
-    /* Shift-Ctrl-F5: name a command; its keys are told and its topic is shown. */
+    /*
+     * Shift-Ctrl-F5: name a command; its keys are told and its topic is
+     * shown.
+     */
     void command_lookup(void)
     {
         string command;

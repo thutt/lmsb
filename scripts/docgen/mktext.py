@@ -663,15 +663,18 @@ def make(directory, output):
                 "macro modules and of the languages.  Each line below is a",
                 "link to a manual: Enter shows it.  [[Manual index]] lists",
                 "the entries of the index of the manuals.", ""])
+    # The headings are the titles of the kinds: the list of the manuals
+    # (help.cb) takes the kind of a line from the heading above it.
     for number, kind in enumerate(KINDS):
-        out.append(kind[3])
-        out.append("-" * len(kind[3]))
+        out.append(kind[2])
+        out.append("-" * len(kind[2]))
         out.append("")
         for manual in manuals:
             if kind_of(manual.base) == number:
                 out.append("  [[%s]]" % manual.topic)
         out.append("")
-    out.append("The index of the manuals:")
+    out.append(INDEX_TITLE)
+    out.append("-" * len(INDEX_TITLE))
     out.append("")
     for manual in manuals:
         if manual.base == "index":
