@@ -30,6 +30,7 @@
 #include "editor.h"
 #include "conv.h"
 #include "keynames.h"
+#include "unused.h"
 #include <inttypes.h>
 #include <stdint.h>
 
@@ -140,6 +141,19 @@ static const char probe_source[] =
     "    void formatted_justified(void)\n"
     "    {\n"
     "        text = wp::format_text(\"aa bb cc ddd\\n\", 11, 1);\n"
+    "    }\n"
+    "    void formatted_tab(void)\n"
+    "    {\n"
+    "        text = wp::format_text(\"\\tone two three\\n\", 20, 0);\n"
+    "    }\n"
+    "    void formatted_tab_blank(void)\n"
+    "    {\n"
+    "        text = wp::format_text(\"\\t one two three four\\n\", 20, 0);\n"
+    "    }\n"
+    "    void mark_all(void)\n"
+    "    {\n"
+    "        drop_anchor(3);\n"
+    "        a = wp::paragraph();\n"
     "    }\n"
     "    void formatted_bad(void) { text = wp::format_text(\"a\", 1, 0); }\n"
     "    void formatted_empty(void) { text = wp::format_text(\"\", 20, 0); }\n"
@@ -1697,6 +1711,75 @@ test_copyright(void)
 }
 
 
+/* The answer which the hook of the prompt gives (NULL: cancelled). */
+static const char *prompt_text;
+
+
+static int
+prompt_hook(void *context, const char *prompt, const char *initial,
+            char *answer, size_t size)
+{
+    LMSB_UNUSED(context);
+    LMSB_UNUSED(prompt);
+    LMSB_UNUSED(initial);
+    if (prompt_text == NULL) {
+        return 1;
+    }
+    snprintf(answer, size, "%s", prompt_text);
+
+    return 0;
+}
+
+
+/*
+ * Item C212: the margin key with an answer, a text with a tab in its indent
+ * (the tab stops of a text which is not in a buffer are every 8 columns), a
+ * mark on an empty buffer, and a line which is not in the buffer.
+ */
+static void
+test_edges(void)
+{
+    struct editor editor;
+
+    start(&editor, "some text\n");
+    editor_set_hooks(&editor, NULL, NULL, prompt_hook);
+    prompt_text = "33";
+    press_alt(&editor, "Alt-r");
+    run(&editor, "probe::margin");
+    CHECK(probe_int(&editor, "a") == 33);
+    CHECK(strstr(editor.message, "Right margin is column 33.") != NULL);
+    prompt_text = NULL;
+    press_alt(&editor, "Alt-r");
+    run(&editor, "probe::margin");
+    CHECK(probe_int(&editor, "a") == 33);
+    CHECK(editor.message_is_error != 0);
+    finish(&editor);
+
+    /* A tab in the indent counts to the next stop, a blank after it counts
+     * one more. */
+    start(&editor, "");
+    run(&editor, "probe::formatted_tab");
+    CHECK_TEXT(probe_string(&editor, "text"), "\tone two\n\tthree\n");
+    run(&editor, "probe::formatted_tab_blank");
+    CHECK_TEXT(probe_string(&editor, "text"),
+               "\t one two\n\t three four\n");
+    finish(&editor);
+
+    /* A mark on a buffer with no line: the lines are not in the buffer. */
+    start(&editor, "");
+    CHECK(editor_command(&editor, "probe::mark_all") != 0);
+    CHECK(strstr(editor.message, "the lines are not in the buffer") != NULL);
+    finish(&editor);
+
+    /* The line of the cursor on a buffer with no line is empty. */
+    start(&editor, "");
+    run(&editor, "probe::center");
+    CHECK(probe_int(&editor, "a") == 0);
+    CHECK(buffer_is(&editor, ""));
+    finish(&editor);
+}
+
+
 int
 main(void)
 {
@@ -1722,6 +1805,7 @@ main(void)
     test_typing();
     test_module();
     test_copyright();
+    test_edges();
     tmp_remove_tree(root);
     if (failures != 0) {
         printf("test_macro_wp: %d checks failed\n", failures);
