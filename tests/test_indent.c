@@ -1770,6 +1770,21 @@ test_template_edges(void)
     text_is(&editor, "", "template in an empty buffer");
     editor_free(&editor);
 
+    /* A buffer with no language (no data file of a language at all) has no
+     * template; the module is loaded first, with the real directory. */
+    start(&editor, "c", "i");
+    CHECK(expand_at(&editor, "move_abs 1 2") == 1);
+    CHECK(editor_command(&editor, "undo 1") == 0);
+    {
+        char dirs[EDITOR_DIRS][PATH_MAX];
+
+        tmp_path(dirs[0], PATH_MAX, "", "tpl");
+        editor_set_dirs(&editor, dirs, 1);
+    }
+    CHECK(expand_at(&editor, "move_abs 1 2") == 0);
+    text_is(&editor, "i", "template without a language");
+    editor_free(&editor);
+
 }
 
 
