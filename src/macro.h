@@ -400,6 +400,56 @@ macro_load_file(struct macro_engine *engine, const char *name,
 
 
 /*
+ * One finding of the static check of the types: the file, the line, the
+ * column and the message.  The check calls the sink once for each finding.
+ */
+typedef void (*macro_finding_sink)(void *context, const char *file,
+                                   int line, int column,
+                                   const char *message);
+
+
+/*
+ * Turn the count of the statements run on or off.  The count is kept per
+ * statement, and it costs nothing when it is off (the default).
+ */
+void
+macro_set_coverage(struct macro_engine *engine, int on);
+
+
+/*
+ * One statement of a macro, found by macro_coverage_report: the macro as
+ * module::name, the line, and whether the statement ran since the engine was
+ * made with the count on.  Several statements of one line give one call.
+ */
+typedef void (*macro_coverage_sink)(void *context, const char *macro,
+                                    int line, int ran);
+
+
+/*
+ * Give, for each user macro of the module loaded from "file", each line which
+ * has a statement, and whether any statement of that line ran.  "macros"
+ * receives the number of macros given.  Returns zero, or nonzero if no module
+ * has that file; 2 if memory ran out.
+ */
+int
+macro_coverage_report(struct macro_engine *engine, const char *file,
+                      macro_coverage_sink sink, void *context,
+                      size_t *macros);
+
+
+/*
+ * Check the types of every macro and every variable initializer of the
+ * module loaded from "file" (the name given to macro_load_file), without
+ * running any of them.  A type which is not known statically is not an
+ * error.  Each finding goes to the sink.  "macros" receives the number of
+ * macros checked.  Returns zero, or nonzero if no module has that file.
+ */
+int
+macro_check_types(struct macro_engine *engine, const char *file,
+                  macro_finding_sink sink, void *context, size_t *macros);
+
+
+/*
  * Unload a module by its name: run its _final, if it has one, and remove it
  * and its macros.  An error in _final is written as an error message and
  * does not stop the unloading.  Returns nonzero if there is no such module

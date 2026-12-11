@@ -1,0 +1,88 @@
+#!/bin/bash
+# Copyright (c) 2026 Logic Magicians Software
+#
+# Check the types of every macro of the program without running any of them.
+# It runs lmsbcb --check over the macro files of macros/ and tests/macros,
+# except the typeerr_ inputs, which hold the old errors that the check must
+# find (tests/check_macro_types.py).  With --coverage REPORT it runs every
+# macro which takes no argument, with the count of the statements on, and
+# writes the report of lmsbcb --coverage to REPORT (the check of the report
+# is tests/check_macro_coverage.py).  It needs the build directory of the
+# environment (scripts/setup): the program lmsbcb must be built there.
+#
+set -o pipefail;
+set -o nounset;
+set -o errexit;
+
+here="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")";
+source_tree="$(cd "${here}/.." && pwd -P)";
+readonly source_tree;
+
+
+function usage
+{
+    echo "Usage: lmsb-check-macros [--coverage REPORT]" >&2;
+}
+
+
+function main
+{
+    local lmsbcb;
+    local mode="--check";
+    local report="";
+    local -a files;
+
+    case "${1-}" in
+        "") ;;
+        --coverage)
+            if [[ "${#}" -ne 2 || -z "${2}" ]]; then
+                usage;
+                exit 2;
+            fi;
+            mode="--coverage";
+            report="${2}";;
+        *)
+            usage;
+            exit 2;;
+    esac;
+
+    if [[ -z "${LMSB_BUILD_DIR-}" ]]; then
+        echo "lmsb-check-macros: the environment is not set up.  Run:" >&2;
+        echo "    source ${here}/setup /tmp/lmsb-build" >&2;
+        exit 1;
+    fi;
+    lmsbcb="${LMSB_BUILD_DIR}/lmsbcb";
+    if [[ ! -x "${lmsbcb}" ]]; then
+        echo "lmsb-check-macros: ${lmsbcb} is not built; run lmsb-build" \
+            "first." >&2;
+        exit 1;
+    fi;
+    mapfile -t files < <(cd "${source_tree}" && \
+        find macros tests/macros -name '*.cb' ! -name 'typeerr_*' | sort);
+    if [[ "${#files[@]}" -eq 0 ]]; then
+        echo "lmsb-check-macros: no macro files found." >&2;
+        exit 1;
+    fi;
+    for i in "${!files[@]}"; do
+        files[${i}]="${source_tree}/${files[${i}]}";
+    done;
+    if [[ "${mode}" == "--coverage" ]]; then
+        # A fresh private environment, so that the files of an earlier run
+        # cannot change the count of the lines which run.
+        local work;
+
+        work="$(dirname "${report}")/coverage-work";
+        rm -rf "${work}";
+        mkdir -p "${work}/home" "${work}/config" "${work}/state" \
+            "${work}/tmp";
+        HOME="${work}/home" LMSB_CONFIG="${work}/config" \
+            LMSB_STATE_DIR="${work}/state" TMPDIR="${work}/tmp" \
+            "${lmsbcb}" --coverage "${files[@]}" > "${report}";
+        rm -rf "${work}";
+    else
+        "${lmsbcb}" --check "${files[@]}";
+    fi;
+}
+
+
+main "${@}";

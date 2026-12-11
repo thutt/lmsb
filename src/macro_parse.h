@@ -122,6 +122,7 @@ struct macro_node {
     const char *text;
     size_t length;
     size_t slot;
+    unsigned long hits;         /* Times run, when coverage is on. */
     enum macro_type type;
     enum name_scope scope;
     const char *qualifier;
