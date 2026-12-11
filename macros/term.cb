@@ -40,9 +40,9 @@ module term {
             return "";
         }
         slash = rindex(full, "/");
-        if (slash == 0) {
-            return "";
-        }
+
+        /* The name of a file is whole, so it has a slash; one in the root
+         * directory has it first. */
         if (slash == 1) {
             return "/";
         }

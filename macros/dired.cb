@@ -53,34 +53,6 @@ module dired {
     static int queued_done;
     static int queued_failed;
     static int queued_skipped;
-    static string blanks = "                                                  "
-        + "                                                  ";
-
-
-    /* Blanks to fill a column: n of them, at most 100. */
-    static string spaces(int n)
-    {
-        if (n <= 0) {
-            return "";
-        }
-        if (n > 100) {
-            n = 100;
-        }
-
-        return substr(blanks, 1, n);
-    }
-
-
-    static string pad_right(string text, int width)
-    {
-        return text + spaces(width - strlen(text));
-    }
-
-
-    static string pad_left(string text, int width)
-    {
-        return spaces(width - strlen(text)) + text;
-    }
 
 
     /* A name as it is shown: a line feed in it is written as \n. */
@@ -826,9 +798,10 @@ module dired {
     /* Make one change of a name.  A name on another system is queued: the
      * changes are made one after the other by finish, as jobs of the module
      * remote.  A name here is changed now.  The kind is rename, copy, delete,
-     * delete-tree, mkdir or chmod; "to" is the new name (the mode as octal
-     * digits for chmod) and "flags" the flags of copy_file or the mode of
-     * chmod_file.  Returns true, or false with the reason shown by reason. */
+     * delete-tree or chmod (a directory is made by key_mkdir); "to" is the
+     * new name (the mode as octal digits for chmod) and "flags" the flags of
+     * copy_file or the mode of chmod_file.  Returns true, or false with the
+     * reason shown by reason. */
     static bool change(string kind, string from, string to, int flags)
     {
         if (is_remote(from) || is_remote(to)) {
@@ -849,9 +822,6 @@ module dired {
         }
         if (kind == "delete-tree") {
             return delete_file(from, 1);
-        }
-        if (kind == "mkdir") {
-            return make_directory(from, 1);
         }
 
         return chmod_file(from, flags);
@@ -1425,9 +1395,6 @@ module dired {
         }
         if (line < list_get(counts, k) + 1) {
             line++;
-        }
-        if (line < 2) {
-            line = 2;
         }
         place(k, line);
     }

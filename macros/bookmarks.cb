@@ -154,9 +154,9 @@ module bookmarks {
             return 0;
         }
         inq_position(line, column);
-        if (!place(number, inq_buffer(), line, column)) {
-            return 0;
-        }
+
+        /* The cursor is always on a line of the buffer, so place succeeds. */
+        place(number, inq_buffer(), line, column);
         message("Bookmark %d dropped.", number);
 
         return 1;
