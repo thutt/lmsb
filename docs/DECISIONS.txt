@@ -2147,3 +2147,18 @@ The build and the error list are macros (C199, 2026-12-09)
     which are not words: the rule of make, the clause line of Prolog and the
     scan of an include line.  The control types of the dialog by name (P14)
     need new code in the widget of the dialog and are not done.
+
+C207 (round 2), decisions made by the job:
+  - The manual list (help::manual_index) reads only manual-index.hlp
+    (helpdata::load_index_file); a manual's file is read when the manual
+    is shown.  The kind of each line is the heading above it in the
+    Manuals topic, which mktext.py now writes as the kind title, so the
+    names and kinds are the same as before.
+  - The Manuals topic has 158 entries (157 manuals and the index), not the
+    156 of the task; the list is checked against the names of the old list.
+  - The list sorts by the folded name, as the topics did before; the kinds
+    start one column past the longest name.
+  - The file of the program account (mail-NAME) is checked for group and
+    others permission only, as the code does; the manual says so.
+  - An autosave recovery file which was offered and not recovered is
+    removed by autosave::discard and after a save of its buffer.
