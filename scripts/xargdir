@@ -1,0 +1,328 @@
+#!/bin/bash
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+#
+# Starts lmsb with a directory name on the command line, in the real window
+# under a virtual display (Xvfb), with the events of the XTEST extension
+# (through xdotool).  It checks that: a directory named first is shown in
+# dired with its entries, and the files after it are in the buffer list; a
+# directory named after a file is a line of the buffer list and the file
+# is shown; a click on the line of a file shows it; a directory which cannot
+# be read gives its message on the status row and the file after it is
+# shown; a single directory is shown in dired and lmsb keeps running.  It
+# needs Xvfb, xdotool and python3.  Usage:
+#
+#     source scripts/setup -b debug /tmp/lmsb-build
+#     lmsb-build
+#     scripts/xargdir
+#
+# It prints what it checked and "xargdir: ok", and exits with status 0 if all
+# was as expected.  It makes a directory of its own under TMPDIR, never
+# touches the real configuration or state of the user, stops only the
+# processes which it started and removes the directory.
+#
+set -o pipefail;
+set -o nounset;
+set -o errexit;
+
+limit=300;
+readonly limit;
+# The defaults; measure_cells sets the real size from the window.
+cell_width=10;
+cell_height=19;
+work="";
+xvfb_pid="";
+lmsb_pid="";
+program="";
+
+
+function cleanup
+{
+    if [[ -n "${lmsb_pid}" ]] && kill -0 "${lmsb_pid}" 2>/dev/null; then
+        kill "${lmsb_pid}" 2>/dev/null || true;
+    fi;
+    if [[ -n "${xvfb_pid}" ]] && kill -0 "${xvfb_pid}" 2>/dev/null; then
+        kill "${xvfb_pid}" 2>/dev/null || true;
+    fi;
+    if [[ -n "${work}" ]]; then
+        rm -rf "${work}";
+    fi;
+}
+
+
+function fail
+{
+    echo "xargdir: FAILED: ${*}" >&2;
+    if [[ -f "${work}/screen.txt" ]]; then
+        cat "${work}/screen.txt" >&2;
+    fi;
+    exit 1;
+}
+
+
+# Wait until the command succeeds, at most ${limit} tenths of a second.
+function wait_for
+{
+    local what="${1}";
+    local count=0;
+
+    shift;
+    until "${@}"; do
+        count=$((count + 1));
+        if (( count > limit )); then
+            fail "timed out waiting for ${what}";
+        fi;
+        sleep 0.1;
+    done;
+}
+
+
+function file_not_empty
+{
+    [[ -s "${1}" ]];
+}
+
+
+function screen_has
+{
+    grep -qF -- "${1}" "${work}/screen.txt" 2>/dev/null;
+}
+
+
+function screen_lacks
+{
+    ! grep -qF -- "${1}" "${work}/screen.txt" 2>/dev/null;
+}
+
+
+# The title row of the first window: the name of the buffer it shows.
+function title
+{
+    head -n 1 "${work}/screen.txt";
+}
+
+
+function title_is
+{
+    local shown;
+
+    shown="$(title)";
+    [[ "${shown}" == " lmsb - ${1}"* || "${shown}" == " lmsb - "*"/${1}"* ]];
+}
+
+
+# The status row holds the message of the last action or of the start.
+function status_has
+{
+    tail -n 1 "${work}/screen.txt" | grep -qF -- "${1}";
+}
+
+
+function list_open
+{
+    # The status row names the buffer of the current window.
+    tail -n 1 "${work}/screen.txt" | grep -q "^ %Buffers";
+}
+
+
+# The row (from zero) and the column (from zero) of the text on the screen.
+function place_of
+{
+    python3 -I - "${work}/screen.txt" "${1}" <<'PY'
+import sys
+
+rows = open(sys.argv[1], encoding="utf-8").read().split("\n")
+for number, row in enumerate(rows):
+    at = row.find(sys.argv[2])
+    if at >= 0:
+        print(number, at)
+        break
+PY
+}
+
+
+# Move the pointer to a cell given as row and column, and click.
+function click_cell
+{
+    local row="${1}";
+    local column="${2}";
+    local count="${3}";
+
+    xdotool mousemove $((column * cell_width + 5)) \
+        $((row * cell_height + 9));
+    sleep 0.2;
+    if (( count == 1 )); then
+        xdotool click 1;
+    else
+        xdotool click --repeat "${count}" --delay 50 1;
+    fi;
+}
+
+
+# Click on the text of a line of the list.
+function click_text
+{
+    local place;
+
+    place="$(place_of "${1}")";
+    [[ -n "${place}" ]] || fail "no ${1} on the screen";
+    click_cell "${place% *}" $((${place#* } + 1)) "${2}";
+}
+
+
+# The list is made with Alt-B and has a line for each buffer.
+function open_list
+{
+    xdotool key alt+b;
+    wait_for "the buffer list" list_open;
+}
+
+
+# Measure the size of a cell from the window and from the screen text, so
+# that the script does not depend on the font of the machine.  The values
+# set at the top of the script are used if the measurement is not possible.
+function measure_cells
+{
+    local window;
+    local geometry;
+    local width;
+    local height;
+    local rows;
+    local columns;
+    local code='import sys; print(len(sys.stdin.readline().rstrip("\n")))';
+
+    window="$(xdotool search --class Lmsb | head -n 1)";
+    if [[ -z "${window}" ]]; then
+        return 0;
+    fi;
+    geometry="$(xdotool getwindowgeometry --shell "${window}")";
+    width="$(sed -n 's/^WIDTH=//p' <<< "${geometry}")";
+    height="$(sed -n 's/^HEIGHT=//p' <<< "${geometry}")";
+    rows="$(wc -l < "${work}/screen.txt")";
+    columns="$(python3 -I -c "${code}" < "${work}/screen.txt")";
+    if [[ -n "${width}" && -n "${height}" ]] &&
+       (( columns > 0 && rows > 0 && width >= columns && height >= rows )); then
+        cell_width=$((width / columns));
+        cell_height=$((height / rows));
+    fi;
+}
+
+
+# Start lmsb in the project directory with the given arguments, and wait for
+# its first screen.
+function start_b
+{
+    rm -f "${work}/screen.txt";
+    (cd "${work}/proj" && exec "${program}" "${@}") 2> "${work}/lmsb.err" &
+    lmsb_pid=${!};
+    wait_for "the first screen" screen_has " lmsb - ";
+    measure_cells;
+    xdotool mousemove 300 300;
+    sleep 1;
+}
+
+
+function stop_b
+{
+    kill "${lmsb_pid}" 2>/dev/null || true;
+    wait "${lmsb_pid}" 2>/dev/null || true;
+    lmsb_pid="";
+}
+
+
+function main
+{
+    local code=0;
+
+    if [[ -z "${LMSB_BUILD_DIR-}" || "${LMSB_BUILD_TYPE-}" != "debug" ]]; then
+        echo "xargdir: needs a debug build; run: source scripts/setup -b" \
+            "debug /tmp/lmsb-build" >&2;
+        exit 1;
+    fi;
+    program="${LMSB_BUILD_DIR}/lmsb";
+    [[ -x "${program}" ]] || fail "no program ${program}; run lmsb-build first";
+    command -v Xvfb >/dev/null || fail "Xvfb is not installed";
+    command -v xdotool >/dev/null || fail "xdotool is not installed";
+
+    work="$(mktemp -d "${TMPDIR:-/tmp}/bargdir.XXXXXX")";
+    trap cleanup EXIT;
+    export HOME="${work}/home";
+    export LMSB_CONFIG="${work}/config";
+    export LMSB_STATE_DIR="${work}/state";
+    export LMSB_SCREEN_DUMP="${work}/screen.txt";
+    unset LMSB_STATE XDG_CONFIG_HOME XDG_STATE_HOME LMSB_MACRO_PATH;
+    mkdir -p "${HOME}" "${work}/proj/sub" "${work}/proj/locked";
+    for name in a b; do
+        seq 1 5 | sed "s/^/file ${name} line /" > "${work}/proj/${name}.txt";
+    done;
+    echo "inside" > "${work}/proj/sub/inner.txt";
+    chmod 000 "${work}/proj/locked";
+    {
+        echo "window::columns = 80";
+        echo "window::rows = 30";
+        echo "autosave = false";
+    } > "${LMSB_CONFIG}";
+
+    Xvfb -screen 0 1280x800x24 -nolisten tcp -displayfd 3 \
+        3>"${work}/display" 2>"${work}/xvfb.log" &
+    xvfb_pid=${!};
+    wait_for "the display" file_not_empty "${work}/display";
+    export DISPLAY=":$(cat "${work}/display")";
+
+    # 1. A directory named first is shown in dired, with its entries; the
+    # files after it are in the list, and a click on b.txt shows it.
+    start_b sub a.txt b.txt;
+    title_is "sub" || fail "the directory is not shown in dired";
+    screen_has "inner.txt" || fail "dired does not list inner.txt";
+    open_list;
+    screen_has "a.txt   /" || fail "the list has no line for a.txt";
+    screen_has "b.txt   /" || fail "the list has no line for b.txt";
+    click_text "b.txt   /" 1;
+    wait_for "the file b.txt" title_is "b.txt";
+    echo "xargdir: a directory first is shown in dired, the files are listed";
+    stop_b;
+
+    # 2. A file named first is shown; the directory is a dired line of the
+    # list, and a click on that line shows dired.
+    start_b a.txt sub b.txt;
+    title_is "a.txt" || fail "the first file is not shown";
+    open_list;
+    screen_has "b.txt   /" || fail "the list has no line for b.txt";
+    screen_has "dired: " || fail "the list has no line for the directory";
+    click_text "dired: " 1;
+    wait_for "dired on sub" title_is "sub";
+    echo "xargdir: a directory after a file is a dired line of the list";
+    stop_b;
+
+    # 3. A directory which cannot be read gives its message; the file after
+    # it is shown.
+    start_b locked b.txt;
+    title_is "b.txt" || fail "the file after an unreadable directory is hidden";
+    status_has "locked" || fail "no message for the unreadable directory";
+    stop_b;
+    echo "xargdir: an unreadable directory gives a message, the file is shown";
+
+    # 4. A single directory is shown in dired and lmsb keeps running.
+    start_b sub;
+    title_is "sub" || fail "a single directory is not shown in dired";
+    kill -0 "${lmsb_pid}" 2>/dev/null || fail "lmsb ended with a directory";
+    stop_b;
+    echo "xargdir: a single directory is shown in dired";
+
+    echo "xargdir: ok";
+}
+
+
+main "${@}";

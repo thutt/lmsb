@@ -19,10 +19,11 @@
 # (through xdotool).  It checks that: the first file which can be read is the
 # one shown, and the buffer list (Alt-b) has a line for each of the others;
 # a name which cannot be read, between names which can, gives its message in
-# the status row and the others are still opened; a directory name gives its
-# message and the others are opened; a click on a line of the list shows its
-# buffer; and a single file which cannot be read still ends the start with
-# status 1 and the message "cannot read" on the standard error.  It needs
+# the status row and the others are still opened; a directory name is a dired
+# line of the list, or dired in the window when it is named first; a click on
+# a line of the list shows its buffer; and a single file which cannot be read
+# still ends the start with status 1 and the message "cannot read" on the
+# standard error.  It needs
 # Xvfb, xdotool and python3.  Usage:
 #
 #     source scripts/setup -b debug /tmp/lmsb-build
@@ -265,6 +266,8 @@ function main
     export LMSB_SCREEN_DUMP="${work}/screen.txt";
     unset LMSB_STATE XDG_CONFIG_HOME XDG_STATE_HOME LMSB_MACRO_PATH;
     mkdir -p "${HOME}" "${work}/proj/.git" "${work}/proj/sub";
+    echo "x" > "${work}/proj/unreadable.txt";
+    chmod 000 "${work}/proj/unreadable.txt";
     for name in a b c; do
         seq 1 5 | sed "s/^/file ${name} line /" > "${work}/proj/${name}.txt";
     done;
@@ -280,38 +283,34 @@ function main
     wait_for "the display" file_not_empty "${work}/display";
     export DISPLAY=":$(cat "${work}/display")";
 
-    # 1. Three files, and a directory between them which cannot be read.
-    # The first file is shown; the status row tells about the directory; the
-    # list has a line for each file which was opened, and a click on the line
-    # of c.txt shows it.
+    # 1. Three files, and a directory between them: the directory is a dired
+    # line of the list.  The first file is shown; the list has a line for
+    # each file which was opened, and a click on the line of c.txt shows it.
     start_b a.txt sub b.txt c.txt;
     title_is "a.txt" || fail "the first file is not shown";
-    status_has "sub: is a directory" || fail "no message for the directory";
     open_list;
     screen_has "a.txt   /" || fail "the list has no line for a.txt";
     screen_has "b.txt   /" || fail "the list has no line for b.txt";
     screen_has "c.txt   /" || fail "the list has no line for c.txt";
-    screen_lacks "sub   /" || fail "the list has the directory";
+    screen_has "dired: " || fail "the list has no line for the directory";
     click_text "c.txt   /" 1;
     wait_for "the file c.txt" title_is "c.txt";
-    echo "xargv: three files, one directory: the others are open";
+    echo "xargv: three files and a directory: the others are open";
     stop_b;
 
-    # 2. A directory name first: it gives its message, and the file after it
-    # is shown.
+    # 2. A directory name first: dired is shown in the window.
     start_b sub b.txt;
-    title_is "b.txt" || fail "the file after a directory is not shown";
-    status_has "sub: is a directory" || fail "no message for the directory";
+    title_is "sub" || fail "the directory named first is not shown in dired";
     stop_b;
-    echo "xargv: a directory name gives a message, the file is shown";
+    echo "xargv: a directory name first is shown in dired";
 
     # 3. A single name which cannot be read ends the start with status 1.
     code=0;
-    (cd "${work}/proj" && "${program}" sub) 2> "${work}/one.err" ||
+    (cd "${work}/proj" && "${program}" unreadable.txt) 2> "${work}/one.err" ||
         code=$?;
-    (( code == 1 )) || fail "a single directory name gave status ${code}";
+    (( code == 1 )) || fail "an unreadable file gave status ${code}";
     grep -q "lmsb: cannot read" "${work}/one.err" ||
-        fail "no message for a single directory name";
+        fail "no message for a single file which cannot be read";
     echo "xargv: a single name which cannot be read ends with status 1";
 
     echo "xargv: ok";

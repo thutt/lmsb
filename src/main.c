@@ -59,6 +59,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -894,29 +895,95 @@ askpass_end_questions(struct state *state)
 
 
 
-/* Open the named files, in order.  The first file which can be read is
- * shown in the window, and it is the buffer of the editor.  Each of the
- * others gets a buffer of its own, which is not shown, in the buffer list.
- * A file which cannot be read gives its message in the status row, and the
- * others are still opened.  The count of the failures is written to
- * failures.  Returns FILES_ERROR when no file was opened, and otherwise the
- * status of the file which is shown. */
+/* Whether the name is a directory, which opens dired and not a file. */
+static int
+is_directory(const char *name)
+{
+    struct stat info;
+
+    return stat(name, &info) == 0 && S_ISDIR(info.st_mode) != 0;
+}
+
+
+/* Open dired on the directory name.  When in_window is zero the window keeps
+ * its buffer.  Returns zero when dired is open; otherwise the reason is copied
+ * into text, and the editor has it as its message. */
+static int
+open_directory(struct editor *editor, const char *name, int in_window,
+               char *text, size_t size)
+{
+    struct macro_value args[2];
+    struct macro_value result;
+    struct macro_error error;
+    int failed = 0;
+
+    memset(args, 0, sizeof args);
+    memset(&result, 0, sizeof result);
+    memset(&error, 0, sizeof error);
+    editor->message[0] = '\0';
+    editor->message_is_error = 0;
+    if (macro_value_set_string(&args[0], name) != 0) {
+        failed = 1;
+    }
+    macro_value_set_bool(&args[1], in_window != 0);
+    if (failed == 0 &&
+        macro_execute_args(editor->engine, NULL, "dired::open_named",
+                           args, 2, &result, &error) != 0) {
+        failed = 1;
+    }
+    if (editor->message_is_error != 0) {
+        failed = 1;
+    }
+    snprintf(text, size, "%s", editor->message);
+    macro_value_clear(&args[0]);
+    macro_value_clear(&args[1]);
+    macro_value_clear(&result);
+
+    return failed;
+}
+
+
+/* Open the named files, in order.  The first name which can be opened is
+ * shown in the window: a file is shown as its buffer, and a directory as
+ * dired.  Each of the others gets a buffer of its own, which is not shown,
+ * in the buffer list (a directory gets a dired buffer).  A name which cannot
+ * be opened gives its message in the status row, and the others are still
+ * opened.  The count of the failures is written to failures, and dir_shown
+ * is set when the window shows dired.  Returns FILES_ERROR when no name was
+ * opened, and otherwise the status of the file which is shown. */
 static enum files_status
 open_names(struct editor *editor, const struct args *args, char *text,
-           size_t size, int *failures)
+           size_t size, int *failures, int *dir_shown)
 {
-    enum files_status status = FILES_ERROR;
+    enum files_status shown_status = FILES_ERROR;
+    enum files_status status;
     int shown = 0;
     size_t i;
 
     *failures = 0;
+    *dir_shown = 0;
     for (i = 0; i < args->file_count; i++) {
         const char *name = args->files[i];
 
-        if (shown == 0) {
+        if (is_directory(name) != 0) {
+            if (open_directory(editor, name, shown == 0, text, size) == 0) {
+                if (shown == 0) {
+                    shown = 1;
+                    shown_status = FILES_OK;
+                    *dir_shown = 1;
+                }
+            } else {
+                *failures += 1;
+                editor_message(editor, 1, text);
+            }
+        } else if (shown == 0) {
             status = editor_open(editor, name, text, size);
             if (status != FILES_ERROR) {
                 shown = 1;
+                shown_status = status;
+            } else {
+                *failures += 1;
+                editor_message(editor, 1, text);
             }
         } else {
             struct bufent *entry = NULL;
@@ -925,17 +992,18 @@ open_names(struct editor *editor, const struct args *args, char *text,
             status = filebuf_open(&editor->buffers, &editor->windows,
                                   &editor->macros, name, 0, &entry,
                                   &existing, text, size);
-            if (status != FILES_ERROR && args->read_only != 0) {
-                buffer_set_read_only(entry->buffer, 1);
+            if (status != FILES_ERROR) {
+                if (args->read_only != 0) {
+                    buffer_set_read_only(entry->buffer, 1);
+                }
+            } else {
+                *failures += 1;
+                editor_message(editor, 1, text);
             }
-        }
-        if (status == FILES_ERROR) {
-            *failures += 1;
-            editor_message(editor, 1, text);
         }
     }
 
-    return shown != 0 ? status : FILES_ERROR;
+    return shown_status;
 }
 
 
@@ -1057,8 +1125,10 @@ main(int argc, char **argv)
     }
     if (args.file_count > 0) {
         int failures = 0;
+        int dir_shown = 0;
         enum files_status status = open_names(editor, &args, text,
-                                              sizeof text, &failures);
+                                              sizeof text, &failures,
+                                              &dir_shown);
 
         if (status == FILES_ERROR && args.file_count == 1) {
             fprintf(stderr, "lmsb: cannot read %s\n", text);
@@ -1074,7 +1144,7 @@ main(int argc, char **argv)
             failures == 0) {
             editor_message(editor, 0, "New file.");
         }
-        if (status != FILES_ERROR) {
+        if (status != FILES_ERROR && dir_shown == 0) {
             session_env_apply_file(session, &editor->file);
         }
     } else {

@@ -28,10 +28,11 @@ lmsb [OPTION]... [FILE]...
 .end
 The command edits the files named, each in a buffer of its own, in the order
 given.  The first file which can be read is shown in the window; the others
-are in the buffer list (see {k:Alt-b}).  At most 200 files may be named, the
-number of buffers of the editor.  More files are opened from inside the editor
-with {k:Alt-e}.  Without a file, lmsb starts with an empty buffer named
-untitled and restores the session of the project (see
+are in the buffer list (see {k:Alt-b}).  A name which is a directory opens
+the directory editor, dired (see {n:prog-files-dired}).  At most 200 names
+may be given, the number of buffers of the editor.  More files are opened
+from inside the editor with {k:Alt-e}.  Without a file, lmsb starts with an
+empty buffer named untitled and restores the session of the project (see
 {n:prog-sessions-restore}).  With files, the session is not restored; when
 the editor ends, the first file is added to the session at the first place and
 the other files of the session stay.
@@ -58,8 +59,12 @@ gives one line and a short usage on the standard error, and the status is 2.
 A file which cannot be read does not stop the others: its message is on the
 status row, and the file is not in the buffer list.  Only when the one file
 named cannot be read does lmsb write "lmsb: cannot read" and end with status
-1.  A name which is a directory is such a file, with the message "is a
-directory".
+1.  A name which is a directory is not a file.  When it is the first name
+which can be opened, dired on the directory is shown in the window, as
+when the directory is opened from the file menu.  When another name is
+first, dired on the directory is a buffer of its own in the buffer list.
+The other names are opened as before.  A directory which cannot be read
+gives its message on the status row, as a file does.
 
 .h3 The window at the start [prog-starting-window]
 The window has the size of the settings {c:window::columns} and

@@ -23,8 +23,9 @@
 static const char help_text[] =
     "Usage: lmsb [OPTION]... [FILE]...\n"
     "Edit each FILE, in a buffer of its own, in a window of its own.  The\n"
-    "first FILE is shown; the others are in the buffer list.  Without FILE,\n"
-    "start with an empty buffer.\n"
+    "first FILE is shown; the others are in the buffer list.  A FILE which\n"
+    "is a directory is opened in dired.  Without FILE, start with an empty\n"
+    "buffer.\n"
     "\n"
     "Options:\n"
     "  -h, --help    Print this text on standard output and exit.\n"

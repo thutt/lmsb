@@ -181,6 +181,26 @@ test_many_files(void)
 }
 
 
+/* A name which is a directory is parsed as a file: whether it is one is
+ * decided when the program opens it, not by the arguments. */
+static void
+test_directory_names(void)
+{
+    struct args args;
+    char error[100];
+    char *dirs[] = {text("lmsb"), text("sub"), text("b.txt"), text("."),
+                    text("-R"), text("..")};
+
+    CHECK(parse(6, dirs, &args, error) == 0);
+    CHECK(args.file_count == 4);
+    CHECK_TEXT(args.files[0], "sub");
+    CHECK_TEXT(args.files[1], "b.txt");
+    CHECK_TEXT(args.files[2], ".");
+    CHECK_TEXT(args.files[3], "..");
+    CHECK(args.read_only == 1);
+}
+
+
 static void
 test_default_size(void)
 {
@@ -296,6 +316,8 @@ test_texts(void)
     CHECK(strstr(help, "--default-size") != NULL);
     CHECK(strstr(help, "80 columns by 50 rows") != NULL);
     CHECK(strstr(help, "[FILE]...") != NULL);
+    CHECK(strstr(help, "is a directory") != NULL);
+    CHECK(strstr(help, "dired") != NULL);
     CHECK(help[strlen(help) - 1] == '\n');
 
     CHECK(strstr(shorter, "Usage: lmsb") != NULL);
@@ -312,6 +334,7 @@ main(void)
     test_good();
     test_bad();
     test_many_files();
+    test_directory_names();
     test_default_size();
     test_read_only_option();
     test_ide_option();

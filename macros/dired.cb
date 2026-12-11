@@ -1248,6 +1248,22 @@ module dired {
     }
 
 
+    /* Open dired on a directory which the command line names (the program
+     * calls this for each such name).  When in_window is false the window
+     * keeps its buffer: the dired buffer is made, and the window shows what
+     * it showed before.  A failure is shown as an error, as for show. */
+    void open_named(string path, bool in_window)
+    {
+        int old;
+
+        old = inq_buffer();
+        show(path, "");
+        if (!in_window) {
+            set_buffer(old);
+        }
+    }
+
+
     /* Show the parent of a directory, the cursor on the name we came from. */
     static void show_parent(string dir)
     {

@@ -137,6 +137,13 @@ gives the error "Cancelled."  A name that is not a directory gives the error
 of the system, for example "/nonexistent: No such file or directory", and
 nothing changes.
 
+.h3 dired::open_named [mac-dired-open-named]
+The program calls the command for each directory named on the command
+line.  It shows the directory {c:PATH} in dired, as {c:dired::open} does,
+without asking.  When {c:in_window} is false the window keeps the buffer it
+showed before, and the dired buffer is only in the buffer list.  A
+directory which cannot be read gives the reason, as for dired::open.
+
 .h3 Opening and leaving [mac-dired-opening]
 {k:Enter}, {k:f} and {k:Keypad-Enter} open what is on the cursor line in the
 current window.  A directory opens another listing, and a symbolic link is
