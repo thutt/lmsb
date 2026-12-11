@@ -15,15 +15,19 @@
 # with lmsb.  If not, see <https://www.gnu.org/licenses/>.
 #
 # Shows the roles dialog (Shift-Ctrl-F10) under a virtual display (Xvfb) at
-# two window sizes, 80 by 30 and 72 by 24, and reads the text of the screen
-# (a debug build writes it to LMSB_SCREEN_DUMP).  The check is the layout of
-# the dialog: the header row names the columns Role, F and B; every row of
-# the list is the name of one role with no stray letter in front of it (the
-# name starts at the third column of the row); the fields Foreground and
-# Background, the buttons and the line which says what to do are there; and
-# the keys Down and Up move the mark of the chosen role.  It needs Xvfb,
-# xdotool and python3, and a DEBUG build in the build directory of the
-# environment (scripts/setup).  Usage:
+# the window sizes 80 by 30 and 72 by 24, and reads the text of the
+# screen (a debug build writes it to LMSB_SCREEN_DUMP) and the pixels of the
+# window.  The check is the layout of the dialog: the header row names the
+# columns Role, F and B; every row of the list is the name of one role with
+# no stray letter in front of it (the name starts at the third column of the
+# row); the fields Foreground and Background, the buttons and the line which
+# says what to do are there; the keys Down moves the mark of the chosen role;
+# the patches of the role text have the colors of its configuration entry
+# (red and blue); and the grid has 256 colors.  Windows of 70 by 24 and of
+# 66 by 23 do not open the dialog; they show the notice about the size.  It
+# needs Xvfb, xdotool, xwd, ImageMagick (convert) and python3 with PIL, and a
+# DEBUG build in the build directory of the environment (scripts/setup).
+# Usage:
 #
 #     source scripts/setup -b debug /tmp/lmsb-build
 #     lmsb-build
@@ -155,6 +159,7 @@ function run_size
     rm -f "${work}/screen.txt";
     printf 'window::columns = %s\nwindow::rows = %s\nautosave = false\n' \
         "${columns}" "${rows}" > "${LMSB_CONFIG}";
+    printf 'colors::role::text = #ff0000 #0000ff\n' >> "${LMSB_CONFIG}";
     (cd "${work}/proj" && exec "${program}" a.txt) 2> "${work}/lmsb.err" &
     lmsb_pid=${!};
     wait_for "the first screen" screen_has "a.txt";
@@ -164,11 +169,41 @@ function run_size
     # 50 is the left Shift and 76 is F10 on an evdev keyboard.
     xdotool keydown 37 keydown 50 key 76 keyup 50 keyup 37;
     check_layout "${columns} by ${rows}";
+    check_pixels "${columns} ${rows}";
     xdotool key Down;
     sleep 0.5;
     screen_has "> cursor" || fail "Down does not move the mark";
     xdotool key Escape;
     wait_for "the dialog to close" screen_lacks "Color roles";
+    stop_lmsb;
+}
+
+
+# A window smaller than the dialog (72 by 24) does not open the dialog; the
+# command says so on the status line.
+function run_small
+{
+    local columns="${1}";
+    local rows="${2}";
+
+    rm -f "${work}/screen.txt";
+    printf 'window::columns = %s\nwindow::rows = %s\nautosave = false\n' \
+        "${columns}" "${rows}" > "${LMSB_CONFIG}";
+    (cd "${work}/proj" && exec "${program}" a.txt) 2> "${work}/lmsb.err" &
+    lmsb_pid=${!};
+    wait_for "the first screen" screen_has "a.txt";
+    xdotool mousemove 300 300;
+    sleep 1;
+    xdotool keydown 37 keydown 50 key 76 keyup 50 keyup 37;
+    wait_for "the notice of the size" screen_has "Roles need a window";
+    screen_lacks "Color roles" || fail "the dialog opens in a small window";
+    echo "xroles: the small window at ${columns} by ${rows} has the notice";
+    stop_lmsb;
+}
+
+
+function stop_lmsb
+{
     xdotool key alt+x;
     wait_for "lmsb to exit or ask" exited_or_asked;
     if ! has_exited; then
@@ -177,6 +212,71 @@ function run_size
     wait_for "lmsb to exit" has_exited;
     wait "${lmsb_pid}" || fail "lmsb exited with a status which is not zero";
     lmsb_pid="";
+}
+
+
+# Check the pixels of the window: the patches of the role text have the
+# colors of its config entry (red for the foreground, blue for the background)
+# and the grid holds 256 different colors.  The cell is the size of the window
+# divided by the size of the screen, as the text of the screen has it.
+function check_pixels
+{
+    local size="${1}";
+    local window;
+    local geometry;
+    local width;
+    local height;
+    local columns;
+    local rows;
+
+    window="$(xdotool search --class Lmsb | head -n 1)";
+    [[ -n "${window}" ]] || fail "no window of lmsb at ${size}";
+    geometry="$(xdotool getwindowgeometry --shell "${window}")";
+    width="$(sed -n 's/^WIDTH=//p' <<< "${geometry}")";
+    height="$(sed -n 's/^HEIGHT=//p' <<< "${geometry}")";
+    columns="${size%% *}";
+    rows="${size##* }";
+    xwd -root -silent -out "${work}/shot.xwd";
+    convert "${work}/shot.xwd" "${work}/shot.png";
+    if ! python3 -I - "${work}/shot.png" "${work}/screen.txt" \
+        "$((width / columns))" "$((height / rows))" <<'PY'
+import sys
+from PIL import Image
+
+shot, screen = sys.argv[1], sys.argv[2]
+cw, ch = int(sys.argv[3]), int(sys.argv[4])
+image = Image.open(shot).convert("RGB")
+lines = open(screen, encoding="utf-8", errors="replace").read().split("\n")
+
+
+def pixel(row, column):
+    return image.getpixel((column * cw + cw // 2, row * ch + ch // 2))
+
+
+text = [n for n, line in enumerate(lines) if "> text" in line]
+if len(text) != 1:
+    sys.exit("the role text is not on one row of the list")
+row = text[0]
+mark = lines[row].index(">")
+if pixel(row, mark + 25) != (255, 0, 0):
+    sys.exit("the foreground patch is not red")
+if pixel(row, mark + 27) != (0, 0, 255):
+    sys.exit("the background patch is not blue")
+grid = [n for n, line in enumerate(lines) if ">[]" in line]
+if len(grid) != 1:
+    sys.exit("the grid marker is not on one row")
+top = grid[0]
+left = lines[top].index(">[]") + 1
+colors = set()
+for k in range(256):
+    colors.add(pixel(top + k // 16, left + 2 * (k % 16)))
+if len(colors) != 256:
+    sys.exit("the grid has %d colors, not 256" % len(colors))
+PY
+    then
+        fail "the patches or the grid have the wrong colors at ${size}";
+    fi;
+    echo "xroles: the patches and the grid at ${size} have the colors";
 }
 
 
@@ -216,6 +316,8 @@ function main
 
     run_size 80 30;
     run_size 72 24;
+    run_small 70 24;
+    run_small 66 23;
     echo "xroles: ok";
 }
 

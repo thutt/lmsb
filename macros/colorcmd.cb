@@ -463,7 +463,19 @@ module colorcmd {
         int handle;
         int done;
         int changed;
+        int rows;
+        int columns;
 
+        if (inq_screen_size(rows, columns) == 0) {
+            error("The roles need a screen.");
+
+            return 0;
+        }
+        if (columns < 72 || rows < 24) {
+            error("Roles need a window of 72 by 24 or larger.");
+
+            return 0;
+        }
         handle = dialog_create(roles_description());
         load_role(handle);
         changed = 0;

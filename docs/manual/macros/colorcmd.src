@@ -110,6 +110,38 @@ Key | Result
  | configuration and show "Role NAME set.".
 {k:Enter} on Done, {k:Esc} | Close the dialog.
 .end
+The dialog needs a window of 72 columns by 24 rows.  In a smaller window
+the command shows the notice "Roles need a window of 72 by 24 or larger."
+and does not open the dialog.  The picture below is the dialog in such a
+window as its text shows it; the grid at the right is the 256 colors, which
+the text shows as blanks.
+
+.code
++--------------------------- Color roles ----------------------------+
+|   Role                   F B     >[]                               |
+| > text                       ^                                     |
+|   cursor                     #                                     |
+|   status                     .                                     |
+|   title                      .                                     |
+|   border                     .                                     |
+|   border_inactive            .                                     |
+|   block                      .                                     |
+|   match                      .                                     |
+|   message                    .                                     |
+|   error                      .                                     |
+|   menu                       .                                     |
+|   selected                   .                                     |
+|   dialog                     .                                     |
+|   hotkey                     .                                     |
+|   disabled                   v                                     |
+|                                   ^^                               |
+| Foreground:  [      ]             X11::black                       |
+| Background:  [      ]             Enter sets: Foreground           |
+|   Set role     Load     Done                                       |
+| Pick a role, then a grid color, then Set role.                     |
+|                                                                    |
++--------------------------------------------------------------------+
+.end
 The roles are set by choosing a color of the table for their foreground and
 for their background; the entries of the table can be set to any color in the
 dialog Color (Set box).
