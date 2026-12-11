@@ -3272,7 +3272,7 @@ C209 open    [R1 p1] More than one file on the command line (owner, 2026-12-09:
              manual of the command line and the usage text change; the file
              handling of the control server (--ide) is not changed.  S.
 
-C210 open    [R1 p3] Ctrl-G in a macro file lists the macros (owner, 2026-12-09:
+C210 done    [R1 p3] Ctrl-G in a macro file lists the macros (owner, 2026-12-09:
              "Ctrl-G in a 'cb' file does not show the macros.  It seems confused
              by the 'module' notation.").  Cause found: macros/lang/cb.lang has
              only "routine-words module" and no rules file (a file
@@ -3305,6 +3305,12 @@ C210 open    [R1 p3] Ctrl-G in a macro file lists the macros (owner, 2026-12-09:
              of the routines module; the list of all routines (Shift-Ctrl-G) shows
              the macros of every open macro file too.  S.
 
+             Done (c210-106): macros/lang/cb.routines lists each module and its
+             macros as "module::name" (kind macro or static); the new rules
+             line "qualify OWNER KIND..." is read by macros/routine_scan.cb, so
+             nothing in C changed.  Limit: the scan does not know where a module
+             ends.  Tests: test_routine_scan, test_routines_all, scripts/
+             xcbroutines.
 C211 open    [R1 p1] The roles dialog (Shift-Ctrl-F10) is confusing (owner,
              2026-12-09: "Ctrl-Shift-F10 is very confusing.  I don't think all
              the columns are properly presented on the dialog.").  The dialog is
