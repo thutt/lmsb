@@ -828,6 +828,145 @@ test_edges(void)
 }
 
 
+/* The language dialog (macros/langcfg.cb, item C212): a buffer with no
+ * language, an indent and a tab stop out of range, a tab stop and the use of
+ * tabs which change (and change back), nothing changed, a language with no
+ * example, and no room for the buffer of the example. */
+static const char fill_source[] =
+    "module lf {\n"
+    "    int fill(void)\n"
+    "    {\n"
+    "        int n;\n"
+    "        n = 0;\n"
+    "        while (create_buffer(\"filler\", \"\", 1) != 0) {\n"
+    "            n++;\n"
+    "        }\n"
+    "        return n;\n"
+    "    }\n"
+    "}\n";
+
+
+/* Whether a key of the configuration has a value. */
+static int
+config_is(const char *key, const char *value)
+{
+    const char *got = config_get(&env->config, key);
+
+    if (got == NULL || strcmp(got, value) != 0) {
+        printf("FAILED: %s is \"%s\", wanted \"%s\"\n", key,
+               got != NULL ? got : "(none)", value);
+    }
+
+    return got != NULL && strcmp(got, value) == 0;
+}
+
+
+static void
+test_langcfg(void)
+{
+    struct macro_error error;
+
+    setup("");
+    CHECK(macro_load_file(editor.engine, "langcfg.cb", &error) == 0);
+    CHECK(macro_load_string(editor.engine, "lf.cb", fill_source,
+                            strlen(fill_source), &error) == 0);
+    {
+        char note[PATH_MAX];
+
+        /* The language is found by the name of the file. */
+        CHECK(file_set_path(&editor.file, "x.c", note, sizeof note) ==
+              FILES_OK);
+    }
+
+    /* Nothing is changed. */
+    script_reset(&script);
+    key("Enter");
+    CHECK(run("langcfg::edit") == 0 && result_int == 0);
+    CHECK(strstr(editor.message, "The language c is not changed.") != NULL);
+
+    /* An indent and a tab stop out of range are refused, and the dialog
+     * goes on until Cancel. */
+    script_reset(&script);
+    key("Alt-i");
+    type("99");
+    key("Enter");
+    key("Esc");
+    CHECK(run("langcfg::edit") == 0 && result_int == 0);
+    CHECK(strstr(editor.message, "The indent must be from 1 to 32.") != NULL);
+    script_reset(&script);
+    key("Alt-b");
+    type("40");
+    key("Enter");
+    key("Esc");
+    CHECK(run("langcfg::edit") == 0 && result_int == 0);
+    CHECK(strstr(editor.message, "The tab stop must be from 1 to 32.") !=
+          NULL);
+    CHECK(config_get(&env->config, "lang::c::tabs") == NULL);
+
+    /* A tab stop and the use of tabs change, and are kept. */
+    script_reset(&script);
+    key("Alt-b");
+    key("Ctrl-u");
+    type("4");
+    key("Alt-u");
+    key("Enter");
+    CHECK(run("langcfg::edit") == 0 && result_int == 1);
+    CHECK(config_get(&env->config, "lang::c::tabs") != NULL);
+    CHECK(config_is("lang::c::tabs", "4"));
+    CHECK(config_is("lang::c::use-tabs", "true"));
+    CHECK(strstr(editor.message, "The language c is configured.") != NULL);
+    script_reset(&script);
+    key("Alt-u");
+    key("Enter");
+    CHECK(run("langcfg::edit") == 0 && result_int == 1);
+    CHECK(config_is("lang::c::use-tabs", "false"));
+
+    /* A language with no example has a line of text for it. */
+    {
+        char note[PATH_MAX];
+        char path[PATH_MAX * 2];
+        const char *data = "language zzbare\nextensions zzbare\n";
+
+        snprintf(path, sizeof path, "%s/lang", root);
+        CHECK(mkdir(path, 0700) == 0);
+        snprintf(path, sizeof path, "%s/lang/zzbare.lang", root);
+        CHECK(helper_put(path, data, strlen(data)) == 0);
+        editor_set_dirs(&editor, dirs, 2);
+        CHECK(file_set_path(&editor.file, "x.zzbare", note, sizeof note) ==
+              FILES_OK);
+        CHECK(run("inq_language") == 0);
+        CHECK_TEXT(result_text, "zzbare");
+        script_reset(&script);
+        key("Esc");
+        CHECK(run("langcfg::edit") == 0 && result_int == 0);
+        CHECK(file_set_path(&editor.file, "x.c", note, sizeof note) ==
+              FILES_OK);
+        CHECK(unlink(path) == 0);
+        snprintf(path, sizeof path, "%s/lang", root);
+        CHECK(rmdir(path) == 0);
+        editor_set_dirs(&editor, dirs, 2);
+    }
+
+    /* No room for the buffer of the example: the line of text again. */
+    CHECK(run("set_language \"\"") == 0);
+    CHECK(run("lf::fill") == 0 && result_int > 100);
+    script_reset(&script);
+    key("Esc");
+    CHECK(run("langcfg::edit") == 0 && result_int == 0);
+
+    /* A buffer with no language at all. */
+    {
+        char only[1][PATH_MAX];
+
+        snprintf(only[0], PATH_MAX, "%s", root);
+        editor_set_dirs(&editor, only, 1);
+    }
+    CHECK(run("langcfg::edit") == 0 && result_int == 0);
+    CHECK(strstr(editor.message, "The buffer has no language.") != NULL);
+    teardown();
+}
+
+
 /* ---- The Color dialog with the mouse (worklist C38) ---- */
 
 /* The dialog is 66 by 19 inside, so its layer is 70 by 22 cells in the middle
@@ -1341,6 +1480,7 @@ main(void)
     test_roles_dialog();
     test_from_role();
     test_edges();
+    test_langcfg();
     test_dialog_mouse();
     test_dialog_grid_keys();
     test_dialog_look();
