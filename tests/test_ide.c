@@ -1926,6 +1926,238 @@ test_server_with_buffers(void)
 }
 
 
+/*
+ * Item C212: requests whose fields are wrong in the ways which no other
+ * request has: a missing or bad field of each command, the id of a request
+ * in the answer of a failure, a client which does not hear a buffer which is
+ * not watched, a read which is too large, and the limits of the windows.
+ */
+static void
+test_field_mistakes(void)
+{
+    char message[PATH_MAX + 200];
+    char request[PATH_MAX * 4];
+    char path[PATH_MAX * 2];
+    struct client c;
+    char *big;
+    size_t at;
+
+    CHECK(server_start(socket_path, message, sizeof message) == 0);
+    client_open(&c);
+    set_text("one\ntwo\n");
+
+    /* A scratch buffer is listed as such. */
+    CHECK(bufferlist_add(&editor.buffers, "scr", 1) != NULL);
+    serve();
+    expect(&c, "{\"cmd\":\"buffers\"}", "\"scratch\":true");
+
+    /* A position which is half there, or a buffer which is not there. */
+    expect(&c, "{\"cmd\":\"read\",\"line\":0}", "\"offset\\\" is needed");
+    expect(&c, "{\"cmd\":\"read\",\"end_line\":0}",
+           "\"end_offset\\\" is needed");
+    expect(&c, "{\"cmd\":\"insert\",\"line\":0,\"text\":\"x\"}",
+           "\"offset\\\" is needed");
+    expect(&c, "{\"cmd\":\"set_cursor\",\"buffer\":99999}",
+           "There is no buffer 99999.");
+    expect(&c, "{\"cmd\":\"set_cursor\"}", "\"line\\\" is needed");
+    expect(&c, "{\"cmd\":\"set_cursor\",\"line\":0}",
+           "\"offset\\\" is needed");
+    expect(&c, "{\"cmd\":\"set_mark\",\"buffer\":99999}",
+           "There is no buffer 99999.");
+    expect(&c, "{\"cmd\":\"set_mark\"}", "\"kind\\\" is needed");
+    expect(&c, "{\"cmd\":\"set_mark\",\"kind\":1}", "\"line\\\" is needed");
+    expect(&c, "{\"cmd\":\"clear_mark\",\"buffer\":99999}",
+           "There is no buffer 99999.");
+
+    /* A field of the wrong kind. */
+    expect(&c, "{\"cmd\":\"open\",\"path\":\"x\",\"force\":5}",
+           "must be true or false");
+    expect(&c, "{\"cmd\":\"open_buffer\",\"path\":\"x\",\"show\":5}",
+           "must be true or false");
+    expect(&c, "{\"cmd\":\"switch_buffer\",\"buffer\":1,\"window\":\"x\"}",
+           "must be an integer");
+    expect(&c, "{\"cmd\":\"save\",\"buffer\":\"x\"}", "must be an integer");
+    expect(&c, "{\"cmd\":\"split_window\",\"how\":5}",
+           "\\\"side\\\" or \\\"stacked\\\"");
+    expect(&c, "{\"cmd\":\"subscribe\",\"all\":5}", "must be true or false");
+    expect(&c, "{\"cmd\":\"unsubscribe\",\"all\":5}",
+           "must be true or false");
+    expect(&c, "{\"cmd\":\"unsubscribe\",\"buffer\":\"x\"}",
+           "must be an integer");
+    expect(&c, "{\"cmd\":\"unsubscribe\",\"buffer\":99999}",
+           "There is no buffer 99999.");
+    expect(&c, "{\"cmd\":\"unsubscribe\",\"buffer\":0}", "\"ok\":true");
+
+    /* The id of a request is in the answer of a failure. */
+    expect(&c, "{\"id\":5,\"cmd\":\"read\",\"buffer\":99999}",
+           "{\"id\":5,\"ok\":false,");
+    expect(&c, "{\"id\":\"abc\",\"cmd\":\"read\",\"buffer\":99999}",
+           "{\"id\":\"abc\",\"ok\":false,");
+
+    /* A buffer which nobody watches has the version 0. */
+    snprintf(request, sizeof request, "buffer_unwatch %d",
+             conv_int(editor.buffers.active->id));
+    CHECK(editor_command(&editor, request) == 0);
+    expect(&c, "{\"cmd\":\"ping\"}", "{\"ok\":true,\"version\":0}");
+
+    /* A range of more than 8 MiB is refused with the reason. */
+    big = malloc(9 * 1024 * 1024 + 1);
+    CHECK(big != NULL);
+    if (big != NULL) {
+        for (at = 0; at < 9 * 1024 * 1024; at++) {
+            big[at] = 'a';
+        }
+        big[9 * 1024 * 1024] = '\0';
+        set_text(big);
+        free(big);
+        expect(&c, "{\"cmd\":\"read\"}", "The range is too large");
+        set_text("");
+    }
+
+    /* A file which cannot be written: the save says why. */
+    tmp_path(path, sizeof path, "", "nodir/f.txt");
+    snprintf(request, sizeof request,
+             "{\"cmd\":\"open_buffer\",\"path\":\"%s\",\"show\":true}", path);
+    expect(&c, request, "\"status\":\"new\"");
+    expect(&c, "{\"cmd\":\"insert\",\"line\":0,\"offset\":0,"
+           "\"text\":\"x\"}", "\"ok\":true");
+    expect(&c, "{\"cmd\":\"save\"}", "\"ok\":false");
+    client_close(&c);
+    server_stop();
+}
+
+
+/*
+ * Item C212: the default socket in a directory of temporaries which is not
+ * absolute, a socket which cannot be made, a socket named at the prompt
+ * which is not absolute, events of buffers and the end of the server which
+ * arrive when the server does not run, a window which cannot be split any
+ * more, and the status "pending" of a file on another computer (a program
+ * ssh of the test, which ends at once, stands first in PATH).
+ */
+static void
+test_lifecycle_edges(void)
+{
+    char message[PATH_MAX + 200];
+    char request[PATH_MAX * 4];
+    char text[PATH_MAX];
+    char old_path[PATH_MAX * 4];
+    char new_path[PATH_MAX * 5];
+    const char *saved = getenv("PATH");
+    struct client c;
+    char *line;
+    char expected[PATH_MAX];
+    int tries;
+
+    /* A directory of temporaries which is not absolute gives /tmp. */
+    unsetenv("LMSB_SOCKET");
+    unsetenv("XDG_RUNTIME_DIR");
+    setenv("TMPDIR", "relative", 1);
+    macro_text("ide::default_path", text, sizeof text);
+    snprintf(expected, sizeof expected, "/tmp/lmsb-%ld-%ld.sock",
+             conv_long(getuid()), conv_long(getpid()));
+    CHECK_TEXT(text, expected);
+    tmp_path(message, sizeof message, "", "");
+    setenv("TMPDIR", message, 1);
+
+    /* A socket in a directory which is not there. */
+    tmp_path(text, sizeof text, "", "no-such-dir/x.sock");
+    CHECK(server_start(text, message, sizeof message) != 0);
+    CHECK(server_running() == 0);
+
+    /* A name which the person gives at the prompt and is not absolute. */
+    prompt_text = "relative.sock";
+    editor.message[0] = '\0';
+    editor.message_is_error = 0;
+    CHECK(editor_command(&editor, "ide::start_at") == 0);
+    CHECK(editor.message_is_error != 0);
+    CHECK(strstr(editor.message, "must be absolute") != NULL);
+    CHECK(server_running() == 0);
+    prompt_text = NULL;
+
+    /* Events of buffers and the end of the server which are delivered after
+     * the server was stopped change nothing. */
+    CHECK(server_start(socket_path, message, sizeof message) == 0);
+    {
+        struct bufent *made = bufferlist_add(&editor.buffers, "late", 0);
+        struct bufent *gone = bufferlist_add(&editor.buffers, "gone", 0);
+
+        CHECK(made != NULL && gone != NULL);
+        serve();
+        snprintf(request, sizeof request, "delete_buffer %d", gone->id);
+        CHECK(editor_command(&editor, request) == 0);
+        CHECK(bufferlist_add(&editor.buffers, "later", 0) != NULL);
+    }
+    CHECK(editor_command(&editor, "ide::stop") == 0);
+    CHECK(server_running() == 0);
+    serve();
+    CHECK(server_running() == 0);
+
+    /* A stop which a request asked for, and a stop of the person before the
+     * stop of the request is done. */
+    CHECK(server_start(socket_path, message, sizeof message) == 0);
+    client_open(&c);
+    serve();
+    send_line(&c, "{\"cmd\":\"command\",\"command\":\"ide::stop\"}");
+    editor_poll(&editor);
+    macro_core_deliver(&editor.core, 0);
+    CHECK(server_running() != 0);
+    CHECK(editor_command(&editor, "ide::stop") == 0);
+    CHECK(server_running() == 0);
+    serve();
+    client_close(&c);
+    CHECK(server_running() == 0);
+
+    /* No more room to split a window. */
+    CHECK(server_start(socket_path, message, sizeof message) == 0);
+    client_open(&c);
+    for (tries = 0; tries < 20; tries++) {
+        line = ask(&c, "{\"cmd\":\"split_window\",\"how\":\"stacked\"}");
+        if (strstr(line, "\"ok\":false") != NULL) {
+            CHECK(strstr(line, "cannot be split") != NULL);
+            free(line);
+            break;
+        }
+        free(line);
+    }
+    CHECK(tries < 20);
+    while (windows_count(&editor.windows) > 1) {
+        expect(&c, "{\"cmd\":\"close_window\"}", "\"ok\":true");
+    }
+
+    /* A file on another computer: the work is pending. */
+    snprintf(old_path, sizeof old_path, "%s", saved != NULL ? saved : "");
+    tmp_mkdir("fakebin");
+    tmp_write("fakebin", "ssh", "#!/bin/sh\nexit 255\n", 1);
+    tmp_path(new_path, sizeof new_path, "", "fakebin");
+    snprintf(new_path + strlen(new_path), sizeof new_path - strlen(new_path),
+             ":%s", old_path);
+    CHECK(setenv("PATH", new_path, 1) == 0);
+    CHECK(editor_command(&editor, "remote::start") == 0);
+    set_text("");
+    snprintf(request, sizeof request, "{\"cmd\":\"open\",\"path\":"
+             "\"/ssh:fakehost:/tmp/x.txt\",\"force\":true}");
+    expect(&c, request, "\"status\":\"pending\"");
+    snprintf(request, sizeof request, "{\"cmd\":\"open_buffer\",\"path\":"
+             "\"/ssh:fakehost:/tmp/y.txt\",\"show\":true}");
+    line = ask(&c, request);
+    CHECK(strstr(line, "\"status\":\"pending\"") != NULL);
+    free(line);
+    for (tries = 0; tries < POLL_TRIES && macro_number("remote::pending") != 0;
+         tries++) {
+        pump();
+    }
+    CHECK(macro_number("remote::pending") == 0);
+    expect(&c, "{\"cmd\":\"insert\",\"line\":0,\"offset\":0,"
+           "\"text\":\"x\"}", "\"ok\":true");
+    expect(&c, "{\"cmd\":\"save\",\"force\":true}",
+           "\"status\":\"pending\"");
+    CHECK(setenv("PATH", old_path, 1) == 0);
+    client_close(&c);
+    server_stop();
+}
+
+
 int
 main(void)
 {
@@ -1998,6 +2230,8 @@ main(void)
     test_buffer_events();
     test_windows_requests();
     test_server_with_buffers();
+    test_field_mistakes();
+    test_lifecycle_edges();
     editor_free(&editor);
     tmp_remove_tree(root);
 
