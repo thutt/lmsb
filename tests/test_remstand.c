@@ -106,6 +106,7 @@ static const char fake_ssh[] =
     "            *master-gone*)\n"
     "                echo LMSB-UP\n"
     "                sleep 1\n"
+    "                echo gone > \"${FAKE_DIR}/gone\"\n"
     "                exit 0 ;;\n"
     "        esac\n"
     "        echo LMSB-UP\n"
@@ -489,6 +490,32 @@ wait_idle_first(void)
 
         editor_poll(&ed);
         editor_idle_run(&ed, 20);
+        editor_events_run(&ed, 20);
+        nanosleep(&pause, NULL);
+    }
+    wait_jobs();
+}
+
+
+/* Run the editor until the file is there (the stand-in made it) and a while
+ * longer, so that the end of the job it belongs to has been delivered. */
+static void
+wait_for_file(const char *path)
+{
+    int turn;
+
+    for (turn = 0; turn < 10000 && access(path, F_OK) != 0; turn++) {
+        struct timespec pause = { 0, 2000000 };
+
+        editor_poll(&ed);
+        editor_events_run(&ed, 20);
+        nanosleep(&pause, NULL);
+    }
+    CHECK(access(path, F_OK) == 0);
+    for (turn = 0; turn < 100; turn++) {
+        struct timespec pause = { 0, 2000000 };
+
+        editor_poll(&ed);
         editor_events_run(&ed, 20);
         nanosleep(&pause, NULL);
     }
@@ -1153,6 +1180,7 @@ test_connections(void)
     char name[PATH_MAX * 2];
     char command[PATH_MAX * 3];
     char text[TEXT_MAX];
+    int turn;
 
     start_editor();
     run("remote::start");
@@ -1181,8 +1209,13 @@ test_connections(void)
     run("rs::command_line \"hd\"");
     CHECK(strncmp(result_text, "!The connection to hd is being made", 35) ==
           0);
-    wait_jobs();
-    run("rs::command_line \"hd\"");
+    for (turn = 0; turn < 200; turn++) {
+        wait_jobs();
+        run("rs::command_line \"hd\"");
+        if (strncmp(result_text, "exec ", 5) == 0) {
+            break;
+        }
+    }
     CHECK(strncmp(result_text, "exec ", 5) == 0);
 
     /* A connection which ends: the next question about a file of that
@@ -1193,8 +1226,8 @@ test_connections(void)
     CHECK(editor_open(&ed, name, text, sizeof text) == FILES_PENDING);
     wait_jobs();
     CHECK(text_is("gee\n"));
-    sleep(2);
-    wait_jobs();
+    path_in(path, sizeof path, fake_dir, "gone");
+    wait_for_file(path);
     filewatch_check(&watch, &ed);
     wait_jobs();
     filewatch_check(&watch, &ed);
