@@ -32,6 +32,7 @@
 #include "editor.h"
 #include "test_tmp.h"
 #include "conv.h"
+#include "unused.h"
 
 #include <dirent.h>
 #include <fcntl.h>
@@ -97,6 +98,35 @@ static const char fake_curl[] =
     "if grep -q 'nowhere.invalid' \"${FAKE_LOG}.cfg\"; then\n"
     "    echo 'curl: (6) Could not resolve host: nowhere.invalid' >&2\n"
     "    exit 6\n"
+    "fi\n"
+    "if grep -q 'chunks.example' \"${FAKE_LOG}.cfg\"; then\n"
+    "    printf 'abc\\r'\n"
+    "    sleep 1\n"
+    "    printf '\\nxyz'\n"
+    "    exit 0\n"
+    "fi\n"
+    "if grep -q 'endcr.example' \"${FAKE_LOG}.cfg\"; then\n"
+    "    printf 'abc\\r'\n"
+    "    exit 0\n"
+    "fi\n"
+    "if grep -q 'slot.example' \"${FAKE_LOG}.cfg\"; then\n"
+    "    sleep 0.7\n"
+    "fi\n"
+    "if grep -q 'silent.example' \"${FAKE_LOG}.cfg\"; then\n"
+    "    exit 1\n"
+    "fi\n"
+    "if grep -q 'multi.example' \"${FAKE_LOG}.cfg\"; then\n"
+    "    printf 'curl: first line\\ncurl: (22) second line\\n' >&2\n"
+    "    exit 22\n"
+    "fi\n"
+    "if grep -q 'bigerr.example' \"${FAKE_LOG}.cfg\"; then\n"
+    "    head -c 6000 /dev/zero | tr '\\0' 'e' >&2\n"
+    "    printf '\\ncurl: (22) the end\\n' >&2\n"
+    "    exit 22\n"
+    "fi\n"
+    "if grep -q 'huge.example' \"${FAKE_LOG}.cfg\"; then\n"
+    "    head -c 17000000 /dev/zero | tr '\\0' 'x'\n"
+    "    exit 0\n"
     "fi\n"
     "printf 'fake body\\r\\nline two'\n";
 
@@ -520,6 +550,141 @@ test_fake_curl(void)
 }
 
 
+/* The answer of read_string for url::read: the test gives it, or cancels. */
+static const char *prompt_answer;
+
+
+static int
+fake_prompt(void *context, const char *prompt, const char *initial,
+            char *answer, size_t size)
+{
+    LMSB_UNUSED(context);
+    LMSB_UNUSED(prompt);
+    LMSB_UNUSED(initial);
+    if (prompt_answer == NULL) {
+        return 1;
+    }
+    snprintf(answer, size, "%s", prompt_answer);
+
+    return 0;
+}
+
+
+/* The ends of the transfers which the fake curl makes: a carriage return
+ * which ends a piece waits for the next one, a carriage return at the very
+ * end is kept, a failure with no message and with several lines of message,
+ * a long message, and an answer which is larger than the limit. */
+static void
+test_fake_ends(void)
+{
+    char search[65536];
+    size_t before = bufferlist_count(&editor.buffers);
+
+    snprintf(search, sizeof search, "%s:%s", bin, original_path);
+    setenv("PATH", search, 1);
+
+    read_and_wait("http://chunks.example/");
+    CHECK(text_is(newest(before), "abc\r\nxyz", 8));
+    CHECK(strstr(editor.message, "Read 8 bytes from") != NULL);
+
+    before = bufferlist_count(&editor.buffers);
+    read_and_wait("http://endcr.example/");
+    CHECK(text_is(newest(before), "abc\r", 4));
+
+    before = bufferlist_count(&editor.buffers);
+    read_and_wait("http://silent.example/");
+    CHECK(bufferlist_count(&editor.buffers) == before);
+    CHECK(editor.message_is_error != 0);
+    CHECK(strstr(editor.message, "http://silent.example/: the transfer "
+                 "failed") != NULL);
+
+    read_and_wait("http://multi.example/");
+    CHECK(bufferlist_count(&editor.buffers) == before);
+    CHECK(strstr(editor.message, "http://multi.example/: curl: (22) second "
+                 "line") != NULL);
+    CHECK(strstr(editor.message, "first line") == NULL);
+
+    read_and_wait("http://bigerr.example/");
+    CHECK(bufferlist_count(&editor.buffers) == before);
+    CHECK(strstr(editor.message, "http://bigerr.example/: curl: (22) the "
+                 "end") != NULL);
+
+    read_and_wait("http://huge.example/");
+    CHECK(bufferlist_count(&editor.buffers) == before);
+    CHECK(editor.message_is_error != 0);
+    CHECK(strstr(editor.message, "http://huge.example/: the answer is too "
+                 "large.") != NULL);
+    setenv("PATH", original_path, 1);
+}
+
+
+/* url::read asks for the address and reads it; a cancel reads nothing.  The
+ * program refuses a job when the table of jobs is full, and a buffer when
+ * there are too many buffers. */
+static void
+test_read_and_limits(void)
+{
+    char search[65536];
+    size_t before = bufferlist_count(&editor.buffers);
+    size_t limit;
+    int i;
+
+    snprintf(search, sizeof search, "%s:%s", bin, original_path);
+    setenv("PATH", search, 1);
+    editor_set_hooks(&editor, NULL, NULL, fake_prompt);
+    prompt_answer = "http://asked.example/page";
+    editor.message[0] = '\0';
+    CHECK(editor_command(&editor, "url::read") == 0);
+    wait_for_jobs();
+    CHECK(text_is(newest(before), "fake body\r\nline two", 19));
+    CHECK(strstr(editor.message, "Read 19 bytes from "
+                 "http://asked.example/page.") != NULL);
+    before = bufferlist_count(&editor.buffers);
+    prompt_answer = NULL;
+    CHECK(editor_command(&editor, "url::read") == 0);
+    CHECK(editor.message_is_error != 0);
+    CHECK(strstr(editor.message, "Cancelled.") != NULL);
+    CHECK(bufferlist_count(&editor.buffers) == before);
+    editor_set_hooks(&editor, NULL, NULL, NULL);
+
+    /* The table keeps the ended jobs for the question of their state; it is
+     * full of them after enough jobs have ended. */
+    for (i = 0; i < 70; i++) {
+        start("http://quick.example/");
+    }
+    wait_for_jobs();
+    before = bufferlist_count(&editor.buffers);
+
+    /* The 65th job at once finds no slot: the buffer made for it is
+     * removed and the message is the one of the core. */
+    for (i = 0; i < 64; i++) {
+        start("http://slot.example/");
+    }
+    CHECK(bufferlist_count(&editor.buffers) == before + 64);
+    editor.message[0] = '\0';
+    start("http://slot.example/");
+    CHECK(editor.message_is_error != 0);
+    CHECK(strstr(editor.message, "Too many jobs.") != NULL);
+    CHECK(bufferlist_count(&editor.buffers) == before + 64);
+    wait_for_jobs();
+    CHECK(bufferlist_count(&editor.buffers) == before + 64);
+
+    /* No more buffers can be made: nothing starts. */
+    limit = bufferlist_count(&editor.buffers);
+    while (limit < 200) {
+        CHECK(bufferlist_add(&editor.buffers, "filler", 1) != NULL);
+        limit++;
+    }
+    editor.message[0] = '\0';
+    start("http://nobuffer.example/");
+    CHECK(editor.message_is_error != 0);
+    CHECK(strstr(editor.message, "too many buffers") != NULL);
+    CHECK(macro_core_wait_ms(&editor.core) < 0);
+    CHECK(bufferlist_count(&editor.buffers) == 200);
+    setenv("PATH", original_path, 1);
+}
+
+
 int
 main(void)
 {
@@ -596,6 +761,8 @@ main(void)
     }
     test_refusals();
     test_fake_curl();
+    test_fake_ends();
+    test_read_and_limits();
 
     editor_free(&editor);
     tmp_remove_tree(root);
