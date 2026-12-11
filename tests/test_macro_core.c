@@ -513,7 +513,9 @@ test_jobs(void)
 
 
 /* Make a socket file which nothing listens on: the leftover of a program
- * which was killed.  Returns nonzero on a failure. */
+ * which was killed.  A name which is too long for the address of a socket
+ * (a long path of the build) is made from its folder: the test goes there,
+ * binds the name and comes back.  Returns nonzero on a failure. */
 static int
 make_stale_socket(const char *path)
 {
@@ -521,17 +523,46 @@ make_stale_socket(const char *path)
         struct sockaddr_un un;
         struct sockaddr sa;
     } address;
-    int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+    char back[PATH_MAX];
+    char folder[PATH_MAX];
+    const char *name = path;
+    const char *slash = strrchr(path, '/');
+    int moved = 0;
+    int fd;
     int rc;
 
-    if (fd < 0 || strlen(path) >= sizeof address.un.sun_path) {
-        return 1;
+    if (strlen(path) >= sizeof address.un.sun_path) {
+        size_t length;
+
+        if (slash == NULL || slash == path ||
+            strlen(slash + 1) >= sizeof address.un.sun_path) {
+            return 1;
+        }
+        length = conv_size(slash - path);
+        if (length >= sizeof folder || getcwd(back, sizeof back) == NULL) {
+            return 1;
+        }
+        memcpy(folder, path, length);
+        folder[length] = '\0';
+        name = slash + 1;
+        if (chdir(folder) != 0) {
+            return 1;
+        }
+        moved = 1;
     }
-    memset(&address, 0, sizeof address);
-    address.un.sun_family = AF_UNIX;
-    memcpy(address.un.sun_path, path, strlen(path) + 1);
-    rc = bind(fd, &address.sa, sizeof address);
-    close(fd);
+    fd = socket(AF_UNIX, SOCK_STREAM, 0);
+    if (fd < 0) {
+        rc = 1;
+    } else {
+        memset(&address, 0, sizeof address);
+        address.un.sun_family = AF_UNIX;
+        memcpy(address.un.sun_path, name, strlen(name) + 1);
+        rc = bind(fd, &address.sa, sizeof address);
+        close(fd);
+    }
+    if (moved != 0 && chdir(back) != 0) {
+        rc = 1;
+    }
 
     return rc;
 }
