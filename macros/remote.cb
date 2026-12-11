@@ -344,10 +344,6 @@ module remote {
         kind = get(n, "kind");
         token = geti(n, "token");
         put(n, "over", "1");
-        if (kind == "master" || kind == "probe") {
-            forget(n);
-            return;
-        }
         if (kind == "dir") {
             dir_over(n, 0, "", why);
             return;
@@ -672,12 +668,12 @@ module remote {
 
 
     /* The handlers of the jobs get the number of the operation as the tag
-     * which job_start was given. */
+     * which job_start was given.  The core delivers the events of a job in
+     * order and the last one is the end, and an operation is forgotten only
+     * when its job has ended (or never started), so the handlers always
+     * find the operation. */
     static void on_out(int id, string hex, int n)
     {
-        if (get(n, "kind") == "") {
-            return;
-        }
         if (get(n, "kind") == "open") {
             open_out(n, hex);
         } else if (get(n, "kind") == "master") {
@@ -698,9 +694,6 @@ module remote {
     {
         string old;
 
-        if (get(n, "kind") == "") {
-            return;
-        }
         old = get(n, "err") + text;
         if (strlen(old) > 4096) {
             old = substr(old, strlen(old) - 4095, 4096);
@@ -1058,9 +1051,6 @@ module remote {
         string stdout_text;
         bool failed;
 
-        if (get(n, "kind") == "") {
-            return;
-        }
         failed = status != 0 || signaled != 0;
         put(n, "over", "1");
         if (get(n, "kind") != "open") {

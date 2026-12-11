@@ -33,8 +33,12 @@
 #include "editor.h"
 #include "mail_fixture.h"
 #include "test_tmp.h"
+#include "unused.h"
+
+#include "mouse_text.h"
 
 #include <signal.h>
+#include <sys/resource.h>
 
 static char bin[PATH_MAX * 2];
 static char tmp[PATH_MAX * 2];
@@ -62,6 +66,17 @@ static const char fake_curl[] =
     "    *login-fail*)\n"
     "        echo 'curl: (67) Access denied: LOGIN failed' >&2\n"
     "        exit 67 ;;\n"
+    "    *silent.example*)\n"
+    "        exit 3 ;;\n"
+    "    *empty.example*)\n"
+    "        ;;\n"
+    "    *garb.example*)\n"
+    "        printf 'garbage line\\r\\n' ;;\n"
+    "    *nil.example*)\n"
+    "        printf '* 5 FETCH (FLAGS () ENVELOPE (NIL \"Subj\" "
+    "((NIL NIL \"user\" \"example.org\")) NIL))\\r\\n' ;;\n"
+    "    *huge.example*)\n"
+    "        head -c 17000000 /dev/zero | tr '\\0' 'x' ;;\n"
     "    *big.example*)\n"
     "        i=1\n"
     "        while [ \"${i}\" -le 2000 ]; do\n"
@@ -709,6 +724,414 @@ test_send(void)
     CHECK(count_matching(tmp, "") == 2);
 }
 
+/* The answers of read_string, by the words of the question: the account,
+ * the mailbox, the number of the message; NULL cancels the question. */
+static const char *answer_account;
+static const char *answer_mailbox;
+static const char *answer_number;
+
+
+static int
+fake_prompt(void *context, const char *prompt, const char *initial,
+            char *answer, size_t size)
+{
+    const char *text = NULL;
+
+    LMSB_UNUSED(context);
+    LMSB_UNUSED(initial);
+    if (strstr(prompt, "Mail account") != NULL) {
+        text = answer_account;
+    } else if (strstr(prompt, "Mailbox") != NULL) {
+        text = answer_mailbox;
+    } else if (strstr(prompt, "Message number") != NULL) {
+        text = answer_number;
+    }
+    if (text == NULL) {
+        return 1;
+    }
+    snprintf(answer, size, "%s", text);
+
+    return 0;
+}
+
+
+static const char probe_source[] =
+    "module mailprobe {\n"
+    "    list ids;\n"
+    "    void twice(void)\n"
+    "    {\n"
+    "        mail_browse::show_summaries(\"one\", \"imap\", \"a\", \"INBOX\","
+    " [\"x\"]);\n"
+    "        mail_browse::show_summaries(\"two\", \"imap\", \"a\", \"INBOX\","
+    " [\"y\"]);\n"
+    "    }\n"
+    "    int busy(void)\n"
+    "    {\n"
+    "        return 1;\n"
+    "    }\n"
+    "    void fill(void)\n"
+    "    {\n"
+    "        int i = 0;\n"
+    "        int id;\n"
+    "\n"
+    "        ids = [];\n"
+    "        while (i < 8) {\n"
+    "            id = idle_task(\"mailprobe::busy\", 0);\n"
+    "            if (id != 0) {\n"
+    "                ids += id;\n"
+    "            }\n"
+    "            i++;\n"
+    "        }\n"
+    "    }\n"
+    "    int over(void)\n"
+    "    {\n"
+    "        return mail_browse::show_summaries(\"three\", \"imap\", \"a\","
+    " \"INBOX\", [\"z\"]);\n"
+    "    }\n"
+    "    void drain(void)\n"
+    "    {\n"
+    "        int i = 1;\n"
+    "\n"
+    "        while (i <= list_count(ids)) {\n"
+    "            idle_cancel(list_get(ids, i));\n"
+    "            i++;\n"
+    "        }\n"
+    "        ids = [];\n"
+    "    }\n"
+    "    string user(string directory)\n"
+    "    {\n"
+    "        return mail::user_name_of(directory);\n"
+    "    }\n"
+    "    string base(void)\n"
+    "    {\n"
+    "        return mail::temp_base();\n"
+    "    }\n"
+    "}\n";
+
+
+/* A command of the macros which returns a string. */
+static const char *
+string_of(const char *command)
+{
+    static char text[512];
+    struct macro_value result;
+    struct macro_error error;
+
+    memset(&result, 0, sizeof result);
+    text[0] = '\0';
+    CHECK(macro_execute(editor.engine, command, &result, &error) == 0);
+    if (result.type == MACRO_STRING) {
+        snprintf(text, sizeof text, "%s", result.s);
+    }
+    macro_value_clear(&result);
+
+    return text;
+}
+
+
+/* The reading of an account which is too large or answers in strange ways:
+ * an answer with nothing in it, a failure which says nothing, a line which
+ * is no summary, names which are not known, an answer which is larger than
+ * the limit, and the questions which the commands ask. */
+static void
+test_answers(void)
+{
+    char big[9500];
+
+    memset(big, 'a', sizeof big);
+    memcpy(big, "host = h\nuser = u\npassword = x\n#", 32);
+    big[sizeof big - 2] = '\n';
+    big[sizeof big - 1] = '\0';
+    account_file("toolarge", big, 0600);
+    CHECK(list_of("toolarge", "INBOX") == 0 && last_is_error != 0);
+    CHECK(strstr(last_text, "is too large.") != NULL);
+
+    account_file("emptya", "host = empty.example\nuser = u\npassword = x\n",
+                 0600);
+    CHECK(list_of("emptya", "INBOX") == 1);
+    CHECK(buffer_is("", 0));
+    CHECK(strstr(last_text, "Read 0 bytes from mail emptya INBOX.") != NULL);
+    CHECK(run("mail_browse::browse_mailbox \"emptya\" \"INBOX\"") == 1);
+    CHECK(buffer_is("", 0));
+    CHECK(strstr(last_text, "0 messages") != NULL);
+
+    account_file("silenta", "host = silent.example\nuser = u\npassword = x\n",
+                 0600);
+    CHECK(list_of("silenta", "INBOX") == 0);
+    CHECK(last_is_error != 0);
+    CHECK(strstr(last_text, "mail silenta INBOX: curl ended with status 3.") !=
+          NULL);
+
+    account_file("hugea", "host = huge.example\nuser = u\npassword = x\n",
+                 0600);
+    CHECK(list_of("hugea", "INBOX") == 0);
+    CHECK(last_is_error != 0);
+    CHECK(strstr(last_text, "the answer is larger than 16 MiB.") != NULL);
+
+    /* A line which is no summary is shown as it came; a click or Enter
+     * on it opens nothing. */
+    account_file("garba", "host = garb.example\nuser = u\npassword = x\n",
+                 0600);
+    CHECK(run("mail_browse::browse_mailbox \"garba\" \"INBOX\"") == 1);
+    CHECK(line_has(1, "garbage line"));
+    macro_message_clear(editor.engine);
+    editor_key(&editor, "Enter", "", 0);
+    mail_take_message(&editor, last_text, sizeof last_text, &last_is_error);
+    CHECK(strstr(last_text, "There is no message on this line.") != NULL);
+
+    /* No date and no name: the address is the sender. */
+    account_file("nila", "host = nil.example\nuser = u\npassword = x\n", 0600);
+    CHECK(run("mail_browse::browse_mailbox \"nila\" \"INBOX\"") == 1);
+    CHECK(line_has(1, "     5 N"));
+    CHECK(line_has(1, "user@example.org"));
+    CHECK(line_has(1, "Subj"));
+
+    /* The account file names the server to send with, which fails with no
+     * message. */
+    account_file("sends", "host = mail.example.com\nuser = me@example.com\n"
+                 "password = x\nsmtp_host = silent.example\n", 0600);
+    CHECK(send_text("sends", "To: a@example.org\n\nBody\n") == 0);
+    CHECK(last_is_error != 0);
+    CHECK(strstr(last_text, "mail sends send: curl ended with status 3.") !=
+          NULL);
+    CHECK(count_matching(tmp, "") == 2);
+}
+
+
+/* The questions of the commands which ask. */
+static void
+test_questions(void)
+{
+    editor_set_hooks(&editor, NULL, NULL, fake_prompt);
+    answer_account = "work";
+    answer_mailbox = "INBOX";
+    answer_number = "3";
+    CHECK(run("mail::list_messages") == 1);
+    CHECK(buffer_is("* 1 FETCH (FLAGS (\\Seen))\r\n", 27));
+    CHECK(run("mail::fetch") == 1);
+    CHECK(buffer_is("From: a@b\r\nSubject: three\r\n\r\nbody 3\r\n", 37));
+    CHECK(run("mail_browse::browse") == 1);
+    CHECK(strstr(editor.buffers.active->name, "mail work INBOX") != NULL);
+    CHECK(run("mail_browse::read") == 1);
+    CHECK(strstr(editor.buffers.active->name, "message 3") != NULL);
+    CHECK(run("mail_send::compose") == 1);
+    CHECK(strcmp(editor.buffers.active->name, "mail compose") == 0);
+    CHECK(strstr(last_text, "run mail_send::send") != NULL);
+
+    /* The message of the compose buffer goes to the account which it was
+     * made for (this one has no server to send with). */
+    CHECK(buffer_load_bytes(editor.buffer, "To: a@example.org\n\nBody\n",
+                            24) == 0);
+    CHECK(run("mail_send::send") == 0);
+    CHECK(last_is_error != 0 && strstr(last_text, "no smtp_host") != NULL);
+    CHECK(run("mail_browse::browse") == 1);
+    CHECK(run("mail_send::send") == 0);
+    CHECK(last_is_error != 0 &&
+          strstr(last_text, "not a message from mail_send::compose") != NULL);
+
+    answer_number = NULL;
+    CHECK(run("mail::fetch") == 0);
+    CHECK(last_is_error != 0 && strstr(last_text, "Cancelled.") != NULL);
+    CHECK(run("mail_browse::read") == 0);
+    CHECK(last_is_error != 0 && strstr(last_text, "Cancelled.") != NULL);
+    answer_mailbox = NULL;
+    CHECK(run("mail::list_messages") == 0);
+    CHECK(last_is_error != 0 && strstr(last_text, "Cancelled.") != NULL);
+    CHECK(run("mail_browse::browse") == 0);
+    CHECK(last_is_error != 0 && strstr(last_text, "Cancelled.") != NULL);
+    answer_account = NULL;
+    CHECK(run("mail_send::compose") == 0);
+    CHECK(last_is_error != 0 && strstr(last_text, "Cancelled.") != NULL);
+    editor_set_hooks(&editor, NULL, NULL, NULL);
+}
+
+
+/* The sends which are refused for the settings of the account, and the
+ * failures of the place where the message is written. */
+static void
+test_send_refusals(void)
+{
+    struct rlimit none = { 0, 0 };
+    struct rlimit saved;
+    char nowhere[PATH_MAX * 2];
+    char *old_tmp = getenv("TMPDIR");
+    char saved_tmp[PATH_MAX * 2];
+    char saved_home[PATH_MAX * 2];
+    char saved_config[PATH_MAX * 2];
+    char dir[PATH_MAX * 4];
+
+    snprintf(saved_tmp, sizeof saved_tmp, "%s", old_tmp != NULL ? old_tmp : "");
+    account_file("sbadhost", "host = h\nuser = u@h\npassword = x\n"
+                 "smtp_host = bad/host\n", 0600);
+    CHECK(send_text("sbadhost", "To: a@example.org\n\nBody\n") == 0);
+    CHECK(strstr(last_text, "not usable") != NULL);
+    account_file("sbadproto", "host = h\nuser = u@h\npassword = x\n"
+                 "smtp_host = s.example.com\nsmtp_protocol = http\n", 0600);
+    CHECK(send_text("sbadproto", "To: a@example.org\n\nBody\n") == 0);
+    CHECK(strstr(last_text, "not usable") != NULL);
+    account_file("sbadsender", "host = h\nuser = u\npassword = x\n"
+                 "smtp_host = s.example.com\nfrom = bad sender\n", 0600);
+    CHECK(send_text("sbadsender", "To: a@example.org\n\nBody\n") == 0);
+    CHECK(strstr(last_text, "not usable") != NULL);
+    account_file("sbadport", "host = h\nuser = u@h\npassword = x\n"
+                 "smtp_host = s.example.com\nsmtp_port = 58x\n", 0600);
+    CHECK(send_text("sbadport", "To: a@example.org\n\nBody\n") == 0);
+    CHECK(strstr(last_text, "not usable") != NULL);
+    account_file("snotls", "host = 127.0.0.1\nuser = u@h\npassword = x\n"
+                 "tls = none\nsmtp_host = s.example.com\n", 0600);
+    CHECK(send_text("snotls", "To: a@example.org\n\nBody\n") == 0);
+    CHECK(strstr(last_text, "not usable") != NULL);
+    account_file("sctl", "host = h\nuser = u@h\npassword = x\n"
+                 "smtp_host = s.example.com\n", 0600);
+    CHECK(send_text("sctl", "To: a\001b@example.org\n\nBody\n") == 0);
+    CHECK(strstr(last_text, "not usable") != NULL);
+    account_file("snosender", "host = h\nuser = u\npassword = x\n"
+                 "smtp_host = s.example.com\n", 0600);
+    CHECK(send_text("snosender", "To: a@example.org\n\nBody\n") == 0);
+    CHECK(strstr(last_text, "no sender") != NULL);
+    CHECK(log_exists(".cfg") == 0);
+    CHECK(count_matching(tmp, "") == 2);
+
+    /* The directory of the message cannot be made. */
+    account_file("sok", "host = h\nuser = u@h\npassword = x\n"
+                 "smtp_host = s.example.com\n", 0600);
+    snprintf(nowhere, sizeof nowhere, "%s/no/such/dir", root);
+    setenv("TMPDIR", nowhere, 1);
+    CHECK(send_text("sok", "To: a@example.org\n\nBody\n") == 0);
+    CHECK(last_is_error != 0);
+    CHECK(strstr(last_text, "Cannot make a private directory in ") != NULL);
+    CHECK(log_exists(".cfg") == 0);
+    setenv("TMPDIR", saved_tmp, 1);
+
+    /* The message cannot be written (the size of a file is limited to
+     * nothing); the directory is removed. */
+    CHECK(getrlimit(RLIMIT_FSIZE, &saved) == 0);
+    none.rlim_max = saved.rlim_max;
+    signal(SIGXFSZ, SIG_IGN);
+    CHECK(setrlimit(RLIMIT_FSIZE, &none) == 0);
+    CHECK(send_text("sok", "To: a@example.org\n\nBody\n") == 0);
+    CHECK(setrlimit(RLIMIT_FSIZE, &saved) == 0);
+    CHECK(last_is_error != 0);
+    CHECK(strstr(last_text, "Cannot write the message: ") != NULL);
+    CHECK(log_exists(".cfg") == 0);
+    CHECK(count_matching(tmp, "") == 2);
+
+    /* The program curl is not there. */
+    snprintf(dir, sizeof dir, "%s/emptydir", root);
+    mkdir(dir, 0700);
+    {
+        char search[65536];
+        const char *path = getenv("PATH");
+        char keep[65536];
+
+        snprintf(keep, sizeof keep, "%s", path != NULL ? path : "");
+        setenv("PATH", dir, 1);
+        CHECK(send_text("sok", "To: a@example.org\n\nBody\n") == 0);
+        CHECK(last_is_error != 0);
+        CHECK(strstr(last_text, "curl is not installed or cannot be run") !=
+              NULL);
+        snprintf(search, sizeof search, "%s", keep);
+        setenv("PATH", search, 1);
+    }
+    CHECK(count_matching(tmp, "") == 2);
+
+    /* No directory of the configuration is known. */
+    snprintf(saved_home, sizeof saved_home, "%s",
+             getenv("HOME") != NULL ? getenv("HOME") : "");
+    snprintf(saved_config, sizeof saved_config, "%s", getenv("LMSB_CONFIG"));
+    unsetenv("LMSB_CONFIG");
+    unsetenv("HOME");
+    CHECK(send_text("sok", "To: a@example.org\n\nBody\n") == 0);
+    CHECK(last_is_error != 0);
+    CHECK(strstr(last_text, "No configuration directory is known") != NULL);
+    setenv("LMSB_CONFIG", "/config", 1);
+    CHECK(list_of("work", "INBOX") == 0);
+    CHECK(strstr(last_text, "No configuration directory is known") != NULL);
+    setenv("HOME", saved_home, 1);
+    setenv("LMSB_CONFIG", saved_config, 1);
+}
+
+
+/* The name of the person and the temporary directory, as the macros of the
+ * module take them from the environment when the directory of the process
+ * is not there. */
+static void
+test_environment(void)
+{
+    char *old_user = getenv("USER");
+    char *old_logname = getenv("LOGNAME");
+    char *old_tmp = getenv("TMPDIR");
+    char saved_user[256];
+    char saved_logname[256];
+    char saved_tmp[PATH_MAX * 2];
+
+    snprintf(saved_user, sizeof saved_user, "%s", old_user != NULL ? old_user :
+             "");
+    snprintf(saved_logname, sizeof saved_logname, "%s", old_logname != NULL ?
+             old_logname : "");
+    snprintf(saved_tmp, sizeof saved_tmp, "%s", old_tmp != NULL ? old_tmp : "");
+    setenv("USER", "pat", 1);
+    CHECK_TEXT(string_of("mailprobe::user \"/no/such/directory/\""), "pat");
+    unsetenv("USER");
+    setenv("LOGNAME", "sam", 1);
+    CHECK_TEXT(string_of("mailprobe::user \"/no/such/directory/\""), "sam");
+    unsetenv("LOGNAME");
+    CHECK_TEXT(string_of("mailprobe::user \"/no/such/directory/\""), "");
+    setenv("USER", saved_user, 1);
+    setenv("LOGNAME", saved_logname, 1);
+    CHECK(strcmp(string_of("mailprobe::user \"/proc/self/\""), "") != 0);
+    unsetenv("TMPDIR");
+    CHECK_TEXT(string_of("mailprobe::base"), "/tmp");
+    setenv("TMPDIR", saved_tmp, 1);
+    CHECK_TEXT(string_of("mailprobe::base"), saved_tmp);
+}
+
+
+/* The list of buffers and the table of the idle tasks are full: the
+ * commands say so and make nothing. */
+static void
+test_full(void)
+{
+    size_t count;
+
+    /* Two lists one after the other: the first one is stopped. */
+    macro_message_clear(editor.engine);
+    editor_command(&editor, "mailprobe::twice");
+    mail_run_loop(&editor);
+    CHECK(strcmp(editor.buffers.active->name, "two") == 0);
+    CHECK(line_has(1, "y"));
+
+    /* No place for the idle task of the list. */
+    editor_command(&editor, "mailprobe::fill");
+    macro_message_clear(editor.engine);
+    editor_command(&editor, "mailprobe::over");
+    mail_take_message(&editor, last_text, sizeof last_text, &last_is_error);
+    CHECK(last_is_error != 0);
+    CHECK(strstr(last_text, "There are too many idle tasks.") != NULL);
+    editor_command(&editor, "mailprobe::drain");
+    mail_run_loop(&editor);
+
+    count = bufferlist_count(&editor.buffers);
+    while (count < 200) {
+        CHECK(bufferlist_add(&editor.buffers, "filler", 1) != NULL);
+        count++;
+    }
+    CHECK(list_of("work", "INBOX") == 0);
+    CHECK(last_is_error != 0);
+    CHECK(strstr(last_text, "mail work INBOX: cannot make the buffer.") !=
+          NULL);
+    CHECK(run("mail_browse::browse_mailbox \"work\" \"INBOX\"") == 0);
+    CHECK(strstr(last_text, "mail work INBOX: cannot make the buffer.") !=
+          NULL);
+    CHECK(run("mail_browse::read_message \"work\" \"INBOX\" 3") == 0);
+    CHECK(strstr(last_text, "message 3: cannot make the buffer.") != NULL);
+    CHECK(run("mail_send::compose_for \"work\"") == 0);
+    CHECK(last_is_error != 0);
+    CHECK(strstr(last_text, "There is no room for the message.") != NULL);
+    CHECK(bufferlist_count(&editor.buffers) == 200);
+}
+
+
 int
 main(void)
 {
@@ -716,6 +1139,7 @@ main(void)
     char config[PATH_MAX * 4];
     const char *old = getenv("PATH");
     char search[65536];
+    struct macro_error error;
 
     signal(SIGPIPE, SIG_IGN);
     if (tmp_make_root("mail") != 0) {
@@ -748,6 +1172,13 @@ main(void)
     test_large_list();
     test_send();
     test_directory();
+    CHECK(macro_load_string(editor.engine, "mailprobe.cb", probe_source,
+                            strlen(probe_source), &error) == 0);
+    test_answers();
+    test_questions();
+    test_send_refusals();
+    test_environment();
+    test_full();
     editor_free(&editor);
     tmp_remove_tree(root);
 

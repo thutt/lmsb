@@ -556,6 +556,51 @@ test_send_selection(void)
 }
 
 
+/* The selection goes to the last terminal there is when claude was never
+ * started (or has ended); with no terminal at all nothing is sent and the
+ * message says so. */
+static void
+test_send_selection_target(void)
+{
+    char capture[PATH_MAX * 2];
+    char script[PATH_MAX * 2];
+    char got[PATH_MAX * 4 + 64];
+    int id;
+    size_t length;
+
+    setup();
+    open_file("tgt.txt", "alpha beta\n");
+    run("beginning_of_line");
+    run("mark 1");
+    run("right");
+    run("right");
+    editor_message(&editor, 0, "");
+    run("claude::send_selection");
+    CHECK_TEXT(editor.message,
+               "There is no terminal; start claude with Shift-F8.");
+    CHECK(editor.message_is_error == 1);
+
+    helper_path(root, "capture3.bin", capture, sizeof capture);
+    make_capture("cap3.sh", capture, 1, script, sizeof script);
+    setenv("SHELL", script, 1);
+    run("split_window 0");
+    run("term::shell");
+    id = terms_current(&editor.terms);
+    CHECK(id != 0);
+    CHECK(wait_for_text(id, "armed") != 0);
+    windows_focus(&editor.windows, windows_at(&editor.windows, 0));
+    CHECK(terms_current(&editor.terms) == 0);
+    editor_message(&editor, 0, "");
+    run("claude::send_selection");
+    CHECK(editor.message_is_error == 0);
+    terms_send(&editor.terms, id, "|END", 4);
+    length = wait_for_file(capture, 18, got, sizeof got);
+    CHECK(length >= 18);
+    CHECK(strstr(got, "\033[200~alp\033[201~|END") != NULL);
+    teardown();
+}
+
+
 static void
 test_keys(void)
 {
@@ -692,6 +737,7 @@ main(void)
     test_claude_run();
     test_send_location();
     test_send_selection();
+    test_send_selection_target();
     test_keys();
     test_primitives();
     if (chdir(cwd) != 0) {

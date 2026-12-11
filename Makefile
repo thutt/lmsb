@@ -298,6 +298,7 @@ TESTS = test_screen test_keynames test_boxdraw test_buffer test_cursor \
 	test_askdialog \
 	test_sshd \
 	test_remdir \
+	test_remstand \
 	test_url \
 	test_mail \
 	test_mailmbox \
@@ -514,7 +515,8 @@ $(O)/lmsb-askpass: $(OBJ)/askpass_main.o $(OBJ)/askpass.o
 	$(CC) $(LDFLAGS_ALL) -o $@ $^
 
 $(O)/tests/test_askpass $(O)/tests/test_askdialog $(O)/tests/test_sshd \
-	$(O)/tests/test_remdir $(O)/tests/test_macro_core: \
+	$(O)/tests/test_remdir $(O)/tests/test_remstand \
+	$(O)/tests/test_macro_core: \
 	| $(O)/lmsb-askpass
 
 # The program lmsbcb is the macro compiler of lmsb; the command of the build for
