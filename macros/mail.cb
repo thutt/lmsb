@@ -146,14 +146,15 @@ module mail {
     }
 
 
-    /* The name of the person who runs the editor: the owner of the process
-     * directory, else the variable USER or LOGNAME. */
-    static string user_name(void)
+    /* The name of the person who runs the editor: the owner of the
+     * directory (of the process, as "/proc/self/"), else the variable USER
+     * or LOGNAME. */
+    string user_name_of(string directory)
     {
         list information;
         string name;
 
-        if (file_stat("/proc/self/", information) &&
+        if (file_stat(directory, information) &&
             list_get(information, 6) == "d") {
             return list_get(information, 4);
         }
@@ -163,6 +164,13 @@ module mail {
         }
 
         return name;
+    }
+
+
+    /* The name of the person who runs the editor. */
+    static string user_name(void)
+    {
+        return user_name_of("/proc/self/");
     }
 
 
@@ -213,9 +221,6 @@ module mail {
 
         while (n <= count) {
             line = trim(ltrim(list_get(lines, n)));
-            if (line != "" && substr(line, strlen(line), 1) == "\r") {
-                line = trim(substr(line, 1, strlen(line) - 1));
-            }
             if (line != "" && substr(line, 1, 1) != "#") {
                 equal = index(line, "=");
                 if (equal == 0) {
@@ -731,18 +736,28 @@ module mail {
     }
 
 
+    /* The temporary directory: the variable TMPDIR, else /tmp. */
+    string temp_base(void)
+    {
+        string base = inq_environment("TMPDIR");
+
+        if (base == "") {
+            base = "/tmp";
+        }
+
+        return base;
+    }
+
+
     /* Make a directory which only the person can enter, in the temporary
      * directory, for the file of a message to send.  Returns its name, or ""
      * with the reason in load_error. */
     static string private_directory(void)
     {
-        string base = inq_environment("TMPDIR");
+        string base = temp_base();
         string name;
         int n = 0;
 
-        if (base == "") {
-            base = "/tmp";
-        }
         while (n < 100) {
             sprintf(name, "%s/lmsb-mail-%s-%d", base,
                     string_replace(time(), ":", "", 2, 1), n);
