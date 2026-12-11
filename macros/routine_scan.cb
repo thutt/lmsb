@@ -41,7 +41,12 @@
  * has the same kind and name.  "container KIND..." names kinds whose entry
  * makes the next brace a scope of declarations, "outside-bodies KIND..." names
  * kinds which are found only when no brace of code is open, and a rule of the
- * kind scope makes no entry and opens a scope.  A line with a bad rule is
+ * kind scope makes no entry and opens a scope.  "qualify OWNER KIND..." names
+ * the kind of the entry which owns the entries of the other kinds: after the
+ * scan the name of each entry of one of those kinds is written as
+ * "OWNER-NAME::NAME", the name of the last entry of the kind OWNER before it
+ * (the macros of a module of the macro language, item C210).  A line with a
+ * bad rule is
  * reported (the first one, with its number, as a note of language_notes) and
  * the other rules stay in use.  A language with no file is read by its
  * routine words (the kind is "routine").
@@ -60,6 +65,7 @@
 
 module routine_scan {
     int rule_sets;      // Map: language to "found|join-same|problem".
+    int qualifiers;     // Map: language to the line "qualify" of its rules.
     int scans;          // How many scans were started.
 
     // The list which is kept: of the buffer s_id, for the key s_key.
@@ -113,6 +119,7 @@ module routine_scan {
     list p_lines;       // The line of each rule in the file.
     list p_container;
     list p_outside;
+    string p_qualify;   // The words of the line "qualify", or "".
 
     // Note a line which is wrong; only the first one is described.
     static void wrong(int number, string what)
@@ -210,6 +217,8 @@ module routine_scan {
             take_kinds(1, after(line, 9), number);
         } else if (substr(line, 1, 15) == "outside-bodies ") {
             take_kinds(2, after(line, 14), number);
+        } else if (substr(line, 1, 8) == "qualify ") {
+            p_qualify = after(line, 7);
         } else if (substr(line, 1, 4) != "rule" ||
                    (substr(line, 5, 1) != " " && substr(line, 5, 1) != "\t")) {
             wrong(number, "not a rule");
@@ -318,13 +327,16 @@ module routine_scan {
         p_lines = [];
         p_container = [];
         p_outside = [];
+        p_qualify = "";
         if (language == "" || index(language, "/") != 0 ||
             !read_data_text("lang/" + language + ".routines", text)) {
             map_set(rule_sets, language, "0|0|");
+            map_set(qualifiers, language, "");
 
             return;
         }
         parse_text(text);
+        map_set(qualifiers, language, p_qualify);
         taken = routine_rules_set(language, p_kinds,
                                   p_mask + 8 * bool_to_int(p_join),
                                   p_container, p_outside, errors);
@@ -358,6 +370,7 @@ module routine_scan {
 
         if (rule_sets == 0) {
             rule_sets = map_new();
+            qualifiers = map_new();
         }
         if (!map_has(rule_sets, language)) {
             load_rules(language);
@@ -388,8 +401,10 @@ module routine_scan {
     {
         if (rule_sets != 0) {
             map_free(rule_sets);
+            map_free(qualifiers);
         }
         rule_sets = 0;
+        qualifiers = 0;
         s_id = 0;
         s_key = "";
         s_items = [];
@@ -431,6 +446,56 @@ module routine_scan {
         }
 
         return 1;
+    }
+
+
+    // The names of the entries which a rule file qualifies: each entry of
+    // one of the kinds after "qualify OWNER" gets the name of the last entry
+    // of the kind OWNER before it, a colon pair and its own name.  An entry
+    // before the first owner keeps its name.  Called once, when the scan of
+    // the buffer is whole.
+    static void qualify_items(void)
+    {
+        list words;
+        string owner;
+        string current;
+        string kind;
+        int at;
+        int total;
+        int k;
+        bool member;
+
+        if (s_name == "" || !map_has(qualifiers, s_name)) {
+            return;
+        }
+        words = words_of(map_get(qualifiers, s_name));
+        if (list_count(words) < 2) {
+            return;
+        }
+        owner = list_get(words, 1);
+        current = "";
+        total = list_count(s_items) / 3;
+        at = 1;
+        while (at <= total) {
+            kind = list_get(s_items, at * 3 - 2);
+            if (kind == owner) {
+                current = list_get(s_items, at * 3 - 1);
+            } else if (current != "") {
+                member = false;
+                k = 2;
+                while (k <= list_count(words)) {
+                    if (list_get(words, k) == kind) {
+                        member = true;
+                    }
+                    k = k + 1;
+                }
+                if (member) {
+                    list_set(s_items, at * 3 - 1,
+                             current + "::" + list_get(s_items, at * 3 - 1));
+                }
+            }
+            at = at + 1;
+        }
     }
 
 
@@ -485,6 +550,7 @@ module routine_scan {
         s_state = state;
         if (n < count) {
             s_done = 1;
+            qualify_items();
         }
 
         return n;

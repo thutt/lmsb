@@ -290,7 +290,10 @@ definition in a comment, in a string, in POD or in a here document is not
 listed; the file can say which of the three are masked ({c:mask}).  A rule file
 of C also says which kinds are found only outside the braces of a function
 ({c:outside-bodies}) and which kinds open a scope ({c:container}).  A rule file
-of Prolog says {c:join-same true}: an entry with the same kind and name as the
+of the macro language also says {c:qualify module macro static}: the name of a
+macro is written with the name of the module before it, as "module::name".  A
+rule file of Prolog says {c:join-same true}: an entry with the same kind and
+name as the
 entry before it is not listed again, so a predicate of several clauses is one
 entry, at its first clause.  A language
 without such a file uses the routine words of its {c:.lang} file.

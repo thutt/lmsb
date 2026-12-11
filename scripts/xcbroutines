@@ -1,0 +1,414 @@
+#!/bin/bash
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+#
+# Drives the list of the routines of a macro file (worklist item C210) in the
+# real window under a virtual display (Xvfb), with the events of the XTEST
+# extension (through xdotool): Ctrl-G shows each module and, after it, its
+# macros with the module name as a prefix and a static macro with its own
+# kind; Enter goes to the line of a macro; Ctrl-PgDn and Ctrl-PgUp walk the
+# list; Shift-Ctrl-G shows the macros of every open macro file.  A word
+# module in a comment or a string and a call in the body of a macro are not
+# listed.  It needs Xvfb, xdotool and python3.  Usage:
+#
+#     source scripts/setup -b debug /tmp/lmsb-build
+#     lmsb-build
+#     scripts/xcbroutines
+#
+# It prints what it checked and "xcbroutines: ok", and exits with status 0 if
+# all was as expected.  Function keys are sent by their keycode, because
+# xdotool sends the function keys named F1 to F12 with the Alt state (worklist
+# item C31).  It makes a directory of its own under TMPDIR, never touches the
+# real configuration or state of the user, stops only the processes which it
+# started and removes the directory.
+#
+set -o pipefail;
+set -o nounset;
+set -o errexit;
+
+limit=300;
+readonly limit;
+# The defaults; measure_cells sets the real size from the window.
+cell_width=10;
+cell_height=19;
+keycode_f1=67;
+keycode_f3=69;
+bar=$'\xe2\x94\x82';
+work="";
+xvfb_pid="";
+lmsb_pid="";
+program="";
+
+
+function cleanup
+{
+    if [[ -n "${lmsb_pid}" ]] && kill -0 "${lmsb_pid}" 2>/dev/null; then
+        kill "${lmsb_pid}" 2>/dev/null || true;
+    fi;
+    if [[ -n "${xvfb_pid}" ]] && kill -0 "${xvfb_pid}" 2>/dev/null; then
+        kill "${xvfb_pid}" 2>/dev/null || true;
+    fi;
+    if [[ -n "${work}" ]]; then
+        rm -rf "${work}";
+    fi;
+}
+
+
+function fail
+{
+    echo "xcbroutines: FAILED: ${*}" >&2;
+    if [[ -f "${work}/screen.txt" ]]; then
+        cat "${work}/screen.txt" >&2;
+    fi;
+    exit 1;
+}
+
+
+# Wait until the command succeeds, at most ${limit} tenths of a second.
+function wait_for
+{
+    local what="${1}";
+    local count=0;
+
+    shift;
+    until "${@}"; do
+        count=$((count + 1));
+        if (( count > limit )); then
+            fail "timed out waiting for ${what}";
+        fi;
+        sleep 0.1;
+    done;
+}
+
+
+function file_not_empty
+{
+    [[ -s "${1}" ]];
+}
+
+
+function screen_has
+{
+    grep -qF -- "${1}" "${work}/screen.txt" 2>/dev/null;
+}
+
+
+function screen_lacks
+{
+    ! grep -qF -- "${1}" "${work}/screen.txt" 2>/dev/null;
+}
+
+
+function has_exited
+{
+    ! kill -0 "${lmsb_pid}" 2>/dev/null;
+}
+
+
+# The title row of the first window: the name of the buffer it shows.
+function title
+{
+    head -n 1 "${work}/screen.txt";
+}
+
+
+function title_is
+{
+    local shown;
+
+    # A file opened with Alt-E has the whole path as its name now.
+    shown="$(title)";
+    [[ "${shown}" == " lmsb - ${1}"* || "${shown}" == " lmsb - "*"/${1}"* ]];
+}
+
+
+function list_open
+{
+    # The status row names the buffer of the current window.
+    tail -n 1 "${work}/screen.txt" | grep -q "^ %Buffers";
+}
+
+
+# The row (from zero) and the column (from zero) of the text on the screen.
+function place_of
+{
+    python3 -I - "${work}/screen.txt" "${1}" <<'PY'
+import sys
+
+rows = open(sys.argv[1], encoding="utf-8").read().split("\n")
+for number, row in enumerate(rows):
+    at = row.find(sys.argv[2])
+    if at >= 0:
+        print(number, at)
+        break
+PY
+}
+
+
+# Move the pointer to a cell given as row and column, and click.
+function click_cell
+{
+    local row="${1}";
+    local column="${2}";
+    local count="${3}";
+
+    xdotool mousemove $((column * cell_width + 5)) \
+        $((row * cell_height + 9));
+    sleep 0.2;
+    if (( count == 1 )); then
+        xdotool click 1;
+    else
+        xdotool click --repeat "${count}" --delay 50 1;
+    fi;
+}
+
+
+# Click on the text (an entry, or a button) of the list.
+function click_text
+{
+    local place;
+
+    place="$(place_of "${1}")";
+    [[ -n "${place}" ]] || fail "no ${1} on the screen";
+    click_cell "${place% *}" $((${place#* } + 1)) "${2}";
+}
+
+
+# The list is made with Alt-B and has the line of the current buffer first.
+function open_list
+{
+    xdotool key alt+b;
+    wait_for "the buffer list" list_open;
+}
+
+
+# Measure the size of a cell from the window and from the screen text, so
+# that the script does not depend on the font of the machine: the cell is the
+# width of the window divided by the columns of the screen dump, and the
+# height of the window divided by its rows.  The values set at the top of the
+# script are used only if the measurement is not possible.
+function measure_cells
+{
+    local window;
+    local geometry;
+    local width;
+    local height;
+    local rows;
+    local columns;
+    local code='import sys; print(len(sys.stdin.readline().rstrip("\n")))';
+
+    window="$(xdotool search --class Lmsb | head -n 1)";
+    if [[ -z "${window}" ]]; then
+        return 0;
+    fi;
+    geometry="$(xdotool getwindowgeometry --shell "${window}")";
+    width="$(sed -n 's/^WIDTH=//p' <<< "${geometry}")";
+    height="$(sed -n 's/^HEIGHT=//p' <<< "${geometry}")";
+    rows="$(wc -l < "${work}/screen.txt")";
+    columns="$(python3 -I -c "${code}" < "${work}/screen.txt")";
+    if [[ -n "${width}" && -n "${height}" ]] &&
+       (( columns > 0 && rows > 0 && width >= columns && height >= rows )); then
+        cell_width=$((width / columns));
+        cell_height=$((height / rows));
+    fi;
+}
+
+
+function start_b
+{
+    rm -f "${work}/screen.txt";
+    (cd "${work}/proj" && exec "${program}" "${@}") 2> "${work}/lmsb.err" &
+    lmsb_pid=${!};
+    wait_for "the first screen" screen_has " lmsb - ";
+    measure_cells;
+    xdotool mousemove 300 300;
+    sleep 1;
+}
+
+
+function stop_b
+{
+    kill "${lmsb_pid}" 2>/dev/null || true;
+    wait "${lmsb_pid}" 2>/dev/null || true;
+    lmsb_pid="";
+}
+
+
+# Edit the file in a buffer of its own (Alt-E) and wait for its title.
+function edit_file
+{
+    xdotool key alt+e;
+    wait_for "the question" screen_has "Edit file:";
+    xdotool type --delay 20 "${1}";
+    xdotool key Return;
+    wait_for "the buffer ${1}" title_is "${1}";
+}
+
+
+# Send the key bindings key (Shift-F1) by its keycode.
+function key_bindings
+{
+    xdotool keydown shift key "${keycode_f1}" keyup shift;
+    wait_for "the key bindings" title_is "Key bindings";
+}
+
+
+function list_is
+{
+    # The status row names the buffer of the current window.
+    tail -n 1 "${work}/screen.txt" | grep -q "^ %${1}";
+}
+
+
+# The status row names the buffer of the current window.  A path which is
+# long is cut in the title row, so the status row tells the buffer.
+function status_names
+{
+    tail -n 1 "${work}/screen.txt" | grep -q "^ ${1} ";
+}
+
+
+# Edit the file in a buffer of its own (Alt-E) and wait for its name.
+function open_file
+{
+    xdotool key alt+e;
+    wait_for "the question" screen_has "Edit file:";
+    xdotool type --delay 20 "${1}";
+    xdotool key Return;
+    wait_for "the buffer ${1}" status_names "${1}";
+}
+
+
+function main
+{
+    local place;
+
+    if [[ -z "${LMSB_BUILD_DIR-}" || "${LMSB_BUILD_TYPE-}" != "debug" ]]; then
+        echo "xcbroutines: needs a debug build; run: source scripts/setup -b" \
+            "debug /tmp/lmsb-build" >&2;
+        exit 1;
+    fi;
+    program="${LMSB_BUILD_DIR}/lmsb";
+    [[ -x "${program}" ]] || fail "no program ${program}; run lmsb-build first";
+    command -v Xvfb >/dev/null || fail "Xvfb is not installed";
+    command -v xdotool >/dev/null || fail "xdotool is not installed";
+
+    work="$(mktemp -d "${TMPDIR:-/tmp}/cbrout.XXXXXX")";
+    trap cleanup EXIT;
+    export HOME="${work}/home";
+    export LMSB_CONFIG="${work}/config";
+    export LMSB_STATE_DIR="${work}/state";
+    export LMSB_SCREEN_DUMP="${work}/screen.txt";
+    unset LMSB_STATE XDG_CONFIG_HOME XDG_STATE_HOME LMSB_MACRO_PATH;
+    mkdir -p "${HOME}" "${work}/proj/.git";
+    cat > "${work}/proj/one.cb" <<'CBFILE'
+// A comment with the word module in it.
+module alpha {
+    int total;
+    int add(int a, int b)
+    {
+        if (a > 0) {
+            helper(a);
+        }
+        return a + b;
+    }
+    static void note(string s)
+    {
+        message("module in a string");
+    }
+}
+
+module beta
+{
+    string name(void)
+    {
+        return "x";
+    }
+}
+CBFILE
+    cat > "${work}/proj/two.cb" <<'CBFILE'
+module gamma {
+    void three(void)
+    {
+    }
+}
+CBFILE
+    {
+        echo "window::columns = 80";
+        echo "window::rows = 30";
+        echo "autosave = false";
+    } > "${LMSB_CONFIG}";
+
+    Xvfb -screen 0 1280x800x24 -nolisten tcp -displayfd 3 \
+        3>"${work}/display" 2>"${work}/xvfb.log" &
+    xvfb_pid=${!};
+    wait_for "the display" file_not_empty "${work}/display";
+    export DISPLAY=":$(cat "${work}/display")";
+
+    # 1. Ctrl-G: the module first and its macros after it, in the order of
+    # the file, with the module name as a prefix.
+    start_b one.cb;
+    xdotool key ctrl+g;
+    wait_for "the list" list_is "Routines";
+    wait_for "the last routine" screen_has "beta::name";
+    screen_has "module     alpha  (line 2)" || fail "no row for alpha";
+    screen_has "macro      alpha::add  (line 4)" || fail "no row for add";
+    screen_has "static     alpha::note  (line 11)" || fail "no row for note";
+    screen_has "module     beta  (line 17)" || fail "no row for beta";
+    screen_has "macro      beta::name  (line 19)" || fail "no row for name";
+    screen_lacks "helper" || fail "a call in a body is listed";
+    screen_lacks "total" || fail "a variable is listed";
+    screen_lacks "(line 1)" || fail "the comment is listed";
+    place="$(place_of "module     alpha")";
+    (( ${place% *} < $(place_of "alpha::add" | cut -d ' ' -f 1) )) ||
+        fail "the module is not before its macros";
+    echo "xcbroutines: Ctrl-G lists the modules and their macros";
+
+    # 2. Enter goes to the line of a macro (the third row).
+    xdotool key Down;
+    xdotool key Down;
+    xdotool key Return;
+    wait_for "the buffer" title_is "one.cb";
+    tail -n 1 "${work}/screen.txt" | grep -q "11" ||
+        fail "Enter did not go to line 11: $(tail -n 1 "${work}/screen.txt")";
+    echo "xcbroutines: Enter goes to the macro";
+
+    # 3. Ctrl-PgDn and Ctrl-PgUp walk the same list.
+    xdotool key ctrl+Next;
+    wait_for "the next routine" screen_has "module     beta  (line 17)";
+    xdotool key ctrl+Next;
+    wait_for "the last routine" screen_has "macro      beta::name  (line 19)";
+    xdotool key ctrl+Prior;
+    wait_for "the routine before" screen_has "module     beta  (line 17)";
+    echo "xcbroutines: Ctrl-PgDn and Ctrl-PgUp walk the list";
+
+    # 4. Shift-Ctrl-G: the macros of every open macro file.
+    open_file two.cb;
+    xdotool key ctrl+shift+g;
+    wait_for "the list" list_is "All routines";
+    wait_for "the last routine" screen_has "routines in 2 buffers";
+    screen_has "macro      gamma::three  (two.cb:2)" ||
+        fail "no row for three";
+    screen_has "macro      alpha::add  (one.cb:4)" || fail "no row for add";
+    screen_has "static     alpha::note  (one.cb:11)" ||
+        fail "no row for note";
+    echo "xcbroutines: Shift-Ctrl-G lists the macros of every macro file";
+    stop_b;
+
+    echo "xcbroutines: ok";
+}
+
+
+main "${@}";

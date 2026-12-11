@@ -1145,7 +1145,20 @@ with a file macros/lang/NAME.routines is read by its rules instead (see
 src/session_routines.h): a rule is a kind and a regular expression whose
 first group is the name, and the line which a rule reads is the line without
 its comments, strings and characters (the roles of the scanner) unless the
-file says "mask" otherwise.
+file says "mask" otherwise.  The lines "container", "outside-bodies" and
+"qualify" of the rules file say how a module holds routines (the macro
+language, macros/lang/cb.routines):
+
+  container KIND...           After an entry of one of these kinds the next
+                              brace opens a scope of declarations.
+  outside-bodies KIND...      These kinds are found only when no brace of
+                              code is open (a macro of a module, not a call
+                              in its body).
+  qualify OWNER KIND...       After the scan the name of each entry of these
+                              kinds is OWNER-NAME::NAME, with the name of the
+                              last entry of the kind OWNER before it (the
+                              module of a macro).  The scan does not know
+                              where a module ends.
 
   routine-words WORD...       A word after which the name of a routine
                               follows (fn, def, function, procedure, sub).  A

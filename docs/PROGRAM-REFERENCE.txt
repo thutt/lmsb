@@ -1028,8 +1028,10 @@ shown); the last scraps are kept in a ring (scrap::ring of them); the routines
 of a buffer (functions, procedures, classes) are found by rules which are data
 files of the language (macros/lang/NAME.routines: a kind and a regular
 expression whose first group is the name; a line which a rule of the kind skip
-matches has no entry; a language without such a file uses the routine words of
-its .lang file).  Every list narrows as letters are typed
+matches has no entry; a rule file may also say container, outside-bodies and
+qualify, as macros/lang/cb.routines does for the macros of a module; a language
+without such a file uses the routine words of its .lang file).  Every list
+narrows as letters are typed
 (case does not matter), Backspace widens it, Up, Down, PgUp, PgDn, Home and End
 move the choice, Enter takes it and Esc gives up.
 
