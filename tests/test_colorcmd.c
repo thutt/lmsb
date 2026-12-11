@@ -668,6 +668,166 @@ test_from_role(void)
 }
 
 
+/* The paths of the commands which the other tests do not take (item C212):
+ * the color of a role which does not exist, the button Set box (no color
+ * typed, a bad color, a good one), the five fields filled from a role, a
+ * choice which is cancelled at each of the three questions, the button Done
+ * of the roles, the roles without a screen, and a scheme which is listed but
+ * cannot be read. */
+static void
+type(const char *text)
+{
+    char name[2];
+
+    for (; *text != '\0'; text++) {
+        name[0] = *text;
+        name[1] = '\0';
+        script_key(&script, name, name, 0);
+    }
+}
+
+
+/* The dialog Color: Alt-l (From role) with a field, the role comment and
+ * its foreground, then OK. */
+static void
+take_from_comment(int field)
+{
+    int i;
+
+    key("Alt-l");
+    for (i = 1; i < field; i++) {
+        key("Down");
+    }
+    key("Enter");
+    for (i = 0; i < 15; i++) {
+        key("Down");
+    }
+    key("Enter");
+    key("Enter");
+    key("Tab");
+    key("Enter");
+}
+
+
+static void
+test_edges(void)
+{
+    char path[PATH_MAX * 2];
+    int comment_foreground;
+    int saved_entry;
+
+    setup("");
+    script_reset(&script);
+    CHECK(run("colorcmd::dos_of \"nosuchrole\" 0 9") == 0 && result_int == 9);
+
+    /* Set box with no color typed says so and keeps the dialog; a color
+     * which is bad changes nothing; a good one is the color of the box which
+     * the grid names (the first), and it is kept in the file. */
+    saved_entry = conv_int(table_color(0).red);
+    key("Alt-c");
+    key("Tab");
+    key("Enter");
+    key("Esc");
+    CHECK(run("colorcmd::color") == 0 && result_int == 0);
+    CHECK(strstr(editor.message, "Type a color first") != NULL);
+    script_reset(&script);
+    key("Alt-c");
+    type("nonsense");
+    key("Tab");
+    key("Enter");
+    key("Esc");
+    CHECK(run("colorcmd::color") == 0 && result_int == 0);
+    CHECK(conv_int(table_color(0).red) == saved_entry);
+    script_reset(&script);
+    key("Alt-c");
+    type("#123456");
+    key("Tab");
+    key("Enter");
+    key("Esc");
+    CHECK(run("colorcmd::color") == 0 && result_int == 0);
+    CHECK(table_color(0).red == 0x12 && table_color(0).green == 0x34 &&
+          table_color(0).blue == 0x56);
+    teardown();
+
+    /* Each of the five fields can be taken from a role. */
+    setup("");
+    script_reset(&script);
+    comment_foreground = env->scheme.role_fg[ROLE_COMMENT];
+    take_from_comment(1);
+    CHECK(run("colorcmd::color") == 0);
+    CHECK(role_is(ROLE_TEXT, env->scheme.role_fg[ROLE_TEXT],
+                  comment_foreground));
+    teardown();
+    setup("");
+    script_reset(&script);
+    take_from_comment(3);
+    CHECK(run("colorcmd::color") == 0);
+    CHECK(role_has(ROLE_TITLE, table_color(comment_foreground),
+                   palette_color(0)));
+    teardown();
+    setup("");
+    script_reset(&script);
+    take_from_comment(4);
+    CHECK(run("colorcmd::color") == 0);
+    CHECK(role_has(ROLE_MESSAGE, table_color(comment_foreground),
+                   palette_color(0)));
+    teardown();
+    setup("");
+    script_reset(&script);
+    take_from_comment(5);
+    CHECK(run("colorcmd::color") == 0);
+    CHECK(role_has(ROLE_ERROR, table_color(comment_foreground),
+                   palette_color(0)));
+    teardown();
+
+    /* A choice which is cancelled at the first, second and third question
+     * changes nothing. */
+    setup("");
+    script_reset(&script);
+    key("Alt-l");
+    key("Esc");
+    key("Alt-l");
+    key("Enter");
+    key("Esc");
+    key("Alt-l");
+    key("Enter");
+    key("Enter");
+    key("Esc");
+    key("Esc");
+    CHECK(run("colorcmd::color") == 0 && result_int == 0);
+    CHECK(role_pal(ROLE_TEXT, 7, 0));
+    teardown();
+
+    /* The button Done of the roles ends the dialog, and the roles need a
+     * screen. */
+    setup("");
+    script_reset(&script);
+    key("Enter");
+    CHECK(run("colorcmd::roles") == 0 && result_int == 0);
+    editor.macros.windows = NULL;
+    CHECK(run("colorcmd::roles") == 0 && result_int == 0);
+    CHECK(strstr(editor.message, "The roles need a screen.") != NULL);
+    teardown();
+
+    /* A scheme which is listed but cannot be read is not used. */
+    snprintf(path, sizeof path, "%s/schemes", root);
+    CHECK(mkdir(path, 0700) == 0);
+    snprintf(path, sizeof path, "%s/schemes/aaa.scheme", root);
+    CHECK(mkdir(path, 0700) == 0);
+    setup("");
+    script_reset(&script);
+    key("Down");
+    key("Enter");
+    CHECK(run("colorcmd::scheme") == 0 && result_int == 0);
+    CHECK(strstr(editor.message, "There is no color scheme 'aaa'") != NULL);
+    CHECK_TEXT(env->scheme.name, "default");
+    teardown();
+    CHECK(rmdir(path) == 0);
+    snprintf(path, sizeof path, "%s/schemes", root);
+    CHECK(rmdir(path) == 0);
+}
+
+
 /* ---- The Color dialog with the mouse (worklist C38) ---- */
 
 /* The dialog is 66 by 19 inside, so its layer is 70 by 22 cells in the middle
@@ -1180,6 +1340,7 @@ main(void)
     test_scheme_menu();
     test_roles_dialog();
     test_from_role();
+    test_edges();
     test_dialog_mouse();
     test_dialog_grid_keys();
     test_dialog_look();
