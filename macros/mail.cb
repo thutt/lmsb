@@ -910,8 +910,8 @@ module mail {
         string account;
         string mailbox;
 
-        if (read_string("Mail account: ", account) != 0 &&
-            read_string("Mailbox (INBOX): ", mailbox) != 0) {
+        if (read_string("Mail account: ", account) &&
+            read_string("Mailbox (INBOX): ", mailbox)) {
             list_mailbox(account, mailbox);
         } else {
             error("Cancelled.");
@@ -926,9 +926,9 @@ module mail {
         string mailbox;
         string number;
 
-        if (read_string("Mail account: ", account) != 0 &&
-            read_string("Mailbox (INBOX): ", mailbox) != 0 &&
-            read_string("Message number: ", number) != 0) {
+        if (read_string("Mail account: ", account) &&
+            read_string("Mailbox (INBOX): ", mailbox) &&
+            read_string("Message number: ", number)) {
             fetch_message(account, mailbox, atoi(number, 10));
         } else {
             error("Cancelled.");

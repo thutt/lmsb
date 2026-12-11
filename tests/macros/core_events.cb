@@ -154,7 +154,7 @@ module core_events {
             return "event_register twice";
         }
         write_file_lines("ev.txt", ["one", "two"]);
-        if (edit_file("ev.txt") != 1) {
+        if (!edit_file("ev.txt")) {
             return "edit_file";
         }
         write_buffer();

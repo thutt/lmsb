@@ -277,7 +277,7 @@ static const char helper_module[] =
     "    {\n"
     "        string answer;\n"
     "        if (prompt_read(question, history, completion, initial,\n"
-    "                        answer) != 0) {\n"
+    "                        answer)) {\n"
     "            return answer;\n"
     "        }\n"
     "        return \"<cancelled>\";\n"

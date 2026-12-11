@@ -789,7 +789,7 @@ prim_dialog_run(struct macro_call *call)
             return 1;
         }
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     screen_size(state, &columns, &rows);
     layer = dialog_open(dialog, columns, rows);
@@ -801,8 +801,8 @@ prim_dialog_run(struct macro_call *call)
         return 1;
     }
 
-    return macro_return_int(call, dialog_done(dialog) != 0 &&
-                            dialog_accepted(dialog) != 0);
+    return macro_return_bool(call, dialog_done(dialog) != 0 &&
+                             dialog_accepted(dialog) != 0);
 }
 
 
@@ -1321,7 +1321,7 @@ prim_prompt_read(struct macro_call *call)
     macro_ui_free_names(engine_names, engine_count);
     free(buffers);
 
-    return macro_return_int(call, rc == 0);
+    return macro_return_bool(call, rc == 0);
 }
 
 

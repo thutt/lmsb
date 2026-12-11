@@ -101,7 +101,7 @@ module dialog {
                 (width - 15) / 2 + 9);
         source = source + line;
         handle = dialog_create(source);
-        yes = dialog_run(handle, button) != 0;
+        yes = dialog_run(handle, button);
         dialog_free(handle);
 
         return yes;
@@ -149,7 +149,7 @@ module dialog {
         bool accepted;
 
         handle = dialog_create(line_source(title, label, initial, 0));
-        accepted = dialog_run(handle, button) != 0;
+        accepted = dialog_run(handle, button);
         if (accepted) {
             dialog_get(handle, "value", text);
             put_parm(3, text);
@@ -173,7 +173,7 @@ module dialog {
         bool accepted;
 
         handle = dialog_create(line_source(title, label, initial, 1));
-        accepted = dialog_run(handle, button) != 0;
+        accepted = dialog_run(handle, button);
         if (accepted) {
             dialog_get(handle, "value", text);
             put_parm(3, text);

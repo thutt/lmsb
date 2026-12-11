@@ -637,8 +637,8 @@ prim_copy_keyboard(struct macro_call *call)
 static int
 prim_keyboard_push(struct macro_call *call)
 {
-    return macro_return_int(call, keytable_push(&keys_of(call)->table,
-                                                map_arg(call, 0)) == 0);
+    return macro_return_bool(call, keytable_push(&keys_of(call)->table,
+                                                 map_arg(call, 0)) == 0);
 }
 
 
@@ -760,10 +760,10 @@ prim_push_back(struct macro_call *call)
     kt_int_to_key(macro_arg_int(call, 0), text, sizeof text);
     if (text[0] == '\0' || keystroke_key_from_name(text, &key) != 0 ||
         keystroke_push_back(&keys->ks, &key) != 0) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 

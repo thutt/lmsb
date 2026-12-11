@@ -82,7 +82,7 @@ module cwd {
         string answer;
         string reason;
 
-        if (prompt_read("Change directory: ", "cd", "dir", "", answer) == 0 ||
+        if (!prompt_read("Change directory: ", "cd", "dir", "", answer) ||
             answer == "") {
             error("Cancelled.");
 

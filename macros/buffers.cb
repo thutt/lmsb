@@ -274,7 +274,7 @@ module buffers {
         list information;
         int id;
 
-        if (prompt_read("Buffer: ", "buffer", "buffer", "", name) == 0) {
+        if (!prompt_read("Buffer: ", "buffer", "buffer", "", name)) {
             message("Cancelled.");
 
             return 0;
@@ -297,7 +297,7 @@ module buffers {
         if (file_stat(name, information) &&
             list_get(information, 8) != "d") {
             if (prompt::yes_no("Open " + name + "?")) {
-                return open_buffer(name);
+                return bool_to_int(open_buffer(name));
             }
 
             return 0;

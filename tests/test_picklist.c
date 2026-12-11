@@ -74,7 +74,7 @@ prim_inq_screen_size(struct macro_call *call)
         return 1;
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 

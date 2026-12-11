@@ -87,7 +87,7 @@ module search {
     {
         string text;
 
-        if (prompt_read(label, history, "none", "", text) != 0) {
+        if (prompt_read(label, history, "none", "", text)) {
             if (text == "") {
                 text = default_text;
             }
@@ -540,7 +540,7 @@ module search {
     {
         int rows, columns;
 
-        if (inq_screen_size(rows, columns) == 0) {
+        if (!inq_screen_size(rows, columns)) {
             error("Incremental search needs a screen.");
             return;
         }

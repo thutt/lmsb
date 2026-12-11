@@ -236,7 +236,7 @@ module core_files {
             return r;
         }
         write_file_lines("src.txt", ["alpha", "beta"]);
-        if (edit_file("echo:src.txt") != 1) {
+        if (!edit_file("echo:src.txt")) {
             return "edit_file of a handled name";
         }
         return "";
@@ -265,7 +265,7 @@ module core_files {
     string new_start(void)
     {
         finished = 0;
-        if (edit_file("echo:missing.txt") != 1) {
+        if (!edit_file("echo:missing.txt")) {
             return "edit_file of a missing file";
         }
         return "";
@@ -291,7 +291,7 @@ module core_files {
     string save_start(void)
     {
         finished = 0;
-        if (edit_file("echo:src.txt") != 1) {
+        if (!edit_file("echo:src.txt")) {
             return "edit_file again";
         }
         return "";
@@ -345,7 +345,7 @@ module core_files {
     string named_start(void)
     {
         finished = 0;
-        if (edit_file("echo:alias.txt") != 1) {
+        if (!edit_file("echo:alias.txt")) {
             return "edit_file of an alias";
         }
         return "";
@@ -369,7 +369,7 @@ module core_files {
     {
         finished = 0;
         write_file_lines("ro.txt", ["fixed"]);
-        if (edit_file("echo:ro.txt") != 1) {
+        if (!edit_file("echo:ro.txt")) {
             return "edit_file of a read only file";
         }
         return "";
@@ -392,7 +392,7 @@ module core_files {
     string failed_start(void)
     {
         finished = 0;
-        if (edit_file("echo:bad.txt") != 1) {
+        if (!edit_file("echo:bad.txt")) {
             return "edit_file of a name which cannot be read";
         }
         return "";

@@ -175,7 +175,7 @@ module bookmarks {
         at = 1;
         while (at <= inq_buffer_count()) {
             id = inq_buffer_at(at);
-            if (inq_buffer_info(id, name, file, unused, unused, unused) != 0 &&
+            if (inq_buffer_info(id, name, file, unused, unused, unused) &&
                 file == path) {
                 return id;
             }
@@ -216,7 +216,7 @@ module bookmarks {
         }
         path = list_get(pend_path, number + 1);
         if (path != "") {
-            if (open_buffer(path) == 0) {
+            if (!open_buffer(path)) {
                 return 0;
             }
             claim(inq_buffer(), path);
@@ -353,7 +353,7 @@ module bookmarks {
         string file;
         int unused;
 
-        if (inq_buffer_info(buffer, name, file, unused, unused, unused) != 0) {
+        if (inq_buffer_info(buffer, name, file, unused, unused, unused)) {
             claim(buffer, file);
         }
     }

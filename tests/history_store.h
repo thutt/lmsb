@@ -160,10 +160,10 @@ history_double_reset(void)
 static inline int
 double_add(struct macro_call *call)
 {
-    return macro_return_int(call, history_double_store()->limit != 0 &&
-                            store_add(history_double_store(),
-                                      macro_arg_string(call, 0),
-                                      macro_arg_string(call, 1)) == 0);
+    return macro_return_bool(call, history_double_store()->limit != 0 &&
+                             store_add(history_double_store(),
+                                       macro_arg_string(call, 0),
+                                       macro_arg_string(call, 1)) == 0);
 }
 
 
@@ -184,7 +184,7 @@ double_get(struct macro_call *call)
     int64_t number = macro_arg_int(call, 1);
 
     if (number < 0 || conv_u64(number) >= count) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (macro_out_string(call, 2, store_entry(history_double_store(),
                                               macro_arg_string(call, 0),
@@ -193,7 +193,7 @@ double_get(struct macro_call *call)
         return 1;
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 

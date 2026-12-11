@@ -482,7 +482,7 @@ prim_buffer_append_hex(struct macro_call *call)
 
 /* buffer_mark_saved (id): the text which the buffer with the number id
  * (0 is the current buffer) holds now counts as unmodified, as after a
- * save or the read of a file.  Returns 1, or 0 with the reason in
+ * save or the read of a file.  Returns true, or false with the reason in
  * inq_core_error. */
 static int
 prim_buffer_mark_saved(struct macro_call *call)
@@ -495,11 +495,11 @@ prim_buffer_mark_saved(struct macro_call *call)
     }
     buffer = buffer_by_id(call, core, macro_arg_int(call, 0));
     if (buffer == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     buffer_mark_saved(buffer);
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 

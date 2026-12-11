@@ -64,7 +64,7 @@ module win_buffers {
         insert("text");
         attach_buffer(home);
         trail += " " + number(bool_to_int(inq_buffer() == home));
-        trail += " " + number(set_buffer(9999));
+        trail += " " + number(bool_to_int(set_buffer(9999)));
         return trail;
     }
 
@@ -101,9 +101,9 @@ module win_buffers {
         int count = inq_buffer_count();
         string trail;
 
-        trail = number(delete_buffer(doomed));
+        trail = number(bool_to_int(delete_buffer(doomed)));
         trail += number(bool_to_int(inq_buffer_count() == count - 1));
-        trail += number(delete_buffer(doomed));
+        trail += number(bool_to_int(delete_buffer(doomed)));
         return trail;
     }
 

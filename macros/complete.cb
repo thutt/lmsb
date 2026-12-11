@@ -97,7 +97,7 @@ module complete {
         list found;
         string expanded;
 
-        if (path_expand(text, expanded) != 0 && expanded != text &&
+        if (path_expand(text, expanded) && expanded != text &&
             is_directory(expanded)) {
             list_append(found, text + "/");
         }
@@ -144,7 +144,7 @@ module complete {
                 return bare(text);
             }
             directory = ".";
-        } else if (path_expand(shown, directory) == 0) {
+        } else if (!path_expand(shown, directory)) {
             return found;
         }
 

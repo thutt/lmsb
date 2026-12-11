@@ -1,0 +1,46 @@
+/*
+ * Copyright (c) 2026 Logic Magicians Software
+ *
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * Test input for the static check of types.  Each primitive here gives a bool
+ * (a flag of success), and each line uses it as an int, the way the macros
+ * did before the primitives were changed.  The check must report every one.
+ */
+
+module typeerr_prim {
+    static int use_them(string name, int line)
+    {
+        int moved;
+        int answered;
+
+        if (cd(name) == 0) {
+            return 1;
+        }
+        moved = goto_old_line(line);
+        answered = prompt_read("Name: ", "name", "none", "", name);
+        if (del(name) != 1) {
+            return 2;
+        }
+        return moved + answered;
+    }
+
+
+    static bool answer(string name)
+    {
+        return exist(name) == 1;
+    }
+}

@@ -33,15 +33,15 @@ module config_demo {
         return sprintf_save(config_save(), path);
     }
 
-    string sprintf_save(int saved, string path)
+    string sprintf_save(bool saved, string path)
     {
         string text;
 
-        sprintf(text, "%d %s", saved, path);
+        sprintf(text, "%s %s", saved, path);
         return text;
     }
 
-    int set(string key, string value)
+    bool set(string key, string value)
     {
         return config_set(key, value);
     }

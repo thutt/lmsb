@@ -423,7 +423,7 @@ module langcfg {
         dialog_set_items(handle, "sample", lines);
         done = 0;
         while (done == 0) {
-            if (dialog_run(handle, button) == 0) {
+            if (!dialog_run(handle, button)) {
                 dialog_free(handle);
 
                 return 0;

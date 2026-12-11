@@ -14,15 +14,15 @@
 // with lmsb.  If not, see <https://www.gnu.org/licenses/>.
 
 module edit_modes {
-    // inq_mode is 1 when typing inserts and 0 when it types over.
+    // inq_mode is true when typing inserts and false when it types over.
     int mode(void)
     {
-        int before;
+        bool before;
 
         before = inq_mode();
         insert_mode(0);
 
-        return before * 10 + inq_mode();
+        return bool_to_int(before) * 10 + bool_to_int(inq_mode());
     }
 
     // The longest line of the original: 144 unless the configuration key

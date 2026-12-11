@@ -2978,7 +2978,7 @@ format".
       more.  The argument is the name of the module or of its file; a
       directory and an extension are ignored.  The module's _final runs.  A
       macro of the module which is running goes on to its end.  Not inside an
-      _init.  Returns 1, or 0 with "delete_macro: macro isn't loaded."  A
+      _init.  Returns true, or false with "delete_macro: macro isn't loaded."  A
       module which a name or a stub brings back is loaded again as at first.
 
   inq_called ()
@@ -2989,7 +2989,7 @@ format".
   set_calling_name (string name)
       The macros which the running macro calls from now on get this name from
       inq_called, until the running macro returns.  "" says that no macro
-      called them.  Returns 1, or 0 outside of a macro.
+      called them.  Returns true, or false outside of a macro.
 
   [table_demo.cb]
       module table_demo {
@@ -3016,7 +3016,7 @@ format".
           {
               string text;
 
-              sprintf(text, "%d %d", delete_macro("table_demo"),
+              sprintf(text, "%s %d", delete_macro("table_demo"),
                       inq_macro("table_demo::who"));
 
               return text;
@@ -3030,7 +3030,7 @@ format".
       run table_demo::by_other_name
       result "other::name"
       run table_demo::gone
-      result "1 0"
+      result "true 0"
 
 9.5  Events and keys
 
@@ -3153,12 +3153,12 @@ outside the buffer stops at its edge.
   goto_old_line (int line)
       Goes to the line which had the number "line" when the text was loaded
       or last written, wherever that line is now; the column is kept.  Returns
-      1 when the cursor moved and 0 when it did not (it is on the line, or the
-      line was taken away).  A number past the lines goes to the last line.  A
-      number below 1 is an error (the original goes to a line 0 which is not
-      a line).  A line which is put in has no old number; text put in at the
-      first column of a line leaves that line its number, a line split inside
-      keeps its number on the first part, and writing the text starts the
+      true when the cursor moved and false when it did not (it is on the line,
+      or the line was taken away).  A number past the lines goes to the last
+      line.  A number below 1 is an error (the original goes to a line 0 which
+      is not a line).  A line which is put in has no old number; text put in at
+      the first column of a line leaves that line its number, a line split
+      inside keeps its number on the first part, and writing the text starts the
       numbers again (the probe notes, probe 53).
 
   [edit_oldline.cb]
@@ -3190,15 +3190,15 @@ outside the buffer stops at its edge.
           // moved.
           int removed(void)
           {
-              int gone;
-              int moved;
+              bool gone;
+              bool moved;
 
               move_abs(2, 1);
               delete_line();
               gone = goto_old_line(2);
               moved = goto_old_line(1);
 
-              return gone * 10 + moved;
+              return bool_to_int(gone) * 10 + bool_to_int(moved);
           }
       }
   [edit_oldline.expect]
@@ -3299,7 +3299,7 @@ outside the buffer stops at its edge.
 
   restore_position (int move)
       Takes the last saved position off the stack and, if move is not 0,
-      goes there.  Returns 1, or 0 with a message if none is saved.
+      goes there.  Returns true, or false with a message if none is saved.
 
   inq_modified ()
       true if the buffer has changes which are not written, else false.
@@ -3353,7 +3353,7 @@ outside the buffer stops at its edge.
       must rise (at most 128).  After the last one the stops go on at the
       distance of the last two.  One number N alone sets a stop every N - 1
       columns (N, 2N - 1, ...).  With no argument it asks "Tab stops: " for
-      the numbers.  Returns 1, or 0 with a message.
+      the numbers.  Returns true, or false with a message.
 
   use_tab_char (...)
       Whether the Tab key, and the filling of empty places before inserted
@@ -3706,14 +3706,14 @@ overwritten) answers with Esc when there is no way to ask, so no text is lost.
   edit_file (string name)
       Reads the file into the buffer.  A buffer with changes asks "Write
       changes? (y/n/Esc)" first.  A name which does not exist is a new file.
-      Returns 1 if the file was read or is new, else 0 with a message.  An
-      empty name is refused.  A remote name (/ssh:HOST:/PATH) is read into a
+      Returns true if the file was read or is new, else false with a message.
+      An empty name is refused.  A remote name (/ssh:HOST:/PATH) is read into a
       buffer of its own, which is made and shown at once and filled when the
       text arrives; the buffer which was shown is kept and not asked about.
 
   output_file (string name)
       Changes the name which the next write uses.  A name which is a file
-      already is refused.  Returns 1 if the name was changed, else 0.
+      already is refused.  Returns true if the name was changed, else false.
 
   exit (...)
       Leaves the editor.  Inside process it only ends that process, asks
@@ -3723,7 +3723,7 @@ overwritten) answers with Esc when there is no way to ask, so no text is lost.
       With changes in several buffers it asks once, "N files have changes:
       save all, discard all, review (a/d/r/Esc)": a writes them all, d leaves
       and drops them, r asks about each buffer in turn as for one, Esc stays.
-      Returns 1 if the editor is to leave, else 0.
+      Returns true if the editor is to leave, else false.
 
   set_backup (int policy)
       Sets the policy of the backup of the file: 0 none, 1 NAME.bak made
@@ -3742,8 +3742,8 @@ overwritten) answers with Esc when there is no way to ask, so no text is lost.
   read_string (string prompt, out string answer)
       Asks the person for a line with the prompt on the command line, with its
       history (named by the prompt) and file name completion when the prompt
-      has the word "file".  Returns 1 if answered, 0 if cancelled or if there
-      is no way to ask.
+      has the word "file".  Returns true if answered, false if cancelled or if
+      there is no way to ask.
 
   [files_demo.cb]
       module files_demo {
@@ -3761,7 +3761,7 @@ overwritten) answers with Esc when there is no way to ask, so no text is lost.
               return text;
           }
 
-          int load(string name)
+          bool load(string name)
           {
               return edit_file(name);
           }
@@ -3776,7 +3776,7 @@ overwritten) answers with Esc when there is no way to ask, so no text is lost.
 
           // With no way to ask, a question is answered by Esc, so that no text
           // is lost.
-          int ask(void)
+          bool ask(void)
           {
               string answer;
 
@@ -3788,13 +3788,13 @@ overwritten) answers with Esc when there is no way to ask, so no text is lost.
       run files_demo::save_as "@TMP@/out.txt"
       result "txt|untitled"
       run files_demo::load "@TMP@/out.txt"
-      result 1
+      result true
       run files_demo::load "@TMP@/missing.txt"
-      result 1
+      result true
       run files_demo::backups
       result 10
       run files_demo::ask
-      result 0
+      result false
       variable files_demo::full "@TMP@/out.txt"
       buffer-is
 
@@ -3843,8 +3843,8 @@ was cut or copied, with its kind: 1 characters, 2 columns, 3 lines.
       block.  Returns 1 if cut.
 
   delete_block ()
-      Deletes the marked block without the scrap and unmarks it.  Returns 1,
-      or 0 if nothing is marked.
+      Deletes the marked block without the scrap and unmarks it.  Returns true,
+      or false if nothing is marked.
 
   paste ()
       Inserts the scrap before the cursor by the rules of its kind; the cursor
@@ -3852,8 +3852,8 @@ was cut or copied, with its kind: 1 characters, 2 columns, 3 lines.
       message "No scrap to insert.".
 
   inq_scrap (out int lines, out int kind)
-      The number of lines and the kind of the scrap (0 if empty).  Returns
-      1 if it holds something.
+      The number of lines and the kind of the scrap (0 if empty).  Returns true
+      if it holds something.
 
   inq_scrap_text (out string text, out int kind)
       The bytes of the scrap as a string.  Returns true if there are some a
@@ -4000,7 +4000,7 @@ was cut or copied, with its kind: 1 characters, 2 columns, 3 lines.
               return inq_mark_size();
           }
 
-          int delete_it(void)
+          bool delete_it(void)
           {
               move_abs(1, 1);
               drop_anchor(3);
@@ -4041,7 +4041,7 @@ was cut or copied, with its kind: 1 characters, 2 columns, 3 lines.
       buffer-is two\nthree four\nfive\n
       buffer one two\nthree four\nfive\n
       run marks_more::delete_it
-      result 1
+      result true
       buffer-is three four\nfive\n
       buffer one two\nthree four\nfive\n
       run marks_more::write_it "@TMP@/block.txt"
@@ -4147,19 +4147,20 @@ time; it follows the text and is kept in the state file of the session.
   open_buffer (string name)
       Edits a file in a buffer of its own, which the current window shows;
       the buffer which was shown stays with its changes.  A file which a
-      buffer has already is shown in that buffer.  Returns 1 if it worked,
-      else 0.
+      buffer has already is shown in that buffer.  Returns true if it worked,
+      else false.
 
   set_buffer (int id)
       Shows the buffer in the current window; the place where its cursor
-      was comes back.  Returns 1, or 0 for a number which is no buffer.
+      was comes back.  Returns true, or false for a number which is no buffer.
 
   attach_buffer (int id)
       The same as set_buffer.
 
   set_buffer_name (string name)
-      Renames the current buffer.  Returns void or 1; the name is used even
-      if another buffer has it ("<2>" is added).
+      Renames the current buffer.  Returns true, or false with a message if
+      there is no name; the name is used even if another buffer has it ("<2>"
+      is added).
 
   inq_buffer ()
       The number of the current buffer.
@@ -4172,8 +4173,8 @@ time; it follows the text and is kept in the state file of the session.
             int end_column)
       Copies the text of that buffer from the first position to the last one,
       both included, to the cursor of the current buffer.  Lines and columns
-      count from 1.  The mark and the scrap are not used.  Returns 1, or 0
-      with a message.
+      count from 1.  The mark and the scrap are not used.  Returns true, or
+      false with a message.
 
   [transfer_demo.cb]
       module transfer_demo {
@@ -4213,7 +4214,7 @@ time; it follows the text and is kept in the state file of the session.
   inq_buffer_info (int id, out string name, out string file,
                    out int modified, out int scratch, out int views)
       Gives the name, the whole file name or "", and the flags of the buffer.
-      Returns 1, or 0 if there is no such buffer.
+      Returns true, or false if there is no such buffer.
 
   inq_views (int id)
       In how many windows the buffer is shown; 0 for a number which is no
@@ -4229,7 +4230,7 @@ time; it follows the text and is kept in the state file of the session.
   delete_buffer (int id)
       Removes the buffer with no question; windows which show it show the
       next buffer, and the last buffer is replaced by an empty one.  Returns
-      1, or 0.
+      true, or false.
 
   delete_buffer_ask (int id)
       Like delete_curr_buffer for the buffer with this number, which need not
@@ -4255,15 +4256,16 @@ time; it follows the text and is kept in the state file of the session.
   inq_window_info (int id, out int left, out int top,
                    out int width, out int height)
       The rectangle of the window on the screen, with the title row and the
-      border, from 1.  Returns 0 for a window which a zoom hides (and 1
+      border, from 1.  Returns false for a window which a zoom hides (and true
       otherwise).
 
   inq_window_size (out int width, out int height)
-      The text area of the current window, in columns and lines.
+      The text area of the current window, in columns and lines.  Returns
+      true.
 
   inq_screen_size (out int rows, out int columns)
       The size of the screen: the rows of the windows and the row of
-      messages below them, and the columns.
+      messages below them, and the columns.  Returns true.
 
   inq_top_left (out int top, out int left)
       The line and column at the top left of the current window.
@@ -4293,11 +4295,11 @@ time; it follows the text and is kept in the state file of the session.
       The same as create_window.
 
   delete_window (int id)
-      Closes the window; the neighbour takes the space.  Returns 1, or 0 (the
-      only window stays).
+      Closes the window; the neighbour takes the space.  Returns true, or false
+      (the only window stays).
 
   set_window (int id)
-      Makes the window current.  Returns 1, or 0 for no such window.
+      Makes the window current.  Returns true, or false for no such window.
 
   change_window (int direction)
       Goes to the window on that side.  Returns its number, or 0 if none.
@@ -4367,7 +4369,7 @@ time; it follows the text and is kept in the state file of the session.
       column (from 1) of line line (from 1) of the buffer, and the columns
       between the start of that character and the column (inside a tab, or
       past the end of the line, where the offset is the length plus one).
-      Returns 1, or 0 if there is no such buffer or line.
+      Returns true, or false if there is no such buffer or line.
 
   offset_column (int buffer, int line, int offset)
       The screen column (from 1) at which the byte offset (from 1) of the
@@ -4427,7 +4429,7 @@ time; it follows the text and is kept in the state file of the session.
               insert("text");
               attach_buffer(home);
               trail += " " + number(bool_to_int(inq_buffer() == home));
-              trail += " " + number(set_buffer(9999));
+              trail += " " + number(bool_to_int(set_buffer(9999)));
               return trail;
           }
 
@@ -4464,9 +4466,9 @@ time; it follows the text and is kept in the state file of the session.
               int count = inq_buffer_count();
               string trail;
 
-              trail = number(delete_buffer(doomed));
+              trail = number(bool_to_int(delete_buffer(doomed)));
               trail += number(bool_to_int(inq_buffer_count() == count - 1));
-              trail += number(delete_buffer(doomed));
+              trail += number(bool_to_int(delete_buffer(doomed)));
               return trail;
           }
 
@@ -4595,9 +4597,9 @@ time; it follows the text and is kept in the state file of the session.
 
               trail = number(bool_to_int(next_window() == first));
               trail += number(bool_to_int(prev_window() == second));
-              trail += number(set_window(first));
+              trail += number(bool_to_int(set_window(first)));
               trail += number(bool_to_int(inq_window() == first));
-              trail += number(set_window(9999));
+              trail += number(bool_to_int(set_window(9999)));
               return trail;
           }
 
@@ -4622,9 +4624,9 @@ time; it follows the text and is kept in the state file of the session.
               string trail;
 
               trail = number(inq_window_count());
-              trail += number(delete_window(second));
+              trail += number(bool_to_int(delete_window(second)));
               trail += number(inq_window_count());
-              trail += number(delete_window(first));
+              trail += number(bool_to_int(delete_window(first)));
               return trail;
           }
 
@@ -4803,15 +4805,15 @@ time; it follows the text and is kept in the state file of the session.
 
   buffer_cursor (int id, out int line, out int offset, out int column)
       Gives the cursor of a buffer (line and offset from 0, and the screen
-      column).  Returns: 1, or 0 for no such buffer.
+      column).  Returns: true, or false for no such buffer.
 
   buffer_end (int id, out int line, out int offset)
       Gives the end of the text of a buffer in line and offset (from 0).
-      Returns: 1, or 0 for no such buffer.
+      Returns: true, or false for no such buffer.
 
   buffer_goto (int id, int line, int offset, out int line, out int column)
-      Puts the cursor of a buffer at a position (from 0).  Returns: 1, or 0
-      for no such buffer or a position which is not valid.
+      Puts the cursor of a buffer at a position (from 0).  Returns: true, or
+      false for no such buffer or a position which is not valid.
 
   buffer_list ()
 
@@ -4825,7 +4827,7 @@ time; it follows the text and is kept in the state file of the session.
 
   buffer_mark_set (int id, int kind, int line, int offset)
       Drops the anchor of a buffer at a position (from 0); the kind is 1 to
-      4.  Returns: 1, or 0 if it cannot.
+      4.  Returns: true, or false if it cannot.
 
   buffer_open (string path, int show, out int id, out string message,
                out int existing)
@@ -4839,7 +4841,7 @@ time; it follows the text and is kept in the state file of the session.
   buffer_read_hex (int id, int line, int offset, int end_line, int end_offset,
                    out string hex)
       Reads the text of a range (positions from 0) as hexadecimal text.
-      Returns: 1, or 0 with the reason in inq_core_error.
+      Returns: true, or false with the reason in inq_core_error.
 
   buffer_replace_hex (int id, int line, int offset, int end_line,
                       int end_offset, string hex, out int end_line,
@@ -4887,7 +4889,7 @@ time; it follows the text and is kept in the state file of the session.
   window_info (int window, out list fields)
       Gives twelve fields of a window (buffer, cursor line and column from
       0, top, left, width, height, x, y, columns, rows, current).  Returns:
-      1, or 0.
+      true, or false.
 
   window_list ()
 
@@ -4959,8 +4961,8 @@ primitive which waits for the person returns 0.
 
   dialog_run (int handle, out string button)
       Shows the dialog and waits.  The name of the button which ended it
-      goes into button ("" if the events ended).  Returns 1 if a button which
-      is not a cancel button ended it, 0 for Cancel and Esc.  The dialog can
+      goes into button ("" if the events ended).  Returns true if a button which
+      is not a cancel button ended it, false for Cancel and Esc.  The dialog can
       run again; the values stay.
 
   dialog_get (int handle, string name, out string value)
@@ -5051,8 +5053,8 @@ primitive which waits for the person returns 0.
       the current directory and a slash; the first key replaces it if it makes
       a slash, a tilde or a dollar sign, any other key is added to it.  The
       line of such a prompt comes back with the tilde and the variables
-      expanded.  Returns 1 and puts the line in answer, or 0 for Esc (answer
-      stays).
+      expanded.  Returns true and puts the line in answer, or false for Esc
+      (answer stays).
 
   prompt_names (list names)
       The list of names which Tab completes in a prompt with the completion
@@ -5104,7 +5106,7 @@ primitive which waits for the person returns 0.
               dialog_get(handle, "mode", mode);
               return name + " " + wrap + " " + mode + " " +
                   sprintf_int(dialog_get_int(handle, "count")) + " " +
-                  sprintf_int(dialog_run(handle, button)) +
+                  sprintf_int(bool_to_int(dialog_run(handle, button))) +
                   dialog_free_text(handle);
           }
 
@@ -5130,10 +5132,10 @@ primitive which waits for the person returns 0.
               int a = ask_key("Sure?", "yn");
               int b = menu_run("Menu", ["&One", "Two"]);
               int c = choice_list("Pick", ["x", "y"], 1);
-              int d = prompt_read("Name: ", "names", "none", "", line);
+              bool d = prompt_read("Name: ", "names", "none", "", line);
 
               return sprintf_int(a) + sprintf_int(b) + sprintf_int(c) +
-                  sprintf_int(d);
+                  sprintf_int(bool_to_int(d));
           }
       }
   [dialog_demo.expect]
@@ -5349,20 +5351,20 @@ docs/STATE-FORMAT.txt.
 
   config_get (string key, string default, out string value)
       The value of the key, or the default when there is none or it is not a
-      good value for a key which lmsb knows.  Returns 1 if the key has a good
-      value, else 0.
+      good value for a key which lmsb knows.  Returns true if the key has a good
+      value, else false.
 
   config_set (string key, string value)
-      Sets a key in memory.  Returns 1; 0, with an error message, for a bad
-      key or a value which is not good for a key which lmsb knows.
+      Sets a key in memory.  Returns true; false, with an error message, for a
+      bad key or a value which is not good for a key which lmsb knows.
 
   config_save ()
-      Writes the configuration file, atomically.  Returns 1, or 0 with a
+      Writes the configuration file, atomically.  Returns true, or false with a
       message.
 
   config_unknown (int index, out string key)
       The unknown key number index (from 0) of the file goes to key.  Returns
-      1 if there is one.
+      true if there is one.
 
   config_path (out string path)
       The path of the configuration file, or "". Returns true if there is one.
@@ -5378,14 +5380,14 @@ docs/STATE-FORMAT.txt.
   state_save ()
       Notes the open file with its place and writes the state: the records
       of the files, the session of the project, the histories and the scrap,
-      atomically.  Returns 1, or 0 with a message (also for a state file of a
-      newer version, which is not overwritten).
+      atomically.  Returns true, or false with a message (also for a state file
+      of a newer version, which is not overwritten).
 
   state_file_get (string path, out int line, out int column, out int top)
       The record of a file: where it was left (the cursor and the top line of
-      its window, counted from 1).  Returns 1 if there is a record, else 0
-      (the variables are not changed).  A place past the end of the file is
-      clamped when it is used.
+      its window, counted from 1).  Returns true if there is a record, else
+      false (the variables are not changed).  A place past the end of the file
+      is clamped when it is used.
 
   state_file_put (string path, int line, int column, int top)
       Writes the record of a file, with the time of use and the size and time
@@ -5403,51 +5405,52 @@ docs/STATE-FORMAT.txt.
       buffer with changes is not replaced. Returns true if a file was opened.
 
   state_history_add (string name, string text)
-      Adds a line to the history with that name as its newest.  Returns 1; 0
-      for a bad name, a name which says it holds secrets, or a text with a
+      Adds a line to the history with that name as its newest.  Returns true;
+      false for a bad name, a name which says it holds secrets, or a text with a
       line end.
 
   state_history_count (string name)
       The number of lines of the history.
 
   state_history_get (string name, int n, out string text)
-      Line n, 0 being the newest.  Returns 1 if there is one.
+      Line n, 0 being the newest.  Returns true if there is one.
 
   state_bookmark_set (int number, string path, int line, int column)
-      Keeps bookmark 0 to 99 for the next session.  Returns 1, or 0 for a
+      Keeps bookmark 0 to 99 for the next session.  Returns true, or false for a
       number out of range.
 
   state_bookmark_get (int number, out string path, out int line,
                       out int column)
-      The bookmark.  Returns 1 if there is one.
+      The bookmark.  Returns true if there is one.
 
   state_bookmark_clear (int number)
-      Takes bookmark 0 to 99 out of the state.  Returns 1 if the state held
-      it, else 0.
+      Takes bookmark 0 to 99 out of the state.  Returns true if the state held
+      it, else false.
 
   state_scrap_set (string type, string text)
-      Keeps the scrap (cut to 65536 bytes).  Returns 1, or 0 for a bad type.
+      Keeps the scrap (cut to 65536 bytes).  Returns true, or false for a bad
+      type.
 
   state_scrap_get (out string type, out string text)
       The scrap which the state holds. Returns true if there is one.
 
   state_search_set (string pattern, string replacement, int regex,
                     int case, int block, int backward)
-      Keeps the settings of the search.  Returns 1.
+      Keeps the settings of the search.  Returns true.
 
   state_search_get (out string pattern, out string replacement,
                     out int regex, out int case, out int block,
                     out int backward)
-      The settings.  Returns 1 if the state holds them.
+      The settings.  Returns true if the state holds them.
 
   state_section_set (string name, string text)
       Keeps a section of the state file for another module (the windows
       package: name windows); the text is its lines joined with line ends,
-      and an empty text removes the section.  Returns 1; 0, with a message,
-      for a name which is reserved or bad.
+      and an empty text removes the section.  Returns true; false, with a
+      message, for a name which is reserved or bad.
 
   state_section_get (string name, out string text)
-      The lines of the section joined with line ends.  Returns 1 if there is
+      The lines of the section joined with line ends.  Returns true if there is
       such a section.
 
   color_set (string role, string foreground, string background)
@@ -5462,12 +5465,12 @@ docs/STATE-FORMAT.txt.
       The color of the number 0 to 255 of the terminal palette as #rrggbb: the
       numbers 0 to 15 are 16 entries of the color table which the scheme sets,
       the others are the entries nearest to the colors of the usual 256 color
-      palette.  Returns 1, or 0 for a number out of range.
+      palette.  Returns true, or false for a number out of range.
 
   color_table (int entry, out string color)
       The color of entry 0 to 255 of the color table of the scheme (item C175:
       256 different colors, ordered by hue and lightness) as #rrggbb.  Returns
-      1, or 0 for an entry out of range.
+      true, or false for an entry out of range.
 
   color_table_set (int entry, string color)
       Sets an entry of the color table to a color (#rrggbb, #rgb or X11::name)
@@ -5479,8 +5482,9 @@ docs/STATE-FORMAT.txt.
   color_role_set (string role, int foreground, int background)
       Gives the role two entries of the color table, 0 to 255, keeps the choice
       in the configuration (the key colors::role::NAME) and draws again.
-      Returns 1; 0, with the message "Invalid color: must be 0-255", for an
-      entry outside 0 to 255, and 0 for a role which does not exist.
+      Returns true; false, with the message "Invalid color: must be false-255",
+      for an entry outside false to 255, and false for a role which does not
+      exist.
 
   color_role_entry (string role, int background)
       The entry of the color table (0 to 255) which the role uses for its
@@ -5490,7 +5494,8 @@ docs/STATE-FORMAT.txt.
 
   color_role_list (int index, out string name)
       The name of the role with the number index, from zero, in the order of
-      the roles of the color selector.  Returns 1, or 0 when there is none.
+      the roles of the color selector.  Returns true, or false when there is
+      none.
 
   color_syntax_table (int background, int text)
       As color_syntax_roles, with entries of the color table for the background
@@ -5502,16 +5507,16 @@ docs/STATE-FORMAT.txt.
       with a message, if there is none.
 
   color_scheme_name (out string name)
-      The name of the scheme in use.  Returns 1.
+      The name of the scheme in use.  Returns true.
 
   color_set_role (string role, int foreground, int background)
       Gives the role two colors by the numbers of the palette, 0 to 255, keeps
       the choice in the configuration (the key colors::role::NAME, which
       color_scheme and color_overrides_clear take away again) and draws again.
       The configuration holds the colors themselves, each as X11::name where
-      the X Window System has a name for it, else as #rrggbb.  Returns 1; 0,
-      with the message "Invalid color: must be 0-255", for a number outside 0
-      to 255, and 0 for a role which does not exist.
+      the X Window System has a name for it, else as #rrggbb.  Returns true;
+      false, with the message "Invalid color: must be false-255", for a number
+      outside false to 255, and false for a role which does not exist.
 
   color_overrides_clear ()
       Sets every choice kept by color_set_role to none in the configuration.
@@ -5573,15 +5578,15 @@ an .expect file) with its files in a directory made for the test.
               return sprintf_save(config_save(), path);
           }
 
-          string sprintf_save(int saved, string path)
+          string sprintf_save(bool saved, string path)
           {
               string text;
 
-              sprintf(text, "%d %s", saved, path);
+              sprintf(text, "%s %s", saved, path);
               return text;
           }
 
-          int set(string key, string value)
+          bool set(string key, string value)
           {
               return config_set(key, value);
           }
@@ -5621,9 +5626,9 @@ an .expect file) with its files in a directory made for the test.
       run config_demo::get nothing.here
       result "none"
       run config_demo::set nothing.here yes
-      result 1
+      result true
       run config_demo::saved
-      result "1 @TMP@/config"
+      result "true @TMP@/config"
       run config_demo::get font::size
       result "14"
       run config_demo::history
@@ -5662,7 +5667,7 @@ an .expect file) with its files in a directory made for the test.
                   section + "|" + kind + text;
           }
 
-          int saved(void)
+          bool saved(void)
           {
               return state_save();
           }
@@ -5711,7 +5716,7 @@ an .expect file) with its files in a directory made for the test.
       run config_more::state
       result "old/new 1001 line one\nline two\n|linesabc\n"
       run config_more::saved
-      result 1
+      result true
       run config_more::session
       result "1110"
       run config_more::scheme
@@ -5807,7 +5812,7 @@ an .expect file) with its files in a directory made for the test.
 
           // A number outside 0 to 255 is refused with a message, and the colors
           // stay as they were.
-          int refused(void)
+          bool refused(void)
           {
               return color_set_role("text", 256, 1);
           }
@@ -5866,7 +5871,7 @@ an .expect file) with its files in a directory made for the test.
       run color_more::dos
       result "#ffff55 #0000aa"
       run color_more::refused
-      result 0
+      result false
       error-message Invalid color: must be 0-255
       run color_more::cleared
       result 2
@@ -6000,7 +6005,7 @@ and columns here count from 1; a width of indent is in columns.
 
   reapply_language ()
       Gives the buffer the tab stops of its language again and runs the hook
-      of the language with the event reapply.  Returns 1 if the buffer has a
+      of the language with the event reapply.  Returns true if the buffer has a
       language.
 
   language_notes (out string notes)
@@ -6022,7 +6027,7 @@ and columns here count from 1; a width of indent is in columns.
 
   set_indent (int line, int width)
       Gives the line that indent (tabs as far as the tab stops go if the
-      language wants them, then spaces).  Returns 1, or 0 if there is no
+      language wants them, then spaces).  Returns true, or false if there is no
       language, no such line or the width is negative.
 
   slide_in (int first, int last)
@@ -6227,7 +6232,7 @@ and columns here count from 1; a width of indent is in columns.
               return "none";
           }
 
-          int reapply(void)
+          bool reapply(void)
           {
               return reapply_language();
           }
@@ -6245,7 +6250,7 @@ and columns here count from 1; a width of indent is in columns.
       run lang_registry::notes
       result "none"
       run lang_registry::reapply
-      result 1
+      result true
 
   [lang_more.cb]
       module lang_more {
@@ -7189,8 +7194,8 @@ which is pushed back is handled after the command which pushed it.
       there is no such map.
 
   keyboard_push (int map)
-      Puts the map on the stack.  Returns 1, or 0 if there is no such map or
-      the stack is full.
+      Puts the map on the stack.  Returns true, or false if there is no such map
+      or the stack is full.
 
   keyboard_pop (int delete)
       Takes the map on top off the stack.  Returns its id, 0 if the stack was
@@ -7263,8 +7268,8 @@ which is pushed back is handled after the command which pushed it.
       back at the next start). Returns true, or false with a message.
 
   push_back (int key)
-      Puts the key (an integer) in front of the queue of keys.  Returns 1, or 0
-      for a bad integer.
+      Puts the key (an integer) in front of the queue of keys.  Returns true, or
+      false for a bad integer.
 
   key_send (string name, string text)
       Gives a key to the editor, as if it was pressed, and waits until the
@@ -7278,8 +7283,8 @@ which is pushed back is handled after the command which pushed it.
       Makes the editor run the command of the key which it is handling count
       times, as one step of undo, and not once; for a command of the event
       key_filter, which gives 0 to let the key through.  A count of 0 runs
-      nothing.  When a command fails, the repetition stops.  Returns 1, or 0
-      for a count which is not from 0 to 1000000.
+      nothing.  When a command fails, the repetition stops.  Returns true, or
+      false for a count which is not from false to 1000000.
 
   push_keys (string keys)
       Puts keys into the input of the editor, to be handled as if they were
@@ -7344,8 +7349,9 @@ which is pushed back is handled after the command which pushed it.
       buffer-is ab def\n
 
   inq_mode ()
-      1 when typing inserts and 0 when it types over: the same number as
-      insert_mode ().  The original has both (the probe notes, probe 51).
+      True when typing inserts and false when it types over: the same as
+      insert_mode () as a number (bool_to_int (inq_mode ())).  The original
+      has both (the probe notes, probe 51).
 
   inq_line_length ()
       The longest line which the original lets a person make: 144, or the
@@ -7356,15 +7362,15 @@ which is pushed back is handled after the command which pushed it.
 
   [edit_modes.cb]
       module edit_modes {
-          // inq_mode is 1 when typing inserts and 0 when it types over.
+          // inq_mode is true when typing inserts and false when it types over.
           int mode(void)
           {
-              int before;
+              bool before;
 
               before = inq_mode();
               insert_mode(0);
 
-              return before * 10 + inq_mode();
+              return bool_to_int(before) * 10 + bool_to_int(inq_mode());
           }
 
           // The longest line of the original: 144 unless the configuration key
@@ -7638,7 +7644,7 @@ which is pushed back is handled after the command which pushed it.
           {
               string trail;
 
-              trail = number(push_back(key_to_int("<z>")));
+              trail = number(bool_to_int(push_back(key_to_int("<z>"))));
               trail += " " +
                   number(bool_to_int(inq_kbd_char() == key_to_int("<z>")));
               keyboard_flush();
@@ -7844,7 +7850,7 @@ whole translate is one step of undo.
   inq_search_match (out int start_line, out int start_column, out int end_line,
                     out int end_column)
       The place of the last match, from 1; the end is the first place after
-      it.  Returns 1 if there was one.
+      it.  Returns true if there was one.
 
   inq_search_tag (int n, out string text)
       The text which the tag n (0 to 9) of the last match matched.  Returns true
@@ -7852,7 +7858,7 @@ whole translate is one step of undo.
 
   inq_search_pattern (out string search, out string translate,
                       out string replacement)
-      The last patterns.  Returns 1 if there has been a search.
+      The last patterns.  Returns true if there has been a search.
 
   set_search_pattern (string search, string translate, string replacement)
       Puts the last patterns back (for a restored session).  Returns 1.
@@ -8802,8 +8808,8 @@ are those of Ctrl-Left and Ctrl-Right (the word notes).
 
   set_font (string family, int size)
       Uses another font and draws everything again; the choice is kept in
-      the configuration (font::family and font::size).  Returns 1, or 0 when
-      the font cannot be used or the size is not from 6 to 48.
+      the configuration (font::family and font::size).  Returns true, or false
+      when the font cannot be used or the size is not from 6 to 48.
 
   command_names (out list names)
       Puts the names which a command may have into names, sorted: the
@@ -8842,7 +8848,7 @@ are those of Ctrl-Left and Ctrl-Right (the word notes).
               string family, text;
               int size;
 
-              sprintf(text, "%d %s %d", font_names(names),
+              sprintf(text, "%d %s %s", font_names(names),
                       inq_font(family, size), set_font("Mono", 12));
               return text;
           }
@@ -8883,7 +8889,7 @@ are those of Ctrl-Left and Ctrl-Right (the word notes).
   [ui_demo.expect]
       editor
       run ui_demo::fonts
-      result "0 false 0"
+      result "0 false false"
       run ui_demo::commands
       result true
       buffer one two three\nfour\n
@@ -8936,8 +8942,8 @@ or an empty text from every primitive below; nothing fails.
 
   term_title (int id, out string title)
       Puts the title which the program set into title, or the name of the
-      buffer of the terminal when it set none.  Returns 1, or 0 if there is
-      no such terminal (title is then empty).
+      buffer of the terminal when it set none.  Returns true, or false if there
+      is no such terminal (title is then empty).
 
   term_id ()
       The number of the terminal whose buffer the current window shows, live
@@ -8960,7 +8966,7 @@ or an empty text from every primitive below; nothing fails.
   term_copy (int id, int what)
       Puts text of the terminal into the scrap: what is 0 for the text which
       the mouse selected, 1 for the screen, 2 for the scrollback and the
-      screen.  Returns 1, or 0 when there is nothing to copy.
+      screen.  Returns true, or false when there is nothing to copy.
 
   term_text (int id, int what, out string text)
       Puts the same text into text, and returns its length, or -1 when there
@@ -9036,7 +9042,7 @@ none, the reason for a program which is not there, and the prefix key.
               list ids;
               int status;
 
-              sprintf(text, "%d %d %d %s %s %s %d", term_list(ids), term_id(),
+              sprintf(text, "%d %d %d %s %s %s %s", term_list(ids), term_id(),
                       term_state(1, status), term_send(1, "x"),
                       term_paste(1, "x"), term_close(1), term_title(1, title));
               return text;
@@ -9078,7 +9084,7 @@ none, the reason for a program which is not there, and the prefix key.
   [term_demo.expect]
       editor
       run term_demo::none
-      result "0 0 -1 false false false 0"
+      result "0 0 -1 false false false false"
       run term_demo::missing
       result "0 lmsb-no-such-program: command not found"
       run term_demo::state
@@ -9158,7 +9164,7 @@ is "YYYY-MM-DD HH:MM" in the local time of the file.
   path_expand (string text, out string expanded)
       Expands a leading tilde and $NAME or ${NAME} of the text, as a prompt
       does before it uses a name.  A variable which is not set, and a tilde
-      when HOME is not set, stay as they are.  Returns 1, or 0 when the
+      when HOME is not set, stay as they are.  Returns true, or false when the
       result is too long (expanded is then not changed).
 
   set_cwd (string path)
@@ -9222,8 +9228,8 @@ is "YYYY-MM-DD HH:MM" in the local time of the file.
       seconds, the target of a link, the type letter of what a link leads
       to, and the name; the entries "." and ".." give the facts of the
       directory and of its parent.  "!" and a sentence says that the
-      directory cannot be read.  Eight directories are kept.  Returns 1, or
-      0 with the reason kept.
+      directory cannot be read.  Eight directories are kept.  Returns true, or
+      false with the reason kept.
 
   dircache_miss (string directory)
       Tells the editor that the completion of a name needed the directory and
@@ -9504,7 +9510,7 @@ none, and mouse_paste returns 0.
       The cell of the last mouse event, its button (4 to 7 for the wheel: up,
       down, left, right; for a drag the button which is held), the number of
       the click (1 to 3) and the modifiers (1 Shift, 2 Ctrl, 4 Alt).  Returns
-      1 if there has been an event, else 0.
+      true if there has been an event, else false.
 
   inq_mouse_text (out int line, out int column)
       The line and column of the text under the last event, or 0 and 0 when it
@@ -9539,13 +9545,13 @@ none, and mouse_paste returns 0.
       beyond the window.  If the mouse has no mark of this press yet, one is
       started at the place of the press, of the kind 1 inclusive, 2 column, 3
       line or 4 non-inclusive; 0 takes a column mark when Ctrl or Alt was down
-      at the press and a non-inclusive mark otherwise.  Returns 1, or 0 for any
-      other kind.
+      at the press and a non-inclusive mark otherwise.  Returns true, or false
+      for any other kind.
 
   mouse_paste (int which)
       Inserts the primary selection (1) or the clipboard (2) at the cursor as
-      characters, as one step of undo, without changing the scrap.  Returns 1,
-      or 0 if there is no such selection.
+      characters, as one step of undo, without changing the scrap.  Returns
+      true, or false if there is no such selection.
 
   mouse_primary ()
       Makes the marked block the primary selection of the X Window System, as
@@ -9809,7 +9815,7 @@ of the file system is not an error of the macro: it writes a message and gives
 
   cd (...)
       cd (directory) makes the directory the current one; with no argument or
-      "" it shows the current directory.  Returns 1 or 0.
+      "" it shows the current directory.  Returns true or false.
 
   getwd (out string directory)
       The current directory goes into the variable. Returns true or false.
@@ -9833,7 +9839,7 @@ of the file system is not an error of the macro: it writes a message and gives
 
   del (string name)
       Deletes a file; this cannot be undone.  A directory, and a file which a
-      buffer edits, are not deleted.  Returns 1 or 0.
+      buffer edits, are not deleted.  Returns true or false.
 
   file_pattern (string pattern)
       Notes the files which match the shell pattern, for find_file; names
@@ -9850,7 +9856,7 @@ of the file system is not an error of the macro: it writes a message and gives
       file_pattern in the variables; variables at the end may be left out.
       The name has no directory.  size is in bytes, date is YYYYMMDD and time
       HHMMSS of the last change (local time), mode is the type and the
-      permissions.  Returns 1, or 0 when there is no further file.
+      permissions.  Returns true, or false when there is no further file.
 
   [sys_files.cb]
       module sys_files {
@@ -9864,7 +9870,7 @@ of the file system is not an error of the macro: it writes a message and gives
               cd(directory);
               dos("printf 12345 > one.demo; : > two.demo");
               count = file_pattern("*.demo");
-              while (find_file(name, size) != 0) {
+              while (find_file(name, size)) {
                   seen = seen + name + " ";
               }
               there = bool_to_int(exist("one.demo"));
@@ -10051,7 +10057,7 @@ argument gives 0, and inq_core_error gives the reason.
   job_wait (int id, int ms)
       Waits at most ms milliseconds (from 0 to 5000) for the end of a job.
       The pipes are read, but no event is delivered.  For tests and scripts,
-      not for handlers.  Returns: 1 if the job has ended, else 0.
+      not for handlers.  Returns: true if the job has ended, else false.
 
   job_write (int id, string text)
       Queues text for the standard input of a job which was started with the
@@ -10103,7 +10109,7 @@ argument gives 0, and inq_core_error gives the reason.
 
   socket_write (int id, string text)
       Queues text for a connection (at most 16777216 bytes wait).  Returns:
-      1, or 0 with the reason in inq_core_error.
+      true, or false with the reason in inq_core_error.
 
 9.27  Maps, patterns, sorting, bytes and bulk text
 
@@ -10117,7 +10123,7 @@ the reason.
       Appends bytes, given as hexadecimal text, to the end of the buffer with
       the number id (0 is the current buffer), as they are: a zero byte, a
       carriage return and a missing last line end are kept.  The buffer need
-      not be shown.  Returns: 1 if the bytes were appended, else 0 (the
+      not be shown.  Returns: true if the bytes were appended, else false (the
       reason is in inq_core_error).
 
   buffer_get_lines (int first, int count, out list lines)
@@ -10132,14 +10138,14 @@ the reason.
   buffer_mark_saved (int id)
       Declares the text of the buffer with the number id (0 is the current
       buffer) to be unmodified, as after a save or the read of a file.
-      Returns: 1, or 0 for a buffer which is not there.
+      Returns: true, or false for a buffer which is not there.
 
   buffer_read_file (int id, string path)
       Replaces the whole text of the buffer with the number id (0 is the
       current buffer) by the bytes of a local file, as they are.  The undo
       history is cleared and the buffer is not modified afterwards.  Returns:
-      1, or 0 for a file which cannot be read, a buffer which is not there or
-      is read only (the reason is in inq_core_error).
+      true, or false for a file which cannot be read, a buffer which is not
+      there or is read only (the reason is in inq_core_error).
 
   buffer_set_lines (int first, int count, list lines)
       Replaces count lines from the line first (from 1) by the items of the
@@ -10162,8 +10168,8 @@ the reason.
       Writes the bytes of the buffer with the number id (0 is the current
       buffer) to a local file, as they are, atomically; the directories above
       the file are made when they are missing.  The name of the buffer and its
-      modified flag stay as they are.  Returns: 1, or 0 for a buffer which is
-      not there or a file which cannot be written (the reason is in
+      modified flag stay as they are.  Returns: true, or false for a buffer
+      which is not there or a file which cannot be written (the reason is in
       inq_core_error).
 
   bytes_to_hex (string s)
@@ -10235,7 +10241,7 @@ the reason.
 
   json_set (int tree, list path, value v)
       Sets the value at a place and makes what is missing on the way; an int
-      is a number, a string a string, a list an array.  Returns: 1, or 0
+      is a number, a string a string, a list an array.  Returns: true, or false
       with the reason in inq_core_error.
 
   json_set_hex (int tree, list path, string hex)
@@ -10363,8 +10369,8 @@ as on local files.  The design is in docs/MACRO-REDESIGN.txt, section 6.
       has one replaces it.  A command gets the token and the name first;
       save adds FORCE (skip the check of the change), BACKUP (keep the old
       file as a backup first) and ANYWAY (write a file which is read only
-      on the other end), each 1 or 0.  Returns: 1, or 0 with the reason in
-      inq_core_error (32 handlers at most).
+      on the other end), each 1 or 0.  Returns: true, or false with the reason
+      in inq_core_error (32 handlers at most).
 
   file_handler_unregister (string start)
       Removes the handler of a start. Returns: true, or false if there was
@@ -10389,7 +10395,7 @@ as on local files.  The design is in docs/MACRO-REDESIGN.txt, section 6.
       the buffer, takes the name and the identity of the file, marks the
       buffer as not changed and as read only when the identity says that the
       login may not write the file; a save marks the buffer as saved if it
-      was not changed meanwhile.  Returns: 1, or 0 if there is no such
+      was not changed meanwhile.  Returns: true, or false if there is no such
       operation.
 
   file_op_identity (int token, int exists, int size, int mtime_sec,
@@ -10401,7 +10407,7 @@ as on local files.  The design is in docs/MACRO-REDESIGN.txt, section 6.
       not known).  Call it before file_op_done after a read or a save, so
       that the next check has something to compare with; for the commands
       check and identity the answer is this call followed by file_op_done
-      with the status 0.  Returns: 1, or 0 if there is no such operation.
+      with the status 0.  Returns: true, or false if there is no such operation.
 
   file_op_line_count (int token)
       Returns the number of lines of the text of a save.  Returns: The
@@ -10479,7 +10485,7 @@ design is in docs/MACRO-REDESIGN.txt, section 5.
       where ID is the number to answer with, TAG the tag which the program
       was started with (see askpass_env), KIND "secret", "yesno" or "info"
       and PROMPT the text. Started again, it only replaces the command.
-      Returns: 1, or 0 with the reason in inq_core_error.
+      Returns: true, or false with the reason in inq_core_error.
 
   askpass_stop ()
       Stops the service, answers the open questions with a cancel and
@@ -10519,7 +10525,7 @@ docs/MACRO-REDESIGN.txt, sections 7 and 9.
       0), and gives 1 to keep the layer or 0 to close it.  The button is 1
       left, 2 middle, 3 right, 4 wheel up and 5 wheel down; a wheel step is
       dropped when the wheel is turned off.  An empty command takes it away.
-      Returns: 1, or 0 if there is no layer.
+      Returns: true, or false if there is no layer.
 
   layer_pop ()
       Closes the layer of a macro which is on top. Returns: true, or false if
@@ -10540,7 +10546,7 @@ docs/MACRO-REDESIGN.txt, sections 7 and 9.
   layer_text (int row, int column, string text, int role)
       Writes text into the layer of a macro which is on top, at the row and
       column of the layer (from 0), in the role of the colors (0 to 7).
-      Returns: 1, or 0 if there is no layer.
+      Returns: true, or false if there is no layer.
 
   layer_wait ()
       Gives the keys to the layer which is on top until it is closed, as a

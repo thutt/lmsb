@@ -1815,8 +1815,8 @@ prim_inq_buffer_keyboard(struct macro_call *call)
 
 
 /*
- * dircache_put (path, text): keep the listing of a directory which a macro
- * has read (see src/dircache.h for the form of the text).  Returns 1, or 0
+ * dircache_put (path, text): keep the listing of a directory which a macro has
+ * read (see src/dircache.h for the form of the text).  Returns true, or false
  * with the reason kept.
  */
 static int
@@ -1829,10 +1829,10 @@ prim_dircache_put(struct macro_call *call)
                      message, sizeof message) != 0) {
         set_trimmed(macro_arg_string(call, 0), message);
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 

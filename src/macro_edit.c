@@ -429,7 +429,7 @@ prim_insert_mode(struct macro_call *call)
 static int
 prim_inq_mode(struct macro_call *call)
 {
-    return macro_return_int(call, editor_of(call)->overwrite == 0);
+    return macro_return_bool(call, editor_of(call)->overwrite == 0);
 }
 
 
@@ -487,11 +487,11 @@ prim_goto_old_line(struct macro_call *call)
                           "buffer which is this big");
     }
     if (found == BUFFER_OLD_GONE || line == view->line) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     view_goto_line(view, line);
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -707,7 +707,7 @@ parse_stops(const char *text, int64_t *stops)
 /*
  * tabs (stop, ...): set the tab stops of the buffer, columns counted from one,
  * as "tabs 5 8 11" of the original does.  With no arguments it asks for them.
- * Returns 1, or 0 with a message when the list is not good.
+ * Returns true, or false with a message when the list is not good.
  */
 static int
 prim_tabs(struct macro_call *call)
@@ -724,7 +724,7 @@ prim_tabs(struct macro_call *call)
         if (ed->prompt == NULL ||
             ed->prompt(ed->hook_context, "Tab stops: ", "", line,
                        sizeof line) != 0) {
-            return macro_return_int(call, 0);
+            return macro_return_bool(call, false);
         }
         count = parse_stops(line, stops);
     } else {
@@ -742,11 +742,11 @@ prim_tabs(struct macro_call *call)
         macro_call_message(call, 1, "tabs: the stops must be rising columns, "
                            "and one alone at least 2.");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     view_validate(ed->view);
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -942,14 +942,14 @@ prim_restore_position(struct macro_call *call)
 
     if (ed->saved_count == 0) {
         macro_call_message(call, 1, "restore_position: no saved position.");
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     ed->saved_count--;
     if (move) {
         view_goto(ed->view, ed->saved_line[ed->saved_count],
                   ed->saved_column[ed->saved_count]);
     }
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 

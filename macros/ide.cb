@@ -181,7 +181,7 @@ module ide {
         string name;
         string reason;
 
-        if (read_string("Socket: ", name) != 0) {
+        if (read_string("Socket: ", name)) {
             reason = start_server(name);
             if (reason == "") {
                 message("Control server on %s.", where);
@@ -394,8 +394,8 @@ module ide {
             return;
         }
         buffer_watch(buffer, "ide::on_change");
-        if (inq_buffer_info(buffer, name, file, modified, scratch,
-                            views) == 0) {
+        if (!inq_buffer_info(buffer, name, file, modified, scratch,
+                             views)) {
             return;
         }
         t = json_new();
@@ -1101,7 +1101,7 @@ module ide {
         if (id == 0) {
             return "Name the buffer to close by its number.";
         }
-        if (inq_buffer_info(id, name, file, modified, scratch, views) == 0) {
+        if (!inq_buffer_info(id, name, file, modified, scratch, views)) {
             return "There is no buffer " + number_text(id) + ".";
         }
         if (!force && scratch == 0 && modified != 0) {

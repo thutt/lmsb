@@ -350,7 +350,7 @@ test_dialog_run(void)
     script_key(&fx.script, "q", "q", 0);
     CHECK(run(&fx, "string b; string s; int h; int r;"
               "h = dialog_create(\"" BASIC "\");"
-              "r = dialog_run(h, b);"
+              "r = bool_to_int(dialog_run(h, b));"
               "if (r != 1 || b != \"ok\") { return 100; }"
               "dialog_get(h, \"name\", s);"
               "if (s != \"xyz\") { return 101; }"
@@ -372,7 +372,7 @@ test_dialog_run(void)
     script_key(&fx.script, "Esc", "\033", 0);
     CHECK(run(&fx, "string b; int h; int r;"
               "h = dialog_create(\"" BASIC "\");"
-              "r = dialog_run(h, b);"
+              "r = bool_to_int(dialog_run(h, b));"
               "if (r != 0 || b != \"cancel\") { return 100; }"
               "return 7;") == 7);
 
@@ -383,8 +383,8 @@ test_dialog_run(void)
     script_key(&fx.script, "Enter", "\r", 0);
     CHECK(run(&fx, "string b; string s; int h; int r;"
               "h = dialog_create(\"" BASIC "\");"
-              "r = dialog_run(h, b);"
-              "r = r + dialog_run(h, b);"
+              "r = bool_to_int(dialog_run(h, b));"
+              "r = r + bool_to_int(dialog_run(h, b));"
               "dialog_get(h, \"name\", s);"
               "if (s != \"xa\") { return 100; }"
               "return r;") == 2);
@@ -395,7 +395,7 @@ test_dialog_run(void)
     CHECK(run(&fx, "string b; int h; int r;"
               "b = \"before\";"
               "h = dialog_create(\"" BASIC "\");"
-              "r = dialog_run(h, b);"
+              "r = bool_to_int(dialog_run(h, b));"
               "if (r != 0 || b != \"\") { return 100; }"
               "return 7;") == 7);
 
@@ -411,7 +411,7 @@ test_dialog_run(void)
     script_key(&fx.script, "Enter", "\r", 0);
     CHECK(run(&fx, "string b; int h; int r;"
               "h = dialog_create(\"" BASIC "\");"
-              "r = dialog_run(h, b);"
+              "r = bool_to_int(dialog_run(h, b));"
               "return r * 10 + dialog_get_int(h, \"num\");") == 13);
     stop(&fx);
 }
@@ -627,7 +627,8 @@ test_prompt_read(void)
     script_type(&fx.script, "cd");
     script_key(&fx.script, "Enter", "\r", 0);
     CHECK(run(&fx, "string s; int r;"
-              "r = prompt_read(\"Name: \", \"names\", \"none\", \"ab\", s);"
+              "r = bool_to_int(prompt_read(\"Name: \", \"names\", \"none\", "
+              "\"ab\", s));"
               "if (r != 1 || s != \"abcd\") { return 100; }"
               "if (prompt::history_count(\"names\") != 1) { return 101; }"
               "return 7;") == 7);
@@ -637,7 +638,8 @@ test_prompt_read(void)
     script_type(&fx.script, "zz");
     script_key(&fx.script, "Esc", "\033", 0);
     CHECK(run(&fx, "string s; int r; s = \"keep\";"
-              "r = prompt_read(\"Name: \", \"names\", \"none\", \"\", s);"
+              "r = bool_to_int(prompt_read(\"Name: \", \"names\", \"none\", "
+              "\"\", s));"
               "if (r != 0 || s != \"keep\") { return 100; }"
               "if (prompt::history_count(\"names\") != 1) { return 101; }"
               "return 7;") == 7);
@@ -647,7 +649,8 @@ test_prompt_read(void)
     script_key(&fx.script, "Up", "", 0);
     script_key(&fx.script, "Enter", "\r", 0);
     CHECK(run(&fx, "string s; int r;"
-              "r = prompt_read(\"Name: \", \"names\", \"none\", \"\", s);"
+              "r = bool_to_int(prompt_read(\"Name: \", \"names\", \"none\", "
+              "\"\", s));"
               "if (r != 1 || s != \"abcd\") { return 100; }"
               "if (prompt::history_count(\"names\") != 1) { return 101; }"
               "return 7;") == 7);
@@ -657,7 +660,8 @@ test_prompt_read(void)
     script_key(&fx.script, "Up", "", 0);
     script_key(&fx.script, "Enter", "\r", 0);
     CHECK(run(&fx, "string s; int r;"
-              "r = prompt_read(\"Name: \", \"other\", \"none\", \"\", s);"
+              "r = bool_to_int(prompt_read(\"Name: \", \"other\", \"none\", "
+              "\"\", s));"
               "if (r != 1 || s != \"\") { return 100; }"
               "return prompt::history_count(\"other\") +"
               "  10 * prompt::history_count(\"names\");") == 10);
@@ -690,7 +694,7 @@ test_prompt_read(void)
     script_key(&fx.script, "Enter", "\r", 0);
     script_key(&fx.script, "Enter", "\r", 0);
     CHECK(run(&fx, "string s; int r;"
-              "r = prompt_read(\"F: \", \"f\", \"file\", \"\", s);"
+              "r = bool_to_int(prompt_read(\"F: \", \"f\", \"file\", \"\", s));"
               "if (r != 1 || s != \"@ROOT@/alpha.txt\") { return 100; }"
               "return 7;") == 7);
     script_reset(&fx.script);
@@ -740,7 +744,7 @@ test_prompt_read(void)
     script_reset(&fx.script);
     script_type(&fx.script, "abc");
     CHECK(run(&fx, "string s; s = \"keep\";"
-              "if (prompt_read(\"C: \", \"c\", \"none\", \"\", s) != 0) {"
+              "if (prompt_read(\"C: \", \"c\", \"none\", \"\", s)) {"
               "  return 100; }"
               "if (s != \"keep\") { return 101; }"
               "return 7;") == 7);
@@ -862,7 +866,7 @@ test_hooks(void)
     script_key(&fx.script, "Tab", "\t", 0);
     script_key(&fx.script, "Enter", "\r", 0);
     CHECK(run(&fx, "string s;"
-              "if (read_string(\"Edit file: \", s) != 1) { return 100; }"
+              "if (!read_string(\"Edit file: \", s)) { return 100; }"
               "if (s != \"@ROOT@/beta\") { return 101; }"
               "return prompt::history_count(\"Edit file\");") == 1);
     {
@@ -875,7 +879,7 @@ test_hooks(void)
     script_key(&fx.script, "Up", "", 0);
     script_key(&fx.script, "Enter", "\r", 0);
     CHECK(run(&fx, "string s;"
-              "if (read_string(\"Edit file: \", s) != 1) { return 100; }"
+              "if (!read_string(\"Edit file: \", s)) { return 100; }"
               "if (s != \"@ROOT@/beta\") { return 101; }"
               "return 7;") == 7);
     /* The word "file" may be in any case. */
@@ -924,7 +928,7 @@ test_hooks(void)
     script_key(&fx.script, "Tab", "\t", 0);
     script_key(&fx.script, "Enter", "\r", 0);
     CHECK(run(&fx, "string s;"
-              "if (read_string(\"Search for: \", s) != 1) { return 100; }"
+              "if (!read_string(\"Search for: \", s)) { return 100; }"
               "if (s != \"al\") { return 101; }"
               "return prompt::history_count(\"Search for\");") == 1);
     script_reset(&fx.script);
@@ -1018,7 +1022,8 @@ test_no_display(void)
 
     start(&fx, 0);
     CHECK(run(&fx, "string b; int h; h = dialog_create(\"" BASIC "\");"
-              "return dialog_run(h, b) * 10 + strlen(b);") == 0);
+              "return bool_to_int(dialog_run(h, b)) * 10 + "
+              "strlen(b);") == 0);
     CHECK(run(&fx, "return menu_run(\"T\", [\"a\"]);") == 0);
     CHECK(run(&fx, "return choice_list(\"T\", [\"a\"], 1);") == 0);
     CHECK(run(&fx, "string s; s = \"keep\";"

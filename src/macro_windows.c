@@ -344,6 +344,16 @@ no_buffer(struct macro_call *call)
 }
 
 
+/* The same for a primitive which gives a bool: the answer is false. */
+static int
+no_buffer_flag(struct macro_call *call)
+{
+    complain(call, "There is no such buffer.");
+
+    return macro_return_bool(call, false);
+}
+
+
 /* The primitive create_buffer (title, file, system) works as follows.  Make
  * a buffer and return its number, or 0.  The title is the name of the
  * buffer; with none the name of the file is used, and with neither the name
@@ -389,10 +399,10 @@ prim_create_buffer(struct macro_call *call)
 }
 
 
-/* The primitive delete_buffer (id) works as follows.  Remove a buffer, with
- * no question.  A window which shows it shows the next buffer; the last
- * buffer is replaced by an empty one.  Returns 1, or 0 for a number which is
- * no buffer. */
+/* The primitive delete_buffer (id) works as follows.  Remove a buffer, with no
+ * question.  A window which shows it shows the next buffer; the last buffer is
+ * replaced by an empty one.  Returns true, or false for a number which is no
+ * buffer. */
 static int
 prim_delete_buffer(struct macro_call *call)
 {
@@ -400,19 +410,19 @@ prim_delete_buffer(struct macro_call *call)
     struct bufent *entry;
 
     if (have(call) == 0) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     entry = entry_arg(call, 0);
     if (entry == NULL) {
-        return no_buffer(call);
+        return no_buffer_flag(call);
     }
     if (windows_delete_buffer(ed->windows, entry) == NULL) {
         complain(call, "Out of memory.");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -492,10 +502,10 @@ prim_delete_buffer_ask(struct macro_call *call)
 }
 
 
-/* The primitive set_buffer (id) and attach_buffer (id) works as follows.
- * Show the buffer in the current window, which makes it the buffer of the
- * primitives.  The place where the cursor was in that buffer last comes
- * back.  Returns 1, or 0 for a number which is no buffer.  The two are the
+/* The primitive set_buffer (id) and attach_buffer (id) works as follows. Show
+ * the buffer in the current window, which makes it the buffer of the
+ * primitives.  The place where the cursor was in that buffer last comes back.
+ * Returns true, or false for a number which is no buffer.  The two are the
  * same. */
 static int
 prim_set_buffer(struct macro_call *call)
@@ -504,17 +514,17 @@ prim_set_buffer(struct macro_call *call)
     struct bufent *entry;
 
     if (have(call) == 0) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     entry = entry_arg(call, 0);
     if (entry == NULL) {
-        return no_buffer(call);
+        return no_buffer_flag(call);
     }
     if (entry != ed->buffers->active) {
         windows_attach(ed->windows, ed->windows->current, entry);
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -607,9 +617,9 @@ prim_inq_views(struct macro_call *call)
 
 
 /* The primitive inq_buffer_info (id, name, file, modified, scratch, views)
- * works as follows.  The name of the buffer, the whole name of its file (""
- * if none), whether it has changes (1 or 0), whether it is a scratch buffer
- * and in how many windows it is shown.  Returns 1, or 0 for a number which
+ * works as follows.  The name of the buffer, the whole name of its file ("" if
+ * none), whether it has changes (1 or 0), whether it is a scratch buffer and
+ * in how many windows it is shown.  Returns true, or false for a number which
  * is no buffer. */
 static int
 prim_inq_buffer_info(struct macro_call *call)
@@ -620,11 +630,11 @@ prim_inq_buffer_info(struct macro_call *call)
     char whole[PATH_MAX * 2];
 
     if (have(call) == 0) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     entry = entry_arg(call, 0);
     if (entry == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     file = bufferlist_file(ed->buffers, entry);
     whole[0] = '\0';
@@ -647,7 +657,7 @@ prim_inq_buffer_info(struct macro_call *call)
         return 1;
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -798,7 +808,7 @@ prim_find_buffer(struct macro_call *call)
 
 /* The primitive set_buffer_name (name) works as follows.  Give the current
  * buffer a name.  A name which another buffer has gets "<2>" and so on.
- * Returns 1. */
+ * Returns true. */
 static int
 prim_set_buffer_name(struct macro_call *call)
 {
@@ -806,25 +816,25 @@ prim_set_buffer_name(struct macro_call *call)
     const char *name = macro_arg_string(call, 0);
 
     if (have(call) == 0) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (name[0] == '\0') {
         complain(call, "There is no buffer name.");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     ed->buffers->active->titled = 1;
     bufferlist_rename(ed->buffers, ed->buffers->active, name);
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
 /* The primitive open_buffer (name) works as follows.  Edit a file in a
  * buffer of its own, which the current window shows; the buffer which was
  * shown stays as it is, with its changes. A file which a buffer has already
- * is shown in that buffer.  Returns 1 if the buffer is shown (a file which
- * does not exist is a new file), and 0 if the file cannot be read. */
+ * is shown in that buffer.  Returns true if the buffer is shown (a file which
+ * does not exist is a new file), and false if the file cannot be read. */
 static int
 prim_open_buffer(struct macro_call *call)
 {
@@ -836,12 +846,12 @@ prim_open_buffer(struct macro_call *call)
     int is_new = 0;
 
     if (have(call) == 0) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (name[0] == '\0') {
         complain(call, "There is no file name.");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     entry = bufferlist_find_path(ed->buffers, name);
     if (entry != NULL) {
@@ -849,13 +859,13 @@ prim_open_buffer(struct macro_call *call)
         snprintf(line, sizeof line, "%s is in buffer %s.", name, entry->name);
         macro_call_message(call, 0, line);
 
-        return macro_return_int(call, 1);
+        return macro_return_bool(call, true);
     }
     entry = make_buffer_for(ed, name, &is_new, text, sizeof text);
     if (entry == NULL) {
         complain(call, text);
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     windows_attach(ed->windows, ed->windows->current, entry);
     if (is_new != 0) {
@@ -866,7 +876,7 @@ prim_open_buffer(struct macro_call *call)
         macro_call_message(call, 0, line);
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -888,6 +898,16 @@ no_window(struct macro_call *call)
     complain(call, "There is no such window.");
 
     return macro_return_int(call, 0);
+}
+
+
+/* The same for a primitive which gives a bool: the answer is false. */
+static int
+no_window_flag(struct macro_call *call)
+{
+    complain(call, "There is no such window.");
+
+    return macro_return_bool(call, false);
 }
 
 
@@ -1007,7 +1027,7 @@ prim_create_window(struct macro_call *call)
 
 /* The primitive delete_window (id) works as follows.  Close a window (0 is
  * the current one); its neighbour takes the space.  The only window is not
- * closed.  Returns 1 if closed. */
+ * closed.  Returns true if closed. */
 static int
 prim_delete_window(struct macro_call *call)
 {
@@ -1015,19 +1035,19 @@ prim_delete_window(struct macro_call *call)
     struct window *window;
 
     if (have(call) == 0) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     window = window_arg(call, 0);
     if (window == NULL) {
-        return no_window(call);
+        return no_window_flag(call);
     }
     if (windows_close(ed->windows, window) == NULL) {
         complain(call, "This is the only window.");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -1098,7 +1118,7 @@ prim_prev_window(struct macro_call *call)
 
 
 /* The primitive set_window (id) works as follows.  Make the window the
- * current one.  Returns 1, or 0 for a number which is no window. */
+ * current one.  Returns true, or false for a number which is no window. */
 static int
 prim_set_window(struct macro_call *call)
 {
@@ -1106,15 +1126,15 @@ prim_set_window(struct macro_call *call)
     struct window *window;
 
     if (have(call) == 0) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     window = window_arg(call, 0);
     if (window == NULL) {
-        return no_window(call);
+        return no_window_flag(call);
     }
     windows_focus(ed->windows, window);
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -1197,28 +1217,28 @@ prim_neighbor_window(struct macro_call *call)
 }
 
 
-/* The primitive inq_window_size (width, height) works as follows.  The size
- * of the text area of the current window in columns and lines.  Returns 1. */
+/* The primitive inq_window_size (width, height) works as follows.  The size of
+ * the text area of the current window in columns and lines.  Returns true. */
 static int
 prim_inq_window_size(struct macro_call *call)
 {
     struct macro_editor *ed = editor_of(call);
 
     if (have(call) == 0) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (macro_out_int(call, 0, from_size(ed->view->width)) != 0 ||
         macro_out_int(call, 1, from_size(ed->view->height)) != 0) {
         return 1;
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
 /* The primitive inq_window_info (id, left, top, width, height) works as
  * follows.  The rectangle of a window on the screen, with its title row and
- * border, counting from one.  Returns 1, or 0 for a number which is no
+ * border, counting from one.  Returns true, or false for a number which is no
  * window or a window which a zoom hides. */
 static int
 prim_inq_window_info(struct macro_call *call)
@@ -1226,14 +1246,14 @@ prim_inq_window_info(struct macro_call *call)
     struct window *window;
 
     if (have(call) == 0) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     window = window_arg(call, 0);
     if (window == NULL) {
-        return no_window(call);
+        return no_window_flag(call);
     }
     if (window->width == 0 || window->height == 0) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (macro_out_int(call, 1, window->x + 1) != 0 ||
         macro_out_int(call, 2, window->y + 1) != 0 ||
@@ -1242,27 +1262,27 @@ prim_inq_window_info(struct macro_call *call)
         return 1;
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
 /* The primitive inq_screen_size (rows, columns) works as follows.  The size
  * of the screen: the windows and the row of the messages under them.
- * Returns 1. */
+ * Returns true. */
 static int
 prim_inq_screen_size(struct macro_call *call)
 {
     struct macro_editor *ed = editor_of(call);
 
     if (have(call) == 0) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (macro_out_int(call, 0, ed->windows->rows + 1) != 0 ||
         macro_out_int(call, 1, ed->windows->columns) != 0) {
         return 1;
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 

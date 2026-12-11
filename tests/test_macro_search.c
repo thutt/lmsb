@@ -274,7 +274,8 @@ test_search_prims(void)
     CHECK(go(&fx, "string s; int f; f = bool_to_int(inq_search_tag(5, s)); "
             "if (s != \"\") { return 100; } return f;") == 0);
     CHECK(go(&fx, "string s; return inq_search_tag(10, s);") == BAD);
-    CHECK(go(&fx, "string a, b, c; int f; f = inq_search_pattern(a, b, c); "
+    CHECK(go(&fx, "string a, b, c; int f; f = "
+                  "bool_to_int(inq_search_pattern(a, b, c)); "
             "if (a != \"{t}{w}{o}\") { return 100; } return f;") == 1);
     CHECK(go(&fx, "string a, b, c; set_search_pattern(\"abc\", \"def\", "
             "\"ghi\"); inq_search_pattern(a, b, c); "

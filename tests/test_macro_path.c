@@ -68,32 +68,38 @@ main(void)
     CHECK(setenv("LMT_VAR", "/var/x", 1) == 0);
     unsetenv("LMT_UNSET");
 
-    run_text(engine, "string e; int r; r = path_expand(\"~/src/a.c\", e);"
+    run_text(engine, "string e; int r; r = "
+                     "bool_to_int(path_expand(\"~/src/a.c\", e));"
              "string s; sprintf(s, \"%d %s\", r, e); return s;", got,
              sizeof got);
     CHECK_TEXT(got, "1 /home/me/src/a.c");
-    run_text(engine, "string e; int r; r = path_expand(\"$LMT_VAR/y\", e);"
+    run_text(engine, "string e; int r; r = "
+                     "bool_to_int(path_expand(\"$LMT_VAR/y\", e));"
              "string s; sprintf(s, \"%d %s\", r, e); return s;", got,
              sizeof got);
     CHECK_TEXT(got, "1 /var/x/y");
-    run_text(engine, "string e; int r; r = path_expand(\"${LMT_VAR}y\", e);"
+    run_text(engine, "string e; int r; r = "
+                     "bool_to_int(path_expand(\"${LMT_VAR}y\", e));"
              "string s; sprintf(s, \"%d %s\", r, e); return s;", got,
              sizeof got);
     CHECK_TEXT(got, "1 /var/xy");
 
     /* A variable which is not set and a plain name stay as they are. */
-    run_text(engine, "string e; int r; r = path_expand(\"$LMT_UNSET/z\", e);"
+    run_text(engine, "string e; int r; r = "
+                     "bool_to_int(path_expand(\"$LMT_UNSET/z\", e));"
              "string s; sprintf(s, \"%d %s\", r, e); return s;", got,
              sizeof got);
     CHECK_TEXT(got, "1 $LMT_UNSET/z");
-    run_text(engine, "string e; int r; r = path_expand(\"plain/name\", e);"
+    run_text(engine, "string e; int r; r = "
+                     "bool_to_int(path_expand(\"plain/name\", e));"
              "string s; sprintf(s, \"%d %s\", r, e); return s;", got,
              sizeof got);
     CHECK_TEXT(got, "1 plain/name");
 
     /* Without HOME a tilde stays. */
     unsetenv("HOME");
-    run_text(engine, "string e; int r; r = path_expand(\"~/x\", e);"
+    run_text(engine, "string e; int r; r = bool_to_int(path_expand(\"~/x\", "
+                     "e));"
              "string s; sprintf(s, \"%d %s\", r, e); return s;", got,
              sizeof got);
     CHECK_TEXT(got, "1 ~/x");
@@ -108,7 +114,7 @@ main(void)
             long_text[i] = 'a';
         }
         snprintf(body, sizeof body, "string e; int r; e = \"kept\";"
-                 "r = path_expand(\"%s%s%s\", e); string s;"
+                 "r = bool_to_int(path_expand(\"%s%s%s\", e)); string s;"
                  "sprintf(s, \"%%d %%s\", r, e); return s;", long_text,
                  long_text, long_text);
         run_text(engine, body, got, sizeof got);

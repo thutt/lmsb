@@ -307,17 +307,17 @@ prim_askpass_start(struct macro_call *call)
     core->service_command = command;
     core->service_module = copy_module;
     if (core->service_on != 0) {
-        return macro_return_int(call, 1);
+        return macro_return_bool(call, true);
     }
     if (askpass_start(&core->service, NULL, service_ask, core, message,
                       sizeof message) != 0) {
         macro_core_set_error(core, "%s", message);
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     core->service_on = 1;
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 

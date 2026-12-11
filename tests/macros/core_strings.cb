@@ -324,10 +324,10 @@ module core_strings {
         if (!inq_modified()) {
             return "the buffer must be modified";
         }
-        if (buffer_mark_saved(0) != 1 || inq_modified()) {
+        if (!buffer_mark_saved(0) || inq_modified()) {
             return "buffer_mark_saved";
         }
-        if (buffer_mark_saved(9999) != 0) {
+        if (buffer_mark_saved(9999)) {
             return "buffer_mark_saved of a missing buffer";
         }
         if (!write_file_lines("lines.txt", ["alpha", "beta", 3])) {

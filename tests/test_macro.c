@@ -3689,7 +3689,7 @@ test_position_stack_and_read(void)
                      " restore_position(0); int l, c; inq_position(l, c);"
                      " return l * 100 + c;"), 302);
     macro_message_clear(fx.engine);
-    CHECK_INT(fx_int(&fx, "return restore_position(1);"), 0);
+    CHECK_BOOL(fx_bool(&fx, "return restore_position(1);"), false);
     CHECK_INT(macro_message_count(fx.engine), 1);
     CHECK_STR(macro_message_text(fx.engine, 0, NULL),
               "restore_position: no saved position.");
@@ -3960,26 +3960,26 @@ test_tab_primitives(void)
     struct fixture fx;
 
     fixture_init(&fx, "");
-    CHECK(fx_int(&fx, "return tabs(1, 5, 9);") == 1);
+    CHECK_BOOL(fx_bool(&fx, "return tabs(1, 5, 9);"), true);
     CHECK(fx_int(&fx, "move_abs(1, 2); return distance_to_tab();") == 3);
     CHECK(fx_int(&fx, "move_abs(1, 1); return distance_to_tab();") == 4);
     CHECK(fx_int(&fx, "move_abs(1, 9); return distance_to_tab();") == 4);
 
     /* One stop N: a stop every N - 1 columns. */
-    CHECK(fx_int(&fx, "return tabs(5);") == 1);
+    CHECK_BOOL(fx_bool(&fx, "return tabs(5);"), true);
     CHECK(fx_int(&fx, "move_abs(1, 6); return distance_to_tab();") == 3);
-    CHECK(fx_int(&fx, "return tabs(5, 8, 11);") == 1);
+    CHECK_BOOL(fx_bool(&fx, "return tabs(5, 8, 11);"), true);
     CHECK(fx_int(&fx, "move_abs(1, 12); return distance_to_tab();") == 2);
 
     /* A bad list changes nothing. */
-    CHECK(fx_int(&fx, "return tabs(9, 5);") == 0);
-    CHECK(fx_int(&fx, "return tabs(1);") == 0);
-    CHECK(fx_int(&fx, "return tabs(0, 5);") == 0);
-    CHECK(fx_int(&fx, "return tabs();") == 0);
+    CHECK_BOOL(fx_bool(&fx, "return tabs(9, 5);"), false);
+    CHECK_BOOL(fx_bool(&fx, "return tabs(1);"), false);
+    CHECK_BOOL(fx_bool(&fx, "return tabs(0, 5);"), false);
+    CHECK_BOOL(fx_bool(&fx, "return tabs();"), false);
     CHECK(fx_int(&fx, "move_abs(1, 12); return distance_to_tab();") == 2);
 
     /* Tab types a tab character until use_tab_char says otherwise. */
-    CHECK(fx_int(&fx, "return tabs(1, 5, 9);") == 1);
+    CHECK_BOOL(fx_bool(&fx, "return tabs(1, 5, 9);"), true);
     snprintf(fx.editor.typed, sizeof fx.editor.typed, "%s", "\t");
     CHECK(fx_int(&fx, "move_abs(1, 1); return self_insert();") == 1);
     CHECK_TEXT_OF(&fx, "\t");
@@ -4039,9 +4039,10 @@ test_macro_table_primitives(void)
     /* Deleted and then not found, in the same run. */
     CHECK(load(e, "k.cb", "int f() { return 1; }") == 0);
     CHECK(run_int(e, "int t() { return inq_macro(\"k::f\"); }") == 1);
-    CHECK(run_int(e, "int t() { int a; a = delete_macro(\"dir/k.cb\"); "
+    CHECK(run_int(e, "int t() { int a; a = "
+                     "bool_to_int(delete_macro(\"dir/k.cb\")); "
                   "return a * 10 + inq_macro(\"k::f\"); }") == 10);
-    CHECK(run_int(e, "int t() { return delete_macro(\"k\"); }") == 0);
+    CHECK_BOOL(run_bool(e, "bool t() { return delete_macro(\"k\"); }"), false);
     CHECK_STR(macro_message_text(e, macro_message_count(e) - 1, NULL),
               "delete_macro: macro isn't loaded.");
 
@@ -4066,12 +4067,14 @@ test_probe_primitives(void)
     struct fixture fx;
     struct macro_engine *e;
 
-    /* inq_mode: 1 inserting, 0 overwriting, the same as insert_mode (). */
+    /* inq_mode: true inserting, false overwriting, the same as insert_mode ()
+     * as a number. */
     fixture_init(&fx, "abc\n");
-    CHECK_INT(fx_int(&fx, "return inq_mode();"), 1);
-    CHECK_INT(fx_int(&fx, "insert_mode(0); return inq_mode();"), 0);
-    CHECK_BOOL(fx_bool(&fx, "return inq_mode() == insert_mode();"), true);
-    CHECK_INT(fx_int(&fx, "insert_mode(1); return inq_mode();"), 1);
+    CHECK_BOOL(fx_bool(&fx, "return inq_mode();"), true);
+    CHECK_BOOL(fx_bool(&fx, "insert_mode(0); return inq_mode();"), false);
+    CHECK_BOOL(fx_bool(&fx, "return bool_to_int(inq_mode()) == "
+                         "insert_mode();"), true);
+    CHECK_BOOL(fx_bool(&fx, "insert_mode(1); return inq_mode();"), true);
     fixture_done(&fx);
 
     /* inq_line_length: 144 without a setting (the setting is tested in
@@ -4330,21 +4333,23 @@ test_goto_old_line(void)
 
     /* Nothing changed: the old number is the number; the result is 0 when
      * the cursor is there already. */
-    CHECK_INT(fx_int(&fx, "int r = goto_old_line(10); int l, c;"
+    CHECK_INT(fx_int(&fx, "int r = bool_to_int(goto_old_line(10)); int l, c;"
                      " inq_position(l, c); return r * 100 + l;"), 110);
-    CHECK_INT(fx_int(&fx, "int r = goto_old_line(10); int l, c;"
+    CHECK_INT(fx_int(&fx, "int r = bool_to_int(goto_old_line(10)); int l, c;"
                      " inq_position(l, c); return r * 100 + l;"), 10);
-    CHECK_INT(fx_int(&fx, "int r = goto_old_line(1); int l, c;"
+    CHECK_INT(fx_int(&fx, "int r = bool_to_int(goto_old_line(1)); int l, c;"
                      " inq_position(l, c); return r * 100 + l;"), 101);
-    CHECK_INT(fx_int(&fx, "int r = goto_old_line(12); int l, c;"
+    CHECK_INT(fx_int(&fx, "int r = bool_to_int(goto_old_line(12)); int l, c;"
                      " inq_position(l, c); return r * 100 + l;"), 112);
 
     /* A number beyond the lines goes to the last line where a cursor can
      * stand (the original: the line after the last). */
-    CHECK_INT(fx_int(&fx, "goto_old_line(1); int r = goto_old_line(200);"
+    CHECK_INT(fx_int(&fx, "goto_old_line(1); int r = "
+                          "bool_to_int(goto_old_line(200));"
                      " int l, c; inq_position(l, c); return r * 100 + l;"),
               113);
-    CHECK_INT(fx_int(&fx, "goto_old_line(1); int r = goto_old_line(13);"
+    CHECK_INT(fx_int(&fx, "goto_old_line(1); int r = "
+                          "bool_to_int(goto_old_line(13));"
                      " int l, c; inq_position(l, c); return r * 100 + l;"),
               113);
 
@@ -4354,7 +4359,7 @@ test_goto_old_line(void)
 
     /* Three lines are put in at the top. */
     CHECK_INT(fx_int(&fx, "move_abs(1, 1); insert(\"\\n\\n\\n\");"
-                     " int r = goto_old_line(10); int l, c;"
+                     " int r = bool_to_int(goto_old_line(10)); int l, c;"
                      " inq_position(l, c); return r * 100 + l;"), 113);
     CHECK_INT(fx_int(&fx, "goto_old_line(1); int l, c;"
                      " inq_position(l, c); return l;"), 4);
@@ -4390,13 +4395,13 @@ test_goto_old_line(void)
     fixture_init(&fx, "l1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nl10\nl11\nl12\n");
     CHECK_INT(fx_int(&fx, "move_abs(11, 1); delete_line(); delete_line();"
                      " int l, c; inq_position(l, c); return l;"), 11);
-    CHECK_INT(fx_int(&fx, "int r = goto_old_line(10); int l, c;"
+    CHECK_INT(fx_int(&fx, "int r = bool_to_int(goto_old_line(10)); int l, c;"
                      " inq_position(l, c); return r * 100 + l;"), 110);
-    CHECK_INT(fx_int(&fx, "int r = goto_old_line(11); int l, c;"
+    CHECK_INT(fx_int(&fx, "int r = bool_to_int(goto_old_line(11)); int l, c;"
                      " inq_position(l, c); return r * 100 + l;"), 10);
-    CHECK_INT(fx_int(&fx, "int r = goto_old_line(12); int l, c;"
+    CHECK_INT(fx_int(&fx, "int r = bool_to_int(goto_old_line(12)); int l, c;"
                      " inq_position(l, c); return r * 100 + l;"), 10);
-    CHECK_INT(fx_int(&fx, "int r = goto_old_line(9); int l, c;"
+    CHECK_INT(fx_int(&fx, "int r = bool_to_int(goto_old_line(9)); int l, c;"
                      " inq_position(l, c); return r * 100 + l;"), 109);
     CHECK_INT(fx_int(&fx, "int l, c; inq_position(l, c); return l;"), 9);
     fixture_done(&fx);

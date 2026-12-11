@@ -24,7 +24,7 @@ module sys_files {
         cd(directory);
         dos("printf 12345 > one.demo; : > two.demo");
         count = file_pattern("*.demo");
-        while (find_file(name, size) != 0) {
+        while (find_file(name, size)) {
             seen = seen + name + " ";
         }
         there = bool_to_int(exist("one.demo"));

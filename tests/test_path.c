@@ -921,7 +921,7 @@ static const char probe_source[] =
     "        s2 = \"\";\n"
     "        return inq_dir_error(s2);\n"
     "    }\n"
-    "    int read(string how, string question, string initial)\n"
+    "    bool read(string how, string question, string initial)\n"
     "    {\n"
     "        s1 = \"\";\n"
     "        return prompt_read(question, \"probe\", how, initial, s1);\n"

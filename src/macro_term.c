@@ -223,13 +223,13 @@ prim_term_title(struct macro_call *call)
             return 1;
         }
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (macro_out_string(call, 1, terms_title(terms, id)) != 0) {
         return 1;
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 

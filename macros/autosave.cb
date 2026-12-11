@@ -297,7 +297,7 @@ module autosave {
         bool interval_due;
         bool retry_ok;
 
-        if (inq_buffer_info(id, name, file, modified, scratch, views) == 0 ||
+        if (!inq_buffer_info(id, name, file, modified, scratch, views) ||
             modified == 0) {
             forget(id, 1);
             return "";
@@ -421,7 +421,7 @@ module autosave {
         int file_secs;
         int file_nsecs;
 
-        if (inq_buffer_info(id, name, file, modified, scratch, views) == 0 ||
+        if (!inq_buffer_info(id, name, file, modified, scratch, views) ||
             file == "") {
             return "";
         }

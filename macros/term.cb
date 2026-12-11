@@ -82,7 +82,7 @@ module term {
     {
         string line;
 
-        if (prompt_read("Run in a terminal:", "term", "none", "", line) != 0) {
+        if (prompt_read("Run in a terminal:", "term", "none", "", line)) {
             if (strlen(line) > 0) {
                 start(line, directory());
             }
