@@ -39,6 +39,7 @@
 #include "complete.h"
 #include "cursor.h"
 #include "editor.h"
+#include "filebuf.h"
 #include "frontend.h"
 #include "layer.h"
 #include "macro_config.h"
@@ -893,6 +894,50 @@ askpass_end_questions(struct state *state)
 
 
 
+/* Open the named files, in order.  The first file which can be read is
+ * shown in the window, and it is the buffer of the editor.  Each of the
+ * others gets a buffer of its own, which is not shown, in the buffer list.
+ * A file which cannot be read gives its message in the status row, and the
+ * others are still opened.  The count of the failures is written to
+ * failures.  Returns FILES_ERROR when no file was opened, and otherwise the
+ * status of the file which is shown. */
+static enum files_status
+open_names(struct editor *editor, const struct args *args, char *text,
+           size_t size, int *failures)
+{
+    enum files_status status = FILES_ERROR;
+    int shown = 0;
+    size_t i;
+
+    *failures = 0;
+    for (i = 0; i < args->file_count; i++) {
+        const char *name = args->files[i];
+
+        if (shown == 0) {
+            status = editor_open(editor, name, text, size);
+            if (status != FILES_ERROR) {
+                shown = 1;
+            }
+        } else {
+            struct bufent *entry = NULL;
+            int existing = 0;
+
+            status = filebuf_open(&editor->buffers, &editor->windows,
+                                  &editor->macros, name, 0, &entry,
+                                  &existing, text, size);
+            if (status != FILES_ERROR && args->read_only != 0) {
+                buffer_set_read_only(entry->buffer, 1);
+            }
+        }
+        if (status == FILES_ERROR) {
+            *failures += 1;
+            editor_message(editor, 1, text);
+        }
+    }
+
+    return shown != 0 ? status : FILES_ERROR;
+}
+
 
 int
 main(int argc, char **argv)
@@ -1010,11 +1055,12 @@ main(int argc, char **argv)
         macro_value_clear(&name);
         macro_value_clear(&result);
     }
-    if (args.file != NULL) {
-        enum files_status status = editor_open(editor, args.file, text,
-                                               sizeof text);
+    if (args.file_count > 0) {
+        int failures = 0;
+        enum files_status status = open_names(editor, &args, text,
+                                              sizeof text, &failures);
 
-        if (status == FILES_ERROR) {
+        if (status == FILES_ERROR && args.file_count == 1) {
             fprintf(stderr, "lmsb: cannot read %s\n", text);
             macro_dialog_free(&state.dialogs);
             askpass_end_questions(&state);
@@ -1024,10 +1070,13 @@ main(int argc, char **argv)
 
             return 1;
         }
-        if (status == FILES_NEW && editor->builtin_keys == 0) {
+        if (status == FILES_NEW && editor->builtin_keys == 0 &&
+            failures == 0) {
             editor_message(editor, 0, "New file.");
         }
-        session_env_apply_file(session, &editor->file);
+        if (status != FILES_ERROR) {
+            session_env_apply_file(session, &editor->file);
+        }
     } else {
         editor_command(editor, editor->builtin_keys == 0 ? "session::restore" :
                        "state_restore");

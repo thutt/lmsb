@@ -66,32 +66,32 @@ test_good(void)
 
     CHECK(parse(1, none, &args, error) == 0);
     CHECK(args.help == 0);
-    CHECK(args.file == NULL);
+    CHECK(args.file_count == 0);
 
     CHECK(parse(2, one, &args, error) == 0);
     CHECK(args.help == 0);
-    CHECK_TEXT(args.file, "notes.txt");
+    CHECK_TEXT(args.files[0], "notes.txt");
 
     CHECK(parse(2, help, &args, error) == 0);
     CHECK(args.help == 1);
-    CHECK(args.file == NULL);
+    CHECK(args.file_count == 0);
 
     CHECK(parse(2, shorthand, &args, error) == 0);
     CHECK(args.help == 1);
 
     CHECK(parse(3, both, &args, error) == 0);
     CHECK(args.help == 1);
-    CHECK_TEXT(args.file, "notes.txt");
+    CHECK_TEXT(args.files[0], "notes.txt");
 
     CHECK(parse(2, dash, &args, error) == 0);
-    CHECK_TEXT(args.file, "-");
+    CHECK_TEXT(args.files[0], "-");
 
     CHECK(parse(3, ended, &args, error) == 0);
-    CHECK_TEXT(args.file, "-x");
+    CHECK_TEXT(args.files[0], "-x");
     CHECK(args.help == 0);
 
     CHECK(parse(3, ended_help, &args, error) == 0);
-    CHECK_TEXT(args.file, "--help");
+    CHECK_TEXT(args.files[0], "--help");
     CHECK(args.help == 0);
 }
 
@@ -104,7 +104,7 @@ test_bad(void)
     char *unknown[] = {text("lmsb"), text("--frobnicate")};
     char *letter[] = {text("lmsb"), text("-x"), text("notes.txt")};
     char *late[] = {text("lmsb"), text("notes.txt"), text("--bogus")};
-    char *two[] = {text("lmsb"), text("one.txt"), text("two.txt")};
+    char *dash_one[] = {text("lmsb"), text("one.txt"), text("-z")};
     char *small[] = {text("lmsb"),
                      text("--a-very-long-option-name-that-does-not-fit")};
     char tiny[8];
@@ -118,9 +118,8 @@ test_bad(void)
     CHECK(parse(3, late, &args, error) != 0);
     CHECK_TEXT(error, "lmsb: unknown option '--bogus'");
 
-    CHECK(parse(3, two, &args, error) != 0);
-    CHECK_TEXT(error,
-               "lmsb: only one file can be edited; extra file 'two.txt'");
+    CHECK(parse(3, dash_one, &args, error) != 0);
+    CHECK_TEXT(error, "lmsb: unknown option '-z'");
 
     /* A message which does not fit is cut, and is still a string. */
     CHECK(args_parse(2, small, &args, tiny, sizeof tiny) != 0);
@@ -129,6 +128,56 @@ test_bad(void)
 
     /* No room at all for a message is allowed. */
     CHECK(args_parse(2, small, &args, NULL, 0) != 0);
+}
+
+
+static void
+test_many_files(void)
+{
+    struct args args;
+    char error[100];
+    char *three[] = {text("lmsb"), text("a.txt"), text("b.txt"),
+                     text("c.txt")};
+    char *mixed[] = {text("lmsb"), text("a.txt"), text("-R"), text("b.txt"),
+                     text("--"), text("-x")};
+    char *none[] = {text("lmsb"), text("--default-size")};
+    static char names[ARGS_MAX_FILES + 2][16];
+    static char *many[ARGS_MAX_FILES + 2];
+    size_t i;
+
+    CHECK(parse(4, three, &args, error) == 0);
+    CHECK(args.file_count == 3);
+    CHECK_TEXT(args.files[0], "a.txt");
+    CHECK_TEXT(args.files[1], "b.txt");
+    CHECK_TEXT(args.files[2], "c.txt");
+    CHECK(args.read_only == 0);
+
+    /* The options may come between the names, and a name after "--" is a
+     * file even when it begins with a dash. */
+    CHECK(parse(6, mixed, &args, error) == 0);
+    CHECK(args.file_count == 3);
+    CHECK_TEXT(args.files[0], "a.txt");
+    CHECK_TEXT(args.files[1], "b.txt");
+    CHECK_TEXT(args.files[2], "-x");
+    CHECK(args.read_only == 1);
+
+    CHECK(parse(2, none, &args, error) == 0);
+    CHECK(args.file_count == 0);
+
+    /* The names are kept in the order given, and the limit is ARGS_MAX_FILES
+     * of them. */
+    snprintf(names[0], sizeof names[0], "lmsb");
+    many[0] = names[0];
+    for (i = 1; i < ARGS_MAX_FILES + 2; i++) {
+        snprintf(names[i], sizeof names[i], "f%zu.txt", i);
+        many[i] = names[i];
+    }
+    CHECK(parse(ARGS_MAX_FILES + 1, many, &args, error) == 0);
+    CHECK(args.file_count == ARGS_MAX_FILES);
+    CHECK_TEXT(args.files[0], "f1.txt");
+    CHECK_TEXT(args.files[ARGS_MAX_FILES - 1], "f200.txt");
+    CHECK(parse(ARGS_MAX_FILES + 2, many, &args, error) != 0);
+    CHECK_TEXT(error, "lmsb: too many files; extra file 'f201.txt'");
 }
 
 
@@ -149,20 +198,20 @@ test_default_size(void)
 
     CHECK(parse(2, alone, &args, error) == 0);
     CHECK(args.default_size == 1);
-    CHECK(args.file == NULL);
+    CHECK(args.file_count == 0);
 
     CHECK(parse(3, before, &args, error) == 0);
     CHECK(args.default_size == 1);
-    CHECK_TEXT(args.file, "a.txt");
+    CHECK_TEXT(args.files[0], "a.txt");
 
     CHECK(parse(3, after, &args, error) == 0);
     CHECK(args.default_size == 1);
-    CHECK_TEXT(args.file, "a.txt");
+    CHECK_TEXT(args.files[0], "a.txt");
 
     /* After "--" the word is a file name, not an option. */
     CHECK(parse(3, ended, &args, error) == 0);
     CHECK(args.default_size == 0);
-    CHECK_TEXT(args.file, "--default-size");
+    CHECK_TEXT(args.files[0], "--default-size");
 
     /* The option is an exact word; the parse starts from "not given". */
     CHECK(parse(2, near, &args, error) != 0);
@@ -188,13 +237,13 @@ test_read_only_option(void)
     CHECK(args.read_only == 0);
     CHECK(parse(3, brief, &args, error) == 0);
     CHECK(args.read_only == 1);
-    CHECK_TEXT(args.file, "a.txt");
+    CHECK_TEXT(args.files[0], "a.txt");
     CHECK(parse(3, whole, &args, error) == 0);
     CHECK(args.read_only == 1);
-    CHECK_TEXT(args.file, "a.txt");
+    CHECK_TEXT(args.files[0], "a.txt");
     CHECK(parse(3, ended, &args, error) == 0);
     CHECK(args.read_only == 0);
-    CHECK_TEXT(args.file, "-R");
+    CHECK_TEXT(args.files[0], "-R");
     CHECK(parse(2, near, &args, error) != 0);
     CHECK_TEXT(error, "lmsb: unknown option '--read-onl'");
     args.read_only = 1;
@@ -219,17 +268,17 @@ test_ide_option(void)
     CHECK(parse(1, none, &args, error) == 0);
     CHECK(args.ide == 0 && args.ide_path == NULL);
     CHECK(parse(2, plain, &args, error) == 0);
-    CHECK(args.ide == 1 && args.ide_path == NULL && args.file == NULL);
+    CHECK(args.ide == 1 && args.ide_path == NULL && args.file_count == 0);
     CHECK(parse(3, named, &args, error) == 0);
     CHECK(args.ide == 1);
     CHECK_TEXT(args.ide_path, "/run/lmsb.sock");
-    CHECK_TEXT(args.file, "a.txt");
+    CHECK_TEXT(args.files[0], "a.txt");
     CHECK(parse(2, empty, &args, error) != 0);
     CHECK_TEXT(error, "lmsb: unknown option '--ide='");
     CHECK(parse(2, near, &args, error) != 0);
     CHECK(parse(3, ended, &args, error) == 0);
     CHECK(args.ide == 0);
-    CHECK_TEXT(args.file, "--ide");
+    CHECK_TEXT(args.files[0], "--ide");
     CHECK(strstr(args_help_text(), "--ide[=PATH]") != NULL);
 }
 
@@ -246,9 +295,11 @@ test_texts(void)
     CHECK(strstr(help, "--  ") != NULL);
     CHECK(strstr(help, "--default-size") != NULL);
     CHECK(strstr(help, "80 columns by 50 rows") != NULL);
+    CHECK(strstr(help, "[FILE]...") != NULL);
     CHECK(help[strlen(help) - 1] == '\n');
 
     CHECK(strstr(shorter, "Usage: lmsb") != NULL);
+    CHECK(strstr(shorter, "[FILE]...") != NULL);
     CHECK(strstr(shorter, "lmsb --help") != NULL);
     CHECK(shorter[strlen(shorter) - 1] == '\n');
     CHECK(strlen(shorter) < strlen(help));
@@ -260,6 +311,7 @@ main(void)
 {
     test_good();
     test_bad();
+    test_many_files();
     test_default_size();
     test_read_only_option();
     test_ide_option();

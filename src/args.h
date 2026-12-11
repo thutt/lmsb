@@ -25,21 +25,27 @@
 
 #include <stddef.h>
 
+/* The most names of files which the command line may give.  It is the
+ * number of buffers which the editor holds. */
+#define ARGS_MAX_FILES 200
+
 struct args {
     int help;               /* Nonzero when --help or -h was given. */
     int default_size;       /* Nonzero when --default-size was given. */
     int read_only;          /* Nonzero when --read-only or -R was given. */
     int ide;                /* Nonzero when --ide was given. */
     const char *ide_path;   /* The socket of --ide=PATH, or NULL. */
-    const char *file;       /* The file to edit, or NULL for none. */
+    size_t file_count;      /* The number of names in files. */
+    const char *files[ARGS_MAX_FILES]; /* The files to edit, in order. */
 };
 
 
 /*
  * Read the arguments in argv, which has argc entries, as main receives them.
- * The first entry is the name of the program and is not examined.  An
- * argument which is exactly "--" ends the options, so that a file whose name
- * begins with a dash can be named.
+ * The first entry is the name of the program and is not examined.  Every name
+ * which is not an option is a file, in the order given, up to ARGS_MAX_FILES
+ * of them.  An argument which is exactly "--" ends the options, so that a
+ * file whose name begins with a dash can be named.
  *
  * Return zero when the arguments are good, and then fill in *args.  Return
  * nonzero when they are not, and then write a one line message, without a
