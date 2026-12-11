@@ -775,6 +775,27 @@ module help_data {
     }
 
 
+
+    /*
+     * A name which is found only in a lazy file of the other kind: the data
+     * of the driver has an ordinary lazy file and a lazy file of manuals,
+     * and the name is in the file of manuals though it does not start with
+     * "manual" (so the files of the other kind are read first).
+     */
+    string fixture_lazy(void)
+    {
+        failed = "";
+        helpdata::clear();
+        check(helpdata::load() == 1, "fixture: one topic is read at once");
+        check(helpdata::find("Hidden Thing") != 0, "fixture: hidden thing");
+        check(helpdata::count() == 3, "fixture: both lazy files were read");
+        check(helpdata::find("Generated") != 0, "fixture: generated");
+        check(helpdata::more() == 0, "fixture: no file is left");
+
+        return failed;
+    }
+
+
     /* The tests which need no file; the empty string when all passed. */
     string run(void)
     {
