@@ -21,14 +21,15 @@
 
 
 static const char help_text[] =
-    "Usage: lmsb [OPTION]... [FILE]\n"
-    "Edit FILE in a window of its own.  Without FILE, start with an empty\n"
-    "buffer.\n"
+    "Usage: lmsb [OPTION]... [FILE]...\n"
+    "Edit each FILE, in a buffer of its own, in a window of its own.  The\n"
+    "first FILE is shown; the others are in the buffer list.  Without FILE,\n"
+    "start with an empty buffer.\n"
     "\n"
     "Options:\n"
     "  -h, --help    Print this text on standard output and exit.\n"
     "  -R, --read-only\n"
-    "                Show FILE read only: the text cannot be changed.\n"
+    "                Show every FILE read only: the text cannot be changed.\n"
     "  --default-size\n"
     "                Start with the default window of 80 columns by 50 rows\n"
     "                and ignore the size saved in the configuration.\n"
@@ -38,7 +39,7 @@ static const char help_text[] =
     "                it begins with a dash.\n";
 
 static const char short_usage[] =
-    "Usage: lmsb [OPTION]... [FILE]\n"
+    "Usage: lmsb [OPTION]... [FILE]...\n"
     "Try 'lmsb --help' for more information.\n";
 
 
@@ -77,7 +78,7 @@ args_parse(int argc, char **argv, struct args *args, char *error,
     args->read_only = 0;
     args->ide = 0;
     args->ide_path = NULL;
-    args->file = NULL;
+    args->file_count = 0;
     if (size > 0) {
         error[0] = '\0';
     }
@@ -109,13 +110,13 @@ args_parse(int argc, char **argv, struct args *args, char *error,
             fail(error, size, "unknown option", argument);
 
             return 1;
-        } else if (args->file != NULL) {
-            fail(error, size, "only one file can be edited; extra file",
-                 argument);
+        } else if (args->file_count >= ARGS_MAX_FILES) {
+            fail(error, size, "too many files; extra file", argument);
 
             return 1;
         } else {
-            args->file = argument;
+            args->files[args->file_count] = argument;
+            args->file_count++;
         }
     }
 

@@ -20,27 +20,31 @@
 .ix Command line
 .ix Environment variables
 The command {c:lmsb} starts the editor in a window of its own on the X
-display, with at most one file named on the command line.
+display, with any number of files named on the command line.
 
 .h2 The command line [prog-starting-command]
 .code
-lmsb [OPTION]... [FILE]
+lmsb [OPTION]... [FILE]...
 .end
-The command edits at most one file.  Further files are opened from inside
-the editor with {k:Alt-e}.  Without a file, lmsb starts with an empty buffer
-named untitled and restores the session of the project (see
-{n:prog-sessions-restore}).  With a file, the session is not restored; when
-the editor ends, the file is added to the session at the first place and the
-other files of the session stay.
+The command edits the files named, each in a buffer of its own, in the order
+given.  The first file which can be read is shown in the window; the others
+are in the buffer list (see {k:Alt-b}).  At most 200 files may be named, the
+number of buffers of the editor.  More files are opened from inside the editor
+with {k:Alt-e}.  Without a file, lmsb starts with an empty buffer named
+untitled and restores the session of the project (see
+{n:prog-sessions-restore}).  With files, the session is not restored; when
+the editor ends, the first file is added to the session at the first place and
+the other files of the session stay.
 
 .h3 Options [prog-starting-options]
 .table 18 42
 Option | What it does
 {c:-h}, {c:--help} | Print the usage on the standard output and end with
  status 0.
-{c:-R}, {c:--read-only} | Show the file read only: no command can change
- the text.  A file that the person cannot write is shown read only without
- this option.
+{c:-R}, {c:--read-only} | Show every file named read only: no command can
+ change the text.  A file that the person cannot write is shown read only
+ without this option.  The option applies to all the files on the command
+ line, wherever it is written.
 {c:--default-size} | Start with the default window of 80 columns by 50 rows
  and ignore the size saved in the configuration.
 {c:--ide[=PATH]} | Start the control server for an IDE on the socket
@@ -49,8 +53,13 @@ Option | What it does
 {c:--} | End of the options: a name after it is a file, even when it begins
  with a dash.
 .end
-A single dash is a file name.  An unknown option, or a second file, gives
-one line and a short usage on the standard error, and the status is 2.
+A single dash is a file name.  An unknown option, or more than 200 files,
+gives one line and a short usage on the standard error, and the status is 2.
+A file which cannot be read does not stop the others: its message is on the
+status row, and the file is not in the buffer list.  Only when the one file
+named cannot be read does lmsb write "lmsb: cannot read" and end with status
+1.  A name which is a directory is such a file, with the message "is a
+directory".
 
 .h3 The window at the start [prog-starting-window]
 The window has the size of the settings {c:window::columns} and
