@@ -23,10 +23,12 @@
 The module {c:mail} lists the messages of a mailbox and reads one message
 into a buffer.  The module reads mail through IMAP or POP3 with the program
 {c:curl}, in the background: the window stays usable.  The module does not
-send mail (the module {c:mail_send} does).  The text that the server sends
-is put in the buffer as the server gave it.
+send mail: the transfer of a message to the server is {c:mail::send_message},
+which {c:mail_send} uses.  The text that the server sends is put in the
+buffer as the server gave it.
 
-The module has two commands for a person and two for a macro, and no key.
+The module has two commands for a person and functions for the macros of
+other modules, and no key.
 {x:mac-mail-browse} describes a list of messages that opens a message, and
 {x:mac-mail-mbox} local mail, and {x:mac-mail-send} sending.
 The account (server, user, password or token) is kept in a file of the
@@ -60,7 +62,8 @@ ended, from the main loop, and not inside the macro that called them.
 
 .h3 mail::list_messages [mac-mail-list-messages]
 The command asks two questions: "Mail account: " (the name of an account,
-the NAME of the file {c:mail-NAME}) and "Mailbox (INBOX): ".  {k:Esc} in
+the NAME of the file {c:mail-NAME}) and "Mailbox (INBOX): ".  An empty answer
+is not the inbox: it lists the mailboxes of the account.  {k:Esc} in
 either question gives the message "Cancelled." and starts nothing.  The
 message "Listing the mailbox in the background." shows that the job runs.
 
@@ -101,7 +104,8 @@ files of the configuration directory.
 The file {c:mail-NAME} is in the directory of the configuration file
 (the directory of the file named by {c:LMSB_CONFIG}, else {c:~/.lmsb}).  The
 file must belong to the person and have no permission for group and others
-(mode 0600).  The name NAME has letters, digits and the characters . _ - only.
+(its mode is 0600).  The name NAME has letters, digits and the characters
+{c:.}, {c:_} and {c:-} only.
 A line is {c:key = value}; a line that begins with # is a comment.  The keys:
 .table 14 42
 Key | Value
@@ -115,6 +119,9 @@ token | An OAuth token, for servers that do not take a password.  The
 tls | {c:required} (the default) or {c:none}.  {c:none} is accepted only
  | for the host {c:localhost} or {c:127.0.0.1}.
 .end
+The keys {c:smtp_host}, {c:smtp_port}, {c:smtp_protocol} and {c:from} are
+read for sending ({n:mac-mail-send}).  A name has no leading dot and has at
+most 64 characters.
 A protocol without the s ({c:imap}, {c:pop3}) is changed to TLS by the
 program, unless {c:tls = none} is set for a server on the same system.  The
 password and the token are not shown in a message and are not given to a
@@ -126,14 +133,23 @@ Message | When it appears
 "Cancelled." | {k:Esc} in a question.
 "Listing the mailbox in the | A list has started.
  background." |
+"No configuration directory is | {c:LMSB_CONFIG} and {c:HOME} are both not set.
+ known ..." |
+"The mailbox or the account | The account name or the mailbox is not
+ settings are not usable." | usable.
+"The program curl is not | The program {c:curl} cannot be run.
+ installed or cannot be run ..." |
+"curl ended with status N." | The transfer of {c:curl} failed.
+"...: the answer is larger than 16 | The answer of the server is longer than
+ MiB." | 16 MiB.
 "Fetching the message in the | A fetch has started.
  background." |
 "Read N bytes from LABEL." | The answer has arrived.
 "The account name is not good | NAME has a character that is not allowed.
  ..." |
 "There is no account file ..." | The file {c:mail-NAME} does not exist.
-"The account file ... must be a | The file has a mode other than 0600 or
- file of yours ..." | belongs to another user.
+"The account file ... must be a | The file has permission for group or
+ file of yours ..." | others, or belongs to another user.
 "...: line N is not good ..." | A line of the account file is not
  | {c:key = value} with a known key.
 "...: host, user and a password | The account lacks one of them.

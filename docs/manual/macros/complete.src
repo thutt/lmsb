@@ -68,16 +68,17 @@ twice.  The case matters.  The prompt for the name of a command uses it with
 the names which {c:prompt_names} gave.
 
 .h3 complete::buffer_rank [mac-complete-buffer-rank]
-{c:complete::buffer_rank(typed, names, paths, current)} ranks the buffers for
-the text typed.  The lists {c:names} and {c:paths} have an item for each
-buffer in the order of use, the most recent first, and {c:current} is the
-number of the current buffer or 0.  The function returns the numbers of the
-buffers which match, best first: the buffers whose name starts with the text,
-then those whose name contains it, then those whose file path contains it (so
-that {c:src/ma} finds {c:main.c} of the directory {c:src}).  The case of the
-letters does not matter.  A buffer whose name is exactly the text comes before
-the others of its class; among the others of one class the current buffer
-comes last and the others are in the order of use.
+{c:complete::buffer_rank(typed, names, paths, orders, current)} ranks the
+buffers for the text typed.  The lists {c:names} and {c:paths} have an item for
+each buffer, and {c:orders} gives each buffer its place in the order of use;
+{c:current} is the number of the current buffer or 0.  The function returns
+the numbers of the buffers which match, best first: the buffers whose name
+starts with the text, then those whose name contains it, then those whose
+file path contains it (so that {c:src/ma} finds {c:main.c} of the directory
+{c:src}).  The case of the letters does not matter.  A buffer whose name is
+exactly the text comes before the others of its class; among the others of
+one class the current buffer comes last and the others are in the order of
+use.
 
 .h3 complete::buffer_text [mac-complete-buffer-text]
 {c:complete::buffer_text(typed, names, ranked)} gives the text which {k:Tab}

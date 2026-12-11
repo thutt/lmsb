@@ -22,8 +22,8 @@
 The module {c:picklist} shows a list of lines with a line for a filter and
 waits until the person has chosen one.  A person does not run the module: it
 has no command and no key.  Other modules open its list, for example the list
-of the scrap ring, the list of the recent files, the help topics and the list
-of the buffers.  {x:mac-dialog} gives the macro {c:dialog::pick_filter}, which
+of the scrap ring, the list of the recent files and the help topics.
+{x:mac-dialog} gives the macro {c:dialog::pick_filter}, which
 calls it.  The list is a modal layer written in the macro language, on the
 primitives {c:layer_push}, {c:layer_mouse} and {c:layer_wait} of
 {x:prog-primitives-events}.
@@ -54,7 +54,7 @@ Key | Result
 {k:PgUp}, {k:PgDn} | Move the choice by a page.
 {k:Home}, {k:End} | Move the choice to the first or last item.
 {k:Enter} | Take the item chosen.
-{k:Esc}, {k:Ctrl-G} | Give up.
+{k:Esc}, {k:Ctrl-g} | Give up.
 .end
 A click on an item takes it, and the wheel of the mouse moves the choice (the
 wheel only when the setting {c:mouse::enable} allows it).  The function returns
@@ -64,7 +64,7 @@ when no person is there to answer.  {c:first} is the item which starts chosen,
 counting from 1; a number which is not an item of the list is 1.
 
 .h3 picklist::pick_delete [mac-picklist-pick-delete]
-{c:picklist::pick_delete(title, items, first, start, filter)} is
+{c:picklist::pick_delete(heading, items, first, start, end)} is
 {c:picklist::pick} for a list from which a line can be deleted.  The list
 starts with the filter {c:start}, and the choice is the first item shown which
 is item {c:first} or after it (the last one shown if there is none).  The keys
@@ -76,8 +76,8 @@ as it was at the end in it, so that the macro can show the list again as it
 was after it has deleted the item.
 
 .h2 Settings [mac-picklist-settings]
-The module reads the setting {c:mouse::enable}: with false the wheel does not
-move the choice.
+The module reads no setting.  The program reads {c:mouse::enable} (true by
+default): with false the wheel does not move the choice.
 
 .h2 Messages [mac-picklist-messages]
 The module gives no message of its own.
@@ -97,7 +97,7 @@ module demo {
 }
 .end
 Press {k:Shift-Alt-x}, type {c:demo::choose} and press {k:Enter}.  The list
-shows the title, the filter and the three names.  {c:b} and {k:Enter} give the
+shows the title, the filter and the three names.  {k:b} and {k:Enter} give the
 message "Chosen: 2."; {k:Esc} gives the message "Chosen: 0.".
 
 .h2 Related [mac-picklist-related]

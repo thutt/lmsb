@@ -34,13 +34,27 @@ Command | What it returns
 {c:remote_sh::stat_script} | The script of the look at the identity.
 {c:remote_sh::save_script} | The script which writes a file.
 {c:remote_sh::list_script} | The script which lists a directory.
+{c:remote_sh::dir_script} | The script which lists the entries of a directory
+ | with their facts, for the cache of directories.
+{c:remote_sh::command_script} | The script which runs a command in a directory.
+{c:remote_sh::rules_script} | The script which tells the first build rule that
+ | holds for a remote file.
+{c:remote_sh::change_script} | The script which renames, copies, deletes, makes
+ | a directory or sets the mode of a remote name.
+{c:remote_sh::settings_functions} | The shell functions which tell and restore
+ | the settings of a file.
+{c:remote_sh::tilde_function} | The shell function which expands a leading
+ | tilde on the other end.
 .end
 
 Each macro takes the path, quoted for the shell of the other end, and the save
 script takes the check, the expected identity, the backup, the settings and
 the permission to write a read only file as text.  The scripts need a POSIX
 {c:sh} with {c:mktemp}, {c:stat}, {c:cat}, {c:cp}, {c:mv}, {c:chmod} and
-{c:readlink} (the GNU or the BSD form).
+{c:readlink} (the GNU or the BSD form).  The save script also needs {c:dirname}
+and {c:rm}; the script of the directory uses {c:find} (the GNU form with
+{c:-printf} tells everything) or {c:ls} with the names; the script of a file's
+identity uses {c:ls} with {c:awk}.
 
 .h2 Settings [mac-remote-sh-settings]
 The module reads no setting.

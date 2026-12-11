@@ -29,8 +29,9 @@ it has arrived.
 dialog when it needs to (nothing is asked when a key is configured), the
 connection of a host is kept and shared, a remote file is looked at while its
 buffer is open as a local file is, and there is no limit of size, of path
-length or of jobs beyond those of a local file.  Remote names have no list or
-completion yet; {n:prog-network-limits} has what is left.
+length or of jobs beyond those of a local file.  A remote directory is
+completed at the prompt of {k:Alt-e}; {n:prog-network-limits} has what is
+left.
 
 The module is a macro module on the file handlers of the core:
 {c:remote::start}, which {c:lmsb::user_keys} calls at the start, registers the
@@ -40,8 +41,8 @@ for the other end are in the module {c:remote_sh}.  {c:remote::pending} gives
 the number of operations which have not ended.
 
 The module has one command and no key.  The remote names work in two more
-places that are not part of the module: the command {c:edit_file} (key
-{k:Alt-e}, "Edit file: ") opens a remote file in a buffer of its own, and the
+places that are not part of the module: the key {k:Alt-e} ("Edit file: ", the
+command {c:lmsb::edit_key}) opens a remote file in a buffer of its own, and the
 write of a buffer ({k:Alt-w}) saves a buffer whose file has a remote name.
 
 .h2 Commands [mac-remote-commands]
@@ -56,10 +57,10 @@ The command asks "Remote file (/ssh:user@host:/path): ".  The line of the
 prompt starts empty.  {k:Esc} gives the message "Cancelled." and reads nothing.
 
 A name which is not a remote name gives the message "not a remote name" (with
-the form to use) and reads nothing.  Otherwise the command opens
-the file with {c:edit_file}, as {k:Alt-e} does: a buffer of its own takes the
-remote name as its file, and when the text has arrived the message "Read N
-bytes from NAME." is shown, where NAME is the remote name.  The current buffer
+the form to use) and reads nothing.  Otherwise the command opens the file
+with the primitive {c:edit_file}: a buffer of its own takes the remote name
+as its file, and when the text has arrived the message "Read N bytes from
+NAME." is shown, where NAME is the remote name.  The current buffer
 is not changed, whether it has changes or not.
 
 A name of a file that does not exist on the other system gives an empty
@@ -103,13 +104,16 @@ public.
 .table 22 38
 Function | What it does
 {c:remote::exec} | Runs a script of {c:sh} on a host and calls the command
- | with true or false, the reason, the output and the tag.
+ | with the result as an int (a value of 1 is success), the
+ | reason, the output and the tag.
 {c:remote::change} | Renames, copies, deletes, makes a directory or sets the
- | mode of a remote name, and calls the command with true or false, the
- | reason and the tag.  The directories of the names are read again afterwards.
+ | mode of a remote name, and calls the command with the result as an
+ | int (a value of 1 is success), the reason and the tag.  The cached
+ | listings of the names and of their parents are forgotten afterwards.
 {c:remote::build_probe} | Tests the conditions of the build table for a remote
  | file there ({c:build::remote_rules}, {c:build::remote_answer}) and calls the
- | command with true or false, the reason and the tag.
+ | command with the result as an int (a value of 1 is success), the reason
+ | and the tag.
 {c:remote::expand} | Makes the tilde of a remote name whole from the home
  | directories which the reads of directories showed.
 .end
@@ -118,15 +122,21 @@ Function | What it does
 the other system has come.
 
 .h2 Settings [mac-remote-settings]
-The module reads no setting.
+The module reads no setting.  It reads two environment variables
+({n:prog-environment-lmsb}): {c:LMSB_SSH_CONFIG}, the file of the configuration
+of {c:ssh} which is used in place of the one of the person, and
+{c:LMSB_CONNECTION_DIR}, the directory of the shared connections.
 
 .h2 Messages [mac-remote-messages]
 .table 28 32
 Message | When it appears
-"Cancelled." | {k:Esc} in the prompt, or the answer {k:n} or
- | {k:Esc} to the question about the changes.
-"Reading the remote file in the | The read has started.
- background." |
+"Cancelled." | {k:Esc} in the prompt.
+"Reading NAME in the background." | The read has started.
+"Writing NAME in the background." | The write has started.
+"cancelled: the question of {c:ssh} | The person did not answer a question
+ was not answered." | of {c:ssh}, for a password or a host key.
+"NAME: there is no path, or it is | The name has no path after the host, or
+ too long." | the path is too long.
 "Read N bytes from NAME." | The text has arrived.
 "NAME: new file." | The file does not exist on the other system.
 "NAME: not a remote name ..." | The name does not have the remote form.

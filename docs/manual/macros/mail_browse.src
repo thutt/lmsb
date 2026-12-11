@@ -42,7 +42,8 @@ Command | What it does
 .end
 
 .h3 mail_browse::browse [mac-mail-browse-browse]
-The command asks "Mail account: " and "Mailbox (INBOX): " ({k:Esc} gives the
+The command asks "Mail account: " and "Mailbox (INBOX): " (an empty mailbox
+lists the mailboxes, as in {n:mac-mail-list-messages}; {k:Esc} gives the
 message "Cancelled." and starts nothing) and starts the job of {c:curl}.  The
 list is a read only scratch buffer named {c:mail NAME MAILBOX}, with one line
 for each message of an IMAP mailbox: its number (6 places), the letter N when
@@ -81,7 +82,8 @@ The module reads no setting.  The accounts are those of {x:mac-mail}.
 .table 28 32
 Message | When it appears
 "Cancelled." | {k:Esc} in a question.
-"NAME MAILBOX: N messages. ..." | The list is complete.
+"mail NAME MAILBOX: N messages. | The list is complete.
+ Enter or a click opens one." |
 "Read N bytes from LABEL." | A message has arrived.
 "This is not a list of | Enter or a click in another buffer.
  messages." |
