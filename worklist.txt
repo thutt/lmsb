@@ -3572,6 +3572,43 @@ C218 open    [R1 p5] The tramp-like file system still has C code.  Move
              filewatch.h, macro_dir.c, macro_files.c, macro_build.c,
              macro_windows.c, editor.c, main.c, xfront.c and others) keep
              only the hooks.  Owner, 2026-12-11: punt for now, priority 5.
+             Partly done 2026-12-12 (C218 on lmsb-c218-1, commit 7a4ec70,
+             verify exit 0): remote::file_command_line moved to macros;
+             the rest stays in C, and the items below are the rest.
+
+C218a open   [R1 p7] The ssh password and host-key service (askpass.c,
+             askpass.h, askpass_main.c, macro_askpass.c) stays in C.  Decided
+             2026-12-09 (docs/DECISIONS.txt): it is the question service of the
+             core, and ssh runs the lmsb-askpass program as its askpass helper.
+             Open: check whether any part of it (the choice of the question,
+             the text of the prompt) can be a macro, and move that part only.
+
+C218b open   [R1 p7] The question dialog (askdialog.c, askdialog.h) stays in
+             C.  It is the dialog that the question service gives to the
+             questions.  Open: check whether the dialog's text and layout can
+             come from the macro control types (C200a), leaving C only the
+             primitive that draws it.
+
+C218c open   [R1 p7] The remote name predicates (src/remname.c, remname.h)
+             stay in C.  The string predicates (is the name remote, its host,
+             its path) are still called from C paths that cannot wait for a
+             macro: the dired and file dialog paths and the file open path.
+             Open: decide whether those C callers may call the macro module
+             (each call is a macro call in a hot path), and if so, move the
+             predicates.  Owner decision needed on the cost.
+
+C218d open   [R1 p7] The directory cache (src/dircache.c, dircache.h) stays
+             in C, read by C code that cannot wait for a macro.  Open: check
+             whether the cache is general (it is not tied to remote names); if
+             it is, make it a macro module over a primitive that holds the
+             table; if not, record why it stays.
+
+C218e open   [R1 p7] The files that refer to remote names (files.h,
+             filewatch.h, macro_dir.c, macro_files.c, macro_build.c,
+             macro_windows.c, editor.c, main.c, xfront.c and others) keep
+             their hooks in C.  Open: list each C function that still tests or
+             splits a remote name, and move each one that a macro can do,
+             leaving only the hook that calls the macro.
 
 Modules to reimplement (details in the module notes)
 ------------------------------------------------------
