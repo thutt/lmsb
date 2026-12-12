@@ -36,6 +36,10 @@
 
 module mouse {
     int title_id;       // The window whose title row was pressed, or 0.
+    int press_line;     // The line (from one) of the last press.
+    int press_column;   // The text column (from one) of the last press.
+    int word_first;     // The first column (from one) of a double click word.
+    int word_last;      // The last column (from one) of that word.
 
     /* Register the default commands of the mouse. */
     void start(void)
@@ -43,6 +47,51 @@ module mouse {
         mouse_default(1, "mouse::default_press");
         mouse_default(2, "mouse::default_drag");
         mouse_default(3, "mouse::default_release");
+    }
+
+
+    /* Mark the line of the cursor and make it the primary selection. */
+    void select_line(void)
+    {
+        drop_anchor(3);
+        mouse_set_made(1);
+        mouse_primary();
+    }
+
+
+    /* Extend the mark to the place of the last event.  When nothing is marked,
+     * the mouse starts a mark at the cursor first. */
+    void extend_here(void)
+    {
+        int first_line;
+        int first_column;
+        int last_line;
+        int last_column;
+
+        if (inq_marked(first_line, first_column, last_line,
+                       last_column) == 0) {
+            drop_anchor(4);
+            mouse_set_made(1);
+        }
+        mouse_press();
+        mouse_clear_edge();
+    }
+
+
+    /* Put the cursor at the place of the last event, as a press in a window
+     * does, and drop the mark which the mouse made.  Returns 1 if the event
+     * was on a window, else 0. */
+    void goto_here(void)
+    {
+        int line;
+        int column;
+
+        mouse_raise_made();
+        mouse_press();
+        mouse_note_press();
+        inq_position(line, column);
+        press_line = line;
+        press_column = column;
     }
 
 
@@ -94,11 +143,11 @@ module mouse {
             return;
         }
         if ((mods & 1) != 0 && area == 1) {
-            mouse_extend();
+            extend_here();
 
             return;
         }
-        mouse_goto();
+        goto_here();
         if (handle != 0 && clicks == 1) {
             mouse_grab(handle);
             title_id = handle;
@@ -107,9 +156,9 @@ module mouse {
             return;
         }
         if (clicks == 2) {
-            mouse_word();
+            select_word();
         } else if (clicks == 3) {
-            mouse_line();
+            select_line();
         }
     }
 
@@ -137,7 +186,7 @@ module mouse {
         }
         inq_mouse_state(down, dragging, press_column, press_row, clicks, mods);
         if (mouse_cell(press_column, press_row) == 1) {
-            mouse_drag(0);
+            drag_by(0);
         }
     }
 
@@ -170,58 +219,246 @@ module mouse {
     /* Put the cursor where the mouse is. */
     void place(void)
     {
-        mouse_goto();
+        goto_here();
+    }
+
+
+    /* The class of a byte of a line: 1 for a blank, 2 for a word byte and 3
+     * for any other byte.  A byte above ASCII is a word byte, as in C. */
+    static int byte_class(string c)
+    {
+        if (c == " " || c == "\t") {
+            return 1;
+        }
+        if ((c >= "0" && c <= "9") || (c >= "a" && c <= "z") ||
+            (c >= "A" && c <= "Z") || c == "_" || c >= "\x80") {
+            return 2;
+        }
+
+        return 3;
+    }
+
+
+    /* True if the byte at a place of the text belongs to the run of the byte
+     * at offset: the same class and, for other bytes, the same byte. */
+    static bool in_run(string text, int at, int offset, int cls)
+    {
+        string c;
+
+        c = substr(text, at, 1);
+        if (byte_class(c) != cls) {
+            return false;
+        }
+
+        return cls != 3 || c == substr(text, offset, 1);
+    }
+
+
+    /* The byte offset (from one) of the first byte (which is 1) or of the last
+     * byte (which is 2) of the word under a column (from one) of a line, or 0
+     * when the column is beyond the text. */
+    static int word_run(int buffer, int line, int column, int which)
+    {
+        string text;
+        list lines;
+        int length;
+        int offset;
+        int extra;
+        int cls;
+        int low;
+        int high;
+
+        if (buffer_get_lines(line, 1, lines) != 1) {
+            return 0;
+        }
+        text = list_get(lines, 1);
+        length = strlen(text);
+        if (!column_offset(buffer, line, column, offset, extra) ||
+            offset > length) {
+            return 0;
+        }
+        cls = byte_class(substr(text, offset, 1));
+        low = offset;
+        while (low > 1 && in_run(text, low - 1, offset, cls)) {
+            low = low - 1;
+        }
+        high = offset;
+        while (high < length && in_run(text, high + 1, offset, cls)) {
+            high = high + 1;
+        }
+        while (high > low && substr(text, high, 1) >= "\x80" &&
+               substr(text, high, 1) <= "\xbf") {
+            high = high - 1;
+        }
+        if (which == 1) {
+            return low;
+        }
+
+        return high;
+    }
+
+
+    /* Put the cursor at the character which covers a column (from one) of a
+     * line (from one) of a buffer. */
+    static void place_at(int buffer, int line, int column)
+    {
+        int offset;
+        int extra;
+        int row;
+        int cell;
+
+        if (column_offset(buffer, line, column, offset, extra)) {
+            buffer_goto(buffer, line - 1, offset - 1, row, cell);
+        }
+    }
+
+
+    /* Mark the word under the cursor and make it the primary selection, as a
+     * double click does.  A cursor past the end of the line marks nothing. */
+    void select_word(void)
+    {
+        int buffer;
+        int line;
+        int column;
+        int low;
+        int high;
+        int row;
+        int cell;
+
+        buffer = inq_buffer();
+        inq_position(line, column);
+        low = word_run(buffer, line, column, 1);
+        high = word_run(buffer, line, column, 2);
+        if (low == 0) {
+            return;
+        }
+        buffer_goto(buffer, line - 1, low - 1, row, cell);
+        drop_anchor(1);
+        buffer_goto(buffer, line - 1, high - 1, row, cell);
+        word_first = offset_column(buffer, line, low);
+        word_last = offset_column(buffer, line, high);
+        mouse_set_made(1);
+        mouse_primary();
+    }
+
+
+    /* Drag the mark to the last event.  After a double click the drag goes on
+     * by words.  A mark which the press starts is of the kind asked for, or
+     * of the kind of the modifiers (column with Ctrl or Alt, else
+     * non-inclusive) when the kind is 0. */
+    void drag_by(int kind)
+    {
+        int buffer;
+        int line;
+        int column;
+        int down;
+        int dragging;
+        int press_col;
+        int press_row;
+        int clicks;
+        int mods;
+        int first;
+        int last;
+        int first_column;
+        int last_column;
+        int first_line;
+        int first_text;
+        int last_line;
+        int last_text;
+
+        inq_mouse_state(down, dragging, press_col, press_row, clicks, mods);
+        buffer = inq_buffer();
+        if (clicks == 2 && mouse_made() != 0) {
+            if (!mouse_drag_text(line, column)) {
+                return;
+            }
+            first = word_run(buffer, line, column, 1);
+            last = word_run(buffer, line, column, 2);
+            first_column = column;
+            last_column = column;
+            if (first != 0) {
+                first_column = offset_column(buffer, line, first);
+                last_column = offset_column(buffer, line, last);
+            }
+            if (line > press_line ||
+                (line == press_line && last_column >= word_first)) {
+                place_at(buffer, press_line, word_first);
+                drop_anchor(1);
+                place_at(buffer, line, last_column);
+            } else {
+                place_at(buffer, press_line, word_last);
+                drop_anchor(1);
+                place_at(buffer, line, first_column);
+            }
+
+            return;
+        }
+        if (inq_marked(first_line, first_text, last_line, last_text) == 0 ||
+            (mouse_made() == 0 && clicks == 1)) {
+            if (kind == 0) {
+                kind = (mods & 6) != 0 ? 2 : 4;
+            }
+            if (!mouse_view_at(press_line, press_column)) {
+                return;
+            }
+            drop_anchor(kind);
+            mouse_set_made(1);
+        }
+        if (!mouse_drag_text(line, column)) {
+            return;
+        }
+        mouse_view_at(line, column);
     }
 
 
     /* Mark the word under the mouse. */
     void word_here(void)
     {
-        mouse_goto();
-        mouse_word();
+        goto_here();
+        select_word();
     }
 
 
     /* Mark the line under the mouse. */
     void line_here(void)
     {
-        mouse_goto();
-        mouse_line();
+        goto_here();
+        select_line();
     }
 
 
     /* Extend the mark to the mouse. */
     void extend(void)
     {
-        mouse_extend();
+        extend_here();
     }
 
 
     /* Drag a stream mark (inclusive) to the mouse. */
     void drag_stream(void)
     {
-        mouse_drag(1);
+        drag_by(1);
     }
 
 
     /* Drag a column mark to the mouse. */
     void drag_column(void)
     {
-        mouse_drag(2);
+        drag_by(2);
     }
 
 
     /* Drag a line mark to the mouse. */
     void drag_line(void)
     {
-        mouse_drag(3);
+        drag_by(3);
     }
 
 
     /* Paste the primary selection at the mouse. */
     void paste_primary(void)
     {
-        mouse_goto();
+        goto_here();
         mouse_paste(1);
     }
 
@@ -229,7 +466,7 @@ module mouse {
     /* Paste the clipboard at the mouse. */
     void paste_clipboard(void)
     {
-        mouse_goto();
+        goto_here();
         mouse_paste(2);
     }
 }

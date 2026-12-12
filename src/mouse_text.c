@@ -43,21 +43,6 @@ mouse_of(struct macro_editor *me)
 }
 
 
-static enum char_class
-class_of(unsigned char byte)
-{
-    if (byte == ' ' || byte == '\t') {
-        return CLASS_BLANK;
-    }
-    if ((byte >= '0' && byte <= '9') || (byte >= 'a' && byte <= 'z') ||
-        (byte >= 'A' && byte <= 'Z') || byte == '_' || byte >= 0x80) {
-        return CLASS_WORD;
-    }
-
-    return CLASS_OTHER;
-}
-
-
 static size_t
 to_size(int value)
 {
@@ -110,7 +95,9 @@ mouse_locate(struct macro_editor *me, int column, int row,
 
 
 /* Put the cursor at the cell and make its window current. */
-static int
+/* Put the cursor at the cell of a press, in its window, and keep the edge under
+ * the cell for a drag.  Returns 1 if the cell is in a window, else 0. */
+int
 place_cursor(struct macro_editor *me, int column, int row)
 {
     struct mouse *mouse = mouse_of(me);
@@ -123,7 +110,8 @@ place_cursor(struct macro_editor *me, int column, int row)
 }
 
 
-static void
+/* Remember the place of the cursor as the place of a press. */
+void
 note_press(struct macro_editor *me)
 {
     struct mouse *mouse = mouse_of(me);
@@ -134,121 +122,9 @@ note_press(struct macro_editor *me)
 }
 
 
-int
-mouse_do_goto(struct macro_editor *me, int column, int row)
-{
-    struct mouse *mouse = mouse_of(me);
-    int result;
-
-    if (mouse->made != 0) {
-        marks_raise(&me->marks->marks);
-        mouse->made = 0;
-    }
-    result = place_cursor(me, column, row);
-    note_press(me);
-
-    return result;
-}
-
-
-void
-mouse_do_extend(struct macro_editor *me, int column, int row)
-{
-    struct mouse *mouse = mouse_of(me);
-    struct view *view = me->marks->view;
-
-    if (marks_kind(&me->marks->marks) == MARK_NONE) {
-        marks_drop(&me->marks->marks, MARK_NONINCLUSIVE, view->line,
-                   view->column);
-        mouse->made = 1;
-    }
-    place_cursor(me, column, row);
-    mouse->edge = NULL;
-}
-
-
-/* The columns of the word (or run of blanks, or run of one other
- * character) at a place.  Returns nonzero if the place is beyond the text. */
-static int
-word_at(struct macro_editor *me, size_t line, size_t column, size_t *first,
-        size_t *last)
-{
-    const struct buffer *buffer = me->marks->buffer;
-    struct column_info info;
-    const char *text;
-    size_t length;
-    size_t low;
-    size_t high;
-    enum char_class class;
-
-    text = buffer_line_text(buffer, line, &length);
-    if (text == NULL) {
-        return 1;
-    }
-    buffer_find_column(buffer, line, column, &info);
-    if (info.beyond != 0 || info.offset >= length) {
-        return 1;
-    }
-    class = class_of(conv_uchar(text[info.offset]));
-    low = info.offset;
-    while (low > 0 && class_of(conv_uchar(text[low - 1])) == class &&
-           (class != CLASS_OTHER || text[low - 1] == text[info.offset])) {
-        low--;
-    }
-    high = info.offset;
-    while (high + 1 < length &&
-           class_of(conv_uchar(text[high + 1])) == class &&
-           (class != CLASS_OTHER || text[high + 1] == text[info.offset])) {
-        high++;
-    }
-    while (high > low && (text[high] & 0xc0) == 0x80) {
-        high--;
-    }
-    *first = buffer_column_of_offset(buffer, line, low);
-    *last = buffer_column_of_offset(buffer, line, high);
-
-    return 0;
-}
-
-
-int
-mouse_do_word(struct macro_editor *me)
-{
-    struct mouse *mouse = mouse_of(me);
-    struct view *view = me->marks->view;
-    size_t first;
-    size_t last;
-    size_t line = view->line;
-
-    if (word_at(me, line, view->column, &first, &last) != 0) {
-        return 1;
-    }
-    marks_drop(&me->marks->marks, MARK_INCLUSIVE, line, first);
-    view_goto(view, line, last);
-    mouse->word_first = first;
-    mouse->word_last = last;
-    mouse->made = 1;
-    mouse_do_publish(me);
-
-    return 0;
-}
-
-
-void
-mouse_do_line(struct macro_editor *me)
-{
-    struct mouse *mouse = mouse_of(me);
-    struct view *view = me->marks->view;
-
-    marks_drop(&me->marks->marks, MARK_LINE, view->line, view->column);
-    mouse->made = 1;
-    mouse_do_publish(me);
-}
-
-
 /* The text place of a cell of the current window while dragging, scrolling
  * when the pointer is beyond the top or the bottom. */
-static void
+void
 drag_place(struct macro_editor *me, int column, int row, size_t *line,
            size_t *text_column)
 {
@@ -277,54 +153,6 @@ drag_place(struct macro_editor *me, int column, int row, size_t *line,
     }
     *line = view->top + to_size(row - y);
     *text_column = view->left + to_size(column - x);
-}
-
-
-void
-mouse_do_drag(struct macro_editor *me, int column, int row, int kind)
-{
-    struct mouse *mouse = mouse_of(me);
-    struct view *view = me->marks->view;
-    size_t line;
-    size_t text_column;
-
-    if (me->windows == NULL || me->windows->current == NULL) {
-        return;
-    }
-    drag_place(me, column, row, &line, &text_column);
-    if (mouse->press_clicks == 2 && mouse->made != 0) {
-        size_t first;
-        size_t last;
-        int beyond = word_at(me, line, text_column, &first, &last);
-
-        if (beyond != 0) {
-            first = text_column;
-            last = text_column;
-        }
-        if (line > mouse->press_line ||
-            (line == mouse->press_line && last >= mouse->word_first)) {
-            marks_drop(&me->marks->marks, MARK_INCLUSIVE,
-                       mouse->press_line, mouse->word_first);
-            view_goto(view, line, last);
-        } else {
-            marks_drop(&me->marks->marks, MARK_INCLUSIVE,
-                       mouse->press_line, mouse->word_last);
-            view_goto(view, line, first);
-        }
-
-        return;
-    }
-    if (marks_kind(&me->marks->marks) == MARK_NONE ||
-        (mouse->made == 0 && mouse->press_clicks == 1)) {
-        if (kind == 0) {
-            kind = (mouse->press_mods & (MOD_CTRL | MOD_ALT)) != 0 ?
-                MARK_COLUMN : MARK_NONINCLUSIVE;
-        }
-        marks_drop(&me->marks->marks, marks_kind_of(kind),
-                   mouse->press_line, mouse->press_text_column);
-        mouse->made = 1;
-    }
-    view_goto(view, line, text_column);
 }
 
 

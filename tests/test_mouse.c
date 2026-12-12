@@ -108,7 +108,8 @@ static const char *const probe_module =
     "        string text;\n"
     "        int held = inq_mouse_state(d, g, c, r, n, m);\n"
     "\n"
-    "        sprintf(text, \"s%d:%d,%d,%d,%d,%d,%d;\", held, d, g, c, r, n, m);\n"
+    "        sprintf(text, \"s%d:%d,%d,%d,%d,%d,%d;\", held, d, g, c, r,\n"
+    "            n, m);\n"
     "        insert(text);\n"
     "    }\n"
     "\n"
@@ -141,18 +142,41 @@ static const char *const probe_module =
     "\n"
     "    void by_hand(void)\n"
     "    {\n"
-    "        mouse_goto();\n"
-    "        mouse_word();\n"
+    "        mouse::goto_here();\n"
+    "        mouse::select_word();\n"
     "    }\n"
     "\n"
     "    void by_line(void)\n"
     "    {\n"
-    "        mouse_goto();\n"
-    "        mouse_line();\n"
+    "        mouse::goto_here();\n"
+    "        drop_anchor(3);\n"
+    "        mouse_set_made(1);\n"
+    "        mouse_primary();\n"
     "    }\n"
     "\n"
-    "    void by_drag(void) { mouse_drag(2); }\n"
-    "    void by_extend(void) { mouse_extend(); }\n"
+    "    void by_drag(void) { mouse::drag_by(2); }\n"
+    "    void by_drag_text(void)\n"
+    "    {\n"
+    "        int line;\n"
+    "        int column;\n"
+    "        string text;\n"
+    "\n"
+    "        mouse_drag_text(line, column);\n"
+    "        sprintf(text, \"%d,%d;\", line, column);\n"
+    "        insert(text);\n"
+    "    }\n"
+    "    void by_view_at(void)\n"
+    "    {\n"
+    "        int line;\n"
+    "        int column;\n"
+    "        string text;\n"
+    "\n"
+    "        mouse_view_at(2, 40);\n"
+    "        inq_position(line, column);\n"
+    "        sprintf(text, \"%d,%d;\", line, column);\n"
+    "        insert(text);\n"
+    "    }\n"
+    "    void by_extend(void) { mouse::extend_here(); }\n"
     "    void by_paste(void) { mouse_paste(1); }\n"
     "    void by_bad(void) { insert(mouse_paste(5) ? \"y\" : \"n\"); }\n"
     "    void by_primary(void) { mouse_primary(); }\n"
@@ -1434,6 +1458,38 @@ test_mouse_defaults(void)
 }
 
 
+/* The text place of a drag, as the probe finds it from the last event. */
+static void
+test_view_at(void)
+{
+    char text[512];
+
+    start(sample);
+    CHECK(editor_command(&editor, "mt::by_view_at") == 0);
+    buffer_text(text, sizeof text);
+    CHECK(strstr(text, "2,40;") != NULL);
+    stop();
+}
+
+
+static void
+test_drag_text(void)
+{
+    char text[512];
+    int x;
+    int y;
+
+    start(sample);
+    cell_of(1, 3, &x, &y);
+    send(MOUSE_PRESS, 1, x, y, 0, 1);
+    CHECK(editor_command(&editor, "mt::by_drag_text") == 0);
+    send(MOUSE_RELEASE, 1, x, y, 0, 1);
+    buffer_text(text, sizeof text);
+    CHECK(strstr(text, "2,4;") != NULL);
+    stop();
+}
+
+
 /* The state of the click machine, as a macro reads it. */
 static void
 test_mouse_state(void)
@@ -1613,6 +1669,8 @@ main(void)
     test_keys_and_primitives();
     test_mouse_state();
     test_mouse_defaults();
+    test_drag_text();
+    test_view_at();
     test_status_and_disable();
     test_key_sequence();
     test_wheel_off();

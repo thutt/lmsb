@@ -9618,32 +9618,6 @@ none, and mouse_paste returns 0.
       A cell below the windows is the status row.  Returns 0 for a number which
       is not a cell.
 
-  mouse_goto ()
-      Makes the window under the last event current and moves its cursor
-      there; a mark which the mouse made is removed. Returns true if the event
-      was on a window or an edge, else false.
-
-  mouse_extend ()
-      Extends the mark to the last event, or starts a non-inclusive mark at
-      the cursor.  Returns 1.
-
-  mouse_word ()
-      Marks the word (or the blanks, or the run of one other character) under
-      the cursor, inclusive, and makes it the primary selection. Returns true,
-      or false when the cursor is past the end of the line.
-
-  mouse_line ()
-      Marks the line of the cursor as a line mark and makes it the primary
-      selection.  Returns 1.
-
-  mouse_drag (int kind)
-      Carries the mark to the cell of the last event, scrolling when it is
-      beyond the window.  If the mouse has no mark of this press yet, one is
-      started at the place of the press, of the kind 1 inclusive, 2 column, 3
-      line or 4 non-inclusive; 0 takes a column mark when Ctrl or Alt was down
-      at the press and a non-inclusive mark otherwise.  Returns true, or false
-      for any other kind.
-
   mouse_paste (int which)
       Inserts the primary selection (1) or the clipboard (2) at the cursor as
       characters, as one step of undo, without changing the scrap.  Returns
@@ -9682,10 +9656,42 @@ none, and mouse_paste returns 0.
   mouse_made ()
       Whether the mark is one which the mouse made.  Returns 1 or 0.
 
+  mouse_note_press ()
+      Remembers the place of the cursor as the place of a press, for a
+      drag which extends by words.  Returns 1.
+
+  mouse_raise_made ()
+      Removes the mark when the mouse made it, as a press does before it puts
+      the cursor.  Returns 1.
+
+  mouse_clear_edge ()
+      No edge is dragged any more, as after a press which extends a mark.
+      Returns 1.
+
+  mouse_drag_text (out int line, out int column)
+      The text place (from one) of the last event while a drag goes on, as
+      the drag of the mouse finds it; the window scrolls when the pointer
+      is beyond its edge.  Returns 1, or 0 when there is no window.
+
+  mouse_view_at (int line, int column)
+      Puts the cursor and the view at a place (from one) of the window, as a
+      drag does.  The column is not moved to the end of a short line or to
+      the start of a tab, so that a column mark keeps the cells of the place.
+      Returns 1, or 0 when there is no window or the place is below one.
+
+  mouse_press ()
+      Puts the cursor at the cell of the last event, in its window, which
+      becomes current, as a press does; the edge under the cell is kept
+      for a drag.  Returns 1 if the event was on a window, else 0.
+
   mouse_place ()
       Puts the cursor at the last event in its window, which becomes current; a
       mark which the mouse made stays.  Returns 1 if the event was on a window,
       else 0.
+
+  mouse_set_made (int made)
+      Says whether the mark is one which the mouse made, as mouse_made
+      reads it.  Returns 1.
 
   mouse_title ()
       The number of the window whose title row is under the last event when a
@@ -9711,8 +9717,7 @@ none, and mouse_paste returns 0.
           // With no selection and no kind of that number, these return 0.
           int refused(void)
           {
-              return bool_to_int(mouse_paste(1)) + bool_to_int(mouse_paste(7)) +
-                  bool_to_int(mouse_drag(9));
+              return bool_to_int(mouse_paste(1)) + bool_to_int(mouse_paste(7));
           }
       }
   [mouse_demo.expect]
@@ -11711,10 +11716,6 @@ names, with the place where each is described.
   message                            9.3
   module                             4.1
   mouse_cell                         9.23
-  mouse_drag                         9.23
-  mouse_extend                       9.23
-  mouse_goto                         9.23
-  mouse_line                         9.23
   mouse_paste                        9.23
   mouse_primary                      9.23
   mouse_default                      9.23
@@ -11723,9 +11724,15 @@ names, with the place where each is described.
   mouse_edge_split                   9.23
   mouse_grab                         9.23
   mouse_made                         9.23
+  mouse_note_press                   9.23
   mouse_place                        9.23
+  mouse_raise_made                   9.23
+  mouse_clear_edge                   9.23
+  mouse_drag_text                    9.23
+  mouse_view_at                      9.23
+  mouse_press                        9.23
+  mouse_set_made                     9.23
   mouse_title                        9.23
-  mouse_word                         9.23
   move_abs                           9.6
   move_edge                          9.9
   move_rel                           9.6

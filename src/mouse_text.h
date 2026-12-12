@@ -75,27 +75,13 @@ int
 mouse_do_goto(struct macro_editor *me, int column, int row);
 
 
-/* Shift and a press: extend the mark, or start one at the cursor. */
-void
-mouse_do_extend(struct macro_editor *me, int column, int row);
-
 
 /* Mark the word under the cursor.  Returns zero, or nonzero if the cursor is
  * beyond the end of the line. */
-int
-mouse_do_word(struct macro_editor *me);
-
-
-/* Mark the line of the cursor. */
-void
-mouse_do_line(struct macro_editor *me);
 
 
 /* A drag: the pointer is at a cell.  "kind" is the kind of mark to start (the
  * numbers of marks.h; zero takes the one of the press). */
-void
-mouse_do_drag(struct macro_editor *me, int column, int row, int kind);
-
 
 /* Paste a selection (MOUSE_PRIMARY or MOUSE_CLIPBOARD) at the cursor.
  * Returns zero, or nonzero if there was none. */
@@ -178,5 +164,21 @@ mouse_before_key(struct editor *editor, const char *name);
 /* Another program took the clipboard: its text becomes the scrap. */
 void
 mouse_clipboard_taken(struct editor *editor);
+
+/* Put the cursor at the cell of a press, in its window, and keep the edge under
+ * the cell for a drag.  Returns 1 if the cell is in a window, else 0. */
+int
+place_cursor(struct macro_editor *me, int column, int row);
+
+/* Remember the place of the cursor as the place of a press. */
+void
+note_press(struct macro_editor *me);
+
+/* The text place (from zero) of a cell of the current window while a
+ * drag goes on, scrolling the window when the pointer is beyond its top
+ * or bottom edge. */
+void
+drag_place(struct macro_editor *me, int column, int row, size_t *line,
+           size_t *text_column);
 
 #endif
