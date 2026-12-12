@@ -3451,6 +3451,7 @@ set_items(struct dialog *dialog, const char *name, char *const *items,
 
     if (control == NULL || (control->type != CONTROL_LIST &&
                             control->type != CONTROL_SAMPLE &&
+                            control->type != CONTROL_CUSTOM &&
                             (control->type != CONTROL_EDIT ||
                              control->kind != EDIT_CHOICE))) {
         return 1;
@@ -3677,6 +3678,9 @@ dialog_paint(const struct dialog *dialog, const char *name, int x, int y,
     case DIALOG_ROLE_ERROR:
         cell_role = LAYER_ERROR;
         break;
+    case DIALOG_ROLE_MARK:
+        cell_role = colors_mix_role(ROLE_DISABLED, ROLE_TEXT);
+        break;
     default:
         break;
     }
@@ -3684,6 +3688,50 @@ dialog_paint(const struct dialog *dialog, const char *name, int x, int y,
     cut_text(line, control->width - x);
     screen_text(dialog->layer->surface, control->x + LEFT_MARGIN + x,
                 control->y + TOP_MARGIN + y, line, cell_role);
+
+    return 0;
+}
+
+
+size_t
+dialog_item_count(const struct dialog *dialog, const char *name)
+{
+    const struct control *control = find_control(dialog, name);
+
+    if (control == NULL) {
+        return 0;
+    }
+
+    return control->item_count;
+}
+
+
+const char *
+dialog_item_text(const struct dialog *dialog, const char *name, size_t index)
+{
+    const struct control *control = find_control(dialog, name);
+
+    if (control == NULL || index >= control->item_count) {
+        return NULL;
+    }
+
+    return control->items[index];
+}
+
+
+/* The size of a control in cells, from its top left corner.  Returns zero, or
+ * nonzero if there is no such control. */
+int
+dialog_control_size(const struct dialog *dialog, const char *name, int *width,
+                    int *height)
+{
+    const struct control *control = find_control(dialog, name);
+
+    if (control == NULL) {
+        return 1;
+    }
+    *width = control->width;
+    *height = control->height;
 
     return 0;
 }

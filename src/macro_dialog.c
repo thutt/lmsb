@@ -22,6 +22,7 @@
 #include "bufferlist.h"
 #include "config.h"
 #include "dialog.h"
+#include "lang.h"
 #include "macro_config.h"
 #include "macro_core.h"
 #include "macro_edit.h"
@@ -1044,6 +1045,147 @@ free_strings(char **strings, size_t count)
 }
 
 
+/* dialog_control_size (handle, name, width, height): the size of a control in
+ * cells.  Returns true, or an error if there is no such control. */
+static int
+prim_dialog_control_size(struct macro_call *call)
+{
+    struct macro_dialog *state = state_of(call);
+    struct dialog *dialog;
+    int width = 0;
+    int height = 0;
+
+    if (state == NULL) {
+        return 1;
+    }
+    dialog = dialog_of(call, state, macro_arg_int(call, 0));
+    if (dialog == NULL) {
+        return 1;
+    }
+    if (dialog_control_size(dialog, macro_arg_string(call, 1), &width,
+                            &height) != 0) {
+        return macro_fail(call, "The dialog has no control %s.",
+                          macro_arg_string(call, 1));
+    }
+    if (macro_out_int(call, 2, width) != 0 ||
+        macro_out_int(call, 3, height) != 0) {
+        return 1;
+    }
+
+    return macro_return_bool(call, 1);
+}
+
+
+/* dialog_items (handle, name, out): the items of a control, in the list out.
+ * Returns how many there are; a control with no items, or no control of that
+ * name, has none. */
+static int
+prim_dialog_items(struct macro_call *call)
+{
+    struct macro_dialog *state = state_of(call);
+    struct dialog *dialog;
+    const char *name = macro_arg_string(call, 1);
+    struct macro_value list;
+    size_t count;
+    size_t i;
+    int rc;
+
+    if (state == NULL) {
+        return 1;
+    }
+    dialog = dialog_of(call, state, macro_arg_int(call, 0));
+    if (dialog == NULL) {
+        return 1;
+    }
+    count = dialog_item_count(dialog, name);
+    memset(&list, 0, sizeof list);
+    if (macro_value_set_list(&list) != 0) {
+        return macro_fail(call, "Out of memory.");
+    }
+    for (i = 0; i < count; i++) {
+        struct macro_value item;
+
+        memset(&item, 0, sizeof item);
+        if (macro_value_set_string(&item, dialog_item_text(dialog, name, i)) !=
+            0 || macro_list_append(list.list, &item) != 0) {
+            macro_value_clear(&item);
+            macro_value_clear(&list);
+
+            return macro_fail(call, "Out of memory.");
+        }
+        macro_value_clear(&item);
+    }
+    rc = macro_out_value(call, 2, &list);
+    macro_value_clear(&list);
+    if (rc != 0) {
+        return rc;
+    }
+
+    return macro_return_int(call, conv_uint_to_int(count));
+}
+
+
+/* lang_brace_lines (style, lines, out): the lines, each with the brace style
+ * of the name given (default, knr, allman or whitesmiths) applied, in the list
+ * out.  Returns how many lines there are, or an error for a style which is not
+ * known.  The lines are those of a template, as the template primitives
+ * give them. */
+static int
+prim_lang_brace_lines(struct macro_call *call)
+{
+    const char *name = macro_arg_string(call, 0);
+    const struct macro_list *list = macro_arg_list(call, 1);
+    struct lang_brace_lines braced;
+    struct macro_value result;
+    char **strings;
+    int style = -1;
+    size_t k;
+    int rc;
+    int i;
+
+    for (i = 0; i < LANG_BRACE_STYLE_COUNT && style < 0; i++) {
+        if (strcmp(name, lang_brace_style_names[i]) == 0) {
+            style = i;
+        }
+    }
+    if (style < 0) {
+        return macro_fail(call, "The brace style %s is not known.", name);
+    }
+    if (list_strings(call, list, &strings) != 0) {
+        return 1;
+    }
+    lang_brace_apply(style, strings, list->count, &braced);
+    memset(&result, 0, sizeof result);
+    if (macro_value_set_list(&result) != 0) {
+        free_strings(strings, list->count);
+
+        return macro_fail(call, "Out of memory.");
+    }
+    for (k = 0; k < braced.count; k++) {
+        struct macro_value item;
+
+        memset(&item, 0, sizeof item);
+        if (macro_value_set_string(&item, braced.line[k]) != 0 ||
+            macro_list_append(result.list, &item) != 0) {
+            macro_value_clear(&item);
+            macro_value_clear(&result);
+            free_strings(strings, list->count);
+
+            return macro_fail(call, "Out of memory.");
+        }
+        macro_value_clear(&item);
+    }
+    free_strings(strings, list->count);
+    rc = macro_out_value(call, 2, &result);
+    macro_value_clear(&result);
+    if (rc != 0) {
+        return rc;
+    }
+
+    return macro_return_int(call, conv_uint_to_int(braced.count));
+}
+
+
 static int
 prim_dialog_set_items(struct macro_call *call)
 {
@@ -1517,8 +1659,8 @@ prim_control_type_define(struct macro_call *call)
 
 
 /* The roles in which a command paints a text, by their numbers: 0 text, 1
- * focus, 2 hot key, 3 error.  Returns nonzero for any other number. */
-#define PAINT_ROLES 4
+ * focus, 2 hot key, 3 error, 4 mark.  Returns nonzero for any other number. */
+#define PAINT_ROLES 5
 
 static int
 role_of(int64_t number, enum dialog_role *role)
@@ -1527,7 +1669,8 @@ role_of(int64_t number, enum dialog_role *role)
         DIALOG_ROLE_TEXT,
         DIALOG_ROLE_FOCUS,
         DIALOG_ROLE_HOT,
-        DIALOG_ROLE_ERROR
+        DIALOG_ROLE_ERROR,
+        DIALOG_ROLE_MARK
     };
 
     if (number < 0 || number >= PAINT_ROLES) {
@@ -1558,7 +1701,7 @@ prim_dialog_paint(struct macro_call *call)
         return 1;
     }
     if (role_of(macro_arg_int(call, 5), &role) != 0) {
-        return macro_fail(call, "The role of a text is 0 to 3, not %"
+        return macro_fail(call, "The role of a text is 0 to 4, not %"
                           PRId64 ".", macro_arg_int(call, 5));
     }
     if (dialog_paint(dialog, macro_arg_string(call, 1),
@@ -1812,6 +1955,9 @@ static const struct macro_primitive primitives[] = {
     { "dialog_set", "iss", prim_dialog_set },
     { "dialog_set_int", "isi", prim_dialog_set_int },
     { "dialog_set_items", "isl", prim_dialog_set_items },
+    { "dialog_items", "isL", prim_dialog_items },
+    { "dialog_control_size", "isII", prim_dialog_control_size },
+    { "lang_brace_lines", "slL", prim_lang_brace_lines },
     { "dialog_focus", "iS", prim_dialog_focus },
     { "dialog_set_focus", "is", prim_dialog_set_focus },
     { "dialog_free", "i", prim_dialog_free },

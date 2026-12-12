@@ -1,0 +1,228 @@
+/*
+ * Copyright (c) 2026 Logic Magicians Software
+ *
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * The sample: a few lines of code in a dialog, drawn in the colors of the
+ * fields, as a control of the defined type "sample" (src/dialog.c, the
+ * control types by name).  The macro decides what the sample is.  The lines
+ * are the items of the control, set by dialog_set_items; they have the form
+ * of the lines of a template.  A line starts with ">" for each step of the
+ * indent.  In the text, a backquote and a letter start a class of the
+ * colors (c comment, s string, h character, k keyword, n number, p
+ * preprocessor); two backquotes are one backquote, and a backquote with a
+ * letter which is no class ends the class.  The fields of the description
+ * are read by name: "style" is the brace style (radio group, the default
+ * when there is none), "indent", "tab" and "usetabs" are the indent step,
+ * the tab interval and the use of tabs, and "c_comment" and the other class
+ * names are the palette fields of the classes (a field which is missing, or
+ * which holds no color, is the color of the text).  The control is made by
+ * the description keyword control, for example
+ *
+ *     control sample sample 0 10 42 9
+ *
+ * and the command define_type must be called before the dialog is made.
+ */
+module sample {
+    /* Define the control type sample and its command draw.  Returns true, or
+     * false if the type cannot be defined. */
+    bool define_type(void)
+    {
+        return control_type_define("sample", "sample::draw", "", "", "", "");
+    }
+
+
+    /* The name of the class which a mark of the text stands for, or the
+     * empty string for a mark which is no class. */
+    static string class_of(string mark)
+    {
+        if (mark == "c") {
+            return "comment";
+        }
+        if (mark == "s") {
+            return "string";
+        }
+        if (mark == "h") {
+            return "character";
+        }
+        if (mark == "k") {
+            return "keyword";
+        }
+        if (mark == "n") {
+            return "number";
+        }
+        if (mark == "p") {
+            return "preprocessor";
+        }
+
+        return "";
+    }
+
+
+    /* The palette entry of a class: the color of its field, or minus one
+     * when the description has no such field or the field holds no color. */
+    static int class_entry(int handle, string cls)
+    {
+        string field;
+
+        field = "c_" + cls;
+        if (dialog_field_kind(handle, field) < 0) {
+            return -1;
+        }
+
+        return dialog_color_of(handle, field);
+    }
+
+
+    /* The palette entry which a mark of the text gives, or minus one (the
+     * text color) for a mark which is no class. */
+    static int entry_of(int handle, string mark)
+    {
+        string cls;
+
+        cls = class_of(mark);
+        if (cls == "") {
+            return -1;
+        }
+
+        return class_entry(handle, cls);
+    }
+
+
+    /* A whole number of a field from low to high, or the fallback when the
+     * field is missing or its number is out of that range. */
+    static int number_of(int handle, string field, int low, int high,
+                         int fallback)
+    {
+        int number;
+
+        if (dialog_field_kind(handle, field) < 0) {
+            return fallback;
+        }
+        number = dialog_get_int(handle, field);
+        if (number < low || number > high) {
+            return fallback;
+        }
+
+        return number;
+    }
+
+
+    /* The brace style which the field "style" holds, or "default" when the
+     * field is missing or names no style. */
+    static string style_of(int handle)
+    {
+        string style;
+
+        style = "default";
+        if (dialog_field_kind(handle, "style") >= 0) {
+            dialog_get(handle, "style", style);
+        }
+        if (style != "knr" && style != "allman" && style != "whitesmiths") {
+            return "default";
+        }
+
+        return style;
+    }
+
+
+    /* Draw the sample: the area is first filled with blanks, then each line
+     * is drawn from the left, the steps of the indent as the brace style and
+     * the indent step make them, with the tabs as ">" at their cells when
+     * the field "usetabs" is set. */
+    void draw(int handle, string name)
+    {
+        list items;
+        list braced;
+        string blank;
+        string text;
+        string ch;
+        string mark;
+        int width;
+        int height;
+        int indent;
+        int tab;
+        int use_tabs;
+        int count;
+        int row;
+        int steps;
+        int column;
+        int tabs;
+        int cell;
+        int entry;
+        int k;
+
+        dialog_control_size(handle, name, width, height);
+        indent = number_of(handle, "indent", 1, 32, 4);
+        tab = number_of(handle, "tab", 1, 32, 8);
+        use_tabs = number_of(handle, "usetabs", 0, 1, 0);
+        blank = "";
+        while (strlen(blank) < width) {
+            blank = blank + " ";
+        }
+        row = 0;
+        while (row < height) {
+            dialog_paint(handle, name, 0, row, blank, 0);
+            row = row + 1;
+        }
+        count = dialog_items(handle, name, items);
+        if (count > 0) {
+            lang_brace_lines(style_of(handle), items, braced);
+        }
+        row = 0;
+        while (row < height && row < count) {
+            text = list_get(braced, row + 1);
+            steps = 0;
+            while (substr(text, steps + 1, 1) == ">") {
+                steps = steps + 1;
+            }
+            text = substr(text, steps + 1, 1000);
+            column = steps * indent;
+            if (use_tabs != 0) {
+                tabs = column / tab;
+                cell = 0;
+                while (cell < tabs) {
+                    if (cell * tab < width) {
+                        dialog_paint(handle, name, cell * tab, row, ">", 4);
+                    }
+                    cell = cell + 1;
+                }
+            }
+            entry = -1;
+            k = 0;
+            while (k < strlen(text)) {
+                ch = substr(text, k + 1, 1);
+                mark = substr(text, k + 2, 1);
+                if (ch == "`" && k + 1 < strlen(text) && mark != "`") {
+                    entry = entry_of(handle, mark);
+                    k = k + 2;
+                } else {
+                    if (column < width) {
+                        dialog_paint_colors(handle, name, column, row, ch,
+                                            entry, -1);
+                    }
+                    column = column + 1;
+                    if (ch == "`" && mark == "`") {
+                        k = k + 2;
+                    } else {
+                        k = k + 1;
+                    }
+                }
+            }
+            row = row + 1;
+        }
+    }
+}

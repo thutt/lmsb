@@ -224,7 +224,6 @@ module langcfg {
         string source;
         string line;
         string field;
-        string refs;
         int number;
         int row;
         int at;
@@ -235,7 +234,6 @@ module langcfg {
             source = source + "text 0 0 \"Colors:\"\n";
         }
         row = 1;
-        refs = "";
         number = 1;
         while (number <= 6) {
             field = "c_" + class_name(number);
@@ -245,10 +243,7 @@ module langcfg {
                 source = source + line;
                 sprintf(line, "color %s 16 %d 6 0\n", field, row);
                 source = source + line;
-                refs = refs + " " + field;
                 row = row + 1;
-            } else {
-                refs = refs + " ok";
             }
             number = number + 1;
         }
@@ -290,13 +285,7 @@ module langcfg {
         if (classes != "") {
             source = source + "control palette colors 41 0 33 19\n";
         }
-        field = "ok";
-        if (braces) {
-            field = "style";
-        }
-        sprintf(line, "sample sample 0 10 42 9 %s indent tab usetabs%s\n",
-                field, refs);
-        source = source + line;
+        source = source + "control sample sample 0 10 42 9\n";
 
         return source;
     }
@@ -406,6 +395,7 @@ module langcfg {
         }
         use_tabs = language_setting("", "use-tabs") == "true";
         palette::define_type();
+        sample::define_type();
         handle = dialog_create(description(
             "Language " + name + " (" + language_setting("", "title") + ")",
             classes, braces, style, indent, tab, bool_to_int(use_tabs)));
