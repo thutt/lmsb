@@ -123,23 +123,21 @@ run_remote_line(struct macro_call *call, const char *function,
 
 
 int
-macro_remote_line(struct macro_call *call, const char *host,
-                  const char *directory, const char *command, int terminal,
-                  char **line, char *message, size_t size)
+macro_remote_directory_line(struct macro_call *call, const char *name,
+                            const char *command, char **line, char *message,
+                            size_t size)
 {
-    struct macro_arg extra[4];
+    struct macro_arg extra[2];
     size_t i;
 
     memset(extra, 0, sizeof extra);
-    macro_value_set_string(&extra[0].value, host);
-    macro_value_set_string(&extra[1].value, directory);
-    macro_value_set_string(&extra[2].value, command);
-    macro_value_set_int(&extra[3].value, terminal);
-    for (i = 0; i < 4; i++) {
+    macro_value_set_string(&extra[0].value, name);
+    macro_value_set_string(&extra[1].value, command);
+    for (i = 0; i < 2; i++) {
         extra[i].present = 1;
     }
 
-    return run_remote_line(call, "remote::command_line", extra, 4, line,
+    return run_remote_line(call, "remote::directory_line", extra, 2, line,
                            message, size);
 }
 

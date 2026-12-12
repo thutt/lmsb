@@ -77,15 +77,12 @@ prim_term_open(struct macro_call *call)
     if (remote_is_name(directory) != 0) {
         char *line = NULL;
         const char *shell[4];
-        char host[HOST_MAX];
-        char path[PATH_MAX];
+        const char *term_command = command[0] != '\0' ? command :
+            "exec \"${SHELL:-/bin/sh}\"";
 
         error[0] = '\0';
-        if (remote_parse(directory, host, sizeof host, path, sizeof path,
-                         error, sizeof error) != 0 ||
-            macro_remote_line(call, host, path, command[0] != '\0' ? command :
-                              "exec \"${SHELL:-/bin/sh}\"", 1, &line, error,
-                              sizeof error) != 0) {
+        if (macro_remote_directory_line(call, directory, term_command, &line,
+                                        error, sizeof error) != 0) {
             if (macro_out_string(call, 2, error) != 0) {
                 return 1;
             }

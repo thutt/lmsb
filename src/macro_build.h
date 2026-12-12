@@ -32,16 +32,17 @@
 #include "macro.h"
 
 /*
- * The line for the local shell which runs "command" on a computer, in a
- * directory there, asked of the macro module remote (remote::command_line).
- * With "terminal" not zero the line makes a terminal on the other end.  The
+ * The line for the local shell which makes a terminal on a computer, in the
+ * directory which "name" gives (a whole name, /ssh:HOST:/PATH), asked of the
+ * macro module remote (remote::directory_line).  "command" runs there.  The
  * line is from malloc.  Returns zero, or nonzero with a sentence in
- * "message" (the module is not loaded, or the connection is not up yet).
+ * "message" (the module is not loaded, the name cannot be used, or the
+ * connection is not up yet).
  */
 int
-macro_remote_line(struct macro_call *call, const char *host,
-                  const char *directory, const char *command, int terminal,
-                  char **line, char *message, size_t size);
+macro_remote_directory_line(struct macro_call *call, const char *name,
+                            const char *command, char **line, char *message,
+                            size_t size);
 
 
 /* Register the primitives.  The user pointer of the engine must be a struct

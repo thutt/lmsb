@@ -1313,6 +1313,23 @@ module remote {
 
 
     /*
+     * The line for a terminal in a directory on the other end, given the
+     * whole name of the directory (/ssh:HOST:/PATH).  The terminal is made
+     * with ssh -tt.  A name which cannot be used gives "!" and the reason.
+     */
+    string directory_line(string name, string command)
+    {
+        string why;
+
+        why = check_name(name);
+        if (why != "") {
+            return "!" + why;
+        }
+        return command_line(host_of(name), path_of(name), command, 1);
+    }
+
+
+    /*
      * Read a directory for the editor: its entries go to the cache which
      * dired, the completion of names and file_stat use (dircache_put), and
      * then the macro command is called with four arguments: 1 or 0 (the read
