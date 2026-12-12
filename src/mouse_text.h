@@ -100,12 +100,6 @@ int
 mouse_do_edge(struct macro_editor *me, int move, int column, int row);
 
 
-/* Put the cursor at the cell without removing the mark which the mouse made
- * and without dragging an edge.  Returns nonzero if a window was hit. */
-int
-mouse_do_place(struct macro_editor *me, int column, int row);
-
-
 /* The handler of an event.  Returns nonzero if it was used. */
 int
 mouse_handle(struct editor *editor, const struct mouse_event *event);
@@ -143,10 +137,6 @@ mouse_clipboard_taken(struct editor *editor);
  * the cell for a drag.  Returns 1 if the cell is in a window, else 0. */
 int
 place_cursor(struct macro_editor *me, int column, int row);
-
-/* Remember the place of the cursor as the place of a press. */
-void
-note_press(struct macro_editor *me);
 
 /* The text place (from zero) of a cell of the current window while a
  * drag goes on, scrolling the window when the pointer is beyond its top

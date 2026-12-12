@@ -109,18 +109,6 @@ place_cursor(struct macro_editor *me, int column, int row)
 }
 
 
-/* Remember the place of the cursor as the place of a press. */
-void
-note_press(struct macro_editor *me)
-{
-    struct mouse *mouse = mouse_of(me);
-    struct view *view = me->marks->view;
-
-    mouse->press_line = view->line;
-    mouse->press_text_column = view->column;
-}
-
-
 /* The text place of a cell of the current window while dragging, scrolling
  * when the pointer is beyond the top or the bottom. */
 void
@@ -256,17 +244,6 @@ mouse_do_edge(struct macro_editor *me, int move, int column, int row)
     }
 
     return 1;
-}
-
-
-int
-mouse_do_place(struct macro_editor *me, int column, int row)
-{
-    int result = place_cursor(me, column, row);
-
-    me->mouse->edge = NULL;
-
-    return result;
 }
 
 

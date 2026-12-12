@@ -88,7 +88,6 @@ module mouse {
 
         mouse_raise_made();
         mouse_press();
-        mouse_note_press();
         inq_position(line, column);
         press_line = line;
         press_column = column;
@@ -225,7 +224,8 @@ module mouse {
         }
         if (button == 2) {
             if (area == 1) {
-                mouse_place();
+                mouse_press();
+                mouse_clear_edge();
                 if (!mouse_paste(1)) {
                     message("Nothing is selected.");
                 }

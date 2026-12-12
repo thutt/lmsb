@@ -180,17 +180,6 @@ prim_mouse_press(struct macro_call *call)
 }
 
 
-/* mouse_note_press (): remember the place of the cursor as the place of
- * a press, for a drag which extends by words.  Returns 1. */
-static int
-prim_mouse_note_press(struct macro_call *call)
-{
-    note_press(editor_of(call));
-
-    return macro_return_int(call, 1);
-}
-
-
 /* mouse_set_made (made): say whether the mark is one which the mouse
  * made.  Returns 1. */
 static int
@@ -267,19 +256,6 @@ prim_mouse_default(struct macro_call *call)
     snprintf(mouse->defaults[kind - 1], MOUSE_COMMAND, "%s", command);
 
     return macro_return_int(call, 1);
-}
-
-
-/* mouse_place (): the window under the last event becomes current and the
- * cursor goes there; a mark which the mouse made stays.  Returns 1 if the
- * event was on a window. */
-static int
-prim_mouse_place(struct macro_call *call)
-{
-    struct macro_editor *me = editor_of(call);
-
-    return macro_return_int(call, mouse_do_place(me, me->mouse->column,
-                                                 me->mouse->row) != 0);
 }
 
 
@@ -456,7 +432,6 @@ static const struct macro_primitive primitives[] = {
     { "inq_mouse_window", "", prim_inq_mouse_window },
     { "mouse_raise_made", "", prim_mouse_raise_made },
     { "mouse_press", "", prim_mouse_press },
-    { "mouse_note_press", "", prim_mouse_note_press },
     { "mouse_clear_edge", "", prim_mouse_clear_edge },
     { "mouse_drag_text", "II", prim_mouse_drag_text },
     { "mouse_view_at", "ii", prim_mouse_view_at },
@@ -464,7 +439,6 @@ static const struct macro_primitive primitives[] = {
     { "mouse_primary", "", prim_mouse_primary },
     { "mouse_cell", "ii", prim_mouse_cell },
     { "mouse_default", "is", prim_mouse_default },
-    { "mouse_place", "", prim_mouse_place },
     { "mouse_made", "", prim_mouse_made },
     { "mouse_set_made", "i", prim_mouse_set_made },
     { "mouse_title", "", prim_mouse_title },

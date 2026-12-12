@@ -163,7 +163,7 @@ Argument | Type
 Result: 1, or 0 for a kind which is not 1 to 3 or a command of 128 bytes or
 more.
 Messages: none.
-Related: {c:mouse_place}, {x:prog-primitives-mouse-mouse-place}.
+Related: {c:mouse_press}, {x:prog-primitives-mouse-mouse-press}.
 
 .h3 mouse_drag_text [prog-primitives-mouse-mouse-drag-text]
 Gives the text place of the last event while a drag goes on.
@@ -219,17 +219,6 @@ Result: 1 if the mouse made the mark, else 0.
 Messages: none.
 Related: {c:mouse_primary}, {x:prog-primitives-mouse-mouse-primary}.
 
-.h3 mouse_note_press [prog-primitives-mouse-mouse-note-press]
-Remembers the place of the cursor as the place of a press.
-.code
-mouse_note_press ()
-.end
-A drag which extends by words starts from this place.
-Arguments: none.
-Result: 1.
-Messages: none.
-Related: {c:mouse_press}, {x:prog-primitives-mouse-mouse-press}.
-
 .h3 mouse_paste [prog-primitives-mouse-mouse-paste]
 Inserts the primary selection (1) or the clipboard (2) at the cursor as
 characters, as one step of undo, without changing the scrap.
@@ -245,19 +234,6 @@ Result: true, or false if there is no such selection.
 Messages: none.
 Related: {c:mouse_primary}, {x:prog-primitives-mouse-mouse-primary}.
 
-.h3 mouse_place [prog-primitives-mouse-mouse-place]
-Puts the cursor at the last event and keeps the mark.
-.code
-mouse_place ()
-.end
-The window under the last event becomes current and its cursor goes there, as
-for {c:mouse_press}, but a mark which the mouse made stays, and no edge is
-dragged.  The middle button uses it before it pastes.
-Arguments: none.
-Result: 1 if the event was on a window, else 0.
-Messages: none.
-Related: {c:mouse_press}, {x:prog-primitives-mouse-mouse-press}.
-
 .h3 mouse_press [prog-primitives-mouse-mouse-press]
 Puts the cursor at the cell of the last event, as a press does.
 .code
@@ -268,7 +244,7 @@ drops the mark which the mouse made.
 Arguments: none.
 Result: 1 if the event was on a window, else 0.
 Messages: none.
-Related: {c:mouse_note_press}, {x:prog-primitives-mouse-mouse-note-press}.
+Related: {c:mouse_edge}, {x:prog-primitives-mouse-mouse-edge}.
 
 .h3 mouse_primary [prog-primitives-mouse-mouse-primary]
 Makes the marked block the primary selection of the X Window System, as the
