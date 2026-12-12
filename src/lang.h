@@ -324,6 +324,13 @@ extern const char *const lang_class_names[LANG_CLASS_COUNT];
 enum first_line_kind {
     FIRST_MAKE_STOP,
     FIRST_MAKE_COMMENT,
+    FIRST_CLAUSE_START,
+    FIRST_CLAUSE_COMMENT,
+    FIRST_CLAUSE_MARK,
+    FIRST_CLAUSE_EXCLUDE,
+    FIRST_CLAUSE_QUOTE,
+    FIRST_CLAUSE_STOP,
+    FIRST_CLAUSE_END,
     FIRST_KINDS
 };
 

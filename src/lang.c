@@ -987,29 +987,39 @@ parse_text_block(struct reader *reader, char **args, size_t count)
 
 
 /* Add words to a kind of the first line of a language (the first-line
- * directive).  A kind of bytes takes only words of one byte each. */
+ * directive).  A kind of bytes takes only words of one byte each; the other
+ * kinds take words of any length. */
 static int
 first_line_add(struct reader *reader, struct language *lang, const char *kind,
                char **words, size_t count)
 {
-    static const char *const names[] = {
-        "make-stop", "make-comment"
-    };
-    static const enum first_line_kind kinds[] = {
-        FIRST_MAKE_STOP, FIRST_MAKE_COMMENT
+    static const struct {
+        const char *name;
+        enum first_line_kind kind;
+        int bytes;
+    } kinds[] = {
+        { "make-stop", FIRST_MAKE_STOP, 1 },
+        { "make-comment", FIRST_MAKE_COMMENT, 0 },
+        { "clause-start", FIRST_CLAUSE_START, 0 },
+        { "clause-comment", FIRST_CLAUSE_COMMENT, 0 },
+        { "clause-mark", FIRST_CLAUSE_MARK, 0 },
+        { "clause-exclude", FIRST_CLAUSE_EXCLUDE, 1 },
+        { "clause-quote", FIRST_CLAUSE_QUOTE, 1 },
+        { "clause-stop", FIRST_CLAUSE_STOP, 1 },
+        { "clause-end", FIRST_CLAUSE_END, 1 }
     };
     size_t k;
     size_t i;
 
-    for (k = 0; k < sizeof names / sizeof names[0]; k++) {
-        if (strcmp(kind, names[k]) == 0) {
+    for (k = 0; k < sizeof kinds / sizeof kinds[0]; k++) {
+        if (strcmp(kind, kinds[k].name) == 0) {
             break;
         }
     }
-    if (k == sizeof names / sizeof names[0]) {
+    if (k == sizeof kinds / sizeof kinds[0]) {
         return fail(reader, "unknown kind of first line \"%s\"", kind);
     }
-    if (kinds[k] == FIRST_MAKE_STOP) {
+    if (kinds[k].bytes != 0) {
         for (i = 0; i < count; i++) {
             if (strlen(words[i]) != 1) {
                 return fail(reader, "first-line %s takes bytes, not \"%s\"",
@@ -1018,7 +1028,7 @@ first_line_add(struct reader *reader, struct language *lang, const char *kind,
         }
     }
 
-    return add_all(reader, &lang->first_line[kinds[k]], words, count);
+    return add_all(reader, &lang->first_line[kinds[k].kind], words, count);
 }
 
 

@@ -127,6 +127,31 @@ Names and files
                               colors ask the same question.  A modeline, the
                               configuration and set_language are stronger.
 
+  first-line clause-start WORD...
+                              The lines which start with one of the words
+                              are lines of Prolog (prolog.lang lists :-, ?-
+                              and /*).
+  first-line clause-comment WORD...
+                              A word which starts a line of a comment when a
+                              blank, the word again or nothing follows it
+                              (prolog.lang lists %).
+  first-line clause-mark WORD...
+                              A word which, anywhere in the line, makes it a
+                              clause line when it starts with a lower case
+                              letter or a quote (prolog.lang lists :- and -->).
+  first-line clause-exclude BYTE...
+                              A byte which no clause line holds (prolog.lang
+                              lists $ and @).
+  first-line clause-quote BYTE...
+                              A byte which a clause line with a mark may start
+                              with, besides a lower case letter (prolog.lang
+                              lists the quote).
+  first-line clause-stop BYTE...
+                              A byte which a fact holds no clause line with
+                              (prolog.lang lists ; { } and the double quote).
+  first-line clause-end BYTE...
+                              The byte which a fact ends with (prolog.lang
+                              lists the point).
   unless-first-line make-rule The language does not fit a file whose first
                               line is a rule of make: one or more targets
                               which are file names (each holds a "." or a

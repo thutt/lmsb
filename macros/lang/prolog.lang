@@ -39,6 +39,13 @@ indent-mode smart
 # only when the first line is a clause, a directive or a comment of Prolog,
 # or names one of the interpreters.
 extensions-if-first-line clause pl P
+first-line clause-start ":-" "?-" "/*"
+first-line clause-comment "%"
+first-line clause-mark ":-" "-->"
+first-line clause-exclude "$" "@"
+first-line clause-quote "'"
+first-line clause-stop ";" "{" "}" "\""
+first-line clause-end "."
 aliases swipl swi-prolog gprolog yap
 interpreters swipl yap gprolog gplc scryer-prolog
 trim-on-save true

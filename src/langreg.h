@@ -130,7 +130,8 @@ lang_registry_excluded(const struct language *lang,
  * never one.
  */
 int
-lang_is_clause_line(const char *text, size_t length);
+lang_is_clause_line(const struct language *lang, const char *text,
+                    size_t length);
 
 
 /*
