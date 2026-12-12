@@ -59,7 +59,7 @@
 #error "the makefile defines LMSB_MACROS_SOURCE"
 #endif
 
-#define MAX_NAMES 512
+#define MAX_NAMES 1024
 #define MAX_TEXT 65536
 #define NAME_SIZE 96
 #define LINE_SIZE 4096
