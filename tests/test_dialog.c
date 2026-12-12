@@ -3169,6 +3169,120 @@ test_controls(void)
 }
 
 
+/* What the fake commands of a control type received, and the count of each
+ * kind of call.  The context of the hooks is probe_context. */
+static int probe_context;
+static int probe_draws;
+static int probe_keys;
+static int probe_clicks;
+static int probe_hovers;
+static char probe_command[96];
+static char probe_key[DIALOG_NAME];
+static int probe_x;
+static int probe_y;
+
+
+/* A fake command of a control type.  When it is drawn it paints "Hi" in the
+ * control, and every call is counted and kept. */
+static void
+probe_call(void *context, const struct dialog *dialog, const char *command,
+           enum dialog_call kind, const char *name, int x, int y,
+           const char *key)
+{
+    CHECK(context == &probe_context);
+    snprintf(probe_command, sizeof probe_command, "%s", command);
+    switch (kind) {
+    case DIALOG_CALL_DRAW:
+        probe_draws++;
+        CHECK(dialog_paint(dialog, name, 0, 0, "Hi", DIALOG_ROLE_HOT) == 0);
+        break;
+    case DIALOG_CALL_KEY:
+        probe_keys++;
+        snprintf(probe_key, sizeof probe_key, "%s", key);
+        break;
+    case DIALOG_CALL_CLICK:
+        probe_clicks++;
+        probe_x = x;
+        probe_y = y;
+        break;
+    case DIALOG_CALL_HOVER:
+        probe_hovers++;
+        probe_x = x;
+        probe_y = y;
+        break;
+    default:
+        break;
+    }
+}
+
+
+/* A control of a defined type: its type is defined, replaced and checked, its
+ * commands draw it and get its keys, clicks and hovers, its state is kept and
+ * its text is cut at its right edge. */
+static void
+test_control_types(void)
+{
+    struct fixture fx;
+    struct dialog_hooks hooks;
+    struct dialog *parsed = NULL;
+    const struct cell *cell;
+    char error[200];
+    int64_t state = 0;
+
+    memset(&hooks, 0, sizeof hooks);
+    hooks.context = &probe_context;
+    hooks.call = probe_call;
+    dialog_set_hooks(&hooks);
+    CHECK(dialog_type_define("bad name", "probe_draw", "", "", "") != 0);
+    CHECK(dialog_type_define("probe", "probe_draw", "probe_key",
+                             "probe_click", "probe_hover") == 0);
+    CHECK(dialog_type_define("probe", "probe_draw", "probe_key",
+                             "probe_click", "probe_hover") == 0);
+    CHECK(dialog_parse("dialog 40 8 \"P\"\n"
+                       "control nosuch box 0 0 5 1\n",
+                       &parsed, error, sizeof error) != 0);
+    CHECK(strstr(error, "line 2: the control type is not defined") != NULL);
+    CHECK(dialog_parse("dialog 40 8 \"P\"\n"
+                       "control probe box 0 0 0 1\n",
+                       &parsed, error, sizeof error) != 0);
+    CHECK(strstr(error, "a control is at least one cell wide and high")
+          != NULL);
+
+    open_text(&fx, "dialog 40 8 \"P\"\ncontrol probe box 2 1 10 3\n");
+    CHECK(probe_draws >= 1);
+    CHECK(strcmp(probe_command, "probe_draw") == 0);
+    cell = inside(&fx, 2, 1);
+    CHECK(cell->ch == 'H');
+    CHECK(cell->role == LAYER_HOT);
+    CHECK(inside(&fx, 3, 1)->ch == 'i');
+
+    /* The focus is on the control, so its key and its mouse calls go to the
+     * commands of its type.  The place of a click is in the control. */
+    key(&fx, "a");
+    CHECK(probe_keys == 1 && strcmp(probe_key, "a") == 0);
+    click(&fx, fx.layer->x + 6, fx.layer->y + 3);
+    CHECK(probe_clicks == 1 && probe_x == 2 && probe_y == 1);
+    mouse(&fx, LAYER_HOVER, 0, fx.layer->x + 7, fx.layer->y + 4);
+    CHECK(probe_hovers == 1 && probe_x == 3 && probe_y == 2);
+
+    /* The int state, and the text cut at the right edge of the control. */
+    CHECK(dialog_state_set(fx.dialog, "box", 42) == 0);
+    CHECK(dialog_state_get(fx.dialog, "box", &state) == 0 && state == 42);
+    CHECK(dialog_state_get(fx.dialog, "none", &state) != 0);
+    CHECK(dialog_paint(fx.dialog, "box", 8, 0, "ABCDEFG",
+                       DIALOG_ROLE_TEXT) == 0);
+    CHECK(inside(&fx, 10, 1)->ch == 'A');
+    CHECK(inside(&fx, 11, 1)->ch == 'B');
+    CHECK(inside(&fx, 12, 1)->ch != 'C');
+    CHECK(dialog_paint(fx.dialog, "box", 10, 0, "x",
+                       DIALOG_ROLE_TEXT) != 0);
+    CHECK(dialog_paint(fx.dialog, "nosuch", 0, 0, "x",
+                       DIALOG_ROLE_TEXT) != 0);
+    close_fixture(&fx);
+    dialog_set_hooks(NULL);
+}
+
+
 int
 main(void)
 {
@@ -3198,6 +3312,7 @@ main(void)
     }
 
     CHECK(chdir(root) == 0);
+    test_control_types();
     test_parse_errors();
     test_parse_ok();
     test_initial_values();

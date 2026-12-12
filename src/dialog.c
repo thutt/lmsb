@@ -59,7 +59,8 @@ enum control_type {
     CONTROL_SWATCH,
     CONTROL_GRID,
     CONTROL_COLOR,
-    CONTROL_SAMPLE
+    CONTROL_SAMPLE,
+    CONTROL_CUSTOM
 };
 
 /* The color grid: the 256 palette numbers as 16 columns and 16 rows of cells
@@ -128,7 +129,27 @@ struct control {
     int roles;                      /* A list of the roles: see rolelist. */
     int role_shown;                 /* The role in the fields, or minus one. */
     char refs[SAMPLE_REFS][DIALOG_NAME];    /* The fields of a sample. */
+    int custom;                     /* The control type, see control_types. */
+    int64_t state;                  /* The int state of a defined control. */
 };
+
+/* The control types which macros define by name (dialog_type_define).  The
+ * commands of a type are named by their module and name, as the macro
+ * language writes them; an empty command is none. */
+#define CONTROL_TYPES 16
+#define DIALOG_COMMAND 96
+
+struct defined_type {
+    int used;
+    char name[DIALOG_NAME];
+    char draw[DIALOG_COMMAND];
+    char key[DIALOG_COMMAND];
+    char click[DIALOG_COMMAND];
+    char hover[DIALOG_COMMAND];
+};
+
+static struct defined_type control_types[CONTROL_TYPES];
+static struct dialog_hooks hooks;
 
 struct dialog {
     char title[DIALOG_LABEL];
@@ -443,6 +464,7 @@ control_width(const struct control *control)
     case CONTROL_SWATCH:
     case CONTROL_SAMPLE:
     case CONTROL_COLOR:
+    case CONTROL_CUSTOM:
         return control->width;
     case CONTROL_GRID:
         return GRID_WIDTH;
@@ -459,6 +481,9 @@ control_height(const struct control *control)
 {
     if (control->type == CONTROL_GRID) {
         return GRID_HEIGHT;
+    }
+    if (control->type == CONTROL_CUSTOM) {
+        return control->height;
     }
 
     return control->type == CONTROL_LIST || control->type == CONTROL_SAMPLE ?
@@ -1059,6 +1084,69 @@ parse_color_field(struct dialog *dialog, struct control *control,
 
 /* Parse "grid NAME X Y": the color grid.  It needs a column at its left for
  * the mark of the row, so X is at least 1. */
+/* The index of the defined control type of that name, or minus one. */
+static int
+type_find(const char *name)
+{
+    int i;
+
+    for (i = 0; i < CONTROL_TYPES; i++) {
+        if (control_types[i].used != 0 &&
+            strcmp(control_types[i].name, name) == 0) {
+            return i;
+        }
+    }
+
+    return -1;
+}
+
+
+/* The line "control TYPE NAME X Y WIDTH HEIGHT" of a control of a defined
+ * type: the type must be defined, the name must be new, and the control is at
+ * least one cell wide and high. */
+static int
+parse_custom(struct dialog *dialog, struct control *control, struct scan *scan,
+             char *message)
+{
+    struct token token;
+    int index;
+
+    if (need_word(scan, &token, "the control type", message) != 0) {
+        return 1;
+    }
+    index = type_find(token.text);
+    if (index < 0) {
+        return fail(message, "the control type is not defined");
+    }
+    control->custom = index;
+    if (need_word(scan, &token, "the name", message) != 0) {
+        return 1;
+    }
+    if (valid_name(token.text) == 0) {
+        return fail(message, "the name must be letters, digits and "
+                    "underscores, 31 at most");
+    }
+    if (check_unique(dialog, token.text, message) != 0) {
+        return 1;
+    }
+    snprintf(control->name, sizeof control->name, "%s", token.text);
+    if (need_number(scan, &control->x, "the column", message) != 0 ||
+        need_number(scan, &control->y, "the row", message) != 0 ||
+        need_number(scan, &control->width, "the width", message) != 0 ||
+        need_number(scan, &control->height, "the height", message) != 0) {
+        return 1;
+    }
+    if (control->width < 1 || control->height < 1) {
+        return fail(message, "a control is at least one cell wide and high");
+    }
+    if (next_token(scan, &token) != 0) {
+        return fail(message, "nothing may follow a control");
+    }
+
+    return 0;
+}
+
+
 static int
 parse_grid(struct dialog *dialog, struct control *control, struct scan *scan,
            char *message)
@@ -1155,6 +1243,11 @@ parse_control(struct dialog *dialog, const char *keyword, struct scan *scan,
     } else if (strcmp(keyword, "grid") == 0) {
         control->type = CONTROL_GRID;
         if (parse_grid(dialog, control, scan, message) != 0) {
+            return 1;
+        }
+    } else if (strcmp(keyword, "control") == 0) {
+        control->type = CONTROL_CUSTOM;
+        if (parse_custom(dialog, control, scan, message) != 0) {
             return 1;
         }
     } else if (strcmp(keyword, "radio") == 0) {
@@ -1371,6 +1464,7 @@ dialog_parse(const char *text, struct dialog **result, char *error,
                    strcmp(keyword.text, "swatch") == 0 ||
                    strcmp(keyword.text, "sample") == 0 ||
                    strcmp(keyword.text, "grid") == 0 ||
+                   strcmp(keyword.text, "control") == 0 ||
                    strcmp(keyword.text, "color") == 0 ||
                    strcmp(keyword.text, "rolelist") == 0 ||
                    strcmp(keyword.text, "list") == 0) {
@@ -2085,6 +2179,59 @@ draw_grid(const struct dialog *dialog, const struct control *control, int x,
 }
 
 
+/* The command of a defined control type for a kind of call, or "" for none. */
+static const char *
+type_command(const struct defined_type *type, enum dialog_call kind)
+{
+    switch (kind) {
+    case DIALOG_CALL_DRAW:
+        return type->draw;
+    case DIALOG_CALL_KEY:
+        return type->key;
+    case DIALOG_CALL_CLICK:
+        return type->click;
+    case DIALOG_CALL_HOVER:
+        return type->hover;
+    default:
+        break;
+    }
+
+    return "";
+}
+
+
+/* Run the command of the type of a control, if the type has one and the
+ * hooks are set.  The place (x and y) is that of a click or a hover, and the
+ * key is the name of a key (NULL for the other kinds). */
+static void
+call_custom(const struct dialog *dialog, const struct control *control,
+            enum dialog_call kind, int x, int y, const char *key)
+{
+    const char *command = type_command(&control_types[control->custom],
+                                       kind);
+
+    if (hooks.call == NULL || command[0] == '\0') {
+        return;
+    }
+    hooks.call(hooks.context, dialog, command, kind, control->name, x, y,
+               key);
+}
+
+
+/* A control of a defined type draws nothing itself: its rectangle is cleared,
+ * and its draw command paints it. */
+static void
+draw_custom(const struct dialog *dialog, const struct control *control, int x,
+            int y)
+{
+    struct screen *surface = dialog->layer->surface;
+
+    screen_fill(surface, x, y, control->width, control->height, ' ',
+                LAYER_TEXT);
+    call_custom(dialog, control, DIALOG_CALL_DRAW, 0, 0, NULL);
+}
+
+
 static void
 draw_dialog(const struct dialog *dialog)
 {
@@ -2139,6 +2286,9 @@ draw_dialog(const struct dialog *dialog)
             break;
         case CONTROL_SAMPLE:
             draw_sample(dialog, control, x, y);
+            break;
+        case CONTROL_CUSTOM:
+            draw_custom(dialog, control, x, y);
             break;
         case CONTROL_GRID:
             draw_grid(dialog, control, x, y, focused);
@@ -2647,6 +2797,8 @@ use_hot_key(struct dialog *dialog, uint32_t code)
             }
             break;
         }
+        case CONTROL_CUSTOM:
+            break;
         case CONTROL_CHECK:
             dialog->focus = i;
             control->checked = control->checked == 0;
@@ -3075,6 +3227,9 @@ dialog_key(struct layer *layer, const struct layer_event *event)
         case CONTROL_SAMPLE:
         case CONTROL_SWATCH:
             break;
+        case CONTROL_CUSTOM:
+            call_custom(dialog, control, DIALOG_CALL_KEY, 0, 0, name);
+            break;
         case CONTROL_COLOR:
             if (strcmp(name, "space") == 0) {
                 focus_grid(dialog);
@@ -3203,6 +3358,16 @@ dialog_mouse(struct layer *layer, const struct layer_event *event)
     }
     if (event->action == LAYER_HOVER) {
         hover_grid(dialog, x, y);
+        hit = hit_test(dialog, x, y);
+        if (hit >= 0 && dialog->controls[hit].type == CONTROL_CUSTOM) {
+            const struct control *control = &dialog->controls[hit];
+
+            call_custom(dialog, control, DIALOG_CALL_HOVER,
+                        x - control->x, y - control->y, NULL);
+            if (dialog->done == 0) {
+                draw_dialog(dialog);
+            }
+        }
 
         return;
     }
@@ -3252,6 +3417,10 @@ dialog_mouse(struct layer *layer, const struct layer_event *event)
             break;
         case CONTROL_GRID:
             grid_click(dialog, hit, x, y);
+            break;
+        case CONTROL_CUSTOM:
+            call_custom(dialog, control, DIALOG_CALL_CLICK,
+                        x - control->x, y - control->y, NULL);
             break;
         case CONTROL_EDIT:
             if (control->kind == EDIT_CHOICE) {
@@ -3442,6 +3611,7 @@ dialog_get_text(const struct dialog *dialog, const char *name, char *text,
     case CONTROL_SAMPLE:
     case CONTROL_SWATCH:
     case CONTROL_GRID:
+    case CONTROL_CUSTOM:
         return 1;
     case CONTROL_COLOR:
         snprintf(text, size, "%d", control->cursor);
@@ -3487,6 +3657,7 @@ dialog_get_int(const struct dialog *dialog, const char *name, int64_t *value)
     case CONTROL_BUTTON:
     case CONTROL_SAMPLE:
     case CONTROL_SWATCH:
+    case CONTROL_CUSTOM:
         return 1;
     default:
         break;
@@ -3561,6 +3732,7 @@ set_text(struct dialog *dialog, const char *name, const char *text)
     case CONTROL_SAMPLE:
     case CONTROL_SWATCH:
     case CONTROL_GRID:
+    case CONTROL_CUSTOM:
         break;
     case CONTROL_COLOR:
     {
@@ -3660,6 +3832,7 @@ set_int(struct dialog *dialog, const char *name, int64_t value)
     case CONTROL_BUTTON:
     case CONTROL_SAMPLE:
     case CONTROL_SWATCH:
+    case CONTROL_CUSTOM:
         break;
     default:
         break;
@@ -3812,4 +3985,135 @@ dialog_set_focus(struct dialog *dialog, const char *name)
     }
 
     return 1;
+}
+
+
+void
+dialog_set_hooks(const struct dialog_hooks *value)
+{
+    memset(&hooks, 0, sizeof hooks);
+    if (value != NULL) {
+        hooks = *value;
+    }
+}
+
+
+int
+dialog_type_define(const char *name, const char *draw, const char *key,
+                   const char *click, const char *hover)
+{
+    struct defined_type fresh;
+    int index;
+
+    if (valid_name(name) == 0 || strlen(draw) >= DIALOG_COMMAND ||
+        strlen(key) >= DIALOG_COMMAND || strlen(click) >= DIALOG_COMMAND ||
+        strlen(hover) >= DIALOG_COMMAND) {
+        return 1;
+    }
+    memset(&fresh, 0, sizeof fresh);
+    fresh.used = 1;
+    snprintf(fresh.name, sizeof fresh.name, "%s", name);
+    snprintf(fresh.draw, sizeof fresh.draw, "%s", draw);
+    snprintf(fresh.key, sizeof fresh.key, "%s", key);
+    snprintf(fresh.click, sizeof fresh.click, "%s", click);
+    snprintf(fresh.hover, sizeof fresh.hover, "%s", hover);
+    index = type_find(name);
+    if (index < 0) {
+        int i;
+
+        for (i = 0; i < CONTROL_TYPES && index < 0; i++) {
+            if (control_types[i].used == 0) {
+                index = i;
+            }
+        }
+    }
+    if (index < 0) {
+        return 1;
+    }
+    control_types[index] = fresh;
+
+    return 0;
+}
+
+
+/* Cut the text to the columns which are left of a place in a control, from
+ * the last whole character which fits. */
+static void
+cut_text(char *line, int columns)
+{
+    while (line[0] != '\0' && layer_text_width(line) > columns) {
+        size_t length = strlen(line) - 1;
+
+        while (length > 0 && (line[length] & 0xc0) == 0x80) {
+            length--;
+        }
+        line[length] = '\0';
+    }
+}
+
+
+int
+dialog_paint(const struct dialog *dialog, const char *name, int x, int y,
+             const char *text, enum dialog_role role)
+{
+    const struct control *control = find_control(dialog, name);
+    char line[DIALOG_LABEL];
+    uint8_t cell_role = LAYER_TEXT;
+
+    if (control == NULL || control->type != CONTROL_CUSTOM ||
+        dialog->layer == NULL || x < 0 || y < 0 || x >= control->width ||
+        y >= control->height) {
+        return 1;
+    }
+    switch (role) {
+    case DIALOG_ROLE_TEXT:
+        cell_role = LAYER_TEXT;
+        break;
+    case DIALOG_ROLE_FOCUS:
+        cell_role = LAYER_FOCUS;
+        break;
+    case DIALOG_ROLE_HOT:
+        cell_role = LAYER_HOT;
+        break;
+    case DIALOG_ROLE_ERROR:
+        cell_role = LAYER_ERROR;
+        break;
+    default:
+        break;
+    }
+    snprintf(line, sizeof line, "%s", text);
+    cut_text(line, control->width - x);
+    screen_text(dialog->layer->surface, control->x + LEFT_MARGIN + x,
+                control->y + TOP_MARGIN + y, line, cell_role);
+
+    return 0;
+}
+
+
+int
+dialog_state_get(const struct dialog *dialog, const char *name,
+                 int64_t *value)
+{
+    const struct control *control = find_control(dialog, name);
+
+    if (control == NULL) {
+        return 1;
+    }
+    *value = control->state;
+
+    return 0;
+}
+
+
+int
+dialog_state_set(struct dialog *dialog, const char *name, int64_t value)
+{
+    struct control *control = find_control(dialog, name);
+
+    if (control == NULL) {
+        return 1;
+    }
+    control->state = value;
+
+    return 0;
 }

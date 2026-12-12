@@ -1310,6 +1310,73 @@ remove_tree(const char *path)
 }
 
 
+/* A control type of the macro language: the commands paint the control, count
+ * the key a, keep the place of a click, and do nothing for a hover. */
+static const char probe_module[] =
+    "module probe {\n"
+    "    paint(int h, string n) {\n"
+    "        dialog_paint(h, n, 0, 0, \"Hi\", 2);\n"
+    "    }\n"
+    "    keyed(int h, string n, string k) {\n"
+    "        if (k == \"a\") {\n"
+    "            dialog_state_set(h, n, dialog_state_get(h, n) + 1);\n"
+    "        }\n"
+    "    }\n"
+    "    clicked(int h, string n, int x, int y) {\n"
+    "        dialog_state_set(h, n, x * 100 + y);\n"
+    "    }\n"
+    "    hovered(int h, string n, int x, int y) {\n"
+    "    }\n"
+    "}\n";
+
+#define PROBE_DIALOG                                                      \
+    "dialog 40 8 \\\"P\\\"\\n"                                            \
+    "control probe box 2 1 10 3\\n"                                       \
+    "button ok 2 5 \\\"OK\\\" default\\n"
+
+
+/* control_type_define and the control of the type in a dialog: the commands
+ * of the type draw it and get its keys, and its int state is kept. */
+static void
+test_control_types(void)
+{
+    struct fixture fx;
+    struct macro_error error;
+
+    start(&fx, 1);
+    CHECK(run(&fx, "return bool_to_int(control_type_define(\"bad name\", "
+              "\"\", \"\", \"\", \"\"));") == 0);
+    CHECK(run(&fx, "return bool_to_int(control_type_define(\"probe\", "
+              "\"probe::paint\", \"probe::keyed\", \"probe::clicked\", "
+              "\"probe::hovered\"));") == 1);
+    CHECK(macro_load_string(fx.engine, "probe.cb", probe_module,
+                            strlen(probe_module), &error) == 0);
+
+    /* The key a adds one to the state; Tab and Enter end the dialog. */
+    script_reset(&fx.script);
+    script_key(&fx.script, "a", "a", 0);
+    script_key(&fx.script, "Tab", "\t", 0);
+    script_key(&fx.script, "Enter", "\r", 0);
+    CHECK(run(&fx, "string b; int h; int r;"
+              "h = dialog_create(\"" PROBE_DIALOG "\");"
+              "r = bool_to_int(dialog_run(h, b));"
+              "if (r != 1 || b != \"ok\") { return 100; }"
+              "return dialog_state_get(h, \"box\");") == 1);
+    CHECK(fx.script.next == fx.script.count);
+
+    /* Errors: a handle which is not a dialog, a control which is not there,
+     * and a role which is not one of the four. */
+    CHECK(run_error(&fx, "return dialog_state_get(99, \"box\");") == BAD);
+    CHECK(failed_with(&fx, "There is no dialog with the handle 99."));
+    CHECK(run_error(&fx, "return dialog_state_get(1, \"nosuch\");") == BAD);
+    CHECK(failed_with(&fx, "The dialog has no control nosuch."));
+    CHECK(run_error(&fx, "dialog_paint(1, \"box\", 0, 0, \"x\", 9); "
+                    "return 1;") == BAD);
+    CHECK(failed_with(&fx, "The role of a text is 0 to 3, not 9."));
+    stop(&fx);
+}
+
+
 int
 main(void)
 {
@@ -1343,6 +1410,7 @@ main(void)
     test_no_display();
     test_modules();
     test_editor();
+    test_control_types();
 
     CHECK(chdir(saved) == 0);
     remove_tree(root);

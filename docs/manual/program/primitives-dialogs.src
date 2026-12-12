@@ -112,6 +112,31 @@ Result: The item chosen, from 1, or 0 for Cancel.
 Messages: none.
 Related: {c:menu_run}, {x:prog-primitives-dialogs-menu-run}.
 
+.h3 control_type_define [prog-primitives-dialogs-control-type-define]
+Defines a control type by name, or replaces the commands of a type of that
+name.  A control of the type is made by the description keyword control (see
+dialog_create).  An empty command is none.  The commands are called as:
+draw (int handle, string name); key (int handle, string name, string key);
+click and hover (int handle, string name, int column, int row), with the
+place counted from the top left of the control.
+.code
+control_type_define (string name, string draw, string key, string click,
+    string hover)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:name} | a string
+{c:draw} | a string
+{c:key} | a string
+{c:click} | a string
+{c:hover} | a string
+.end
+Result: true, or false if the name is not valid, a command is too long, or
+there are already sixteen types.
+Messages: none.
+Related: {c:dialog_run}, {x:prog-primitives-dialogs-dialog-run}.
+
 .h3 dialog_create [prog-primitives-dialogs-dialog-create]
 Makes the dialog.
 .code
@@ -192,6 +217,31 @@ checked and 0 when not, a list field, list box and radio group the number of
 the item (from 1; a list box with no selection 0).
 Messages: none.
 Related: {c:dialog_set_int}, {x:prog-primitives-dialogs-dialog-set-int}.
+
+.h3 dialog_paint [prog-primitives-dialogs-dialog-paint]
+Paints a text in a control of a defined type, from a place counted from the
+top left of the control.  The text is cut at the right edge of the control.
+The role is 0 for the text of the dialog, 1 for the focus, 2 for a hot key and
+3 for an error.  The cells change at once; a draw command paints them again
+each time the dialog is drawn.
+.code
+dialog_paint (int handle, string name, int column, int row, string text,
+    int role)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:handle} | an int
+{c:name} | a string
+{c:column} | an int
+{c:row} | an int
+{c:text} | a string
+{c:role} | an int
+.end
+Result: true.  An error if there is no such control, the place is not in it,
+or the role is not 0 to 3.
+Messages: none.
+Related: {c:dialog_run}, {x:prog-primitives-dialogs-dialog-run}.
 
 .h3 dialog_run [prog-primitives-dialogs-dialog-run]
 Shows the dialog and waits.  The name of the button which ended it goes into
@@ -275,6 +325,38 @@ Argument | Type
 Result: 1.
 Messages: none.
 Related: {c:dialog_set_int}, {x:prog-primitives-dialogs-dialog-set-int}.
+
+.h3 dialog_state_get [prog-primitives-dialogs-dialog-state-get]
+The int state of a control of a defined type.  The state is zero when the
+control is made.
+.code
+dialog_state_get (int handle, string name)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:handle} | an int
+{c:name} | a string
+.end
+Result: the state.  An error if there is no such control.
+Messages: none.
+Related: {c:dialog_state_set}, {x:prog-primitives-dialogs-dialog-state-set}.
+
+.h3 dialog_state_set [prog-primitives-dialogs-dialog-state-set]
+Sets the int state of a control of a defined type.
+.code
+dialog_state_set (int handle, string name, int value)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:handle} | an int
+{c:name} | a string
+{c:value} | an int
+.end
+Result: true.  An error if there is no such control.
+Messages: none.
+Related: {c:dialog_state_get}, {x:prog-primitives-dialogs-dialog-state-get}.
 
 .h3 menu_run [prog-primitives-dialogs-menu-run]
 A pop-up menu in the middle of the screen.  The entries are strings: & marks

@@ -157,4 +157,86 @@ dialog_focus_name(const struct dialog *dialog, char *text, size_t size);
 int
 dialog_set_focus(struct dialog *dialog, const char *name);
 
+
+/*
+ * The control types which macros define by name.  A control of a defined
+ * type (the description keyword "control") has no look and no behaviour of
+ * its own: the commands which its type names draw it, and they get its keys,
+ * clicks and hovers.  The engine keeps its rectangle, its focus and one int
+ * state for it.
+ */
+
+/* The kinds of call which the engine makes to a command of a control type. */
+enum dialog_call {
+    DIALOG_CALL_DRAW,
+    DIALOG_CALL_KEY,
+    DIALOG_CALL_CLICK,
+    DIALOG_CALL_HOVER
+};
+
+/* The roles in which a command paints the text of a control. */
+enum dialog_role {
+    DIALOG_ROLE_TEXT,
+    DIALOG_ROLE_FOCUS,
+    DIALOG_ROLE_HOT,
+    DIALOG_ROLE_ERROR
+};
+
+/*
+ * The function which runs a command of a control type.  The dialog is the
+ * one which calls, the name is the name of the control, x and y are the place
+ * in the control for a click or a hover (zero for the others), and key is the
+ * name of the key for a key (NULL for the others).  The command is run with
+ * the context as the hooks were given, and the engine ignores its result.
+ */
+struct dialog_hooks {
+    void *context;
+    void (*call)(void *context, const struct dialog *dialog,
+                 const char *command, enum dialog_call kind,
+                 const char *name, int x, int y, const char *key);
+};
+
+/*
+ * Set the function which runs the commands of the control types, or remove
+ * it (NULL).  Without it the commands are not run, and a control draws
+ * nothing.
+ */
+void
+dialog_set_hooks(const struct dialog_hooks *hooks);
+
+/*
+ * Define a control type by name, or replace the commands of a type of that
+ * name.  An empty command is none.  Returns zero, or nonzero if the name is
+ * not valid, a command is too long, or there is no room for another type.
+ */
+int
+dialog_type_define(const char *name, const char *draw, const char *key,
+                   const char *click, const char *hover);
+
+/*
+ * Paint text in a control of a defined type, at a place from the top left of
+ * the control, in a role.  The text is cut at the right edge of the control.
+ * Returns zero, or nonzero if there is no such control or the place is not
+ * in it.  The cells are changed at once; a command paints them again each
+ * time the dialog is drawn.
+ */
+int
+dialog_paint(const struct dialog *dialog, const char *name, int x, int y,
+             const char *text, enum dialog_role role);
+
+/*
+ * The int state of a control (zero when it is made).  Returns zero, or
+ * nonzero if there is no such control.
+ */
+int
+dialog_state_get(const struct dialog *dialog, const char *name,
+                 int64_t *value);
+
+/*
+ * Set the int state of a control.  Returns zero, or nonzero if there is no
+ * such control.
+ */
+int
+dialog_state_set(struct dialog *dialog, const char *name, int64_t value);
+
 #endif

@@ -79,6 +79,60 @@ service_run(const char *command, const struct macro_value *args, size_t count,
 }
 
 
+/* The handle (counting from 1) of a dialog of the state, or zero. */
+static int64_t
+handle_of(const struct macro_dialog *state, const struct dialog *dialog)
+{
+    int i;
+
+    for (i = 0; i < MACRO_DIALOG_MAX; i++) {
+        if (state->dialogs[i] == dialog) {
+            return i + 1;
+        }
+    }
+
+    return 0;
+}
+
+
+/* Run the command of a control type for a call of the engine.  The arguments
+ * are the handle of the dialog, the name of the control and, for a key, the
+ * name of the key, or, for a click or a hover, the place in the control. */
+static void
+custom_call(void *context, const struct dialog *dialog, const char *command,
+            enum dialog_call kind, const char *name, int x, int y,
+            const char *key)
+{
+    const struct macro_dialog *state = context;
+    struct macro_value args[4];
+    struct macro_value result;
+    size_t count = 2;
+    int rc;
+
+    memset(args, 0, sizeof args);
+    memset(&result, 0, sizeof result);
+    macro_value_set_int(&args[0], handle_of(state, dialog));
+    rc = macro_value_set_string(&args[1], name);
+    if (rc == 0 && kind == DIALOG_CALL_KEY) {
+        count = 3;
+        rc = macro_value_set_string(&args[2], key);
+    }
+    if (rc == 0 && (kind == DIALOG_CALL_CLICK || kind == DIALOG_CALL_HOVER)) {
+        count = 4;
+        macro_value_set_int(&args[2], x);
+        macro_value_set_int(&args[3], y);
+    }
+    if (rc == 0) {
+        service_run(command, args, count, &result);
+    }
+    macro_value_clear(&args[0]);
+    macro_value_clear(&args[1]);
+    macro_value_clear(&args[2]);
+    macro_value_clear(&args[3]);
+    macro_value_clear(&result);
+}
+
+
 /* The strings of the list value as the items of the completion. */
 static int
 list_to_completion(const struct macro_value *list, struct completion *out)
@@ -412,6 +466,7 @@ macro_dialog_free(struct macro_dialog *state)
         state->dialogs[i] = NULL;
     }
     names_clear(state);
+    dialog_set_hooks(NULL);
     if (prompt_default_services() == &state->services) {
         prompt_set_default_services(NULL);
     }
@@ -421,11 +476,17 @@ macro_dialog_free(struct macro_dialog *state)
 void
 macro_dialog_install(struct macro_editor *editor, struct macro_dialog *state)
 {
+    struct dialog_hooks hooks;
+
     editor->dialogs = state;
     editor->hook_context = state;
     editor->ask = macro_dialog_ask;
     editor->prompt = macro_dialog_prompt;
     prompt_set_default_services(&state->services);
+    memset(&hooks, 0, sizeof hooks);
+    hooks.context = state;
+    hooks.call = custom_call;
+    dialog_set_hooks(&hooks);
 
     /* The layers which macros make (layer_push) go on the stack of the same
      * front end, and a macro which waits for one (layer_wait) uses its host. */
@@ -1428,7 +1489,136 @@ prim_pause_on_error(struct macro_call *call)
 }
 
 
+/* control_type_define (name, draw, key, click, hover): defines a control type
+ * by name, or replaces the commands of a type of that name.  Returns true, or
+ * false if the name is not valid, a command is too long, or there is no room
+ * for another type. */
+static int
+prim_control_type_define(struct macro_call *call)
+{
+    return macro_return_bool(call, dialog_type_define(
+                                 macro_arg_string(call, 0),
+                                 macro_arg_string(call, 1),
+                                 macro_arg_string(call, 2),
+                                 macro_arg_string(call, 3),
+                                 macro_arg_string(call, 4)) == 0);
+}
+
+
+/* The roles in which a command paints a text, by their numbers: 0 text, 1
+ * focus, 2 hot key, 3 error.  Returns nonzero for any other number. */
+#define PAINT_ROLES 4
+
+static int
+role_of(int64_t number, enum dialog_role *role)
+{
+    static const enum dialog_role roles[PAINT_ROLES] = {
+        DIALOG_ROLE_TEXT,
+        DIALOG_ROLE_FOCUS,
+        DIALOG_ROLE_HOT,
+        DIALOG_ROLE_ERROR
+    };
+
+    if (number < 0 || number >= PAINT_ROLES) {
+        return 1;
+    }
+    *role = roles[number];
+
+    return 0;
+}
+
+
+/* dialog_paint (handle, name, column, row, text, role): paints a text in a
+ * control of a defined type, from the place (counted from the top left of the
+ * control).  Returns true, or an error if there is no such control or the
+ * role is not one of the numbers. */
+static int
+prim_dialog_paint(struct macro_call *call)
+{
+    struct macro_dialog *state = state_of(call);
+    struct dialog *dialog;
+    enum dialog_role role;
+
+    if (state == NULL) {
+        return 1;
+    }
+    dialog = dialog_of(call, state, macro_arg_int(call, 0));
+    if (dialog == NULL) {
+        return 1;
+    }
+    if (role_of(macro_arg_int(call, 5), &role) != 0) {
+        return macro_fail(call, "The role of a text is 0 to 3, not %"
+                          PRId64 ".", macro_arg_int(call, 5));
+    }
+    if (dialog_paint(dialog, macro_arg_string(call, 1),
+                     conv_int(macro_arg_int(call, 2)),
+                     conv_int(macro_arg_int(call, 3)),
+                     macro_arg_string(call, 4), role) != 0) {
+        return macro_fail(call, "The dialog has no control %s with the place "
+                          "%" PRId64 ",%" PRId64 ".", macro_arg_string(call, 1),
+                          macro_arg_int(call, 2), macro_arg_int(call, 3));
+    }
+
+    return macro_return_bool(call, 1);
+}
+
+
+/* dialog_state_get (handle, name): the int state of a control of a defined
+ * type, which is zero when the control is made.  An error if there is no
+ * such control. */
+static int
+prim_dialog_state_get(struct macro_call *call)
+{
+    struct macro_dialog *state = state_of(call);
+    struct dialog *dialog;
+    int64_t value;
+
+    if (state == NULL) {
+        return 1;
+    }
+    dialog = dialog_of(call, state, macro_arg_int(call, 0));
+    if (dialog == NULL) {
+        return 1;
+    }
+    if (dialog_state_get(dialog, macro_arg_string(call, 1), &value) != 0) {
+        return macro_fail(call, "The dialog has no control %s.",
+                          macro_arg_string(call, 1));
+    }
+
+    return macro_return_int(call, value);
+}
+
+
+/* dialog_state_set (handle, name, value): sets the int state of a control of
+ * a defined type.  Returns true, or an error if there is no such control. */
+static int
+prim_dialog_state_set(struct macro_call *call)
+{
+    struct macro_dialog *state = state_of(call);
+    struct dialog *dialog;
+
+    if (state == NULL) {
+        return 1;
+    }
+    dialog = dialog_of(call, state, macro_arg_int(call, 0));
+    if (dialog == NULL) {
+        return 1;
+    }
+    if (dialog_state_set(dialog, macro_arg_string(call, 1),
+                         macro_arg_int(call, 2)) != 0) {
+        return macro_fail(call, "The dialog has no control %s.",
+                          macro_arg_string(call, 1));
+    }
+
+    return macro_return_bool(call, 1);
+}
+
+
 static const struct macro_primitive primitives[] = {
+    { "control_type_define", "sssss", prim_control_type_define },
+    { "dialog_paint", "isiisi", prim_dialog_paint },
+    { "dialog_state_get", "is", prim_dialog_state_get },
+    { "dialog_state_set", "isi", prim_dialog_state_set },
     { "dialog_create", "s", prim_dialog_create },
     { "dialog_run", "iS", prim_dialog_run },
     { "dialog_get", "isS", prim_dialog_get },
