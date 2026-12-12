@@ -3105,12 +3105,27 @@ C199 done    [R1 p3] Move the build and the error list into macros [L].  Done
              build.c, buildkeys.c, errors.c and macro_build.c (about 3770 lines)
              on jobs and string patterns; the rules stay data in macros/tools.
 
-C200 open    [R1 p3] Control types of the dialog by name; language detection as
-             data [M].  Register a control type of the dialog engine with draw
-             and key commands (P14) and move the color grid, swatch, sample and
-             role list (about 850 lines) and rolepick.c; move the detection
-             heuristics of langreg.c (about 250 lines: make rules, fsharp,
-             systemc, clause lines, interpreters) into words of the .lang data.
+C200 split [R1 p3] Control types of the dialog by name; language
+             detection as data [M].  Split on 2026-12-11 into C200a, C200b and
+             C200c, which are done in that order, each only after the one before
+             is done and verified.  Owner, 2026-12-11: "Make the split, start
+             the 200a, followed by 200b and 200c when each is finished
+             successfully."  The "(P14)" reference was wrong and is dropped.
+
+C200a open   [R1 p3] Register a control type of the dialog engine by name, with
+             draw, key, click and hover commands, and move the colour grid and
+             swatch onto it (src/dialog.c, colorcmd, rolepick.c).  The macro
+             files decide what a control is.  Tests: test_dialog and the window
+             scripts xcolorgrid, xroles and xdialogwheel.
+
+C200b open   [R1 p3] Move the sample and role list onto the control type of C200a,
+             then move the detection heuristics of src/langreg.c (make rules,
+             fsharp, systemc, clause lines, interpreters) into words of the .lang
+             data.  Tests: test_lang, test_langreg, test_langclasses, xlangcfg,
+             xlangall.
+
+C200c open   [R1 p3] Delete the C code that the moves of C200a and C200b replace.
+             Tests: the unit tests and the window scripts of both.
 
 C201 partly  [R1 p3] Move the language rules into macros [L].  Comment blocks,
              templates, brackets and the routine list of lang_edit.c and
