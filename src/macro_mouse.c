@@ -364,22 +364,6 @@ prim_mouse_drop(struct macro_call *call)
 }
 
 
-/* mouse_set_word (first, last): the columns (from 1) of the word of a
- * double click, which a drag of the mouse extends by words.  Returns 1. */
-static int
-prim_mouse_set_word(struct macro_call *call)
-{
-    struct mouse *mouse = editor_of(call)->mouse;
-    int64_t first = macro_arg_int(call, 0);
-    int64_t last = macro_arg_int(call, 1);
-
-    mouse->word_first = first < 1 ? 0 : conv_size(first - 1);
-    mouse->word_last = last < 1 ? 0 : conv_size(last - 1);
-
-    return macro_return_int(call, 1);
-}
-
-
 /* mouse_drag_text (out line, out column): the text place (from one) of the
  * last event while a drag goes on, as the drag of the mouse finds it; the
  * window scrolls when the pointer is beyond its edge.  Returns 1, or 0 when
@@ -422,7 +406,6 @@ static const struct macro_primitive primitives[] = {
     { "mouse_place", "", prim_mouse_place },
     { "mouse_made", "", prim_mouse_made },
     { "mouse_set_made", "i", prim_mouse_set_made },
-    { "mouse_set_word", "ii", prim_mouse_set_word },
     { "mouse_title", "", prim_mouse_title },
     { "mouse_edge_split", "", prim_mouse_edge_split },
     { "mouse_grab", "i", prim_mouse_grab },

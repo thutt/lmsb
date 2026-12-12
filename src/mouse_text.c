@@ -43,21 +43,6 @@ mouse_of(struct macro_editor *me)
 }
 
 
-static enum char_class
-class_of(unsigned char byte)
-{
-    if (byte == ' ' || byte == '\t') {
-        return CLASS_BLANK;
-    }
-    if ((byte >= '0' && byte <= '9') || (byte >= 'a' && byte <= 'z') ||
-        (byte >= 'A' && byte <= 'Z') || byte == '_' || byte >= 0x80) {
-        return CLASS_WORD;
-    }
-
-    return CLASS_OTHER;
-}
-
-
 static size_t
 to_size(int value)
 {
@@ -137,50 +122,6 @@ note_press(struct macro_editor *me)
 }
 
 
-/* The columns of the word (or run of blanks, or run of one other
- * character) at a place.  Returns nonzero if the place is beyond the text. */
-static int
-word_at(struct macro_editor *me, size_t line, size_t column, size_t *first,
-        size_t *last)
-{
-    const struct buffer *buffer = me->marks->buffer;
-    struct column_info info;
-    const char *text;
-    size_t length;
-    size_t low;
-    size_t high;
-    enum char_class class;
-
-    text = buffer_line_text(buffer, line, &length);
-    if (text == NULL) {
-        return 1;
-    }
-    buffer_find_column(buffer, line, column, &info);
-    if (info.beyond != 0 || info.offset >= length) {
-        return 1;
-    }
-    class = class_of(conv_uchar(text[info.offset]));
-    low = info.offset;
-    while (low > 0 && class_of(conv_uchar(text[low - 1])) == class &&
-           (class != CLASS_OTHER || text[low - 1] == text[info.offset])) {
-        low--;
-    }
-    high = info.offset;
-    while (high + 1 < length &&
-           class_of(conv_uchar(text[high + 1])) == class &&
-           (class != CLASS_OTHER || text[high + 1] == text[info.offset])) {
-        high++;
-    }
-    while (high > low && (text[high] & 0xc0) == 0x80) {
-        high--;
-    }
-    *first = buffer_column_of_offset(buffer, line, low);
-    *last = buffer_column_of_offset(buffer, line, high);
-
-    return 0;
-}
-
-
 /* The text place of a cell of the current window while dragging, scrolling
  * when the pointer is beyond the top or the bottom. */
 void
@@ -227,28 +168,6 @@ mouse_do_drag(struct macro_editor *me, int column, int row, int kind)
         return;
     }
     drag_place(me, column, row, &line, &text_column);
-    if (mouse->press_clicks == 2 && mouse->made != 0) {
-        size_t first;
-        size_t last;
-        int beyond = word_at(me, line, text_column, &first, &last);
-
-        if (beyond != 0) {
-            first = text_column;
-            last = text_column;
-        }
-        if (line > mouse->press_line ||
-            (line == mouse->press_line && last >= mouse->word_first)) {
-            marks_drop(&me->marks->marks, MARK_INCLUSIVE,
-                       mouse->press_line, mouse->word_first);
-            view_goto(view, line, last);
-        } else {
-            marks_drop(&me->marks->marks, MARK_INCLUSIVE,
-                       mouse->press_line, mouse->word_last);
-            view_goto(view, line, first);
-        }
-
-        return;
-    }
     if (marks_kind(&me->marks->marks) == MARK_NONE ||
         (mouse->made == 0 && mouse->press_clicks == 1)) {
         if (kind == 0) {

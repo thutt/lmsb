@@ -153,7 +153,7 @@ static const char *const probe_module =
     "        mouse_primary();\n"
     "    }\n"
     "\n"
-    "    void by_drag(void) { mouse_drag(2); }\n"
+    "    void by_drag(void) { mouse::drag_by(2); }\n"
     "    void by_drag_text(void)\n"
     "    {\n"
     "        int line;\n"
