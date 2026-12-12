@@ -110,7 +110,9 @@ mouse_locate(struct macro_editor *me, int column, int row,
 
 
 /* Put the cursor at the cell and make its window current. */
-static int
+/* Put the cursor at the cell of a press, in its window, and keep the edge under
+ * the cell for a drag.  Returns 1 if the cell is in a window, else 0. */
+int
 place_cursor(struct macro_editor *me, int column, int row)
 {
     struct mouse *mouse = mouse_of(me);
@@ -123,7 +125,8 @@ place_cursor(struct macro_editor *me, int column, int row)
 }
 
 
-static void
+/* Remember the place of the cursor as the place of a press. */
+void
 note_press(struct macro_editor *me)
 {
     struct mouse *mouse = mouse_of(me);
@@ -131,23 +134,6 @@ note_press(struct macro_editor *me)
 
     mouse->press_line = view->line;
     mouse->press_text_column = view->column;
-}
-
-
-int
-mouse_do_goto(struct macro_editor *me, int column, int row)
-{
-    struct mouse *mouse = mouse_of(me);
-    int result;
-
-    if (mouse->made != 0) {
-        marks_raise(&me->marks->marks);
-        mouse->made = 0;
-    }
-    result = place_cursor(me, column, row);
-    note_press(me);
-
-    return result;
 }
 
 

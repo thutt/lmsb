@@ -55,6 +55,17 @@ module mouse {
     }
 
 
+    /* Put the cursor at the place of the last event, as a press in a window
+     * does, and drop the mark which the mouse made.  Returns 1 if the event
+     * was on a window, else 0. */
+    void goto_here(void)
+    {
+        mouse_raise_made();
+        mouse_press();
+        mouse_note_press();
+    }
+
+
     /* The default for a press of any button, single, double or triple. */
     void default_press(void)
     {
@@ -107,7 +118,7 @@ module mouse {
 
             return;
         }
-        mouse_goto();
+        goto_here();
         if (handle != 0 && clicks == 1) {
             mouse_grab(handle);
             title_id = handle;
@@ -179,7 +190,7 @@ module mouse {
     /* Put the cursor where the mouse is. */
     void place(void)
     {
-        mouse_goto();
+        goto_here();
     }
 
 
@@ -269,7 +280,7 @@ module mouse {
     /* Mark the word under the mouse. */
     void word_here(void)
     {
-        mouse_goto();
+        goto_here();
         select_word();
     }
 
@@ -277,7 +288,7 @@ module mouse {
     /* Mark the line under the mouse. */
     void line_here(void)
     {
-        mouse_goto();
+        goto_here();
         select_line();
     }
 
@@ -313,7 +324,7 @@ module mouse {
     /* Paste the primary selection at the mouse. */
     void paste_primary(void)
     {
-        mouse_goto();
+        goto_here();
         mouse_paste(1);
     }
 
@@ -321,7 +332,7 @@ module mouse {
     /* Paste the clipboard at the mouse. */
     void paste_clipboard(void)
     {
-        mouse_goto();
+        goto_here();
         mouse_paste(2);
     }
 }

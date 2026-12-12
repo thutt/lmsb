@@ -172,4 +172,13 @@ mouse_before_key(struct editor *editor, const char *name);
 void
 mouse_clipboard_taken(struct editor *editor);
 
+/* Put the cursor at the cell of a press, in its window, and keep the edge under
+ * the cell for a drag.  Returns 1 if the cell is in a window, else 0. */
+int
+place_cursor(struct macro_editor *me, int column, int row);
+
+/* Remember the place of the cursor as the place of a press. */
+void
+note_press(struct macro_editor *me);
+
 #endif

@@ -22,6 +22,7 @@
 
 #include "macro_edit.h"
 #include "mouse_text.h"
+#include "marks.h"
 #include "conv.h"
 
 #include <limits.h>
@@ -118,16 +119,43 @@ prim_inq_mouse_text(struct macro_call *call)
 }
 
 
-/* mouse_goto (): the window under the last event becomes current and the
- * cursor goes there; a mark which the mouse made is removed.  Returns 1 if
- * the event was on a window. */
+/* mouse_raise_made (): remove the mark when the mouse made it, as a press
+ * does before it puts the cursor.  Returns 1. */
 static int
-prim_mouse_goto(struct macro_call *call)
+prim_mouse_raise_made(struct macro_call *call)
 {
     struct macro_editor *me = editor_of(call);
 
-    return macro_return_bool(call, mouse_do_goto(me, me->mouse->column,
+    if (me->mouse->made != 0) {
+        marks_raise(&me->marks->marks);
+        me->mouse->made = 0;
+    }
+
+    return macro_return_int(call, 1);
+}
+
+
+/* mouse_press (): put the cursor at the cell of the last event, in its
+ * window, which becomes current, as a press does; the edge under the cell
+ * is kept for a drag.  Returns 1 if the event was on a window, else 0. */
+static int
+prim_mouse_press(struct macro_call *call)
+{
+    struct macro_editor *me = editor_of(call);
+
+    return macro_return_bool(call, place_cursor(me, me->mouse->column,
                                                 me->mouse->row) != 0);
+}
+
+
+/* mouse_note_press (): remember the place of the cursor as the place of
+ * a press, for a drag which extends by words.  Returns 1. */
+static int
+prim_mouse_note_press(struct macro_call *call)
+{
+    note_press(editor_of(call));
+
+    return macro_return_int(call, 1);
 }
 
 
@@ -358,7 +386,9 @@ static const struct macro_primitive primitives[] = {
     { "inq_mouse", "IIIII", prim_inq_mouse },
     { "inq_mouse_state", "IIIIII", prim_inq_mouse_state },
     { "inq_mouse_text", "II", prim_inq_mouse_text },
-    { "mouse_goto", "", prim_mouse_goto },
+    { "mouse_raise_made", "", prim_mouse_raise_made },
+    { "mouse_press", "", prim_mouse_press },
+    { "mouse_note_press", "", prim_mouse_note_press },
     { "mouse_extend", "", prim_mouse_extend },
     { "mouse_drag", "i", prim_mouse_drag },
     { "mouse_paste", "i", prim_mouse_paste },

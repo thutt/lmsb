@@ -222,17 +222,6 @@ Result: 1.
 Messages: none.
 Related: {c:mouse_drag}, {x:prog-primitives-mouse-mouse-drag}.
 
-.h3 mouse_goto [prog-primitives-mouse-mouse-goto]
-Makes the window under the last event current and moves its cursor there; a
-mark which the mouse made is removed.
-.code
-mouse_goto ()
-.end
-Arguments: none.
-Result: true if the event was on a window or an edge, else false.
-Messages: none.
-Related: {c:mouse_extend}, {x:prog-primitives-mouse-mouse-extend}.
-
 .h3 mouse_grab [prog-primitives-mouse-mouse-grab]
 A title row was pressed.
 .code
@@ -301,18 +290,54 @@ Result: 1.
 Messages: none.
 Related: {c:mouse_made}, {x:prog-primitives-mouse-mouse-made}.
 
+.h3 mouse_raise_made [prog-primitives-mouse-mouse-raise-made]
+Removes the mark which the mouse made.
+.code
+mouse_raise_made ()
+.end
+A press of the mouse removes a mark which the mouse made, and keeps a
+mark of the keyboard.  The macro module mouse calls this primitive from
+goto_here.
+Arguments: none.
+Result: 1.
+Messages: none.
+Related: {c:mouse_press}, {x:prog-primitives-mouse-mouse-press}.
+
+.h3 mouse_press [prog-primitives-mouse-mouse-press]
+Puts the cursor at the cell of the last event, as a press does.
+.code
+mouse_press ()
+.end
+The macro module mouse calls this primitive from goto_here, which also
+drops the mark which the mouse made.
+Arguments: none.
+Result: 1 if the event was on a window, else 0.
+Messages: none.
+Related: {c:mouse_note_press}, {x:prog-primitives-mouse-mouse-note-press}.
+
+.h3 mouse_note_press [prog-primitives-mouse-mouse-note-press]
+Remembers the place of the cursor as the place of a press.
+.code
+mouse_note_press ()
+.end
+A drag which extends by words starts from this place.
+Arguments: none.
+Result: 1.
+Messages: none.
+Related: {c:mouse_press}, {x:prog-primitives-mouse-mouse-press}.
+
 .h3 mouse_place [prog-primitives-mouse-mouse-place]
 Puts the cursor at the last event and keeps the mark.
 .code
 mouse_place ()
 .end
 The window under the last event becomes current and its cursor goes there, as
-for {c:mouse_goto}, but a mark which the mouse made stays, and no edge is
+for {c:mouse_press}, but a mark which the mouse made stays, and no edge is
 dragged.  The middle button uses it before it pastes.
 Arguments: none.
 Result: 1 if the event was on a window, else 0.
 Messages: none.
-Related: {c:mouse_goto}, {x:prog-primitives-mouse-mouse-goto}.
+Related: {c:mouse_press}, {x:prog-primitives-mouse-mouse-press}.
 
 .h3 mouse_primary [prog-primitives-mouse-mouse-primary]
 Makes the marked block the primary selection of the X Window System, as the
