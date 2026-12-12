@@ -54,19 +54,6 @@ Result: true if there has been an event, else false.
 Messages: none.
 Related: {c:inq_mouse_text}, {x:prog-primitives-mouse-inq-mouse-text}.
 
-.h3 inq_mouse_window [prog-primitives-mouse-inq-mouse-window]
-Gives the number of the window under the last event.
-.code
-inq_mouse_window ()
-.end
-The window is the one which the cell of the last event lies in, its title row
-and border included.  While a window is zoomed, or when the cell is not in a
-window, the result is 0.
-Arguments: none.
-Result: The number of the window, or 0.
-Messages: none.
-Related: {c:inq_mouse_text}, {x:prog-primitives-mouse-inq-mouse-text}.
-
 .h3 inq_mouse_state [prog-primitives-mouse-inq-mouse-state]
 The state of the click machine: the button which is held and the place of the
 press.
@@ -116,6 +103,19 @@ Result: What it hit: 0 nothing, 1 text, 2 a title row, 3 a border, 4 a scroll
 bar, 5 the status row.
 Messages: none.
 Related: {c:inq_mouse}, {x:prog-primitives-mouse-inq-mouse}.
+
+.h3 inq_mouse_window [prog-primitives-mouse-inq-mouse-window]
+Gives the number of the window under the last event.
+.code
+inq_mouse_window ()
+.end
+The window is the one which the cell of the last event lies in, its title row
+and border included.  While a window is zoomed, or when the cell is not in a
+window, the result is 0.
+Arguments: none.
+Result: The number of the window, or 0.
+Messages: none.
+Related: {c:inq_mouse_text}, {x:prog-primitives-mouse-inq-mouse-text}.
 
 .h3 mouse_cell [prog-primitives-mouse-mouse-cell]
 What lies under a cell (counted from one), as {c:inq_mouse_text}.  A cell
