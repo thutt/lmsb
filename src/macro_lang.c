@@ -964,13 +964,13 @@ prim_set_indent(struct macro_call *call)
 
     if (lang == NULL || width < 0 ||
         line >= buffer_line_count(editor->view->buffer)) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (indent_line_to(editor, lang, line, conv_size(width)) != 0) {
         return macro_fail(call, "set_indent failed (memory)");
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -1430,7 +1430,7 @@ prim_language_param(struct macro_call *call)
 
 
 /* reapply_language (): give the buffer the tab stops of its language again
- * and run the hook of the language.  Returns 1 if the buffer has a
+ * and run the hook of the language.  Returns true if the buffer has a
  * language. */
 static int
 prim_reapply_language(struct macro_call *call)
@@ -1440,12 +1440,12 @@ prim_reapply_language(struct macro_call *call)
     const struct language *lang = bind(call, &state);
 
     if (lang == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     lang_apply_tabs(lang, editor->view->buffer);
     run_hook(state, lang, "reapply");
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 

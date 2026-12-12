@@ -36,7 +36,7 @@ module path_demo {
         out = out + digit(bool_to_int(set_cwd(here +
             "/no/such/directory")));
         out = out + digit(bool_to_int(set_cwd("")));
-        out = out + digit(inq_dir_error(reason));
+        out = out + digit(bool_to_int(inq_dir_error(reason)));
         out = out + digit(bool_to_int(inq_cwd(again)));
         if (here == again) {
             out = out + " same";

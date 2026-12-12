@@ -99,7 +99,9 @@ module core_files {
     static void identify(int token, string name, int final_status)
     {
         int id = job_start(["/bin/sh", "-c",
-                            "stat -c '%s %Y' \"$1\" 2>/dev/null", "sh",
+                            "stat -c '%s ' \"$1\" 2>/dev/null | tr -d '\\n'; " +
+                            "sleep 0.15; stat -c '%Y' \"$1\" 2>/dev/null",
+                            "sh",
                             real(name)], [], "",
                            ["core_files::job_text", "",
                             "core_files::on_stat_end"], "", 0, 0, "");
@@ -135,6 +137,18 @@ module core_files {
             id = job_start(["/bin/sh", "-c", "exit 5"], [], "",
                            ["", "", "core_files::on_read_end"], "", 0, 0,
                            "");
+            map_set(tokens, key(id), token);
+            map_set(paths, key(id), name);
+            return;
+        }
+        // The read of "echo:vanish.txt" removes the file after the read, so
+        // that the look at its identity finds no file.
+        if (real(name) == "vanish.txt") {
+            id = job_start(["/bin/sh", "-c",
+                            "cat \"$1\"; rm -f \"$1\"", "sh", real(name)],
+                           [], "",
+                           ["core_files::on_read_out", "",
+                            "core_files::on_read_end"], "", 0, 0, "");
             map_set(tokens, key(id), token);
             map_set(paths, key(id), name);
             return;
@@ -236,7 +250,7 @@ module core_files {
             return r;
         }
         write_file_lines("src.txt", ["alpha", "beta"]);
-        if (edit_file("echo:src.txt") != 1) {
+        if (!edit_file("echo:src.txt")) {
             return "edit_file of a handled name";
         }
         return "";
@@ -265,7 +279,7 @@ module core_files {
     string new_start(void)
     {
         finished = 0;
-        if (edit_file("echo:missing.txt") != 1) {
+        if (!edit_file("echo:missing.txt")) {
             return "edit_file of a missing file";
         }
         return "";
@@ -291,7 +305,7 @@ module core_files {
     string save_start(void)
     {
         finished = 0;
-        if (edit_file("echo:src.txt") != 1) {
+        if (!edit_file("echo:src.txt")) {
             return "edit_file again";
         }
         return "";
@@ -316,7 +330,7 @@ module core_files {
     {
         finished = 0;
         buffer_set_lines(1, 0, ["gamma", "delta", "epsilon"]);
-        if (write_buffer() != 1) {
+        if (!write_buffer()) {
             return "write_buffer of a handled name";
         }
         return "";
@@ -345,7 +359,7 @@ module core_files {
     string named_start(void)
     {
         finished = 0;
-        if (edit_file("echo:alias.txt") != 1) {
+        if (!edit_file("echo:alias.txt")) {
             return "edit_file of an alias";
         }
         return "";
@@ -369,7 +383,7 @@ module core_files {
     {
         finished = 0;
         write_file_lines("ro.txt", ["fixed"]);
-        if (edit_file("echo:ro.txt") != 1) {
+        if (!edit_file("echo:ro.txt")) {
             return "edit_file of a read only file";
         }
         return "";
@@ -392,7 +406,7 @@ module core_files {
     string failed_start(void)
     {
         finished = 0;
-        if (edit_file("echo:bad.txt") != 1) {
+        if (!edit_file("echo:bad.txt")) {
             return "edit_file of a name which cannot be read";
         }
         return "";
@@ -407,6 +421,89 @@ module core_files {
 
     string failed_check(void)
     {
+        return "";
+    }
+
+
+    // A write which fails (the directory is not there): the handler ends
+    // the operation with an error, and the buffer keeps its changes.
+    string wfail_open_start(void)
+    {
+        finished = 0;
+        if (!edit_file("echo:nodir/x.txt")) {
+            return "edit_file of a new file in a missing directory";
+        }
+        return "";
+    }
+
+
+    bool wfail_open_done(void)
+    {
+        return finished >= 1;
+    }
+
+
+    string wfail_open_check(void)
+    {
+        return "";
+    }
+
+
+    string wfail_write_start(void)
+    {
+        finished = 0;
+        buffer_set_lines(1, 0, ["not written"]);
+        if (!write_buffer()) {
+            return "write_buffer of a handled name";
+        }
+        return "";
+    }
+
+
+    bool wfail_write_done(void)
+    {
+        return finished >= 1;
+    }
+
+
+    string wfail_write_check(void)
+    {
+        if (!inq_modified()) {
+            return "a failed write must leave the changes";
+        }
+        return "";
+    }
+
+
+    // A file which is gone when its identity is asked (the read of
+    // "echo:vanish.txt" removes the file after it has read it): the handler
+    // says that the file does not exist.
+    string vanish_start(void)
+    {
+        finished = 0;
+        set_modified(0);
+        write_file_lines("vanish.txt", ["here", "and there"]);
+        if (!edit_file("echo:vanish.txt")) {
+            return "edit_file of a file which vanishes";
+        }
+        return "";
+    }
+
+
+    bool vanish_done(void)
+    {
+        return finished >= 1;
+    }
+
+
+    string vanish_check(void)
+    {
+        list l;
+
+        buffer_get_lines(1, 2, l);
+        if (list_join(l, ",") != "here,and there") {
+            return "the text of the vanished file: " + list_join(l, ",");
+        }
         return "";
     }
 

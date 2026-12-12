@@ -37,7 +37,7 @@ module remote {
     int files;          // Map: NAME|id and NAME|set, what was read or written.
     int quest;          // Map of the number of a question to its kind.
     int next_op;        // The number of the last operation.
-    int asking;         // Not zero when the question service runs.
+    bool asking;        // True when the question service runs.
     int asked;          // Whether the service was tried.
     int active;         // The operations on files which have not ended.
     list found_unused;  // The groups of a pattern which is only tested.
@@ -238,7 +238,7 @@ module remote {
         string config;
 
         a = ["ssh", "-T", "-o", "ConnectTimeout=20"];
-        if (asking != 0) {
+        if (asking) {
             if (watch != 0) {
                 a += ["-o", "ControlMaster=no", "-o", "BatchMode=yes"];
             } else {
@@ -344,10 +344,6 @@ module remote {
         kind = get(n, "kind");
         token = geti(n, "token");
         put(n, "over", "1");
-        if (kind == "master" || kind == "probe") {
-            forget(n);
-            return;
-        }
         if (kind == "dir") {
             dir_over(n, 0, "", why);
             return;
@@ -403,7 +399,7 @@ module remote {
             flags = flags_write();
         }
         env = [];
-        if (asking != 0) {
+        if (asking) {
             env = askpass_env(get(n, "tag"));
         }
         id = job_start(ssh_argv(get(n, "host"), script_of(n),
@@ -495,7 +491,7 @@ module remote {
         int state;
 
         host = get(n, "host");
-        if (asking == 0 || geti(n, "watch") != 0) {
+        if (!asking || geti(n, "watch") != 0) {
             launch(n);
             return;
         }
@@ -570,7 +566,7 @@ module remote {
     {
         string why;
 
-        if (askpass_was_cancelled(get(n, "tag")) != 0) {
+        if (askpass_was_cancelled(get(n, "tag"))) {
             return "cancelled: the question of ssh was not answered.";
         }
         why = tagged(stdout_text, "B-ERR");
@@ -672,12 +668,12 @@ module remote {
 
 
     /* The handlers of the jobs get the number of the operation as the tag
-     * which job_start was given. */
+     * which job_start was given.  The core delivers the events of a job in
+     * order and the last one is the end, and an operation is forgotten only
+     * when its job has ended (or never started), so the handlers always
+     * find the operation. */
     static void on_out(int id, string hex, int n)
     {
-        if (get(n, "kind") == "") {
-            return;
-        }
         if (get(n, "kind") == "open") {
             open_out(n, hex);
         } else if (get(n, "kind") == "master") {
@@ -698,9 +694,6 @@ module remote {
     {
         string old;
 
-        if (get(n, "kind") == "") {
-            return;
-        }
         old = get(n, "err") + text;
         if (strlen(old) > 4096) {
             old = substr(old, strlen(old) - 4095, 4096);
@@ -977,7 +970,7 @@ module remote {
         if (pos != 0) {
             text = substr(stdout_text, pos + 7, strlen(stdout_text));
         }
-        if (dircache_put(whole, text) == 0) {
+        if (!dircache_put(whole, text)) {
             inq_dir_error(why);
             dir_over(n, 0, asked, why);
             return;
@@ -1058,9 +1051,6 @@ module remote {
         string stdout_text;
         bool failed;
 
-        if (get(n, "kind") == "") {
-            return;
-        }
         failed = status != 0 || signaled != 0;
         put(n, "over", "1");
         if (get(n, "kind") != "open") {
@@ -1226,7 +1216,7 @@ module remote {
         int n;
 
         why = check_name(name);
-        if (why != "" || asking != 0 && host_state(host_of(name)) != 2) {
+        if (why != "" || asking && host_state(host_of(name)) != 2) {
             file_op_done(token, 2, "");
             return;
         }
@@ -1269,7 +1259,7 @@ module remote {
         int i;
 
         ensure_questions();
-        if (asking != 0 && host_state(host) != 2) {
+        if (asking && host_state(host) != 2) {
             if (host_state(host) == 0) {
                 connect_host(host);
             }
@@ -1629,8 +1619,8 @@ module remote {
         string name;
         string why;
 
-        if (prompt_read("Remote file (/ssh:user@host:/path): ", "remote",
-                         "none", "", name) == 0) {
+        if (!prompt_read("Remote file (/ssh:user@host:/path): ", "remote",
+                          "none", "", name)) {
             error("Cancelled.");
 
             return;

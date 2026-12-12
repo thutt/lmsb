@@ -1506,6 +1506,221 @@ test_dired_changes(void)
 }
 
 
+/* Open the remote directory "DIR" of the data directory in dired (the cursor
+ * is on its first file, which is called "f1"). */
+static void
+open_remote_dired(const char *directory)
+{
+    char file[PATH_MAX];
+    char leaf[PATH_MAX];
+    char name[PATH_MAX];
+    char text[TEXT_MAX];
+
+    snprintf(leaf, sizeof leaf, "%s/f1", directory);
+    path_in(file, sizeof file, data, leaf);
+    remote_name(name, sizeof name, "kplain", file);
+    CHECK(editor_open(&ed, name, text, sizeof text) == FILES_PENDING);
+    wait_jobs();
+    run("dired::here");
+    wait_jobs();
+}
+
+
+/* Queue the answer of a prompt: the field is emptied first. */
+static void
+queue_answer(const char *text)
+{
+    script_reset(&keys);
+    script_key(&keys, "Ctrl-u", "\025", MOD_CTRL);
+    script_type(&keys, text);
+    script_key(&keys, "Enter", "\r", 0);
+}
+
+
+/* Press a key which asks one question, with the answer. */
+static void
+key_answer(const char *key, const char *text)
+{
+    queue_answer(text);
+    send_key(key, key);
+}
+
+
+/* The keys of dired on a remote directory which the other tests do not
+ * reach: a change which is still being made, a change which fails, a
+ * buffer which goes before the end of a change, the directory drawn again,
+ * a directory which cannot be read, and names with a tilde. */
+static void
+test_dired_remote_gaps(void)
+{
+    struct passwd *pw = getpwuid(getuid());
+    char path[PATH_MAX];
+    char other[PATH_MAX];
+    char name[PATH_MAX * 2];
+    char home[PATH_MAX];
+    struct stat info;
+    const char *busy = "Changes on the other system are still being made.";
+    size_t i;
+
+    CHECK(pw != NULL);
+    if (pw == NULL) {
+        return;
+    }
+    snprintf(home, sizeof home, "%s", pw->pw_dir);
+    path_in(path, sizeof path, data, "gg");
+    CHECK(mkdir(path, 0700) == 0);
+    path_in(other, sizeof other, data, "hh");
+    CHECK(mkdir(other, 0700) == 0);
+    for (i = 1; i <= 6; i++) {
+        char file[PATH_MAX];
+        char leaf[16];
+
+        snprintf(leaf, sizeof leaf, "f%zu", i);
+        path_in(file, sizeof file, path, leaf);
+        write_file(file, "x\n", 2);
+        path_in(file, sizeof file, other, leaf);
+        write_file(file, "x\n", 2);
+    }
+    run("dired::key_quit");
+    open_remote_dired("gg");
+    CHECK(line_has("f1"));
+
+    /* While a deletion is being made no other change starts. */
+    run("rprobe::goto_line 3");
+    send_key("d", "d");
+    script_reset(&keys);
+    script_key(&keys, "y", "y", 0);
+    send_key("x", "x");
+    CHECK(strstr(last_message(), "Working on the other system.") != NULL);
+    send_key("x", "x");
+    CHECK(strcmp(last_message(), busy) == 0);
+    send_key("R", "R");
+    CHECK(strcmp(last_message(), busy) == 0);
+    send_key("C", "C");
+    CHECK(strcmp(last_message(), busy) == 0);
+    send_key("+", "+");
+    CHECK(strcmp(last_message(), busy) == 0);
+    send_key("M", "M");
+    CHECK(strcmp(last_message(), busy) == 0);
+    wait_jobs();
+    path_in(name, sizeof name, path, "f1");
+    CHECK(access(name, F_OK) != 0);
+    CHECK(strstr(last_message(), "Deleted 1 file.") != NULL);
+
+    /* The buffer is closed before the deletion ends: the report is still
+     * made, and the directory is not drawn. */
+    run("rprobe::goto_line 3");
+    send_key("d", "d");
+    script_reset(&keys);
+    script_key(&keys, "y", "y", 0);
+    send_key("x", "x");
+    send_key("q", "q");
+    wait_jobs();
+    path_in(name, sizeof name, path, "f2");
+    CHECK(access(name, F_OK) != 0);
+    CHECK(strstr(last_message(), "Deleted 1 file.") != NULL);
+
+    /* A rename to a name which exists fails on the other end. */
+    open_remote_dired("gg");
+    run("rprobe::goto_line 3");
+    key_answer("R", "f4");
+    wait_jobs();
+    CHECK(strstr(last_message(), "0 done, 1 failed: ") != NULL);
+    CHECK(strstr(last_message(), "The target exists") != NULL);
+    path_in(name, sizeof name, path, "f3");
+    CHECK(access(name, F_OK) == 0);
+
+    /* A directory which the other end cannot make (a directory without
+     * the right to write is not stopping the super user, who has none to
+     * lose). */
+    if (geteuid() != 0) {
+        CHECK(chmod(path, 0500) == 0);
+        key_answer("+", "unmade");
+        wait_jobs();
+        CHECK(strstr(last_message(), "Permission denied") != NULL);
+        CHECK(chmod(path, 0700) == 0);
+        path_in(name, sizeof name, path, "unmade");
+        CHECK(access(name, F_OK) != 0);
+    }
+
+    /* The tilde of a whole remote name is the home directory there; the
+     * tilde of a user which is not known (the prompt leaves it, and the name
+     * is taken in the directory of the buffer) stays as it is, and the other
+     * end reports it. */
+    fetch_remote("/ssh:kplain:~");
+    /* The home directory is climbed with ".." up to the root, so that the
+     * file goes into the data directory and not into the real home. */
+    snprintf(name, sizeof name, "/ssh:kplain:~");
+    for (i = 0; home[i] != '\0'; i++) {
+        if (home[i] == '/' && home[i + 1] != '\0') {
+            strcat(name, "/..");
+        }
+    }
+    strcat(name, path);
+    strcat(name, "/gap-moved");
+    run("rprobe::goto_line 3");
+    key_answer("R", name);
+    wait_jobs();
+    path_in(name, sizeof name, path, "gap-moved");
+    CHECK(stat(name, &info) == 0);
+    CHECK(strstr(last_message(), "Renamed 1 file.") != NULL);
+    run("rprobe::goto_line 3");
+    key_answer("R", "~nosuchuser_c212/gap");
+    wait_jobs();
+    CHECK(strstr(last_message(), "unknown user nosuchuser_c212") != NULL);
+    CHECK(strstr(last_message(), "0 done, 1 failed") != NULL);
+
+    /* The directory drawn again is read again. */
+    path_in(name, sizeof name, path, "f5");
+    CHECK(unlink(name) == 0);
+    CHECK(line_has("f5"));
+    send_key("g", "g");
+    wait_jobs();
+    CHECK(!line_has("f5"));
+    CHECK(line_has("f6"));
+
+    /* The buffer is closed before the directory comes back. */
+    send_key("g", "g");
+    send_key("q", "q");
+    wait_jobs();
+
+    /* A directory which has gone since it was drawn is told, and the
+     * buffer keeps what it showed. */
+    open_remote_dired("hh");
+    CHECK(line_has("f6"));
+    for (i = 1; i <= 6; i++) {
+        char leaf[16];
+
+        snprintf(leaf, sizeof leaf, "f%zu", i);
+        path_in(name, sizeof name, other, leaf);
+        CHECK(unlink(name) == 0);
+    }
+    CHECK(rmdir(other) == 0);
+    send_key("g", "g");
+    wait_jobs();
+    CHECK(strstr(last_message(), "hh") != NULL);
+    CHECK(line_has("f6"));
+    send_key("q", "q");
+
+    /* A directory which is not there cannot be shown. */
+    path_in(name, sizeof name, data, "nowhere");
+    snprintf(other, sizeof other, "/ssh:kplain:%.4000s", name);
+    queue_answer(other);
+    run("dired::open");
+    wait_jobs();
+    CHECK(strstr(last_message(), "nowhere") != NULL);
+
+    /* A directory with a tilde is shown under its whole name. */
+    queue_answer("/ssh:kplain:~");
+    run("dired::open");
+    wait_jobs();
+    snprintf(other, sizeof other, "dired: /ssh:kplain:%.4000s", home);
+    run("rprobe::buffer");
+    CHECK(strcmp(result_text, other) == 0);
+    send_key("q", "q");
+}
+
+
 /* ---- A command on the other end ---- */
 
 /* Write a script into the data directory (both ends see it, because the
@@ -2122,6 +2337,7 @@ main(void)
     test_place();
     test_changes();
     test_dired_changes();
+    test_dired_remote_gaps();
     test_commands();
     test_terminal_line();
     test_table_build();

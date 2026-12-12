@@ -199,13 +199,14 @@ prim_raise_anchor(struct macro_call *call)
     marks_raise(&state->marks);
     other_command(state);
 
-    return macro_return_int(call, marked);
+    return macro_return_bool(call, marked != 0);
 }
 
 
 /* The primitive mark (kind): the key Alt-M of the original.  With no mark it
  * drops one; with a mark of the same kind it takes the mark away; with a mark
- * of another kind it changes the kind.  Returns 1 if there is a mark after. */
+ * of another kind it changes the kind.  Returns true if there is a mark after.
+ */
 static int
 prim_mark(struct macro_call *call)
 {
@@ -228,7 +229,7 @@ prim_mark(struct macro_call *call)
     }
     other_command(state);
 
-    return macro_return_int(call, marked);
+    return macro_return_bool(call, marked != 0);
 }
 
 
@@ -417,8 +418,8 @@ prim_cut(struct macro_call *call)
 
 
 /* The primitive delete_block: delete the marked block without putting it in
- * the scrap, and unmark it.  Returns 1 if a block was deleted, 0 if no block
- * is marked. */
+ * the scrap, and unmark it.  Returns true if a block was deleted, false if no
+ * block is marked. */
 static int
 prim_delete_block(struct macro_call *call)
 {
@@ -429,15 +430,15 @@ prim_delete_block(struct macro_call *call)
 
     /* A refusal keeps the mark. */
     if (buffer_refuse(state->buffer) != 0) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     other_command(state);
     if (marks_block(&state->marks, line, column, &block) != 0) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     marks_raise(&state->marks);
     if (block.empty != 0) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (scrap_delete(state->buffer, &block, &line, &column) != 0) {
         return macro_fail(call, "delete_block failed (position or memory)");
@@ -446,7 +447,7 @@ prim_delete_block(struct macro_call *call)
     macro_call_message(call, 0, block.kind == MARK_COLUMN ?
                        "Columns deleted." : "Block deleted.");
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -514,7 +515,7 @@ prim_inq_scrap_text(struct macro_call *call)
             return 1;
         }
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     text = malloc(length + 1);
     if (text == NULL) {
@@ -529,7 +530,7 @@ prim_inq_scrap_text(struct macro_call *call)
         return 1;
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 

@@ -36,7 +36,7 @@ module dialog_demo {
         dialog_get(handle, "mode", mode);
         return name + " " + wrap + " " + mode + " " +
             sprintf_int(dialog_get_int(handle, "count")) + " " +
-            sprintf_int(dialog_run(handle, button)) +
+            sprintf_int(bool_to_int(dialog_run(handle, button))) +
             dialog_free_text(handle);
     }
 
@@ -62,9 +62,9 @@ module dialog_demo {
         int a = ask_key("Sure?", "yn");
         int b = menu_run("Menu", ["&One", "Two"]);
         int c = choice_list("Pick", ["x", "y"], 1);
-        int d = prompt_read("Name: ", "names", "none", "", line);
+        bool d = prompt_read("Name: ", "names", "none", "", line);
 
         return sprintf_int(a) + sprintf_int(b) + sprintf_int(c) +
-            sprintf_int(d);
+            sprintf_int(bool_to_int(d));
     }
 }

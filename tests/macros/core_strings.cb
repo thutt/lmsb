@@ -321,13 +321,13 @@ module core_strings {
         if (buffer_append_hex(9999, "41") || inq_core_error() == "") {
             return "buffer_append_hex of a missing buffer";
         }
-        if (inq_modified() == 0) {
+        if (!inq_modified()) {
             return "the buffer must be modified";
         }
-        if (buffer_mark_saved(0) != 1 || inq_modified() != 0) {
+        if (!buffer_mark_saved(0) || inq_modified()) {
             return "buffer_mark_saved";
         }
-        if (buffer_mark_saved(9999) != 0) {
+        if (buffer_mark_saved(9999)) {
             return "buffer_mark_saved of a missing buffer";
         }
         if (!write_file_lines("lines.txt", ["alpha", "beta", 3])) {
@@ -346,7 +346,7 @@ module core_strings {
         buffer_append_hex(0, "410d0a42");
         buffer_mark_saved(0);
         if (!buffer_write_file(0, "copies/deep/buffer.txt") ||
-            inq_modified() != 0) {
+            inq_modified()) {
             return "buffer_write_file: " + inq_core_error();
         }
         n = buffer_line_count();
@@ -359,7 +359,7 @@ module core_strings {
             return "file_mtime of a missing file";
         }
         if (!buffer_read_file(0, "lines.txt") ||
-            buffer_line_count() != 3 || inq_modified() != 0) {
+            buffer_line_count() != 3 || inq_modified()) {
             return "buffer_read_file: " + inq_core_error();
         }
         buffer_get_lines(1, 3, l);
@@ -434,11 +434,11 @@ module core_strings {
             strlen(string_hash("/a/b.c")) != 16) {
             return "string_hash: " + string_hash("a");
         }
-        if (inq_pid() <= 1 || pid_alive(inq_pid()) == 0 || pid_alive(1) == 0) {
+        if (inq_pid() <= 1 || !pid_alive(inq_pid()) || !pid_alive(1)) {
             return "pid_alive of live processes";
         }
-        if (pid_alive(0) != 0 || pid_alive(-5) != 0 ||
-            pid_alive(2000000000) != 0) {
+        if (pid_alive(0) || pid_alive(-5) ||
+            pid_alive(2000000000)) {
             return "pid_alive of a process which is not there";
         }
         file_realpath("/usr/../usr/bin/nonesuch-file", whole);

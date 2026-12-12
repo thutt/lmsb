@@ -25,8 +25,13 @@
 # REPORT is the output of lmsbcb --coverage (scripts/lmsb-check-macros
 # --coverage).  EXCEPTIONS lists the lines which no test runs and which are
 # marked "not testable": one line for each, with the macro, the line and a
-# reason, as "module::macro LINE reason".  The checks are:
-# 1. the summary line of the report agrees with the lines of the report;
+# reason, as "module::macro LINE reason".  A line "module::macro all COUNT
+# reason" marks every line of that macro which never ran; COUNT must be the
+# number of those lines, so that the exception goes stale when a test runs
+# part of the macro.  The checks are:
+# 1. the summary line of the report agrees with the lines of the report (a
+#    line which starts with a number sign is a comment: the merged report
+#    lists the window scripts so);
 # 2. every line of the exceptions file is well formed, has a reason, is not
 #    repeated, and names a line which the report gives as "never": a line
 #    which runs needs no exception, and a line which is not in the report is
@@ -42,6 +47,7 @@ LINE = re.compile(r"^([A-Za-z_]\w*::[A-Za-z_]\w*):(\d+): (ran|never)$")
 SUMMARY = re.compile(r"^lmsbcb: coverage of (\d+) macros, (\d+) lines, "
                      r"(\d+) never run$")
 EXCEPTION = re.compile(r"^([A-Za-z_]\w*::[A-Za-z_]\w*) (\d+) (\S.*)$")
+WHOLE = re.compile(r"^([A-Za-z_]\w*::[A-Za-z_]\w*) all (\d+) (\S.*)$")
 
 
 def read_report(lines):
@@ -50,6 +56,8 @@ def read_report(lines):
     summary = None
     problems = []
     for text in lines:
+        if text.startswith("#"):
+            continue
         match = LINE.match(text)
         if match is not None:
             key = (match.group(1), int(match.group(2)))
@@ -68,11 +76,23 @@ def read_report(lines):
 
 
 def read_exceptions(lines):
-    """Return (exceptions, problems) where exceptions is a set of keys."""
+    """Return (exceptions, wholes, problems).
+
+    exceptions is a set of (macro, line) keys; wholes maps a macro to the
+    count which its line "macro all COUNT reason" gives.
+    """
     found = set()
+    wholes = {}
     problems = []
     for number, text in enumerate(lines, 1):
         if text.strip() == "" or text.startswith("#"):
+            continue
+        whole = WHOLE.match(text)
+        if whole is not None:
+            if whole.group(1) in wholes:
+                problems.append("exceptions:%d: repeated: %s all" %
+                                (number, whole.group(1)))
+            wholes[whole.group(1)] = int(whole.group(2))
             continue
         match = EXCEPTION.match(text)
         if match is None:
@@ -85,13 +105,13 @@ def read_exceptions(lines):
                                                                 key[0],
                                                                 key[1]))
         found.add(key)
-    return found, problems
+    return found, wholes, problems
 
 
 def check(report_lines, exception_lines):
     """Return the list of problems, and the count of lines not excepted."""
     rows, summary, problems = read_report(report_lines)
-    exceptions, more = read_exceptions(exception_lines)
+    exceptions, wholes, more = read_exceptions(exception_lines)
     problems += more
     if summary is not None:
         macros = len(set(macro for macro, _ in rows))
@@ -112,8 +132,20 @@ def check(report_lines, exception_lines):
         elif rows[key]:
             problems.append("exceptions: %s:%d runs; it needs no exception"
                             % key)
+    never_of = {}
+    for key, ran in rows.items():
+        if not ran:
+            never_of[key[0]] = never_of.get(key[0], 0) + 1
+    for macro, count in sorted(wholes.items()):
+        if never_of.get(macro, 0) == 0:
+            problems.append("exceptions: %s all: nothing in it is never run"
+                            % macro)
+        elif never_of[macro] != count:
+            problems.append("exceptions: %s all %d: %d lines never run now"
+                            % (macro, count, never_of[macro]))
     unlisted = sum(1 for key, ran in rows.items()
-                   if not ran and key not in exceptions)
+                   if not ran and key not in exceptions and
+                   key[0] not in wholes)
     return problems, unlisted
 
 
@@ -123,8 +155,17 @@ def selftest():
     problems, unlisted = check(report, ["m::b 2 not testable: a stub"])
     assert problems == [], problems
     assert unlisted == 1, unlisted
+    problems, unlisted = check(report, ["m::a all 1 not testable: a stub"])
+    assert problems == [], problems
+    assert unlisted == 1, unlisted
+    problems, _ = check(report, ["m::a all 2 stale count"])
+    assert any("never run now" in p for p in problems), problems
+    problems, _ = check(report, ["m::c all 1 no such macro"])
+    assert any("nothing in it" in p for p in problems), problems
     problems, _ = check(report, ["m::a 3 wrong: it runs"])
     assert any("runs" in p for p in problems), problems
+    problems, _ = check(report + ["# window script xdemo: ran"], [])
+    assert problems == [], problems
     problems, _ = check(report, ["m::c 1 stale: no line"])
     assert any("not a line" in p for p in problems), problems
     problems, _ = check(report, ["m::a 4"])

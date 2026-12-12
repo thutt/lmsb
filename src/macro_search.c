@@ -861,12 +861,12 @@ prim_inq_search_tag(struct macro_call *call)
         return 1;
     }
 
-    return macro_return_int(call, state->tags[n] != NULL);
+    return macro_return_bool(call, state->tags[n] != NULL);
 }
 
 
 /* inq_search_pattern (search, translate, replacement): the last patterns.
- * Returns 1 if there has been a search. */
+ * Returns true if there has been a search. */
 static int
 prim_inq_search_pattern(struct macro_call *call)
 {
@@ -881,7 +881,7 @@ prim_inq_search_pattern(struct macro_call *call)
         return 1;
     }
 
-    return macro_return_int(call, state->have_search);
+    return macro_return_bool(call, state->have_search != 0);
 }
 
 

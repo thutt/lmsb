@@ -1211,9 +1211,9 @@ prim_get_parm(struct macro_call *call)
         if (macro_out_value(call, 1, &frame->args[n].value) != 0) {
             return 1;
         }
-        return macro_return_int(call, 1);
+        return macro_return_bool(call, true);
     }
-    return macro_return_int(call, 0);
+    return macro_return_bool(call, false);
 }
 
 
@@ -1352,7 +1352,7 @@ prim_load_macro(struct macro_call *call)
 /*
  * delete_macro (file): take a loaded module out of the engine.  The argument
  * is the name of the module or of its file; a directory and an extension are
- * ignored.  Returns 1, or 0 with a message if no such module is loaded.
+ * ignored.  Returns true, or false with a message if no such module is loaded.
  */
 static int
 prim_delete_macro(struct macro_call *call)
@@ -1363,10 +1363,10 @@ prim_delete_macro(struct macro_call *call)
     if (macro_delete_module(call->engine, name) != 0) {
         macro_call_message(call, 1, "delete_macro: macro isn't loaded.");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -1393,7 +1393,7 @@ prim_inq_called(struct macro_call *call)
 /*
  * set_calling_name (name): the macros which the running macro calls from now
  * on get this name from inq_called, until the running macro returns.  "" says
- * that no macro called them.  Returns 1, or 0 outside of a macro.
+ * that no macro called them.  Returns true, or false outside of a macro.
  */
 static int
 prim_set_calling_name(struct macro_call *call)
@@ -1404,7 +1404,7 @@ prim_set_calling_name(struct macro_call *call)
     char *copy;
 
     if (frame == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     copy = malloc(size);
     if (copy == NULL) {
@@ -1414,7 +1414,7 @@ prim_set_calling_name(struct macro_call *call)
     free(frame->called_as);
     frame->called_as = copy;
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 

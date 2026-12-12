@@ -168,7 +168,7 @@ VPATH := src:tests
 OBJ = $(O)/obj
 PROGRAM_OBJECTS = main args charwidth screen boxdraw ctldraw keynames buffer \
 	cursor xfront \
-	files prompt editor macro_lex macro_parse macro_vm macro_value \
+	files prompt editor macro_lex macro_parse macro_check macro_vm macro_value \
 	macro_lib macro_edit macro_files \
 	macro_system \
 	macro_core macro_events macro_timers macro_layers macro_jobs macro_socket macro_askpass macro_filehandler macro_maps macro_json macro_strings macro_bulk \
@@ -274,6 +274,9 @@ TESTS = test_screen test_keynames test_boxdraw test_buffer test_cursor \
 	test_langclasses \
 	test_startup \
 	test_reindent test_reformat \
+	test_reformat_edges \
+	test_keys_edges \
+	test_comment_edges \
 	test_phpps \
 	test_indent \
 	test_indentparams \
@@ -298,6 +301,7 @@ TESTS = test_screen test_keynames test_boxdraw test_buffer test_cursor \
 	test_askdialog \
 	test_sshd \
 	test_remdir \
+	test_remstand \
 	test_url \
 	test_mail \
 	test_mailmbox \
@@ -514,7 +518,8 @@ $(O)/lmsb-askpass: $(OBJ)/askpass_main.o $(OBJ)/askpass.o
 	$(CC) $(LDFLAGS_ALL) -o $@ $^
 
 $(O)/tests/test_askpass $(O)/tests/test_askdialog $(O)/tests/test_sshd \
-	$(O)/tests/test_remdir $(O)/tests/test_macro_core: \
+	$(O)/tests/test_remdir $(O)/tests/test_remstand \
+	$(O)/tests/test_macro_core: \
 	| $(O)/lmsb-askpass
 
 # The program lmsbcb is the macro compiler of lmsb; the command of the build for

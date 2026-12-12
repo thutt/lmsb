@@ -916,12 +916,12 @@ static const char probe_source[] =
     "    {\n"
     "        return set_cwd(path);\n"
     "    }\n"
-    "    int why(void)\n"
+    "    bool why(void)\n"
     "    {\n"
     "        s2 = \"\";\n"
     "        return inq_dir_error(s2);\n"
     "    }\n"
-    "    int read(string how, string question, string initial)\n"
+    "    bool read(string how, string question, string initial)\n"
     "    {\n"
     "        s1 = \"\";\n"
     "        return prompt_read(question, \"probe\", how, initial, s1);\n"
@@ -930,7 +930,7 @@ static const char probe_source[] =
     "    {\n"
     "        return create_buffer(title, file, 0);\n"
     "    }\n"
-    "    int scrap(void)\n"
+    "    bool scrap(void)\n"
     "    {\n"
     "        s1 = \"\";\n"
     "        return inq_scrap_text(s1, n1);\n"
@@ -1076,6 +1076,15 @@ test_cwd_primitives(void)
     CHECK(run("probe::cwd_get") == 0);
     CHECK(run("probe::why") == 1);
     CHECK(strstr(probe_text("s2"), "No such file or directory") != NULL);
+
+    /* The keys which show the directory and put it in the scrap give the
+     * reason as an error. */
+    run("cwd::pwd_key");
+    CHECK(editor.message_is_error == 1);
+    CHECK(strstr(editor.message, "No such file or directory") != NULL);
+    run("cwd::to_scrap");
+    CHECK(editor.message_is_error == 1);
+    CHECK_TEXT(editor.message, "The current directory cannot be found.");
     CHECK(chdir(here) == 0);
     CHECK(chdir(root) == 0);
 }

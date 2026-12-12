@@ -160,10 +160,23 @@ function main
     unset XDG_CONFIG_HOME XDG_STATE_HOME LMSB_MACRO_PATH;
     mkdir -p "${HOME}";
 
+    # The name of the work directory can be long, and the terminal breaks a
+    # line of the shell at the width of the window; the window is wide
+    # enough for a whole path and some text (a cell is at most 12 pixels
+    # wide).
+    wide=$((${#work} + 40));
+    if (( wide < 80 )); then
+        wide=80;
+    fi;
+    {
+        echo "window::columns = ${wide}";
+        echo "window::rows = 30";
+    } > "${LMSB_CONFIG}";
+
     shots="${1:-${work}}";
     mkdir -p "${shots}";
 
-    Xvfb -screen 0 1280x800x24 -nolisten tcp -displayfd 3 \
+    Xvfb -screen 0 $((wide * 12 + 100))x800x24 -nolisten tcp -displayfd 3 \
         3>"${work}/display" 2>"${work}/xvfb.log" &
     xvfb_pid=$!;
     wait_for "the display" file_has_display;

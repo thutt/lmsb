@@ -48,36 +48,23 @@ module session_ring {
     static int limit(void)
     {
         string value;
-        int n;
 
+        /* config_get gives the default for a value out of the range 0 to
+         * 100 of the key, so the number is always in it. */
         config_get("scrap::ring", "10", value);
-        n = atoi(value, 10);
-        if (n < 0) {
-            n = 0;
-        }
-        if (n > 100) {
-            n = 100;
-        }
 
-        return n;
+        return atoi(value, 10);
     }
 
 
     static int max_bytes(void)
     {
         string value;
-        int n;
 
+        /* As for the ring: the key allows 1 to 1048576 only. */
         config_get("scrap::ring_bytes", "65536", value);
-        n = atoi(value, 10);
-        if (n < 1) {
-            n = 1;
-        }
-        if (n > 1048576) {
-            n = 1048576;
-        }
 
-        return n;
+        return atoi(value, 10);
     }
 
 
@@ -188,8 +175,8 @@ module session_ring {
             } else {
                 sprintf(name, "%s.bad.%d", path, number);
             }
-            if (exist(name) == 0) {
-                if (rename_file(path, name) != 0) {
+            if (!exist(name)) {
+                if (rename_file(path, name)) {
                     return name;
                 }
 
@@ -244,7 +231,7 @@ module session_ring {
         texts = [];
         widths = [];
         path = ring_file();
-        if (path == "" || exist(path) == 0) {
+        if (path == "" || !exist(path)) {
             return;
         }
         if (read_file_lines(path, lines) < 0) {
@@ -414,7 +401,7 @@ module session_ring {
         trim();
         text = "";
         kind = 0;
-        if (inq_scrap_text(text, kind) == 0 || text == "" || kind == 0) {
+        if (!inq_scrap_text(text, kind) || text == "" || kind == 0) {
             return;
         }
         width = 0;

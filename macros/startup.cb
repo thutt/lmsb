@@ -180,8 +180,8 @@ module startup {
         string name;
 
         name = "";
-        if (prompt_read("Language (empty: by the file): ", "language", "none",
-                        "", name) == 0) {
+        if (!prompt_read("Language (empty: by the file): ", "language", "none",
+                         "", name)) {
             return 0;
         }
         return choose_language(name);
@@ -202,7 +202,7 @@ module startup {
     /* Give the buffer the parameters of its language again. */
     int reapply(void)
     {
-        if (reapply_language() == 0) {
+        if (!reapply_language()) {
             error("The buffer has no language.");
             return 0;
         }

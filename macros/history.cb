@@ -51,7 +51,7 @@ module history {
         count = state_history_count("recent");
         at = 0;
         while (at < count && list_count(found) < wanted) {
-            if (state_history_get("recent", at, path) != 0 &&
+            if (state_history_get("recent", at, path) &&
                 file_stat(path, information)) {
                 list_append(found, path);
             }
@@ -82,6 +82,6 @@ module history {
             return 0;
         }
 
-        return open_buffer(list_get(found, choice));
+        return bool_to_int(open_buffer(list_get(found, choice)));
     }
 }

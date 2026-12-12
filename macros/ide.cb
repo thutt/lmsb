@@ -181,7 +181,7 @@ module ide {
         string name;
         string reason;
 
-        if (read_string("Socket: ", name) != 0) {
+        if (read_string("Socket: ", name)) {
             reason = start_server(name);
             if (reason == "") {
                 message("Control server on %s.", where);
@@ -394,8 +394,8 @@ module ide {
             return;
         }
         buffer_watch(buffer, "ide::on_change");
-        if (inq_buffer_info(buffer, name, file, modified, scratch,
-                            views) == 0) {
+        if (!inq_buffer_info(buffer, name, file, modified, scratch,
+                             views)) {
             return;
         }
         t = json_new();
@@ -459,7 +459,7 @@ module ide {
     // A line was longer than the limit: answer, and close.
     static void on_long(int conn)
     {
-        socket_write(conn, error_answer("", "The request line is too long.") +
+        socket_write(conn, error_answer("The request line is too long.") +
                      "\n");
         forget_client(conn);
         socket_close(conn, 1);
@@ -475,14 +475,11 @@ module ide {
     }
 
 
-    static string error_answer(string id_text, string reason)
+    static string error_answer(string reason)
     {
         int t = json_new();
         string text;
 
-        if (id_text != "") {
-            json_set(t, ["id"], id_text);
-        }
         json_set_kind(t, ["ok"], "false");
         json_set(t, ["error"], reason);
         text = json_text(t, []);
@@ -514,17 +511,13 @@ module ide {
     }
 
 
-    // A string field as bytes (hexadecimal text in "hex").
-    static string string_arg(int t, string key, int required)
+    // A string field as bytes (hexadecimal text in "hex"); it is needed.
+    static string string_arg(int t, string key)
     {
         string kind = json_kind(t, [key]);
 
         if (kind == "" || kind == "null") {
-            if (required != 0) {
-                return "The field \"" + key + "\" is needed.";
-            }
-            hex = "";
-            return "";
+            return "The field \"" + key + "\" is needed.";
         }
         if (kind != "string") {
             return "The field \"" + key + "\" must be a string.";
@@ -604,7 +597,7 @@ module ide {
     // zero byte.  Gives the text, or "" and the reason in "bad".
     static string plain_arg(int t, string key, string what)
     {
-        string reason = string_arg(t, key, 1);
+        string reason = string_arg(t, key);
         string text;
 
         bad = "";
@@ -777,7 +770,7 @@ module ide {
         }
         hex = "";
         if (has_text != 0) {
-            reason = string_arg(t, "text", 1);
+            reason = string_arg(t, "text");
             if (reason != "") {
                 return reason;
             }
@@ -964,7 +957,7 @@ module ide {
             return reason;
         }
         force = bool_value;
-        if (!force && inq_modified() != 0) {
+        if (!force && inq_modified()) {
             return "The buffer has changes which are not saved; save first " +
                 "or give \"force\":true.";
         }
@@ -1037,15 +1030,16 @@ module ide {
         list ids = window_list();
         list fields;
         int i = 1;
+        int found = 0;
 
-        while (i <= list_count(ids)) {
+        while (i <= list_count(ids) && found == 0) {
             window_info(list_get(ids, i), fields);
             if (list_get(fields, 12) != 0) {
-                return list_get(ids, i);
+                found = list_get(ids, i);
             }
             i++;
         }
-        return 0;
+        return found;
     }
 
 
@@ -1101,7 +1095,7 @@ module ide {
         if (id == 0) {
             return "Name the buffer to close by its number.";
         }
-        if (inq_buffer_info(id, name, file, modified, scratch, views) == 0) {
+        if (!inq_buffer_info(id, name, file, modified, scratch, views)) {
             return "There is no buffer " + number_text(id) + ".";
         }
         if (!force && scratch == 0 && modified != 0) {
@@ -1453,15 +1447,15 @@ module ide {
         t = json_parse(text, 1, 1);
         if (t == 0) {
             reason = inq_core_error();
-            event_post("ide::answer", [conn, error_answer("", "Bad request: " +
-                                                          reason)]);
+            event_post("ide::answer", [conn, error_answer("Bad request: " +
+                                                      reason)]);
             return;
         }
         reason = check_request(t);
         if (reason != "") {
             json_free(t);
-            event_post("ide::answer", [conn, error_answer("", "Bad request: " +
-                                                          reason + ".")]);
+            event_post("ide::answer", [conn, error_answer("Bad request: " +
+                                                      reason + ".")]);
             return;
         }
         o = json_new();
@@ -1474,7 +1468,7 @@ module ide {
             json_free(o);
             json_free(t);
             event_post("ide::answer",
-                       [conn, error_answer("", "The id must be an integer " +
+                       [conn, error_answer("The id must be an integer " +
                                            "or a short string.")]);
             return;
         }

@@ -172,13 +172,13 @@ prim_set_font(struct macro_call *call)
     int64_t size = macro_arg_int(call, 1);
 
     if (ui == NULL || ui->set_font == NULL || size < 1 || size > 1000) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
 
-    return macro_return_int(call,
-                            ui->set_font(ui->context,
-                                         macro_arg_string(call, 0),
-                                         points_double(size)) == 0);
+    return macro_return_bool(call,
+                             ui->set_font(ui->context,
+                                          macro_arg_string(call, 0),
+                                          points_double(size)) == 0);
 }
 
 

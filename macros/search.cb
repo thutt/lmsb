@@ -87,7 +87,7 @@ module search {
     {
         string text;
 
-        if (prompt_read(label, history, "none", "", text) != 0) {
+        if (prompt_read(label, history, "none", "", text)) {
             if (text == "") {
                 text = default_text;
             }
@@ -379,17 +379,12 @@ module search {
     }
 
 
-    /* Search for the pattern so far from the cursor.  The cursor stays where
-     * it is if nothing is found. */
+    /* Search for the pattern so far (it is not empty) from the cursor.  The
+     * cursor stays where it is if nothing is found. */
     static void is_find(void)
     {
         int length;
 
-        if (is_pattern == "") {
-            is_found = true;
-            is_failing = false;
-            return;
-        }
         if (is_back) {
             is_found = search_back(is_pattern, 0, bool_to_int(!is_fold),
                                    length, 0) != 0;
@@ -540,7 +535,7 @@ module search {
     {
         int rows, columns;
 
-        if (inq_screen_size(rows, columns) == 0) {
+        if (!inq_screen_size(rows, columns)) {
             error("Incremental search needs a screen.");
             return;
         }

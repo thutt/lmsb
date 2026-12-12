@@ -41,7 +41,7 @@ module config_more {
             section + "|" + kind + text;
     }
 
-    int saved(void)
+    bool saved(void)
     {
         return state_save();
     }
@@ -82,6 +82,6 @@ module config_more {
     {
         insert("x");
         autosave::discard();
-        return inq_modified();
+        return bool_to_int(inq_modified());
     }
 }

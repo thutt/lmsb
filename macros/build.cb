@@ -164,15 +164,13 @@ module build {
 
     /* ---- Paths ---- */
 
-    /* The directory part of a path: "/a/b" gives "/a", "/a" gives "/". */
+    /* The directory part of a whole path: "/a/b" gives "/a", "/a" gives
+     * "/".  Every caller gives a path which starts with a slash. */
     static string directory_of(string path)
     {
         int at;
 
         at = rindex(path, "/");
-        if (at == 0) {
-            return ".";
-        }
         if (at == 1) {
             return "/";
         }
@@ -339,7 +337,7 @@ module build {
         level = -1;
         while (level < search_levels() - 1) {
             level++;
-            if (exist(dir + "/" + name) != 0) {
+            if (exist(dir + "/" + name)) {
                 return dir;
             }
             if (dir == "/" || dir == ".") {
@@ -372,10 +370,9 @@ module build {
         string rest;
         int kind;
 
-        if (string_match(line, "^([^ \t]*)[ \t]*([^ \t]*)[ \t]*(.*)$", 1, 1,
-                         found) == 0) {
-            return "a line has an extension, a condition and a command.";
-        }
+        /* The pattern matches every line, with empty parts at worst. */
+        string_match(line, "^([^ \t]*)[ \t]*([^ \t]*)[ \t]*(.*)$", 1, 1,
+                     found);
         extension = list_get(found, 2);
         condition = list_get(found, 3);
         rest = list_get(found, 4);
@@ -811,7 +808,7 @@ module build {
         while (i < n && found_table == 0) {
             i++;
             path = list_get(dirs, i) + "/tools/compile.txt";
-            if (exist(path) != 0) {
+            if (exist(path)) {
                 found_table = i;
                 if (read_file_lines(path, lines) < 0) {
                     message = "Cannot read " + path + ".";
@@ -1730,7 +1727,7 @@ module build {
         stops = 0;
         event_register("key_filter", "build::wait_key");
         while (state == 1) {
-            if (process_step() == 0 && stops == 0) {
+            if (!process_step() && stops == 0) {
                 user_stopped = 1;
                 job_kill(job, 1);
                 stops++;
@@ -1748,17 +1745,14 @@ module build {
      * working directory); "dir" is what the names of the errors are relative
      * to, and "pre" goes before the whole names of the errors (the name of
      * another computer, or ""); "foreground" waits for its end, see
-     * wait_end.  Returns "" or the sentence which says why it did not
-     * start. */
+     * wait_end.  compile_file has seen that no build runs.  Returns "" or
+     * the sentence which says why it did not start. */
     static string start_job(string line, string run_in, string cmd,
                             string dir, string pre, int only, bool foreground)
     {
         int id;
 
-        if (state == 1) {
-            return "A build is running; stop it first.";
-        }
-        if (foreground && run_in != "" && exist(run_in) == 0) {
+        if (foreground && run_in != "" && !exist(run_in)) {
             return "Cannot change to the directory " + run_in +
                 ": No such file or directory.";
         }

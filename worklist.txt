@@ -3358,7 +3358,7 @@ C211 done    [R1 p1] The roles dialog (Shift-Ctrl-F10) is confusing (owner,
              window (4), the keys on the buttons (5), and a full manual
              picture at the new layout (6).
 
-C212 open    [R1 p1] Test every macro, not only the ones the tests happen to run
+C212 done    [R1 p1] Test every macro, not only the ones the tests happen to run
              (owner, 2026-12-09: "create a worklist item to do a better job on
              testing the macros -- so that they are all run during some
              non-routine testing, perhaps?").  Why: the strict bool mode (C208)
@@ -3401,6 +3401,20 @@ C212 open    [R1 p1] Test every macro, not only the ones the tests happen to run
              check is the larger part, about 2 to 3 hours; the coverage run
              about 2).
 
+             Done (tasks 107 and 108): the static check knows the primitives
+             that give a bool (a sorted list in src/macro_check.c, kept equal
+             to the C source by tests/check_macro_types.py); 66 success-flag
+             primitives now give a bool, with their callers and tests; the
+             primitives which give a position, a count, an id, a state or the
+             old value of a setting, and the 38 which always give 1, stay int
+             (reasons in the commits).  lmsb-build macro-coverage merges the
+             unit report, the window scripts and the unit tests of C; every
+             window script runs in coverage mode; every never-run line of a
+             macro has a test or a line in tests/macro-coverage-exceptions.txt
+             (a few lines no test can make: memory exhausted, a file system
+             without modes; and the failure
+             paths of the check macros of tests/macros).  Dead code found on
+             the way was removed.
 C213 open    [R2 p5] A macro module that finds likely weaknesses in the
              program being edited (owner, 2026-12-10: "some sort of macro
              module that would help programmers").  The module is macros, so

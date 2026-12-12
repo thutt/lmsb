@@ -613,7 +613,7 @@ position_of(int64_t number)
 
 /* config_get (key, default, value): the value of the key goes to the variable
  * (the default when there is none, or when it is not good for a key which lmsb
- * knows).  Returns 1 if the key has a good value, else 0. */
+ * knows).  Returns true if the key has a good value, else false. */
 static int
 prim_config_get(struct macro_call *call)
 {
@@ -622,7 +622,7 @@ prim_config_get(struct macro_call *call)
     const char *key = macro_arg_string(call, 0);
 
     if (env == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     value = config_get(&env->config, key);
     if (value == NULL || config_value_good(key, value) == 0) {
@@ -630,18 +630,18 @@ prim_config_get(struct macro_call *call)
             return 1;
         }
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (macro_out_string(call, 2, value) != 0) {
         return 1;
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
-/* config_set (key, value): set a key in memory (config_save writes the
- * file).  Returns 1 if set, 0 for a bad key or value (a message tells). */
+/* config_set (key, value): set a key in memory (config_save writes the file).
+ * Returns true if set, false for a bad key or value (a message tells). */
 static int
 prim_config_set(struct macro_call *call)
 {
@@ -649,7 +649,7 @@ prim_config_set(struct macro_call *call)
     char text[300];
 
     if (env == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     switch (config_set(&env->config, macro_arg_string(call, 0),
                        macro_arg_string(call, 1))) {
@@ -662,7 +662,7 @@ prim_config_set(struct macro_call *call)
                                                   FILE_BACKUP_KEEP));
         }
 
-        return macro_return_int(call, 1);
+        return macro_return_bool(call, true);
     case CONFIG_SET_BAD_KEY:
         snprintf(text, sizeof text, "'%s' is not a good configuration key.",
                  macro_arg_string(call, 0));
@@ -679,11 +679,11 @@ prim_config_set(struct macro_call *call)
     }
     complain(call, text);
 
-    return macro_return_int(call, 0);
+    return macro_return_bool(call, false);
 }
 
 
-/* config_save (): write the configuration file.  Returns 1 or 0. */
+/* config_save (): write the configuration file.  Returns true or false. */
 static int
 prim_config_save(struct macro_call *call)
 {
@@ -691,15 +691,15 @@ prim_config_save(struct macro_call *call)
     char message[PATH_MAX + 200];
 
     if (env == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (config_save(&env->config, message, sizeof message) != CONFIG_OK) {
         complain(call, message);
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -761,7 +761,7 @@ prim_state_path(struct macro_call *call)
 
 /* state_save (): note the file of the editor with its place, and write the
  * state: the records of the files, the session of the project, the histories
- * and the scrap.  Returns 1 or 0. */
+ * and the scrap.  Returns true or false. */
 static int
 prim_state_save(struct macro_call *call)
 {
@@ -771,12 +771,12 @@ prim_state_save(struct macro_call *call)
     char name[PATH_MAX * 2];
 
     if (env == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (env->state_path[0] == '\0') {
         complain(call, "There is no state file name.");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     macro_windows_state_save(ed, &env->state);
     name[0] = '\0';
@@ -792,17 +792,17 @@ prim_state_save(struct macro_call *call)
                            ed->view->column + 1) != 0) {
             complain(call, "Out of memory.");
 
-            return macro_return_int(call, 0);
+            return macro_return_bool(call, false);
         }
     }
     session_prims_state_save(ed, env);
     if (write_state(env, message, sizeof message) != STATEDIR_OK) {
         complain(call, message);
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -891,21 +891,21 @@ prim_state_restore(struct macro_call *call)
 
 
 /* state_history_add (name, text): add to the history of that name.  Returns
- * 1 if added (an empty text is not added and gives 1), else 0. */
+ * true if added (an empty text is not added and gives true), else false. */
 static int
 prim_state_history_add(struct macro_call *call)
 {
     struct session_env *env = need_env(call);
 
     if (env == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
 
-    return macro_return_int(call,
-                            state_history_add(&env->state,
-                                              macro_arg_string(call, 0),
-                                              macro_arg_string(call, 1)) ==
-                            0);
+    return macro_return_bool(call,
+                             state_history_add(&env->state,
+                                               macro_arg_string(call, 0),
+                                               macro_arg_string(call, 1)) ==
+                             0);
 }
 
 
@@ -925,7 +925,7 @@ prim_state_history_count(struct macro_call *call)
 
 
 /* state_history_get (name, index, text): the entry with the number, the
- * newest being zero.  Returns 1 if there is one, else 0. */
+ * newest being zero.  Returns true if there is one, else false. */
 static int
 prim_state_history_get(struct macro_call *call)
 {
@@ -937,7 +937,7 @@ prim_state_history_get(struct macro_call *call)
         list = state_history_get(&env->state, macro_arg_string(call, 0));
     }
     if (list == NULL || index < 0 || conv_u64(index) >= list->count) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (macro_out_string(call, 2,
                          list->items[list->count - 1 -
@@ -945,7 +945,7 @@ prim_state_history_get(struct macro_call *call)
         return 1;
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -973,7 +973,7 @@ prim_state_bookmark_set(struct macro_call *call)
 
 
 /* state_bookmark_clear (number): remove the bookmark with the number from the
- * state.  Returns 1 if there was one, else 0. */
+ * state.  Returns true if there was one, else false. */
 static int
 prim_state_bookmark_clear(struct macro_call *call)
 {
@@ -981,12 +981,12 @@ prim_state_bookmark_clear(struct macro_call *call)
     int64_t number = macro_arg_int(call, 0);
 
     if (env == NULL || number < 0 || number >= STATE_MAX_MARKS) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
 
-    return macro_return_int(call,
-                            state_mark_clear(&env->state,
-                                             conv_int(number)) == 0);
+    return macro_return_bool(call,
+                             state_mark_clear(&env->state,
+                                              conv_int(number)) == 0);
 }
 
 
@@ -1016,7 +1016,7 @@ prim_state_bookmark_get(struct macro_call *call)
 
 
 /* state_scrap_set (type, text): keep the scrap for the next session (the text
- * is cut to a limit).  Returns 1 or 0. */
+ * is cut to a limit).  Returns true or false. */
 static int
 prim_state_scrap_set(struct macro_call *call)
 {
@@ -1024,13 +1024,13 @@ prim_state_scrap_set(struct macro_call *call)
     const char *text = macro_arg_string(call, 1);
 
     if (env == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
 
-    return macro_return_int(call,
-                            state_scrap_set(&env->state,
-                                            macro_arg_string(call, 0), text,
-                                            strlen(text)) == 0);
+    return macro_return_bool(call,
+                             state_scrap_set(&env->state,
+                                             macro_arg_string(call, 0), text,
+                                             strlen(text)) == 0);
 }
 
 
@@ -1055,25 +1055,25 @@ prim_state_scrap_get(struct macro_call *call)
 
 
 /* state_search_set (pattern, replacement, regex, case, block, backward).
- * Returns 1 or 0. */
+ * Returns true or false. */
 static int
 prim_state_search_set(struct macro_call *call)
 {
     struct session_env *env = need_env(call);
 
     if (env == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
 
-    return macro_return_int(call,
-                            state_search_set(&env->state,
-                                             macro_arg_string(call, 0),
-                                             macro_arg_string(call, 1),
-                                             macro_arg_int(call, 2) != 0,
-                                             macro_arg_int(call, 3) != 0,
-                                             macro_arg_int(call, 4) != 0,
-                                             macro_arg_int(call, 5) != 0) ==
-                            0);
+    return macro_return_bool(call,
+                             state_search_set(&env->state,
+                                              macro_arg_string(call, 0),
+                                              macro_arg_string(call, 1),
+                                              macro_arg_int(call, 2) != 0,
+                                              macro_arg_int(call, 3) != 0,
+                                              macro_arg_int(call, 4) != 0,
+                                              macro_arg_int(call, 5) != 0) ==
+                             0);
 }
 
 
@@ -1102,7 +1102,7 @@ prim_state_search_get(struct macro_call *call)
 
 /* state_section_set (name, text): keep a section of the state file for
  * another module; the text is its lines, separated by line ends (an empty
- * text removes the section).  Returns 1 or 0. */
+ * text removes the section).  Returns true or false. */
 static int
 prim_state_section_set(struct macro_call *call)
 {
@@ -1116,7 +1116,7 @@ prim_state_section_set(struct macro_call *call)
     int result;
 
     if (env == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     copy = malloc(strlen(text) + 1);
     lines = malloc((strlen(text) + 2) * sizeof *lines);
@@ -1125,7 +1125,7 @@ prim_state_section_set(struct macro_call *call)
         free(lines);
         complain(call, "Out of memory.");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     memcpy(copy, text, strlen(text) + 1);
     p = copy;
@@ -1158,12 +1158,12 @@ prim_state_section_set(struct macro_call *call)
                  "allowed.");
     }
 
-    return macro_return_int(call, result == 0);
+    return macro_return_bool(call, result == 0);
 }
 
 
 /* state_section_get (name, text): the lines of the section, joined with
- * line ends.  Returns 1 if the section exists, else 0. */
+ * line ends.  Returns true if the section exists, else false. */
 static int
 prim_state_section_get(struct macro_call *call)
 {
@@ -1177,7 +1177,7 @@ prim_state_section_get(struct macro_call *call)
         section = state_section_get(&env->state, macro_arg_string(call, 0));
     }
     if (section == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     for (i = 0; i < section->lines.count; i++) {
         total += strlen(section->lines.items[i]) + 1;
@@ -1186,7 +1186,7 @@ prim_state_section_get(struct macro_call *call)
     if (joined == NULL) {
         complain(call, "Out of memory.");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     joined[0] = '\0';
     for (i = 0; i < section->lines.count; i++) {
@@ -1200,7 +1200,7 @@ prim_state_section_get(struct macro_call *call)
     }
     free(joined);
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -1332,13 +1332,13 @@ prim_color_scheme_name(struct macro_call *call)
     struct session_env *env = need_env(call);
 
     if (env == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (macro_out_string(call, 0, env->scheme.name) != 0) {
         return 1;
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 

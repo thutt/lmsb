@@ -391,7 +391,8 @@ test_write_buffer(void)
 
     /* No file name: a message, the result 0, and the macro goes on. */
     fixture_start(&fx, "text\n");
-    CHECK(run(&fx, "int a = write_buffer(); return a + 10;") == 10);
+    CHECK(run(&fx, "int a = bool_to_int(write_buffer()); return a + "
+                   "10;") == 10);
     CHECK(message_has(&fx, "no file name", 1));
     CHECK(asked_count == 0);
     fixture_stop(&fx);
@@ -400,7 +401,8 @@ test_write_buffer(void)
     fixture_start(&fx, "text\n");
     CHECK(file_set_path(&fx.file, "/proc/b-none/x.txt", path, sizeof path) ==
           FILES_OK);
-    CHECK(run(&fx, "int a = write_buffer(); return a + 10;") == 10);
+    CHECK(run(&fx, "int a = bool_to_int(write_buffer()); return a + "
+                   "10;") == 10);
     CHECK(message_has(&fx, "/proc/b-none/x.txt", 1));
     CHECK(message_has(&fx, strerror(ENOENT), 1));
     fixture_stop(&fx);
@@ -619,15 +621,15 @@ test_edit_file(void)
     /* A directory, a name which is too long: the buffer is as it was, the
      * result is 0, a message, and the macro goes on. */
     fixture_start(&fx, "keep\n");
-    CHECK(run_path(&fx, "int a = edit_file(", directory, "); return a + 10;")
-          == 10);
+    CHECK(run_path(&fx, "int a = bool_to_int(edit_file(", directory,
+                   ")); return a + 10;") == 10);
     CHECK(message_has(&fx, "directory", 1));
     CHECK(buffer_is(fx.buffer, "keep\n"));
     CHECK(fx.file.path == NULL);
     memset(long_name, 'n', sizeof long_name - 1);
     long_name[sizeof long_name - 1] = '\0';
-    CHECK(run_path(&fx, "int a = edit_file(", long_name, "); return a + 10;")
-          == 10);
+    CHECK(run_path(&fx, "int a = bool_to_int(edit_file(", long_name,
+                   ")); return a + 10;") == 10);
     CHECK(message_has(&fx, "", 1));
     CHECK(buffer_is(fx.buffer, "keep\n"));
     fixture_stop(&fx);
@@ -638,7 +640,7 @@ test_edit_file(void)
     CHECK(run_error(&fx, "return edit_file();") == -999999);
     CHECK(message_has(&fx, "", 0));
     prompt_answer = path;
-    CHECK(run(&fx, "string n; if (read_string(\"Edit file: \", n) != 0) {"
+    CHECK(run(&fx, "string n; if (read_string(\"Edit file: \", n)) {"
               " return edit_file(n); } return 0;") == 1);
     CHECK(strstr(prompted, "Edit file") != NULL);
     CHECK(buffer_is(fx.buffer, "first\nfile\n"));
@@ -646,11 +648,11 @@ test_edit_file(void)
     CHECK(run(&fx, "return edit_file(\"\");") == 0);
     CHECK(message_has(&fx, "no file name", 1));
     CHECK(run(&fx, "string n = \"x\"; "
-              "if (read_string(\"Edit file: \", n) != 0) {"
+              "if (read_string(\"Edit file: \", n)) {"
               " return strlen(n) + 10; } return 0;") == 10);
     prompt_rc = 1;
     CHECK(run(&fx, "string n = \"x\"; "
-              "if (read_string(\"Edit file: \", n) != 0) {"
+              "if (read_string(\"Edit file: \", n)) {"
               " return 5; } return strlen(n);") == 1);
     CHECK(buffer_is(fx.buffer, "first\nfile\n"));
     fx.editor.prompt = NULL;
@@ -771,13 +773,13 @@ test_backup_names_output(void)
     snprintf(other, sizeof other, "%s/third.txt", directory);
     prompt_answer = other;
     CHECK(run(&fx, "string n; if (read_string(\"Enter new output file name: "
-              "\", n) != 0) { return output_file(n); } return 0;") == 1);
+              "\", n)) { return output_file(n); } return 0;") == 1);
     CHECK(strstr(prompted, "output file name") != NULL);
     CHECK_TEXT(fx.file.path, other);
     CHECK(run(&fx, "return write_buffer();") == 1);
     CHECK(file_is(other, "text\n"));
     fx.editor.prompt = NULL;
-    CHECK(run(&fx, "string n; if (read_string(\"x\", n) != 0) {"
+    CHECK(run(&fx, "string n; if (read_string(\"x\", n)) {"
               " return output_file(n); } return 0;") == 0);
     CHECK(strstr(last_message(&fx, &is_error), "") != NULL);
     fixture_stop(&fx);
@@ -894,12 +896,12 @@ test_file_system(void)
     /* The pattern: names without the directory, in order. */
     CHECK(run(&fx, "return file_pattern(\"*.txt\");") == 2);
     CHECK(run(&fx, "string n; int size; int day; int at; int mode; "
-              "if (find_file(n, size, day, at, mode) == 0 || n != "
+              "if (!find_file(n, size, day, at, mode) || n != "
               "\"edited.txt\") { return 1; } "
               "if (size != 5 || day < 20000000 || at < 0 || mode == 0) { "
               "return 2; } "
-              "if (find_file(n) == 0 || n != \"made.txt\") { return 3; } "
-              "if (find_file(n) != 0 || find_file() != 0) { return 4; } "
+              "if (!find_file(n) || n != \"made.txt\") { return 3; } "
+              "if (find_file(n) || find_file()) { return 4; } "
               "return 0;") == 0);
     CHECK(run(&fx, "return file_pattern(\"*.none\");") == 0);
     CHECK(run(&fx, "return find_file();") == 0);

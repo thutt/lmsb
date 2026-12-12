@@ -323,9 +323,6 @@ module colorcmd {
             return;
         }
         entry = color_role_entry(list_get(roles, role), which - 1);
-        if (entry < 0) {
-            return;
-        }
         if (field == 1) {
             dialog_set_int(handle, "bg", entry);
         } else if (field == 2) {
@@ -346,7 +343,7 @@ module colorcmd {
         string button;
         string text;
         int handle;
-        int ran;
+        bool ran;
         int background;
         int foreground;
         int title;
@@ -373,7 +370,7 @@ module colorcmd {
         done = 0;
         while (done == 0) {
             ran = dialog_run(handle, button);
-            if (ran == 0) {
+            if (!ran) {
                 dialog_free(handle);
 
                 return 0;
@@ -454,7 +451,7 @@ module colorcmd {
         int rows;
         int columns;
 
-        if (inq_screen_size(rows, columns) == 0) {
+        if (!inq_screen_size(rows, columns)) {
             error("The roles need a screen.");
 
             return 0;
@@ -468,7 +465,7 @@ module colorcmd {
         changed = 0;
         done = 0;
         while (done == 0) {
-            if (dialog_run(handle, button) == 0) {
+            if (!dialog_run(handle, button)) {
                 done = 1;
             } else if (button == "set") {
                 dialog_get(handle, "roles", name);

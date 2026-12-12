@@ -24,13 +24,13 @@
 
 module compile {
     /* Write the file first when it has changes, because the tool reads it
-     * from the disk.  Returns 1 if the build may go on. */
-    static int saved(void)
+     * from the disk.  Returns true if the build may go on. */
+    static bool saved(void)
     {
-        if (inq_modified() != 0) {
+        if (inq_modified()) {
             return write_buffer();
         }
-        return 1;
+        return true;
     }
 
 
@@ -94,7 +94,7 @@ module compile {
      * are found as the output comes in; Ctrl-N goes to the first. */
     void build_key(void)
     {
-        if (saved() != 0) {
+        if (saved()) {
             start("");
         }
     }
@@ -109,7 +109,7 @@ module compile {
     {
         int state;
 
-        if (saved() == 0) {
+        if (!saved()) {
             return false;
         }
         state = run("", 0);
@@ -126,8 +126,8 @@ module compile {
     {
         string command;
 
-        if (read_string("Build command: ", command) != 0) {
-            if (saved() != 0) {
+        if (read_string("Build command: ", command)) {
+            if (saved()) {
                 start(command);
             }
         } else {

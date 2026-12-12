@@ -136,7 +136,7 @@ module mail_mbox {
     {
         string path;
 
-        if (read_string("Mailbox file: ", path) == 0) {
+        if (!read_string("Mailbox file: ", path)) {
             error("Cancelled.");
 
             return;

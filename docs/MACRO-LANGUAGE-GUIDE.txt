@@ -325,7 +325,7 @@ more than one value: the primitives which fill a variable do the same.
               int sum = 0;
               int value;
 
-              while (get_parm(n, value) != 0) {
+              while (get_parm(n, value)) {
                   sum += value;
                   n++;
               }
@@ -392,7 +392,7 @@ variables.
               int n = 1;
 
               top_of_buffer();
-              while (down() != 0) {
+              while (down()) {
                   n++;
               }
               return n;

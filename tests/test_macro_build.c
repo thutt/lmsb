@@ -1010,6 +1010,11 @@ test_start_failure(void)
     CHECK(run(body) == 1);
     CHECK(compile_cmd("echo hi", 0) == 0);
     CHECK(engine_message_has("Cannot change to the directory"));
+
+    /* A background build is not checked first: the job fails to start. */
+    CHECK(compile_cmd("echo hi", 1) == 0);
+    CHECK(build_state() == 0);
+    CHECK(build_job() == 0);
     CHECK(run("return csa();") == 0);
     CHECK(build_state() == 0);
     CHECK(build_job() == 0);
@@ -1523,6 +1528,9 @@ test_large_output(void)
            conv_ll(now_ms() - start), conv_ll(slices), conv_ll(longest));
     CHECK(run("return build::count(2);") == 200000);
     CHECK(run("return build::output_count();") == 200000);
+
+    /* The list of the output keeps at most 100000 lines. */
+    CHECK(run("return co();") == 100000);
     CHECK(message_is("Build ended: exit status 0, 0 errors, 200000 warnings.",
                      0));
     CHECK(longest < 1000);
@@ -2502,6 +2510,347 @@ test_interrupt(void)
 }
 
 
+/* The text of a string variable of the module t after a run. */
+#define VAR_IS(name, text) CHECK_TEXT(var_string(name), text)
+
+
+/*
+ * Item C212: the names of files on another computer which are not good, the
+ * text which remote_rules gives for a choice made by set_command, a command
+ * with no file name, and the messages of a name which is not whole.
+ */
+static void
+test_names_not_good(void)
+{
+    char host[260];
+    char body[600];
+
+    start_editor();
+
+    /* A host which is not good, a host which is too long, no path. */
+    CHECK(run("return build::compile_file(\"/ssh:-bad:/x/y.c\", \"echo\", "
+              "0);") == 0);
+    CHECK(engine_message_has("the host is not good"));
+    memset(host, 'h', 210);
+    host[210] = '\0';
+    snprintf(body, sizeof body, "return build::compile_file(\"/ssh:%s:/x\", "
+             "\"echo\", 0);", host);
+    CHECK(run(body) == 0);
+    CHECK(engine_message_has("the host name is too long"));
+    CHECK(run("return build::compile_file(\"/ssh:h:\", \"echo\", 0);") == 0);
+    CHECK(engine_message_has("there is no path, or it is too long"));
+
+    /* plan_for tells the same, and a path which is not whole. */
+    CHECK(run("u = build::plan_for(\"/ssh:-bad:/x/y.c\"); return 1;") == 1);
+    CHECK(strstr(var_string("u"), "the host is not good") != NULL);
+    CHECK_TEXT(module_string("build::plan_host"), "");
+    CHECK(run("u = build::plan_for(\"/ssh:h:rel/y.c\"); return 1;") == 1);
+    VAR_IS("u", "The remote file name is not whole.");
+
+    /* remote_rules: the same two mistakes, as messages of the engine. */
+    CHECK(run("u = build::remote_rules(\"/ssh:-bad:/x/y.c\"); "
+              "return u == \"\";") == 1);
+    CHECK(engine_message_has("the host is not good"));
+    CHECK(run("u = build::remote_rules(\"/ssh:h:rel/y.c\"); "
+              "return u == \"\";") == 1);
+    CHECK(engine_message_has("The remote file name is not whole."));
+
+    /* A command chosen by set_command counts as a rule which always holds. */
+    CHECK(run("return build::set_command(\"qq\", \"echo %f\");") == 1);
+    CHECK(run("u = build::remote_rules(\"/ssh:h:/a/b/c.qq\"); "
+              "return 1;") == 1);
+    VAR_IS("u", "/a/b\n0\talways\t\n");
+
+    /* A command with %f and no file name. */
+    CHECK(run("return build::set_command(\"\", \"echo %f\");") == 1);
+    CHECK(run("u = build::plan_for(\"\"); return 1;") == 1);
+    VAR_IS("u", "The command needs a file name, and there is none.");
+    stop_editor();
+}
+
+
+/* Run a macro which uses the directories of the test: a name of the table
+ * which is a directory, and the directories of the program. */
+static void
+test_load_and_program_directory(void)
+{
+    char dirs[4][PATH_MAX];
+    char message[BUILD_MESSAGE];
+    struct mb_plan plan;
+    struct mb build;
+
+    /* A table which cannot be read (it is a directory). */
+    tmp_mkdir("ld1");
+    tmp_mkdir("ld1/tools");
+    tmp_mkdir("ld1/tools/compile.txt");
+    tmp_path(dirs[0], PATH_MAX, "", "ld1");
+    mb_init(&build, NULL, NULL);
+    mb_set_dirs(&build, dirs, 1);
+    CHECK(mb_load(&build, message, sizeof message) != 0);
+    CHECK(strstr(message, "Cannot read ") == message);
+    CHECK(strstr(message, "ld1/tools/compile.txt.") != NULL);
+
+    /* A format file which cannot be read. */
+    CHECK(run("u = build::format_file(\"n\", \"/no/such/dir/q.fmt\"); "
+              "return 1;") == 1);
+    VAR_IS("u", "Cannot read /no/such/dir/q.fmt.");
+
+    /* A rule which is not finished when the next one starts. */
+    tmp_write("ld1", "half.fmt",
+              "tool half\nrule one\n    regex ^x\nrule two\n    regex ^y\n"
+              "    action leave\n    dir 0\n", 0);
+    tmp_path(message, sizeof message, "", "ld1/half.fmt");
+    CHECK(run_with("u = build::format_file(\"half\", \"", message,
+                   "\"); return 1;") == 1);
+    CHECK(strstr(var_string("u"), "half:2: the rule has no action.") != NULL);
+    mb_free(&build);
+
+    /* A command name of 128 bytes is too long for a condition. */
+    {
+        char table[400];
+
+        snprintf(table, sizeof table, "xx file %0130d echo\n", 1);
+        check_table_error("ld2", table,
+                          "compile.txt:1: the condition needs a name");
+    }
+
+    /* The directory of the program from a list which has a name with no
+     * slash, and from one which has a name at the root. */
+    make_tools("ld3", "x7 always echo %p\n");
+    tmp_path(dirs[0], PATH_MAX, "", "ld3");
+    snprintf(dirs[1], PATH_MAX, "/usr/share/one");
+    snprintf(dirs[2], PATH_MAX, "macros");
+    snprintf(dirs[3], PATH_MAX, "share");
+    mb_init(&build, NULL, NULL);
+    mb_set_dirs(&build, dirs, 4);
+    CHECK(mb_load(&build, message, sizeof message) == 0);
+    CHECK(mb_plan_for(&build, "/a/b.x7", &plan, message, sizeof message) ==
+          0);
+    CHECK_TEXT(plan.command, "echo 'macros'");
+    snprintf(dirs[2], PATH_MAX, "/macros");
+    mb_set_dirs(&build, dirs, 4);
+    CHECK(mb_load(&build, message, sizeof message) == 0);
+    CHECK(mb_plan_for(&build, "/a/b.x7", &plan, message, sizeof message) ==
+          0);
+    CHECK_TEXT(plan.command, "echo '/'");
+    mb_free(&build);
+}
+
+
+/* Whether a message of the engine since the last clear has this text. */
+static int
+message_seen(const char *part)
+{
+    size_t i;
+
+    for (i = 0; i < macro_message_count(editor.engine); i++) {
+        int kind = 0;
+
+        if (strstr(macro_message_text(editor.engine, i, &kind), part) !=
+            NULL) {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+
+/* The hook of process of a window which was closed: no more events. */
+static int
+closed_window(void *context)
+{
+    struct timespec pause = { 0, 2000000 };
+
+    LMSB_UNUSED(context);
+    editor_poll(&editor);
+    nanosleep(&pause, NULL);
+
+    return 0;
+}
+
+
+/*
+ * Item C212: events of a job which is not the build, a key while no build
+ * runs, a window which closes while a build is waited for, a table with a
+ * mistake which a build reports, a message with no text, and the notes and
+ * warnings which attach to the line before.
+ */
+static void
+test_build_events_and_forms(void)
+{
+    char dirs[1][PATH_MAX];
+    char message[BUILD_MESSAGE];
+    struct mb build;
+
+    start_editor();
+
+    /* The module errors_keys has nothing to do in its _init (the keys are in
+     * the key table), but loading it must work and run it. */
+    CHECK(run("load_macro(\"errors_keys.cb\"); return 1;") == 1);
+    CHECK(run("build::on_out(999, \"a.c:1:1: error: x\"); "
+              "return build::output_count();") == 0);
+    CHECK(run("build::on_end(999, 7, 0, 0); return build::status();") == 0);
+    CHECK(run("return build::wait_key(\"a\", \"a\");") == 0);
+
+    /* A message with no text is shown by its place. */
+    CHECK(run("l = [\"a.c:3:5: error: \"]; "
+              "return build::parse_lines(l, \"\");") == 1);
+    CHECK(run("return build::first();") == 1);
+    macro_message_clear(editor.engine);
+    CHECK(editor_command(&editor, "errors::show") == 0);
+    CHECK(message_seen("a.c:3: (no message)"));
+
+    /* A build which cannot be saved first does not start. */
+    stop_editor();
+    start_editor();
+    open_file("main.xx");
+    tmp_path(message, sizeof message, "", "no-such-dir/q.xx");
+    CHECK(run_with("return edit_file(\"", message, "\");") == 1);
+    CHECK(run("insert(\"x\"); return 1;") == 1);
+    CHECK(editor_command(&editor, "compile::build_now") == 0);
+    CHECK(run("return build::status();") == 0);
+
+    /* The answer of the other computer: a failure is shown, no build. */
+    macro_message_clear(editor.engine);
+    CHECK(editor_command(&editor, "compile::probed 0 \"no good\" \"\"") == 0);
+    CHECK(message_seen("no good"));
+    CHECK(run("return build::status();") == 0);
+    stop_editor();
+
+    /* The window closes while a build is waited for: the build is ended. */
+    start_editor();
+    open_file("main.xx");
+    editor.macros.process = closed_window;
+    CHECK(compile_cmd("sleep 86400", 0) == 4);
+    CHECK(engine_message_is("Build stopped.", 1));
+    editor.macros.process = NULL;
+    stop_editor();
+
+    /* A table with a mistake is reported by the build and by the parse. */
+    make_tools("bt1", "xx\n");
+    tmp_path(dirs[0], PATH_MAX, "", "bt1");
+    mb_init(&build, NULL, NULL);
+    mb_set_dirs(&build, dirs, 1);
+    macro_message_clear(editor.engine);
+    CHECK(run("l = []; return build::parse_lines(l, \"\");") == 0);
+    CHECK(message_seen("compile.txt:1: a line has an extension"));
+    macro_message_clear(editor.engine);
+    CHECK(run("return build::compile_file(\"\", \"echo hi\", 1);") ==
+          1);
+    CHECK(message_seen("compile.txt:1: a line has an extension"));
+    wait_build();
+    mb_free(&build);
+
+    /* A line which attaches a warning or a note to the line before. */
+    make_tools("at1", "xx always echo\n");
+    tmp_write("at1/tools", "att.fmt",
+              "tool att\n"
+              "rule first\n    action emit\n"
+              "    regex ^O ([^:]+):([0-9]+): (.*)$\n"
+              "    file 1\n    line 2\n    kind note\n    text 3\n"
+              "    open true\n"
+              "rule warn\n    action attach\n    regex ^W (.*)$\n"
+              "    kind warning\n    text 1\n"
+              "rule note\n    action attach\n    regex ^N (.*)$\n"
+              "    kind note\n    text 1\n", 0);
+    tmp_path(dirs[0], PATH_MAX, "", "at1");
+    mb_init(&build, NULL, NULL);
+    mb_set_dirs(&build, dirs, 1);
+    CHECK(run("l = [\"O a.c:3: first\", \"W changed\", \"O a.c:5: second\", "
+              "\"N still a note\", \"O a.c:7: third\"]; "
+              "return build::parse_lines(l, \"\");") == 3);
+    CHECK(run("return build::count(2);") == 1);
+    CHECK(run("return build::count(3);") == 2);
+    CHECK(run("build::first(); ec(); return c;") == 2);
+    VAR_IS("u", "changed");
+    CHECK(run("build::next(); ec(); return c;") == 3);
+    VAR_IS("u", "still a note");
+    mb_free(&build);
+}
+
+
+/*
+ * Item C212: the working directory is gone, so no relative name can be made
+ * whole: the build says so and the directory of a file is not found.
+ */
+static void
+test_working_directory_gone(void)
+{
+    char saved[PATH_MAX];
+    char gone[PATH_MAX];
+
+    CHECK(getcwd(saved, sizeof saved) != NULL);
+    tmp_mkdir("gone");
+    tmp_path(gone, sizeof gone, "", "gone");
+    start_editor();
+    CHECK(chdir(gone) == 0);
+    CHECK(rmdir(gone) == 0);
+    CHECK(run("u = build::file_directory(\"\"); return u == \"\";") == 1);
+    CHECK(run("u = build::file_directory(\"rel/x.c\"); return u == \"\";") ==
+          1);
+    CHECK(run("u = build::plan_for(\"rel/x.c\"); return 1;") == 1);
+    VAR_IS("u", "Cannot find the name of the file.");
+    CHECK(run("u = build::plan_for(\"\"); return 1;") == 1);
+    VAR_IS("u", "Cannot find the working directory.");
+    CHECK(run("return build::compile_file(\"rel/x.c\", \"echo\", 0);") == 0);
+    CHECK(engine_message_has("Cannot find the directory of the file."));
+    CHECK(chdir(saved) == 0);
+    stop_editor();
+}
+
+
+/*
+ * Item C212: a build with a command on another computer.  A program ssh of
+ * the test (it ends at once) stands in the directory first in PATH, so that
+ * no connection is made: the build says that the connection is being made.
+ */
+static void
+test_remote_build_command(void)
+{
+    char old_path[PATH_MAX * 4];
+    char new_path[PATH_MAX * 5];
+    const char *saved = getenv("PATH");
+
+    snprintf(old_path, sizeof old_path, "%s", saved != NULL ? saved : "");
+    tmp_mkdir("fakebin");
+    tmp_write("fakebin", "ssh", "#!/bin/sh\nexit 255\n", 0755);
+    tmp_path(new_path, sizeof new_path, "", "fakebin");
+    snprintf(new_path + strlen(new_path), sizeof new_path - strlen(new_path),
+             ":%s", old_path);
+    CHECK(setenv("PATH", new_path, 1) == 0);
+    start_editor();
+    macro_message_clear(editor.engine);
+    CHECK(run("return build::compile_file(\"/ssh:fakehost:/a/b/x.c\", "
+              "\"echo hi\", 0);") == 0);
+    CHECK(message_seen("is being made"));
+    macro_message_clear(editor.engine);
+    CHECK(run("return build::compile_file(\"/ssh:fakehost:/x.c\", "
+              "\"echo hi\", 0);") == 0);
+    CHECK(message_seen("is being made"));
+    macro_message_clear(editor.engine);
+    CHECK(run("return build::compile_file(\"/ssh:fakehost:x.c\", "
+              "\"echo hi\", 0);") == 0);
+    CHECK(message_seen("is being made"));
+    CHECK(run("return build::status();") == 0);
+    stop_editor();
+    CHECK(setenv("PATH", old_path, 1) == 0);
+
+    /* Without the macro module remote the command cannot go to another
+     * computer.  A module of that name with nothing in it comes first in
+     * the directories of the macros. */
+    tmp_write("m", "remote.cb", "module remote {\n}\n", 0);
+    start_editor();
+    macro_message_clear(editor.engine);
+    CHECK(run("return build::compile_file(\"/ssh:fakehost:/a/x.c\", "
+              "\"echo hi\", 0);") == 0);
+    CHECK(message_seen("need the macro module remote"));
+    stop_editor();
+    tmp_path(old_path, sizeof old_path, "m", "remote.cb");
+    CHECK(unlink(old_path) == 0);
+}
+
+
 int
 main(void)
 {
@@ -2562,6 +2911,11 @@ main(void)
     test_plan_conditions();
     test_real_table();
     test_directory_of_file();
+    test_names_not_good();
+    test_load_and_program_directory();
+    test_build_events_and_forms();
+    test_working_directory_gone();
+    test_remote_build_command();
 
     tmp_remove_tree(root);
     if (failures != 0) {

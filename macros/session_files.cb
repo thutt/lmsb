@@ -40,8 +40,8 @@ module session_files {
 
             return false;
         }
-        if (prompt_read("Write block to file: ", "file", "relative", "",
-                         name) == 0 || name == "") {
+        if (!prompt_read("Write block to file: ", "file", "relative", "",
+                          name) || name == "") {
             message("Cancelled.");
 
             return false;

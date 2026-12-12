@@ -105,7 +105,7 @@ static const char *const test_module =
     "        if (substr(scrap, 1, 10) != \"alpha beta\") { return 6; }\n"
     "        drop_anchor(1);\n"
     "        next_word();\n"
-    "        if (raise_anchor() == 0) { return 7; }\n"
+    "        if (!raise_anchor()) { return 7; }\n"
     "        bookmarks::drop(1);\n"
     "        goto_line(4);\n"
     "        if (bookmarks::show(1) == 0) { return 8; }\n"

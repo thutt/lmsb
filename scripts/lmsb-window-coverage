@@ -1,0 +1,135 @@
+#!/bin/bash
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+#
+# Run every window script (scripts/x*) once with the count of the statements
+# of the macros on (worklist item C212).  A debug build of the program appends
+# the lines of the macros which ran to the file named by the environment
+# variable LMSB_COVERAGE_OUT when it ends (it ends on SIGTERM too, which is how
+# the scripts stop it).  Usage, after "source scripts/setup -b debug DIR":
+#
+#     lmsb-window-coverage DIRECTORY [SCRIPT ...]
+#
+# DIRECTORY receives one file NAME.cov for each script (the lines of the
+# report, as lmsbcb --coverage writes them) and the file windows.txt with a
+# line for each script: "NAME: ran", or "NAME: cannot run in coverage mode:
+# REASON" (the script failed, ran out of time, or did not write a count).
+# tests/merge_macro_coverage.py merges the files into the report of the unit
+# tests.  A script that fails does not stop the others, and the exit status
+# is 0 whatever the scripts did: the list in windows.txt is the result.  With
+# SCRIPT names (for example xdemo) only those run.  The time limit of one
+# script is the value of LMSB_WINDOW_COVERAGE_LIMIT in seconds (default 900).
+#
+set -o pipefail;
+set -o nounset;
+set -o errexit;
+
+here="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")";
+readonly here;
+
+
+function usage
+{
+    echo "Usage: lmsb-window-coverage DIRECTORY [SCRIPT ...]" >&2;
+}
+
+
+# Run one script and write its line of windows.txt.
+function run_one
+{
+    local name="${1}";
+    local directory="${2}";
+    local limit="${LMSB_WINDOW_COVERAGE_LIMIT-900}";
+    local cov="${directory}/${name}.cov";
+    local log="${directory}/${name}.log";
+    local rc=0;
+    local wait;
+
+    rm -rf "${cov}" "${log}" "${directory}/${name}.dir";
+    mkdir -p "${directory}/${name}.dir";
+    # A script runs in a directory of its own, so that a file which the
+    # program or the script writes in the current directory never lands in
+    # the source tree.
+    (cd "${directory}/${name}.dir" && \
+        LMSB_COVERAGE_OUT="${cov}" timeout "${limit}" "${here}/${name}" \
+        > "${log}" 2>&1) || rc=${?};
+    rm -rf "${directory}/${name}.dir";
+    # A script stops the program with a signal and goes on at once: the
+    # program writes its count a moment later.
+    for wait in $(seq 1 100); do
+        if [[ -s "${cov}" ]]; then
+            break;
+        fi;
+        sleep 0.1;
+    done;
+    if [[ "${rc}" -eq 124 ]]; then
+        echo "${name}: cannot run in coverage mode: no end in ${limit}" \
+            "seconds" >> "${directory}/windows.txt";
+    elif [[ "${rc}" -ne 0 ]]; then
+        echo "${name}: cannot run in coverage mode: the script failed" \
+            "(status ${rc}): $(tail -n 1 "${log}" | tr -c '[:print:]' ' ' |
+                cut -c1-60)" >> "${directory}/windows.txt";
+    elif [[ ! -s "${cov}" ]]; then
+        echo "${name}: cannot run in coverage mode: no count was written" \
+            >> "${directory}/windows.txt";
+    else
+        echo "${name}: ran" >> "${directory}/windows.txt";
+    fi;
+    # A script which failed may still have written a count; it is kept.
+}
+
+
+function main
+{
+    local directory;
+    local name;
+    local -a names;
+
+    if [[ "${#}" -lt 1 ]]; then
+        usage;
+        exit 2;
+    fi;
+    directory="$(readlink -m "${1}")";
+    shift;
+    if [[ -z "${LMSB_BUILD_DIR-}" ]]; then
+        echo "lmsb-window-coverage: the environment is not set up.  Run:" >&2;
+        echo "    source ${here}/setup -b debug /tmp/lmsb-build" >&2;
+        exit 1;
+    fi;
+    if [[ "${LMSB_BUILD_TYPE-}" != "debug" ]]; then
+        echo "lmsb-window-coverage: only a debug build counts the" \
+            "statements; set up with -b debug." >&2;
+        exit 1;
+    fi;
+    mkdir -p "${directory}";
+    : > "${directory}/windows.txt";
+    if [[ "${#}" -gt 0 ]]; then
+        names=("${@}");
+    else
+        mapfile -t names < <(cd "${here}" && ls -1 | grep '^x[a-z_]*$' | sort);
+    fi;
+    for name in "${names[@]}"; do
+        if [[ ! -x "${here}/${name}" ]]; then
+            echo "${name}: cannot run in coverage mode: no such script" \
+                >> "${directory}/windows.txt";
+            continue;
+        fi;
+        run_one "${name}" "${directory}";
+    done;
+    return 0;
+}
+
+
+main "${@}";

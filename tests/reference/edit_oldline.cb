@@ -41,14 +41,14 @@ module edit_oldline {
     // moved.
     int removed(void)
     {
-        int gone;
-        int moved;
+        bool gone;
+        bool moved;
 
         move_abs(2, 1);
         delete_line();
         gone = goto_old_line(2);
         moved = goto_old_line(1);
 
-        return gone * 10 + moved;
+        return bool_to_int(gone) * 10 + bool_to_int(moved);
     }
 }

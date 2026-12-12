@@ -17,12 +17,12 @@ buffer one\ntwo\n
 run files_demo::save_as "@TMP@/out.txt"
 result "txt|untitled"
 run files_demo::load "@TMP@/out.txt"
-result 1
+result true
 run files_demo::load "@TMP@/missing.txt"
-result 1
+result true
 run files_demo::backups
 result 10
 run files_demo::ask
-result 0
+result false
 variable files_demo::full "@TMP@/out.txt"
 buffer-is

@@ -65,16 +65,19 @@ struct fixture {
 };
 
 
-/* The size of the screen, as the windows of the editor give it. */
+static int screen_rows_now = SCREEN_ROWS;
+
+/* The size of the screen, as the windows of the editor give it (the rows can
+ * be made fewer by a test). */
 static int
 prim_inq_screen_size(struct macro_call *call)
 {
-    if (macro_out_int(call, 0, SCREEN_ROWS) != 0 ||
+    if (macro_out_int(call, 0, screen_rows_now) != 0 ||
         macro_out_int(call, 1, SCREEN_COLUMNS) != 0) {
         return 1;
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -527,6 +530,76 @@ test_delete_and_filter(void)
 }
 
 
+/* The list goes back to the top when the choice goes above it, a screen too
+ * small for the list, a key of deletion with Alt, and a start filter which
+ * ends with a line end. */
+static void
+test_edges(void)
+{
+    struct fixture fx;
+    char got[64];
+    const char *many = "list l; string t; int i; i = 1;"
+        "while (i <= 30) { sprintf(t, \"item %02d\", i); l += t;"
+        "  i = i + 1; }";
+    char body[1024];
+
+    start(&fx);
+
+    /* End and then Home: the first line is in sight again. */
+    script_reset(&fx.script);
+    key(&fx, "End", "");
+    key(&fx, "Home", "");
+    key(&fx, "Enter", "\r");
+    snprintf(body, sizeof body, "%s string s; sprintf(s, \"%%d\", "
+             "picklist::pick(\"Long\", l, 1)); return s;", many);
+    run_text(&fx, body, got, sizeof got);
+    CHECK_TEXT(got, "1");
+    CHECK(fx.snapshots == 3);
+    CHECK(strncmp(fx.shot[2][3 + 2], " item 01", 8) == 0);
+    CHECK(fx.role[2][3 + 2] == LAYER_SELECT);
+
+    /* A screen of six rows shows four lines of the list. */
+    screen_rows_now = 6;
+    script_reset(&fx.script);
+    key(&fx, "End", "");
+    key(&fx, "Enter", "\r");
+    run_text(&fx, body, got, sizeof got);
+    CHECK_TEXT(got, "30");
+    CHECK(strncmp(fx.shot[1][2], " item 27", 8) == 0);
+    CHECK(strncmp(fx.shot[1][5], " item 30", 8) == 0);
+
+    /* Two rows are too few for a list: nothing is shown and nothing is
+     * chosen. */
+    screen_rows_now = 2;
+    script_reset(&fx.script);
+    key(&fx, "Enter", "\r");
+    run_text(&fx, body, got, sizeof got);
+    CHECK_TEXT(got, "0");
+    CHECK(fx.snapshots == 0);
+    CHECK(fx.script.next == 0);
+    screen_rows_now = SCREEN_ROWS;
+
+    /* Alt with Del asks to delete as well. */
+    script_reset(&fx.script);
+    key(&fx, "Down", "");
+    key(&fx, "Alt-Del", "");
+    run_text(&fx, "string f; string s; int n;"
+             "n = picklist::pick_delete(\"B\", " LINES ", 1, \"\", f);"
+             "sprintf(s, \"%d %s\", n, f); return s;", got, sizeof got);
+    CHECK_TEXT(got, "-2 ");
+
+    /* A line end alone is no character of the filter: it ends the filter. */
+    script_reset(&fx.script);
+    key(&fx, "Enter", "\r");
+    run_text(&fx, "string f; string s; int n;"
+             "n = picklist::pick_delete(\"B\", " LINES ", 1, \"ma\\n\", "
+             "f); sprintf(s, \"%d %s\", n, f); return s;", got, sizeof got);
+    CHECK_TEXT(got, "1 ma");
+    stop(&fx);
+}
+
+
+
 int
 main(void)
 {
@@ -544,6 +617,7 @@ main(void)
     test_screen_and_mouse();
     test_long_list();
     test_delete_and_filter();
+    test_edges();
     if (rmdir(template) != 0) {
         printf("FAILED: cannot remove %s\n", template);
         failures++;

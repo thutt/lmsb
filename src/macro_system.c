@@ -98,7 +98,7 @@ expand_name(struct macro_call *call, const char *name, char *path,
 
 /*
  * cd (directory): make the directory the current one.  With no argument, or
- * an empty one, it shows the current directory.  Returns 1, or 0 with a
+ * an empty one, it shows the current directory.  Returns true, or false with a
  * message.
  */
 static int
@@ -120,22 +120,22 @@ prim_cd(struct macro_call *call)
         if (getcwd(path, sizeof path) == NULL) {
             say_failure(call, ".", strerror(errno));
 
-            return macro_return_int(call, 0);
+            return macro_return_bool(call, false);
         }
         macro_call_message(call, 0, path);
 
-        return macro_return_int(call, 1);
+        return macro_return_bool(call, true);
     }
     if (expand_name(call, name, path, sizeof path) != 0) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (chdir(path) != 0) {
         say_failure(call, path, strerror(errno));
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -168,10 +168,10 @@ prim_exist(struct macro_call *call)
     struct stat info;
 
     if (name[0] == '\0' || complete_expand(name, path, sizeof path) != 0) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
 
-    return macro_return_int(call, stat(path, &info) == 0);
+    return macro_return_bool(call, stat(path, &info) == 0);
 }
 
 
@@ -239,8 +239,8 @@ edited(const struct macro_editor *ed, const char *path)
 
 /*
  * del (name): delete one file from the disk; it cannot be undone.  A file
- * which a buffer edits is not deleted, and a directory is not.  Returns 1, or
- * 0 with a message.
+ * which a buffer edits is not deleted, and a directory is not.  Returns true,
+ * or false with a message.
  */
 static int
 prim_del(struct macro_call *call)
@@ -249,20 +249,20 @@ prim_del(struct macro_call *call)
 
     if (expand_name(call, macro_arg_string(call, 0), path, sizeof path) !=
         0) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (edited(editor_of(call), path) != 0) {
         say_failure(call, path, "You can't delete an edited file.");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (unlink(path) != 0) {
         say_failure(call, path, strerror(errno));
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -325,7 +325,8 @@ prim_file_pattern(struct macro_call *call)
  * Each argument is a variable, and arguments at the end may be left out.  The
  * name has no directory, the date is the number YYYYMMDD and the time HHMMSS
  * of the last change (local time), and the mode is the type and the
- * permissions of the file.  Returns 1, or 0 when there is no further file.
+ * permissions of the file.  Returns true, or false when there is no further
+ * file.
  */
 static int
 prim_find_file(struct macro_call *call)
@@ -359,10 +360,10 @@ prim_find_file(struct macro_call *call)
             return 1;
         }
 
-        return macro_return_int(call, 1);
+        return macro_return_bool(call, true);
     }
 
-    return macro_return_int(call, 0);
+    return macro_return_bool(call, false);
 }
 
 
@@ -598,8 +599,8 @@ process_deliver(struct macro_engine *engine, struct macro_editor *ed,
  * process_step (): do one turn of what process does, then return.  With a
  * window loop it waits for one event, handles it (a key goes through the
  * event key_filter first) and delivers the events of the core and the jobs.
- * Without one, only the jobs and the events of the core go on.  Returns 1
- * when the editor goes on and 0 when it is about to end (the window was
+ * Without one, only the jobs and the events of the core go on.  Returns true
+ * when the editor goes on and false when it is about to end (the window was
  * closed).
  */
 static int
@@ -621,7 +622,7 @@ prim_process_step(struct macro_call *call)
         ed->process_depth--;
     }
 
-    return macro_return_int(call, more);
+    return macro_return_bool(call, more != 0);
 }
 
 
@@ -674,11 +675,11 @@ prim_pid_alive(struct macro_call *call)
     int alive;
 
     if (number <= 0 || number > INT_MAX) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     alive = kill(pid, 0) == 0 || errno == EPERM;
 
-    return macro_return_int(call, alive);
+    return macro_return_bool(call, alive);
 }
 
 

@@ -42,6 +42,7 @@ module core_jobs {
     int bad_id;
     int merge_id;
     int err_id;
+    int chunk_id;
     int tag_text_id;
     int tag_num_id;
     int hex_err_id;
@@ -207,6 +208,11 @@ module core_jobs {
         // Standard error comes to its own handler.
         err_id = job(["/bin/sh", "-c", "echo to-out; echo to-err >&2"],
                      [], "", "", 0, 0);
+        // Output which comes in two parts, on both channels: the handlers add
+        // the second part to the first.
+        chunk_id = job(["/bin/sh", "-c",
+                        "printf one; printf a >&2; sleep 0.3; printf two; " +
+                        "printf b >&2"], [], "", "", 0, 0);
         // The exit status.
         merge_id = job(["/bin/sh", "-c", "exit 7"], [], "", "", 0, 0);
         // The tag is given to every event command of the job.
@@ -286,6 +292,11 @@ module core_jobs {
         if (text_of(err_id) != "to-out\n" ||
             map_get(err, key(err_id)) != "to-err\n") {
             return "error handler";
+        }
+        if (text_of(chunk_id) != "onetwo" ||
+            map_get(err, key(chunk_id)) != "ab") {
+            return "output in two parts: " + text_of(chunk_id) + "|" +
+                map_get(err, key(chunk_id));
         }
         if (index(tag_seen, "out:T7;") == 0 || index(tag_seen, "end:T7;") == 0 ||
             index(tag_seen, "num:42;") == 0) {

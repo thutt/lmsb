@@ -256,9 +256,9 @@ set_rgb_role(struct session_env *env, int role, const struct rgb *foreground,
 
 /* color_set_role (role, foreground, background): give a role two colors of the
  * palette which the cells name (numbers 0 to 255), keep the choice in the
- * configuration (colors::role::NAME) and draw the display again.  Returns 1,
- * or 0 with a message for a role which does not exist or a number outside 0 to
- * 255.  The color selector works with the color table instead
+ * configuration (colors::role::NAME) and draw the display again.  Returns
+ * true, or false with a message for a role which does not exist or a number
+ * outside 0 to 255.  The color selector works with the color table instead
  * (color_role_set). */
 static int
 prim_color_set_role(struct macro_call *call)
@@ -271,22 +271,22 @@ prim_color_set_role(struct macro_call *call)
     struct rgb background;
 
     if (env == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     role = role_arg(call, 0);
     if (role < 0) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (fg < 0 || fg >= COLOR_LIMIT || bg < 0 || bg >= COLOR_LIMIT) {
         complain(call, "Invalid color: must be 0-255");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     foreground = colors_rgb(&env->scheme, conv_uint(fg));
     background = colors_rgb(&env->scheme, conv_uint(bg));
     set_rgb_role(env, role, &foreground, &background);
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 

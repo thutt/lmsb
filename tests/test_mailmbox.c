@@ -28,7 +28,9 @@
 #include "check.h"
 #include "editor.h"
 #include "mail_fixture.h"
+#include "mouse_text.h"
 #include "test_tmp.h"
+#include "unused.h"
 
 static struct editor editor;
 static char mbox[PATH_MAX * 2];
@@ -158,6 +160,115 @@ test_list_and_message(void)
 }
 
 
+/* The answer of read_string for mail_mbox::open_file; NULL cancels. */
+static const char *prompt_answer;
+
+
+static int
+fake_prompt(void *context, const char *prompt, const char *initial,
+            char *answer, size_t size)
+{
+    LMSB_UNUSED(context);
+    LMSB_UNUSED(prompt);
+    LMSB_UNUSED(initial);
+    if (prompt_answer == NULL) {
+        return 1;
+    }
+    snprintf(answer, size, "%s", prompt_answer);
+
+    return 0;
+}
+
+
+/* A click on a line of the list opens the message of that line. */
+static void
+test_click(void)
+{
+    struct mouse_event event;
+    int x;
+    int y;
+    int width;
+    int height;
+    char command[PATH_MAX * 3];
+
+    snprintf(command, sizeof command, "mail_mbox::open_path \"%s\"", mbox);
+    CHECK(run(command) == 1);
+    windows_text_rect(&editor.windows, editor.windows.current, &x, &y, &width,
+                      &height);
+    memset(&event, 0, sizeof event);
+    event.action = MOUSE_PRESS;
+    event.button = 1;
+    event.column = x + 4;
+    event.row = y + 1;
+    event.clicks = 1;
+    macro_message_clear(editor.engine);
+    CHECK(mouse_handle(&editor, &event) != 0);
+    event.action = MOUSE_RELEASE;
+    mouse_handle(&editor, &event);
+    CHECK(strstr(editor.buffers.active->name, "message 2") != NULL);
+    CHECK(text_is("From: carol@example.org\nTo: bob@example.org\n"
+                  "Date: Tue, 2 Jan 2026 10:00:00 +0000\n"
+                  "Subject: Second line folded\n\nBody two.\n"));
+}
+
+
+/* The file is asked for; an empty answer is the default file. */
+static void
+test_open_file(void)
+{
+    char command[PATH_MAX * 3];
+
+    editor_set_hooks(&editor, NULL, NULL, fake_prompt);
+    prompt_answer = mbox;
+    CHECK(run("mail_mbox::open_file") == 1);
+    CHECK(buffer_line_count(editor.buffer) == 2);
+    prompt_answer = "";
+    setenv("MAIL", mbox, 1);
+    CHECK(run("mail_mbox::open_file") == 1);
+    CHECK(buffer_line_count(editor.buffer) == 2);
+    unsetenv("MAIL");
+    unsetenv("USER");
+    unsetenv("LOGNAME");
+    CHECK(run("mail_mbox::open_file") == 0);
+    CHECK(last_is_error != 0);
+    CHECK(strstr(last_text, "No file is named") != NULL);
+    prompt_answer = NULL;
+    CHECK(run("mail_mbox::open_file") == 0);
+    CHECK(last_is_error != 0 && strstr(last_text, "Cancelled.") != NULL);
+    editor_set_hooks(&editor, NULL, NULL, NULL);
+
+    /* The file is gone when a message is asked for. */
+    snprintf(command, sizeof command, "mail_mbox::read_message \"%s/gone\" 1",
+             root);
+    CHECK(run(command) == 0);
+    CHECK(last_is_error != 0);
+    CHECK(strstr(last_text, "Cannot read ") != NULL);
+}
+
+
+/* The list of buffers is full. */
+static void
+test_full(void)
+{
+    char command[PATH_MAX * 3];
+    size_t count = bufferlist_count(&editor.buffers);
+
+    while (count < 200) {
+        CHECK(bufferlist_add(&editor.buffers, "filler", 1) != NULL);
+        count++;
+    }
+    snprintf(command, sizeof command, "mail_mbox::open_path \"%s\"", mbox);
+    CHECK(run(command) == 0);
+    CHECK(last_is_error != 0);
+    CHECK(strstr(last_text, "cannot make the buffer.") != NULL);
+    snprintf(command, sizeof command, "mail_mbox::read_message \"%s\" 1",
+             mbox);
+    CHECK(run(command) == 0);
+    CHECK(last_is_error != 0);
+    CHECK(strstr(last_text, "cannot make the buffer.") != NULL);
+}
+
+
 static void
 test_errors(void)
 {
@@ -200,6 +311,18 @@ test_default_file(void)
           strcmp(result.s, "/var/mail/someone") == 0);
     macro_value_clear(&result);
     unsetenv("MAIL");
+    unsetenv("USER");
+    setenv("LOGNAME", "sam", 1);
+    CHECK(macro_execute(editor.engine, "mail_mbox::default_file", &result,
+                        &error) == 0);
+    CHECK(result.type == MACRO_STRING &&
+          strcmp(result.s, "/var/mail/sam") == 0);
+    macro_value_clear(&result);
+    unsetenv("LOGNAME");
+    CHECK(macro_execute(editor.engine, "mail_mbox::default_file", &result,
+                        &error) == 0);
+    CHECK(result.type == MACRO_STRING && result.s[0] == '\0');
+    macro_value_clear(&result);
     setenv("USER", "pat", 1);
     CHECK(macro_execute(editor.engine, "mail_mbox::default_file", &result,
                         &error) == 0);
@@ -219,8 +342,11 @@ main(void)
     CHECK(editor_init(&editor, 80, 10) == 0);
     mail_load_module(&editor);
     test_list_and_message();
+    test_click();
     test_errors();
     test_default_file();
+    test_open_file();
+    test_full();
     editor_free(&editor);
     tmp_remove_tree(root);
 

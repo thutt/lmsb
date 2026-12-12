@@ -78,9 +78,9 @@ module win_windows {
 
         trail = number(bool_to_int(next_window() == first));
         trail += number(bool_to_int(prev_window() == second));
-        trail += number(set_window(first));
+        trail += number(bool_to_int(set_window(first)));
         trail += number(bool_to_int(inq_window() == first));
-        trail += number(set_window(9999));
+        trail += number(bool_to_int(set_window(9999)));
         return trail;
     }
 
@@ -105,9 +105,9 @@ module win_windows {
         string trail;
 
         trail = number(inq_window_count());
-        trail += number(delete_window(second));
+        trail += number(bool_to_int(delete_window(second)));
         trail += number(inq_window_count());
-        trail += number(delete_window(first));
+        trail += number(bool_to_int(delete_window(first)));
         return trail;
     }
 

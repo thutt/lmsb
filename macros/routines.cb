@@ -94,27 +94,16 @@ module routines {
 
     /* The routines of the buffer as the list kind, name, line, kind, name,
      * line, ... (lines from one): by the rules of the language when it has
-     * a file of rules, otherwise by its words, with the kind "routine". */
+     * a file of rules, otherwise by its words, with the kind "routine"; an
+     * empty list when the buffer has no language at all. */
     list entries(void)
     {
-        list words;
         list result;
-        string language;
         int n;
-        int i;
 
-        language = inq_language();
-        n = routine_scan::scan(language);
+        n = routine_scan::scan(inq_language());
         if (n >= 0) {
             return routine_scan::items();
-        }
-        n = routine_list(words);
-        i = 1;
-        while (i <= n * 2) {
-            list_append(result, "routine");
-            list_append(result, list_get(words, i));
-            list_append(result, list_get(words, i + 1));
-            i += 2;
         }
 
         return result;

@@ -27,7 +27,10 @@
 # 2. the number of macros which the check reads in the tree (macros/ and
 #    tests/macros/, without the typeerr inputs) equals the number of macro
 #    definitions found in those files by a plain scan of the text;
-# 3. the tree itself has no finding (scripts/lmsb-check-macros is clean).
+# 3. the tree itself has no finding (scripts/lmsb-check-macros is clean);
+# 4. the list of the primitives which give a bool, in src/macro_check.c, is
+#    sorted and holds exactly the primitives whose C function only returns a
+#    bool.
 # The status is 1 when something differs.
 
 import glob
@@ -106,6 +109,50 @@ def check_tree(source, lmsbcb, failures):
         failures.append("tree: %d findings\n%s\n%s" % (findings, out, err))
 
 
+PRIMITIVE = re.compile(r'\{\s*"([a-z_0-9]+)",\s*"[^"]*",\s*(\w+)\s*\}')
+RETURN = re.compile(r"macro_return_(\w+)\(")
+
+
+def bool_primitives_of_source(source):
+    """The primitives which only return a bool, found in src/*.c."""
+    found = set()
+    for name in glob.glob(os.path.join(source, "src", "*.c")):
+        with open(name, "r", encoding="ascii") as f:
+            text = f.read()
+        for match in PRIMITIVE.finditer(text):
+            body = re.search(r"^" + match.group(2) +
+                             r"\(.*?\n\{\n(.*?)\n\}\n", text,
+                             re.S | re.M)
+            if body is None:
+                continue
+            if set(RETURN.findall(body.group(1))) == {"bool"}:
+                found.add(match.group(1))
+    return found
+
+
+def check_bool_list(source, failures):
+    """The list of bool primitives of the check is right and sorted."""
+    path = os.path.join(source, "src", "macro_check.c")
+    with open(path, "r", encoding="ascii") as f:
+        text = f.read()
+    block = re.search(r"bool_primitives\[\] = \{(.*?)\};", text, re.S)
+    if block is None:
+        failures.append("bool list: not found in %s" % path)
+        return
+    listed = re.findall(r'"([a-z_0-9]+)"', block.group(1))
+    if listed != sorted(listed):
+        failures.append("bool list: the names are not sorted")
+    wanted = bool_primitives_of_source(source)
+    missing = sorted(wanted - set(listed))
+    extra = sorted(set(listed) - wanted)
+    if missing:
+        failures.append("bool list: primitives which give only a bool and "
+                        "are not listed: %s" % " ".join(missing))
+    if extra:
+        failures.append("bool list: names which are not primitives that "
+                        "give only a bool: %s" % " ".join(extra))
+
+
 def main(argv):
     if len(argv) != 3:
         print("Usage: check_macro_types.py SOURCE-TREE LMSBCB")
@@ -116,6 +163,7 @@ def main(argv):
 
     check_typeerr(source, lmsbcb, failures)
     check_tree(source, lmsbcb, failures)
+    check_bool_list(source, failures)
     for failure in failures:
         print(failure)
     if failures:

@@ -149,11 +149,11 @@ save(struct macro_call *call, struct macro_editor *ed)
 }
 
 
-/* write_buffer: write the file.  Returns 1 if it was written, else 0. */
+/* write_buffer: write the file.  Returns true if it was written, else false. */
 static int
 prim_write_buffer(struct macro_call *call)
 {
-    return macro_return_int(call, save(call, editor_of(call)));
+    return macro_return_bool(call, save(call, editor_of(call)) != 0);
 }
 
 
@@ -210,8 +210,8 @@ prim_file_place_cursor(struct macro_call *call)
 }
 
 
-/* edit_file: read the named file into the buffer.  Returns 1 if it was read
- * (or is a new file), else 0.  A macro which wants the name from the person
+/* edit_file: read the named file into the buffer.  Returns true if it was read
+ * (or is a new file), else false.  A macro which wants the name from the person
  * asks first (read_string). */
 static int
 prim_edit_file(struct macro_call *call)
@@ -224,13 +224,13 @@ prim_edit_file(struct macro_call *call)
     if (ed->file == NULL) {
         complain(call, "There is no file.");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     snprintf(name, sizeof name, "%s", macro_arg_string(call, 0));
     if (name[0] == '\0') {
         complain(call, "There is no file name.");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (remote_is_name(name) != 0 && ed->buffers != NULL &&
         ed->windows != NULL) {
@@ -244,14 +244,14 @@ prim_edit_file(struct macro_call *call)
         if (status == FILES_ERROR) {
             complain(call, message);
 
-            return macro_return_int(call, 0);
+            return macro_return_bool(call, false);
         }
         macro_call_message(call, 0, message);
 
-        return macro_return_int(call, 1);
+        return macro_return_bool(call, true);
     }
     if (may_leave(call, ed) == 0) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     view_other_command(ed->view);
     macro_config_file_left(ed->file->path, ed->view);
@@ -260,7 +260,7 @@ prim_edit_file(struct macro_call *call)
     if (status == FILES_ERROR) {
         complain(call, message);
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     view_validate(ed->view);
     view_goto(ed->view, 0, 0);
@@ -284,7 +284,7 @@ prim_edit_file(struct macro_call *call)
         macro_call_message(call, 0, line);
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -338,7 +338,7 @@ ask_all(struct macro_call *call, struct macro_editor *ed, size_t count)
 /* exit: leave the editor.  With changes in one buffer it asks; "y" writes
  * them first, and a file which cannot be written is not left.  With changes
  * in several buffers it asks once: save all, discard all or review one by
- * one.  Returns 1 if the editor is to leave, else 0.
+ * one.  Returns true if the editor is to leave, else false.
  *
  * Inside process, exit only ends the innermost process: nothing is asked or
  * written, and arguments (the original gives "y") are ignored. */
@@ -351,7 +351,7 @@ prim_exit(struct macro_call *call)
     if (ed->process_depth > 0) {
         ed->leave_process = 1;
 
-        return macro_return_int(call, 1);
+        return macro_return_bool(call, true);
     }
     if (macro_call_count(call) > 0) {
         return macro_fail(call, "exit takes arguments only inside process");
@@ -362,20 +362,20 @@ prim_exit(struct macro_call *call)
         int result = ask_all(call, ed, count);
 
         if (result == 0) {
-            return macro_return_int(call, 0);
+            return macro_return_bool(call, false);
         }
         if (result == 1) {
             ed->quit = 1;
 
-            return macro_return_int(call, 1);
+            return macro_return_bool(call, true);
         }
     }
     if (may_leave(call, ed) == 0 || macro_windows_may_exit(call, ed) == 0) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     ed->quit = 1;
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -473,8 +473,8 @@ prim_inq_names(struct macro_call *call)
  * output_file: change the name which the next write uses to the given name.
  * A macro which wants the name from the person asks first (read_string).  A
  * name which is a file already is refused,
- * as in the original ("You cannot enter an existing file name").  Returns 1
- * if the name was changed, else 0.
+ * as in the original ("You cannot enter an existing file name").  Returns true
+ * if the name was changed, else false.
  */
 static int
 prim_output_file(struct macro_call *call)
@@ -486,38 +486,39 @@ prim_output_file(struct macro_call *call)
     if (ed->file == NULL) {
         complain(call, "There is no file.");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     snprintf(name, sizeof name, "%s", macro_arg_string(call, 0));
     if (name[0] == '\0') {
         complain(call, "There is no file name.");
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (access(name, F_OK) == 0) {
         snprintf(message, sizeof message,
                  "Invalid output file name: %s exists.", name);
         complain(call, message);
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (file_set_path(ed->file, name, message, sizeof message) != FILES_OK) {
         complain(call, message);
 
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     snprintf(message, sizeof message, "Output file is %s.", name);
     macro_call_message(call, 0, message);
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
 /*
  * read_string (prompt, variable): ask the person for a line of text with the
- * prompt of the editor, and put the answer into the variable.  Returns 1 if
- * the person gave an answer (it may be empty), and 0 if the person cancelled
- * or the editor has no way to ask (the variable is then not changed).
+ * prompt of the editor, and put the answer into the variable.  Returns true if
+ * the person gave an answer (it may be empty), and false if the person
+ * cancelled or the editor has no way to ask (the variable is then not
+ * changed).
  */
 static int
 prim_read_string(struct macro_call *call)
@@ -529,13 +530,13 @@ prim_read_string(struct macro_call *call)
     if (ed->prompt == NULL ||
         ed->prompt(ed->hook_context, macro_arg_string(call, 0), "", name,
                    sizeof name) != 0) {
-        return macro_return_int(call, 0);
+        return macro_return_bool(call, false);
     }
     if (macro_out_string(call, 1, name) != 0) {
         return 1;
     }
 
-    return macro_return_int(call, 1);
+    return macro_return_bool(call, true);
 }
 
 

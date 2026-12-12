@@ -184,9 +184,9 @@ static const char *const test_module_v =
     "    int chars(void)\n"
     "    {\n"
     "        if (inq_kbd_char() != 0) { return 1; }\n"
-    "        if (push_back(key_to_int(\"<x>\")) != 1) { return 2; }\n"
-    "        if (push_back(key_to_int(\"<Alt-F3>\")) != 1) { return 3; }\n"
-    "        if (push_back(0) != 0) { return 4; }\n"
+    "        if (!push_back(key_to_int(\"<x>\"))) { return 2; }\n"
+    "        if (!push_back(key_to_int(\"<Alt-F3>\"))) { return 3; }\n"
+    "        if (push_back(0)) { return 4; }\n"
     "        if (inq_kbd_char() != key_to_int(\"<Alt-F3>\")) { return 5; }\n"
     "        if (read_char() != key_to_int(\"<Alt-F3>\")) { return 6; }\n"
     "        if (read_char() != key_to_int(\"<x>\")) { return 7; }\n"
@@ -851,6 +851,26 @@ test_popup_data(void)
     free(text);
     finish();
 }
+
+
+/* The pop-up menu with no menu file in the macro path says so. */
+static void
+test_popup_missing(void)
+{
+    struct macro_error error;
+    char dirs[EDITOR_DIRS][PATH_MAX];
+
+    start(NULL);
+    CHECK(macro_load_file(editor.engine, "popup.cb", &error) == 0);
+    tmp_path(dirs[0], PATH_MAX, "", "");
+    editor_set_dirs(&editor, dirs, 1);
+    run("popup::open");
+    CHECK(editor.message_is_error == 1);
+    CHECK_TEXT(editor.message,
+               "The pop-up menu file popup.txt is empty or missing.");
+    finish();
+}
+
 
 
 static void
@@ -2446,6 +2466,7 @@ main(void)
     test_short_keys();
     test_shipped_table();
     test_popup_data();
+    test_popup_missing();
     test_macro_files();
     test_keys_in_editor();
     test_user_table();

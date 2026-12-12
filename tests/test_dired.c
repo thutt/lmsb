@@ -803,6 +803,11 @@ static const char *const helper_module =
     "    {\n"
     "        return dir_absolute(path);\n"
     "    }\n"
+    "\n"
+    "    void open_named(string path)\n"
+    "    {\n"
+    "        dired::open_named(path, true);\n"
+    "    }\n"
     "}\n";
 
 
@@ -954,7 +959,7 @@ pth(const char *name)
     char *out = paths[next];
 
     next = (next + 1) % 4;
-    snprintf(out, sizeof paths[0], "%s/%s", tree, name);
+    snprintf(out, sizeof paths[0], "%.4000s/%.4000s", tree, name);
 
     return out;
 }
@@ -3206,6 +3211,303 @@ test_layout_primitives(void)
 }
 
 
+/* The keys of dired in a buffer which is not a dired buffer do nothing: no
+ * text, no message and no error. */
+static void
+test_keys_elsewhere(void)
+{
+    static const char *const keys[] = {
+        "key_open", "key_other", "key_view", "key_up", "key_refresh",
+        "key_next", "key_previous", "key_mark", "key_unmark", "key_flag",
+        "key_unmark_all", "key_mark_pattern", "key_sort", "key_narrow",
+        "key_dirs_first", "key_hidden", "key_execute", "key_rename",
+        "key_copy", "key_mkdir", "key_mode", "key_quit"
+    };
+    char before[64];
+    size_t i;
+
+    fresh();
+    /* The dired buffer stays, so that its number is not used again. */
+    call("open_buffer \"%s\"", pth("b.c"));
+    CHECK(call("th::named \"b.c\"") == 1);
+    snprintf(before, sizeof before, "%s", text_now());
+    for (i = 0; i < sizeof keys / sizeof keys[0]; i++) {
+        char command[64];
+
+        snprintf(command, sizeof command, "dired::%s", keys[i]);
+        script_reset(&script);
+        macro_message_clear(editor.engine);
+        run(command, NULL);
+        CHECK(call("th::named \"b.c\"") == 1);
+        CHECK(macro_message_count(editor.engine) == 0);
+        CHECK_TEXT(text_now(), before);
+    }
+
+    /* Opening from a file buffer starts at the directory of the file. */
+    answer(tree);
+    run("dired::open", NULL);
+    CHECK(call("th::named \"dired: %s\"", tree) == 1);
+    call("th::show_buffer \"b.c\"");
+    run("delete_curr_buffer", NULL);
+    call("th::kill_dired \"%s\"", tree);
+}
+
+
+/* A directory with no entry at all (the root, with a pattern which matches
+ * nothing), and the cursor on the line of the heading. */
+static void
+test_empty_and_heading(void)
+{
+    fresh();
+
+    /* The cursor on the heading goes to the first entry when the directory
+     * is drawn again, and to the first entry on p. */
+    run("top_of_buffer", NULL);
+    CHECK(line_now() == 1);
+    press("g");
+    CHECK(line_now() == 2);
+    run("top_of_buffer", NULL);
+    press("p");
+    CHECK(line_now() == 2);
+
+    answer("/");
+    run("dired::open", NULL);
+    CHECK(value_of("th::named \"dired: /\"") == 1);
+    answer("no name has this text");
+    press("a");
+    CHECK_TEXT(last_message(), "0 files shown.");
+    CHECK(line_count() == 1);
+    CHECK(line_now() == 1);
+    press("n");
+    CHECK(line_now() == 1);
+    press("p");
+    CHECK(line_now() == 1);
+    call("th::kill_dired \"/\"");
+}
+
+
+/* The parent of a directory just under the root is the root. */
+static void
+test_parent_of_top(void)
+{
+    answer("/usr");
+    run("dired::open", NULL);
+    CHECK(value_of("th::named \"dired: /usr\"") == 1);
+    press("^");
+    CHECK(value_of("th::named \"dired: /\"") == 1);
+    CHECK(has(line_text(line_now()), "usr/"));
+    call("th::kill_dired \"/\"");
+    call("th::kill_dired \"/usr\"");
+}
+
+
+/* A name which is not a file, a directory or a link, and one which has gone
+ * since the directory was drawn. */
+static void
+test_vanished_and_special(void)
+{
+    char expect[PATH_MAX * 3];
+
+    fresh();
+    CHECK(mkfifo(pth("pipe"), 0644) == 0);
+    press("g");
+    goto_name("pipe");
+    send("Enter", "\r");
+    CHECK_TEXT(last_message(), "pipe is not a file or a directory.");
+    CHECK(call("th::named \"dired: %s\"", tree) == 1);
+
+    /* The file has gone after the drawing: it cannot be opened, and the
+     * deletion which was asked for fails with the reason. */
+    goto_name("b.c");
+    CHECK(unlink(pth("b.c")) == 0);
+    send("Enter", "\r");
+    snprintf(expect, sizeof expect, "%s/b.c: No such file or directory",
+             tree);
+    CHECK_TEXT(last_message(), expect);
+    press("d");
+    answer_key("y");
+    press("x");
+    snprintf(expect, sizeof expect, "0 done, 1 failed: %s/b.c: No such file "
+             "or directory", tree);
+    CHECK_TEXT(last_message(), expect);
+    CHECK(!exists(pth("b.c")));
+}
+
+
+/* Answers and failures of the keys which change files, that the other tests
+ * do not reach. */
+static void
+test_key_answers(void)
+{
+    char expect[PATH_MAX * 3];
+    char where[PATH_MAX * 3];
+    const char *two[2];
+
+    fresh();
+
+    /* Several files, and Esc at the question of the directory. */
+    put_file(pth("m1"), "1", 0644, 1577836800);
+    put_file(pth("m2"), "2", 0644, 1577836800);
+    press("g");
+    goto_name("m1");
+    press("m");
+    press("m");
+    script_reset(&script);
+    script_key(&script, "Esc", "\033", 0);
+    press("R");
+    CHECK_TEXT(last_message(), "Cancelled.");
+    CHECK(exists(pth("m1")) && exists(pth("m2")));
+
+    /* Several files copied to a name which is no directory. */
+    answer("nowhere");
+    press("C");
+    snprintf(expect, sizeof expect, "%s/nowhere is not a directory.", tree);
+    CHECK_TEXT(last_message(), expect);
+    CHECK(!exists(pth("nowhere")));
+
+    /* A name which is whole: it is not taken from the directory. */
+    snprintf(where, sizeof where, "%s/whole", root);
+    CHECK(mkdir(where, 0755) == 0);
+    answer(where);
+    press("R");
+    CHECK_TEXT(last_message(), "Renamed 2 files.");
+    CHECK(!exists(pth("m1")));
+    snprintf(expect, sizeof expect, "%s/whole/m1", root);
+    CHECK(exists(expect));
+    CHECK(unlink(expect) == 0);
+    snprintf(expect, sizeof expect, "%s/whole/m2", root);
+    CHECK(unlink(expect) == 0);
+    CHECK(rmdir(where) == 0);
+
+    /* Esc at the question of the mode. */
+    press("g");
+    goto_name("a.txt");
+    script_reset(&script);
+    script_key(&script, "Esc", "\033", 0);
+    press("M");
+    CHECK_TEXT(last_message(), "Cancelled.");
+
+    /* The directory cannot be made. */
+    make_fail_on("mkdir", "/nomake", EACCES);
+    answer("nomake");
+    press("+");
+    snprintf(expect, sizeof expect, "%s/nomake: Permission denied", tree);
+    CHECK_TEXT(last_message(), expect);
+    CHECK(!exists(pth("nomake")));
+    make_fail("", 0, 0);
+
+    /* A directory which is not deleted, and a file which fails: the report
+     * gives the number skipped after the reason. */
+    CHECK(mkdir(pth("kept"), 0755) == 0);
+    put_file(pth("f1"), "1", 0644, 1577836800);
+    press("g");
+    goto_name("f1");
+    press("d");
+    goto_name("kept/");
+    press("d");
+    make_fail_on("unlink", "/f1", EACCES);
+    two[0] = "y";
+    two[1] = "n";
+    answers(two, 2);
+    press("x");
+    snprintf(expect, sizeof expect, "0 done, 1 failed: %s/f1: Permission "
+             "denied, 1 skipped", tree);
+    CHECK_TEXT(last_message(), expect);
+    CHECK(exists(pth("f1")) && exists(pth("kept")));
+    make_fail("", 0, 0);
+
+    /* A name on another system which is not whole is refused. */
+    run("th::open_named \"/ssh:nohost:relative\"", NULL);
+    CHECK(has(last_message(), "the remote path is not absolute"));
+
+    CHECK(unlink(pth("f1")) == 0);
+    CHECK(rmdir(pth("kept")) == 0);
+}
+
+
+/* A directory which is too big, or whose names are too long, is not shown:
+ * the reason is the one of the layout. */
+static void
+test_big_refused(void)
+{
+    char name[PATH_MAX * 3];
+    char longname[256];
+    char expect[PATH_MAX * 3];
+    int i;
+
+    fresh();
+    CHECK(mkdir(pth("many"), 0755) == 0);
+    for (i = 0; i < 20001; i++) {
+        int fd;
+
+        snprintf(name, sizeof name, "many/%05d", i);
+        fd = open(pth(name), O_WRONLY | O_CREAT, 0644);
+        CHECK(fd >= 0);
+        if (fd >= 0) {
+            close(fd);
+        }
+    }
+    answer(pth("many"));
+    run("dired::open", NULL);
+    snprintf(expect, sizeof expect, "%s/many: too many entries to show (the "
+             "limit is 20000)", tree);
+    CHECK_TEXT(last_message(), expect);
+    CHECK(call("th::named \"dired: %s/many\"", tree) == 0);
+    CHECK(call("delete_file \"%s\" 1", pth("many")) == 1);
+
+    CHECK(mkdir(pth("wide"), 0755) == 0);
+    memset(longname, 'w', 255);
+    longname[255] = '\0';
+    for (i = 0; i < 4000; i++) {
+        int fd;
+
+        snprintf(name, sizeof name, "wide/%s", longname);
+        snprintf(name + 5 + 250, sizeof name - 255, "%05d", i);
+        fd = open(pth(name), O_WRONLY | O_CREAT, 0644);
+        CHECK(fd >= 0);
+        if (fd >= 0) {
+            close(fd);
+        }
+    }
+    answer(pth("wide"));
+    run("dired::open", NULL);
+    snprintf(expect, sizeof expect, "%s/wide: the names are too long to show",
+             tree);
+    CHECK_TEXT(last_message(), expect);
+    CHECK(call("delete_file \"%s\" 1", pth("wide")) == 1);
+    CHECK_TEXT(scall("th::pick \"a/b\" \"***\" \"*\""), "2:a|b");
+}
+
+
+/* The menu of the bookmarks: the second of two bookmarks is chosen with Down
+ * and Enter, and the cursor goes there. */
+static void
+test_bookmark_menu(void)
+{
+    fresh();
+    call("th::kill_dired \"%s\"", tree);
+    call("open_buffer \"%s\"", pth("a.txt"));
+    run("insert \"one\\ntwo\\nthree\\nfour\\n\"", NULL);
+    run("move_abs 2 1", NULL);
+    CHECK(value_of("bookmarks::drop 3") == 1);
+    run("move_abs 4 2", NULL);
+    CHECK(value_of("bookmarks::drop 7") == 1);
+    run("move_abs 1 1", NULL);
+    script_reset(&script);
+    script_key(&script, "Down", "", 0);
+    script_key(&script, "Enter", "\r", 0);
+    CHECK(value_of("bookmarks::jump_key") == 1);
+    CHECK(line_now() == 4);
+    CHECK(column_now() == 2);
+    run("bookmarks::clear 3", NULL);
+    run("bookmarks::clear 7", NULL);
+    script_reset(&script);
+    CHECK(value_of("bookmarks::jump_key") == 0);
+    CHECK_TEXT(last_message(), "There are no bookmarks.");
+}
+
+
+
 int
 main(void)
 {
@@ -3238,6 +3540,13 @@ main(void)
     test_big();
     test_model();
     test_buffer_keyboard();
+    test_keys_elsewhere();
+    test_empty_and_heading();
+    test_parent_of_top();
+    test_vanished_and_special();
+    test_key_answers();
+    test_big_refused();
+    test_bookmark_menu();
     finish();
     if (failures != 0) {
         printf("test_dired: %d checks failed\n", failures);

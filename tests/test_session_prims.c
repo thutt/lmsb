@@ -76,6 +76,7 @@ static const char probe_source[] =
     "        inq_scrap_text(s1, n1);\n"
     "        return n1;\n"
     "    }\n"
+
     "    string scrap_text(void)\n"
     "    {\n"
     "        s1 = \"\";\n"
@@ -438,6 +439,47 @@ test_ring_keys(void)
     script_reset(&script);
     press("Shift-Ins", "", MOD_SHIFT);
     CHECK(strstr(editor.message, "scrap ring is empty") != NULL);
+    stop();
+}
+
+
+/* A ring which cannot give the scrap which was chosen (a stand-in module
+ * for the ring which lists one scrap and refuses to use it): Shift-Ins and
+ * Ctrl-Ins do nothing (item C212). */
+static const char stub_ring[] =
+    "module session_ring {\n"
+    "    int count(void)\n"
+    "    {\n"
+    "        return 1;\n"
+    "    }\n"
+    "    string label(int n)\n"
+    "    {\n"
+    "        return \"stub\";\n"
+    "    }\n"
+    "    int use(int n)\n"
+    "    {\n"
+    "        return 0;\n"
+    "    }\n"
+    "}\n";
+
+
+static void
+test_ring_changes(void)
+{
+    struct macro_error error;
+
+    start();
+    CHECK(macro_load_string(editor.engine, "session_ring.cb", stub_ring,
+                            strlen(stub_ring), &error) == 0);
+    script_reset(&script);
+    enter();
+    CHECK(run("scrapper::paste_key") == 0);
+    CHECK(run("probe::text") == -999);
+    CHECK_TEXT(result_text, "");
+    script_reset(&script);
+    enter();
+    CHECK(run("scrapper::pick_key") == 0);
+    CHECK(strstr(editor.message, "The scrap is now the one chosen.") == NULL);
     stop();
 }
 
@@ -1306,6 +1348,150 @@ test_lock_cases(void)
 }
 
 
+/* A ring file with CR LF line ends, a ring file which cannot be moved aside
+ * (it is ignored with a message), and a ring without a state directory. */
+static void
+test_ring_gaps(void)
+{
+    char path[PATH_MAX * 2];
+    char moved[PATH_MAX * 2 + 16];
+    size_t i;
+
+    helper_path(state_dir, "ring.txt", path, sizeof path);
+    unlink(path);
+
+    /* A ring file with CR LF line ends is read. */
+    {
+        const char *crlf = "[ring]\r\nversion=1\r\n\r\n[entry]\r\nkind=1\r\n"
+            "width=0\r\ntext=\"crlf\"\r\n";
+
+        CHECK(helper_put(path, crlf, strlen(crlf)) == 0);
+        start();
+        CHECK(run("session_ring::count") == 1);
+        CHECK(run("probe::ring") == -999);
+        CHECK_TEXT(result_text, "crlf  [chars, 4 bytes]");
+        stop();
+        unlink(path);
+    }
+
+    /* Every name for the file which is moved aside is taken: the file stays
+     * and the message says so. */
+    CHECK(helper_put(path, "garbage\n", 8) == 0);
+    for (i = 0; i < 100; i++) {
+        if (i == 0) {
+            snprintf(moved, sizeof moved, "%s.bad", path);
+        } else {
+            snprintf(moved, sizeof moved, "%s.bad.%zu", path, i);
+        }
+        CHECK(helper_put(moved, "old\n", 4) == 0);
+    }
+    start();
+    CHECK(run("session_ring::count") == 0);
+    CHECK(strstr(editor.message, "cannot be moved aside") != NULL);
+    CHECK(helper_exists(path) != 0);
+    stop();
+    for (i = 0; i < 100; i++) {
+        if (i == 0) {
+            snprintf(moved, sizeof moved, "%s.bad", path);
+        } else {
+            snprintf(moved, sizeof moved, "%s.bad.%zu", path, i);
+        }
+        unlink(moved);
+    }
+
+    /* A directory which cannot be written: the move fails the same way (the
+     * super user is not stopped by the mode, so it does not run for it). */
+    if (geteuid() != 0) {
+        CHECK(helper_put(path, "garbage\n", 8) == 0);
+        CHECK(chmod(state_dir, 0500) == 0);
+        start();
+        CHECK(run("session_ring::count") == 0);
+        CHECK(strstr(editor.message, "cannot be moved aside") != NULL);
+        CHECK(chmod(state_dir, 0700) == 0);
+        stop();
+        unlink(path);
+    }
+
+    /* Without a state directory the ring is not written. */
+    start();
+    env->dir.root[0] = '\0';
+    CHECK(run("probe::scrap \"nowhere\" 1") == 1);
+    CHECK(run("session_ring::count") == 1);
+    CHECK(run("session_ring::save") == -999);
+    CHECK(helper_exists(path) == 0);
+    CHECK(run("state::where") == -999);
+    CHECK_TEXT(result_text, "");
+    CHECK_TEXT(editor.message, "There is no state directory.");
+    stop();
+    unlink(path);
+}
+
+
+/* Notes of the files which are not good, a close without a note, and the
+ * place of the state which a command tells. */
+static void
+test_lock_and_state_gaps(void)
+{
+    char path[PATH_MAX * 2];
+    char name[PATH_MAX];
+    char note[PATH_MAX + 80];
+    char directory[PATH_MAX + 80];
+    char expect[PATH_MAX + 80];
+    char *text;
+    size_t length = 0;
+    char own[32];
+
+    make_file("gaps.txt", "x\n");
+    helper_path(project, "gaps.txt", path, sizeof path);
+    start();
+
+    /* The state is kept in a directory, and the command says which. */
+    CHECK(run("state::where") == -999);
+    CHECK_TEXT(result_text, env->dir.root);
+    snprintf(expect, sizeof expect, "The state is kept in %s.",
+             env->dir.root);
+    CHECK_TEXT(editor.message, expect);
+
+    /* A kind of prompt whose name has signs at its end is the same kind
+     * without them, and a kind which is only signs has no history. */
+    CHECK(run("probe::hist_add \"gap kind!!\" \"one\"") == 1);
+    CHECK(run("probe::hist_count \"gap kind\"") == 1);
+    CHECK(run("probe::hist_add \"!!!\" \"two\"") == 0);
+    CHECK(run("probe::hist_count \"!!!\"") == 0);
+
+    /* The close of a file when no note was taken, and of no file. */
+    macro_core_fire(&editor.core, EV_FILE_CLOSED, "is", 1L, path);
+    deliver();
+    macro_core_fire(&editor.core, EV_FILE_CLOSED, "is", 1L, "");
+    deliver();
+
+    /* A note of two lines whose first line is not a process number is
+     * replaced without a word. */
+    statedir_canonical(path, name, sizeof name);
+    note_path(name, note, sizeof note);
+    snprintf(directory, sizeof directory, "%s/locks", env->dir.root);
+    mkdir(directory, 0700);
+    snprintf(own, sizeof own, "%ld\n", conv_long(getpid()));
+    CHECK(helper_put(note, "12x\n/other\n", 11) == 0);
+    open_in_project("gaps.txt");
+    deliver();
+    CHECK(strstr(editor.message, "another lmsb") == NULL);
+    text = helper_get(note, &length);
+    CHECK(text != NULL && strncmp(text, own, strlen(own)) == 0);
+    free(text);
+
+    /* The close of another file: the note of the first stays. */
+    macro_core_fire(&editor.core, EV_FILE_CLOSED, "is", 1L, "/not/taken");
+    deliver();
+    macro_core_fire(&editor.core, EV_FILE_CLOSED, "is", 1L, "");
+    deliver();
+    CHECK(helper_exists(note) != 0);
+    stop();
+    CHECK(helper_exists(note) == 0);
+}
+
+
+
 /* ---- The settings of the session ---- */
 
 static void
@@ -1428,6 +1614,7 @@ main(void)
     CHECK(mkdir(project, 0700) == 0);
     CHECK(chdir(project) == 0);
     test_ring_keys();
+    test_ring_changes();
     test_state_round_trip();
     test_recent_files();
     test_recent_after_restore();
@@ -1440,6 +1627,8 @@ main(void)
     test_lock_cases();
     test_ring_rules();
     test_ring_file();
+    test_ring_gaps();
+    test_lock_and_state_gaps();
     test_settings();
     test_restore_keeps_colors();
     test_backup_primitives();

@@ -226,10 +226,7 @@ module indent {
         int end_line;
         int end_column;
 
-        if (inq_macro("inq_marked") != 0) {
-            return inq_marked(line, column, end_line, end_column) != 0;
-        }
-        return false;
+        return inq_marked(line, column, end_line, end_column) != 0;
     }
 
 

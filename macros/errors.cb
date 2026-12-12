@@ -96,7 +96,7 @@ module errors {
             if (substr(file, 1, 5) == "/ssh:" && line > 0) {
                 file_place_cursor(file, line, column > 0 ? column : 1);
             }
-            if (edit_file(file) == 0) {
+            if (!edit_file(file)) {
                 return;
             }
         }

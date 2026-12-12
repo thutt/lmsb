@@ -71,8 +71,8 @@ module lmsb {
     {
         string name;
 
-        if (read_string("Edit file: ", name) != 0 && name != "") {
-            if (open_buffer(name) != 0) {
+        if (read_string("Edit file: ", name) && name != "") {
+            if (open_buffer(name)) {
                 inq_language();
             }
         } else {
@@ -86,7 +86,7 @@ module lmsb {
     {
         string name;
 
-        if (read_string("Enter new output file name: ", name) != 0 &&
+        if (read_string("Enter new output file name: ", name) &&
             name != "") {
             output_file(name);
         } else {

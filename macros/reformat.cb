@@ -207,9 +207,6 @@ module reformat {
             return 0;
         }
         i = last_code(head, roles);
-        if (i == 0) {
-            return 0;
-        }
         c = substr(head, i, 1);
         if (index("=,:([?&|", c) != 0) {
             return 0;
@@ -268,12 +265,13 @@ module reformat {
             substr(roles, e, 1) != ".") {
             return 0;
         }
-        head = trim(substr(text, 1, e - 1));
-        if (head_is_free(head, substr(roles, 1, strlen(head))) == 0) {
+        head = substr(text, 1, e - 1);
+        if (head_is_free(head, substr(roles, 1, e - 1)) == 0) {
             left_over++;
 
             return 0;
         }
+        head = trim(head);
         tail = trim(substr(text, e + 1, 100000));
         if (tail != "") {
             tail = " " + tail;

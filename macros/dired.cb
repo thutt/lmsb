@@ -53,34 +53,6 @@ module dired {
     static int queued_done;
     static int queued_failed;
     static int queued_skipped;
-    static string blanks = "                                                  "
-        + "                                                  ";
-
-
-    /* Blanks to fill a column: n of them, at most 100. */
-    static string spaces(int n)
-    {
-        if (n <= 0) {
-            return "";
-        }
-        if (n > 100) {
-            n = 100;
-        }
-
-        return substr(blanks, 1, n);
-    }
-
-
-    static string pad_right(string text, int width)
-    {
-        return text + spaces(width - strlen(text));
-    }
-
-
-    static string pad_left(string text, int width)
-    {
-        return spaces(width - strlen(text)) + text;
-    }
 
 
     /* A name as it is shown: a line feed in it is written as \n. */
@@ -826,17 +798,18 @@ module dired {
     /* Make one change of a name.  A name on another system is queued: the
      * changes are made one after the other by finish, as jobs of the module
      * remote.  A name here is changed now.  The kind is rename, copy, delete,
-     * delete-tree, mkdir or chmod; "to" is the new name (the mode as octal
-     * digits for chmod) and "flags" the flags of copy_file or the mode of
-     * chmod_file.  Returns 1, or 0 with the reason shown by reason. */
-    static int change(string kind, string from, string to, int flags)
+     * delete-tree or chmod (a directory is made by key_mkdir); "to" is the
+     * new name (the mode as octal digits for chmod) and "flags" the flags of
+     * copy_file or the mode of chmod_file.  Returns true, or false with the
+     * reason shown by reason. */
+    static bool change(string kind, string from, string to, int flags)
     {
         if (is_remote(from) || is_remote(to)) {
             list_append(queued_kinds, kind);
             list_append(queued_froms, from);
             list_append(queued_tos, to);
 
-            return 1;
+            return true;
         }
         if (kind == "rename") {
             return rename_file(from, to);
@@ -849,9 +822,6 @@ module dired {
         }
         if (kind == "delete-tree") {
             return delete_file(from, 1);
-        }
-        if (kind == "mkdir") {
-            return make_directory(from, 1);
         }
 
         return chmod_file(from, flags);
@@ -1337,7 +1307,7 @@ module dired {
 
             return;
         }
-        if (open_buffer(path) != 0 && how == 2) {
+        if (open_buffer(path) && how == 2) {
             set_read_only(1);
             message("Viewing %s.", name);
         }
@@ -1425,9 +1395,6 @@ module dired {
         }
         if (line < list_get(counts, k) + 1) {
             line++;
-        }
-        if (line < 2) {
-            line = 2;
         }
         place(k, line);
     }
@@ -1714,10 +1681,10 @@ module dired {
                 asked = prompt::yes_no("Delete the directory " + shown(name)
                                        + " with everything in it?");
                 if (asked) {
-                    ok = change("delete-tree", path, "", 0);
+                    ok = bool_to_int(change("delete-tree", path, "", 0));
                 }
             } else {
-                ok = change("delete", path, "", 0);
+                ok = bool_to_int(change("delete", path, "", 0));
             }
             if (!asked) {
                 skipped++;
@@ -1834,8 +1801,7 @@ module dired {
         while (i <= n) {
             name = list_get(names, i);
             to = destination(target, into == "1", name);
-            if (change("rename", path_of(list_get(dirs, k), name), to, 0) !=
-                0) {
+            if (change("rename", path_of(list_get(dirs, k), name), to, 0)) {
                 done++;
                 if (parent_of(to) == list_get(dirs, k)) {
                     keep = base_of(to);
@@ -1921,7 +1887,7 @@ module dired {
             if (!go) {
                 skipped++;
             } else if (change("copy", path_of(list_get(dirs, k), name), to,
-                              flags) != 0) {
+                              flags)) {
                 done++;
                 if (parent_of(to) == list_get(dirs, k)) {
                     keep = base_of(to);
@@ -1977,7 +1943,7 @@ module dired {
 
             return;
         }
-        if (make_directory(whole, 1) == 0) {
+        if (!make_directory(whole, 1)) {
             error("%s", reason());
 
             return;
@@ -2067,8 +2033,7 @@ module dired {
         i = 1;
         while (i <= n) {
             if (change("chmod", path_of(list_get(dirs, k),
-                                        list_get(names, i)), answer, mode) !=
-                0) {
+                                        list_get(names, i)), answer, mode)) {
                 done++;
             } else {
                 failed++;

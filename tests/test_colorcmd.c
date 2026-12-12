@@ -668,6 +668,325 @@ test_from_role(void)
 }
 
 
+/* The paths of the commands which the other tests do not take (item C212):
+ * the color of a role which does not exist, the button Set box (no color
+ * typed, a bad color, a good one), the five fields filled from a role, a
+ * choice which is cancelled at each of the three questions, the button Done
+ * of the roles, the roles without a screen, and a scheme which is listed but
+ * cannot be read. */
+static void
+type(const char *text)
+{
+    char name[2];
+
+    for (; *text != '\0'; text++) {
+        name[0] = *text;
+        name[1] = '\0';
+        script_key(&script, name, name, 0);
+    }
+}
+
+
+/* The dialog Color: Alt-l (From role) with a field, the role comment and
+ * its foreground, then OK. */
+static void
+take_from_comment(int field)
+{
+    int i;
+
+    key("Alt-l");
+    for (i = 1; i < field; i++) {
+        key("Down");
+    }
+    key("Enter");
+    for (i = 0; i < 15; i++) {
+        key("Down");
+    }
+    key("Enter");
+    key("Enter");
+    key("Tab");
+    key("Enter");
+}
+
+
+static void
+test_edges(void)
+{
+    char path[PATH_MAX * 2];
+    int comment_foreground;
+    int saved_entry;
+
+    setup("");
+    script_reset(&script);
+    CHECK(run("colorcmd::dos_of \"nosuchrole\" 0 9") == 0 && result_int == 9);
+
+    /* Set box with no color typed says so and keeps the dialog; a color
+     * which is bad changes nothing; a good one is the color of the box which
+     * the grid names (the first), and it is kept in the file. */
+    saved_entry = conv_int(table_color(0).red);
+    key("Alt-c");
+    key("Tab");
+    key("Enter");
+    key("Esc");
+    CHECK(run("colorcmd::color") == 0 && result_int == 0);
+    CHECK(strstr(editor.message, "Type a color first") != NULL);
+    script_reset(&script);
+    key("Alt-c");
+    type("nonsense");
+    key("Tab");
+    key("Enter");
+    key("Esc");
+    CHECK(run("colorcmd::color") == 0 && result_int == 0);
+    CHECK(conv_int(table_color(0).red) == saved_entry);
+    script_reset(&script);
+    key("Alt-c");
+    type("#123456");
+    key("Tab");
+    key("Enter");
+    key("Esc");
+    CHECK(run("colorcmd::color") == 0 && result_int == 0);
+    CHECK(table_color(0).red == 0x12 && table_color(0).green == 0x34 &&
+          table_color(0).blue == 0x56);
+    teardown();
+
+    /* Each of the five fields can be taken from a role. */
+    setup("");
+    script_reset(&script);
+    comment_foreground = env->scheme.role_fg[ROLE_COMMENT];
+    take_from_comment(1);
+    CHECK(run("colorcmd::color") == 0);
+    CHECK(role_is(ROLE_TEXT, env->scheme.role_fg[ROLE_TEXT],
+                  comment_foreground));
+    teardown();
+    setup("");
+    script_reset(&script);
+    take_from_comment(3);
+    CHECK(run("colorcmd::color") == 0);
+    CHECK(role_has(ROLE_TITLE, table_color(comment_foreground),
+                   palette_color(0)));
+    teardown();
+    setup("");
+    script_reset(&script);
+    take_from_comment(4);
+    CHECK(run("colorcmd::color") == 0);
+    CHECK(role_has(ROLE_MESSAGE, table_color(comment_foreground),
+                   palette_color(0)));
+    teardown();
+    setup("");
+    script_reset(&script);
+    take_from_comment(5);
+    CHECK(run("colorcmd::color") == 0);
+    CHECK(role_has(ROLE_ERROR, table_color(comment_foreground),
+                   palette_color(0)));
+    teardown();
+
+    /* A choice which is cancelled at the first, second and third question
+     * changes nothing. */
+    setup("");
+    script_reset(&script);
+    key("Alt-l");
+    key("Esc");
+    key("Alt-l");
+    key("Enter");
+    key("Esc");
+    key("Alt-l");
+    key("Enter");
+    key("Enter");
+    key("Esc");
+    key("Esc");
+    CHECK(run("colorcmd::color") == 0 && result_int == 0);
+    CHECK(role_pal(ROLE_TEXT, 7, 0));
+    teardown();
+
+    /* The button Done of the roles ends the dialog, and the roles need a
+     * screen. */
+    setup("");
+    script_reset(&script);
+    key("Enter");
+    CHECK(run("colorcmd::roles") == 0 && result_int == 0);
+    windows_resize(&editor.windows, 60, 20);
+    CHECK(run("colorcmd::roles") == 0 && result_int == 0);
+    CHECK(strstr(editor.message, "Roles need a 72 by 24 window.") != NULL);
+    windows_resize(&editor.windows, 80, 24);
+    editor.macros.windows = NULL;
+    CHECK(run("colorcmd::roles") == 0 && result_int == 0);
+    CHECK(strstr(editor.message, "The roles need a screen.") != NULL);
+    teardown();
+
+    /* A scheme which is listed but cannot be read is not used. */
+    snprintf(path, sizeof path, "%s/schemes", root);
+    CHECK(mkdir(path, 0700) == 0);
+    snprintf(path, sizeof path, "%s/schemes/aaa.scheme", root);
+    CHECK(mkdir(path, 0700) == 0);
+    setup("");
+    script_reset(&script);
+    key("Down");
+    key("Enter");
+    CHECK(run("colorcmd::scheme") == 0 && result_int == 0);
+    CHECK(strstr(editor.message, "There is no color scheme 'aaa'") != NULL);
+    CHECK_TEXT(env->scheme.name, "default");
+    teardown();
+    CHECK(rmdir(path) == 0);
+    snprintf(path, sizeof path, "%s/schemes", root);
+    CHECK(rmdir(path) == 0);
+}
+
+
+/* The language dialog (macros/langcfg.cb, item C212): a buffer with no
+ * language, an indent and a tab stop out of range, a line of the example
+ * with a backquote, a tab stop and the use of tabs which change (and change
+ * back), nothing changed, a language with no example, and no room for the
+ * buffer of the example. */
+static const char fill_source[] =
+    "module lf {\n"
+    "    int fill(void)\n"
+    "    {\n"
+    "        int n;\n"
+    "        n = 0;\n"
+    "        while (create_buffer(\"filler\", \"\", 1) != 0) {\n"
+    "            n++;\n"
+    "        }\n"
+    "        return n;\n"
+    "    }\n"
+    "}\n";
+
+
+/* Whether a key of the configuration has a value. */
+static int
+config_is(const char *key, const char *value)
+{
+    const char *got = config_get(&env->config, key);
+
+    if (got == NULL || strcmp(got, value) != 0) {
+        printf("FAILED: %s is \"%s\", wanted \"%s\"\n", key,
+               got != NULL ? got : "(none)", value);
+    }
+
+    return got != NULL && strcmp(got, value) == 0;
+}
+
+
+static void
+test_langcfg(void)
+{
+    struct macro_error error;
+
+    setup("");
+    CHECK(macro_load_file(editor.engine, "langcfg.cb", &error) == 0);
+    CHECK(macro_load_string(editor.engine, "lf.cb", fill_source,
+                            strlen(fill_source), &error) == 0);
+    {
+        char note[PATH_MAX];
+
+        /* The language is found by the name of the file. */
+        CHECK(file_set_path(&editor.file, "x.c", note, sizeof note) ==
+              FILES_OK);
+    }
+
+    /* Nothing is changed. */
+    script_reset(&script);
+    key("Enter");
+    CHECK(run("langcfg::edit") == 0 && result_int == 0);
+    CHECK(strstr(editor.message, "The language c is not changed.") != NULL);
+
+    /* A line of the example with a backquote (batch files have one). */
+    {
+        char note[PATH_MAX];
+
+        CHECK(file_set_path(&editor.file, "x.bat", note, sizeof note) ==
+              FILES_OK);
+        CHECK(run("inq_language") == 0);
+        CHECK_TEXT(result_text, "batch");
+        script_reset(&script);
+        key("Esc");
+        CHECK(run("langcfg::edit") == 0 && result_int == 0);
+        CHECK(file_set_path(&editor.file, "x.c", note, sizeof note) ==
+              FILES_OK);
+    }
+
+    /* An indent and a tab stop out of range are refused, and the dialog
+     * goes on until Cancel. */
+    script_reset(&script);
+    key("Alt-i");
+    type("99");
+    key("Enter");
+    key("Esc");
+    CHECK(run("langcfg::edit") == 0 && result_int == 0);
+    CHECK(strstr(editor.message, "The indent must be from 1 to 32.") != NULL);
+    script_reset(&script);
+    key("Alt-b");
+    type("40");
+    key("Enter");
+    key("Esc");
+    CHECK(run("langcfg::edit") == 0 && result_int == 0);
+    CHECK(strstr(editor.message, "The tab stop must be from 1 to 32.") !=
+          NULL);
+    CHECK(config_get(&env->config, "lang::c::tabs") == NULL);
+
+    /* A tab stop and the use of tabs change, and are kept. */
+    script_reset(&script);
+    key("Alt-b");
+    key("Ctrl-u");
+    type("4");
+    key("Alt-u");
+    key("Enter");
+    CHECK(run("langcfg::edit") == 0 && result_int == 1);
+    CHECK(config_get(&env->config, "lang::c::tabs") != NULL);
+    CHECK(config_is("lang::c::tabs", "4"));
+    CHECK(config_is("lang::c::use-tabs", "true"));
+    CHECK(strstr(editor.message, "The language c is configured.") != NULL);
+    script_reset(&script);
+    key("Alt-u");
+    key("Enter");
+    CHECK(run("langcfg::edit") == 0 && result_int == 1);
+    CHECK(config_is("lang::c::use-tabs", "false"));
+
+    /* A language with no example has a line of text for it. */
+    {
+        char note[PATH_MAX];
+        char path[PATH_MAX * 2];
+        const char *data = "language zzbare\nextensions zzbare\n";
+
+        snprintf(path, sizeof path, "%s/lang", root);
+        CHECK(mkdir(path, 0700) == 0);
+        snprintf(path, sizeof path, "%s/lang/zzbare.lang", root);
+        CHECK(helper_put(path, data, strlen(data)) == 0);
+        editor_set_dirs(&editor, dirs, 2);
+        CHECK(file_set_path(&editor.file, "x.zzbare", note, sizeof note) ==
+              FILES_OK);
+        CHECK(run("inq_language") == 0);
+        CHECK_TEXT(result_text, "zzbare");
+        script_reset(&script);
+        key("Esc");
+        CHECK(run("langcfg::edit") == 0 && result_int == 0);
+        CHECK(file_set_path(&editor.file, "x.c", note, sizeof note) ==
+              FILES_OK);
+        CHECK(unlink(path) == 0);
+        snprintf(path, sizeof path, "%s/lang", root);
+        CHECK(rmdir(path) == 0);
+        editor_set_dirs(&editor, dirs, 2);
+    }
+
+    /* No room for the buffer of the example: the line of text again. */
+    CHECK(run("set_language \"\"") == 0);
+    CHECK(run("lf::fill") == 0 && result_int > 100);
+    script_reset(&script);
+    key("Esc");
+    CHECK(run("langcfg::edit") == 0 && result_int == 0);
+
+    /* A buffer with no language at all. */
+    {
+        char only[1][PATH_MAX];
+
+        snprintf(only[0], PATH_MAX, "%s", root);
+        editor_set_dirs(&editor, only, 1);
+    }
+    CHECK(run("langcfg::edit") == 0 && result_int == 0);
+    CHECK(strstr(editor.message, "The buffer has no language.") != NULL);
+    teardown();
+}
+
+
 /* ---- The Color dialog with the mouse (worklist C38) ---- */
 
 /* The dialog is 66 by 19 inside, so its layer is 70 by 22 cells in the middle
@@ -1180,6 +1499,8 @@ main(void)
     test_scheme_menu();
     test_roles_dialog();
     test_from_role();
+    test_edges();
+    test_langcfg();
     test_dialog_mouse();
     test_dialog_grid_keys();
     test_dialog_look();

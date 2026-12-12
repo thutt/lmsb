@@ -89,7 +89,7 @@ module font {
             return 0;
         }
         if (chosen <= count) {
-            if (set_font(list_get(names, chosen), size) == 0) {
+            if (!set_font(list_get(names, chosen), size)) {
                 error("The font cannot be used.");
             }
 

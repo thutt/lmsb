@@ -106,6 +106,36 @@ function screen_lacks
 }
 
 
+# Whether the list of the matches under the prompt is on the screen: its
+# frame is there.
+function screen_lacks_list
+{
+    ! list_open;
+}
+
+
+function list_open
+{
+    local corner=$'\xe2\x94\x8c';
+
+    LC_ALL=C grep -q -- "^ *${corner}" "${work}/screen.txt" 2>/dev/null;
+}
+
+
+# Whether the list of the matches shows the name.  The list gives the whole
+# path of each match in a line of at most 64 columns, so that a long work
+# directory cuts the name off; the name cannot be read then, and the frame
+# of the list is the sign (the matches are counted by the script).
+function list_shows
+{
+    if (( ${#proj} + ${#1} + 1 > 60 )); then
+        list_open;
+    else
+        screen_has "${1}";
+    fi;
+}
+
+
 function has_exited
 {
     ! kill -0 "${lmsb_pid}" 2>/dev/null;
@@ -198,13 +228,20 @@ function main
     echo "int main(void);" > "${proj}/src/main.h";
     echo "notes" > "${proj}/doc/notes.txt";
     echo "other" > "${proj}/zebra.txt";
+    # The name of the work directory can be long, and a path longer than the
+    # window is cut on the screen; the window is wide enough for the whole
+    # path and some text (a cell is at most 12 pixels wide).
+    wide=$((${#work} + 70));
+    if (( wide < 80 )); then
+        wide=80;
+    fi;
     {
-        echo "window::columns = 80";
+        echo "window::columns = ${wide}";
         echo "window::rows = 30";
         echo "autosave = false";
     } > "${LMSB_CONFIG}";
 
-    Xvfb -screen 0 1280x800x24 -nolisten tcp -displayfd 3 \
+    Xvfb -screen 0 $((wide * 12 + 100))x800x24 -nolisten tcp -displayfd 3 \
         3>"${work}/display" 2>"${work}/xvfb.log" &
     xvfb_pid=${!};
     wait_for "the display" file_not_empty "${work}/display";
@@ -229,17 +266,17 @@ function main
     wait_for "the common start" last_row_has "Edit file: ${proj}/src/main.";
     echo "xpath: Tab completes the name as far as it is unique";
     xdotool key Tab;
-    wait_for "the list" screen_has "src/main.h";
-    screen_has "src/main.c" || fail "the list has no main.c";
+    wait_for "the list" list_shows "src/main.h";
+    list_shows "src/main.c" || fail "the list has no main.c";
     echo "xpath: a second Tab shows the list of the matches";
     if [[ -n "${XPATH_SHOT-}" ]]; then
         shot "${XPATH_SHOT}";
     fi;
     xdotool key Escape;
-    wait_for "the list to close" screen_lacks "src/main.h";
+    wait_for "the list to close" screen_lacks_list;
     last_row_has "Edit file: " || fail "Esc closed the prompt as well";
     xdotool key Tab;
-    wait_for "the list again" screen_has "src/main.h";
+    wait_for "the list again" list_shows "src/main.h";
     xdotool key Down;
     xdotool key Return;
     wait_for "the choice" last_row_has "Edit file: ${proj}/src/main.h";

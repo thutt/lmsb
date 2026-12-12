@@ -43,11 +43,23 @@ module keystroke {
     list texts;         // The text which each key made.
     int mode;           // 0 idle, 1 recording, 2 playing back.
     int depth;          // How many playbacks run, one inside the other.
+    int most;           // The most keys of a recording, or 0 for 100000.
 
     // The most keys in a recording.
     static int max_keys(void)
     {
+        if (most > 0) {
+            return most;
+        }
         return 100000;
+    }
+
+
+    // Set the most keys of a recording, 0 for the usual 100000 (a test of
+    // the limit would otherwise need that many keys).
+    void set_max_keys(int n)
+    {
+        most = n;
     }
 
 

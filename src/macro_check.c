@@ -23,6 +23,7 @@
  * module) is never reported.
  */
 
+#include "buildtype.h"
 #include "macro_vm.h"
 #include "macro_parse.h"
 
@@ -45,6 +46,89 @@ struct checker {
 
 static enum macro_type check_node(struct checker *c,
                                   const struct macro_node *n);
+
+
+/*
+ * The primitives which give a bool.  The table of the primitives has no type
+ * of result, so the check would take their value as unknown; this list lets
+ * it find a bool used as an int (a comparison with 0, an addition).  The list
+ * is sorted.  tests/check_macro_types.py checks it against the source of the
+ * primitives: a primitive which returns only bool is in it, and no other.
+ */
+static const char *const bool_primitives[] = {
+    "ask_cancel", "askpass_start", "askpass_was_cancelled", "attach_buffer",
+    "buffer_append_hex", "buffer_cursor", "buffer_end", "buffer_goto",
+    "buffer_mark_clear", "buffer_mark_saved", "buffer_mark_set",
+    "buffer_position_ok", "buffer_range_ok", "buffer_read_file",
+    "buffer_read_hex", "buffer_set_listed", "buffer_unwatch", "buffer_watch",
+    "buffer_write_file", "cd", "chmod_file", "color_get", "color_palette",
+    "color_role_list", "color_role_set", "color_scheme", "color_scheme_name",
+    "color_set", "color_set_role", "color_style", "color_style_get",
+    "color_table", "color_table_set", "column_offset", "config_get",
+    "config_path", "config_save", "config_set", "config_unknown", "copy_file",
+    "del", "delete_block", "delete_buffer", "delete_buffer_ask",
+    "delete_curr_buffer", "delete_file", "delete_macro", "delete_window",
+    "dialog_run", "dialog_set", "dialog_set_focus", "dialog_set_int",
+    "dir_match", "dircache_has", "dircache_put", "edit_file", "event_post",
+    "event_register", "event_unregister", "exist", "exit",
+    "file_handler_register", "file_handler_unregister", "file_mtime",
+    "file_op_dir", "file_op_done", "file_op_identity", "file_op_name",
+    "file_op_text", "file_op_text_hex", "file_stat", "find_file",
+    "first_time", "get_parm", "getwd", "goto_old_line", "hex_decode_ok",
+    "highlight_inq", "highlight_set", "idle_cancel", "inq_buffer_info",
+    "inq_cwd", "inq_dir_error", "inq_font", "inq_message", "inq_mode",
+    "inq_modified", "inq_mouse", "inq_read_only", "inq_scrap",
+    "inq_scrap_text", "inq_screen_size", "inq_search_match",
+    "inq_search_pattern", "inq_search_tag", "inq_system", "inq_window_info",
+    "inq_window_size", "int_to_bool", "job_close_input", "job_kill",
+    "job_wait", "json_free", "json_remove", "json_set", "json_set_hex",
+    "json_set_kind", "key_send", "key_times", "keyboard_push",
+    "lang_electric", "language_notes", "language_param", "layer_fill",
+    "layer_mouse", "layer_pop", "layer_text", "layer_wait", "make_directory",
+    "map_has", "map_remove", "mark", "mouse_drag", "mouse_goto",
+    "mouse_paste", "mouse_word", "open_buffer", "output_file", "page_down",
+    "page_up", "paste", "path_expand", "pid_alive", "process_step",
+    "prompt_read", "push_back", "raise_anchor", "read_data_text",
+    "read_string", "reapply_language", "remove_user_key", "rename_file",
+    "reset_user_key", "restore_position", "save_user_key", "set_buffer",
+    "set_buffer_name", "set_calling_name", "set_cwd", "set_font",
+    "set_indent", "set_language", "set_window", "socket_close",
+    "socket_write", "state_bookmark_clear", "state_bookmark_get",
+    "state_bookmark_set", "state_dir", "state_file_get", "state_file_put",
+    "state_history_add", "state_history_get", "state_path", "state_restore",
+    "state_save", "state_scrap_get", "state_scrap_set", "state_search_get",
+    "state_search_set", "state_section_get", "state_section_set",
+    "string_unquote", "swap_anchor", "tabs", "term_close", "term_copy",
+    "term_live", "term_paste", "term_paste_marked", "term_scrollback",
+    "term_send", "term_set_prefix", "term_title", "timer_cancel", "transfer",
+    "window_info", "write_block", "write_buffer", "write_file_lines",
+    "zoom_window",
+};
+
+
+/* The type which a primitive gives, as far as the check knows it. */
+static enum macro_type
+primitive_result(const char *name)
+{
+    size_t low = 0;
+    size_t high = sizeof bool_primitives / sizeof bool_primitives[0];
+
+    while (low < high) {
+        size_t middle = low + (high - low) / 2;
+        int order = strcmp(name, bool_primitives[middle]);
+
+        if (order == 0) {
+            return MACRO_BOOL;
+        }
+        if (order < 0) {
+            high = middle;
+        } else {
+            low = middle + 1;
+        }
+    }
+
+    return MACRO_ANY;
+}
 
 
 static void
@@ -320,7 +404,7 @@ check_call(struct checker *c, const struct macro_node *n)
             report(c, n, "too many arguments for '%s': it takes %zu",
                    name, required);
         }
-        return MACRO_ANY;
+        return primitive_result(name);
     }
     if (callee == NULL) {
         return MACRO_ANY;
@@ -739,6 +823,55 @@ cover_walk(struct cover *v, const struct macro_node *n)
 }
 
 
+void
+macro_coverage_note_free(const struct macro_module *module)
+{
+    const char *path = lmsb_debug ? getenv("LMSB_COVERAGE_OUT") : NULL;
+    FILE *stream;
+    size_t i;
+
+    if (path == NULL || path[0] == '\0' || module == NULL) {
+        return;
+    }
+    stream = fopen(path, "a");
+    if (stream == NULL) {
+        return;
+    }
+    for (i = 0; i < module->func_count; i++) {
+        const struct macro_func *func = module->funcs[i];
+        struct cover v;
+        size_t k;
+
+        if (func->kind != FUNC_USER || func->body == NULL) {
+            continue;
+        }
+        memset(&v, 0, sizeof v);
+        cover_walk(&v, func->body);
+        if (v.failed == 0) {
+            for (k = 0; k < v.count; k++) {
+                if (v.lines[k].ran != 0) {
+                    fprintf(stream, "%s:%d: ran\n", func->full,
+                            v.lines[k].line);
+                }
+            }
+        }
+        free(v.lines);
+    }
+    fclose(stream);
+}
+
+
+void
+macro_coverage_flush(struct macro_engine *engine)
+{
+    const struct macro_module *module;
+
+    for (module = engine->modules; module != NULL; module = module->next) {
+        macro_coverage_note_free(module);
+    }
+}
+
+
 int
 macro_coverage_report(struct macro_engine *engine, const char *file,
                       macro_coverage_sink sink, void *context,
@@ -751,7 +884,7 @@ macro_coverage_report(struct macro_engine *engine, const char *file,
     for (module = engine->modules; module != NULL; module = module->next) {
         size_t i;
 
-        if (strcmp(module->file, file) != 0) {
+        if (file != NULL && strcmp(module->file, file) != 0) {
             continue;
         }
         loaded = 1;

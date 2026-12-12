@@ -74,7 +74,7 @@ module mail_send {
     {
         string account;
 
-        if (read_string("Mail account: ", account) != 0) {
+        if (read_string("Mail account: ", account)) {
             compose_for(account);
         } else {
             error("Cancelled.");
@@ -121,10 +121,11 @@ module mail_send {
     }
 
 
-    /* The text of the message to send for the lines of the buffer: the header
-     * From, the headers To, Cc and Subject which were written (and no Bcc),
-     * the headers of a text in UTF-8, an empty line and the body. */
-    static string message_text(list lines, string sender)
+    /* The text of the message to send for the lines of the buffer: the
+     * headers To, Cc and Subject which were written (and no Bcc), the
+     * headers of a text in UTF-8, an empty line and the body.  The header
+     * From is made by mail::send_message. */
+    static string message_text(list lines)
     {
         string text = "";
         string value;
@@ -132,9 +133,6 @@ module mail_send {
         int n = 1;
         int body = body_start(lines);
 
-        if (sender != "") {
-            text += "From: " + sender + "\n";
-        }
         while (n <= list_count(names)) {
             value = mail_browse::header_value(lines, 1, list_get(names, n));
             if (value != "") {
@@ -173,15 +171,11 @@ module mail_send {
             }
             account = map_get(account_map, number_key(id));
         }
-        if (buffer_get_lines(1, count, lines) != count) {
-            error("Cannot read the message.");
-
-            return;
-        }
+        buffer_get_lines(1, count, lines);
         recipients = addresses(mail_browse::header_value(lines, 1, "To"));
         recipients += addresses(mail_browse::header_value(lines, 1, "Cc"));
         recipients += addresses(mail_browse::header_value(lines, 1, "Bcc"));
-        mail::send_message(account, "", recipients, message_text(lines, ""));
+        mail::send_message(account, "", recipients, message_text(lines));
     }
 
 
