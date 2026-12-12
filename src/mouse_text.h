@@ -44,7 +44,9 @@
  * Keys.  Every press, double click, triple click, drag and wheel notch is a
  * key of the name mouse_key_name gives; a command assigned to it with
  * assign_to_key runs in place of the default, with the details of the event
- * available to the primitives of macro_mouse.c.
+ * available to the primitives of macro_mouse.c.  The default of a press, of
+ * a drag and of a release is a command which the macros register with
+ * mouse_default (macros/mouse.cb does); C only runs it.
  */
 
 #ifndef MOUSE_TEXT_H
@@ -104,6 +106,44 @@ mouse_do_paste(struct macro_editor *me, int which);
 /* Make the mark the PRIMARY selection. */
 void
 mouse_do_publish(struct macro_editor *me);
+
+
+/* The window whose title row is at the cell and which a press there takes (a
+ * handle for dragging its buffer to another window), or zero. */
+int
+mouse_do_title(struct macro_editor *me, int column, int row);
+
+
+/* A double click on an edge between windows: split a window there.  Returns
+ * zero if the cell is not on an edge (or is the handle of a title), 1 if the
+ * window was split, and 2 if it would have been too small. */
+int
+mouse_do_edge_split(struct macro_editor *me, int column, int row);
+
+
+/* A title row was pressed: no edge is dragged, and the window with the number
+ * becomes current. */
+void
+mouse_do_grab(struct macro_editor *me, int id);
+
+
+/* Whether an edge is being dragged (the press was on it).  With "move" not
+ * zero the edge also goes to the cell. */
+int
+mouse_do_edge(struct macro_editor *me, int move, int column, int row);
+
+
+/* Put the cursor at the cell without removing the mark which the mouse made
+ * and without dragging an edge.  Returns nonzero if a window was hit. */
+int
+mouse_do_place(struct macro_editor *me, int column, int row);
+
+
+/* The button was released at a cell: no edge is dragged any more, and when
+ * "id" is not zero the buffer of the window with that number is dropped
+ * there.  Returns nonzero if a window would have been too small. */
+int
+mouse_do_drop(struct macro_editor *me, int id, int column, int row);
 
 
 /* The handler of an event.  Returns nonzero if it was used. */

@@ -9517,6 +9517,15 @@ none, and mouse_paste returns 0.
       the click (1 to 3) and the modifiers (1 Shift, 2 Ctrl, 4 Alt).  Returns
       true if there has been an event, else false.
 
+  inq_mouse_state (out int down, out int dragging, out int column,
+                   out int row, out int clicks, out int mods)
+      The state of the click machine.  down is the button which is held (1 to
+      3) or 0, dragging is 1 while it is held and the pointer has left the cell
+      of the press, column and row (from one) are the cell of the last press,
+      clicks its number (1 to 3) and mods its modifiers (1 Shift, 2 Ctrl, 4
+      Alt).  The place, the number and the modifiers stay after the release.
+      Returns 1 while a button is held, else 0.
+
   inq_mouse_text (out int line, out int column)
       The line and column of the text under the last event, or 0 and 0 when it
       was not on text.  Returns what it hit: 0 nothing, 1 text, 2 a title
@@ -9561,6 +9570,45 @@ none, and mouse_paste returns 0.
   mouse_primary ()
       Makes the marked block the primary selection of the X Window System, as
       the release of the button does.  Returns 1.
+
+  mouse_default (int kind, string command)
+      The command which handles a mouse event when no key is assigned to it:
+      kind 1 a press (single, double or triple), 2 a drag, 3 a release.  An
+      empty command takes the default away.  Returns 1, or 0 for another kind or
+      a command of 128 bytes or more.
+
+  mouse_drop (int window)
+      A button was released: no edge is dragged any more and, when window is not
+      0, its buffer is dropped at the last event (shown by the window there, or
+      in a window made at its title row or border).  Returns 1, or 0 when a
+      window would have been too small (with the message).
+
+  mouse_edge (int move)
+      Whether the press was on an edge between windows, which a drag moves; with
+      move not 0 the edge goes to the last event.  Returns 1 if an edge is
+      dragged, else 0.
+
+  mouse_edge_split ()
+      Splits a window at the edge under the last event (the double click on an
+      edge).  Returns 1 if it did, 2 if the window would have been too small
+      (with the message), 0 if the event is not on an edge.
+
+  mouse_grab (int window)
+      A title row was pressed: no edge is dragged and the window becomes
+      current.  Returns 1.
+
+  mouse_made ()
+      Whether the mark is one which the mouse made.  Returns 1 or 0.
+
+  mouse_place ()
+      Puts the cursor at the last event in its window, which becomes current; a
+      mark which the mouse made stays.  Returns 1 if the event was on a window,
+      else 0.
+
+  mouse_title ()
+      The number of the window whose title row is under the last event when a
+      press there takes the window (to drag its buffer to another window), else
+      0.
 
   [mouse_demo.cb]
       module mouse_demo {
@@ -11202,6 +11250,7 @@ names, with the place where each is described.
   inq_macro_dirs                     9.12
   inq_mode                           9.15
   inq_mouse                          9.23
+  inq_mouse_state                    9.23
   inq_mouse_text                     9.23
   inq_pid                            9.25
   inq_system                         9.9
@@ -11571,6 +11620,14 @@ names, with the place where each is described.
   mouse_line                         9.23
   mouse_paste                        9.23
   mouse_primary                      9.23
+  mouse_default                      9.23
+  mouse_drop                         9.23
+  mouse_edge                         9.23
+  mouse_edge_split                   9.23
+  mouse_grab                         9.23
+  mouse_made                         9.23
+  mouse_place                        9.23
+  mouse_title                        9.23
   mouse_word                         9.23
   move_abs                           9.6
   move_edge                          9.9
