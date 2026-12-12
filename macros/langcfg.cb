@@ -288,7 +288,7 @@ module langcfg {
         source = source + "button ok 4 19 \"OK\" default\n";
         source = source + "button cancel 14 19 \"Cancel\" cancel\n";
         if (classes != "") {
-            source = source + "grid colors 42 0\n";
+            source = source + "control palette colors 41 0 33 19\n";
         }
         field = "ok";
         if (braces) {
@@ -405,6 +405,7 @@ module langcfg {
             tab = atoi(tabs, 10);
         }
         use_tabs = language_setting("", "use-tabs") == "true";
+        palette::define_type();
         handle = dialog_create(description(
             "Language " + name + " (" + language_setting("", "title") + ")",
             classes, braces, style, indent, tab, bool_to_int(use_tabs)));

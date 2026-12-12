@@ -146,7 +146,7 @@ module colorcmd {
         source = source + "text 0 6 \"Space or Alt-&G: color grid;\"\n";
         source = source + "text 0 7 \"arrows move, Enter sets the field\"\n";
         source = source + "text 0 8 \"named under it.\"\n";
-        source = source + "grid colors 34 0\n";
+        source = source + "control palette colors 33 0 33 19\n";
 
         return source;
     }
@@ -275,7 +275,7 @@ module colorcmd {
 
             return;
         }
-        if (!color_table_set(dialog_get_int(handle, "colors"), text)) {
+        if (!color_table_set(dialog_state_get(handle, "colors") & 255, text)) {
             return;
         }
         config_save();
@@ -356,6 +356,7 @@ module colorcmd {
         int old_error;
         int done;
 
+        palette::define_type();
         handle = dialog_create(description());
         old_back = dos_of("text", 1, 0);
         old_fore = dos_of("text", 0, 7);
@@ -431,7 +432,7 @@ module colorcmd {
         source = source + "button done 13 19 \"Done\" default\n";
         source = source + "text 0 20 \"Pick a role, then a grid color, then ";
         source = source + "Set role.\"\n";
-        source = source + "grid colors 34 0\n";
+        source = source + "control palette colors 33 0 33 19\n";
 
         return source;
     }
@@ -461,6 +462,7 @@ module colorcmd {
 
             return 0;
         }
+        palette::define_type();
         handle = dialog_create(roles_description());
         changed = 0;
         done = 0;

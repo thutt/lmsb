@@ -1,0 +1,304 @@
+/*
+ * Copyright (c) 2026 Logic Magicians Software
+ *
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * The palette: the grid of the 256 colors in a dialog, as a control of the
+ * defined type "palette" (src/dialog.c, the control types by name).  The
+ * macro decides what the grid is.  Its state is one int: the low eight bits
+ * are the cursor (the color from 0 to 255), and the bits above them are the
+ * cell under the pointer plus one, so that zero means no cell.  The control
+ * is made with the description keyword control and the type palette, for
+ * example
+ *
+ *     control palette colors 33 0 33 19
+ *
+ * where the cells start one column to the right of the control, which keeps
+ * the column of the marks at its left.  The command define_type must be
+ * called before the dialog is made.  The grid sets the field which has the
+ * focus when that takes a color, else the field which had the focus last.
+ */
+module palette {
+    /* Define the control type palette and its commands.  Returns true, or
+     * false if the type cannot be defined. */
+    bool define_type(void)
+    {
+        return control_type_define("palette", "palette::draw",
+                                   "palette::key", "palette::click",
+                                   "palette::hover", "palette::focus");
+    }
+
+
+    /* The cursor of a state: the color from 0 to 255. */
+    static int cursor_of(int state)
+    {
+        return state & 255;
+    }
+
+
+    /* The cell under the pointer of a state, or minus one for none. */
+    static int hover_of(int state)
+    {
+        return (state >> 8) - 1;
+    }
+
+
+    /* The state of a cursor and a cell under the pointer (minus one for
+     * none). */
+    static int state_of(int cursor, int hover)
+    {
+        return cursor + ((hover + 1) << 8);
+    }
+
+
+    /* The cell of the grid under a place of the control, counted from its top
+     * left corner, or minus one when the place is not in the grid. */
+    static int cell_at(int column, int row)
+    {
+        if (column < 1 || column >= 33 || row < 0 || row >= 16) {
+            return -1;
+        }
+
+        return row * 16 + (column - 1) / 2;
+    }
+
+
+    /* Put the cursor on a color, and keep the cell under the pointer. */
+    static void put(int handle, string name, int cursor)
+    {
+        dialog_state_set(handle, name,
+                         state_of(cursor,
+                                  hover_of(dialog_state_get(handle, name))));
+    }
+
+
+    /* Give a field the color: a color field takes the number, an int field
+     * takes its text.  An empty name is no field. */
+    static void apply(int handle, string target, int cursor)
+    {
+        string text;
+        int kind;
+
+        if (target == "") {
+            return;
+        }
+        kind = dialog_field_kind(handle, target);
+        if (kind == 1) {
+            dialog_set_int(handle, target, cursor);
+        } else if (kind == 2) {
+            sprintf(text, "%d", cursor);
+            dialog_set(handle, target, text);
+        }
+    }
+
+
+    /* Draw the grid: the cells, the mark of the row of the cursor, the cursor
+     * row under the grid, the name of the color (or the number and the name
+     * when the field does not show a color), and the caption of the field
+     * which the grid sets. */
+    void draw(int handle, string name)
+    {
+        string focused;
+        string target;
+        string number;
+        string line;
+        string caption;
+        int state;
+        int cursor;
+        int shown;
+        int kind;
+        int role;
+        int row;
+
+        state = dialog_state_get(handle, name);
+        cursor = cursor_of(state);
+        shown = hover_of(state);
+        if (shown < 0) {
+            shown = cursor;
+        }
+        dialog_focus(handle, focused);
+        role = 0;
+        if (focused == name) {
+            role = 1;
+        }
+        dialog_palette(handle, name, cursor, 1, 0);
+        row = 0;
+        while (row < 16) {
+            dialog_paint(handle, name, 0, row,
+                         row == cursor / 16 ? ">" : " ", role);
+            row = row + 1;
+        }
+        dialog_paint(handle, name, 1 + (cursor % 16) * 2, 16, "^^", role);
+        color_name(shown, line);
+        target = "";
+        dialog_target(handle, target);
+        kind = 0;
+        if (target != "") {
+            kind = dialog_field_kind(handle, target);
+        }
+        if (kind != 1) {
+            sprintf(number, "%d", shown);
+            line = "Color " + number + "  " + line;
+        }
+        dialog_paint(handle, name, 1, 17, line, 0);
+        if (target != "") {
+            dialog_caption(handle, target, caption);
+            dialog_paint(handle, name, 1, 18, "Enter sets: " + caption, 0);
+        }
+    }
+
+
+    /* A key of the grid.  The arrows, Home, End, PgUp, PgDn, Ctrl-Home and
+     * Ctrl-End move the cursor, and Enter or the space bar sets the field.
+     * Tab and Shift-Tab leave a color field after the grid's field, and the
+     * dialog goes on with them.  Returns true if the grid took the key. */
+    bool key(int handle, string name, string pressed)
+    {
+        string target;
+        int state;
+        int cursor;
+        int row;
+        int column;
+
+        state = dialog_state_get(handle, name);
+        cursor = cursor_of(state);
+        row = cursor / 16;
+        column = cursor % 16;
+        if (pressed == "Enter" || pressed == "space") {
+            target = "";
+            dialog_target(handle, target);
+            apply(handle, target, cursor);
+
+            return true;
+        }
+        if (pressed == "Tab" || pressed == "Shift-Tab") {
+            target = "";
+            dialog_target(handle, target);
+            if (target != "" && dialog_field_kind(handle, target) == 1) {
+                dialog_set_focus(handle, target);
+            }
+
+            return false;
+        }
+        if (pressed == "Left") {
+            if (column > 0) {
+                cursor = cursor - 1;
+            }
+        } else if (pressed == "Right") {
+            if (column < 15) {
+                cursor = cursor + 1;
+            }
+        } else if (pressed == "Up") {
+            if (row > 0) {
+                cursor = cursor - 16;
+            }
+        } else if (pressed == "Down") {
+            if (row < 15) {
+                cursor = cursor + 16;
+            }
+        } else if (pressed == "PgUp") {
+            if (row >= 4) {
+                cursor = cursor - 64;
+            } else {
+                cursor = column;
+            }
+        } else if (pressed == "PgDn") {
+            if (row < 12) {
+                cursor = cursor + 64;
+            } else {
+                cursor = 240 + column;
+            }
+        } else if (pressed == "Ctrl-Home") {
+            cursor = 0;
+        } else if (pressed == "Ctrl-End") {
+            cursor = 255;
+        } else if (pressed == "Home") {
+            cursor = row * 16;
+        } else if (pressed == "End") {
+            cursor = row * 16 + 15;
+        } else {
+            return false;
+        }
+        put(handle, name, cursor);
+
+        return true;
+    }
+
+
+    /* A click on the grid puts the cursor on the cell.  The field which has
+     * the focus, when it takes a color, is set to the cell; the grid, when it
+     * has the focus, sets the field it names.  A click does not move the
+     * focus. */
+    void click(int handle, string name, int x, int y)
+    {
+        string focused;
+        string target;
+        int cell;
+
+        cell = cell_at(x, y);
+        if (cell < 0) {
+            return;
+        }
+        put(handle, name, cell);
+        dialog_focus(handle, focused);
+        if (dialog_field_kind(handle, focused) != 0) {
+            apply(handle, focused, cell);
+        } else if (focused == name) {
+            target = "";
+            dialog_target(handle, target);
+            apply(handle, target, cell);
+        }
+    }
+
+
+    /* The pointer came to a cell of the dialog: the cell under the pointer
+     * is kept for the name line, or none when the pointer is outside the
+     * grid. */
+    void hover(int handle, string name, int x, int y)
+    {
+        int state;
+
+        state = dialog_state_get(handle, name);
+        dialog_state_set(handle, name,
+                         state_of(cursor_of(state), cell_at(x, y)));
+    }
+
+
+    /* The focus moved.  When the grid gets it, the cursor goes to the color
+     * of the field it sets; when a color field gets it, the cursor goes to
+     * the color of that field. */
+    void focus(int handle, string name, string focused, int kind)
+    {
+        string target;
+        int color;
+
+        if (focused == name) {
+            target = "";
+            dialog_target(handle, target);
+            if (target != "") {
+                color = dialog_color_of(handle, target);
+                if (color >= 0) {
+                    put(handle, name, color);
+                }
+            }
+        } else if (kind == 1) {
+            color = dialog_color_of(handle, focused);
+            if (color >= 0) {
+                put(handle, name, color);
+            }
+        }
+    }
+}
