@@ -211,17 +211,6 @@ on an edge.
 Messages: none.
 Related: {c:mouse_edge}, {x:prog-primitives-mouse-mouse-edge}.
 
-.h3 mouse_extend [prog-primitives-mouse-mouse-extend]
-Extends the mark to the last event, or starts a non-inclusive mark at the
-cursor.
-.code
-mouse_extend ()
-.end
-Arguments: none.
-Result: 1.
-Messages: none.
-Related: {c:mouse_drag}, {x:prog-primitives-mouse-mouse-drag}.
-
 .h3 mouse_grab [prog-primitives-mouse-mouse-grab]
 A title row was pressed.
 .code
@@ -321,6 +310,18 @@ Remembers the place of the cursor as the place of a press.
 mouse_note_press ()
 .end
 A drag which extends by words starts from this place.
+Arguments: none.
+Result: 1.
+Messages: none.
+Related: {c:mouse_press}, {x:prog-primitives-mouse-mouse-press}.
+
+.h3 mouse_clear_edge [prog-primitives-mouse-mouse-clear-edge]
+No edge is dragged any more.
+.code
+mouse_clear_edge ()
+.end
+The macro module mouse calls this primitive from extend_here, after a
+press which extends a mark.
 Arguments: none.
 Result: 1.
 Messages: none.

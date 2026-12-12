@@ -75,10 +75,6 @@ int
 mouse_do_goto(struct macro_editor *me, int column, int row);
 
 
-/* Shift and a press: extend the mark, or start one at the cursor. */
-void
-mouse_do_extend(struct macro_editor *me, int column, int row);
-
 
 /* Mark the word under the cursor.  Returns zero, or nonzero if the cursor is
  * beyond the end of the line. */

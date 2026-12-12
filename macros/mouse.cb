@@ -55,6 +55,25 @@ module mouse {
     }
 
 
+    /* Extend the mark to the place of the last event.  When nothing is marked,
+     * the mouse starts a mark at the cursor first. */
+    void extend_here(void)
+    {
+        int first_line;
+        int first_column;
+        int last_line;
+        int last_column;
+
+        if (inq_marked(first_line, first_column, last_line,
+                       last_column) == 0) {
+            drop_anchor(4);
+            mouse_set_made(1);
+        }
+        mouse_press();
+        mouse_clear_edge();
+    }
+
+
     /* Put the cursor at the place of the last event, as a press in a window
      * does, and drop the mark which the mouse made.  Returns 1 if the event
      * was on a window, else 0. */
@@ -114,7 +133,7 @@ module mouse {
             return;
         }
         if ((mods & 1) != 0 && area == 1) {
-            mouse_extend();
+            extend_here();
 
             return;
         }
@@ -296,7 +315,7 @@ module mouse {
     /* Extend the mark to the mouse. */
     void extend(void)
     {
-        mouse_extend();
+        extend_here();
     }
 
 

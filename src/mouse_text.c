@@ -137,22 +137,6 @@ note_press(struct macro_editor *me)
 }
 
 
-void
-mouse_do_extend(struct macro_editor *me, int column, int row)
-{
-    struct mouse *mouse = mouse_of(me);
-    struct view *view = me->marks->view;
-
-    if (marks_kind(&me->marks->marks) == MARK_NONE) {
-        marks_drop(&me->marks->marks, MARK_NONINCLUSIVE, view->line,
-                   view->column);
-        mouse->made = 1;
-    }
-    place_cursor(me, column, row);
-    mouse->edge = NULL;
-}
-
-
 /* The columns of the word (or run of blanks, or run of one other
  * character) at a place.  Returns nonzero if the place is beyond the text. */
 static int

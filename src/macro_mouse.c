@@ -135,6 +135,17 @@ prim_mouse_raise_made(struct macro_call *call)
 }
 
 
+/* mouse_clear_edge (): no edge is dragged any more, as after a press which
+ * extends a mark.  Returns 1. */
+static int
+prim_mouse_clear_edge(struct macro_call *call)
+{
+    editor_of(call)->mouse->edge = NULL;
+
+    return macro_return_int(call, 1);
+}
+
+
 /* mouse_press (): put the cursor at the cell of the last event, in its
  * window, which becomes current, as a press does; the edge under the cell
  * is kept for a drag.  Returns 1 if the event was on a window, else 0. */
@@ -154,19 +165,6 @@ static int
 prim_mouse_note_press(struct macro_call *call)
 {
     note_press(editor_of(call));
-
-    return macro_return_int(call, 1);
-}
-
-
-/* mouse_extend (): extend the mark to the last event, or start one at the
- * cursor.  Returns 1. */
-static int
-prim_mouse_extend(struct macro_call *call)
-{
-    struct macro_editor *me = editor_of(call);
-
-    mouse_do_extend(me, me->mouse->column, me->mouse->row);
 
     return macro_return_int(call, 1);
 }
@@ -389,7 +387,7 @@ static const struct macro_primitive primitives[] = {
     { "mouse_raise_made", "", prim_mouse_raise_made },
     { "mouse_press", "", prim_mouse_press },
     { "mouse_note_press", "", prim_mouse_note_press },
-    { "mouse_extend", "", prim_mouse_extend },
+    { "mouse_clear_edge", "", prim_mouse_clear_edge },
     { "mouse_drag", "i", prim_mouse_drag },
     { "mouse_paste", "i", prim_mouse_paste },
     { "mouse_primary", "", prim_mouse_primary },

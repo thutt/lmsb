@@ -9536,10 +9536,6 @@ none, and mouse_paste returns 0.
       A cell below the windows is the status row.  Returns 0 for a number which
       is not a cell.
 
-  mouse_extend ()
-      Extends the mark to the last event, or starts a non-inclusive mark at
-      the cursor.  Returns 1.
-
   mouse_drag (int kind)
       Carries the mark to the cell of the last event, scrolling when it is
       beyond the window.  If the mouse has no mark of this press yet, one is
@@ -9593,6 +9589,10 @@ none, and mouse_paste returns 0.
   mouse_raise_made ()
       Removes the mark when the mouse made it, as a press does before it puts
       the cursor.  Returns 1.
+
+  mouse_clear_edge ()
+      No edge is dragged any more, as after a press which extends a mark.
+      Returns 1.
 
   mouse_press ()
       Puts the cursor at the cell of the last event, in its window, which
@@ -11626,7 +11626,6 @@ names, with the place where each is described.
   module                             4.1
   mouse_cell                         9.23
   mouse_drag                         9.23
-  mouse_extend                       9.23
   mouse_paste                        9.23
   mouse_primary                      9.23
   mouse_default                      9.23
@@ -11638,6 +11637,7 @@ names, with the place where each is described.
   mouse_note_press                   9.23
   mouse_place                        9.23
   mouse_raise_made                   9.23
+  mouse_clear_edge                   9.23
   mouse_press                        9.23
   mouse_set_made                     9.23
   mouse_set_word                     9.23

@@ -154,7 +154,7 @@ static const char *const probe_module =
     "    }\n"
     "\n"
     "    void by_drag(void) { mouse_drag(2); }\n"
-    "    void by_extend(void) { mouse_extend(); }\n"
+    "    void by_extend(void) { mouse::extend_here(); }\n"
     "    void by_paste(void) { mouse_paste(1); }\n"
     "    void by_bad(void) { insert(mouse_paste(5) ? \"y\" : \"n\"); }\n"
     "    void by_primary(void) { mouse_primary(); }\n"
