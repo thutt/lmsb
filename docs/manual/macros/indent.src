@@ -68,7 +68,8 @@ language, or with the indent mode {c:none}, the command only breaks the line.
 In the mode {c:regular} the new line takes the indent of the nearest line
 above which is not blank; in the mode {c:smart} the rules of the language
 decide (the open brackets, the control words, the continuation of a
-statement).
+statement).  The work is made of the primitives {c:break_line},
+{c:line_electric}, {c:calc_indent} and {c:set_indent}.
 
 .h3 indent::electric [mac-indent-electric]
 The command types the character of its key, then, if the character is one
@@ -76,7 +77,9 @@ of the electric characters of the language and the line is one whose indent
 depends on its text, gives the line its indent.  The default key table gives
 the command to {k:{{}, {k:}}}, {k:)}, {k:]} and {k::}; the language says which
 of them are electric.  In a C file a {c:}}} typed on a line of its own moves
-to the column of the line that opened the block.
+to the column of the line that opened the block.  The function
+{c:indent::fix_electric} does the second part alone: it takes the typed text
+and returns true if the indent of the line changed.
 
 .h3 indent::slide_in_key and indent::slide_out_key [mac-indent-slide]
 The commands move the indent of each line that is not blank to the next tab

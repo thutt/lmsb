@@ -345,35 +345,7 @@ Argument | Type
 .end
 Result: the number of lines, an int; an error for a style which is not known.
 Messages: none.
-Related: {c:lang_electric}.
-
-.h3 lang_electric [prog-primitives-languages-lang-electric]
-After a key made its text: if it is one of the "electric" bytes of the
-language and the line is one whose indent depends on its text, the line gets
-its indent.
-.code
-lang_electric (string typed)
-.end
-Arguments:
-.table 18 43
-Argument | Type
-{c:typed} | a string
-.end
-Result: true if the indent changed.
-Messages: none.
-Related: {c:lang_enter}, {x:prog-primitives-languages-lang-enter}.
-
-.h3 lang_enter [prog-primitives-languages-lang-enter]
-The Enter key with indent: a line which starts with a closing word is put in
-place, the line is broken, the new line gets its indent, and a line which was
-only blank becomes empty.
-.code
-lang_enter ()
-.end
-Arguments: none.
-Result: 1.
-Messages: none.
-Related: {c:lang_electric}, {x:prog-primitives-languages-lang-electric}.
+Related: {c:indent_step}, {x:prog-primitives-languages-indent-step}.
 
 .h3 language_for_extension [prog-primitives-languages-language-for-extension]
 Returns the name of the language of a file name or an extension (with or
@@ -506,6 +478,23 @@ config-extension, filename, pattern, extension, interpreter, default or
 chosen).
 Messages: none.
 Related: {c:language_param}, {x:prog-primitives-languages-language-param}.
+
+.h3 line_electric [prog-primitives-languages-line-electric]
+Tells whether the indent of a line depends on its text by the rules of the
+language: the line starts with a closing bracket or word, an opening block
+bracket, or a word which outdents or aligns.
+.code
+line_electric (int line)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:line} | an int
+.end
+Result: true when the indent of the line depends on its text; false for a line
+which does not exist and for a buffer with no language.
+Messages: none.
+Related: {c:calc_indent}, {x:prog-primitives-languages-calc-indent}.
 
 .h3 line_facts [prog-primitives-languages-line-facts]
 Gives the facts of a line which the rules of a language need and which depend
@@ -706,7 +695,8 @@ Related: {c:inq_font}, {x:prog-primitives-languages-inq-font}.
 
 .h3 set_indent [prog-primitives-languages-set-indent]
 Gives the line that indent (tabs as far as the tab stops go if the language
-wants them, then spaces).
+wants them, then spaces).  The line after the last is allowed: it gets a line
+of its own.
 .code
 set_indent (int line, int width)
 .end

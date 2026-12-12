@@ -53,10 +53,94 @@ module indent {
     }
 
 
-    /* The Enter key: break the line and indent the new one by the data. */
+    /* The indent mode of the language of the buffer: none, regular or smart. */
+    static string indent_mode(void)
+    {
+        if (inq_language() == "") {
+            return "none";
+        }
+
+        return language_setting("", "indent-mode");
+    }
+
+
+    /*
+     * The Enter key: break the line and indent the new one by the data.  A
+     * line which starts with a closing word is put in place first, a line
+     * which was only blank becomes empty, and the cursor goes to the start of
+     * the text of the new line.  In overwrite mode a language which does not
+     * indent smartly only goes to the first column of the next line, and one
+     * which does opens a new line after the end of this one.
+     */
     void enter_key(void)
     {
-        lang_enter();
+        string mode;
+        list lines;
+        int line;
+        int column;
+
+        mode = indent_mode();
+        if (!inq_mode() && mode != "smart") {
+            inq_position(line, column);
+            move_abs(line + 1, 1);
+
+            return;
+        }
+        if (mode == "none") {
+            break_line();
+
+            return;
+        }
+        if (!inq_mode()) {
+            end_of_line();
+        }
+        inq_position(line, column);
+        if (mode == "smart" && line_electric(line)) {
+            set_indent(line, calc_indent(line));
+        }
+        break_line();
+        buffer_get_lines(line, 1, lines);
+        if (list_get(lines, 1) != "" && strip(list_get(lines, 1)) == "") {
+            indent_line(line);
+        }
+        set_indent(line + 1, calc_indent(line + 1));
+    }
+
+
+    /*
+     * After a key made its text: if it is one of the electric characters of
+     * the language and the line is one whose indent depends on its text, the
+     * line gets its indent.  Returns true if the indent changed.
+     */
+    bool fix_electric(string typed)
+    {
+        list words;
+        int line;
+        int column;
+        int width;
+        int at;
+        bool found;
+
+        if (indent_mode() != "smart") {
+            return false;
+        }
+        words = list_split(language_setting("", "electric"), " ");
+        found = false;
+        at = 1;
+        while (at <= list_count(words) && !found) {
+            found = list_get(words, at) == typed;
+            at = at + 1;
+        }
+        inq_position(line, column);
+        if (!found || !line_electric(line)) {
+            return false;
+        }
+        width = calc_indent(line);
+        if (width == line_indent(line)) {
+            return false;
+        }
+
+        return set_indent(line, width);
     }
 
 
@@ -64,7 +148,7 @@ module indent {
     void electric(string typed)
     {
         self_insert();
-        lang_electric(typed);
+        fix_electric(typed);
     }
 
 

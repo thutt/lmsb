@@ -1055,19 +1055,18 @@ module macros/autosave.cb does the work on the events of the core.)
                          a .lang file (file name and line), in a bad rule of
                          a .routines file or in a hook, one sentence on each
                          line.  Returns 1 if there is something.
-  lang_electric          done.  lang_electric (text).  After a key made its
-                         text: if it is one of the "electric" bytes of the
-                         language and the line is one whose indent depends on
-                         its text (it starts with a closing bracket or word,
-                         an opening block bracket, or a word which outdents or
-                         aligns), the line gets its indent.  Returns 1 if the
-                         indent changed.
-  lang_enter             done.  The Enter key with indent: a line which starts
-                         with a closing word is put in place, the line is
-                         broken, the new line gets its indent, and a line
-                         which was only blank becomes empty.  Without a
-                         language, or with indent mode none, it only breaks
-                         the line.  Returns 1.
+  lang_electric          removed (item C201).  The macro
+                         indent::fix_electric does the work, over the
+                         primitive line_electric.
+  lang_enter             removed (item C201).  The macro indent::enter_key
+                         does the work, over the primitives break_line,
+                         line_electric, calc_indent and set_indent.
+  line_electric          done (item C201).  line_electric (line).  True when
+                         the indent of the line depends on its text (it
+                         starts with a closing bracket or word, an opening
+                         block bracket, or a word which outdents or aligns).
+  break_line             done (item C201).  break_line ().  Breaks the line at
+                         the cursor, with no indent.
   line_indent            done.  line_indent (line).  The width in columns of
                          the white space which starts the line (0 for a line
                          which does not exist).

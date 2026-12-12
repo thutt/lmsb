@@ -1630,6 +1630,70 @@ test_numbers(void)
 }
 
 
+/* The Enter key and the electric keys as macros: the cases which the key
+ * tables do not reach. */
+static void
+test_enter_edges(void)
+{
+    struct editor editor;
+
+    /* A cursor past the end of the line breaks it at its end: no padding. */
+    start(&editor, "text", "ab");
+    CHECK(editor_command(&editor, "move_abs 1 20") == 0);
+    CHECK(editor_command(&editor, "indent::enter_key") == 0);
+    text_is(&editor, "ab\n", "enter past the end of the line");
+    editor_free(&editor);
+
+    /* No language: the line is only broken. */
+    start(&editor, "nonesuch", "  ab");
+    CHECK(editor_command(&editor, "move_abs 1 4") == 0);
+    CHECK(editor_command(&editor, "break_line") == 0);
+    text_is(&editor, "  a\nb", "break_line");
+    CHECK(editor.view.line == 1 && editor.view.column == 0);
+    editor_free(&editor);
+
+    /* Overwrite mode, a language which is not smart: first column below. */
+    start(&editor, "text", "xy\nz");
+    CHECK(editor_command(&editor, "insert_mode 0") == 0);
+    CHECK(editor_command(&editor, "move_abs 1 2") == 0);
+    CHECK(editor_command(&editor, "indent::enter_key") == 0);
+    text_is(&editor, "xy\nz", "overwrite enter in text");
+    CHECK(editor.view.line == 1 && editor.view.column == 0);
+    editor_free(&editor);
+
+    /* Overwrite mode, a smart language: a new line after the end. */
+    start(&editor, "c", "if (x) {");
+    CHECK(editor_command(&editor, "insert_mode 0") == 0);
+    CHECK(editor_command(&editor, "move_abs 1 3") == 0);
+    CHECK(editor_command(&editor, "indent::enter_key") == 0);
+    text_is(&editor, "if (x) {\n   ", "overwrite enter in c");
+    CHECK(editor.view.line == 1 && editor.view.column == 3);
+    editor_free(&editor);
+
+    /* A line of blanks is made empty. */
+    start(&editor, "c", "x;\n    ");
+    CHECK(editor_command(&editor, "move_abs 2 5") == 0);
+    CHECK(editor_command(&editor, "indent::enter_key") == 0);
+    text_is(&editor, "x;\n\n", "enter on a line of blanks");
+    editor_free(&editor);
+
+    /* The electric fix: only for an electric key of a smart language. */
+    start(&editor, "c", "if (x) {\n      y;\n      }");
+    CHECK(editor_command(&editor, "move_abs 3 7") == 0);
+    CHECK(number_of(&editor, "indent::fix_electric \"}\"") == 1);
+    text_is(&editor, "if (x) {\n      y;\n}", "fix_electric");
+    CHECK(number_of(&editor, "indent::fix_electric \"}\"") == 0);
+    CHECK(number_of(&editor, "indent::fix_electric \"a\"") == 0);
+    CHECK(number_of(&editor, "line_electric 3") == 1);
+    CHECK(number_of(&editor, "line_electric 2") == 0);
+    CHECK(number_of(&editor, "line_electric 99") == 0);
+    editor_free(&editor);
+    start(&editor, "text", "  }");
+    CHECK(number_of(&editor, "indent::fix_electric \"}\"") == 0);
+    editor_free(&editor);
+}
+
+
 /* Expand at a place of a line: the result of the macro, and the cursor. */
 static int64_t
 expand_at(struct editor *editor, const char *place)
@@ -2526,6 +2590,7 @@ main(void)
     test_forth_closers();
     test_forth_typed_equals_reindent();
     test_numbers();
+    test_enter_edges();
     test_tab_follows_use_tabs();
     run_key_cases("c140", c140_cases,
                   sizeof c140_cases / sizeof c140_cases[0]);

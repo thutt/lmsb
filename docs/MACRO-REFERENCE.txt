@@ -3335,6 +3335,12 @@ outside the buffer stops at its edge.
       The size in bytes of the text of the buffer with that number, or -1 if
       there is no such buffer.
 
+  break_line ()
+      Breaks the line at the cursor, as the Enter key does in plain text: the
+      rest of the line goes to a new line below and the cursor to the start of
+      it.  Nothing is indented and the line is not padded when the cursor is
+      past its end.  Returns true; false when the buffer is read only.
+
   self_insert ()
       Types the text of the key which is being handled: a character, a tab
       for Tab, a line break for Enter.  It is what the action of a key
@@ -6106,7 +6112,8 @@ and columns here count from 1; a width of indent is in columns.
 
   set_indent (int line, int width)
       Gives the line that indent (tabs as far as the tab stops go if the
-      language wants them, then spaces).  Returns true, or false if there is no
+      language wants them, then spaces).  The line after the last is allowed
+      (it gets a line of its own).  Returns true, or false if there is no
       language, no such line or the width is negative.
 
   line_facts (int line, out int indent, out int first, out int code)
@@ -6134,21 +6141,17 @@ and columns here count from 1; a width of indent is in columns.
       inside a string.  Also true for a line which does not exist and for a
       buffer with no language.
 
-  lang_enter ()
-      The Enter key with indent: a line which starts with a closing word is
-      put in place, the line is broken, the new line gets its indent, and a
-      line which was only blank becomes empty.  Returns 1.
+  line_electric (int line)
+      True if the indent of the line depends on its text by the rules of the
+      language (it starts with a closing bracket or word, an opening block
+      bracket, or a word which outdents or aligns).  False for a line which
+      does not exist and for a buffer with no language.
 
   lang_brace_lines (string style, list lines, out list braced)
       Replaces the list braced with the lines, each with the brace style
       applied: default, knr, allman or whitesmiths, as the lines of a template
       are given.  Returns how many lines there are.  An error for a style which
       is not known.
-
-  lang_electric (string typed)
-      After a key made its text: if it is one of the "electric" bytes of the
-      language and the line is one whose indent depends on its text, the line
-      gets its indent. Returns true if the indent changed.
 
   match_bracket (int line, int column, out int match_line,
                  out int match_column)
@@ -6433,7 +6436,7 @@ and columns here count from 1; a width of indent is in columns.
           {
               set_language("c");
               end_of_line();
-              lang_enter();
+              indent::enter_key();
           }
 
           int template(void)
@@ -6448,7 +6451,7 @@ and columns here count from 1; a width of indent is in columns.
               set_language("c");
               end_of_buffer();
               insert("}");
-              return lang_electric("}");
+              return indent::fix_electric("}");
           }
       }
   [lang_enter.expect]
@@ -6953,6 +6956,7 @@ buffer; "void" macros return nothing.)
       (Ctrl-N), previous (Ctrl-P) and first error.
   indent::enter_key ()
   indent::electric (string typed)
+  indent::fix_electric (string typed)
   indent::indent_current ()
   indent::indent_lines (int first, int last)
   indent::paste_key ()
@@ -11238,6 +11242,7 @@ names, with the place where each is described.
   autosave::on                       9.14
   beep                               9.25
   bool_to_int                        9.1
+  break_line                         9.6
   buffer_append_hex                  9.27
   buffer_cursor                      9.9
   buffer_end                         9.9
@@ -11592,6 +11597,7 @@ names, with the place where each is described.
   indent::detect                     9.14
   indent::electric                   9.14
   indent::enter_key                  9.14
+  indent::fix_electric               9.14
   indent::indent_current             9.14
   indent::indent_lines               9.14
   indent::reindent_key               9.14
@@ -11666,12 +11672,11 @@ names, with the place where each is described.
   keyboard_typeables                 9.15
   keys::edit                         9.14
   keys::style                        9.14
-  lang_electric                      9.12
-  lang_enter                         9.12
   language_for_extension             9.12
   language_names                     9.12
   language_setting                   9.12
   left                               9.6
+  line_electric                      9.12
   line_facts                         9.12
   line_indent                        9.12
   line_keeps_indent                  9.12
