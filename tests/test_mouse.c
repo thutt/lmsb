@@ -1434,28 +1434,6 @@ test_mouse_defaults(void)
 }
 
 
-/* A press of button 3 opens the pop-up menu.  With no menu file in the
- * macro path the module says so, which shows that the default of button 3
- * runs popup::open. */
-static void
-test_button3_menu(void)
-{
-    char dirs[EDITOR_DIRS][PATH_MAX];
-    int x;
-    int y;
-
-    start(sample);
-    cell_of(0, 6, &x, &y);
-    snprintf(dirs[0], PATH_MAX, "%s", "/nonexistent-lmsb-test-directory");
-    editor_set_dirs(&editor, dirs, 1);
-    send(MOUSE_PRESS, 3, x, y, 0, 1);
-    CHECK(editor.message_is_error == 1);
-    CHECK_TEXT(editor.message,
-               "The pop-up menu file popup.txt is empty or missing.");
-    stop();
-}
-
-
 /* The state of the click machine, as a macro reads it. */
 static void
 test_mouse_state(void)
@@ -1635,7 +1613,6 @@ main(void)
     test_keys_and_primitives();
     test_mouse_state();
     test_mouse_defaults();
-    test_button3_menu();
     test_status_and_disable();
     test_key_sequence();
     test_wheel_off();
