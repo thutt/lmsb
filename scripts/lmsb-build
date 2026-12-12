@@ -70,6 +70,9 @@ set -o pipefail;
 set -o nounset;
 set -o errexit;
 
+# Python must not write __pycache__ directories into the source tree.
+export PYTHONDONTWRITEBYTECODE=1;
+
 here="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")";
 readonly here;
 source_tree="$(cd "${here}/.." && pwd -P)";
