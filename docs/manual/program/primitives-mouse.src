@@ -120,6 +120,18 @@ Result: It. 0 for a number which is not a cell.
 Messages: none.
 Related: {c:inq_mouse_text}, {x:prog-primitives-mouse-inq-mouse-text}.
 
+.h3 mouse_clear_edge [prog-primitives-mouse-mouse-clear-edge]
+No edge is dragged any more.
+.code
+mouse_clear_edge ()
+.end
+The macro module mouse calls this primitive from {c:extend_here}, after a
+press which extends a mark.
+Arguments: none.
+Result: 1.
+Messages: none.
+Related: {c:mouse_press}, {x:prog-primitives-mouse-mouse-press}.
+
 .h3 mouse_default [prog-primitives-mouse-mouse-default]
 The command which handles a mouse event when no key is assigned to it.
 .code
@@ -139,6 +151,18 @@ Result: 1, or 0 for a kind which is not 1 to 3 or a command of 128 bytes or
 more.
 Messages: none.
 Related: {c:mouse_place}, {x:prog-primitives-mouse-mouse-place}.
+
+.h3 mouse_drag_text [prog-primitives-mouse-mouse-drag-text]
+Gives the text place of the last event while a drag goes on.
+.code
+mouse_drag_text (out int line, out int column)
+.end
+The window scrolls when the pointer is beyond its edge, as it does for a
+drag of the mouse.
+Arguments: {c:line} and {c:column}, the place from one.
+Result: 1, or 0 when there is no window.
+Messages: none.
+Related: {c:mouse_press}, {x:prog-primitives-mouse-mouse-press}.
 
 .h3 mouse_drop [prog-primitives-mouse-mouse-drop]
 A button was released: let go of an edge and drop a title row.
@@ -222,6 +246,17 @@ Result: 1 if the mouse made the mark, else 0.
 Messages: none.
 Related: {c:mouse_primary}, {x:prog-primitives-mouse-mouse-primary}.
 
+.h3 mouse_note_press [prog-primitives-mouse-mouse-note-press]
+Remembers the place of the cursor as the place of a press.
+.code
+mouse_note_press ()
+.end
+A drag which extends by words starts from this place.
+Arguments: none.
+Result: 1.
+Messages: none.
+Related: {c:mouse_press}, {x:prog-primitives-mouse-mouse-press}.
+
 .h3 mouse_paste [prog-primitives-mouse-mouse-paste]
 Inserts the primary selection (1) or the clipboard (2) at the cursor as
 characters, as one step of undo, without changing the scrap.
@@ -237,17 +272,41 @@ Result: true, or false if there is no such selection.
 Messages: none.
 Related: {c:mouse_primary}, {x:prog-primitives-mouse-mouse-primary}.
 
-.h3 mouse_set_made [prog-primitives-mouse-mouse-set-made]
-Says whether the mark is one which the mouse made.
+.h3 mouse_place [prog-primitives-mouse-mouse-place]
+Puts the cursor at the last event and keeps the mark.
 .code
-mouse_set_made (int made)
+mouse_place ()
 .end
-The macro module mouse marks a line with {c:drop_anchor} and then calls
-this primitive and {c:mouse_primary}, as a triple click does.
-Arguments: {c:made}, an int: 1 for a mark which the mouse made, else 0.
+The window under the last event becomes current and its cursor goes there, as
+for {c:mouse_press}, but a mark which the mouse made stays, and no edge is
+dragged.  The middle button uses it before it pastes.
+Arguments: none.
+Result: 1 if the event was on a window, else 0.
+Messages: none.
+Related: {c:mouse_press}, {x:prog-primitives-mouse-mouse-press}.
+
+.h3 mouse_press [prog-primitives-mouse-mouse-press]
+Puts the cursor at the cell of the last event, as a press does.
+.code
+mouse_press ()
+.end
+The macro module mouse calls this primitive from {c:goto_here}, which also
+drops the mark which the mouse made.
+Arguments: none.
+Result: 1 if the event was on a window, else 0.
+Messages: none.
+Related: {c:mouse_note_press}, {x:prog-primitives-mouse-mouse-note-press}.
+
+.h3 mouse_primary [prog-primitives-mouse-mouse-primary]
+Makes the marked block the primary selection of the X Window System, as the
+release of the button does.
+.code
+mouse_primary ()
+.end
+Arguments: none.
 Result: 1.
 Messages: none.
-Related: {c:mouse_made}, {x:prog-primitives-mouse-mouse-made}.
+Related: {c:mouse_paste}, {x:prog-primitives-mouse-mouse-paste}.
 
 .h3 mouse_raise_made [prog-primitives-mouse-mouse-raise-made]
 Removes the mark which the mouse made.
@@ -262,88 +321,17 @@ Result: 1.
 Messages: none.
 Related: {c:mouse_press}, {x:prog-primitives-mouse-mouse-press}.
 
-.h3 mouse_drag_text [prog-primitives-mouse-mouse-drag-text]
-Gives the text place of the last event while a drag goes on.
+.h3 mouse_set_made [prog-primitives-mouse-mouse-set-made]
+Says whether the mark is one which the mouse made.
 .code
-mouse_drag_text (out int line, out int column)
+mouse_set_made (int made)
 .end
-The window scrolls when the pointer is beyond its edge, as it does for a
-drag of the mouse.
-Arguments: {c:line} and {c:column}, the place from one.
-Result: 1, or 0 when there is no window.
-Messages: none.
-Related: {c:mouse_press}, {x:prog-primitives-mouse-mouse-press}.
-
-.h3 mouse_view_at [prog-primitives-mouse-mouse-view-at]
-Puts the cursor and the view at a place of the window, as a drag does.
-.code
-mouse_view_at (int line, int column)
-.end
-The place is from one.  The column is not moved to the end of a short line or
-to the start of a tab, so that a column mark keeps the cells of the place.
-Arguments: {c:line} and {c:column}, the place from one.
-Result: 1, or 0 when there is no window or the place is below one.
-Messages: none.
-Related: {c:mouse_drag_text}, {x:prog-primitives-mouse-mouse-drag-text}.
-
-.h3 mouse_press [prog-primitives-mouse-mouse-press]
-Puts the cursor at the cell of the last event, as a press does.
-.code
-mouse_press ()
-.end
-The macro module mouse calls this primitive from {c:goto_here}, which also
-drops the mark which the mouse made.
-Arguments: none.
-Result: 1 if the event was on a window, else 0.
-Messages: none.
-Related: {c:mouse_note_press}, {x:prog-primitives-mouse-mouse-note-press}.
-
-.h3 mouse_note_press [prog-primitives-mouse-mouse-note-press]
-Remembers the place of the cursor as the place of a press.
-.code
-mouse_note_press ()
-.end
-A drag which extends by words starts from this place.
-Arguments: none.
+The macro module mouse marks a line with {c:drop_anchor} and then calls
+this primitive and {c:mouse_primary}, as a triple click does.
+Arguments: {c:made}, an int: 1 for a mark which the mouse made, else 0.
 Result: 1.
 Messages: none.
-Related: {c:mouse_press}, {x:prog-primitives-mouse-mouse-press}.
-
-.h3 mouse_clear_edge [prog-primitives-mouse-mouse-clear-edge]
-No edge is dragged any more.
-.code
-mouse_clear_edge ()
-.end
-The macro module mouse calls this primitive from {c:extend_here}, after a
-press which extends a mark.
-Arguments: none.
-Result: 1.
-Messages: none.
-Related: {c:mouse_press}, {x:prog-primitives-mouse-mouse-press}.
-
-.h3 mouse_place [prog-primitives-mouse-mouse-place]
-Puts the cursor at the last event and keeps the mark.
-.code
-mouse_place ()
-.end
-The window under the last event becomes current and its cursor goes there, as
-for {c:mouse_press}, but a mark which the mouse made stays, and no edge is
-dragged.  The middle button uses it before it pastes.
-Arguments: none.
-Result: 1 if the event was on a window, else 0.
-Messages: none.
-Related: {c:mouse_press}, {x:prog-primitives-mouse-mouse-press}.
-
-.h3 mouse_primary [prog-primitives-mouse-mouse-primary]
-Makes the marked block the primary selection of the X Window System, as the
-release of the button does.
-.code
-mouse_primary ()
-.end
-Arguments: none.
-Result: 1.
-Messages: none.
-Related: {c:mouse_paste}, {x:prog-primitives-mouse-mouse-paste}.
+Related: {c:mouse_made}, {x:prog-primitives-mouse-mouse-made}.
 
 .h3 mouse_title [prog-primitives-mouse-mouse-title]
 The window whose title row is under the last event.
@@ -358,4 +346,16 @@ Arguments: none.
 Result: The number of the window, or 0 when the event is not on a handle.
 Messages: none.
 Related: {c:mouse_grab}, {x:prog-primitives-mouse-mouse-grab}.
+
+.h3 mouse_view_at [prog-primitives-mouse-mouse-view-at]
+Puts the cursor and the view at a place of the window, as a drag does.
+.code
+mouse_view_at (int line, int column)
+.end
+The place is from one.  The column is not moved to the end of a short line or
+to the start of a tab, so that a column mark keeps the cells of the place.
+Arguments: {c:line} and {c:column}, the place from one.
+Result: 1, or 0 when there is no window or the place is below one.
+Messages: none.
+Related: {c:mouse_drag_text}, {x:prog-primitives-mouse-mouse-drag-text}.
 
