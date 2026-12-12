@@ -959,7 +959,7 @@ pth(const char *name)
     char *out = paths[next];
 
     next = (next + 1) % 4;
-    snprintf(out, sizeof paths[0], "%s/%s", tree, name);
+    snprintf(out, sizeof paths[0], "%.4000s/%.4000s", tree, name);
 
     return out;
 }
