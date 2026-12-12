@@ -129,14 +129,10 @@ module colorcmd {
         source = source + "text 0 4 \"&Error color:\"\n";
         source = source + "color error 20 4 8 12\n";
         source = source + "text 0 10 \"Sample:\"\n";
-        source = source + "swatch s_text 0 11 31 \" Text: the quick fox\" " +
-            "fg bg\n";
-        source = source + "swatch s_title 0 12 31 \" Title: lmsb - a.txt\" " +
-            "title bg\n";
-        source = source + "swatch s_message 0 13 31 \" Message: Colors " +
-            "set.\" message bg\n";
-        source = source + "swatch s_error 0 14 31 \" Error: Not found.\" " +
-            "error bg\n";
+        source = source + "control swatch s_text 0 11 31 1\n";
+        source = source + "control swatch s_title 0 12 31 1\n";
+        source = source + "control swatch s_message 0 13 31 1\n";
+        source = source + "control swatch s_error 0 14 31 1\n";
         source = source + "text 0 15 \"Box &color:\"\n";
         source = source + "edit custom 12 15 10 string \"\"\n";
         source = source + "button set 24 15 \"Set &box\"\n";
@@ -357,6 +353,7 @@ module colorcmd {
         int done;
 
         palette::define_type();
+        swatch::define_type();
         handle = dialog_create(description());
         old_back = dos_of("text", 1, 0);
         old_fore = dos_of("text", 0, 7);

@@ -1574,6 +1574,38 @@ prim_dialog_paint(struct macro_call *call)
 }
 
 
+/* dialog_paint_colors (handle, name, x, y, text, foreground, background):
+ * paints a text in the colors of two entries of the color table (0 to 255),
+ * a negative entry being the color of the dialog.  Returns true, or an error
+ * if there is no such control or the place is not in it. */
+static int
+prim_dialog_paint_colors(struct macro_call *call)
+{
+    struct macro_dialog *state = state_of(call);
+    struct dialog *dialog;
+
+    if (state == NULL) {
+        return 1;
+    }
+    dialog = dialog_of(call, state, macro_arg_int(call, 0));
+    if (dialog == NULL) {
+        return 1;
+    }
+    if (dialog_paint_colors(dialog, macro_arg_string(call, 1),
+                            conv_int(macro_arg_int(call, 2)),
+                            conv_int(macro_arg_int(call, 3)),
+                            macro_arg_string(call, 4),
+                            conv_int(macro_arg_int(call, 5)),
+                            conv_int(macro_arg_int(call, 6))) != 0) {
+        return macro_fail(call, "The dialog has no control %s with the place "
+                          "%" PRId64 ",%" PRId64 ".", macro_arg_string(call, 1),
+                          macro_arg_int(call, 2), macro_arg_int(call, 3));
+    }
+
+    return macro_return_bool(call, true);
+}
+
+
 /* dialog_state_get (handle, name): the int state of a control of a defined
  * type, which is zero when the control is made.  An error if there is no
  * such control. */
@@ -1767,6 +1799,7 @@ static const struct macro_primitive primitives[] = {
     { "dialog_paint", "isiisi", prim_dialog_paint },
     { "dialog_state_get", "is", prim_dialog_state_get },
     { "dialog_state_set", "isi", prim_dialog_state_set },
+    { "dialog_paint_colors", "isiisii", prim_dialog_paint_colors },
     { "dialog_palette", "isiii", prim_dialog_palette },
     { "dialog_target", "iS", prim_dialog_target },
     { "dialog_caption", "isS", prim_dialog_caption },

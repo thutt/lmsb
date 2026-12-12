@@ -1327,6 +1327,8 @@ static const char probe_module[] =
     "    }\n"
     "    hovered(int h, string n, int x, int y) {\n"
     "    }\n"
+    "    focused(int h, string n, string f, int k) {\n"
+    "    }\n"
     "}\n";
 
 #define PROBE_DIALOG                                                      \
@@ -1348,7 +1350,7 @@ test_control_types(void)
               "\"\", \"\", \"\", \"\", \"\"));") == 0);
     CHECK(run(&fx, "return bool_to_int(control_type_define(\"probe\", "
               "\"probe::paint\", \"probe::keyed\", \"probe::clicked\", "
-              "\"probe::hovered\", \"\"));") == 1);
+              "\"probe::hovered\", \"probe::focused\"));") == 1);
     CHECK(macro_load_string(fx.engine, "probe.cb", probe_module,
                             strlen(probe_module), &error) == 0);
 

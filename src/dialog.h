@@ -209,7 +209,8 @@ dialog_set_hooks(const struct dialog_hooks *hooks);
 
 /*
  * Define a control type by name, or replace the commands of a type of that
- * name.  An empty command is none.  Returns zero, or nonzero if the name is
+ * name.  An empty command is none; a control whose type has an empty focus
+ * command cannot take the focus.  Returns zero, or nonzero if the name is
  * not valid, a command is too long, or there is no room for another type.
  */
 int
@@ -223,6 +224,18 @@ dialog_type_define(const char *name, const char *draw, const char *key,
  * in it.  The cells are changed at once; a command paints them again each
  * time the dialog is drawn.
  */
+/*
+ * Paint text in a control of a defined type, at a place from the top left of
+ * the control, in the colors of two entries of the color table (0 to 255),
+ * with the rest of the row from the place filled in the background.  A
+ * negative entry is the text color of the dialog.  The text is cut at the
+ * right edge of the control.  Returns zero, or nonzero if there is no such
+ * control or the place is not in it.
+ */
+int
+dialog_paint_colors(const struct dialog *dialog, const char *name, int x,
+                    int y, const char *text, int foreground, int background);
+
 int
 dialog_paint(const struct dialog *dialog, const char *name, int x, int y,
              const char *text, enum dialog_role role);

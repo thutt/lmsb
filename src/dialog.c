@@ -2320,6 +2320,11 @@ draw_dialog(const struct dialog *dialog)
 static int
 focusable(const struct control *control)
 {
+    if (control->type == CONTROL_CUSTOM) {
+        return type_command(&control_types[control->custom],
+                            DIALOG_CALL_FOCUS)[0] != '\0';
+    }
+
     return control->type != CONTROL_TEXT && control->type != CONTROL_SWATCH &&
         control->type != CONTROL_SAMPLE;
 }
@@ -3078,7 +3083,8 @@ focus_grid(struct dialog *dialog)
 
     for (i = 0; i < dialog->count; i++) {
         if (dialog->controls[i].type == CONTROL_GRID ||
-            dialog->controls[i].type == CONTROL_CUSTOM) {
+            (dialog->controls[i].type == CONTROL_CUSTOM &&
+             focusable(&dialog->controls[i]) != 0)) {
             dialog->focus = i;
 
             return;
@@ -4154,6 +4160,46 @@ dialog_paint(const struct dialog *dialog, const char *name, int x, int y,
     cut_text(line, control->width - x);
     screen_text(dialog->layer->surface, control->x + LEFT_MARGIN + x,
                 control->y + TOP_MARGIN + y, line, cell_role);
+
+    return 0;
+}
+
+
+/* The table entry for a color of a painted text: a color from 0 to 255 is
+ * that entry, and a negative color is the color of the text of the dialog for
+ * the foreground or the background. */
+static unsigned int
+paint_entry(int entry, int is_foreground)
+{
+    if (entry >= 0) {
+        return conv_uint(entry);
+    }
+
+    return colors_role_entry(colors_active(), LAYER_TEXT, is_foreground == 0);
+}
+
+
+int
+dialog_paint_colors(const struct dialog *dialog, const char *name, int x,
+                    int y, const char *text, int foreground, int background)
+{
+    const struct control *control = find_control(dialog, name);
+    char line[DIALOG_LABEL];
+    uint8_t role;
+
+    if (control == NULL || control->type != CONTROL_CUSTOM ||
+        dialog->layer == NULL || x < 0 || y < 0 || x >= control->width ||
+        y >= control->height) {
+        return 1;
+    }
+    role = colors_pair_role(paint_entry(foreground, 1),
+                            paint_entry(background, 0), 0);
+    snprintf(line, sizeof line, "%s", text);
+    cut_text(line, control->width - x);
+    screen_fill(dialog->layer->surface, control->x + LEFT_MARGIN + x,
+                control->y + TOP_MARGIN + y, control->width - x, 1, ' ', role);
+    screen_text(dialog->layer->surface, control->x + LEFT_MARGIN + x,
+                control->y + TOP_MARGIN + y, line, role);
 
     return 0;
 }

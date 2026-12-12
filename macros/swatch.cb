@@ -1,0 +1,84 @@
+/*
+ * Copyright (c) 2026 Logic Magicians Software
+ *
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * The swatch: one row of text in the colors of two fields of a dialog, as a
+ * control of the defined type "swatch" (src/dialog.c, the control types by
+ * name).  The description of the dialog makes the control with the keyword
+ * control and the type swatch, for example
+ *
+ *     control swatch s_text 0 11 31 1
+ *
+ * The text and the two fields of a swatch are named by its control name.  A
+ * field which holds no color from 0 to 255 gives the color of the dialog.  A
+ * swatch has no commands but draw: it takes no keys, no clicks and no focus.
+ */
+module swatch {
+    /* Define the control type swatch and its commands.  Returns true, or
+     * false if the type cannot be defined. */
+    bool define_type(void)
+    {
+        return control_type_define("swatch", "swatch::draw", "", "", "", "");
+    }
+
+
+    /* The text of a swatch, from its control name. */
+    static string text_of(string name)
+    {
+        if (name == "s_text") {
+            return " Text: the quick fox";
+        }
+        if (name == "s_title") {
+            return " Title: lmsb - a.txt";
+        }
+        if (name == "s_message") {
+            return " Message: Colors set.";
+        }
+
+        return " Error: Not found.";
+    }
+
+
+    /* The field which gives the foreground of a swatch, from its name. */
+    static string foreground_of(string name)
+    {
+        if (name == "s_text") {
+            return "fg";
+        }
+        if (name == "s_title") {
+            return "title";
+        }
+        if (name == "s_message") {
+            return "message";
+        }
+
+        return "error";
+    }
+
+
+    /* Draw the text of the swatch in its colors. */
+    void draw(int handle, string name)
+    {
+        int foreground;
+        int background;
+
+        foreground = dialog_color_of(handle, foreground_of(name));
+        background = dialog_color_of(handle, "bg");
+        dialog_paint_colors(handle, name, 0, 0, text_of(name),
+                            foreground, background);
+    }
+}
