@@ -3637,18 +3637,42 @@ C218c open   [R1 p7] The remote name predicates (src/remname.c, remname.h)
              (each call is a macro call in a hot path), and if so, move the
              predicates.  Owner decision needed on the cost.
 
-C218d open   [R1 p7] The directory cache (src/dircache.c, dircache.h) stays
-             in C, read by C code that cannot wait for a macro.  Open: check
-             whether the cache is general (it is not tied to remote names); if
-             it is, make it a macro module over a primitive that holds the
-             table; if not, record why it stays.
+C218d done   [R1 p7] The directory cache (src/dircache.c, dircache.h) stays
+             in C.  Decided 2026-12-12 (C218 on lmsb-c218-1): the cache is not
+             general in its present form.  Its keys (dircache_key, parent_slash
+             and dircache_stat) use the host prefix of a remote name
+             (remote_prefix), and its listing text is the output of a remote
+             read.  Its readers (dired, the completion of names and file_stat)
+             are C paths that cannot wait for a macro (see C218c).  A macro
+             module over a primitive would put a macro call in each of those
+             paths.  Reopen after the owner rules on C218c.
 
 C218e open   [R1 p7] The files that refer to remote names (files.h,
              filewatch.h, macro_dir.c, macro_files.c, macro_build.c,
              macro_windows.c, editor.c, main.c, xfront.c and others) keep
-             their hooks in C.  Open: list each C function that still tests or
-             splits a remote name, and move each one that a macro can do,
-             leaving only the hook that calls the macro.
+             their hooks in C.  Done 2026-12-12 (C218 on lmsb-c218-1): the
+             terminal in a remote directory (macro_term.c prim_term_open)
+             passes the whole name to macro_remote_directory_line, and the
+             check and the split are in remote::directory_line.  files.h,
+             filewatch.h and xfront.c have no function that tests a remote
+             name.  Still in C, with the reason:
+             - macro_build.c remote_line: the test decides whether the remote
+               module is called at all; a local command must not need it.
+             - macro_files.c prim_edit_file: the test chooses a buffer of its
+               own (filebuf_open), which is C.
+             - macro_config.c prim_state_save, prim_state_restore and
+               macro_windows.c macro_windows_state_save,
+               macro_windows_state_restore, restore_window: the tests decide
+               which session state C writes and which buffer C makes.
+             - macro_dir.c prim_delete_file, prim_copy_file, prim_rename_file,
+               prim_chmod_file, prim_make_directory: the remote_refused guard
+               of the C file primitives; a macro check would duplicate it.
+             - macro_dir.c prim_dir_absolute, prim_dir_names, prim_file_stat,
+               read_entries, read_remote_entries, remote_names,
+               prim_dircache_has: they read the cache (C218d) or the name
+               rules of C218c.
+             - editor.c editor_init, editor_free, main.c layer_next_event,
+               macro_dir.c prim_dircache_*: the hooks of the dircache.
 
 Modules to reimplement (details in the module notes)
 ------------------------------------------------------

@@ -2162,3 +2162,15 @@ C207 (round 2), decisions made by the job:
     others permission only, as the code does; the manual says so.
   - An autosave recovery file which was offered and not recovered is
     removed by autosave::discard and after a save of its buffer.
+
+2026-12-12  Job C218d and C218e (remote names in C)
+  - The directory cache (src/dircache.c, dircache.h) stays in C, recorded
+    as D204.  It is not
+    general in its present form: its keys and the host root rule use the
+    remote name prefix, and its listing text comes from a remote read.  Its
+    readers are C paths that cannot wait for a macro (see C218c).
+  - The terminal in a remote directory is made by the macro
+    remote::directory_line; C keeps only the test that a directory is a
+    remote name, so local terminals do not need the remote module.
+  - The remote name tests in remote_line (macro_build.c) stay in C for the
+    same reason: a local command must not need the remote module.
