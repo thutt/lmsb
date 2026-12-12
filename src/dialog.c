@@ -146,6 +146,7 @@ struct defined_type {
     char key[DIALOG_COMMAND];
     char click[DIALOG_COMMAND];
     char hover[DIALOG_COMMAND];
+    char focus[DIALOG_COMMAND];
 };
 
 static struct defined_type control_types[CONTROL_TYPES];
@@ -2192,6 +2193,8 @@ type_command(const struct defined_type *type, enum dialog_call kind)
         return type->click;
     case DIALOG_CALL_HOVER:
         return type->hover;
+    case DIALOG_CALL_FOCUS:
+        return type->focus;
     default:
         break;
     }
@@ -2201,9 +2204,10 @@ type_command(const struct defined_type *type, enum dialog_call kind)
 
 
 /* Run the command of the type of a control, if the type has one and the
- * hooks are set.  The place (x and y) is that of a click or a hover, and the
- * key is the name of a key (NULL for the other kinds). */
-static void
+ * hooks are set, and return its result (zero when nothing ran).  The place (x
+ * and y) is that of a click or a hover, and the key is the name of a key or
+ * of the focused control (NULL for the other kinds). */
+static int
 call_custom(const struct dialog *dialog, const struct control *control,
             enum dialog_call kind, int x, int y, const char *key)
 {
@@ -2211,10 +2215,11 @@ call_custom(const struct dialog *dialog, const struct control *control,
                                        kind);
 
     if (hooks.call == NULL || command[0] == '\0') {
-        return;
+        return 0;
     }
-    hooks.call(hooks.context, dialog, command, kind, control->name, x, y,
-               key);
+
+    return hooks.call(hooks.context, dialog, command, kind, control->name, x,
+                      y, key);
 }
 
 
@@ -2941,6 +2946,40 @@ grid_key(struct control *control, const char *name)
 }
 
 
+/* The kind of a control in a focus call: 1 for a color field, 2 for an int
+ * field and 0 for any other control. */
+static int
+field_kind(const struct control *control)
+{
+    if (control->type == CONTROL_COLOR) {
+        return 1;
+    }
+    if (control->type == CONTROL_EDIT && control->kind == EDIT_INT) {
+        return 2;
+    }
+
+    return 0;
+}
+
+
+/* Tell every control of a defined type which control has the focus now. */
+static void
+focus_custom(const struct dialog *dialog)
+{
+    const struct control *now = &dialog->controls[dialog->focus];
+    int i;
+
+    for (i = 0; i < dialog->count; i++) {
+        const struct control *control = &dialog->controls[i];
+
+        if (control->type == CONTROL_CUSTOM) {
+            call_custom(dialog, control, DIALOG_CALL_FOCUS, field_kind(now),
+                        0, now->name);
+        }
+    }
+}
+
+
 /* The focus moved from "old": an int or color field which has it is the one
  * which a grid sets, a color field puts the cursor of the grid on its color,
  * and a grid which gets the focus puts its cursor on the color of the field
@@ -2980,6 +3019,7 @@ focus_changed(struct dialog *dialog, int old)
             now->cursor = color;
         }
     }
+    focus_custom(dialog);
 }
 
 
@@ -3029,14 +3069,16 @@ labelled_field(const struct dialog *dialog, int x, int y)
 }
 
 
-/* Give the focus to the first grid, if the dialog has one. */
+/* Give the focus to the first grid or defined control, if the dialog has
+ * one. */
 static void
 focus_grid(struct dialog *dialog)
 {
     int i;
 
     for (i = 0; i < dialog->count; i++) {
-        if (dialog->controls[i].type == CONTROL_GRID) {
+        if (dialog->controls[i].type == CONTROL_GRID ||
+            dialog->controls[i].type == CONTROL_CUSTOM) {
             dialog->focus = i;
 
             return;
@@ -3150,6 +3192,16 @@ dialog_key(struct layer *layer, const struct layer_event *event)
     if (strcmp(name, "Shift-Tab") == 0 || strcmp(name, "Tab") == 0) {
         control->prefix[0] = '\0';
     }
+    if (control->type == CONTROL_CUSTOM &&
+        call_custom(dialog, control, DIALOG_CALL_KEY, 0, 0, name) != 0) {
+        focus_changed(dialog, old_focus);
+        roles_follow(dialog);
+        if (dialog->done == 0) {
+            draw_dialog(dialog);
+        }
+
+        return;
+    }
     if (strcmp(name, "Shift-Tab") == 0) {
         leave_grid(dialog);
         focus_move(dialog, -1);
@@ -3228,7 +3280,6 @@ dialog_key(struct layer *layer, const struct layer_event *event)
         case CONTROL_SWATCH:
             break;
         case CONTROL_CUSTOM:
-            call_custom(dialog, control, DIALOG_CALL_KEY, 0, 0, name);
             break;
         case CONTROL_COLOR:
             if (strcmp(name, "space") == 0) {
@@ -3275,6 +3326,31 @@ hit_test(const struct dialog *dialog, int x, int y)
     }
 
     return -1;
+}
+
+
+/* The pointer came to a cell at (x, y) of the dialog.  Every control of a
+ * defined type gets its hover command, with the place counted from its top
+ * left corner (the place may lie outside the control), and the dialog is
+ * drawn again when there is one. */
+static void
+hover_custom(struct dialog *dialog, int x, int y)
+{
+    int any = 0;
+    int i;
+
+    for (i = 0; i < dialog->count; i++) {
+        const struct control *control = &dialog->controls[i];
+
+        if (control->type == CONTROL_CUSTOM) {
+            call_custom(dialog, control, DIALOG_CALL_HOVER, x - control->x,
+                        y - control->y, NULL);
+            any = 1;
+        }
+    }
+    if (any != 0 && dialog->done == 0) {
+        draw_dialog(dialog);
+    }
 }
 
 
@@ -3358,16 +3434,7 @@ dialog_mouse(struct layer *layer, const struct layer_event *event)
     }
     if (event->action == LAYER_HOVER) {
         hover_grid(dialog, x, y);
-        hit = hit_test(dialog, x, y);
-        if (hit >= 0 && dialog->controls[hit].type == CONTROL_CUSTOM) {
-            const struct control *control = &dialog->controls[hit];
-
-            call_custom(dialog, control, DIALOG_CALL_HOVER,
-                        x - control->x, y - control->y, NULL);
-            if (dialog->done == 0) {
-                draw_dialog(dialog);
-            }
-        }
+        hover_custom(dialog, x, y);
 
         return;
     }
@@ -3404,7 +3471,8 @@ dialog_mouse(struct layer *layer, const struct layer_event *event)
         /* A swatch ends the dialog at once and leaves the focus where it
          * was, so that the macro can tell which field is being answered. */
         if (control->type != CONTROL_SWATCH &&
-            control->type != CONTROL_GRID) {
+            control->type != CONTROL_GRID &&
+            control->type != CONTROL_CUSTOM) {
             dialog->focus = hit;
         }
         switch (control->type) {
@@ -4000,14 +4068,14 @@ dialog_set_hooks(const struct dialog_hooks *value)
 
 int
 dialog_type_define(const char *name, const char *draw, const char *key,
-                   const char *click, const char *hover)
+                   const char *click, const char *hover, const char *focus)
 {
     struct defined_type fresh;
     int index;
 
     if (valid_name(name) == 0 || strlen(draw) >= DIALOG_COMMAND ||
         strlen(key) >= DIALOG_COMMAND || strlen(click) >= DIALOG_COMMAND ||
-        strlen(hover) >= DIALOG_COMMAND) {
+        strlen(hover) >= DIALOG_COMMAND || strlen(focus) >= DIALOG_COMMAND) {
         return 1;
     }
     memset(&fresh, 0, sizeof fresh);
@@ -4017,6 +4085,7 @@ dialog_type_define(const char *name, const char *draw, const char *key,
     snprintf(fresh.key, sizeof fresh.key, "%s", key);
     snprintf(fresh.click, sizeof fresh.click, "%s", click);
     snprintf(fresh.hover, sizeof fresh.hover, "%s", hover);
+    snprintf(fresh.focus, sizeof fresh.focus, "%s", focus);
     index = type_find(name);
     if (index < 0) {
         int i;

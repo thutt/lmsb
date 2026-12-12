@@ -116,12 +116,19 @@ Related: {c:menu_run}, {x:prog-primitives-dialogs-menu-run}.
 Defines a control type by name, or replaces the commands of a type of that
 name.  A control of the type is made by the description keyword control (see
 dialog_create).  An empty command is none.  The commands are called as:
-draw (int handle, string name); key (int handle, string name, string key);
+draw (int handle, string name); key (int handle, string name, string key),
+which returns true if the command took the key (the engine then does nothing
+more with it, and a key which is not taken goes on to the dialog as usual);
 click and hover (int handle, string name, int column, int row), with the
-place counted from the top left of the control.
+place counted from the top left of the control; and focus (int handle, string
+name, string focused, int kind), which every control of a defined type gets
+when the focus moves, with the name of the control which has it and its kind
+(1 for a color field, 2 for an int field, 0 for any other control).  A click
+does not move the focus; the click command may do it with dialog_set_focus.
+A hover command gets every pointer move of the dialog, also those outside it.
 .code
 control_type_define (string name, string draw, string key, string click,
-    string hover)
+    string hover, string focus)
 .end
 Arguments:
 .table 18 43
@@ -131,6 +138,7 @@ Argument | Type
 {c:key} | a string
 {c:click} | a string
 {c:hover} | a string
+{c:focus} | a string
 .end
 Result: true, or false if the name is not valid, a command is too long, or
 there are already sixteen types.

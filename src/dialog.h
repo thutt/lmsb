@@ -171,7 +171,8 @@ enum dialog_call {
     DIALOG_CALL_DRAW,
     DIALOG_CALL_KEY,
     DIALOG_CALL_CLICK,
-    DIALOG_CALL_HOVER
+    DIALOG_CALL_HOVER,
+    DIALOG_CALL_FOCUS
 };
 
 /* The roles in which a command paints the text of a control. */
@@ -184,16 +185,18 @@ enum dialog_role {
 
 /*
  * The function which runs a command of a control type.  The dialog is the
- * one which calls, the name is the name of the control, x and y are the place
- * in the control for a click or a hover (zero for the others), and key is the
- * name of the key for a key (NULL for the others).  The command is run with
- * the context as the hooks were given, and the engine ignores its result.
+ * one which calls, and the name is the name of the control.  For a click or a
+ * hover, x and y are the place in the control.  For a key, key is the name of
+ * the key and the result is nonzero if the command took the key.  For a focus
+ * call, key is the name of the control which has the focus now and x is its
+ * kind: 1 for a color field, 2 for an int field and 0 for any other control.
+ * The result of the other calls is ignored.
  */
 struct dialog_hooks {
     void *context;
-    void (*call)(void *context, const struct dialog *dialog,
-                 const char *command, enum dialog_call kind,
-                 const char *name, int x, int y, const char *key);
+    int (*call)(void *context, const struct dialog *dialog,
+                const char *command, enum dialog_call kind,
+                const char *name, int x, int y, const char *key);
 };
 
 /*
@@ -211,7 +214,7 @@ dialog_set_hooks(const struct dialog_hooks *hooks);
  */
 int
 dialog_type_define(const char *name, const char *draw, const char *key,
-                   const char *click, const char *hover);
+                   const char *click, const char *hover, const char *focus);
 
 /*
  * Paint text in a control of a defined type, at a place from the top left of

@@ -3176,15 +3176,19 @@ static int probe_draws;
 static int probe_keys;
 static int probe_clicks;
 static int probe_hovers;
+static int probe_focuses;
 static char probe_command[96];
 static char probe_key[DIALOG_NAME];
+static char probe_focused[DIALOG_NAME];
+static int probe_kind;
 static int probe_x;
 static int probe_y;
 
 
 /* A fake command of a control type.  When it is drawn it paints "Hi" in the
- * control, and every call is counted and kept. */
-static void
+ * control, and every call is counted and kept.  The key a is taken by it, and
+ * no other key is. */
+static int
 probe_call(void *context, const struct dialog *dialog, const char *command,
            enum dialog_call kind, const char *name, int x, int y,
            const char *key)
@@ -3199,7 +3203,8 @@ probe_call(void *context, const struct dialog *dialog, const char *command,
     case DIALOG_CALL_KEY:
         probe_keys++;
         snprintf(probe_key, sizeof probe_key, "%s", key);
-        break;
+
+        return strcmp(key, "a") == 0;
     case DIALOG_CALL_CLICK:
         probe_clicks++;
         probe_x = x;
@@ -3210,9 +3215,16 @@ probe_call(void *context, const struct dialog *dialog, const char *command,
         probe_x = x;
         probe_y = y;
         break;
+    case DIALOG_CALL_FOCUS:
+        probe_focuses++;
+        probe_kind = x;
+        snprintf(probe_focused, sizeof probe_focused, "%s", key);
+        break;
     default:
         break;
     }
+
+    return 0;
 }
 
 
@@ -3227,17 +3239,20 @@ test_control_types(void)
     struct dialog *parsed = NULL;
     const struct cell *cell;
     char error[200];
+    char focus[DIALOG_NAME];
     int64_t state = 0;
 
     memset(&hooks, 0, sizeof hooks);
     hooks.context = &probe_context;
     hooks.call = probe_call;
     dialog_set_hooks(&hooks);
-    CHECK(dialog_type_define("bad name", "probe_draw", "", "", "") != 0);
+    CHECK(dialog_type_define("bad name", "probe_draw", "", "", "", "") != 0);
     CHECK(dialog_type_define("probe", "probe_draw", "probe_key",
-                             "probe_click", "probe_hover") == 0);
+                             "probe_click", "probe_hover",
+                             "probe_focus") == 0);
     CHECK(dialog_type_define("probe", "probe_draw", "probe_key",
-                             "probe_click", "probe_hover") == 0);
+                             "probe_click", "probe_hover",
+                             "probe_focus") == 0);
     CHECK(dialog_parse("dialog 40 8 \"P\"\n"
                        "control nosuch box 0 0 5 1\n",
                        &parsed, error, sizeof error) != 0);
@@ -3248,7 +3263,8 @@ test_control_types(void)
     CHECK(strstr(error, "a control is at least one cell wide and high")
           != NULL);
 
-    open_text(&fx, "dialog 40 8 \"P\"\ncontrol probe box 2 1 10 3\n");
+    open_text(&fx, "dialog 40 8 \"P\"\ncontrol probe box 2 1 10 3\n"
+              "button ok 2 5 \"OK\" default\n");
     CHECK(probe_draws >= 1);
     CHECK(strcmp(probe_command, "probe_draw") == 0);
     cell = inside(&fx, 2, 1);
@@ -3260,6 +3276,8 @@ test_control_types(void)
      * commands of its type.  The place of a click is in the control. */
     key(&fx, "a");
     CHECK(probe_keys == 1 && strcmp(probe_key, "a") == 0);
+    CHECK(dialog_focus_name(fx.dialog, focus, sizeof focus) == 0);
+    CHECK(strcmp(focus, "box") == 0);
     click(&fx, fx.layer->x + 6, fx.layer->y + 3);
     CHECK(probe_clicks == 1 && probe_x == 2 && probe_y == 1);
     mouse(&fx, LAYER_HOVER, 0, fx.layer->x + 7, fx.layer->y + 4);
@@ -3278,6 +3296,12 @@ test_control_types(void)
                        DIALOG_ROLE_TEXT) != 0);
     CHECK(dialog_paint(fx.dialog, "nosuch", 0, 0, "x",
                        DIALOG_ROLE_TEXT) != 0);
+    /* Tab is not taken by the control, so the focus goes to the button, and
+     * the control is told which control has the focus now. */
+    key(&fx, "Tab");
+    CHECK(probe_keys == 2 && strcmp(probe_key, "Tab") == 0);
+    CHECK(probe_focuses == 1 && strcmp(probe_focused, "ok") == 0);
+    CHECK(probe_kind == 0);
     close_fixture(&fx);
     dialog_set_hooks(NULL);
 }

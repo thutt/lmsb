@@ -96,9 +96,11 @@ handle_of(const struct macro_dialog *state, const struct dialog *dialog)
 
 
 /* Run the command of a control type for a call of the engine.  The arguments
- * are the handle of the dialog, the name of the control and, for a key, the
- * name of the key, or, for a click or a hover, the place in the control. */
-static void
+ * are the handle of the dialog and the name of the control, then: for a key,
+ * the name of the key; for a click or a hover, the place in the control; for
+ * a focus, the name of the control which has the focus and its kind.  The
+ * result is true only for a key which the command took. */
+static int
 custom_call(void *context, const struct dialog *dialog, const char *command,
             enum dialog_call kind, const char *name, int x, int y,
             const char *key)
@@ -107,6 +109,7 @@ custom_call(void *context, const struct dialog *dialog, const char *command,
     struct macro_value args[4];
     struct macro_value result;
     size_t count = 2;
+    int handled = 0;
     int rc;
 
     memset(args, 0, sizeof args);
@@ -122,14 +125,21 @@ custom_call(void *context, const struct dialog *dialog, const char *command,
         macro_value_set_int(&args[2], x);
         macro_value_set_int(&args[3], y);
     }
-    if (rc == 0) {
-        service_run(command, args, count, &result);
+    if (rc == 0 && kind == DIALOG_CALL_FOCUS) {
+        count = 4;
+        rc = macro_value_set_string(&args[2], key);
+        macro_value_set_int(&args[3], x);
+    }
+    if (rc == 0 && service_run(command, args, count, &result) == 0) {
+        handled = result.i != 0;
     }
     macro_value_clear(&args[0]);
     macro_value_clear(&args[1]);
     macro_value_clear(&args[2]);
     macro_value_clear(&args[3]);
     macro_value_clear(&result);
+
+    return handled;
 }
 
 
@@ -1489,10 +1499,10 @@ prim_pause_on_error(struct macro_call *call)
 }
 
 
-/* control_type_define (name, draw, key, click, hover): defines a control type
- * by name, or replaces the commands of a type of that name.  Returns true, or
- * false if the name is not valid, a command is too long, or there is no room
- * for another type. */
+/* control_type_define (name, draw, key, click, hover, focus): defines a
+ * control type by name, or replaces the commands of a type of that name.
+ * Returns true, or false if the name is not valid, a command is too long, or
+ * there is no room for another type. */
 static int
 prim_control_type_define(struct macro_call *call)
 {
@@ -1501,7 +1511,8 @@ prim_control_type_define(struct macro_call *call)
                                  macro_arg_string(call, 1),
                                  macro_arg_string(call, 2),
                                  macro_arg_string(call, 3),
-                                 macro_arg_string(call, 4)) == 0);
+                                 macro_arg_string(call, 4),
+                                 macro_arg_string(call, 5)) == 0);
 }
 
 
@@ -1615,7 +1626,7 @@ prim_dialog_state_set(struct macro_call *call)
 
 
 static const struct macro_primitive primitives[] = {
-    { "control_type_define", "sssss", prim_control_type_define },
+    { "control_type_define", "ssssss", prim_control_type_define },
     { "dialog_paint", "isiisi", prim_dialog_paint },
     { "dialog_state_get", "is", prim_dialog_state_get },
     { "dialog_state_set", "isi", prim_dialog_state_set },

@@ -1345,10 +1345,10 @@ test_control_types(void)
 
     start(&fx, 1);
     CHECK(run(&fx, "return bool_to_int(control_type_define(\"bad name\", "
-              "\"\", \"\", \"\", \"\"));") == 0);
+              "\"\", \"\", \"\", \"\", \"\"));") == 0);
     CHECK(run(&fx, "return bool_to_int(control_type_define(\"probe\", "
               "\"probe::paint\", \"probe::keyed\", \"probe::clicked\", "
-              "\"probe::hovered\"));") == 1);
+              "\"probe::hovered\", \"\"));") == 1);
     CHECK(macro_load_string(fx.engine, "probe.cb", probe_module,
                             strlen(probe_module), &error) == 0);
 
