@@ -1006,7 +1006,9 @@ first_line_add(struct reader *reader, struct language *lang, const char *kind,
         { "clause-exclude", FIRST_CLAUSE_EXCLUDE, 1 },
         { "clause-quote", FIRST_CLAUSE_QUOTE, 1 },
         { "clause-stop", FIRST_CLAUSE_STOP, 1 },
-        { "clause-end", FIRST_CLAUSE_END, 1 }
+        { "clause-end", FIRST_CLAUSE_END, 1 },
+        { "include-start", FIRST_INCLUDE_START, 0 },
+        { "include-word", FIRST_INCLUDE_WORD, 0 }
     };
     size_t k;
     size_t i;

@@ -563,28 +563,54 @@ include_listed(const struct language *lang, const char *name, size_t length)
 }
 
 
+/* The length of the longest word of the list which the text starts with, or
+ * zero when none is. */
+static size_t
+listed_prefix(const struct lang_words *words, const char *text, size_t length)
+{
+    size_t best = 0;
+    size_t i;
+
+    for (i = 0; i < words->count; i++) {
+        size_t size = strlen(words->items[i]);
+
+        if (size > best && length >= size &&
+            memcmp(text, words->items[i], size) == 0) {
+            best = size;
+        }
+    }
+
+    return best;
+}
+
+
 int
 lang_is_listed_include(const struct language *lang, const char *text,
                        size_t length)
 {
     size_t i = 0;
     size_t start;
+    size_t size;
     char close;
 
     while (i < length && is_blank(text[i]) != 0) {
         i++;
     }
-    if (i == length || text[i] != '#') {
+    size = listed_prefix(&lang->first_line[FIRST_INCLUDE_START], text + i,
+                         length - i);
+    if (size == 0) {
         return 0;
     }
-    i++;
+    i += size;
     while (i < length && is_blank(text[i]) != 0) {
         i++;
     }
-    if (length - i < 7 || strncmp(text + i, "include", 7) != 0) {
+    size = listed_prefix(&lang->first_line[FIRST_INCLUDE_WORD], text + i,
+                         length - i);
+    if (size == 0) {
         return 0;
     }
-    i += 7;
+    i += size;
     while (i < length && is_blank(text[i]) != 0) {
         i++;
     }
