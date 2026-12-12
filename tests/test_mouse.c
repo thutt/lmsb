@@ -108,7 +108,8 @@ static const char *const probe_module =
     "        string text;\n"
     "        int held = inq_mouse_state(d, g, c, r, n, m);\n"
     "\n"
-    "        sprintf(text, \"s%d:%d,%d,%d,%d,%d,%d;\", held, d, g, c, r, n, m);\n"
+    "        sprintf(text, \"s%d:%d,%d,%d,%d,%d,%d;\", held, d, g, c, r,\n"
+    "            n, m);\n"
     "        insert(text);\n"
     "    }\n"
     "\n"
@@ -161,6 +162,17 @@ static const char *const probe_module =
     "        string text;\n"
     "\n"
     "        mouse_drag_text(line, column);\n"
+    "        sprintf(text, \"%d,%d;\", line, column);\n"
+    "        insert(text);\n"
+    "    }\n"
+    "    void by_view_at(void)\n"
+    "    {\n"
+    "        int line;\n"
+    "        int column;\n"
+    "        string text;\n"
+    "\n"
+    "        mouse_view_at(2, 40);\n"
+    "        inq_position(line, column);\n"
     "        sprintf(text, \"%d,%d;\", line, column);\n"
     "        insert(text);\n"
     "    }\n"
@@ -1448,6 +1460,19 @@ test_mouse_defaults(void)
 
 /* The text place of a drag, as the probe finds it from the last event. */
 static void
+test_view_at(void)
+{
+    char text[512];
+
+    start(sample);
+    CHECK(editor_command(&editor, "mt::by_view_at") == 0);
+    buffer_text(text, sizeof text);
+    CHECK(strstr(text, "2,40;") != NULL);
+    stop();
+}
+
+
+static void
 test_drag_text(void)
 {
     char text[512];
@@ -1645,6 +1670,7 @@ main(void)
     test_mouse_state();
     test_mouse_defaults();
     test_drag_text();
+    test_view_at();
     test_status_and_disable();
     test_key_sequence();
     test_wheel_off();

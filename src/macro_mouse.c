@@ -181,25 +181,6 @@ prim_mouse_set_made(struct macro_call *call)
 }
 
 
-/* mouse_drag (kind): carry the mark to the last event, starting it at the
- * place of the press with the kind (1 inclusive, 2 column, 3 line, 4
- * non-inclusive; 0 chooses as the default does).  Returns 1, or 0 when the
- * kind is not valid. */
-static int
-prim_mouse_drag(struct macro_call *call)
-{
-    struct macro_editor *me = editor_of(call);
-    int64_t kind = macro_arg_int(call, 0);
-
-    if (kind < 0 || kind > 4) {
-        return macro_return_bool(call, false);
-    }
-    mouse_do_drag(me, me->mouse->column, me->mouse->row, conv_int(kind));
-
-    return macro_return_bool(call, true);
-}
-
-
 /* mouse_paste (which): paste a selection (1 primary, 2 clipboard) at the
  * cursor, as characters, without changing the scrap.  Returns 1, or 0 if
  * there is none. */
@@ -389,6 +370,23 @@ prim_mouse_drag_text(struct macro_call *call)
 }
 
 
+static int
+prim_mouse_view_at(struct macro_call *call)
+{
+    struct macro_editor *me = editor_of(call);
+    int64_t line = macro_arg_int(call, 0);
+    int64_t column = macro_arg_int(call, 1);
+
+    if (me->windows == NULL || me->windows->current == NULL ||
+        line < 1 || column < 1) {
+        return macro_return_bool(call, false);
+    }
+    view_goto(me->marks->view, conv_size(line - 1), conv_size(column - 1));
+
+    return macro_return_bool(call, true);
+}
+
+
 static const struct macro_primitive primitives[] = {
     { "inq_mouse", "IIIII", prim_inq_mouse },
     { "inq_mouse_state", "IIIIII", prim_inq_mouse_state },
@@ -398,7 +396,7 @@ static const struct macro_primitive primitives[] = {
     { "mouse_note_press", "", prim_mouse_note_press },
     { "mouse_clear_edge", "", prim_mouse_clear_edge },
     { "mouse_drag_text", "II", prim_mouse_drag_text },
-    { "mouse_drag", "i", prim_mouse_drag },
+    { "mouse_view_at", "ii", prim_mouse_view_at },
     { "mouse_paste", "i", prim_mouse_paste },
     { "mouse_primary", "", prim_mouse_primary },
     { "mouse_cell", "ii", prim_mouse_cell },

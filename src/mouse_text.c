@@ -157,32 +157,6 @@ drag_place(struct macro_editor *me, int column, int row, size_t *line,
 
 
 void
-mouse_do_drag(struct macro_editor *me, int column, int row, int kind)
-{
-    struct mouse *mouse = mouse_of(me);
-    struct view *view = me->marks->view;
-    size_t line;
-    size_t text_column;
-
-    if (me->windows == NULL || me->windows->current == NULL) {
-        return;
-    }
-    drag_place(me, column, row, &line, &text_column);
-    if (marks_kind(&me->marks->marks) == MARK_NONE ||
-        (mouse->made == 0 && mouse->press_clicks == 1)) {
-        if (kind == 0) {
-            kind = (mouse->press_mods & (MOD_CTRL | MOD_ALT)) != 0 ?
-                MARK_COLUMN : MARK_NONINCLUSIVE;
-        }
-        marks_drop(&me->marks->marks, marks_kind_of(kind),
-                   mouse->press_line, mouse->press_text_column);
-        mouse->made = 1;
-    }
-    view_goto(view, line, text_column);
-}
-
-
-void
 mouse_do_publish(struct macro_editor *me)
 {
     struct mouse *mouse = mouse_of(me);

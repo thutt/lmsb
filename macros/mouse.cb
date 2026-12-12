@@ -37,6 +37,7 @@
 module mouse {
     int title_id;       // The window whose title row was pressed, or 0.
     int press_line;     // The line (from one) of the last press.
+    int press_column;   // The text column (from one) of the last press.
     int word_first;     // The first column (from one) of a double click word.
     int word_last;      // The last column (from one) of that word.
 
@@ -90,6 +91,7 @@ module mouse {
         mouse_note_press();
         inq_position(line, column);
         press_line = line;
+        press_column = column;
     }
 
 
@@ -341,7 +343,9 @@ module mouse {
 
 
     /* Drag the mark to the last event.  After a double click the drag goes on
-     * by words; otherwise the primitive mouse_drag does the work. */
+     * by words.  A mark which the press starts is of the kind asked for, or
+     * of the kind of the modifiers (column with Ctrl or Alt, else
+     * non-inclusive) when the kind is 0. */
     void drag_by(int kind)
     {
         int buffer;
@@ -349,7 +353,7 @@ module mouse {
         int column;
         int down;
         int dragging;
-        int press_column;
+        int press_col;
         int press_row;
         int clicks;
         int mods;
@@ -357,35 +361,53 @@ module mouse {
         int last;
         int first_column;
         int last_column;
+        int first_line;
+        int first_text;
+        int last_line;
+        int last_text;
 
-        inq_mouse_state(down, dragging, press_column, press_row, clicks, mods);
-        if (clicks != 2 || mouse_made() == 0) {
-            mouse_drag(kind);
+        inq_mouse_state(down, dragging, press_col, press_row, clicks, mods);
+        buffer = inq_buffer();
+        if (clicks == 2 && mouse_made() != 0) {
+            if (!mouse_drag_text(line, column)) {
+                return;
+            }
+            first = word_run(buffer, line, column, 1);
+            last = word_run(buffer, line, column, 2);
+            first_column = column;
+            last_column = column;
+            if (first != 0) {
+                first_column = offset_column(buffer, line, first);
+                last_column = offset_column(buffer, line, last);
+            }
+            if (line > press_line ||
+                (line == press_line && last_column >= word_first)) {
+                place_at(buffer, press_line, word_first);
+                drop_anchor(1);
+                place_at(buffer, line, last_column);
+            } else {
+                place_at(buffer, press_line, word_last);
+                drop_anchor(1);
+                place_at(buffer, line, first_column);
+            }
 
             return;
+        }
+        if (inq_marked(first_line, first_text, last_line, last_text) == 0 ||
+            (mouse_made() == 0 && clicks == 1)) {
+            if (kind == 0) {
+                kind = (mods & 6) != 0 ? 2 : 4;
+            }
+            if (!mouse_view_at(press_line, press_column)) {
+                return;
+            }
+            drop_anchor(kind);
+            mouse_set_made(1);
         }
         if (!mouse_drag_text(line, column)) {
             return;
         }
-        buffer = inq_buffer();
-        first = word_run(buffer, line, column, 1);
-        last = word_run(buffer, line, column, 2);
-        first_column = column;
-        last_column = column;
-        if (first != 0) {
-            first_column = offset_column(buffer, line, first);
-            last_column = offset_column(buffer, line, last);
-        }
-        if (line > press_line ||
-            (line == press_line && last_column >= word_first)) {
-            place_at(buffer, press_line, word_first);
-            drop_anchor(1);
-            place_at(buffer, line, last_column);
-        } else {
-            place_at(buffer, press_line, word_last);
-            drop_anchor(1);
-            place_at(buffer, line, first_column);
-        }
+        mouse_view_at(line, column);
     }
 
 

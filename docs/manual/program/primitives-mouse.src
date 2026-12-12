@@ -140,24 +140,6 @@ more.
 Messages: none.
 Related: {c:mouse_place}, {x:prog-primitives-mouse-mouse-place}.
 
-.h3 mouse_drag [prog-primitives-mouse-mouse-drag]
-Carries the mark to the cell of the last event, scrolling when it is beyond
-the window.  If the mouse has no mark of this press yet, one is started at the
-place of the press, of the kind 1 inclusive, 2 column, 3 line or 4
-non-inclusive; 0 takes a column mark when Ctrl or Alt was down at the press
-and a non-inclusive mark otherwise.
-.code
-mouse_drag (int kind)
-.end
-Arguments:
-.table 18 43
-Argument | Type
-{c:kind} | an int
-.end
-Result: true, or false for any other kind.
-Messages: none.
-Related: {c:mouse_cell}, {x:prog-primitives-mouse-mouse-cell}.
-
 .h3 mouse_drop [prog-primitives-mouse-mouse-drop]
 A button was released: let go of an edge and drop a title row.
 .code
@@ -291,6 +273,18 @@ Arguments: {c:line} and {c:column}, the place from one.
 Result: 1, or 0 when there is no window.
 Messages: none.
 Related: {c:mouse_press}, {x:prog-primitives-mouse-mouse-press}.
+
+.h3 mouse_view_at [prog-primitives-mouse-mouse-view-at]
+Puts the cursor and the view at a place of the window, as a drag does.
+.code
+mouse_view_at (int line, int column)
+.end
+The place is from one.  The column is not moved to the end of a short line or
+to the start of a tab, so that a column mark keeps the cells of the place.
+Arguments: {c:line} and {c:column}, the place from one.
+Result: 1, or 0 when there is no window or the place is below one.
+Messages: none.
+Related: {c:mouse_drag_text}, {x:prog-primitives-mouse-mouse-drag-text}.
 
 .h3 mouse_press [prog-primitives-mouse-mouse-press]
 Puts the cursor at the cell of the last event, as a press does.

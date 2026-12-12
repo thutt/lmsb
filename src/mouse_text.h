@@ -82,9 +82,6 @@ mouse_do_goto(struct macro_editor *me, int column, int row);
 
 /* A drag: the pointer is at a cell.  "kind" is the kind of mark to start (the
  * numbers of marks.h; zero takes the one of the press). */
-void
-mouse_do_drag(struct macro_editor *me, int column, int row, int kind);
-
 
 /* Paste a selection (MOUSE_PRIMARY or MOUSE_CLIPBOARD) at the cursor.
  * Returns zero, or nonzero if there was none. */
