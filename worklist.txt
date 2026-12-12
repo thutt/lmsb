@@ -3161,17 +3161,38 @@ C200c done   [R1 p3] Delete the C code that the moves of C200a and C200b replace
              xdialogwheel, xlangcfg and xlangall exit 0; lmsb-build verify
              exit 0 on 6845653.
 
-C201 partly  [R1 p3] Move the language rules into macros [L].  Comment blocks,
+C201 done    [R1 p3] Move the language rules into macros [L].  Comment blocks,
              templates, brackets and the routine list of lang_edit.c and
              macro_lang.c (about 1800 lines) over bulk text and line_roles.  The
              indent engine (about 4500 lines) stays in C behind calc_indent.
-             Done on development-1-macro-redesign-lang: the comment blocks
-             (lang_comment::block and unblock) and the templates
-             (template::expand) are macros and their C is removed.  Left in C,
-             and why: the bracket and tag matching (a pass over the structure
-             roles of the whole buffer, too many steps for a macro), the
-             routine list (behind routine_scan_lines), slide, the Enter key
-             and the electric keys (they use the view and the engine facts).
+             Moved to macros: the comment blocks (lang_comment::block and
+             unblock), the templates (template::expand), the slide of blocks
+             (indent::slide_lines_in and slide_lines_out over line_facts,
+             indent_step, set_indent and the new primitive line_keeps_indent),
+             the Enter key (indent::enter_key over break_line, line_electric,
+             calc_indent and set_indent) and the electric keys
+             (indent::fix_electric over line_electric).  Their C is removed
+             (lang_slide, prim_lang_enter, prim_lang_electric and the
+             primitives slide_in, slide_out, lang_enter, lang_electric).
+             Stays in C, measured in a release build on 20000 lines (a macro
+             written for the test, one bracket pair around 20000 lines of
+             code): the bracket match takes 61 ms in C (cold analysis) and 527
+             ms in a macro (line_roles and a loop over the bytes, 26 us a
+             line), and a macro would still lack the bracket pairs and the tag
+             rules of the language; lang_match_bracket is also called by the
+             indent engine (the control-word test of the statement start, and
+             the routine words), so the C stays and a macro copy would double
+             the rules.  The routine list: the rules, their parse and the
+             slices are macros (routine_scan); the match of the rules against
+             the lines needs the masks of comments and strings and the count of
+             braces, the same loop over the bytes, and a macro for the match of
+             only three rules, with no masks, takes 91 ms against 126 ms for
+             the whole scan in C, so the whole in a macro costs at least five
+             times as much (30 us a line against 6) and the scan of a large
+             file would no longer fit the slices of the idle task; the
+             primitive routine_scan_lines stays, small and general, as the
+             decision "The symbol list" of docs/DECISIONS.txt says.  The routine
+             words (routine_list) are the same engine.  Done in c201-112.
 
 C202 done    [R1 p3] Move the control server into macros [H].  ide.c and its
              glue (about 3080 lines) over sockets, fd events and JSON text (P15,

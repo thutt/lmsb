@@ -403,6 +403,27 @@ prim_self_insert(struct macro_call *call)
 }
 
 
+/* break_line (): break the line at the cursor, as the Enter key does in plain
+ * text: the cursor goes to the start of the new line (no indent, and the
+ * line is not padded when the cursor is past its end).  The result is true;
+ * false when the buffer is read only. */
+static int
+prim_break_line(struct macro_call *call)
+{
+    struct macro_editor *ed = editor_of(call);
+    int rc = view_enter(ed->view);
+
+    if (rc == BUFFER_READ_ONLY) {
+        return macro_return_bool(call, false);
+    }
+    if (rc != 0) {
+        return macro_fail(call, "break_line failed (memory)");
+    }
+
+    return macro_return_bool(call, true);
+}
+
+
 /* insert_mode () gives 1 when typing inserts and 0 when it types over.  With
  * a number the mode is set (0 is overwrite, any other number insert) and the
  * mode of before is the result. */
@@ -1081,6 +1102,7 @@ static const struct macro_primitive primitives[] = {
     { "next_word", "", prim_next_word },
     { "prev_word", "", prim_prev_word },
     { "self_insert", "", prim_self_insert },
+    { "break_line", "", prim_break_line },
     { "insert_mode", "*", prim_insert_mode },
     { "inq_mode", "", prim_inq_mode },
     { "inq_line_length", "", prim_inq_line_length },

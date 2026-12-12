@@ -914,7 +914,8 @@ prim_indent_text(struct macro_call *call)
 
 
 /* indent_step (width, steps): the column of the indent level which is the
- * given number of steps deeper than the column width. */
+ * given number of steps deeper than the column width (less deep for a negative
+ * number of steps, never before the start of the code area). */
 static int
 prim_indent_step(struct macro_call *call)
 {
@@ -924,7 +925,7 @@ prim_indent_step(struct macro_call *call)
     int64_t steps = macro_arg_int(call, 1);
     size_t column;
 
-    if (lang == NULL || width < 0 || steps < 0 || steps > 64 ||
+    if (lang == NULL || width < 0 || steps < -64 || steps > 64 ||
         width > 4096) {
         return macro_return_int(call, width);
     }
@@ -932,6 +933,10 @@ prim_indent_step(struct macro_call *call)
     while (steps > 0) {
         column = lang_step_up(lang, column);
         steps--;
+    }
+    while (steps < 0) {
+        column = lang_step_down(lang, column);
+        steps++;
     }
 
     return macro_return_int(call, to_int(column));
@@ -961,12 +966,17 @@ prim_set_indent(struct macro_call *call)
     const struct language *lang = bind(call, &state);
     size_t line = from_one(macro_arg_int(call, 0));
     int64_t width = macro_arg_int(call, 1);
+    int rc;
 
     if (lang == NULL || width < 0 ||
-        line >= buffer_line_count(editor->view->buffer)) {
+        line > buffer_line_count(editor->view->buffer)) {
         return macro_return_bool(call, false);
     }
-    if (indent_line_to(editor, lang, line, conv_size(width)) != 0) {
+    rc = indent_line_to(editor, lang, line, conv_size(width));
+    if (rc == BUFFER_READ_ONLY) {
+        return macro_return_bool(call, false);
+    }
+    if (rc != 0) {
         return macro_fail(call, "set_indent failed (memory)");
     }
 
@@ -1033,152 +1043,41 @@ prim_indent_line(struct macro_call *call)
 }
 
 
-/* The Enter key: re-indent a line which starts with a closing word, break
- * the line, and indent the new one by the rules of the language. */
+/* line_electric (line): true if the indent of the line depends on its text
+ * (it starts with a closing word, for example), by the rules of the language
+ * of the buffer. */
 static int
-prim_lang_enter(struct macro_call *call)
-{
-    struct macro_editor *editor = editor_of(call);
-    struct view *view = editor->view;
-    struct macro_lang *state;
-    const struct language *lang = bind(call, &state);
-    size_t line;
-    size_t length = 0;
-    const char *text;
-    size_t i;
-    size_t width;
-
-    /* In overwrite mode only a smart indenting language opens a line; in
-     * any other text Enter just goes to the start of the next one. */
-    if (editor->overwrite != 0 &&
-        (lang == NULL || lang->indent_mode != LANG_INDENT_SMART)) {
-        view_goto(view, view->line + 1, 0);
-
-        return macro_return_int(call, 1);
-    }
-    if (lang == NULL || lang->indent_mode == LANG_INDENT_NONE) {
-        if (view_enter(view) != 0) {
-            return macro_fail(call, "Enter failed (memory)");
-        }
-
-        return macro_return_int(call, 1);
-    }
-    /* In overwrite mode, as with the indenting of the original, a new line is
-     * opened after the end of this one: no line is split. */
-    if (editor->overwrite != 0) {
-        view_goto(view, view->line,
-                  buffer_end_column(view->buffer, view->line));
-    }
-    line = view->line;
-    if (lang->indent_mode == LANG_INDENT_SMART &&
-        lang_line_electric(&state->an, line) != 0 &&
-        indent_line_to(editor, lang, line,
-                       lang_calc_indent(&state->an, line)) != 0) {
-        return macro_fail(call, "Enter failed (memory)");
-    }
-    if (view_enter(view) != 0) {
-        return macro_fail(call, "Enter failed (memory)");
-    }
-    text = buffer_line_text(view->buffer, line, &length);
-    for (i = 0; text != NULL && i < length &&
-             (text[i] == ' ' || text[i] == '\t'); i++) {
-    }
-    if (text != NULL && i == length && length > 0 &&
-        buffer_replace_line(view->buffer, line, "", 0) != 0) {
-        return macro_fail(call, "Enter failed (memory)");
-    }
-    lang_an_bind(&state->an, lang, view->buffer);
-    width = lang_calc_indent(&state->an, line + 1);
-    if (lang_set_line_indent(view->buffer, lang, line + 1, width) != 0) {
-        return macro_fail(call, "Enter failed (memory)");
-    }
-    view_goto(view, line + 1, width);
-
-    return macro_return_int(call, 1);
-}
-
-
-/* After a character was typed: if it is one of the electric characters of
- * the language and the line is one whose indent depends on its text, give
- * the line its indent. */
-static int
-prim_lang_electric(struct macro_call *call)
+prim_line_electric(struct macro_call *call)
 {
     struct macro_editor *editor = editor_of(call);
     struct macro_lang *state;
     const struct language *lang = bind(call, &state);
-    const char *typed = macro_arg_string(call, 0);
-    size_t line = editor->view->line;
-    size_t width;
+    size_t line = from_one(macro_arg_int(call, 0));
 
-    if (lang == NULL || lang->indent_mode != LANG_INDENT_SMART ||
-        lang_words_has(&lang->electric, typed, strlen(typed), 1) == 0 ||
-        lang_line_electric(&state->an, line) == 0) {
+    if (lang == NULL || line >= buffer_line_count(editor->view->buffer)) {
         return macro_return_bool(call, false);
     }
-    width = lang_calc_indent(&state->an, line);
-    if (width == current_indent(editor->view->buffer, line)) {
-        return macro_return_bool(call, false);
-    }
-    if (indent_line_to(editor, lang, line, width) != 0) {
-        return macro_fail(call, "lang_electric failed (memory)");
-    }
 
-    return macro_return_bool(call, true);
+    return macro_return_bool(call, lang_line_electric(&state->an, line) != 0);
 }
 
 
-/* The lines "first" and "last" of a block operation, as zero based. */
+/* line_keeps_indent (line): true if a block move leaves the indent of the line
+ * alone (a blank line, a comment line of column 1, a line which starts inside
+ * a string, or a line which does not exist). */
 static int
-block_lines(struct macro_call *call, size_t *first, size_t *last)
-{
-    struct macro_editor *editor = editor_of(call);
-    size_t lines = buffer_line_count(editor->view->buffer);
-
-    *first = from_one(macro_arg_int(call, 0));
-    *last = from_one(macro_arg_int(call, 1));
-    if (*last < *first) {
-        size_t swap = *first;
-
-        *first = *last;
-        *last = swap;
-    }
-
-    return lines == 0 || *first >= lines;
-}
-
-
-static int
-prim_slide(struct macro_call *call, int out)
+prim_line_keeps_indent(struct macro_call *call)
 {
     struct macro_editor *editor = editor_of(call);
     struct macro_lang *state;
     const struct language *lang = bind(call, &state);
-    size_t first;
-    size_t last;
-    size_t changed;
+    size_t line = from_one(macro_arg_int(call, 0));
 
-    if (lang == NULL || block_lines(call, &first, &last) != 0) {
-        return macro_return_int(call, 0);
+    if (lang == NULL || line >= buffer_line_count(editor->view->buffer)) {
+        return macro_return_bool(call, true);
     }
-    changed = lang_slide(&state->an, editor->view->buffer, first, last, out);
-    view_validate(editor->view);
 
-    return macro_return_int(call, to_int(changed));
-}
-
-
-static int
-prim_slide_in(struct macro_call *call)
-{
-    return prim_slide(call, 0);
-}
-
-
-static int
-prim_slide_out(struct macro_call *call)
-{
-    return prim_slide(call, 1);
+    return macro_return_bool(call, lang_slide_stays(&state->an, line) != 0);
 }
 
 
@@ -1522,10 +1421,8 @@ static const struct macro_primitive primitives[] = {
     { "set_indent", "ii", prim_set_indent },
     { "calc_indent", "i", prim_calc_indent },
     { "indent_line", "i", prim_indent_line },
-    { "lang_enter", "", prim_lang_enter },
-    { "lang_electric", "s", prim_lang_electric },
-    { "slide_in", "ii", prim_slide_in },
-    { "slide_out", "ii", prim_slide_out },
+    { "line_electric", "i", prim_line_electric },
+    { "line_keeps_indent", "i", prim_line_keeps_indent },
     { "match_bracket", "iiII", prim_match_bracket },
     { "check_brackets", "iIIS", prim_check_brackets },
     { "line_roles", "iS", prim_line_roles },

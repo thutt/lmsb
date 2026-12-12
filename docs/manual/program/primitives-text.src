@@ -49,6 +49,19 @@ Result: 1.
 Messages: none.
 Related: {c:delete_line}, {x:prog-primitives-text-delete-line}.
 
+.h3 break_line [prog-primitives-text-break-line]
+Breaks the line at the cursor, as the key {k:Enter} does in plain text: the
+rest of the line goes to a new line below and the cursor to the start of it.
+Nothing is indented, and the line is not padded when the cursor is past its
+end.
+.code
+break_line ()
+.end
+Arguments: none.
+Result: true; false when the buffer is read only (the change is refused).
+Messages: none.
+Related: {c:insert}, {x:prog-primitives-text-insert}.
+
 .h3 delete_char [prog-primitives-text-delete-char]
 Deletes count characters at the cursor, joining the next line at the end of a
 line.  At the end of the buffer nothing is deleted and there is no error.

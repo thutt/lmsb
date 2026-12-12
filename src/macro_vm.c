@@ -964,14 +964,21 @@ call_primitive(struct macro_engine *e, struct macro_node *n,
     after = e->refusals != NULL ? e->refusals() : 0;
     if (after != before && after != e->refusal_handled) {
         /* A change was refused (a read only buffer): this is not an error
-         * of the macro.  The primitive has the result zero, and run_end
-         * writes the message when the macro ends. */
+         * of the macro.  The primitive has the result zero (false when it
+         * gives a bool), and run_end writes the message when the macro
+         * ends. */
+        int gives_bool = call.result.type == MACRO_BOOL;
+
         e->refusal_handled = after;
         e->refused_in_run = 1;
         e->failed = 0;
         memset(&e->error, 0, sizeof e->error);
         macro_value_clear(&call.result);
-        macro_value_set_int(&call.result, 0);
+        if (gives_bool) {
+            macro_value_set_bool(&call.result, false);
+        } else {
+            macro_value_set_int(&call.result, 0);
+        }
         rc = 0;
     }
     if (rc != 0) {
