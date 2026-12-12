@@ -4898,6 +4898,10 @@ time; it follows the text and is kept in the state file of the session.
       Splits a window (how 0 side by side, 1 stacked).  Returns: the new
       window, or 0.
 
+  window_terminal (int window)
+      Returns true if the window shows a terminal, else false (also for no
+      such window).
+
 
 9.10  Dialogs, menus and prompts
 
@@ -9613,6 +9617,10 @@ none, and mouse_paste returns 0.
       was not on text.  Returns what it hit: 0 nothing, 1 text, 2 a title
       row, 3 a border, 4 a scroll bar, 5 the status row.
 
+  inq_mouse_window ()
+      The number of the window under the last event, or 0 when there is none
+      or a zoom shows one window only.
+
   mouse_cell (int column, int row)
       What lies under a cell (counted from one), as inq_mouse_text returns it.
       A cell below the windows is the status row.  Returns 0 for a number which
@@ -9632,12 +9640,6 @@ none, and mouse_paste returns 0.
       kind 1 a press (single, double or triple), 2 a drag, 3 a release.  An
       empty command takes the default away.  Returns 1, or 0 for another kind or
       a command of 128 bytes or more.
-
-  mouse_drop (int window)
-      A button was released: no edge is dragged any more and, when window is not
-      0, its buffer is dropped at the last event (shown by the window there, or
-      in a window made at its title row or border).  Returns 1, or 0 when a
-      window would have been too small (with the message).
 
   mouse_edge (int move)
       Whether the press was on an edge between windows, which a drag moves; with
@@ -11342,6 +11344,7 @@ names, with the place where each is described.
   inq_mouse                          9.23
   inq_mouse_state                    9.23
   inq_mouse_text                     9.23
+  inq_mouse_window                   9.23
   inq_pid                            9.25
   inq_system                         9.9
   inq_uid                            9.25
@@ -11719,7 +11722,6 @@ names, with the place where each is described.
   mouse_paste                        9.23
   mouse_primary                      9.23
   mouse_default                      9.23
-  mouse_drop                         9.23
   mouse_edge                         9.23
   mouse_edge_split                   9.23
   mouse_grab                         9.23
@@ -11991,6 +11993,7 @@ names, with the place where each is described.
   window_info                        9.9
   window_list                        9.9
   window_split                       9.9
+  window_terminal                    9.9
   windows::create                    9.14
   windows::create_key                9.14
   windows::delete_key                9.14

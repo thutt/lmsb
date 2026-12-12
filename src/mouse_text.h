@@ -125,13 +125,6 @@ int
 mouse_do_place(struct macro_editor *me, int column, int row);
 
 
-/* The button was released at a cell: no edge is dragged any more, and when
- * "id" is not zero the buffer of the window with that number is dropped
- * there.  Returns nonzero if a window would have been too small. */
-int
-mouse_do_drop(struct macro_editor *me, int id, int column, int row);
-
-
 /* The handler of an event.  Returns nonzero if it was used. */
 int
 mouse_handle(struct editor *editor, const struct mouse_event *event);

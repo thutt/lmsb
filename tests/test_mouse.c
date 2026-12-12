@@ -180,6 +180,13 @@ static const char *const probe_module =
     "    void by_paste(void) { mouse_paste(1); }\n"
     "    void by_bad(void) { insert(mouse_paste(5) ? \"y\" : \"n\"); }\n"
     "    void by_primary(void) { mouse_primary(); }\n"
+    "    int seen_id;\n"
+    "    int seen_term;\n"
+    "    void note_here(void)\n"
+    "    {\n"
+    "        seen_id = inq_mouse_window();\n"
+    "        seen_term = bool_to_int(window_terminal(seen_id));\n"
+    "    }\n"
     "    void seq_setup(void)\n"
     "    {\n"
     "        assign_to_key(\"<Ctrl-Alt-F10><Ctrl-Alt-F11>\", \"mt::seq\");\n"
@@ -321,6 +328,18 @@ title_id_now(void)
 {
     const struct macro_value *value = macro_variable(editor.engine,
                                                      "mouse::title_id");
+
+    CHECK(value != NULL);
+
+    return value != NULL ? value->i : -1;
+}
+
+
+/* The value of an int variable of the module mt, or -1. */
+static int64_t
+probe_int_now(const char *name)
+{
+    const struct macro_value *value = macro_variable(editor.engine, name);
 
     CHECK(value != NULL);
 
@@ -1222,6 +1241,14 @@ test_title_drag(void)
     CHECK(second->entry == main_entry && first->entry == main_entry);
     CHECK(ws->current == second);
     CHECK(shown_count(other) == 0);
+
+    /* The window under the last event is the window of its cell, and it is
+     * not a terminal. */
+    send(MOUSE_PRESS, 1, x + 3, y + 2, 0, 1);
+    send(MOUSE_RELEASE, 1, x + 3, y + 2, 0, 1);
+    CHECK(editor_command(&editor, "mt::note_here") == 0);
+    CHECK(probe_int_now("mt::seen_id") == second->id);
+    CHECK(probe_int_now("mt::seen_term") == 0);
 
     /* The drag of the title row of the second window onto the title row of
      * the first makes a new window below the first one. */

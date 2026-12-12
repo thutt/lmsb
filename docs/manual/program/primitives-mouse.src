@@ -54,6 +54,19 @@ Result: true if there has been an event, else false.
 Messages: none.
 Related: {c:inq_mouse_text}, {x:prog-primitives-mouse-inq-mouse-text}.
 
+.h3 inq_mouse_window [prog-primitives-mouse-inq-mouse-window]
+Gives the number of the window under the last event.
+.code
+inq_mouse_window ()
+.end
+The window is the one which the cell of the last event lies in, its title row
+and border included.  While a window is zoomed, or when the cell is not in a
+window, the result is 0.
+Arguments: none.
+Result: The number of the window, or 0.
+Messages: none.
+Related: {c:inq_mouse_text}, {x:prog-primitives-mouse-inq-mouse-text}.
+
 .h3 inq_mouse_state [prog-primitives-mouse-inq-mouse-state]
 The state of the click machine: the button which is held and the place of the
 press.
@@ -164,26 +177,6 @@ Result: 1, or 0 when there is no window.
 Messages: none.
 Related: {c:mouse_press}, {x:prog-primitives-mouse-mouse-press}.
 
-.h3 mouse_drop [prog-primitives-mouse-mouse-drop]
-A button was released: let go of an edge and drop a title row.
-.code
-mouse_drop (int window)
-.end
-No edge is dragged any more.  When {c:window} is not 0, its buffer is dropped
-at the place of the last event: the window there shows it when the event is on
-its text, and a window is made for it at the title row (below) or at the
-border column (at the right).  Nothing happens while a window is zoomed or
-when the source is the window under the event.
-Arguments:
-.table 18 43
-Argument | Type
-{c:window} | an int
-.end
-Result: 1, or 0 when a window would have been too small (the message "Window
-would be too small." is shown).
-Messages: none.
-Related: {c:mouse_grab}, {x:prog-primitives-mouse-mouse-grab}.
-
 .h3 mouse_edge [prog-primitives-mouse-mouse-edge]
 Whether the press was on an edge between windows.
 .code
@@ -223,7 +216,8 @@ A title row was pressed.
 mouse_grab (int window)
 .end
 No edge is dragged and the window with that number becomes current; the
-release of the button then drops its buffer (see {c:mouse_drop}).
+release of the button then drops its buffer, as the module {c:mouse}
+does.
 Arguments:
 .table 18 43
 Argument | Type

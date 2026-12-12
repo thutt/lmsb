@@ -119,6 +119,26 @@ prim_inq_mouse_text(struct macro_call *call)
 }
 
 
+/* The primitive inq_mouse_window () gives the number of the window under the
+ * last event, or 0 when there is none or a zoom shows one window only. */
+static int
+prim_inq_mouse_window(struct macro_call *call)
+{
+    struct macro_editor *me = editor_of(call);
+    struct mouse_place place;
+
+    if (me->windows == NULL || me->windows->zoomed != NULL) {
+        return macro_return_int(call, 0);
+    }
+    mouse_locate(me, me->mouse->column, me->mouse->row, &place);
+    if (place.window == NULL) {
+        return macro_return_int(call, 0);
+    }
+
+    return macro_return_int(call, place.window->id);
+}
+
+
 /* mouse_raise_made (): remove the mark when the mouse made it, as a press
  * does before it puts the cursor.  Returns 1. */
 static int
@@ -325,26 +345,6 @@ prim_mouse_edge(struct macro_call *call)
 }
 
 
-/* mouse_drop (window): the button was released: no edge is dragged any more,
- * and when window is not 0 its buffer is dropped at the last event (shown by
- * the window there, or in a new window made at its title row or border).
- * Returns 1, or 0 when a window would have been too small (with the
- * message). */
-static int
-prim_mouse_drop(struct macro_call *call)
-{
-    struct macro_editor *me = editor_of(call);
-    int too_small = mouse_do_drop(me, conv_int(macro_arg_int(call, 0)),
-                                  me->mouse->column, me->mouse->row);
-
-    if (too_small != 0) {
-        macro_call_message(call, 0, "Window would be too small.");
-    }
-
-    return macro_return_int(call, too_small == 0);
-}
-
-
 /* mouse_drag_text (out line, out column): the text place (from one) of the
  * last event while a drag goes on, as the drag of the mouse finds it; the
  * window scrolls when the pointer is beyond its edge.  Returns 1, or 0 when
@@ -391,6 +391,7 @@ static const struct macro_primitive primitives[] = {
     { "inq_mouse", "IIIII", prim_inq_mouse },
     { "inq_mouse_state", "IIIIII", prim_inq_mouse_state },
     { "inq_mouse_text", "II", prim_inq_mouse_text },
+    { "inq_mouse_window", "", prim_inq_mouse_window },
     { "mouse_raise_made", "", prim_mouse_raise_made },
     { "mouse_press", "", prim_mouse_press },
     { "mouse_note_press", "", prim_mouse_note_press },
@@ -407,8 +408,7 @@ static const struct macro_primitive primitives[] = {
     { "mouse_title", "", prim_mouse_title },
     { "mouse_edge_split", "", prim_mouse_edge_split },
     { "mouse_grab", "i", prim_mouse_grab },
-    { "mouse_edge", "i", prim_mouse_edge },
-    { "mouse_drop", "i", prim_mouse_drop }
+    { "mouse_edge", "i", prim_mouse_edge }
 };
 
 

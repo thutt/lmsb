@@ -1236,6 +1236,21 @@ prim_window_focus(struct macro_call *call)
 }
 
 
+/* The primitive window_terminal (window) gives 1 if the window shows a
+ * terminal, else 0, also for no such window. */
+static int
+prim_window_terminal(struct macro_call *call)
+{
+    struct editor *editor = host_of(call);
+    struct window *window;
+
+    window = editor != NULL ? window_by_number(editor, macro_arg_int(call, 0))
+        : NULL;
+
+    return macro_return_bool(call, window != NULL && window->term != 0);
+}
+
+
 static const struct macro_primitive primitives[] = {
     { "buffer_list", "", prim_buffer_list },
     { "buffer_size", "iII", prim_buffer_size },
@@ -1261,7 +1276,8 @@ static const struct macro_primitive primitives[] = {
     { "window_attach", "ii", prim_window_attach },
     { "window_split", "ii", prim_window_split },
     { "window_close", "i", prim_window_close },
-    { "window_focus", "i", prim_window_focus }
+    { "window_focus", "i", prim_window_focus },
+    { "window_terminal", "i", prim_window_terminal }
 };
 
 

@@ -191,6 +191,49 @@ module mouse {
     }
 
 
+    /* A title row which was dragged drops its buffer at the last event: the
+     * window under the event shows the buffer of the window with the number
+     * on its text, or a window made there, below it on its title row or at
+     * its right on its border or scroll bar.  Nothing is done when the window
+     * under the event is the same window or a terminal, or when there is no
+     * window there.  The message says when the new window would be too
+     * small. */
+    void title_drop(int source)
+    {
+        int target;
+        int area;
+        int line;
+        int column;
+        int added;
+        list info;
+
+        if (!window_info(source, info) || window_terminal(source)) {
+            return;
+        }
+        target = inq_mouse_window();
+        if (target == 0 || target == source || window_terminal(target)) {
+            return;
+        }
+        area = inq_mouse_text(line, column);
+        window_focus(target);
+        if (area == 1) {
+            window_attach(target, list_get(info, 1));
+
+            return;
+        }
+        if (area == 2 || area == 3 || area == 4) {
+            added = window_split(target, area == 2 ? 1 : 0);
+            if (added == 0) {
+                message("Window would be too small.");
+
+                return;
+            }
+            window_attach(added, list_get(info, 1));
+            window_focus(added);
+        }
+    }
+
+
     /* The default for a release: an edge is let go, a title row which was
      * dragged drops its buffer, and the mark which the mouse made becomes the
      * primary selection. */
@@ -209,7 +252,10 @@ module mouse {
             id = title_id;
             title_id = 0;
         }
-        mouse_drop(id);
+        mouse_clear_edge();
+        if (id != 0) {
+            title_drop(id);
+        }
         if (button == 1 && mouse_made() != 0) {
             mouse_primary();
         }

@@ -397,65 +397,6 @@ mouse_do_place(struct macro_editor *me, int column, int row)
 }
 
 
-/* A title row was dragged and the button released at a cell: another window
- * shows the buffer of the first (on its text), or is split to make room for
- * it (on its title row, the new window is below it; on its border column,
- * the new window is at the right).  The first window keeps its buffer.
- * Returns nonzero if the window would be too small. */
-static int
-title_drop(struct macro_editor *me, int id, int column, int row)
-{
-    struct windows *windows = me->windows;
-    struct window *source = windows_find(windows, id);
-    struct mouse_place place;
-    struct window *target;
-    struct bufent *entry;
-
-    if (source == NULL || windows->zoomed != NULL) {
-        return 0;
-    }
-    mouse_locate(me, column, row, &place);
-    target = place.window;
-    if (target == NULL || target == source || target->term != 0 ||
-        source->term != 0) {
-        return 0;
-    }
-    entry = source->entry;
-    windows_focus(windows, target);
-    if (place.area == MOUSE_AREA_TEXT) {
-        windows_attach(windows, target, entry);
-
-        return 0;
-    }
-    if (place.area == MOUSE_AREA_TITLE || place.area == MOUSE_AREA_BORDER ||
-        place.area == MOUSE_AREA_BAR) {
-        struct window *added = windows_split(windows, target,
-            place.area == MOUSE_AREA_TITLE ? WINDOW_STACKED :
-            WINDOW_SIDE_BY_SIDE);
-
-        if (added == NULL) {
-            return 1;
-        }
-        windows_attach(windows, added, entry);
-        windows_focus(windows, added);
-    }
-
-    return 0;
-}
-
-
-int
-mouse_do_drop(struct macro_editor *me, int id, int column, int row)
-{
-    me->mouse->edge = NULL;
-    if (id == 0 || me->windows == NULL) {
-        return 0;
-    }
-
-    return title_drop(me, id, column, row);
-}
-
-
 /* Run the command which a kind of event has when no key is assigned to it
  * (the command that mouse_default gave). */
 static void

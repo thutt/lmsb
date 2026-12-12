@@ -102,8 +102,8 @@ static const char *const bool_primitives[] = {
     "state_section_set", "string_unquote", "swap_anchor", "tabs", "term_close",
     "term_copy", "term_live", "term_paste", "term_paste_marked",
     "term_scrollback", "term_send", "term_set_prefix", "term_title",
-    "timer_cancel", "transfer", "window_info", "write_block", "write_buffer",
-    "write_file_lines", "zoom_window",
+    "timer_cancel", "transfer", "window_info", "window_terminal",
+    "write_block", "write_buffer", "write_file_lines", "zoom_window",
 };
 
 
