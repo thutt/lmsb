@@ -36,12 +36,16 @@ Contents
    8  The plan of moves
    9  Limits of this audit
   10  The benchmark macros and program
+  11  Review after the moves, 2026-12-12 (C203)
 
 
 1  Summary
 =========
 
-  - src/ has 111949 lines of C and C headers.  By the rules of
+  - The figures of this section are those of 2026-12-09, before the moves
+    of C184 to C218.  Section 11 has the figures of 2026-12-12, the list of
+    the C that is left and the open question for the owner.
+  - src/ had 111949 lines of C and C headers on 2026-12-09.  By the rules of
     docs/DECISIONS.txt (the entry "Extensibility") 77804 lines (69.5
     percent) are core and 34145 lines (30.5 percent) are features.  The
     macros/ directory has 10332 lines of macro (447 macros, 278 of them
@@ -1023,3 +1027,391 @@ main(int argc, char **argv)
     }
     return 0;
 }
+
+11  Review after the moves, 2026-12-12 (C203)
+==============================================
+
+Written for worklist item C203 (the review), 2026-12-12, on the branch
+c203-work made from ea34b984 (development-1-macro-redesign).  Sections 1 to
+10 are the audit of 2026-12-09.  Their figures are not changed; section 11
+gives the figures after the moves of C184 to C218.
+
+11.1  Method
+
+  The method is that of section 2, and it is repeatable.  Run these
+  commands in the top directory of the source tree (the directory which
+  holds src/, macros/ and docs/):
+
+    C lines:       cat src/*.c src/*.h | wc -l
+    C files:       ls src/*.c src/*.h | wc -l
+    macro lines:   cat macros/*.cb | wc -l
+                   (68 files, all directly in macros/)
+    macro count:   cat macros/*.cb | grep -cE "$pattern1"
+                   pattern1 is a definition: a return type, a name and
+                   an open bracket.  It is the four lines below, joined
+                   with no space between them:
+                   ^ *(static +)?(int|string|list|void|bool|
+                   map|double|float|sort|struct|bytes|char) +
+                   [A-Za-z_][A-Za-z_0-9:]* *\(
+    lang data:     cat macros/lang/*.lang | wc -l
+                   (40 files)
+    other data:    find macros -type f ! -name '*.cb' ! -name '*.lang' \
+                       -exec cat {} + | wc -l
+                   (53 files: routines, help, keytables, schemes, tools)
+    primitives:    cat src/*.c | grep -cE "$pattern2"
+                   pattern2 is a row of a primitive table (name,
+                   signature, function).  It is one line:
+                   ^ *\{ *"[A-Za-z_:.0-9]*", *"[^"]*", *[A-Za-z_0-9]* *\}
+    docs:          cat docs/*.txt | wc -l   (32 files, not counted)
+                   docs/manual (166 files, 39972 lines, not counted)
+                   docs/strata (162 binary .doc files, not counted)
+                   src/readme.txt (62 lines, not counted)
+
+  The tests (tests/) are not counted, as in the audit.  The only word
+  "generated" in src/ is in the comment of src/charwidth.c, which says that
+  its two tables are generated from the Unicode properties.  The file is
+  counted, as the audit counted it, so that the figures can be compared.
+  Its 236 lines are core; excluding them would not change any conclusion.
+
+  The method reproduces the audit.  Applied to the audit commit d6027896 it
+  gives 111949 lines of C, 10332 lines of macro, 447 macros, 425 primitives
+  and 7469 lines of data (5278 lang and 2191 other).  The audit printed 7435
+  for the data; the 34 lines of difference are not explained by the record.
+
+11.2  Counts
+
+  Quantity                      2026-12-09    2026-12-12     Change
+  --------------------------    ----------    ----------     -------
+  C lines (src .c and .h)           111949        107656      -4293
+  C files                              199           189        -10
+  macro lines (.cb, 68 files)        10332         26618     +16286
+  macros (definitions)                 447          1064       +617
+  macros not static                    278           506       +228
+  lang data (.lang, 40 files)         5278          5291        +13
+  other data                          2191          2233        +42
+  primitives (C table entries)         425           532       +107
+  docs/*.txt lines (not counted)         -         31556          -
+
+  The counts were made on 2026-12-12 on the head of the branch, which was
+  ea34b984 at the start.  The sum of the file lines in section 11.4 equals
+  the C total above.
+
+11.3  The C that is left, by class
+
+  Class      Names   Files   Lines (.c and .h)   Share of the C lines
+  ---------  -----   -----   -----------------   --------------------
+  core          93     161               94712                 88.0%
+  feature       15      28               12944                 12.0%
+  total        108     189              107656                100.0%
+
+  Names are the file names without .c and .h.  Each file has one class:
+  the class of its main function.  The audit of 2026-12-09 split the mixed
+  files by function (the "of which" lines of section 3.1).  The moves
+  C190 to C200c removed most of the feature functions of those files (their
+  C is removed by the items of section 11.5), but the remaining feature
+  functions of the mixed core files were not measured again.  So the share
+  of 12.0 percent is a file figure and is not comparable with the 30.5
+  percent of the audit, which was a function figure.  Known open case: the
+  names of moved features still occur in some core files (translate_* in
+  src/macro_search.c, the history and completion words in src/prompt.c, the
+  recovery and font words in src/main.c, the keystroke words in
+  src/macro_keys.c).  They were not checked; a function count is needed.
+
+11.4  The C that is left, by file
+
+  Every file of src/ with its lines.  The group is the group of section 3.1,
+  or the group of the moved feature for a new file.  The reason for each
+  feature file to stay is in section 11.5.  The core files stay because they
+  are the buffer, the screen, the file layer, the macro engine, the window
+  system, the front ends and the primitives which the macros call (rule 11
+  of RULES-LMSB.txt: the new C is only a primitive, a hook, an event or a
+  back end).
+
+  name                   c     h class   group
+  args                 125    75 core    editor loop, start-up
+  askdialog            336    95 feature remote files
+  askpass              419   150 feature remote files
+  askpass_main         122     0 feature remote files
+  boxdraw              333    45 core    screen
+  buffer              1891   511 core    buffer
+  bufferlist           500   228 core    window system, input, jobs
+  buildtype              0    53 core    X11 front end, common headers
+  charwidth            236    34 core    screen
+  colordraw            241    77 core    screen
+  colors              1488   447 core    color schemes
+  complete             259    90 feature lists and completion
+  config              1363   276 core    file layer, config, state
+  conv                   0   226 core    X11 front end, common headers
+  ctldraw              495    62 core    screen
+  cursor               691   229 core    buffer
+  damage               219   127 core    screen
+  dialog              3544   325 core    dialog engine
+  dircache             450   144 feature remote files
+  editor              1080   251 core    editor loop, start-up
+  filebuf              264    55 core    file layer, config, state
+  files               1000   325 core    file layer, config, state
+  filewatch            262    93 core    file layer, config, state
+  fontface              37    42 core    screen
+  frontend               0   194 core    X11 front end, common headers
+  highlight            451   177 core    language data and scanner
+  idle                 259   112 core    window system, input, jobs
+  jobs                 927   230 core    window system, input, jobs
+  keynames             162    55 core    X11 front end, common headers
+  keystroke            127    83 core    window system, input, jobs
+  keytable            1225   296 core    window system, input, jobs
+  lang                5187   923 core    language data and scanner
+  lang_edit           4789     0 feature language rules
+  lang_forms          1101   117 core    language data and scanner
+  langreg             1546   249 feature language rules
+  layer                426   271 core    window system, input, jobs
+  lmsbcb               280     0 core    macro engine
+  macro                  0   720 core    macro engine
+  macro_askpass        474     0 core    primitives (question service)
+  macro_bufnum        1305    43 core    primitives (buffers by number)
+  macro_build          457    53 feature build and error list
+  macro_bulk           613     0 core    primitives (bulk text)
+  macro_check          914     0 core    macro engine (static types)
+  macro_colors2        688    73 core    primitives
+  macro_config        1564   166 core    primitives
+  macro_core           534   781 core    macro engine (events, registry)
+  macro_dialog        2006   117 core    dialog primitives
+  macro_dir           1954   112 core    file system primitives
+  macro_edit          1143   154 core    primitives
+  macro_events         381     0 core    primitives (events)
+  macro_filehandler   1400     0 core    primitives (file back end)
+  macro_files          560    41 core    primitives
+  macro_help            62    42 feature help
+  macro_highlight      194    40 core    primitives
+  macro_jobs          1017     0 core    primitives (jobs)
+  macro_json          1478     0 core    primitives (JSON text)
+  macro_keys          1316   179 core    primitives
+  macro_lang          1438   104 feature language rules
+  macro_layers         534     0 core    primitives (key layer)
+  macro_lex           1375   209 core    macro engine
+  macro_lib           1579     0 core    macro engine
+  macro_maps           432     0 core    primitives (maps)
+  macro_marks          801   100 core    primitives
+  macro_mouse          488    37 core    primitives
+  macro_parse         1801   248 core    macro engine
+  macro_path           128    39 core    primitives
+  macro_routines       786    42 feature session: routines, scrap ring, lock
+  macro_search         985    57 core    primitives
+  macro_socket        1136     0 core    primitives (sockets)
+  macro_strings        884     0 core    primitives (strings, lists)
+  macro_system         814    45 core    primitives
+  macro_term           402    39 core    primitives
+  macro_text           108    34 core    primitives (text width, errors)
+  macro_timers         244     0 core    primitives (timers)
+  macro_ui             415    89 core    primitives
+  macro_value          357     0 core    macro engine
+  macro_vm            3485   249 core    macro engine
+  macro_windows       2176    86 core    primitives
+  main                1245     0 core    editor loop, start-up
+  marks                444   192 core    buffer
+  matchmark            122    92 core    screen
+  menu                 936   136 core    window system, input, jobs
+  mouse                248   215 core    window system, input, jobs
+  mouse_text           422   135 feature mouse in text
+  oserr                  0    38 core    X11 front end, common headers
+  pattern             2706   176 core    pattern engine, buffer search
+  prompt              1165   359 core    prompt line
+  pty                  458   126 core    terminal emulation
+  remname              129    64 feature remote files
+  rolepick             154    88 feature color commands
+  scrap                617   166 core    buffer
+  screen               409   268 core    screen
+  scrollbar            494   181 core    screen
+  search              1008   164 core    pattern engine, buffer search
+  session_prims        239    80 feature session: routines, scrap ring, lock
+  state               2091   369 core    file layer, config, state
+  statedir            1448   217 core    file layer, config, state
+  statusrow            123    65 core    screen
+  term                1915   288 core    terminal emulation
+  termkeys             328     0 core    terminal emulation
+  termwin             1232   282 core    terminal emulation
+  undo                 710   168 core    buffer
+  unused                 0    29 core    X11 front end, common headers
+  version                0    24 core    X11 front end, common headers
+  window               986   335 core    window system, input, jobs
+  windraw              447    61 core    screen
+  x11colors            687    63 core    screen
+  xfront              1683     0 core    X11 front end, common headers
+
+  Gone since 2026-12-09 (the C of these names is removed; their .c and .h
+  files are not in src/): autosave, build, buildkeys, errors, help, ide,
+  macro_ide, macro_wrap, mail, netbuf, picklist, remdir, remote,
+  session_lock, session_ring, session_routines, url, wrap.
+
+  New since 2026-12-09 (the names are in the table): dircache, filebuf,
+  macro_askpass, macro_bufnum, macro_bulk, macro_check, macro_core,
+  macro_events, macro_filehandler, macro_jobs, macro_json, macro_layers,
+  macro_maps, macro_routines, macro_socket, macro_strings, macro_text,
+  macro_timers, remname.  (The names with a .h file are dircache, filebuf,
+  macro_bufnum, macro_core, macro_routines, macro_text and remname.)
+
+11.5  Why each feature file stays
+
+  The feature files are the C that a person has to read to change a feature.
+  Each one stays for the reason written here.  The reasons come from the
+  item of worklist.txt which decided it; the numbers are the lines of the
+  table of section 11.4.
+
+  - lang_edit.c (4789 lines, language rules, engine): the indent engine,
+    calc_indent, the bracket match and the routine rules of the language
+    analysis.  Item C201 measured a bracket match in C at 61 ms and in a
+    macro at 527 ms on 20000 lines, and the indent engine is called by the
+    bracket match.  The moves of C201 (comment blocks, templates, slide,
+    the Enter key and the electric keys) are done and their C is removed.
+  - langreg.c and macro_lang.c (language rules): the registry, the detection
+    of interpreters and of fsharp, and the primitives for the language
+    (line_roles and so on).  The words of the other detections are data
+    since C200b; the interpreters stay in C (C200c).
+  - macro_routines.c (session: routines): routine_rules_set and
+    routine_scan_lines, the match of the rules against the lines.  A macro
+    takes at least 5 times as long (30 us a line against 6 us), so the scan of
+    a big file would not fit the idle slices (docs/DECISIONS.txt, the
+    entry on the symbol list).
+  - session_prims.c (session): the primitives of the session package.  Item
+    C196 did not record why these stay.  Not checked in this review; it is
+    an open point for the next job of the session.
+  - complete.c (lists and completion): the widget's expansion and status
+    name (struct completion, complete_expand, complete_status_name), which
+    the prompt widget needs.  The history and the completion sources moved
+    (C193; docs/DECISIONS.txt, the entry of 2026-12-09).
+  - macro_build.c (build and error list): the primitives which
+    macros/build.cb calls for jobs and the patterns of the rules of
+    macros/tools.  The rules themselves are data.  C199.
+  - macro_help.c (help): inq_prior_command, which needs the key loop of the
+    editor.  C194.
+  - mouse_text.c (mouse in text): the implementations of the primitives
+    which the macros call: paste, publish, place, title, edge split, grab,
+    edge and drop (C217).  They are not default code.  The click machine
+    of mouse.c stays (C198).
+  - rolepick.c (color commands): the contrast ratio (rolepick_ratio) which
+    the terminal layer (termwin.c) uses, and the choice of the colors of the
+    roles.  The C of the role list and the swatch was moved (C200b and
+    C200c).  The rest of the reason is not recorded; open point.
+  - dircache.c and dircache.h (remote files): the directory cache is read
+    by C code which cannot wait for a macro (C218d).  Open: whether the
+    cache is general; it is not tied to remote names.
+  - remname.c and remname.h (remote files): the tests for a remote name and
+    its parts, called by C paths that cannot wait for a macro: the dired and
+    file dialog paths and the file open path (C218c).  Open: the cost of a
+    macro call in those paths.
+  - askdialog.c and askdialog.h (remote files): the dialog of the question
+    service; open whether its text and layout come from the control types
+    (C218b).
+  - askpass.c, askpass.h and askpass_main.c (remote files): the ssh password
+    and host-key service, and the lmsb-askpass program which ssh runs as its
+    helper.  It is the question service of the core (docs/DECISIONS.txt,
+    2026-12-09); open whether the choice of the question and the text of the
+    prompt can be a macro (C218a).
+
+  The core files of the table stay as the means of the macros and as the
+  parts of the editor that are not features (rule 11 of RULES-LMSB.txt).
+  The new core files (macro_bufnum, macro_bulk, macro_events, macro_jobs,
+  macro_json and the others named "macro_..." in section 11.4) are the
+  primitives of C184 to C187, C202 and C218; a primitive is a means, and
+  it is not a feature.
+
+11.6  Moves since 2026-12-09, by item (C184 to C218)
+
+  Items are those of worklist.txt.  The status is the status at the head of
+  the branch on 2026-12-12.
+
+  C184  done   Engine: lists and strings by reference, copy on write;
+               amortised append; time budget for slices; raised limit.
+  C185  done   Events fired by the core (P2), one test and one manual
+               entry for each event.
+  C186  done   General primitives: bulk text, patterns on strings, maps,
+               sort and slice of lists, bytes.
+  C187  done   Timer (timer_start, timer_cancel) and the key layer.
+  C188  done   Mail and url moved to macros, run on the jobs.
+  C189  done   Remote files moved to macros; src/remote.c, remdir.c and
+               netbuf.c removed.
+  C190  done   Small leftovers: bookmarks, repeat prefix, keystroke
+               macros, recovery offer and font menu.
+  C191  done   Autosave moved to macros (events and timer).
+  C192  done   Dired layout, pick and mark moved to macros.
+  C193  done   History, completion and lists (picklist.c) moved to macros;
+               the widget of the prompt stays in C.
+  C194  done   Help moved to macros; the help primitives are gone.
+  C195  done   Word processing (wrap.c, macro_wrap.c) moved to macros.
+  C196  done   Routines, scrap ring and lock note moved to macros; about
+               2400 lines of C removed.
+  C197  done   Isearch and translate prompts moved to macros on the key
+               layer; the search stays a primitive.
+  C198  done   Mouse in text moved to macros; the click machine of mouse.c
+               stays; the remaining primitives are in mouse_text.c.
+  C199  done   Build and error list moved to macros; build.c, errors.c
+               and buildkeys.c removed.
+  C200  done   Control types of the dialog by name (split into C200a to C200c).
+  C200a done   Control type registered by name; color grid and swatch
+               moved onto it.
+  C200b done   Sample and role list moved to macros; make, clause and
+               include words moved to the .lang data.
+  C200c done   C code replaced by C200a and C200b deleted.
+  C201  done   Comment blocks, templates, slide, Enter and electric keys
+               moved to macros; bracket match and indent engine stay in C.
+  C202  done   Control server moved to macros/ide.cb over sockets and
+               JSON; ide.c and macro_ide.c removed.
+  C203  waiting  This review.
+  C204  done   Core hooks for the small leftovers of C190.
+  C205  done   Esc and Ctrl-Break stop a build that waits (not a move).
+  C206  part   Bookmarks done; mouse in text not done (not a move).
+  C207  done   In-editor manuals fixed (not a move).
+  C208  done   Boolean type in the macro language (not a move).
+  C209  done   More than one file on the command line (not a move).
+  C210  done   Ctrl-G in a macro file lists the macros (not a move).
+  C211  done   Roles dialog made clearer (not a move).
+  C212  done   Every macro tested, not only those the tests run (not a
+               move).
+  C213  open   Macro module that finds likely weaknesses (not a move).
+  C214  open   Checklist of the CWE items (not a move).
+  C215  done   A directory name on the command line opens dired (not a
+               move).
+  C216  done   Mouse verified (not a move).
+  C217  done   New primitives used; C code they replace removed.
+  C218  part   Remote name: remote::file_command_line moved to macros
+               (commit 7a4ec70, 2026-12-12); the rest stays, see C218a
+               to C218e, all open.
+
+11.7  Open question for the owner
+
+  The owner's order of 2026-12-09 is: "I want the majority of the
+  functionality implemented IN the macro files, not in the core editor."
+  The word "majority" has no measure yet.  This review does not define it.
+  The owner is asked to choose one of the three measures below, or another.
+
+  (a) Lines.  Feature code in C is 12944 lines of 107656 (12.0 percent,
+      section 11.3).  The macro and data files hold 34142 lines (26618 of
+      macro and 7524 of data) of 141798 lines in all (24.1 percent).  A
+      majority by lines means that more than half of all lines of the
+      editor's code are in the macro and data files.
+
+  (b) Count of features.  Of the 16 feature rows of section 4, 8 still
+      have feature code in C (remote files, help, lists and completion,
+      mouse in text, session, build and error list, language rules, color
+      commands) and 8 have none.  A majority by this count means 9 or more
+      of the 16 rows with no feature code in C.
+
+  (c) Count of commands.  The number of commands a person can run (the
+      non-static macro functions: 506 today) against the commands that
+      are still implemented in C.  The second number is not counted here:
+      the 532 primitives are means and not commands.  A command must be
+      defined (a bound key, a menu entry or a macro name) before it can be
+      counted.
+
+  Recommendation: (b), the count of features with feature code in C.  The
+  reasons are these.  The owner's aim, written in the introduction, is that a
+  feature can be added or changed without a change of the source code, and
+  a feature with no feature code in C is the direct test of that aim.  The
+  lines (a) are dominated by the core and by the engines which the rules
+  keep in C (the indent engine of lang_edit.c is 4789 lines alone), so the
+  share would show the size of the core, not the place of the features.  A
+  command (c) can be one line or 300 lines and the count changes with
+  every new command, so it does not measure the work of the moves.  The
+  features of (b) are the fixed rows of section 4.  A weakness of (b): one
+  small primitive in C makes a feature count as having C code, so a
+  threshold (for example, feature code under 10 percent of the feature's
+  lines) may be wanted.  The owner decides; no definition is written here.
