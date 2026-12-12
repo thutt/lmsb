@@ -144,15 +144,6 @@ prim_mouse_extend(struct macro_call *call)
 }
 
 
-/* mouse_word (): mark the word under the cursor.  Returns 1, or 0 when the
- * cursor is past the end of the line. */
-static int
-prim_mouse_word(struct macro_call *call)
-{
-    return macro_return_bool(call, mouse_do_word(editor_of(call)) == 0);
-}
-
-
 /* mouse_set_made (made): say whether the mark is one which the mouse
  * made.  Returns 1. */
 static int
@@ -347,13 +338,28 @@ prim_mouse_drop(struct macro_call *call)
 }
 
 
+/* mouse_set_word (first, last): the columns (from 1) of the word of a
+ * double click, which a drag of the mouse extends by words.  Returns 1. */
+static int
+prim_mouse_set_word(struct macro_call *call)
+{
+    struct mouse *mouse = editor_of(call)->mouse;
+    int64_t first = macro_arg_int(call, 0);
+    int64_t last = macro_arg_int(call, 1);
+
+    mouse->word_first = first < 1 ? 0 : conv_size(first - 1);
+    mouse->word_last = last < 1 ? 0 : conv_size(last - 1);
+
+    return macro_return_int(call, 1);
+}
+
+
 static const struct macro_primitive primitives[] = {
     { "inq_mouse", "IIIII", prim_inq_mouse },
     { "inq_mouse_state", "IIIIII", prim_inq_mouse_state },
     { "inq_mouse_text", "II", prim_inq_mouse_text },
     { "mouse_goto", "", prim_mouse_goto },
     { "mouse_extend", "", prim_mouse_extend },
-    { "mouse_word", "", prim_mouse_word },
     { "mouse_drag", "i", prim_mouse_drag },
     { "mouse_paste", "i", prim_mouse_paste },
     { "mouse_primary", "", prim_mouse_primary },
@@ -362,6 +368,7 @@ static const struct macro_primitive primitives[] = {
     { "mouse_place", "", prim_mouse_place },
     { "mouse_made", "", prim_mouse_made },
     { "mouse_set_made", "i", prim_mouse_set_made },
+    { "mouse_set_word", "ii", prim_mouse_set_word },
     { "mouse_title", "", prim_mouse_title },
     { "mouse_edge_split", "", prim_mouse_edge_split },
     { "mouse_grab", "i", prim_mouse_grab },

@@ -142,7 +142,7 @@ static const char *const probe_module =
     "    void by_hand(void)\n"
     "    {\n"
     "        mouse_goto();\n"
-    "        mouse_word();\n"
+    "        mouse::select_word();\n"
     "    }\n"
     "\n"
     "    void by_line(void)\n"

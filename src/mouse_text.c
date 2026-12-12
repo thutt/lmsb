@@ -211,29 +211,6 @@ word_at(struct macro_editor *me, size_t line, size_t column, size_t *first,
 }
 
 
-int
-mouse_do_word(struct macro_editor *me)
-{
-    struct mouse *mouse = mouse_of(me);
-    struct view *view = me->marks->view;
-    size_t first;
-    size_t last;
-    size_t line = view->line;
-
-    if (word_at(me, line, view->column, &first, &last) != 0) {
-        return 1;
-    }
-    marks_drop(&me->marks->marks, MARK_INCLUSIVE, line, first);
-    view_goto(view, line, last);
-    mouse->word_first = first;
-    mouse->word_last = last;
-    mouse->made = 1;
-    mouse_do_publish(me);
-
-    return 0;
-}
-
-
 /* The text place of a cell of the current window while dragging, scrolling
  * when the pointer is beyond the top or the bottom. */
 static void

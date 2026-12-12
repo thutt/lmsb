@@ -9545,11 +9545,6 @@ none, and mouse_paste returns 0.
       Extends the mark to the last event, or starts a non-inclusive mark at
       the cursor.  Returns 1.
 
-  mouse_word ()
-      Marks the word (or the blanks, or the run of one other character) under
-      the cursor, inclusive, and makes it the primary selection. Returns true,
-      or false when the cursor is past the end of the line.
-
   mouse_drag (int kind)
       Carries the mark to the cell of the last event, scrolling when it is
       beyond the window.  If the mouse has no mark of this press yet, one is
@@ -9600,6 +9595,14 @@ none, and mouse_paste returns 0.
       Puts the cursor at the last event in its window, which becomes current; a
       mark which the mouse made stays.  Returns 1 if the event was on a window,
       else 0.
+
+  mouse_set_word (int first, int last)
+      Gives the columns (from one) of the word of a double click, which a
+      drag extends by words.  Returns 1.
+
+  mouse_set_word (int first, int last)
+      Gives the columns (from one) of the word of a double click, which a
+      drag extends by words.  Returns 1.
 
   mouse_set_made (int made)
       Says whether the mark is one which the mouse made, as mouse_made
@@ -11627,8 +11630,9 @@ names, with the place where each is described.
   mouse_made                         9.23
   mouse_place                        9.23
   mouse_set_made                     9.23
+  mouse_set_word                     9.23
+  mouse_set_word                     9.23
   mouse_title                        9.23
-  mouse_word                         9.23
   move_abs                           9.6
   move_edge                          9.9
   move_rel                           9.6

@@ -116,7 +116,7 @@ module mouse {
             return;
         }
         if (clicks == 2) {
-            mouse_word();
+            select_word();
         } else if (clicks == 3) {
             select_line();
         }
@@ -183,11 +183,94 @@ module mouse {
     }
 
 
+    /* The class of a byte of a line: 1 for a blank, 2 for a word byte and 3
+     * for any other byte.  A byte above ASCII is a word byte, as in C. */
+    static int byte_class(string c)
+    {
+        if (c == " " || c == "\t") {
+            return 1;
+        }
+        if ((c >= "0" && c <= "9") || (c >= "a" && c <= "z") ||
+            (c >= "A" && c <= "Z") || c == "_" || c >= "\x80") {
+            return 2;
+        }
+
+        return 3;
+    }
+
+
+    /* True if the byte at a place of the text belongs to the run of the byte
+     * at offset: the same class and, for other bytes, the same byte. */
+    static bool in_run(string text, int at, int offset, int cls)
+    {
+        string c;
+
+        c = substr(text, at, 1);
+        if (byte_class(c) != cls) {
+            return false;
+        }
+
+        return cls != 3 || c == substr(text, offset, 1);
+    }
+
+
+    /* Mark the word under the cursor and make it the primary selection, as a
+     * double click does.  A cursor past the end of the line marks nothing. */
+    void select_word(void)
+    {
+        int buffer;
+        int line;
+        int column;
+        int offset;
+        int extra;
+        int length;
+        int low;
+        int high;
+        int cls;
+        int row;
+        int cell;
+        string text;
+        list lines;
+
+        buffer = inq_buffer();
+        inq_position(line, column);
+        if (buffer_get_lines(line, 1, lines) != 1) {
+            return;
+        }
+        text = list_get(lines, 1);
+        length = strlen(text);
+        if (!column_offset(buffer, line, column, offset, extra) ||
+            offset > length) {
+            return;
+        }
+        cls = byte_class(substr(text, offset, 1));
+        low = offset;
+        while (low > 1 && in_run(text, low - 1, offset, cls)) {
+            low = low - 1;
+        }
+        high = offset;
+        while (high < length && in_run(text, high + 1, offset, cls)) {
+            high = high + 1;
+        }
+        while (high > low && substr(text, high, 1) >= "\x80" &&
+               substr(text, high, 1) <= "\xbf") {
+            high = high - 1;
+        }
+        buffer_goto(buffer, line - 1, low - 1, row, cell);
+        drop_anchor(1);
+        buffer_goto(buffer, line - 1, high - 1, row, cell);
+        mouse_set_word(offset_column(buffer, line, low),
+                       offset_column(buffer, line, high));
+        mouse_set_made(1);
+        mouse_primary();
+    }
+
+
     /* Mark the word under the mouse. */
     void word_here(void)
     {
         mouse_goto();
-        mouse_word();
+        select_word();
     }
 
 

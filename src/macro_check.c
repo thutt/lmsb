@@ -86,7 +86,7 @@ static const char *const bool_primitives[] = {
     "lang_electric", "language_notes", "language_param", "layer_fill",
     "layer_mouse", "layer_pop", "layer_text", "layer_wait", "make_directory",
     "map_has", "map_remove", "mark", "mouse_drag", "mouse_goto",
-    "mouse_paste", "mouse_word", "open_buffer", "output_file", "page_down",
+    "mouse_paste", "mouse_set_word", "open_buffer", "output_file", "page_down",
     "page_up", "paste", "path_expand", "pid_alive", "process_step",
     "prompt_read", "push_back", "raise_anchor", "read_data_text",
     "read_string", "reapply_language", "remove_user_key", "rename_file",
