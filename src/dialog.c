@@ -56,17 +56,16 @@ enum control_type {
     CONTROL_RADIO,
     CONTROL_BUTTON,
     CONTROL_LIST,
-    CONTROL_SWATCH,
-    CONTROL_GRID,
     CONTROL_COLOR,
     CONTROL_SAMPLE,
     CONTROL_CUSTOM
 };
 
-/* The color grid: the 256 palette numbers as 16 columns and 16 rows of cells
+/* The palette of the colors: the 256 palette numbers as 16 columns and 16 rows
+ * of cells
  * of two columns, with a row of marks under it for the column of the cursor,
  * a row with the number and a row which says which field Enter sets.  The
- * mark of the row of the cursor is in the column left of the grid, and the
+ * mark of the row of the cursor is in the column left of the palette, and the
  * cell of the cursor has brackets in the color of the text of the dialog (a
  * color which is the color of the dialog, white in the built-in scheme, has
  * no other mark in its own cell). */
@@ -74,14 +73,6 @@ enum control_type {
 #define GRID_CELLS 256
 #define GRID_CELL_WIDTH 2
 #define GRID_WIDTH (GRID_SIDE * GRID_CELL_WIDTH)
-#define GRID_HEIGHT (GRID_SIDE + 3)
-
-/* What a color of a swatch is: a DOS color (0 to 15), the color of the
- * dialog (the text and its background), or the number in an int field. */
-#define SWATCH_DIALOG (-1)
-#define SWATCH_FIELD (-2)
-#define DOS_COLOR_MAX 15
-#define FIELD_COLOR_MAX 255
 
 /* The names which a sample reads, in the order of its description: the
  * brace style, the indent step, the tab interval, the use of tabs and the
@@ -120,12 +111,9 @@ struct control {
     int selected;                   /* An item, or minus one for none. */
     int top;
     char prefix[DIALOG_NAME];       /* What was typed to find an item. */
-    int color_fg;                   /* A swatch: a color, or SWATCH_*. */
-    int color_bg;
-    char field_fg[DIALOG_NAME];     /* The int field of SWATCH_FIELD. */
-    char field_bg[DIALOG_NAME];
-    int pressable;                  /* A click on a swatch ends the dialog. */
-    int cursor;                     /* A grid or color field: 0 to 255. */
+    char field_fg[DIALOG_NAME];     /* The field of a role list: fore. */
+    char field_bg[DIALOG_NAME];     /* The field of a role list: back. */
+    int cursor;                     /* A color field: 0 to 255. */
     int roles;                      /* A list of the roles: see rolelist. */
     int role_shown;                 /* The role in the fields, or minus one. */
     char refs[SAMPLE_REFS][DIALOG_NAME];    /* The fields of a sample. */
@@ -171,10 +159,9 @@ struct dialog {
     int popup_control;
     int drag;                       /* The list box being dragged, or -1. */
     int start_focus;                /* The focus of the next run, or -1. */
-    int grid_target;                /* The field a grid sets, or -1. */
+    int palette_target;                /* The field a palette sets, or -1. */
     int held;                       /* The button the mouse holds, or -1. */
     int held_over;                  /* Whether the mouse is still on it. */
-    int hover_cell;                 /* The grid cell the pointer is over, or -1. */
 };
 
 
@@ -462,13 +449,10 @@ control_width(const struct control *control)
         return 4 + layer_text_width(control->label);
     case CONTROL_EDIT:
     case CONTROL_LIST:
-    case CONTROL_SWATCH:
     case CONTROL_SAMPLE:
     case CONTROL_COLOR:
     case CONTROL_CUSTOM:
         return control->width;
-    case CONTROL_GRID:
-        return GRID_WIDTH;
     default:
         break;
     }
@@ -480,9 +464,6 @@ control_width(const struct control *control)
 static int
 control_height(const struct control *control)
 {
-    if (control->type == CONTROL_GRID) {
-        return GRID_HEIGHT;
-    }
     if (control->type == CONTROL_CUSTOM) {
         return control->height;
     }
@@ -879,56 +860,12 @@ parse_rolelist(struct dialog *dialog, struct control *control,
 }
 
 
-/* Whether the control holds a color which a grid can set. */
+/* Whether the control holds a color which a palette can set. */
 static int
 takes_color(const struct control *control)
 {
     return control->type == CONTROL_COLOR ||
         (control->type == CONTROL_EDIT && control->kind == EDIT_INT);
-}
-
-
-/* Read the color of a swatch: a number from 0 to 15, the word "dialog", or
- * the name of an int field which is defined above. */
-static int
-parse_swatch_color(const struct dialog *dialog, const struct token *token,
-                   int *color, char *field, char *message)
-{
-    const struct control *other;
-    int number = 0;
-    size_t i;
-
-    field[0] = '\0';
-    if (token->text[0] >= '0' && token->text[0] <= '9') {
-        for (i = 0; token->text[i] != '\0'; i++) {
-            if (token->text[i] < '0' || token->text[i] > '9' || i >= 2) {
-                return fail(message, "a color is a number from 0 to 15");
-            }
-            number = number * 10 + (token->text[i] - '0');
-        }
-        if (number > DOS_COLOR_MAX) {
-            return fail(message, "a color is a number from 0 to 15");
-        }
-        *color = number;
-
-        return 0;
-    }
-    if (strcmp(token->text, "dialog") == 0) {
-        *color = SWATCH_DIALOG;
-
-        return 0;
-    }
-    other = find_control(dialog, token->text);
-    if (other == NULL || takes_color(other) == 0) {
-        snprintf(message, MESSAGE_SIZE,
-                 "%s is not an int or color field defined above", token->text);
-
-        return 1;
-    }
-    *color = SWATCH_FIELD;
-    snprintf(field, DIALOG_NAME, "%.31s", token->text);
-
-    return 0;
 }
 
 
@@ -981,63 +918,6 @@ parse_sample(struct dialog *dialog, struct control *control,
 }
 
 
-/* Parse "swatch NAME X Y WIDTH "text" FOREGROUND BACKGROUND [press]". */
-static int
-parse_swatch(struct dialog *dialog, struct control *control,
-             struct scan *scan, char *message)
-{
-    struct token token;
-    int rc;
-
-    if (need_word(scan, &token, "the name", message) != 0) {
-        return 1;
-    }
-    if (valid_name(token.text) == 0) {
-        return fail(message, "the name must be letters, digits and "
-                    "underscores, 31 at most");
-    }
-    if (check_unique(dialog, token.text, message) != 0) {
-        return 1;
-    }
-    snprintf(control->name, sizeof control->name, "%s", token.text);
-    if (need_number(scan, &control->x, "the column", message) != 0 ||
-        need_number(scan, &control->y, "the row", message) != 0 ||
-        need_number(scan, &control->width, "the width", message) != 0 ||
-        need_string(scan, &token, "the text", message) != 0) {
-        return 1;
-    }
-    if (control->width < 1) {
-        return fail(message, "a swatch is at least 1 wide");
-    }
-    snprintf(control->label, sizeof control->label, "%s", token.text);
-    if (layer_text_width(control->label) > control->width) {
-        return fail(message, "the text is wider than the swatch");
-    }
-    if (need_word(scan, &token, "the foreground color", message) != 0 ||
-        parse_swatch_color(dialog, &token, &control->color_fg,
-                           control->field_fg, message) != 0 ||
-        need_word(scan, &token, "the background color", message) != 0 ||
-        parse_swatch_color(dialog, &token, &control->color_bg,
-                           control->field_bg, message) != 0) {
-        return 1;
-    }
-    while ((rc = next_token(scan, &token)) != 0) {
-        if (rc < 0) {
-            return fail(message, "a string does not end or is too long");
-        }
-        if (token.quoted == 0 && strcmp(token.text, "press") == 0) {
-            control->pressable = 1;
-        } else {
-            snprintf(message, MESSAGE_SIZE, "unexpected %s", token.text);
-
-            return 1;
-        }
-    }
-
-    return 0;
-}
-
-
 /* Parse "color NAME X Y WIDTH [VALUE]": a field which holds a palette number
  * and shows it as a patch of that color between brackets. */
 static int
@@ -1083,8 +963,6 @@ parse_color_field(struct dialog *dialog, struct control *control,
 }
 
 
-/* Parse "grid NAME X Y": the color grid.  It needs a column at its left for
- * the mark of the row, so X is at least 1. */
 /* The index of the defined control type of that name, or minus one. */
 static int
 type_find(const char *name)
@@ -1148,38 +1026,6 @@ parse_custom(struct dialog *dialog, struct control *control, struct scan *scan,
 }
 
 
-static int
-parse_grid(struct dialog *dialog, struct control *control, struct scan *scan,
-           char *message)
-{
-    struct token token;
-
-    if (need_word(scan, &token, "the name", message) != 0) {
-        return 1;
-    }
-    if (valid_name(token.text) == 0) {
-        return fail(message, "the name must be letters, digits and "
-                    "underscores, 31 at most");
-    }
-    if (check_unique(dialog, token.text, message) != 0) {
-        return 1;
-    }
-    snprintf(control->name, sizeof control->name, "%s", token.text);
-    if (need_number(scan, &control->x, "the column", message) != 0 ||
-        need_number(scan, &control->y, "the row", message) != 0) {
-        return 1;
-    }
-    if (control->x < 1) {
-        return fail(message, "a grid is at column 1 or more");
-    }
-    if (next_token(scan, &token) != 0) {
-        return fail(message, "nothing may follow a grid");
-    }
-
-    return 0;
-}
-
-
 /* Parse one line which holds a control.  The control is the next free one of
  * the dialog (not counted until this returns zero). */
 static int
@@ -1226,11 +1072,6 @@ parse_control(struct dialog *dialog, const char *keyword, struct scan *scan,
 
             return 1;
         }
-    } else if (strcmp(keyword, "swatch") == 0) {
-        control->type = CONTROL_SWATCH;
-        if (parse_swatch(dialog, control, scan, message) != 0) {
-            return 1;
-        }
     } else if (strcmp(keyword, "sample") == 0) {
         control->type = CONTROL_SAMPLE;
         if (parse_sample(dialog, control, scan, message) != 0) {
@@ -1239,11 +1080,6 @@ parse_control(struct dialog *dialog, const char *keyword, struct scan *scan,
     } else if (strcmp(keyword, "color") == 0) {
         control->type = CONTROL_COLOR;
         if (parse_color_field(dialog, control, scan, message) != 0) {
-            return 1;
-        }
-    } else if (strcmp(keyword, "grid") == 0) {
-        control->type = CONTROL_GRID;
-        if (parse_grid(dialog, control, scan, message) != 0) {
             return 1;
         }
     } else if (strcmp(keyword, "control") == 0) {
@@ -1399,8 +1235,7 @@ dialog_parse(const char *text, struct dialog **result, char *error,
     dialog->held = -1;
     dialog->popup_control = -1;
     dialog->start_focus = -1;
-    dialog->grid_target = -1;
-    dialog->hover_cell = -1;
+    dialog->palette_target = -1;
     while (*at != '\0') {
         size_t length = strcspn(at, "\n");
         char text_line[512];
@@ -1462,9 +1297,7 @@ dialog_parse(const char *text, struct dialog **result, char *error,
                    strcmp(keyword.text, "check") == 0 ||
                    strcmp(keyword.text, "radio") == 0 ||
                    strcmp(keyword.text, "button") == 0 ||
-                   strcmp(keyword.text, "swatch") == 0 ||
                    strcmp(keyword.text, "sample") == 0 ||
-                   strcmp(keyword.text, "grid") == 0 ||
                    strcmp(keyword.text, "control") == 0 ||
                    strcmp(keyword.text, "color") == 0 ||
                    strcmp(keyword.text, "rolelist") == 0 ||
@@ -1768,7 +1601,7 @@ draw_list(const struct dialog *dialog, int index)
 
 
 /* The role of the cells under the patch of a table entry (the front end
- * paints the exact color over the grid and the patches of fields, see
+ * paints the exact color over the palette and the patches of fields, see
  * screen.h).  A patch has a role of the pool with exactly that color. */
 static uint8_t
 table_cell(int entry)
@@ -1776,60 +1609,6 @@ table_cell(int entry)
     unsigned int found = conv_uint(entry) % GRID_CELLS;
 
     return colors_pair_role(found, found, 0);
-}
-
-
-/* The role of a color of a swatch: a number from 0 to 15 is the number of
- * the terminal palette, the dialog is the colors of the dialog, and a field
- * gives its entry of the color table (the dialog's color if it holds none
- * from 0 to 255, as a field does while it is being typed).  The result is
- * the entry of the table. */
-static unsigned int
-swatch_color(const struct dialog *dialog, int color, const char *field,
-             int foreground)
-{
-    unsigned int dialog_color = colors_role_entry(colors_active(), LAYER_TEXT,
-                                                  foreground == 0);
-    const struct control *other;
-    const char *text;
-    long number;
-    char *end = NULL;
-
-    if (color >= 0 && color <= DOS_COLOR_MAX) {
-        return colors_palette_entry(colors_active(), conv_uint(color));
-    }
-    if (color != SWATCH_FIELD) {
-        return dialog_color;
-    }
-    other = find_control(dialog, field);
-    if (other == NULL) {
-        return dialog_color;
-    }
-    if (other->type == CONTROL_COLOR) {
-        return conv_uint(other->cursor) % GRID_CELLS;
-    }
-    text = other->session.line.text;
-    number = strtol(text, &end, 10);
-    if (end == text || *end != '\0' || number < 0 ||
-        number > FIELD_COLOR_MAX) {
-        return dialog_color;
-    }
-
-    return conv_uint(conv_int(number));
-}
-
-
-static void
-draw_swatch(const struct dialog *dialog, const struct control *control,
-            int x, int y)
-{
-    uint8_t role = colors_pair_role(swatch_color(dialog, control->color_fg,
-                                                 control->field_fg, 1),
-                                    swatch_color(dialog, control->color_bg,
-                                                 control->field_bg, 0), 0);
-
-    screen_fill(dialog->layer->surface, x, y, control->width, 1, ' ', role);
-    screen_text(dialog->layer->surface, x, y, control->label, role);
 }
 
 
@@ -1976,10 +1755,10 @@ draw_sample(const struct dialog *dialog, const struct control *control,
 }
 
 
-/* The field which Enter in a grid sets: the int or color field which has the
+/* The field which a palette sets: the int or color field which has the
  * focus, else the one which had it last, or the first one. */
 static int
-grid_target(const struct dialog *dialog)
+palette_target(const struct dialog *dialog)
 {
     int i;
 
@@ -1987,9 +1766,9 @@ grid_target(const struct dialog *dialog)
         takes_color(&dialog->controls[dialog->focus]) != 0) {
         return dialog->focus;
     }
-    if (dialog->grid_target >= 0 && dialog->grid_target < dialog->count &&
-        takes_color(&dialog->controls[dialog->grid_target]) != 0) {
-        return dialog->grid_target;
+    if (dialog->palette_target >= 0 && dialog->palette_target < dialog->count &&
+        takes_color(&dialog->controls[dialog->palette_target]) != 0) {
+        return dialog->palette_target;
     }
     for (i = 0; i < dialog->count; i++) {
         if (takes_color(&dialog->controls[i]) != 0) {
@@ -2023,7 +1802,7 @@ field_color(const struct control *edit)
 }
 
 
-/* The name of a field for the caption of a grid: the text of the label to
+/* The caption of a field for a palette: the text of the label to
  * the left of it in its row, without the hot key mark, the range in
  * parentheses and the colon; the name of the field if there is no label. */
 static void
@@ -2096,7 +1875,7 @@ draw_button(const struct dialog *dialog, int index, int x, int y)
 
 
 /* Draw a color field: the patch of its color between brackets, which are in
- * the colors of the focus when the field has it or the grid which has the
+ * the colors of the focus when the field has it or the palette which has the
  * focus sets it. */
 static void
 draw_color_field(const struct dialog *dialog, const struct control *control,
@@ -2112,71 +1891,6 @@ draw_color_field(const struct dialog *dialog, const struct control *control,
     surface->grid_table = colors_active()->table;
     add_control(dialog, SCREEN_CTL_PATCH, x + 1, y, control->width - 2, 1,
                 SCREEN_CTL_TABLE, control->cursor, 0);
-}
-
-
-/* Draw a grid: every entry of the color table as a cell of its own color,
- * the marks of the cursor (the row at the left, the column below, in the
- * colors of the focus when the grid has it), the number, and the field Enter sets. */
-static void
-draw_grid(const struct dialog *dialog, const struct control *control, int x,
-          int y, int focused)
-{
-    struct screen *surface = dialog->layer->surface;
-    uint8_t role = focused != 0 ? LAYER_FOCUS : LAYER_TEXT;
-    int row = control->cursor / GRID_SIDE;
-    int column = control->cursor % GRID_SIDE;
-    int target = grid_target(dialog);
-    char line[DIALOG_LABEL];
-    char caption[DIALOG_LABEL];
-    char name[40];
-    uint8_t cursor_role = colors_role_on_entry(LAYER_TEXT,
-                                               conv_uint(control->cursor));
-    int shown;
-    int i;
-
-    for (i = 0; i < GRID_CELLS; i++) {
-        screen_fill(surface, x + (i % GRID_SIDE) * GRID_CELL_WIDTH,
-                    y + i / GRID_SIDE, GRID_CELL_WIDTH, 1, ' ', LAYER_TEXT);
-    }
-    screen_put(surface, x + column * GRID_CELL_WIDTH, y + row, '[',
-               cursor_role);
-    screen_put(surface, x + column * GRID_CELL_WIDTH + 1, y + row, ']',
-               cursor_role);
-    for (i = 0; i < GRID_SIDE; i++) {
-        screen_put(surface, x - 1, y + i, i == row ? '>' : ' ', role);
-    }
-    screen_fill(surface, x, y + GRID_SIDE, GRID_WIDTH, 1, ' ', LAYER_TEXT);
-    screen_fill(surface, x + column * GRID_CELL_WIDTH, y + GRID_SIDE,
-                GRID_CELL_WIDTH, 1, '^', role);
-    surface->grid_table = colors_active()->table;
-    add_control(dialog, SCREEN_CTL_GRID, x, y, GRID_WIDTH, GRID_SIDE,
-                focused != 0 ? SCREEN_CTL_FOCUS : 0, column, row);
-    /* The color under the pointer, else the one under the cursor, is named:
-     * with its X11 name when it has one, else as #rrggbb.  A color field
-     * shows a color and no number, so the grid shows none then. */
-    shown = dialog->hover_cell >= 0 ? dialog->hover_cell : control->cursor;
-    name[0] = '\0';
-    if (shown >= 0 && shown < GRID_CELLS) {
-        colors_format_name(&colors_active()->table[shown], name, sizeof name);
-    }
-    if (target < 0 || dialog->controls[target].type != CONTROL_COLOR) {
-        snprintf(line, sizeof line, "Color %d  %s", shown, name);
-    } else {
-        snprintf(line, sizeof line, "%s", name);
-    }
-    line[GRID_WIDTH] = '\0';
-    screen_fill(surface, x, y + GRID_SIDE + 1, GRID_WIDTH, 1, ' ',
-                LAYER_TEXT);
-    screen_text(surface, x, y + GRID_SIDE + 1, line, LAYER_TEXT);
-    screen_fill(surface, x, y + GRID_SIDE + 2, GRID_WIDTH, 1, ' ',
-                LAYER_TEXT);
-    if (target >= 0) {
-        field_caption(dialog, target, caption, sizeof caption);
-        snprintf(line, sizeof line, "Enter sets: %.*s",
-                 GRID_WIDTH - 12, caption);
-        screen_text(surface, x, y + GRID_SIDE + 2, line, LAYER_TEXT);
-    }
 }
 
 
@@ -2286,22 +2000,16 @@ draw_dialog(const struct dialog *dialog)
         case CONTROL_LIST:
             draw_list(dialog, i);
             break;
-        case CONTROL_SWATCH:
-            draw_swatch(dialog, control, x, y);
-            break;
         case CONTROL_SAMPLE:
             draw_sample(dialog, control, x, y);
             break;
         case CONTROL_CUSTOM:
             draw_custom(dialog, control, x, y);
             break;
-        case CONTROL_GRID:
-            draw_grid(dialog, control, x, y, focused);
-            break;
         case CONTROL_COLOR:
             draw_color_field(dialog, control, x, y, focused != 0 ||
                              (dialog->controls[dialog->focus].type ==
-                              CONTROL_GRID && grid_target(dialog) == i));
+                              CONTROL_CUSTOM && palette_target(dialog) == i));
             break;
         default:
             break;
@@ -2325,7 +2033,7 @@ focusable(const struct control *control)
                             DIALOG_CALL_FOCUS)[0] != '\0';
     }
 
-    return control->type != CONTROL_TEXT && control->type != CONTROL_SWATCH &&
+    return control->type != CONTROL_TEXT &&
         control->type != CONTROL_SAMPLE;
 }
 
@@ -2827,126 +2535,12 @@ use_hot_key(struct dialog *dialog, uint32_t code)
             dialog->focus = i;
             break;
         case CONTROL_SAMPLE:
-        case CONTROL_SWATCH:
-            break;
-        case CONTROL_GRID:
-            dialog->focus = i;
             break;
         default:
             break;
         }
 
         return;
-    }
-}
-
-
-/* Enter in a grid: the color of the cursor is the number of the field.  The
- * field stays the one which the grid sets; another one is chosen by the
- * person. */
-static void
-grid_apply(struct dialog *dialog, int index)
-{
-    struct control *grid = &dialog->controls[index];
-    int target = grid_target(dialog);
-    char text[16];
-
-    if (target < 0) {
-        return;
-    }
-    if (dialog->controls[target].type == CONTROL_COLOR) {
-        dialog->controls[target].cursor = grid->cursor;
-    } else {
-        snprintf(text, sizeof text, "%d", grid->cursor);
-        prompt_start(&dialog->controls[target].session.line, text);
-        dialog->controls[target].scroll = 0;
-    }
-    dialog->grid_target = target;
-}
-
-
-/* The pointer is at (x, y) of the dialog: when it is over a cell of the
- * grid, the cell is named under the grid; else the cursor's color is. */
-static void
-hover_grid(struct dialog *dialog, int x, int y)
-{
-    int cell = -1;
-    int i;
-
-    for (i = 0; i < dialog->count; i++) {
-        const struct control *grid = &dialog->controls[i];
-
-        if (grid->type == CONTROL_GRID && x >= grid->x &&
-            x < grid->x + GRID_WIDTH && y >= grid->y &&
-            y < grid->y + GRID_SIDE) {
-            cell = (y - grid->y) * GRID_SIDE + (x - grid->x) /
-                GRID_CELL_WIDTH;
-        }
-    }
-    if (cell != dialog->hover_cell) {
-        dialog->hover_cell = cell;
-        draw_dialog(dialog);
-    }
-}
-
-
-/* A click on the grid: the cursor goes to the cell.  A click does not take
- * or move the focus.  When an int or color field has the focus the cell is its
- * answer; when the grid has it the cell is the answer of the field it sets;
- * with the focus on a button or another control nothing is set. */
-static void
-grid_click(struct dialog *dialog, int index, int x, int y)
-{
-    struct control *grid = &dialog->controls[index];
-    const struct control *held = &dialog->controls[dialog->focus];
-
-    if (x < grid->x || x >= grid->x + GRID_WIDTH || y < grid->y ||
-        y >= grid->y + GRID_SIDE) {
-        return;
-    }
-    grid->cursor = (y - grid->y) * GRID_SIDE + (x - grid->x) /
-        GRID_CELL_WIDTH;
-    if (takes_color(held) != 0) {
-        dialog->grid_target = dialog->focus;
-        grid_apply(dialog, index);
-    } else if (dialog->focus == index) {
-        grid_apply(dialog, index);
-    }
-}
-
-
-/* The cursor of a grid after a key: the arrows move by one cell or one row,
- * Home and End go to the ends of the row, PgUp and PgDn by four rows, and
- * Ctrl-Home and Ctrl-End to the first and the last color. */
-static void
-grid_key(struct control *control, const char *name)
-{
-    int row = control->cursor / GRID_SIDE;
-    int column = control->cursor % GRID_SIDE;
-
-    if (layer_key_is(name, "Left") != 0 && column > 0) {
-        control->cursor--;
-    } else if (layer_key_is(name, "Right") != 0 && column < GRID_SIDE - 1) {
-        control->cursor++;
-    } else if (layer_key_is(name, "Up") != 0 && row > 0) {
-        control->cursor -= GRID_SIDE;
-    } else if (layer_key_is(name, "Down") != 0 && row < GRID_SIDE - 1) {
-        control->cursor += GRID_SIDE;
-    } else if (layer_key_is(name, "PgUp") != 0) {
-        control->cursor = row >= 4 ? control->cursor - 4 * GRID_SIDE :
-            column;
-    } else if (layer_key_is(name, "PgDn") != 0) {
-        control->cursor = row < GRID_SIDE - 4 ?
-            control->cursor + 4 * GRID_SIDE :
-            (GRID_SIDE - 1) * GRID_SIDE + column;
-    } else if (strcmp(name, "Ctrl-Home") == 0) {
-        control->cursor = 0;
-    } else if (strcmp(name, "Ctrl-End") == 0) {
-        control->cursor = GRID_CELLS - 1;
-    } else if (layer_key_is(name, "Home") != 0) {
-        control->cursor = row * GRID_SIDE;
-    } else if (layer_key_is(name, "End") != 0) {
-        control->cursor = row * GRID_SIDE + GRID_SIDE - 1;
     }
 }
 
@@ -2985,16 +2579,12 @@ focus_custom(const struct dialog *dialog)
 }
 
 
-/* The focus moved from "old": an int or color field which has it is the one
- * which a grid sets, a color field puts the cursor of the grid on its color,
- * and a grid which gets the focus puts its cursor on the color of the field
- * which it sets (when the field holds one). */
+/* The focus moved from "old": a color field which had it is the one which the
+ * palette sets, and a color field which gets it is the one which it sets. */
 static void
 focus_changed(struct dialog *dialog, int old)
 {
     struct control *now;
-    int target;
-    int color;
 
     if (old == dialog->focus || dialog->focus < 0 ||
         dialog->focus >= dialog->count) {
@@ -3005,43 +2595,12 @@ focus_changed(struct dialog *dialog, int old)
      * first of a run) is remembered as it is left. */
     if (old >= 0 && old < dialog->count &&
         takes_color(&dialog->controls[old]) != 0) {
-        dialog->grid_target = old;
+        dialog->palette_target = old;
     }
     if (takes_color(now) != 0) {
-        dialog->grid_target = dialog->focus;
-        /* The grid shows which color the field holds. */
-        for (target = 0; target < dialog->count; target++) {
-            color = field_color(now);
-            if (dialog->controls[target].type == CONTROL_GRID && color >= 0 &&
-                now->type == CONTROL_COLOR) {
-                dialog->controls[target].cursor = color;
-            }
-        }
-    } else if (now->type == CONTROL_GRID) {
-        target = grid_target(dialog);
-        color = target >= 0 ? field_color(&dialog->controls[target]) : -1;
-        if (color >= 0) {
-            now->cursor = color;
-        }
+        dialog->palette_target = dialog->focus;
     }
     focus_custom(dialog);
-}
-
-
-/* Tab and Shift-Tab in a grid which sets a color field go to the control
- * after and before that field, so that the next item can be chosen. */
-static void
-leave_grid(struct dialog *dialog)
-{
-    int target;
-
-    if (dialog->controls[dialog->focus].type != CONTROL_GRID) {
-        return;
-    }
-    target = grid_target(dialog);
-    if (target >= 0 && dialog->controls[target].type == CONTROL_COLOR) {
-        dialog->focus = target;
-    }
 }
 
 
@@ -3074,17 +2633,16 @@ labelled_field(const struct dialog *dialog, int x, int y)
 }
 
 
-/* Give the focus to the first grid or defined control, if the dialog has
- * one. */
+/* Give the focus to the first defined control which can take it, if the
+ * dialog has one. */
 static void
-focus_grid(struct dialog *dialog)
+focus_first_custom(struct dialog *dialog)
 {
     int i;
 
     for (i = 0; i < dialog->count; i++) {
-        if (dialog->controls[i].type == CONTROL_GRID ||
-            (dialog->controls[i].type == CONTROL_CUSTOM &&
-             focusable(&dialog->controls[i]) != 0)) {
+        if (dialog->controls[i].type == CONTROL_CUSTOM &&
+            focusable(&dialog->controls[i]) != 0) {
             dialog->focus = i;
 
             return;
@@ -3100,11 +2658,6 @@ enter_key(struct dialog *dialog)
 
     if (dialog->controls[dialog->focus].type == CONTROL_BUTTON) {
         press(dialog, dialog->focus);
-
-        return;
-    }
-    if (dialog->controls[dialog->focus].type == CONTROL_GRID) {
-        grid_apply(dialog, dialog->focus);
 
         return;
     }
@@ -3209,10 +2762,8 @@ dialog_key(struct layer *layer, const struct layer_event *event)
         return;
     }
     if (strcmp(name, "Shift-Tab") == 0) {
-        leave_grid(dialog);
         focus_move(dialog, -1);
     } else if (strcmp(name, "Tab") == 0) {
-        leave_grid(dialog);
         if (tab_in_file_field(dialog, event) == 0) {
             focus_move(dialog, 1);
         }
@@ -3275,21 +2826,13 @@ dialog_key(struct layer *layer, const struct layer_event *event)
         case CONTROL_LIST:
             list_key(control, event, name);
             break;
-        case CONTROL_GRID:
-            if (strcmp(name, "space") == 0) {
-                grid_apply(dialog, dialog->focus);
-            } else {
-                grid_key(control, name);
-            }
-            break;
         case CONTROL_SAMPLE:
-        case CONTROL_SWATCH:
             break;
         case CONTROL_CUSTOM:
             break;
         case CONTROL_COLOR:
             if (strcmp(name, "space") == 0) {
-                focus_grid(dialog);
+                focus_first_custom(dialog);
             } else if (layer_key_is(name, "Up") != 0 ||
                        layer_key_is(name, "Left") != 0) {
                 focus_move(dialog, -1);
@@ -3323,7 +2866,6 @@ hit_test(const struct dialog *dialog, int x, int y)
 
         if (control->type != CONTROL_TEXT &&
             control->type != CONTROL_SAMPLE &&
-            (control->type != CONTROL_SWATCH || control->pressable != 0) &&
             x >= control->x &&
             x < control->x + control_width(control) && y >= control->y &&
             y < control->y + control_height(control)) {
@@ -3439,7 +2981,6 @@ dialog_mouse(struct layer *layer, const struct layer_event *event)
         return;
     }
     if (event->action == LAYER_HOVER) {
-        hover_grid(dialog, x, y);
         hover_custom(dialog, x, y);
 
         return;
@@ -3474,23 +3015,15 @@ dialog_mouse(struct layer *layer, const struct layer_event *event)
     } else if (event->button == 1 && hit >= 0) {
         struct control *control = &dialog->controls[hit];
 
-        /* A swatch ends the dialog at once and leaves the focus where it
-         * was, so that the macro can tell which field is being answered. */
-        if (control->type != CONTROL_SWATCH &&
-            control->type != CONTROL_GRID &&
-            control->type != CONTROL_CUSTOM) {
+        /* A click on a defined control does not move the focus; its click
+         * command may do that. */
+        if (control->type != CONTROL_CUSTOM) {
             dialog->focus = hit;
         }
         switch (control->type) {
         case CONTROL_TEXT:
             break;
         case CONTROL_SAMPLE:
-            break;
-        case CONTROL_SWATCH:
-            finish(dialog, 1, control->name);
-            break;
-        case CONTROL_GRID:
-            grid_click(dialog, hit, x, y);
             break;
         case CONTROL_CUSTOM:
             call_custom(dialog, control, DIALOG_CALL_CLICK,
@@ -3512,7 +3045,7 @@ dialog_mouse(struct layer *layer, const struct layer_event *event)
             radio_select(dialog, hit);
             break;
         case CONTROL_COLOR:
-            /* The click gave it the focus; the grid then sets it. */
+            /* The click gave it the focus; the palette then sets it. */
             break;
         case CONTROL_BUTTON:
             dialog->held = hit;
@@ -3575,7 +3108,6 @@ dialog_open(struct dialog *dialog, int columns, int rows)
     dialog->drag = -1;
     dialog->held = -1;
     dialog->held_over = 0;
-    dialog->hover_cell = -1;
     dialog->layer->hover = 1;
     dialog->focus = 0;
     for (i = 0; i < dialog->count; i++) {
@@ -3683,8 +3215,6 @@ dialog_get_text(const struct dialog *dialog, const char *name, char *text,
     case CONTROL_TEXT:
     case CONTROL_BUTTON:
     case CONTROL_SAMPLE:
-    case CONTROL_SWATCH:
-    case CONTROL_GRID:
     case CONTROL_CUSTOM:
         return 1;
     case CONTROL_COLOR:
@@ -3723,14 +3253,12 @@ dialog_get_int(const struct dialog *dialog, const char *name, int64_t *value)
     case CONTROL_LIST:
         *value = control->selected + 1;
         break;
-    case CONTROL_GRID:
     case CONTROL_COLOR:
         *value = control->cursor;
         break;
     case CONTROL_TEXT:
     case CONTROL_BUTTON:
     case CONTROL_SAMPLE:
-    case CONTROL_SWATCH:
     case CONTROL_CUSTOM:
         return 1;
     default:
@@ -3804,8 +3332,6 @@ set_text(struct dialog *dialog, const char *name, const char *text)
     case CONTROL_TEXT:
     case CONTROL_BUTTON:
     case CONTROL_SAMPLE:
-    case CONTROL_SWATCH:
-    case CONTROL_GRID:
     case CONTROL_CUSTOM:
         break;
     case CONTROL_COLOR:
@@ -3894,7 +3420,6 @@ set_int(struct dialog *dialog, const char *name, int64_t value)
         }
 
         return 1;
-    case CONTROL_GRID:
     case CONTROL_COLOR:
         if (value < 0 || value >= GRID_CELLS) {
             return 1;
@@ -3905,7 +3430,6 @@ set_int(struct dialog *dialog, const char *name, int64_t value)
     case CONTROL_TEXT:
     case CONTROL_BUTTON:
     case CONTROL_SAMPLE:
-    case CONTROL_SWATCH:
     case CONTROL_CUSTOM:
         break;
     default:
@@ -4295,7 +3819,7 @@ dialog_palette(const struct dialog *dialog, const char *name, int cursor,
 int
 dialog_target_name(const struct dialog *dialog, char *text, size_t size)
 {
-    int target = grid_target(dialog);
+    int target = palette_target(dialog);
 
     snprintf(text, size, "%s",
              target >= 0 ? dialog->controls[target].name : "");

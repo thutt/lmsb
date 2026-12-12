@@ -42,8 +42,8 @@ Line | Meaning
 {c:radio GROUP VALUE X Y "Label" [on]} | A radio button of a group.
 {c:button NAME X Y "Label" [default] [cancel]} | A button.
 {c:list NAME X Y WIDTH HEIGHT ["item" ...]} | A list box.
-{c:swatch NAME X Y WIDTH "Text" FG BG [press]} | A text in two colors.
-{c:grid NAME X Y} | The grid of the 256 colors.
+{c:control TYPE NAME X Y WIDTH HEIGHT} | A control of a type which a macro
+ | defines (control_type_define).
 {c:color NAME X Y WIDTH [VALUE]} | A field that shows a color.
 .end
 Places are in cells from the top left of the inside of the dialog.  A name has
@@ -52,31 +52,18 @@ description is an error of the macro with the text "line N: what is wrong".
 At most 16 dialogs are open at once.  Without a display every primitive that
 waits for the person returns 0.
 
-A swatch draws its text on WIDTH cells in two colors.  FG and BG are each a
-number from 0 to 15, the word {c:dialog} (the text color and the background
-of the dialog) or the name of an int field defined above it, so that the swatch
-shows the color that the field holds as it is typed.  A swatch never has the
-focus.  With the word {c:press} a click of the mouse on the swatch ends the
-dialog like a button that is not a cancel button, at once and without the
-check of the fields; the name of the swatch is the button, and the focus stays
-where it was ({c:dialog_focus} tells where).
+A control of a defined type is drawn, and gets its keys, clicks and hovers,
+by the commands of its type ({c:control_type_define}).  The palette of the 256
+colors and the sample swatches of the command Color are such controls, made by
+the macros palette and swatch.  A control with an empty focus command never has
+the focus.
 
 A color field holds an entry of the color table from 0 to 255 and shows it as
 a patch of that color between brackets, WIDTH cells in all (at least 3).  No
 number is shown, and nothing is typed in the field.  {c:dialog_get_int} and
-{c:dialog_set_int} give and take the number.  The space bar moves the focus to
-the grid, and the grid sets the field as it sets an int field.
-
-A grid is the 16 by 16 cells of the 256 entries of the color table, painted
-by the front end in their own colors,
-with a cursor.  It needs 32 columns and 19 rows (X is at least 1).  It takes
-the focus like a field: the arrow keys, {k:Home}, {k:End}, {k:PgUp},
-{k:PgDn}, {k:Ctrl-Home} and {k:Ctrl-End} move the cursor, and {k:Enter} or
-the space bar sets the int field that had the focus last to the number under
-the cursor, without moving on to another field and without ending the dialog.
-A click on the label of an int or a color field chooses the field.
-{c:dialog_get_int} gives the number under the cursor of the grid, and
-{c:dialog_set_int} puts it there; the text primitives refuse a grid.
+{c:dialog_set_int} give and take the number.  The palette sets the int or color
+field which has the focus, or which had it last, and the focus on a color field
+moves the cursor of the palette to its color.
 
 .h2 The primitives [prog-primitives-dialogs-list]
 .h3 ask_key [prog-primitives-dialogs-ask-key]
@@ -210,7 +197,7 @@ Related: {c:dialog_get_int}, {x:prog-primitives-dialogs-dialog-get-int}.
 
 .h3 dialog_focus [prog-primitives-dialogs-dialog-focus]
 The name of the field which has the focus, or which had it when the dialog
-ended (a click on a swatch does not move it).
+ended (a click on a defined control does not move it).
 .code
 dialog_focus (int handle, out string name)
 .end
@@ -395,7 +382,7 @@ Argument | Type
 {c:name} | a string
 .end
 Result: 1; 0 if there is no such control or it cannot have the focus (a text,
-a swatch).
+a defined control with no focus command).
 Messages: none.
 Related: {c:dialog_focus}, {x:prog-primitives-dialogs-dialog-focus}.
 

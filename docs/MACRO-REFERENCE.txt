@@ -4917,38 +4917,19 @@ in double quotes; \" and \\ inside it).
     radio GROUP VALUE X Y "Label" [on]     a radio button of a group
     button NAME X Y "Label" [default] [cancel]
     list NAME X Y WIDTH HEIGHT ["item" ...]    a list box
-    swatch NAME X Y WIDTH "Text" FG BG [press]    a text in two colors
-    grid NAME X Y                          the grid of the 256 colors
+    control TYPE NAME X Y WIDTH HEIGHT     a control of a type which a
+                                           macro defines (control_type_define)
     color NAME X Y WIDTH [VALUE]           a field which shows a color
 
-A swatch draws its text on WIDTH cells in two colors.  FG and BG are each a
-number from 0 to 15 (the DOS color of that number), the word dialog (the
-text color and the background of the dialog), or the name of an int field
-which is defined above, so that the swatch shows the color which the field
-holds as it is typed (a field which holds no number from 0 to 15 gives the
-dialog's color).  A swatch never has the focus.  With the word press a click
-of the mouse on it ends the dialog like a button which is not a cancel button,
-at once and without the check of the fields, and the name of the swatch is the
-button; the focus stays where it was (dialog_focus tells where).  The command
-Color uses swatches for the sample of its result.
-
-A color field holds a palette number (0 to 255) and shows it as a patch of that
-color between brackets, WIDTH cells in all (at least 3); no number is shown and
-nothing is typed in it.  dialog_get_int and dialog_set_int give and take the
-number.  When it gets the focus the cursor of a grid goes to its color; the
-space bar goes to the grid, and the grid sets it as it sets an int field.  A
-swatch may name a color field as FG or BG.
-
-A grid is the 16 by 16 cells of the 256 palette numbers in their own colors,
-with a cursor (32 columns and 19 rows with the marks and two lines of text
-under the cells; X is at least 1).  It has the focus like a field: the arrows,
-Home, End, PgUp, PgDn, Ctrl-Home and Ctrl-End move the cursor, and Enter or
-the space bar sets the int field which had the focus last to the number under
-the cursor, without going on to another field and without ending the dialog.
-A click on the label (a text) of an int or color field chooses the field.
-dialog.  dialog_get_int gives the number under the cursor and dialog_set_int
-puts it there (0 to 255); the text primitives refuse it.  The command Color
-uses a grid for all 256 colors.
+A control of a defined type is drawn, and gets its keys, clicks and hovers,
+by the commands of its type (control_type_define).  The palette of the 256
+colors and the sample swatches of the command Color are such controls, made
+by the macros palette and swatch.  A color field holds a palette number (0 to
+255) and shows it as a patch of that color between brackets, WIDTH cells in
+all (at least 3); no number is shown and nothing is typed in it.
+dialog_get_int and dialog_set_int give and take the number.  The palette sets
+the int or color field which has the focus, or which had it last, and the
+focus on a color field moves the cursor of the palette to its color.
 
 Places are in cells from the top left of the inside of the dialog.  A name
 has up to 31 letters, digits and underscores and is unique.  The format and
@@ -4988,14 +4969,77 @@ primitive which waits for the person returns 0.
       Replaces the items of a list box or list field; the first is selected.
       Returns 1.
 
+  control_type_define (string name, string draw, string key, string click,
+      string hover, string focus)
+      Defines a control type by name, or replaces the commands of a type of
+      that name.  A control of the type is made by the description keyword
+      control.  An empty command is none; a control whose type has an empty
+      focus command cannot take the focus.  The commands are called as: draw
+      (int handle, string name); key (int handle, string name, string key),
+      which returns true if it took the key; click and hover (int handle,
+      string name, int column, int row); and focus (int handle, string name,
+      string focused, int kind).  Returns true, or false if the name is not
+      valid or a command is too long.
+
+  dialog_caption (int handle, string name, out string caption)
+      The caption of a field: the text of the label to its left, without the
+      hot key mark and the colon.  Returns true, or an error if there is no
+      such control.
+
+  dialog_color_of (int handle, string name)
+      The number which a color or an int field holds, 0 to 255, or minus one
+      for a field which holds none and for a control which is no field.  An
+      error if there is no such control.
+
+  dialog_field_kind (int handle, string name)
+      The kind of a control which a palette may set: 1 for a color field, 2
+      for an int field, 0 for any other control.  An error if there is no such
+      control.
+
+  dialog_paint (int handle, string name, int x, int y, string text, int role)
+      Paints text in a control of a defined type, at a place counted from the
+      top left of the control, in a role: 0 text, 1 focus, 2 hot key, 3 error.
+      The text is cut at the right edge of the control.  Returns true, or an
+      error if there is no such control or the place is not in it.
+
+  dialog_paint_colors (int handle, string name, int x, int y, string text,
+      int foreground, int background)
+      Paints text as dialog_paint does, in the colors of two entries of the
+      color table (0 to 255).  A negative entry is the text color of the
+      dialog.  The rest of the row from the place is filled in the background.
+      Returns true, or an error if there is no such control or the place is
+      not in it.
+
+  dialog_palette (int handle, string name, int cursor, int left, int top)
+      Draws the 256 colors of a palette control at a place counted from the
+      top left of the control, with the cursor on the color given (0 to 255).
+      The place must hold 32 by 16 cells.  Returns true; an error if there is
+      no such control or the place does not fit.  Only while the dialog is
+      drawn.
+
+  dialog_state_get (int handle, string name)
+      The int state of a control of a defined type.  An error if there is no
+      such control.
+
+  dialog_state_set (int handle, string name, int value)
+      Sets the int state of a control of a defined type.  Returns true.  An
+      error if there is no such control.
+
+  dialog_target (int handle, out string name)
+      The name of the field which a palette sets: the focused field if it takes
+      a color, else the field which had the focus last.  Empty if no field
+      takes a color.  Returns 1.
+
   dialog_focus (int handle, out string name)
       The name of the field which has the focus, or which had it when the
-      dialog ended (a click on a swatch does not move it).  Returns 1.
+      dialog ended (a click on a defined control does not move it).  Returns
+      1.
 
   dialog_set_focus (int handle, string name)
       Puts the focus on the field of that name in the next run of the dialog
       (at once if it is open).  Returns true; false if there is no such control
-      or it cannot have the focus (a text, a swatch).
+      or it cannot have the focus (a text, or a defined control with no
+      focus command).
 
   dialog_free (int handle)
       Throws the dialog away.  Returns 1.
@@ -5228,40 +5272,53 @@ primitive which waits for the person returns 0.
               return text;
           }
 
-          // A swatch is a text drawn in two DOS colors (0 to 15), the dialog's
-          // own ("dialog"), or the numbers of int fields; "press" makes a click
-          // end the dialog, with the name of the swatch as the button.  The
-          // focus is on the first field; dialog_set_focus names the field which
-          // has it in the next run, and refuses a swatch, which never has it.
+          // The control type "plain" of this module: a text drawn in the colors
+          // of the dialog.  It has no focus command, so it never has the focus.
+          bool define(void)
+          {
+              return control_type_define("plain", "dialog_swatch::draw", "", "",
+                                         "", "");
+          }
+
+          void draw(int handle, string name)
+          {
+              dialog_paint_colors(handle, name, 0, 0, " Sample text", -1, -1);
+          }
+
+          // A control of a type which has no focus command cannot take the
+          // focus.  The focus is on the first field, and dialog_set_focus names
+          // the field which has it in the next run, and refuses the control of
+          // that type.
           string focus(void)
           {
               string source = "dialog 30 6 \"Colors\"\n" +
                   "edit fg 0 0 4 int \"3\"\n" +
                   "edit bg 6 0 4 int \"5\"\n" +
-                  "swatch sample 0 2 20 \" Sample text\" fg bg\n" +
-                  "swatch pick 22 2 4 \"  \" 14 14 press\n" +
+                  "control plain sample 0 2 20 1\n" +
                   "button ok 2 5 \"OK\" default\n";
-              int handle = dialog_create(source);
+              int handle;
               string name, result;
 
+              define();
+              handle = dialog_create(source);
               dialog_focus(handle, name);
               result = name;
               result = result + " " +
                   number(bool_to_int(dialog_set_focus(handle, "bg")));
               result = result +
-                  number(bool_to_int(dialog_set_focus(handle, "pick")));
+                  number(bool_to_int(dialog_set_focus(handle, "sample")));
               result = result +
                   number(bool_to_int(dialog_set_focus(handle, "nothing")));
               dialog_free(handle);
               return result;
           }
 
-          // A swatch which names a field that is not an int field defined above
-          // is an error in the description.
+          // A control of a type which is not defined is an error in the
+          // description.
           int bad(void)
           {
               return dialog_create("dialog 10 2 \"T\"\n" +
-                  "swatch s 0 0 4 \"ab\" 1 x\n");
+                  "control nosuch s 0 0 4 1\n");
           }
       }
   [dialog_swatch.expect]
@@ -5269,8 +5326,8 @@ primitive which waits for the person returns 0.
       run dialog_swatch::focus
       result "fg 100"
       run dialog_swatch::bad
-      error dialog_swatch.cb:42:16: Dialog description: line 2: x is not an
-        int or color field defined above (in dialog_swatch::bad)
+      error dialog_swatch.cb:55:16: Dialog description: line 2: the control type
+        is not defined (in dialog_swatch::bad)
 
   [history_demo.cb]
       module history_demo {
@@ -5470,6 +5527,11 @@ docs/STATE-FORMAT.txt.
       numbers 0 to 15 are 16 entries of the color table which the scheme sets,
       the others are the entries nearest to the colors of the usual 256 color
       palette.  Returns true, or false for a number out of range.
+
+  color_name (int entry, out string name)
+      The name of a palette color (0 to 255) as the dialogs show it: its X11
+      name when it has one, else #rrggbb.  Returns true, or false for an entry
+      out of range.
 
   color_table (int entry, out string color)
       The color of entry 0 to 255 of the color table of the scheme (item C175:
@@ -6730,7 +6792,7 @@ buffer; "void" macros return nothing.)
   colorcmd::color ()
       The command Color (Ctrl-F10): a dialog with the five questions of
       BRIEF, the background, foreground, title, message and error colors,
-      each shown as a patch and chosen in a grid of the 256 colors.  Only
+      each shown as a patch and chosen in a palette of the 256 colors.  Only
       what was changed is checked and written.  A foreground, title or
       message color which has the color value of the background is refused
       with "Invalid color: same as background" when it or the background
@@ -6739,10 +6801,11 @@ buffer; "void" macros return nothing.)
   colorcmd::roles ()
       The dialog of the roles (Shift-Ctrl-F10): a list of all the roles of the
       editor, each row the name of the role in its own colors with a patch of
-      its foreground and one of its background, two color fields and the grid
-      of the 256 entries of the color table.  The fields show the colors of
-      the chosen role as soon as the choice moves, and Set role gives the role
-      the two colors and keeps them in the configuration (colors::role::NAME).
+      its foreground and one of its background, two color fields and the
+      palette of the 256 entries of the color table.  The fields show the
+      colors of the chosen role as soon as the choice moves, and Set role gives
+      the role the two colors and keeps them in the configuration
+      (colors::role::NAME).
       Returns 1 if a role was set, else 0.  A window smaller than 72 by 24
       does not open the dialog; the status line says "Roles need a 72 by 24
       window.".
@@ -11315,6 +11378,7 @@ names, with the place where each is described.
   claude::target                    9.21
   column_offset                      9.9
   offset_column                      9.9
+  color_name                        9.11
   color_set_role                     9.11
   color_get                          9.11
   color_overrides_clear              9.11
@@ -11390,11 +11454,18 @@ names, with the place where each is described.
   dialog::message_box                9.14
   dialog::pick                       9.14
   dialog::quote                      9.14
+  control_type_define               9.10
+  dialog_caption                    9.10
+  dialog_color_of                   9.10
   dialog_create                      9.10
+  dialog_field_kind                 9.10
   dialog_focus                       9.10
   dialog_free                        9.10
   dialog_get                         9.10
   dialog_get_int                     9.10
+  dialog_paint                      9.10
+  dialog_paint_colors               9.10
+  dialog_palette                    9.10
   dialog_run                         9.10
   dialog_set                         9.10
   dialog_set_int                     9.10
@@ -11561,6 +11632,9 @@ names, with the place where each is described.
   map_set                            9.27
   mark                               9.8
   match_bracket                      9.12
+  dialog_state_get                  9.10
+  dialog_state_set                  9.10
+  dialog_target                     9.10
   menu_run                           9.10
   message                            9.3
   module                             4.1

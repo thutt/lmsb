@@ -1768,7 +1768,7 @@ prim_dialog_color_of(struct macro_call *call)
 
 
 /* dialog_field_kind (handle, name): the kind of a control which may be a
- * field of a grid: 1 for a color field, 2 for an int field, 0 for any other
+ * field of a palette: 1 for a color field, 2 for an int field, 0 for any other
  * control.  An error if there is no such control. */
 static int
 prim_dialog_field_kind(struct macro_call *call)

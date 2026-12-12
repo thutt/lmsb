@@ -22,39 +22,52 @@ module dialog_swatch {
         return text;
     }
 
-    // A swatch is a text drawn in two DOS colors (0 to 15), the dialog's
-    // own ("dialog"), or the numbers of int fields; "press" makes a click
-    // end the dialog, with the name of the swatch as the button.  The
-    // focus is on the first field; dialog_set_focus names the field which
-    // has it in the next run, and refuses a swatch, which never has it.
+    // The control type "plain" of this module: a text drawn in the colors
+    // of the dialog.  It has no focus command, so it never has the focus.
+    bool define(void)
+    {
+        return control_type_define("plain", "dialog_swatch::draw", "", "",
+                                   "", "");
+    }
+
+    void draw(int handle, string name)
+    {
+        dialog_paint_colors(handle, name, 0, 0, " Sample text", -1, -1);
+    }
+
+    // A control of a type which has no focus command cannot take the
+    // focus.  The focus is on the first field, and dialog_set_focus names
+    // the field which has it in the next run, and refuses the control of
+    // that type.
     string focus(void)
     {
         string source = "dialog 30 6 \"Colors\"\n" +
             "edit fg 0 0 4 int \"3\"\n" +
             "edit bg 6 0 4 int \"5\"\n" +
-            "swatch sample 0 2 20 \" Sample text\" fg bg\n" +
-            "swatch pick 22 2 4 \"  \" 14 14 press\n" +
+            "control plain sample 0 2 20 1\n" +
             "button ok 2 5 \"OK\" default\n";
-        int handle = dialog_create(source);
+        int handle;
         string name, result;
 
+        define();
+        handle = dialog_create(source);
         dialog_focus(handle, name);
         result = name;
         result = result + " " +
             number(bool_to_int(dialog_set_focus(handle, "bg")));
         result = result +
-            number(bool_to_int(dialog_set_focus(handle, "pick")));
+            number(bool_to_int(dialog_set_focus(handle, "sample")));
         result = result +
             number(bool_to_int(dialog_set_focus(handle, "nothing")));
         dialog_free(handle);
         return result;
     }
 
-    // A swatch which names a field that is not an int field defined above
-    // is an error in the description.
+    // A control of a type which is not defined is an error in the
+    // description.
     int bad(void)
     {
         return dialog_create("dialog 10 2 \"T\"\n" +
-            "swatch s 0 0 4 \"ab\" 1 x\n");
+            "control nosuch s 0 0 4 1\n");
     }
 }

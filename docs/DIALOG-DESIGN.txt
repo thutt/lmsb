@@ -201,57 +201,22 @@ dialog.  The first line which counts must be the dialog line.
     list NAME X Y WIDTH HEIGHT ["item" ...]
         A list box with a scroll bar at its right (at least 3 by 3).  The
         items may also be set later (dialog_set_items).
-    grid NAME X Y
-        The color grid (C54), 32 cells wide and 19 high: the 256 palette
-        numbers as 16 columns and 16 rows of cells of two columns in their
-        own colors (the cell of a number is at row N / 16 and column N mod
-        16), a row of marks under it with ^ at the column of the cursor,
-        a row "Color N" and a row "Enter sets: FIELD".  The mark > at the
-        row of the cursor is in the column at the left of the grid, so X is
-        at least 1.  The grid has the focus like an edit field; the value of
-        the grid is the number of the cursor (dialog_get_int and
-        dialog_set_int, 0 to 255; there is no text value).  Left, Right, Up
-        and Down move the cursor by a cell or a row (not round the edges),
-        Home and End go to the ends of the row, PgUp and PgDn by four rows,
-        Ctrl-Home and Ctrl-End to the first and last number.  Enter or the
-        space bar sets the int field which has or had the focus last (the
-        first int field when none had it) to the number of the cursor; it
-        stays the one which is set.  The dialog
-        does not end.  The caption is the label (a text control) at the left
-        of that field in its row, without the hot key mark, the words in
-        parentheses and the colon, or the name of the field.  A grid which
-        gets the focus from a field puts its cursor on the color of that
-        field.  A click on a cell moves the cursor and does not give the
-        grid the focus: with an int field in focus the number is its answer
-        and the focus stays, with the grid in focus the field it names is
-        set, with another control in focus nothing is set.  A click on the
-        label of an int or color field chooses the field.  Tab and Shift-Tab
-        in a grid which sets a color field go to the control after and
-        before that field.
+    control TYPE NAME X Y WIDTH HEIGHT
+        A control of a type which a macro defined by name (control_type_define,
+        see the manual).  Its draw command paints it, and its key, click, hover
+        and focus commands get the keys, the clicks, the hovers and the focus
+        when it has them.  The palette of the 256 colors and the sample
+        swatches of the command Color are such controls (macros/palette.cb and
+        macros/swatch.cb); the C code only draws cells and answers the fields.
+        A control whose focus command is empty never has the focus.
+
     color NAME X Y WIDTH [VALUE]
         A color field (C106): a palette number 0 to 255 shown as a patch of
         its color between brackets (WIDTH at least 3), with no number.  It
-        has the focus like a field; the arrows go to the neighbor, the space
-        bar goes to the grid.  The grid sets it as it sets an int field and
-        puts its cursor on its color when it gets the focus; the row "Color
-        N" of the grid is then blank.  dialog_get_int, dialog_set_int,
-        dialog_get_text and dialog_set_text give and take the number.
-    swatch NAME X Y WIDTH "Text" FG BG [press]
-        A text drawn on WIDTH cells in two colors (the text is at most
-        WIDTH cells wide, the rest of the cells are blank in the background
-        color).  FG and BG are each a number from 0 to 15 (the DOS color of
-        that number: the palette entry of the same number, so the scheme may
-        change what it looks like), the word dialog (the text color and the
-        background of the dialog), or the name of an int field defined
-        above: the swatch then has the color the field holds, read at every
-        draw, so it changes as the field is typed in (a field which holds no
-        number from 0 to 15 gives the dialog color).  A swatch never has the
-        focus, Tab skips it, and it has no value (dialog_get_text and the
-        others refuse it).  With "press" a click of the left button on it
-        ends the dialog at once, like a button which is not a cancel button
-        but without the check of the fields, with the name of the swatch as
-        the button; the focus is left where it was, which is how the macro
-        knows the field which is being answered (dialog_focus_name).
+        has the focus like a field.  The palette sets it (dialog_set_int) and
+        reads it (dialog_get_int); the palette's cursor follows the field when
+        the field gets the focus.  dialog_get_text and dialog_set_text give
+        and take the number as text.
 
     sample NAME X Y WIDTH HEIGHT STYLE INDENT TAB TABS COMMENT STRING
            CHARACTER KEYWORD NUMBER PREPROCESSOR

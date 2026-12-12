@@ -19,11 +19,10 @@
  * Dialog boxes: a window of controls over the screen, described by data.  The
  * controls are static text, edit fields (a string, a file name, an integer,
  * text which is not blank, or one of a list of choices), check boxes, radio
- * buttons, push buttons, list boxes with a scroll bar, and swatches (a text
- * drawn in two DOS colors, which may follow the numbers in int fields, and
- * which may be clicked), and a grid of the 256 palette numbers with a
- * cursor which sets an int field.  Tab and Shift-Tab
- * move from one control to the next, Space toggles, Enter presses the
+ * buttons, push buttons, list boxes with a scroll bar, color and int fields,
+ * and the controls of the types which macros define by name (see
+ * dialog_type_define, which draw, get keys and take clicks).  Tab and
+ * Shift-Tab move from one control to the next, Space toggles, Enter presses the
  * default button, Esc cancels, Alt with the hot key of a label goes to the
  * control, and the mouse works on every control.  The dialog is drawn in a
  * layer (layer.h); it needs no display.
@@ -142,7 +141,8 @@ dialog_set_items(struct dialog *dialog, const char *name,
 
 /*
  * The name of the control which has the focus (after a run, the one which
- * had it when the dialog ended: a click on a swatch does not move it), or
+ * had it when the dialog ended: a click on a defined control does not move
+ * it), or
  * the empty string if the dialog has no controls.  Returns zero.
  */
 int
@@ -152,7 +152,8 @@ dialog_focus_name(const struct dialog *dialog, char *text, size_t size);
 /*
  * Put the focus on the control of that name in the next run of the dialog
  * (at once if it is open).  Returns nonzero if there is no such control or
- * it cannot have the focus (a text, a swatch).
+ * it cannot have the focus (a text, or a defined control with no focus
+ * command).
  */
 int
 dialog_set_focus(struct dialog *dialog, const char *name);
@@ -259,7 +260,7 @@ dialog_state_set(struct dialog *dialog, const char *name, int64_t value);
  * Draw the palette of the 256 colors in a control of a defined type: the
  * cells start at a place (left and top) counted from the top left of the
  * control, the cursor is at the number given (0 to 255), and the control is
- * the grid of the colors which the front end paints.  The control must hold
+ * the palette of the colors which the front end paints.  The control must hold
  * 32 by 16 cells from that place.  Returns zero, or nonzero if there is no such
  * control or the place does not fit.  Only while the dialog is drawn.
  */
@@ -292,7 +293,7 @@ int
 dialog_color_of(const struct dialog *dialog, const char *name, int64_t *value);
 
 /*
- * The kind of a control which may be a field of a grid: 1 for a color field,
+ * The kind of a control which may be a field of a palette: 1 for a color field,
  * 2 for an int field and 0 for any other control.  Returns minus one if there
  * is no such control.
  */
