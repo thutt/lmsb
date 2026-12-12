@@ -6109,14 +6109,6 @@ and columns here count from 1; a width of indent is in columns.
       language wants them, then spaces).  Returns true, or false if there is no
       language, no such line or the width is negative.
 
-  slide_in (int first, int last)
-      Moves the indent of each line which is not blank in the range to the
-      next tab stop (a line which starts inside a string stays).  Returns the
-      number of lines changed.
-
-  slide_out (int first, int last)
-      The same to the stop before; an indent of 0 stays.
-
   line_facts (int line, out int indent, out int first, out int code)
       The facts of a line which the rules of a language need and a macro
       cannot compute: tab stops and the fixed form of a language.  Returns 1
@@ -6132,7 +6124,15 @@ and columns here count from 1; a width of indent is in columns.
 
   indent_step (int width, int steps)
       The column of the indent level which is the given number of steps
-      deeper than the column width.
+      deeper than the column width; a negative number of steps gives the
+      level less deep (never a column before the start of the code area).
+
+  line_keeps_indent (int line)
+      True if a block move (indent::slide_lines_in and
+      indent::slide_lines_out) leaves the indent of the line alone: the line
+      is blank, a comment line of column 1 or of the fixed form, or it starts
+      inside a string.  Also true for a line which does not exist and for a
+      buffer with no language.
 
   lang_enter ()
       The Enter key with indent: a line which starts with a closing word is
@@ -6356,12 +6356,12 @@ and columns here count from 1; a width of indent is in columns.
               return text;
           }
 
-          // slide_in and slide_out move the indent of lines by one tab stop.
+          // The slide moves the indent of lines by one tab stop.
           void sliding(void)
           {
               set_language("c");
-              slide_in(2, 3);
-              slide_out(3, 3);
+              indent::slide_lines_in(2, 3);
+              indent::slide_lines_out(3, 3);
           }
 
           void setting(void)
@@ -11674,6 +11674,7 @@ names, with the place where each is described.
   left                               9.6
   line_facts                         9.12
   line_indent                        9.12
+  line_keeps_indent                  9.12
   line_roles                         9.12
   list                               3
   list_append                        9.2
@@ -11878,8 +11879,6 @@ names, with the place where each is described.
   set_translate_command              9.17
   set_undo_limit                     9.8
   set_window                         9.9
-  slide_in                           9.12
-  slide_out                          9.12
   socket_close                       9.26
   socket_connect                     9.26
   socket_list                        9.26

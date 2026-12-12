@@ -255,7 +255,9 @@ Related: {c:calc_indent}, {x:prog-primitives-languages-calc-indent}.
 .h3 indent_step [prog-primitives-languages-indent-step]
 Returns the column of the indent level which is the given number of steps
 deeper than the column width, by the tab stops or the indent width of the
-language.  A language which is not known gives the width.
+language.  A negative number of steps gives the level less deep: the stop
+before the column, and never a column before the start of the code area.  A
+language which is not known gives the width.
 .code
 indent_step (int width, int steps)
 .end
@@ -263,7 +265,7 @@ Arguments:
 .table 18 43
 Argument | Type
 {c:width} | an int
-{c:steps} | an int, 0 to 64
+{c:steps} | an int, -64 to 64
 .end
 Result: The column.
 Messages: none.
@@ -542,6 +544,24 @@ does not exist.
 Messages: none.
 Related: {c:indent_line}, {x:prog-primitives-languages-indent-line}.
 
+.h3 line_keeps_indent [prog-primitives-languages-line-keeps-indent]
+Tells whether a block move (a slide, {c:indent::slide_lines_in} and
+{c:indent::slide_lines_out}) leaves the indent of the line alone: the line is
+blank, it is a comment line of column 1 or of the fixed form, or it starts
+inside a string.
+.code
+line_keeps_indent (int line)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:line} | an int
+.end
+Result: true when the line stays; also true for a line which does not exist
+and for a buffer with no language.
+Messages: none.
+Related: {c:line_facts}, {x:prog-primitives-languages-line-facts}.
+
 .h3 line_roles [prog-primitives-languages-line-roles]
 One letter for each byte of the line: . normal, c comment, s string, h
 character, k keyword, n number, p directive.
@@ -716,36 +736,4 @@ Argument | Type
 Result: true; false for an unknown name.
 Messages: none.
 Related: {c:reapply_language}, {x:prog-primitives-languages-reapply-language}.
-
-.h3 slide_in [prog-primitives-languages-slide-in]
-Moves the indent of each line which is not blank in the range to the next tab
-stop (a line which starts inside a string stays).
-.code
-slide_in (int first, int last)
-.end
-Arguments:
-.table 18 43
-Argument | Type
-{c:first} | an int
-{c:last} | an int
-.end
-Result: The number of lines changed.
-Messages: none.
-Related: {c:slide_out}, {x:prog-primitives-languages-slide-out}.
-
-.h3 slide_out [prog-primitives-languages-slide-out]
-Moves the indent of each line which is not blank in the range to the previous
-tab stop (a line which starts inside a string stays); an indent of 0 stays.
-.code
-slide_out (int first, int last)
-.end
-Arguments:
-.table 18 43
-Argument | Type
-{c:first} | an int
-{c:last} | an int
-.end
-Result: The number of lines changed.
-Messages: none.
-Related: {c:slide_in}, {x:prog-primitives-languages-slide-in}.
 

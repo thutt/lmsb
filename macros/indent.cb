@@ -96,16 +96,60 @@ module indent {
     }
 
 
+    /*
+     * Move the indent of the lines first to last by "steps" tab stops (one
+     * for slide in, minus one for slide out).  A line which line_keeps_indent
+     * names stays, and so does a line of indent 0 which slide out cannot
+     * move.  The lines may be given in either order; those past the end of
+     * the buffer are left out.  Returns the number of lines changed.
+     */
+    static int slide(int first, int last, int steps)
+    {
+        int swap;
+        int total;
+        int width;
+        int at;
+        int code;
+        int target;
+        int changed;
+
+        if (last < first) {
+            swap = first;
+            first = last;
+            last = swap;
+        }
+        total = buffer_line_count();
+        if (last > total) {
+            last = total;
+        }
+        changed = 0;
+        while (first >= 1 && first <= last) {
+            if (!line_keeps_indent(first)) {
+                line_facts(first, width, at, code);
+                target = indent_step(width, steps);
+                if (target != width && (steps > 0 || width > 0)) {
+                    if (set_indent(first, target)) {
+                        changed = changed + 1;
+                    }
+                }
+            }
+            first = first + 1;
+        }
+
+        return changed;
+    }
+
+
     /* Slide the lines first to last in or out by one tab stop. */
     int slide_lines_in(int first, int last)
     {
-        return slide_in(first, last);
+        return slide(first, last, 1);
     }
 
 
     int slide_lines_out(int first, int last)
     {
-        return slide_out(first, last);
+        return slide(first, last, -1);
     }
 
 
@@ -129,7 +173,7 @@ module indent {
         int last;
 
         marked_lines(first, last);
-        return slide_in(first, last);
+        return slide_lines_in(first, last);
     }
 
 
@@ -139,7 +183,7 @@ module indent {
         int last;
 
         marked_lines(first, last);
-        return slide_out(first, last);
+        return slide_lines_out(first, last);
     }
 
 

@@ -1128,12 +1128,10 @@ module macros/autosave.cb does the work on the events of the core.)
                          the buffer and gives the buffer its tab stops;
                          returns 1.  An empty name goes back to the language
                          of the file name.  0 for a name which is unknown.
-  slide_in               done.  slide_in (first, last).  Moves the indent of
-                         each non blank line of the range to the next tab stop
-                         of the language (lines which start inside a string
-                         stay).  Returns the number of lines changed.
-  slide_out              done.  slide_out (first, last).  The same to the stop
-                         before; an indent of 0 stays.
+  slide_in               removed (item C201).  The macro
+                         indent::slide_lines_in does the work.
+  slide_out              removed (item C201).  The macro
+                         indent::slide_lines_out does the work.
   uncomment_block        removed (item C201).  The macro
                          lang_comment::unblock does the work.
   line_facts             done (item C201).  line_facts (line, indent, first,
@@ -1143,7 +1141,12 @@ module macros/autosave.cb does the work on the events of the core.)
   indent_text            done (item C201).  indent_text (width).  The white
                          space of an indent of the width.
   indent_step            done (item C201).  indent_step (width, steps).  The
-                         column which is steps indent steps deeper.
+                         column which is steps indent steps deeper (less deep
+                         for a negative number of steps).
+  line_keeps_indent      done (item C201).  line_keeps_indent (line).  True
+                         when a slide leaves the line alone (a blank line, a
+                         comment line of column 1, a line which starts inside
+                         a string).
 
 Buffers, windows and bookmarks (package G1; src/macro_windows.c)
 ----------------------------------------------------------------

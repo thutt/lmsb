@@ -31,12 +31,12 @@ module lang_more {
         return text;
     }
 
-    // slide_in and slide_out move the indent of lines by one tab stop.
+    // The slide moves the indent of lines by one tab stop.
     void sliding(void)
     {
         set_language("c");
-        slide_in(2, 3);
-        slide_out(3, 3);
+        indent::slide_lines_in(2, 3);
+        indent::slide_lines_out(3, 3);
     }
 
     void setting(void)

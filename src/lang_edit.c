@@ -144,15 +144,6 @@ lang_an_resync(struct lang_an *an)
 }
 
 
-/* The text was changed only in its white space: the states stay as they
- * are. */
-static void
-an_synchronize(struct lang_an *an)
-{
-    lang_an_resync(an);
-}
-
-
 static size_t
 line_count(const struct lang_an *an)
 {
@@ -3708,48 +3699,24 @@ lang_calc_indent(struct lang_an *an, size_t line)
 
 /* ---- Slide ---- */
 
-size_t
-lang_slide(struct lang_an *an, struct buffer *buffer, size_t first,
-           size_t last, int out)
+int
+lang_slide_stays(struct lang_an *an, size_t line)
 {
-    const struct language *lang = an->lang;
-    size_t lines = buffer_line_count(buffer);
-    size_t changed = 0;
-    size_t l;
+    struct facts f;
 
-    if (lines == 0) {
-        return 0;
-    }
-    if (last >= lines) {
-        last = lines - 1;
-    }
-    if (an_extend(an, last + 1) != 0) {
-        return 0;
-    }
-    for (l = first; l <= last; l++) {
-        struct facts f;
-        size_t width;
-        size_t target;
-
-        if (get_facts(an, l, &f) != 0 || f.blank != 0 || f.column1 != 0 ||
-            f.start_mode == LANG_MODE_STRING) {
-            continue;
-        }
-        width = f.indent;
-        target = out != 0 ? step_down(lang, width) : lang_step_up(lang, width);
-        if (out != 0 && width == 0) {
-            continue;
-        }
-        if (target != width) {
-            if (lang_set_line_indent(buffer, lang, l, target) != 0) {
-                break;
-            }
-            changed++;
-            an_synchronize(an);
-        }
+    if (an_extend(an, line + 1) != 0 || get_facts(an, line, &f) != 0) {
+        return 1;
     }
 
-    return changed;
+    return f.blank != 0 || f.column1 != 0 ||
+        f.start_mode == LANG_MODE_STRING;
+}
+
+
+size_t
+lang_step_down(const struct language *lang, size_t width)
+{
+    return step_down(lang, width);
 }
 
 

@@ -1106,9 +1106,11 @@ indent and cleans the white space of a line which was left blank.
 Slide and comment of blocks
 ---------------------------
 
-Slide in and slide out (primitives slide_in and slide_out) move the indent of
-each line of a range to the next tab stop, or the one before.  Blank lines and
-lines which start inside a string do not move.  The range is two line numbers
+Slide in and slide out (macros indent::slide_lines_in and
+indent::slide_lines_out, over the primitives line_keeps_indent, line_facts,
+indent_step and set_indent) move the indent of each line of a range to the
+next tab stop, or the one before.  Blank lines and lines which start inside a
+string do not move.  The range is two line numbers
 (first, last); the macros of module indent which take the marked block
 (indent::slide_in_key and the others) ask inq_marked of the mark package when
 the editor has it, and use the line of the cursor until then.

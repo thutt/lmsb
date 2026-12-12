@@ -914,7 +914,8 @@ prim_indent_text(struct macro_call *call)
 
 
 /* indent_step (width, steps): the column of the indent level which is the
- * given number of steps deeper than the column width. */
+ * given number of steps deeper than the column width (less deep for a negative
+ * number of steps, never before the start of the code area). */
 static int
 prim_indent_step(struct macro_call *call)
 {
@@ -924,7 +925,7 @@ prim_indent_step(struct macro_call *call)
     int64_t steps = macro_arg_int(call, 1);
     size_t column;
 
-    if (lang == NULL || width < 0 || steps < 0 || steps > 64 ||
+    if (lang == NULL || width < 0 || steps < -64 || steps > 64 ||
         width > 4096) {
         return macro_return_int(call, width);
     }
@@ -932,6 +933,10 @@ prim_indent_step(struct macro_call *call)
     while (steps > 0) {
         column = lang_step_up(lang, column);
         steps--;
+    }
+    while (steps < 0) {
+        column = lang_step_down(lang, column);
+        steps++;
     }
 
     return macro_return_int(call, to_int(column));
@@ -961,12 +966,17 @@ prim_set_indent(struct macro_call *call)
     const struct language *lang = bind(call, &state);
     size_t line = from_one(macro_arg_int(call, 0));
     int64_t width = macro_arg_int(call, 1);
+    int rc;
 
     if (lang == NULL || width < 0 ||
         line >= buffer_line_count(editor->view->buffer)) {
         return macro_return_bool(call, false);
     }
-    if (indent_line_to(editor, lang, line, conv_size(width)) != 0) {
+    rc = indent_line_to(editor, lang, line, conv_size(width));
+    if (rc == BUFFER_READ_ONLY) {
+        return macro_return_bool(call, false);
+    }
+    if (rc != 0) {
         return macro_fail(call, "set_indent failed (memory)");
     }
 
@@ -1128,57 +1138,22 @@ prim_lang_electric(struct macro_call *call)
 }
 
 
-/* The lines "first" and "last" of a block operation, as zero based. */
+/* line_keeps_indent (line): true if a block move leaves the indent of the line
+ * alone (a blank line, a comment line of column 1, a line which starts inside
+ * a string, or a line which does not exist). */
 static int
-block_lines(struct macro_call *call, size_t *first, size_t *last)
-{
-    struct macro_editor *editor = editor_of(call);
-    size_t lines = buffer_line_count(editor->view->buffer);
-
-    *first = from_one(macro_arg_int(call, 0));
-    *last = from_one(macro_arg_int(call, 1));
-    if (*last < *first) {
-        size_t swap = *first;
-
-        *first = *last;
-        *last = swap;
-    }
-
-    return lines == 0 || *first >= lines;
-}
-
-
-static int
-prim_slide(struct macro_call *call, int out)
+prim_line_keeps_indent(struct macro_call *call)
 {
     struct macro_editor *editor = editor_of(call);
     struct macro_lang *state;
     const struct language *lang = bind(call, &state);
-    size_t first;
-    size_t last;
-    size_t changed;
+    size_t line = from_one(macro_arg_int(call, 0));
 
-    if (lang == NULL || block_lines(call, &first, &last) != 0) {
-        return macro_return_int(call, 0);
+    if (lang == NULL || line >= buffer_line_count(editor->view->buffer)) {
+        return macro_return_bool(call, true);
     }
-    changed = lang_slide(&state->an, editor->view->buffer, first, last, out);
-    view_validate(editor->view);
 
-    return macro_return_int(call, to_int(changed));
-}
-
-
-static int
-prim_slide_in(struct macro_call *call)
-{
-    return prim_slide(call, 0);
-}
-
-
-static int
-prim_slide_out(struct macro_call *call)
-{
-    return prim_slide(call, 1);
+    return macro_return_bool(call, lang_slide_stays(&state->an, line) != 0);
 }
 
 
@@ -1524,8 +1499,7 @@ static const struct macro_primitive primitives[] = {
     { "indent_line", "i", prim_indent_line },
     { "lang_enter", "", prim_lang_enter },
     { "lang_electric", "s", prim_lang_electric },
-    { "slide_in", "ii", prim_slide_in },
-    { "slide_out", "ii", prim_slide_out },
+    { "line_keeps_indent", "i", prim_line_keeps_indent },
     { "match_bracket", "iiII", prim_match_bracket },
     { "check_brackets", "iIIS", prim_check_brackets },
     { "line_roles", "iS", prim_line_roles },

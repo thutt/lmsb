@@ -1432,30 +1432,31 @@ struct block_case {
 
 
 static const struct block_case block_cases[] = {
-    { "c", "a\n  b\n\nc", "slide_in 1 4", "   a\n   b\n\n   c" },
-    { "c", "a\nb", "slide_in 2 1", "   a\n   b" },
-    { "c", "    x", "slide_out 1 1", "   x" },
-    { "c", "   x\n      y\n x\nz", "slide_out 1 4", "x\n   y\nx\nz" },
-    { "c", "x", "slide_out 1 1", "x" },
-    { "c", "\tx", "slide_in 1 1", "      x" },
-    { "c", "\tx", "slide_out 1 1", "x" },
-    { "c", "a\n\tb", "slide_in 1 9", "   a\n      b" },
-    { "c", "a\nb\nc", "slide_in 2 2", "a\n   b\nc" },
-    { "c", "s = \"a\\\n  b\";\nc", "slide_in 1 3",
+    { "c", "a\n  b\n\nc", "indent::slide_lines_in 1 4", "   a\n   b\n\n   c" },
+    { "c", "a\nb", "indent::slide_lines_in 2 1", "   a\n   b" },
+    { "c", "    x", "indent::slide_lines_out 1 1", "   x" },
+    { "c", "   x\n      y\n x\nz", "indent::slide_lines_out 1 4",
+      "x\n   y\nx\nz" },
+    { "c", "x", "indent::slide_lines_out 1 1", "x" },
+    { "c", "\tx", "indent::slide_lines_in 1 1", "      x" },
+    { "c", "\tx", "indent::slide_lines_out 1 1", "x" },
+    { "c", "a\n\tb", "indent::slide_lines_in 1 9", "   a\n      b" },
+    { "c", "a\nb\nc", "indent::slide_lines_in 2 2", "a\n   b\nc" },
+    { "c", "s = \"a\\\n  b\";\nc", "indent::slide_lines_in 1 3",
       "   s = \"a\\\n  b\";\n   c" },
-    { "c", "/*\n a\n*/", "slide_in 1 3", "   /*\n   a\n   */" },
-    { "c", "x\ny", "slide_in 5 7", "x\ny" },
-    { "go", "\tx", "slide_in 1 1", "\t\tx" },
-    { "go", "x\n\ty", "slide_in 1 2", "\tx\n\t\ty" },
-    { "go", "\t\tx", "slide_out 1 1", "\tx" },
-    { "python", "a\n    b", "slide_out 1 2", "a\nb" },
-    { "python", "a\n    b", "slide_in 1 2", "    a\n        b" },
-    { "text", "x", "slide_in 1 1", "\tx" },
+    { "c", "/*\n a\n*/", "indent::slide_lines_in 1 3", "   /*\n   a\n   */" },
+    { "c", "x\ny", "indent::slide_lines_in 5 7", "x\ny" },
+    { "go", "\tx", "indent::slide_lines_in 1 1", "\t\tx" },
+    { "go", "x\n\ty", "indent::slide_lines_in 1 2", "\tx\n\t\ty" },
+    { "go", "\t\tx", "indent::slide_lines_out 1 1", "\tx" },
+    { "python", "a\n    b", "indent::slide_lines_out 1 2", "a\nb" },
+    { "python", "a\n    b", "indent::slide_lines_in 1 2", "    a\n        b" },
+    { "text", "x", "indent::slide_lines_in 1 1", "\tx" },
     { "batch", "echo a", "lang_comment::block 1 1", "REM echo a" },
     { "batch", "rem a", "lang_comment::unblock 1 1", "a" },
-    { "cobol", "       a", "slide_in 1 1", "           a" },
-    { "cobol", "           a", "slide_out 1 1", "       a" },
-    { "cobol", "       a", "slide_out 1 1", "       a" },
+    { "cobol", "       a", "indent::slide_lines_in 1 1", "           a" },
+    { "cobol", "           a", "indent::slide_lines_out 1 1", "       a" },
+    { "cobol", "       a", "indent::slide_lines_out 1 1", "       a" },
     { "c", "a\n  b\n  c\nd", "lang_comment::block 2 3", "a\n  /*\n  b\n  c\n  */\n"
       "d" },
     { "c", "a\n  /*\n  b\n  c\n  */\nd", "lang_comment::unblock 2 5",
@@ -1595,10 +1596,21 @@ test_numbers(void)
     CHECK(number_of(&editor, "set_indent 1 4") == 1);
     CHECK(number_of(&editor, "set_indent 1 -4") == 0);
     CHECK(number_of(&editor, "set_indent 99 4") == 0);
-    CHECK(number_of(&editor, "slide_in 1 1") == 1);
-    CHECK(number_of(&editor, "slide_out 1 1") == 1);
-    CHECK(number_of(&editor, "slide_out 3 3") == 0);
-    CHECK(number_of(&editor, "slide_in 1 2") == 2);
+    CHECK(number_of(&editor, "indent_step 0 1") == 3);
+    CHECK(number_of(&editor, "indent_step 3 2") == 9);
+    CHECK(number_of(&editor, "indent_step 7 -1") == 6);
+    CHECK(number_of(&editor, "indent_step 6 -1") == 3);
+    CHECK(number_of(&editor, "indent_step 9 -2") == 3);
+    CHECK(number_of(&editor, "indent_step 2 -1") == 0);
+    CHECK(number_of(&editor, "indent_step 0 -3") == 0);
+    CHECK(number_of(&editor, "indent_step 5 -65") == 5);
+    CHECK(number_of(&editor, "line_keeps_indent 1") == 0);
+    CHECK(number_of(&editor, "line_keeps_indent 3") == 1);
+    CHECK(number_of(&editor, "line_keeps_indent 99") == 1);
+    CHECK(number_of(&editor, "indent::slide_lines_in 1 1") == 1);
+    CHECK(number_of(&editor, "indent::slide_lines_out 1 1") == 1);
+    CHECK(number_of(&editor, "indent::slide_lines_out 3 3") == 0);
+    CHECK(number_of(&editor, "indent::slide_lines_in 1 2") == 2);
     CHECK(number_of(&editor, "lang_comment::block 3 3") == 0);
     CHECK(number_of(&editor, "template::expand") == 0);
     CHECK(number_of(&editor, "indent_line 2") == 6);
@@ -1607,6 +1619,13 @@ test_numbers(void)
     /* Without a language file nothing is done and nothing fails. */
     start(&editor, "nonesuch", "x");
     CHECK(number_of(&editor, "calc_indent 1") == 0);
+    editor_free(&editor);
+
+    /* A line which starts inside a string stays; the others move. */
+    start(&editor, "c", "s = \"a\\\n  b\";\n/*\n a\n*/\n");
+    CHECK(number_of(&editor, "line_keeps_indent 1") == 0);
+    CHECK(number_of(&editor, "line_keeps_indent 2") == 1);
+    CHECK(number_of(&editor, "indent::slide_lines_in 1 5") == 4);
     editor_free(&editor);
 }
 
@@ -2176,16 +2195,16 @@ test_model(size_t seeds, size_t lines, size_t limit, int check_slide)
 
             if (check_slide != 0 && flavors[f].calls == 0 &&
                 flavors[f].comments == 0) {
-                snprintf(command, sizeof command, "slide_in 1 %lu",
-                         n);
+                snprintf(command, sizeof command,
+                         "indent::slide_lines_in 1 %lu", n);
                 CHECK(editor_command(&editor, command) == 0);
                 got = contents(&editor);
                 got_plain = stripped(got);
                 CHECK_TEXT(got_plain, plain);
                 free(got);
                 free(got_plain);
-                snprintf(command, sizeof command, "slide_out 1 %lu",
-                         n);
+                snprintf(command, sizeof command,
+                         "indent::slide_lines_out 1 %lu", n);
                 CHECK(editor_command(&editor, command) == 0);
                 text_is(&editor, program, where);
             }
@@ -2224,9 +2243,9 @@ test_big(void)
     n = count_lines(program);
     CHECK(n > 40000);
     start(&editor, "shell", program);
-    snprintf(command, sizeof command, "slide_in 1 %lu", n);
+    snprintf(command, sizeof command, "indent::slide_lines_in 1 %lu", n);
     CHECK(editor_command(&editor, command) == 0);
-    snprintf(command, sizeof command, "slide_out 1 %lu", n);
+    snprintf(command, sizeof command, "indent::slide_lines_out 1 %lu", n);
     CHECK(editor_command(&editor, command) == 0);
     text_is(&editor, program, "big shell file after slide in and out");
     editor_free(&editor);
