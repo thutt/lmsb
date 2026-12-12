@@ -752,10 +752,12 @@ test_make_rule(void)
         { "enum a = b : c", 0 }, { ":", 0 }, { "x.o", 0 }, { "x.o:x.c", 0 },
         { "class A.B : C", 0 }, { "'x.o': a", 0 }
     };
+    const struct language *d = lang_set_find(&set, "d");
     size_t i;
 
-    for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
-        if (lang_is_make_rule(cases[i].line, strlen(cases[i].line)) !=
+    CHECK(d != NULL);
+    for (i = 0; i < sizeof cases / sizeof cases[0] && d != NULL; i++) {
+        if (lang_is_make_rule(d, cases[i].line, strlen(cases[i].line)) !=
             cases[i].is_rule) {
             printf("FAILED make rule \"%s\": wanted %d\n", cases[i].line,
                    cases[i].is_rule);

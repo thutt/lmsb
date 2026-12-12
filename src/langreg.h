@@ -106,7 +106,8 @@ lang_interpreter(const struct buffer *buffer, char *name, size_t size);
  * with a slash and a slash, a star or a plus (a comment) is not.
  */
 int
-lang_is_make_rule(const char *text, size_t length);
+lang_is_make_rule(const struct language *lang, const char *text,
+                  size_t length);
 
 
 /*

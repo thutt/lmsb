@@ -141,6 +141,15 @@ Names and files
                               with a comment mark of D is no rule, and so
                               is "import a.b : c;" (a target has a "." or a
                               "/" and no blank inside).  d.lang says it.
+  first-line make-stop BYTE...  The bytes which no line of a rule of make
+                              holds (see unless-first-line make-rule); each
+                              is one byte, quoted when it is a quote, a
+                              space or a mark of the data.  d.lang lists
+                              ; " ' ( ) { }.
+  first-line make-comment WORD...
+                              The starts of a line which is no rule of make
+                              (a blank at the start is no rule as well).
+                              d.lang lists # // /* and /+.
   needs-first-lines include NAME...
                               The language fits a file only when one of its
                               first 100 lines (LANG_FIRST_LINES) is an include

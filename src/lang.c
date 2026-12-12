@@ -271,6 +271,9 @@ lang_free(struct language *lang)
     words_free(&lang->first_line_extensions);
     words_free(&lang->unless_starts);
     words_free(&lang->include_names);
+    for (i = 0; i < FIRST_KINDS; i++) {
+        words_free(&lang->first_line[i]);
+    }
     words_free(&lang->aliases);
     words_free(&lang->indent_after_unmatched);
     free(lang->hook);
@@ -983,6 +986,42 @@ parse_text_block(struct reader *reader, char **args, size_t count)
 }
 
 
+/* Add words to a kind of the first line of a language (the first-line
+ * directive).  A kind of bytes takes only words of one byte each. */
+static int
+first_line_add(struct reader *reader, struct language *lang, const char *kind,
+               char **words, size_t count)
+{
+    static const char *const names[] = {
+        "make-stop", "make-comment"
+    };
+    static const enum first_line_kind kinds[] = {
+        FIRST_MAKE_STOP, FIRST_MAKE_COMMENT
+    };
+    size_t k;
+    size_t i;
+
+    for (k = 0; k < sizeof names / sizeof names[0]; k++) {
+        if (strcmp(kind, names[k]) == 0) {
+            break;
+        }
+    }
+    if (k == sizeof names / sizeof names[0]) {
+        return fail(reader, "unknown kind of first line \"%s\"", kind);
+    }
+    if (kinds[k] == FIRST_MAKE_STOP) {
+        for (i = 0; i < count; i++) {
+            if (strlen(words[i]) != 1) {
+                return fail(reader, "first-line %s takes bytes, not \"%s\"",
+                            kind, words[i]);
+            }
+        }
+    }
+
+    return add_all(reader, &lang->first_line[kinds[k]], words, count);
+}
+
+
 /* The directives of the forms of lang_forms.c which are not lists.  Returns
  * minus one for another name. */
 static int
@@ -1035,6 +1074,9 @@ parse_form(struct reader *reader, const char *name, char **rest, size_t n)
         lang->symbol_mark_count++;
 
         return 0;
+    }
+    if (strcmp(name, "first-line") == 0 && n >= 2) {
+        return first_line_add(reader, lang, rest[0], rest + 1, n - 1);
     }
     if (strcmp(name, "unless-first-line") == 0 && n == 1) {
         if (strcmp(rest[0], "make-rule") != 0) {

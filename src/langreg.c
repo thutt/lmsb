@@ -352,8 +352,44 @@ lang_interpreter(const struct buffer *buffer, char *name, size_t size)
 
 /* ---- The first line which is a rule of make ---- */
 
+/* Whether the text starts with one of the words of the list. */
+static int
+starts_listed(const struct lang_words *words, const char *text, size_t length)
+{
+    size_t i;
+
+    for (i = 0; i < words->count; i++) {
+        size_t size = strlen(words->items[i]);
+
+        if (length >= size && memcmp(text, words->items[i], size) == 0) {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+
+/* Whether the byte is one of the words of the list, which are one byte each.
+ */
+static int
+byte_listed(const struct lang_words *words, char c)
+{
+    size_t i;
+
+    for (i = 0; i < words->count; i++) {
+        if (strlen(words->items[i]) == 1 && words->items[i][0] == c) {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+
 int
-lang_is_make_rule(const char *text, size_t length)
+lang_is_make_rule(const struct language *lang, const char *text,
+                  size_t length)
 {
     size_t words = 0;
     size_t word = 0;
@@ -363,14 +399,16 @@ lang_is_make_rule(const char *text, size_t length)
     while (length > 0 && text[length - 1] == '\r') {
         length--;
     }
-    if (length == 0 || is_blank(text[0]) != 0 || text[0] == '#' ||
-        (length > 1 && text[0] == '/' && strchr("/*+", text[1]) != NULL)) {
+    if (length == 0 || is_blank(text[0]) != 0 ||
+        starts_listed(&lang->first_line[FIRST_MAKE_COMMENT], text,
+                      length) != 0) {
         return 0;
     }
     for (i = 0; i < length; i++) {
         char c = text[i];
 
-        if (c == '\0' || strchr(";\"'(){}", c) != NULL) {
+        if (c == '\0' ||
+            byte_listed(&lang->first_line[FIRST_MAKE_STOP], c) != 0) {
             return 0;
         }
         if (c == ':' && (i + 1 == length || is_blank(text[i + 1]) != 0)) {
@@ -446,7 +484,7 @@ lang_registry_excluded(const struct language *lang,
     text = buffer_line_text(buffer, 0, &length);
 
     return (lang->unless_make_rule != 0 &&
-            lang_is_make_rule(text, length) != 0) ||
+            lang_is_make_rule(lang, text, length) != 0) ||
         starts_with_word(lang, text, length) != 0;
 }
 
