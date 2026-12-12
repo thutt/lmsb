@@ -61,6 +61,8 @@ module autosave {
     int retry;              // Map: number of a buffer to the time of the next
                             // try after a failed write.
     int written;            // Map: number of a buffer to its recovery file.
+    int offered;            // Map: number of a buffer to its recovery file.
+                            // The file was offered and is not recovered.
     int timer;              // The number of the running timer, or 0.
     int started;            // Whether the event startup has been delivered.
 
@@ -238,6 +240,7 @@ module autosave {
         }
         map_remove(dirty, str(id));
         map_remove(retry, str(id));
+        map_remove(offered, str(id));
     }
 
 
@@ -406,13 +409,29 @@ module autosave {
     }
 
 
-    /* The event shutdown: a normal exit leaves no recovery file. */
+    /* The event shutdown: a normal exit leaves no recovery file.  A file
+     * which was offered at the start or when it was opened, and not recovered,
+     * is removed too. */
     void on_shutdown(void)
     {
         list ids;
+        string path;
         int at;
         int count;
+        int secs;
+        int nsecs;
 
+        ids = map_keys(offered);
+        count = list_count(ids);
+        at = 1;
+        while (at <= count) {
+            path = map_get(offered, list_get(ids, at));
+            if (file_mtime(path, secs, nsecs)) {
+                delete_file(path, 0);
+            }
+            map_remove(offered, list_get(ids, at));
+            at += 1;
+        }
         ids = map_keys(written);
         count = list_count(ids);
         at = 1;
@@ -485,9 +504,11 @@ module autosave {
             set_modified(1);
             attach_buffer(current);
             map_set(written, str(id), recovery);
+            map_remove(offered, str(id));
             message("Recovered the autosaved text.");
         } else if (key == 'n') {
             delete_file(recovery, 0);
+            map_remove(offered, str(id));
         }
     }
 
@@ -499,13 +520,16 @@ module autosave {
         string name;
         string file;
         string question;
+        string recovery;
         int modified;
         int scratch;
         int views;
 
-        if (pending(id) == "") {
+        recovery = pending(id);
+        if (recovery == "") {
             return;
         }
+        map_set(offered, str(id), recovery);
         inq_buffer_info(id, name, file, modified, scratch, views);
         question = "A recovery file exists for " + file +
                    ".  Recover it? (y/n/Esc)";
@@ -555,6 +579,7 @@ module autosave {
             dirty = map_new();
             retry = map_new();
             written = map_new();
+            offered = map_new();
             ready = 1;
             event_register("buffer_changed", "autosave::on_changed");
             event_register("file_saved", "autosave::on_saved");
