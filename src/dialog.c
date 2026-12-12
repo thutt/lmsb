@@ -2633,13 +2633,23 @@ labelled_field(const struct dialog *dialog, int x, int y)
 }
 
 
-/* Give the focus to the first defined control which can take it, if the
- * dialog has one. */
+/* Give the focus to the first defined control which can take it after the
+ * control which has the focus, or else to the first one of the dialog, if
+ * there is one.  The space bar goes from a color field to the grid, which
+ * is the defined control that comes after the fields that set it. */
 static void
 focus_first_custom(struct dialog *dialog)
 {
     int i;
 
+    for (i = dialog->focus + 1; i < dialog->count; i++) {
+        if (dialog->controls[i].type == CONTROL_CUSTOM &&
+            focusable(&dialog->controls[i]) != 0) {
+            dialog->focus = i;
+
+            return;
+        }
+    }
     for (i = 0; i < dialog->count; i++) {
         if (dialog->controls[i].type == CONTROL_CUSTOM &&
             focusable(&dialog->controls[i]) != 0) {
