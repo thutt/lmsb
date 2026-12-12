@@ -3524,6 +3524,30 @@ C218 open    [R1 p5] The tramp-like file system still has C code.  Move
              filewatch.h, macro_dir.c, macro_files.c, macro_build.c,
              macro_windows.c, editor.c, main.c, xfront.c and others) keep
              only the hooks.  Owner, 2026-12-11: punt for now, priority 5.
+             Job C218 (branch c218-farm, 2026-12-12): the design of the ssh
+             service is settled (C167 and the decision of 2026-12-09 that
+             the question service of ssh stays in C), so the job goes on.
+             Moved: the command line of a command in the directory of a
+             file on the other end is made by the macro
+             remote::file_command_line (macros/remote.cb); the C code
+             (macro_build.c remote_line) only passes the whole name and the
+             command.  The directory split
+             that C did is gone.  Test: test_file_command_line in
+             tests/test_remdir.c.  Stays in C: src/askpass.[ch],
+             askpass_main.c, askdialog.[ch], macro_askpass.c (a process and
+             a socket: the decision above); src/remname.[ch] (remote_is_name,
+             remote_parse, remote_prefix, remote_present: string predicates
+             and the C callers of macro_dir.c, macro_windows.c, macro_config.c,
+             dircache.c and macro_term.c still need them, and moving them is
+             the next job); src/dircache.[ch] (the cache is read by C code
+             that cannot wait for a macro; general, but not yet moved).
+             Open question for the owner: whether the C callers of
+             remote_is_name may ask the macro module instead, which costs a
+             macro call in the path of dired and the file dialog.
+             Remaining: the hooks of the files listed above keep their C
+             calls to remname.h.  Test names of the list (test_remote,
+             test_remname) do not exist; the tests are test_remdir,
+             test_remstand, test_askpass, test_askdialog, test_dircache.
 
 Modules to reimplement (details in the module notes)
 ------------------------------------------------------

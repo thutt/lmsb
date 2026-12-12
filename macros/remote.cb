@@ -1283,6 +1283,36 @@ module remote {
 
 
     /*
+     * The command line for a command in the directory of a file on the
+     * other end: the directory is the part of the path before its last
+     * slash ("." when there is no slash, "/" for a file in the root).  The
+     * name is checked first; a reason which cannot be used starts with "!".
+     */
+    string file_command_line(string name, string command, int terminal)
+    {
+        string why;
+        string path;
+        int at;
+
+        why = check_name(name);
+        if (why != "") {
+            return "!" + why;
+        }
+        path = path_of(name);
+        at = rindex(path, "/");
+        if (at == 0) {
+            return command_line(host_of(name), ".", command, terminal);
+        }
+        if (at == 1) {
+            return command_line(host_of(name), "/", command, terminal);
+        }
+
+        return command_line(host_of(name), substr(path, 1, at - 1), command,
+                            terminal);
+    }
+
+
+    /*
      * Read a directory for the editor: its entries go to the cache which
      * dired, the completion of names and file_stat use (dircache_put), and
      * then the macro command is called with four arguments: 1 or 0 (the read

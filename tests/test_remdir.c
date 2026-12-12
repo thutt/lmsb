@@ -1832,6 +1832,67 @@ command_line(const char *directory, const char *command, int terminal,
 }
 
 
+/* The line which the macro module remote gives for a command in the
+ * directory of a file on the other end (remote::file_command_line).  "line"
+ * is from malloc.  Returns 0, or 1 when the module answers with a reason. */
+static int
+file_command_line(const char *name, char **line)
+{
+    struct macro_value result;
+    struct macro_error error;
+    char text[PATH_MAX * 3];
+    int failed;
+
+    snprintf(text, sizeof text, "remote::file_command_line \"%s\" \"ls\" 0",
+             name);
+    memset(&result, 0, sizeof result);
+    failed = macro_execute(ed.engine, text, &result, &error) != 0 ||
+        result.type != MACRO_STRING || result.s[0] == '!';
+    *line = failed == 0 ? malloc(strlen(result.s) + 1) : NULL;
+    if (*line != NULL) {
+        memcpy(*line, result.s, strlen(result.s) + 1);
+    } else if (failed == 0) {
+        failed = 1;
+    }
+    macro_value_clear(&result);
+
+    return failed;
+}
+
+
+/* The command of a file is the command of its directory: the directory is
+ * the part of the path before the last slash, "." without a slash, and "/"
+ * for a file in the root.  A name which cannot be used gives a reason. */
+static void
+test_file_command_line(void)
+{
+    char *file = NULL;
+    char *dir = NULL;
+
+    CHECK(file_command_line("/ssh:kplain:/x/y.txt", &file) == 0);
+    CHECK(command_line("/x", "ls", 0, &dir) == 0);
+    CHECK(file != NULL && dir != NULL && strcmp(file, dir) == 0);
+    free(file);
+    free(dir);
+    file = NULL;
+    dir = NULL;
+    CHECK(file_command_line("/ssh:kplain:/y.txt", &file) == 0);
+    CHECK(command_line("/", "ls", 0, &dir) == 0);
+    CHECK(file != NULL && dir != NULL && strcmp(file, dir) == 0);
+    free(file);
+    free(dir);
+    file = NULL;
+    dir = NULL;
+    CHECK(file_command_line("/ssh:kplain:y.txt", &file) == 0);
+    CHECK(command_line(".", "ls", 0, &dir) == 0);
+    CHECK(file != NULL && dir != NULL && strcmp(file, dir) == 0);
+    free(file);
+    free(dir);
+    CHECK(file_command_line("/ssh:-bad:/x/y.txt", &file) == 1);
+    CHECK(file_command_line("/ssh:kplain:", &file) == 1);
+}
+
+
 /* The line of a terminal on the other end: ssh makes a terminal there, and
  * the program runs in the directory which was named. */
 static void
@@ -2340,6 +2401,7 @@ main(void)
     test_dired_remote_gaps();
     test_commands();
     test_terminal_line();
+    test_file_command_line();
     test_table_build();
     test_session();
     test_session_failure();

@@ -76,29 +76,23 @@ file_name(const struct macro_call *call)
 }
 
 
-int
-macro_remote_line(struct macro_call *call, const char *host,
-                  const char *directory, const char *command, int terminal,
-                  char **line, char *message, size_t size)
+/* Calls a function of the module remote which returns the command line of
+ * a remote command, with the arguments in "extra" (which are cleared here).
+ * The line is from malloc; "message" gets the reason when there is none. */
+static int
+run_remote_line(struct macro_call *call, const char *function,
+                struct macro_arg *extra, size_t count, char **line,
+                char *message, size_t size)
 {
-    struct macro_arg extra[4];
     struct macro_value result;
     size_t i;
     int rc;
 
     *line = NULL;
-    memset(extra, 0, sizeof extra);
     memset(&result, 0, sizeof result);
-    macro_value_set_string(&extra[0].value, host);
-    macro_value_set_string(&extra[1].value, directory);
-    macro_value_set_string(&extra[2].value, command);
-    macro_value_set_int(&extra[3].value, terminal);
-    for (i = 0; i < 4; i++) {
-        extra[i].present = 1;
-    }
-    rc = macro_run_command(call->engine, call->node, NULL,
-                           "remote::command_line", extra, 4, &result);
-    for (i = 0; i < 4; i++) {
+    rc = macro_run_command(call->engine, call->node, NULL, function, extra,
+                           count, &result);
+    for (i = 0; i < count; i++) {
         macro_value_clear(&extra[i].value);
     }
     if (rc != 0 || result.type != MACRO_STRING) {
@@ -128,6 +122,51 @@ macro_remote_line(struct macro_call *call, const char *host,
 }
 
 
+int
+macro_remote_line(struct macro_call *call, const char *host,
+                  const char *directory, const char *command, int terminal,
+                  char **line, char *message, size_t size)
+{
+    struct macro_arg extra[4];
+    size_t i;
+
+    memset(extra, 0, sizeof extra);
+    macro_value_set_string(&extra[0].value, host);
+    macro_value_set_string(&extra[1].value, directory);
+    macro_value_set_string(&extra[2].value, command);
+    macro_value_set_int(&extra[3].value, terminal);
+    for (i = 0; i < 4; i++) {
+        extra[i].present = 1;
+    }
+
+    return run_remote_line(call, "remote::command_line", extra, 4, line,
+                           message, size);
+}
+
+
+/* The command line of a command in the directory of a file on another
+ * computer, given the whole name of the file (see remote::file_command_line).
+ * Returns zero with the line from malloc, or nonzero with a sentence. */
+static int
+remote_file_line(struct macro_call *call, const char *name,
+                 const char *command, char **line, char *message, size_t size)
+{
+    struct macro_arg extra[3];
+    size_t i;
+
+    memset(extra, 0, sizeof extra);
+    macro_value_set_string(&extra[0].value, name);
+    macro_value_set_string(&extra[1].value, command);
+    macro_value_set_int(&extra[2].value, 0);
+    for (i = 0; i < 3; i++) {
+        extra[i].present = 1;
+    }
+
+    return run_remote_line(call, "remote::file_command_line", extra, 3, line,
+                           message, size);
+}
+
+
 /*
  * When the file of the buffer has a remote name (/ssh:HOST:/PATH), the line
  * which runs "command" on the other computer, in the directory of the file,
@@ -140,29 +179,13 @@ remote_line(struct macro_call *call, const char *command, char **line,
             char *message, size_t size)
 {
     const char *name = file_name(call);
-    char host[HOST_MAX];
-    char path[PATH_MAX];
-    char *slash;
 
     *line = NULL;
     if (name == NULL || remote_is_name(name) == 0) {
         return 0;
     }
-    if (remote_parse(name, host, sizeof host, path, sizeof path, message,
-                     size) != 0) {
-        return 1;
-    }
-    slash = strrchr(path, '/');
-    if (slash == NULL) {
-        snprintf(path, sizeof path, ".");
-    } else if (slash == path) {
-        slash[1] = '\0';
-    } else {
-        *slash = '\0';
-    }
 
-    return macro_remote_line(call, host, path, command, 0, line, message,
-                             size);
+    return remote_file_line(call, name, command, line, message, size);
 }
 
 
