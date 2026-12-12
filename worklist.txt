@@ -3129,8 +3129,17 @@ C200b done   [R1 p3] Move the sample and role list onto the control type of C200
              in the .lang data (interpreters and fsharp stay as they are, see
              the commit messages); lmsb-build verify exit 0 on c800891.
 
-C200c open   [R1 p3] Delete the C code that the moves of C200a and C200b replace.
-             Tests: the unit tests and the window scripts of both.
+C200c done   [R1 p3] Delete the C code that the moves of C200a and C200b replace.
+             Tests: the unit tests and the window scripts of both.  Done
+             2026-12-12 on the branch c200b-farm: an audit found no C left
+             for the moves.  The grid and swatch C went in C200a; the sample
+             and role list C went in C200b; the language words are in the
+             .lang data, and the C that reads them is reached (langreg.c).
+             The interpreters stay in C.  The unit tests test_dialog,
+             test_macro_dialog, test_colorcmd, test_lang, test_langreg and
+             test_langclasses and the window scripts xcolorgrid, xroles,
+             xdialogwheel, xlangcfg and xlangall exit 0; lmsb-build verify
+             exit 0 on 6845653.
 
 C201 partly  [R1 p3] Move the language rules into macros [L].  Comment blocks,
              templates, brackets and the routine list of lang_edit.c and
