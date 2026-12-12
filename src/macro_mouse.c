@@ -69,7 +69,8 @@ prim_inq_mouse(struct macro_call *call)
 /* inq_mouse_state (out down, out dragging, out column, out row, out clicks,
  * out mods): the state of the click machine.  down is the button which is
  * held (1 to 3) or 0; dragging is 1 while a button is held and the pointer
- * has left the cell of the press; column and row (from one) are the cell of the press, clicks its
+ * has left the cell of the press; column and row (from one) are the cell
+ * of the press, clicks its
  * number (1 to 3) and mods its modifiers (1 Shift, 2 Ctrl, 4 Alt).  Returns 1
  * while a button is held, else 0; the place, the number and the modifiers of
  * the last press stay after the release. */
@@ -152,11 +153,12 @@ prim_mouse_word(struct macro_call *call)
 }
 
 
-/* mouse_line (): mark the line of the cursor.  Returns 1. */
+/* mouse_set_made (made): say whether the mark is one which the mouse
+ * made.  Returns 1. */
 static int
-prim_mouse_line(struct macro_call *call)
+prim_mouse_set_made(struct macro_call *call)
 {
-    mouse_do_line(editor_of(call));
+    editor_of(call)->mouse->made = conv_int(macro_arg_int(call, 0)) != 0;
 
     return macro_return_int(call, 1);
 }
@@ -352,7 +354,6 @@ static const struct macro_primitive primitives[] = {
     { "mouse_goto", "", prim_mouse_goto },
     { "mouse_extend", "", prim_mouse_extend },
     { "mouse_word", "", prim_mouse_word },
-    { "mouse_line", "", prim_mouse_line },
     { "mouse_drag", "i", prim_mouse_drag },
     { "mouse_paste", "i", prim_mouse_paste },
     { "mouse_primary", "", prim_mouse_primary },
@@ -360,6 +361,7 @@ static const struct macro_primitive primitives[] = {
     { "mouse_default", "is", prim_mouse_default },
     { "mouse_place", "", prim_mouse_place },
     { "mouse_made", "", prim_mouse_made },
+    { "mouse_set_made", "i", prim_mouse_set_made },
     { "mouse_title", "", prim_mouse_title },
     { "mouse_edge_split", "", prim_mouse_edge_split },
     { "mouse_grab", "i", prim_mouse_grab },

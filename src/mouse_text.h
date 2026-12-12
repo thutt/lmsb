@@ -86,10 +86,6 @@ int
 mouse_do_word(struct macro_editor *me);
 
 
-/* Mark the line of the cursor. */
-void
-mouse_do_line(struct macro_editor *me);
-
 
 /* A drag: the pointer is at a cell.  "kind" is the kind of mark to start (the
  * numbers of marks.h; zero takes the one of the press). */

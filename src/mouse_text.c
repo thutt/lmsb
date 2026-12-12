@@ -234,18 +234,6 @@ mouse_do_word(struct macro_editor *me)
 }
 
 
-void
-mouse_do_line(struct macro_editor *me)
-{
-    struct mouse *mouse = mouse_of(me);
-    struct view *view = me->marks->view;
-
-    marks_drop(&me->marks->marks, MARK_LINE, view->line, view->column);
-    mouse->made = 1;
-    mouse_do_publish(me);
-}
-
-
 /* The text place of a cell of the current window while dragging, scrolling
  * when the pointer is beyond the top or the bottom. */
 static void

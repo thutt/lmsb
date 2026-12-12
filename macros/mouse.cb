@@ -46,6 +46,15 @@ module mouse {
     }
 
 
+    /* Mark the line of the cursor and make it the primary selection. */
+    void select_line(void)
+    {
+        drop_anchor(3);
+        mouse_set_made(1);
+        mouse_primary();
+    }
+
+
     /* The default for a press of any button, single, double or triple. */
     void default_press(void)
     {
@@ -109,7 +118,7 @@ module mouse {
         if (clicks == 2) {
             mouse_word();
         } else if (clicks == 3) {
-            mouse_line();
+            select_line();
         }
     }
 
@@ -186,7 +195,7 @@ module mouse {
     void line_here(void)
     {
         mouse_goto();
-        mouse_line();
+        select_line();
     }
 
 

@@ -249,17 +249,6 @@ Result: 1.
 Messages: none.
 Related: {c:mouse_title}, {x:prog-primitives-mouse-mouse-title}.
 
-.h3 mouse_line [prog-primitives-mouse-mouse-line]
-Marks the line of the cursor as a line mark and makes it the primary
-selection.
-.code
-mouse_line ()
-.end
-Arguments: none.
-Result: 1.
-Messages: none.
-Related: {c:mouse_goto}, {x:prog-primitives-mouse-mouse-goto}.
-
 .h3 mouse_made [prog-primitives-mouse-mouse-made]
 Whether the mark is one which the mouse made.
 .code
@@ -286,7 +275,19 @@ Argument | Type
 .end
 Result: true, or false if there is no such selection.
 Messages: none.
-Related: {c:mouse_line}, {x:prog-primitives-mouse-mouse-line}.
+Related: {c:mouse_primary}, {x:prog-primitives-mouse-mouse-primary}.
+
+.h3 mouse_set_made [prog-primitives-mouse-mouse-set-made]
+Says whether the mark is one which the mouse made.
+.code
+mouse_set_made (int made)
+.end
+The macro module mouse marks a line with drop_anchor and then calls
+this primitive and mouse_primary, as a triple click does.
+Arguments: {c:made}, an int: 1 for a mark which the mouse made, else 0.
+Result: 1.
+Messages: none.
+Related: {c:mouse_made}, {x:prog-primitives-mouse-mouse-made}.
 
 .h3 mouse_place [prog-primitives-mouse-mouse-place]
 Puts the cursor at the last event and keeps the mark.
