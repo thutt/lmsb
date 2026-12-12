@@ -145,6 +145,38 @@ there are already sixteen types.
 Messages: none.
 Related: {c:dialog_run}, {x:prog-primitives-dialogs-dialog-run}.
 
+.h3 dialog_caption [prog-primitives-dialogs-dialog-caption]
+The caption of a field: the text of the label to its left, without the
+hot key mark and the colon.  A field without a label gives its name.
+.code
+dialog_caption (int handle, string name, out string caption)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:handle} | an int
+{c:name} | a string
+.end
+Result: true, or an error if there is no such control.
+Messages: none.
+Related: {c:dialog_get}, {x:prog-primitives-dialogs-dialog-get}.
+
+.h3 dialog_color_of [prog-primitives-dialogs-dialog-color-of]
+The number which a color field or an int field holds, or minus one for a
+field which holds no number from 0 to 255, or a control which is no field.
+.code
+dialog_color_of (int handle, string name)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:handle} | an int
+{c:name} | a string
+.end
+Result: the number, or minus one; an error if there is no such control.
+Messages: none.
+Related: {c:dialog_get_int}, {x:prog-primitives-dialogs-dialog-get-int}.
+
 .h3 dialog_create [prog-primitives-dialogs-dialog-create]
 Makes the dialog.
 .code
@@ -158,6 +190,22 @@ Argument | Type
 Result: Its handle, from 1.
 Messages: none.
 Related: {c:dialog_focus}, {x:prog-primitives-dialogs-dialog-focus}.
+
+.h3 dialog_field_kind [prog-primitives-dialogs-dialog-field-kind]
+The kind of a control which a palette may set: 1 for a color field, 2 for
+an int field, 0 for any other control.
+.code
+dialog_field_kind (int handle, string name)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:handle} | an int
+{c:name} | a string
+.end
+Result: the kind, an int; an error if there is no such control.
+Messages: none.
+Related: {c:dialog_get_int}, {x:prog-primitives-dialogs-dialog-get-int}.
 
 .h3 dialog_focus [prog-primitives-dialogs-dialog-focus]
 The name of the field which has the focus, or which had it when the dialog
@@ -250,6 +298,28 @@ Result: true.  An error if there is no such control, the place is not in it,
 or the role is not 0 to 3.
 Messages: none.
 Related: {c:dialog_run}, {x:prog-primitives-dialogs-dialog-run}.
+
+.h3 dialog_palette [prog-primitives-dialogs-dialog-palette]
+Draws the 256 colors of a palette control at a place counted from the top
+left of the control, with the cursor on the color given.  The control is
+the one made by the description keyword control with a palette type.  The
+place must fit 32 by 16 cells.  Only while the dialog is drawn.
+.code
+dialog_palette (int handle, string name, int cursor, int left, int top)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:handle} | an int
+{c:name} | a string
+{c:cursor} | an int, 0 to 255
+{c:left} | an int
+{c:top} | an int
+.end
+Result: true; an error if there is no such control or the place does not fit.
+Messages: none.
+Related: {c:control_type_define},
+{x:prog-primitives-dialogs-control-type-define}.
 
 .h3 dialog_run [prog-primitives-dialogs-dialog-run]
 Shows the dialog and waits.  The name of the button which ended it goes into
@@ -365,6 +435,22 @@ Argument | Type
 Result: true.  An error if there is no such control.
 Messages: none.
 Related: {c:dialog_state_get}, {x:prog-primitives-dialogs-dialog-state-get}.
+
+.h3 dialog_target [prog-primitives-dialogs-dialog-target]
+The name of the field which a palette sets: the focused field if it takes a
+color, else the field which had the focus last.  Empty if no field takes a
+color.
+.code
+dialog_target (int handle, out string name)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:handle} | an int
+.end
+Result: true.
+Messages: none.
+Related: {c:dialog_focus}, {x:prog-primitives-dialogs-dialog-focus}.
 
 .h3 menu_run [prog-primitives-dialogs-menu-run]
 A pop-up menu in the middle of the screen.  The entries are strings: & marks

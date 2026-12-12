@@ -1625,11 +1625,153 @@ prim_dialog_state_set(struct macro_call *call)
 }
 
 
+/* dialog_palette (handle, name, cursor, left, top): draws the palette of the
+ * 256 colors in a control of a defined type, with the cursor on the number
+ * given, from the place counted from the top left of the control.  Returns
+ * true, or an error if there is no such control or the place does not fit. */
+static int
+prim_dialog_palette(struct macro_call *call)
+{
+    struct macro_dialog *state = state_of(call);
+    struct dialog *dialog;
+
+    if (state == NULL) {
+        return 1;
+    }
+    dialog = dialog_of(call, state, macro_arg_int(call, 0));
+    if (dialog == NULL) {
+        return 1;
+    }
+    if (dialog_palette(dialog, macro_arg_string(call, 1),
+                       conv_int(macro_arg_int(call, 2)),
+                       conv_int(macro_arg_int(call, 3)),
+                       conv_int(macro_arg_int(call, 4))) != 0) {
+        return macro_fail(call, "The dialog has no control %s for a palette "
+                          "at that place.", macro_arg_string(call, 1));
+    }
+
+    return macro_return_bool(call, 1);
+}
+
+
+/* dialog_target (handle, out name): the name of the field which a palette
+ * sets, or the empty string if no field takes a color.  Returns 1. */
+static int
+prim_dialog_target(struct macro_call *call)
+{
+    struct macro_dialog *state = state_of(call);
+    struct dialog *dialog;
+    char name[DIALOG_LABEL];
+
+    if (state == NULL) {
+        return 1;
+    }
+    dialog = dialog_of(call, state, macro_arg_int(call, 0));
+    if (dialog == NULL) {
+        return 1;
+    }
+    dialog_target_name(dialog, name, sizeof name);
+    if (macro_out_string(call, 1, name) != 0) {
+        return 1;
+    }
+
+    return macro_return_int(call, 1);
+}
+
+
+/* dialog_caption (handle, name, out text): the caption of a field, which is
+ * the text of its label without the hot key and the colon.  Returns true, or
+ * an error if there is no such field. */
+static int
+prim_dialog_caption(struct macro_call *call)
+{
+    struct macro_dialog *state = state_of(call);
+    struct dialog *dialog;
+    char text[DIALOG_LABEL];
+
+    if (state == NULL) {
+        return 1;
+    }
+    dialog = dialog_of(call, state, macro_arg_int(call, 0));
+    if (dialog == NULL) {
+        return 1;
+    }
+    if (dialog_caption_of(dialog, macro_arg_string(call, 1), text,
+                          sizeof text) != 0) {
+        return macro_fail(call, "The dialog has no field %s.",
+                          macro_arg_string(call, 1));
+    }
+    if (macro_out_string(call, 2, text) != 0) {
+        return 1;
+    }
+
+    return macro_return_bool(call, 1);
+}
+
+
+/* dialog_color_of (handle, name): the number which a color or an int field
+ * holds, or minus one if it holds none or is no field.  An error if there is
+ * no such control. */
+static int
+prim_dialog_color_of(struct macro_call *call)
+{
+    struct macro_dialog *state = state_of(call);
+    struct dialog *dialog;
+    int64_t value = -1;
+
+    if (state == NULL) {
+        return 1;
+    }
+    dialog = dialog_of(call, state, macro_arg_int(call, 0));
+    if (dialog == NULL) {
+        return 1;
+    }
+    if (dialog_color_of(dialog, macro_arg_string(call, 1), &value) != 0) {
+        return macro_fail(call, "The dialog has no control %s.",
+                          macro_arg_string(call, 1));
+    }
+
+    return macro_return_int(call, value);
+}
+
+
+/* dialog_field_kind (handle, name): the kind of a control which may be a
+ * field of a grid: 1 for a color field, 2 for an int field, 0 for any other
+ * control.  An error if there is no such control. */
+static int
+prim_dialog_field_kind(struct macro_call *call)
+{
+    struct macro_dialog *state = state_of(call);
+    struct dialog *dialog;
+    int kind;
+
+    if (state == NULL) {
+        return 1;
+    }
+    dialog = dialog_of(call, state, macro_arg_int(call, 0));
+    if (dialog == NULL) {
+        return 1;
+    }
+    kind = dialog_field_kind(dialog, macro_arg_string(call, 1));
+    if (kind < 0) {
+        return macro_fail(call, "The dialog has no control %s.",
+                          macro_arg_string(call, 1));
+    }
+
+    return macro_return_int(call, kind);
+}
+
+
 static const struct macro_primitive primitives[] = {
     { "control_type_define", "ssssss", prim_control_type_define },
     { "dialog_paint", "isiisi", prim_dialog_paint },
     { "dialog_state_get", "is", prim_dialog_state_get },
     { "dialog_state_set", "isi", prim_dialog_state_set },
+    { "dialog_palette", "isiii", prim_dialog_palette },
+    { "dialog_target", "iS", prim_dialog_target },
+    { "dialog_caption", "isS", prim_dialog_caption },
+    { "dialog_color_of", "is", prim_dialog_color_of },
+    { "dialog_field_kind", "is", prim_dialog_field_kind },
     { "dialog_create", "s", prim_dialog_create },
     { "dialog_run", "iS", prim_dialog_run },
     { "dialog_get", "isS", prim_dialog_get },

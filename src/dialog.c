@@ -4186,3 +4186,115 @@ dialog_state_set(struct dialog *dialog, const char *name, int64_t value)
 
     return 0;
 }
+
+
+/* The index of a control of the dialog, or minus one. */
+static int
+control_index(const struct dialog *dialog, const struct control *control)
+{
+    int i;
+
+    for (i = 0; i < dialog->count; i++) {
+        if (&dialog->controls[i] == control) {
+            return i;
+        }
+    }
+
+    return -1;
+}
+
+
+int
+dialog_palette(const struct dialog *dialog, const char *name, int cursor,
+               int left, int top)
+{
+    const struct control *control = find_control(dialog, name);
+    struct screen *surface;
+    uint8_t cursor_role;
+    int x;
+    int y;
+    int row;
+    int column;
+    int i;
+
+    if (control == NULL || control->type != CONTROL_CUSTOM ||
+        dialog->layer == NULL || cursor < 0 || cursor >= GRID_CELLS ||
+        left < 0 || top < 0 || left + GRID_WIDTH > control->width ||
+        top + GRID_SIDE > control->height) {
+        return 1;
+    }
+    surface = dialog->layer->surface;
+    x = control->x + LEFT_MARGIN + left;
+    y = control->y + TOP_MARGIN + top;
+    row = cursor / GRID_SIDE;
+    column = cursor % GRID_SIDE;
+    cursor_role = colors_role_on_entry(LAYER_TEXT, conv_uint(cursor));
+    for (i = 0; i < GRID_CELLS; i++) {
+        screen_fill(surface, x + (i % GRID_SIDE) * GRID_CELL_WIDTH,
+                    y + i / GRID_SIDE, GRID_CELL_WIDTH, 1, ' ', LAYER_TEXT);
+    }
+    screen_put(surface, x + column * GRID_CELL_WIDTH, y + row, '[',
+               cursor_role);
+    screen_put(surface, x + column * GRID_CELL_WIDTH + 1, y + row, ']',
+               cursor_role);
+    surface->grid_table = colors_active()->table;
+    add_control(dialog, SCREEN_CTL_GRID, x, y, GRID_WIDTH, GRID_SIDE,
+                control_index(dialog, control) == dialog->focus ?
+                SCREEN_CTL_FOCUS : 0, column, row);
+
+    return 0;
+}
+
+
+int
+dialog_target_name(const struct dialog *dialog, char *text, size_t size)
+{
+    int target = grid_target(dialog);
+
+    snprintf(text, size, "%s",
+             target >= 0 ? dialog->controls[target].name : "");
+
+    return 0;
+}
+
+
+int
+dialog_caption_of(const struct dialog *dialog, const char *name, char *text,
+                  size_t size)
+{
+    const struct control *control = find_control(dialog, name);
+
+    if (control == NULL || control->type == CONTROL_TEXT) {
+        return 1;
+    }
+    field_caption(dialog, control_index(dialog, control), text, size);
+
+    return 0;
+}
+
+
+int
+dialog_color_of(const struct dialog *dialog, const char *name, int64_t *value)
+{
+    const struct control *control = find_control(dialog, name);
+
+    if (control == NULL) {
+        return 1;
+    }
+    *value = takes_color(control) != 0 ? field_color(control) : -1;
+
+    return 0;
+}
+
+
+int
+dialog_field_kind(const struct dialog *dialog, const char *name)
+{
+    const struct control *control = find_control(dialog, name);
+
+    if (control == NULL) {
+        return -1;
+    }
+
+    return field_kind(control);
+}

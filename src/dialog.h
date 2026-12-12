@@ -242,4 +242,48 @@ dialog_state_get(const struct dialog *dialog, const char *name,
 int
 dialog_state_set(struct dialog *dialog, const char *name, int64_t value);
 
+/*
+ * Draw the palette of the 256 colors in a control of a defined type: the
+ * cells start at a place (left and top) counted from the top left of the
+ * control, the cursor is at the number given (0 to 255), and the control is
+ * the grid of the colors which the front end paints.  The control must hold
+ * 32 by 16 cells from that place.  Returns zero, or nonzero if there is no such
+ * control or the place does not fit.  Only while the dialog is drawn.
+ */
+int
+dialog_palette(const struct dialog *dialog, const char *name, int cursor,
+               int left, int top);
+
+/*
+ * The name of the field which a palette sets: the focused field if it takes a
+ * color, else the field which had the focus last.  The name is empty if no
+ * field takes a color.  Returns zero.
+ */
+int
+dialog_target_name(const struct dialog *dialog, char *text, size_t size);
+
+/*
+ * The caption of a field: the text of the label to its left, without the hot
+ * key mark and the colon.  Returns zero, or nonzero if there is no such field.
+ */
+int
+dialog_caption_of(const struct dialog *dialog, const char *name, char *text,
+                  size_t size);
+
+/*
+ * The number of a color or int field, or minus one for a field which holds no
+ * number from 0 to 255 or a control which is no field.  Returns zero, or
+ * nonzero if there is no such control.
+ */
+int
+dialog_color_of(const struct dialog *dialog, const char *name, int64_t *value);
+
+/*
+ * The kind of a control which may be a field of a grid: 1 for a color field,
+ * 2 for an int field and 0 for any other control.  Returns minus one if there
+ * is no such control.
+ */
+int
+dialog_field_kind(const struct dialog *dialog, const char *name);
+
 #endif

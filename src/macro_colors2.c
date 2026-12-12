@@ -641,6 +641,28 @@ prim_color_role_list(struct macro_call *call)
 }
 
 
+/* color_name (entry, name): the name of a palette color (0 to 255) as the
+ * dialogs show it: its X11 name when it has one, else #rrggbb.  Returns true,
+ * or false for an entry out of range. */
+static int
+prim_color_name(struct macro_call *call)
+{
+    int64_t entry = macro_arg_int(call, 0);
+    char text[40];
+
+    if (entry < 0 || entry >= COLOR_LIMIT) {
+        return macro_return_bool(call, false);
+    }
+    colors_format_name(&colors_active()->table[conv_uint(entry)], text,
+                       sizeof text);
+    if (macro_out_string(call, 1, text) != 0) {
+        return 1;
+    }
+
+    return macro_return_bool(call, true);
+}
+
+
 static const struct macro_primitive primitives[] = {
     { "color_role_entry", "si", prim_color_role_entry },
     { "color_role_list", "iS", prim_color_role_list },
@@ -653,7 +675,8 @@ static const struct macro_primitive primitives[] = {
     { "color_overrides_clear", "", prim_color_overrides_clear },
     { "color_style", "ss", prim_color_style },
     { "color_style_get", "sS", prim_color_style_get },
-    { "color_scheme_list", "iS", prim_color_scheme_list }
+    { "color_scheme_list", "iS", prim_color_scheme_list },
+    { "color_name", "iS", prim_color_name }
 };
 
 

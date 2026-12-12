@@ -42,6 +42,21 @@ Messages: none.
 Related: {c:color_overrides_clear},
 {x:prog-primitives-settings-color-overrides-clear}.
 
+.h3 color_name [prog-primitives-settings-color-name]
+The X11 name of a palette color (0 to 255) as the dialogs show it,
+or #rrggbb for a color which has none.
+.code
+color_name (int entry, out string name)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:entry} | an int, 0 to 255
+.end
+Result: true, or false for an entry out of range.
+Messages: none.
+Related: {c:color_table}, {x:prog-primitives-settings-color-table}.
+
 .h3 color_overrides_clear [prog-primitives-settings-color-overrides-clear]
 Sets every choice kept by {c:color_set_role} to none in the configuration.
 The colors in use do not change until the scheme is read again.
