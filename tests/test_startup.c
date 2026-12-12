@@ -35,6 +35,7 @@
 #include "session_helpers.h"
 
 #include <dirent.h>
+#include <stdint.h>
 
 #ifndef LMSB_MACROS_SOURCE
 #error "the makefile defines LMSB_MACROS_SOURCE"
@@ -826,6 +827,161 @@ test_file_errors(void)
 }
 
 
+/* A module of the test: read_only_of gives 1 when the buffer of a path is
+ * read only, and the probe gives nothing else. */
+static const char open_probe[] =
+    "module open_probe {\n"
+    "    int read_only_of(string path)\n"
+    "    {\n"
+    "        int id = 0;\n"
+    "        int existing = 0;\n"
+    "        int status = 0;\n"
+    "        string text = \"\";\n"
+    "\n"
+    "        status = buffer_open(path, 0, id, text, existing);\n"
+    "        set_buffer(id);\n"
+    "        return bool_to_int(inq_read_only());\n"
+    "    }\n"
+    "}\n";
+
+
+/* Run startup::open_names on the names, and give its result. */
+static int64_t
+call_open(const char *const *names, size_t count, int read_only)
+{
+    struct macro_value args[2];
+    struct macro_value item;
+    struct macro_value result;
+    struct macro_error error;
+    size_t i;
+    int64_t code = -1;
+
+    memset(args, 0, sizeof args);
+    memset(&item, 0, sizeof item);
+    memset(&result, 0, sizeof result);
+    memset(&error, 0, sizeof error);
+    CHECK(macro_value_set_list(&args[0]) == 0);
+    for (i = 0; i < count; i++) {
+        CHECK(macro_value_set_string(&item, names[i]) == 0);
+        CHECK(macro_value_list_append(&args[0], &item) == 0);
+        macro_value_clear(&item);
+    }
+    macro_value_set_bool(&args[1], read_only != 0);
+    CHECK(macro_execute_args(editor.engine, NULL, "startup::open_names",
+                             args, 2, &result, &error) == 0);
+    CHECK(result.type == MACRO_INT);
+    code = result.i;
+    macro_value_clear(&args[0]);
+    macro_value_clear(&args[1]);
+    macro_value_clear(&result);
+
+    return code;
+}
+
+
+/* Whether the buffer of a path is read only; -1 if the probe fails. */
+static int64_t
+read_only_of(const char *path)
+{
+    struct macro_value arg;
+    struct macro_value result;
+    struct macro_error error;
+    int64_t code = -1;
+
+    memset(&arg, 0, sizeof arg);
+    memset(&result, 0, sizeof result);
+    memset(&error, 0, sizeof error);
+    CHECK(macro_value_set_string(&arg, path) == 0);
+    if (macro_execute_args(editor.engine, NULL, "open_probe::read_only_of",
+                           &arg, 1, &result, &error) == 0 &&
+        result.type == MACRO_INT) {
+        code = result.i;
+    }
+    macro_value_clear(&arg);
+    macro_value_clear(&result);
+
+    return code;
+}
+
+
+/*
+ * The names of the command line (startup::open_names): the first file which
+ * opens is shown, the others get buffers of their own (read only when asked),
+ * a directory is shown by dired when it comes first, a name which cannot be
+ * opened is a failure and the others are still opened.  The result is the
+ * kind of what is shown (0 nothing, 1 file, 2 new file, 3 dired) plus 4 for a
+ * failure.
+ */
+static void
+test_open_names(void)
+{
+    char a[PATH_MAX];
+    char b[PATH_MAX];
+    char c[PATH_MAX];
+    char dir[PATH_MAX];
+    char missing[PATH_MAX];
+    char fresh[PATH_MAX];
+    char notdir[PATH_MAX];
+    const char *names[3];
+    struct macro_error error;
+    size_t before;
+
+    setup("");
+    make_file("a.txt", "one\n");
+    make_file("b.txt", "two\n");
+    make_file("c.txt", "three\n");
+    helper_path(work, "a.txt", a, sizeof a);
+    helper_path(work, "b.txt", b, sizeof b);
+    helper_path(work, "c.txt", c, sizeof c);
+    helper_path(work, "sub", dir, sizeof dir);
+    CHECK(mkdir(dir, 0700) == 0);
+    helper_path(work, "missing.txt", missing, sizeof missing);
+    helper_path(work, "fresh.txt", fresh, sizeof fresh);
+    helper_path(a, "x", notdir, sizeof notdir);
+    CHECK(macro_load_string(editor.engine, "open_probe.cb", open_probe,
+                            strlen(open_probe), &error) == 0);
+
+    /* a is shown, b is hidden, and sub gets a dired buffer of its own. */
+    before = bufferlist_count(&editor.buffers);
+    names[0] = a;
+    names[1] = b;
+    names[2] = dir;
+    CHECK(call_open(names, 3, 0) == 1);
+    CHECK(bufferlist_count(&editor.buffers) == before + 2);
+    CHECK(read_only_of(b) == 0);
+
+    /* A name which does not exist is a new file, as on the command line. */
+    names[0] = missing;
+    names[1] = a;
+    CHECK(call_open(names, 2, 0) == 2);
+
+    /* A name which cannot be opened is a failure; the next name is shown. */
+    names[0] = notdir;
+    names[1] = a;
+    CHECK(call_open(names, 2, 0) == 5);
+
+    /* A directory which comes first is shown by dired. */
+    names[0] = dir;
+    names[1] = a;
+    CHECK(call_open(names, 2, 0) == 3);
+
+    /* Nothing opens. */
+    names[0] = notdir;
+    CHECK(call_open(names, 1, 0) == 4);
+
+    /* A new file is shown as a new file. */
+    names[0] = fresh;
+    CHECK(call_open(names, 1, 0) == 2);
+
+    /* With read only, a hidden file is read only. */
+    names[0] = a;
+    names[1] = c;
+    CHECK(call_open(names, 2, 1) == 1);
+    CHECK(read_only_of(c) == 1);
+    teardown();
+}
+
+
 /*
  * The commands on a buffer which has no language, a cancelled choice, the
  * report of a .lang file with an error through startup::problems, and the
@@ -909,6 +1065,7 @@ main(void)
     test_commands();
     test_file_errors();
     test_commands_edges();
+    test_open_names();
     if (failures != 0) {
         printf("test_startup: %d failures\n", failures);
 
