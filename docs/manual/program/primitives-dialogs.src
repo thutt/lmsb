@@ -166,6 +166,23 @@ Result: the number, or minus one; an error if there is no such control.
 Messages: none.
 Related: {c:dialog_get_int}, {x:prog-primitives-dialogs-dialog-get-int}.
 
+.h3 dialog_control_size [prog-primitives-dialogs-dialog-control-size]
+The size of a control in cells, given in the two outputs.
+.code
+dialog_control_size (int handle, string name, out int width, out int height)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:handle} | an int
+{c:name} | a string
+{c:width} | an int, out
+{c:height} | an int, out
+.end
+Result: true, or an error if there is no such control.
+Messages: none.
+Related: {c:dialog_has_control}.
+
 .h3 dialog_create [prog-primitives-dialogs-dialog-create]
 Makes the dialog.
 .code
@@ -262,6 +279,38 @@ checked and 0 when not, a list field, list box and radio group the number of
 the item (from 1; a list box with no selection 0).
 Messages: none.
 Related: {c:dialog_set_int}, {x:prog-primitives-dialogs-dialog-set-int}.
+
+.h3 dialog_has_control [prog-primitives-dialogs-dialog-has-control]
+Whether the dialog has a control of that name.
+.code
+dialog_has_control (int handle, string name)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:handle} | an int
+{c:name} | a string
+.end
+Result: true if there is such a control, else false.
+Messages: none.
+Related: {c:dialog_field_kind}.
+
+.h3 dialog_items [prog-primitives-dialogs-dialog-items]
+Replaces the list items with the items of a control, and returns how many
+there are.  A control with no items, or no control of that name, has none.
+.code
+dialog_items (int handle, string name, out list items)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:handle} | an int
+{c:name} | a string
+{c:items} | a list, out
+.end
+Result: the number of items, an int.
+Messages: none.
+Related: {c:dialog_set_items}.
 
 .h3 dialog_paint [prog-primitives-dialogs-dialog-paint]
 Paints a text in a control of a defined type, from a place counted from the

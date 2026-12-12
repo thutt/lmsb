@@ -328,6 +328,23 @@ Result: How many directories.
 Messages: none.
 Related: {c:language_names}, {x:prog-primitives-languages-language-names}.
 
+.h3 lang_brace_lines [prog-primitives-languages-lang-brace-lines]
+Replaces the list braced with the lines, each with the brace style applied:
+default, knr, allman or whitesmiths, as the lines of a template are given.
+.code
+lang_brace_lines (string style, list lines, out list braced)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:style} | a string
+{c:lines} | a list
+{c:braced} | a list, out
+.end
+Result: the number of lines, an int; an error for a style which is not known.
+Messages: none.
+Related: {c:lang_electric}.
+
 .h3 lang_electric [prog-primitives-languages-lang-electric]
 After a key made its text: if it is one of the "electric" bytes of the
 language and the line is one whose indent depends on its text, the line gets

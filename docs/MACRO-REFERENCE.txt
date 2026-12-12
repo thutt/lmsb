@@ -4998,9 +4998,10 @@ primitive which waits for the person returns 0.
 
   dialog_paint (int handle, string name, int x, int y, string text, int role)
       Paints text in a control of a defined type, at a place counted from the
-      top left of the control, in a role: 0 text, 1 focus, 2 hot key, 3 error.
-      The text is cut at the right edge of the control.  Returns true, or an
-      error if there is no such control or the place is not in it.
+      top left of the control, in a role: 0 text, 1 focus, 2 hot key, 3 error,
+      4 mark (a mix of the disabled and the text color).  The text is cut at
+      the right edge of the control.  Returns true, or an error if there is no
+      such control or the place is not in it.
 
   dialog_paint_colors (int handle, string name, int x, int y, string text,
       int foreground, int background)
@@ -5009,6 +5010,18 @@ primitive which waits for the person returns 0.
       dialog.  The rest of the row from the place is filled in the background.
       Returns true, or an error if there is no such control or the place is
       not in it.
+
+  dialog_control_size (int handle, string name, out int width, out int height)
+      Gives the size of a control in cells, in the two outputs.  Returns true,
+      or an error if there is no such control.
+
+  dialog_has_control (int handle, string name)
+      Whether the dialog has a control of that name.  Returns true or false.
+
+  dialog_items (int handle, string name, out list items)
+      Replaces the list items with the items of a control, and returns how
+      many there are.  A control with no items, or no control of that name,
+      has none.
 
   dialog_palette (int handle, string name, int cursor, int left, int top)
       Draws the 256 colors of a palette control at a place counted from the
@@ -6125,6 +6138,12 @@ and columns here count from 1; a width of indent is in columns.
       The Enter key with indent: a line which starts with a closing word is
       put in place, the line is broken, the new line gets its indent, and a
       line which was only blank becomes empty.  Returns 1.
+
+  lang_brace_lines (string style, list lines, out list braced)
+      Replaces the list braced with the lines, each with the brace style
+      applied: default, knr, allman or whitesmiths, as the lines of a template
+      are given.  Returns how many lines there are.  An error for a style which
+      is not known.
 
   lang_electric (string typed)
       After a key made its text: if it is one of the "electric" bytes of the
@@ -11256,6 +11275,9 @@ names, with the place where each is described.
   delete_file                        9.22
   delete_macro                       9.4
   detect_language                    9.12
+  dialog_control_size               9.10
+  dialog_has_control                9.10
+  dialog_items                      9.10
   dir_absolute                       9.22
   dir_list                           9.22
   dir_match                          9.22
@@ -11342,6 +11364,7 @@ names, with the place where each is described.
   json_set_hex                       9.27
   json_set_kind                      9.27
   json_text                          9.27
+  lang_brace_lines                  9.12
   language_note_add                  9.12
   language_notes                     9.12
   language_param                     9.12

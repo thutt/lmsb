@@ -127,6 +127,31 @@ Names and files
                               colors ask the same question.  A modeline, the
                               configuration and set_language are stronger.
 
+  first-line clause-start WORD...
+                              The lines which start with one of the words
+                              are lines of Prolog (prolog.lang lists :-, ?-
+                              and /*).
+  first-line clause-comment WORD...
+                              A word which starts a line of a comment when a
+                              blank, the word again or nothing follows it
+                              (prolog.lang lists %).
+  first-line clause-mark WORD...
+                              A word which, anywhere in the line, makes it a
+                              clause line when it starts with a lower case
+                              letter or a quote (prolog.lang lists :- and -->).
+  first-line clause-exclude BYTE...
+                              A byte which no clause line holds (prolog.lang
+                              lists $ and @).
+  first-line clause-quote BYTE...
+                              A byte which a clause line with a mark may start
+                              with, besides a lower case letter (prolog.lang
+                              lists the quote).
+  first-line clause-stop BYTE...
+                              A byte which a fact holds no clause line with
+                              (prolog.lang lists ; { } and the double quote).
+  first-line clause-end BYTE...
+                              The byte which a fact ends with (prolog.lang
+                              lists the point).
   unless-first-line make-rule The language does not fit a file whose first
                               line is a rule of make: one or more targets
                               which are file names (each holds a "." or a
@@ -141,6 +166,23 @@ Names and files
                               with a comment mark of D is no rule, and so
                               is "import a.b : c;" (a target has a "." or a
                               "/" and no blank inside).  d.lang says it.
+  first-line make-stop BYTE...  The bytes which no line of a rule of make
+                              holds (see unless-first-line make-rule); each
+                              is one byte, quoted when it is a quote, a
+                              space or a mark of the data.  d.lang lists
+                              ; " ' ( ) { }.
+  first-line make-comment WORD...
+                              The starts of a line which is no rule of make
+                              (a blank at the start is no rule as well).
+                              d.lang lists # // /* and /+.
+  first-line include-start WORD...
+                              The word which starts an include line, before
+                              the blanks (systemc.lang lists #).
+  first-line include-word WORD...
+                              The word which names the include, after the
+                              blanks and the start (systemc.lang lists
+                              include).  The angle brackets or the quotes
+                              of the name are the same for every language.
   needs-first-lines include NAME...
                               The language fits a file only when one of its
                               first 100 lines (LANG_FIRST_LINES) is an include

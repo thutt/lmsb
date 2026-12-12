@@ -218,24 +218,20 @@ dialog.  The first line which counts must be the dialog line.
         the field gets the focus.  dialog_get_text and dialog_set_text give
         and take the number as text.
 
-    sample NAME X Y WIDTH HEIGHT STYLE INDENT TAB TABS COMMENT STRING
-           CHARACTER KEYWORD NUMBER PREPROCESSOR
-        A few lines of code, drawn as the fields which are named say (item
-        C174; macros/langcfg.cb).  Every name is a control defined above: a
-        radio group or any control for STYLE (the VALUE of the group is
-        default, knr, allman or whitesmiths; any other value is default),
-        int fields for INDENT (1 to 32, else 4) and TAB (1 to 32, else 8), a
-        check box for TABS, and int or color fields for the six colors (0 to
-        255; any other value gives the color of the text).  The lines are the
-        items (dialog_set_items), in the form of the lines of a template: a
-        ">" for each step of the indent and then the text, in which a
-        backquote and a letter (c comment, s string, h character, k keyword, n
-        number, p preprocessor, t text) start a class.  The brace style moves
-        the braces (lang_brace_apply of src/lang.h), a step is INDENT columns,
-        and with TABS each TAB columns of the indent are shown as a ">" in
-        its first cell.  The sample never has the focus and has no value.  It
-        is drawn in the colors of the role text, so that it looks like the
-        window.
+    control sample NAME X Y WIDTH HEIGHT
+        The sample: a few lines of code, drawn in the colors of the fields
+        (C174; the control type sample of macros/sample.cb, which the language
+        dialog of macros/langcfg.cb makes).  The macro reads the fields by
+        name: style (a radio group, default when it is missing), indent and
+        tab (int fields, 1 to 32, else 4 and 8), usetabs (a check box), and
+        c_comment, c_string, c_character, c_keyword, c_number and
+        c_preprocessor (color fields; a field which is missing or holds no
+        color gives the color of the text).  The lines are the items
+        (dialog_set_items), in the form of the lines of a template, and
+        lang_brace_lines gives them the brace style.  The sample never has the
+        focus and has no value.
+        The list of the roles is the same kind of control (rolelist, in
+        macros/rolelist.cb), with the fields fg and bg.
 
 dialog_focus_name gives the name of the control which has the focus, and
 dialog_set_focus names the control which has it in the next run (the focus

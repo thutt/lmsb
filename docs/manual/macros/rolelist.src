@@ -1,0 +1,37 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module rolelist.
+.doc The rolelist module
+.h1 The rolelist module [mac-rolelist]
+.ix rolelist module
+.ix List of the roles
+.ix Control types
+The module {c:rolelist} defines the control type rolelist of the dialogs: a
+list of the roles of the color scheme, each shown in its own colors, with the
+chosen role marked and a patch of its foreground and background at the right.
+The Colors command uses it for the dialog of the roles.  The control is made
+by the description keyword {c:control rolelist NAME X Y WIDTH HEIGHT}.  The
+fields named fg and bg show the colors of the chosen role; the command
+{c:rolelist::follow} sets them when the choice moves, and
+{c:rolelist::chosen_role} gives the role which was chosen.
+
+.h2 Commands [mac-rolelist-commands]
+.table 24 16 20
+Command | Key | What it does
+{c:rolelist::define_type} | | Defines the control type rolelist.
+{c:rolelist::follow} | | Sets the fields fg and bg to the chosen role.
+{c:rolelist::chosen_role} | | Gives the chosen role of a list.
+.end

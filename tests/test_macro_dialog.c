@@ -1374,7 +1374,39 @@ test_control_types(void)
     CHECK(failed_with(&fx, "The dialog has no control nosuch."));
     CHECK(run_error(&fx, "dialog_paint(1, \"box\", 0, 0, \"x\", 9); "
                     "return 1;") == BAD);
-    CHECK(failed_with(&fx, "The role of a text is 0 to 3, not 9."));
+    CHECK(failed_with(&fx, "The role of a text is 0 to 4, not 9."));
+    stop(&fx);
+}
+
+
+static void
+test_sample_primitives(void)
+{
+    struct fixture fx;
+
+    start(&fx, 1);
+    CHECK(run(&fx, "list got; int h; int w; int hh; int n;"
+              "h = dialog_create(\"" BASIC "\");"
+              "dialog_set_items(h, \"items\", [\"a\", 2, \"c\"]);"
+              "n = dialog_items(h, \"items\", got);"
+              "if (n != 3) { return 100; }"
+              "if (list_get(got, 1) != \"a\") { return 101; }"
+              "if (list_get(got, 2) != \"2\") { return 102; }"
+              "if (!dialog_control_size(h, \"items\", w, hh)) { return 103; }"
+              "if (w < 1 || hh < 1) { return 104; }"
+              "if (dialog_items(h, \"nothing\", got) != 0) { return 105; }"
+              "if (!dialog_has_control(h, \"items\")) { return 106; }"
+              "if (dialog_has_control(h, \"nothing\")) { return 107; }"
+              "return 7;") == 7);
+    CHECK(run(&fx, "list braced; list lines; int n;"
+              "lines = [\"if (x)\", \"{\"];"
+              "n = lang_brace_lines(\"knr\", lines, braced);"
+              "if (n != 2) { return 110; }"
+              "if (list_get(braced, 2) != \"{\") { return 111; }"
+              "return 7;") == 7);
+    CHECK(run_error(&fx, "list braced; return lang_brace_lines(\"nope\", "
+                    "[\"x\"], braced);") == BAD);
+    CHECK(failed_with(&fx, "The brace style nope is not known."));
     stop(&fx);
 }
 
@@ -1413,6 +1445,7 @@ main(void)
     test_modules();
     test_editor();
     test_control_types();
+    test_sample_primitives();
 
     CHECK(chdir(saved) == 0);
     remove_tree(root);

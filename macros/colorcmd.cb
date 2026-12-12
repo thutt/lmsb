@@ -420,7 +420,7 @@ module colorcmd {
         source = source + "text 2 0 \"Role\"\n";
         source = source + "text 25 0 \"F\"\n";
         source = source + "text 27 0 \"B\"\n";
-        source = source + "rolelist roles 0 1 30 15 fg bg\n";
+        source = source + "control rolelist roles 0 1 30 15\n";
         source = source + "text 0 17 \"&Foreground:\"\n";
         source = source + "color fg 13 17 8 0\n";
         source = source + "text 0 18 \"&Background:\"\n";
@@ -460,14 +460,16 @@ module colorcmd {
             return 0;
         }
         palette::define_type();
+        rolelist::define_type();
         handle = dialog_create(roles_description());
+        rolelist::follow(handle, "roles");
         changed = 0;
         done = 0;
         while (done == 0) {
             if (!dialog_run(handle, button)) {
                 done = 1;
             } else if (button == "set") {
-                dialog_get(handle, "roles", name);
+                name = rolelist::chosen_role(handle, "roles");
                 if (color_role_set(name, dialog_get_int(handle, "fg"),
                                    dialog_get_int(handle, "bg"))) {
                     config_save();

@@ -3120,11 +3120,14 @@ C200a done   [R1 p3] Register a control type of the dialog engine by name, with
              the branch c200a-farm: palette and swatch are macros, the C grid
              and swatch are removed; lmsb-build verify exit 0 on 456c68d.
 
-C200b open   [R1 p3] Move the sample and role list onto the control type of C200a,
+C200b done   [R1 p3] Move the sample and role list onto the control type of C200a,
              then move the detection heuristics of src/langreg.c (make rules,
              fsharp, systemc, clause lines, interpreters) into words of the .lang
              data.  Tests: test_lang, test_langreg, test_langclasses, xlangcfg,
-             xlangall.
+             xlangall.  Done 2026-12-12 on the branch c200b-farm: the sample
+             and role list are macros, the make, clause and include words are
+             in the .lang data (interpreters and fsharp stay as they are, see
+             the commit messages); lmsb-build verify exit 0 on c800891.
 
 C200c open   [R1 p3] Delete the C code that the moves of C200a and C200b replace.
              Tests: the unit tests and the window scripts of both.

@@ -352,8 +352,44 @@ lang_interpreter(const struct buffer *buffer, char *name, size_t size)
 
 /* ---- The first line which is a rule of make ---- */
 
+/* Whether the text starts with one of the words of the list. */
+static int
+starts_listed(const struct lang_words *words, const char *text, size_t length)
+{
+    size_t i;
+
+    for (i = 0; i < words->count; i++) {
+        size_t size = strlen(words->items[i]);
+
+        if (length >= size && memcmp(text, words->items[i], size) == 0) {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+
+/* Whether the byte is one of the words of the list, which are one byte each.
+ */
+static int
+byte_listed(const struct lang_words *words, char c)
+{
+    size_t i;
+
+    for (i = 0; i < words->count; i++) {
+        if (strlen(words->items[i]) == 1 && words->items[i][0] == c) {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+
 int
-lang_is_make_rule(const char *text, size_t length)
+lang_is_make_rule(const struct language *lang, const char *text,
+                  size_t length)
 {
     size_t words = 0;
     size_t word = 0;
@@ -363,14 +399,16 @@ lang_is_make_rule(const char *text, size_t length)
     while (length > 0 && text[length - 1] == '\r') {
         length--;
     }
-    if (length == 0 || is_blank(text[0]) != 0 || text[0] == '#' ||
-        (length > 1 && text[0] == '/' && strchr("/*+", text[1]) != NULL)) {
+    if (length == 0 || is_blank(text[0]) != 0 ||
+        starts_listed(&lang->first_line[FIRST_MAKE_COMMENT], text,
+                      length) != 0) {
         return 0;
     }
     for (i = 0; i < length; i++) {
         char c = text[i];
 
-        if (c == '\0' || strchr(";\"'(){}", c) != NULL) {
+        if (c == '\0' ||
+            byte_listed(&lang->first_line[FIRST_MAKE_STOP], c) != 0) {
             return 0;
         }
         if (c == ':' && (i + 1 == length || is_blank(text[i + 1]) != 0)) {
@@ -446,21 +484,22 @@ lang_registry_excluded(const struct language *lang,
     text = buffer_line_text(buffer, 0, &length);
 
     return (lang->unless_make_rule != 0 &&
-            lang_is_make_rule(text, length) != 0) ||
+            lang_is_make_rule(lang, text, length) != 0) ||
         starts_with_word(lang, text, length) != 0;
 }
 
 
 /* ---- The first line which is a clause ---- */
 
-/* Whether the text holds one of the bytes. */
+/* Whether the text holds a byte of the list. */
 static int
-holds_any(const char *text, size_t length, const char *bytes)
+holds_listed_byte(const char *text, size_t length,
+                  const struct lang_words *words)
 {
     size_t i;
 
     for (i = 0; i < length; i++) {
-        if (text[i] != '\0' && strchr(bytes, text[i]) != NULL) {
+        if (text[i] != '\0' && byte_listed(words, text[i]) != 0) {
             return 1;
         }
     }
@@ -469,16 +508,21 @@ holds_any(const char *text, size_t length, const char *bytes)
 }
 
 
-/* Whether the text holds the mark. */
+/* Whether the text holds one of the words of the list. */
 static int
-holds_mark(const char *text, size_t length, const char *mark)
+holds_listed_mark(const char *text, size_t length,
+                  const struct lang_words *words)
 {
-    size_t size = strlen(mark);
     size_t i;
+    size_t j;
 
-    for (i = 0; i + size <= length; i++) {
-        if (memcmp(text + i, mark, size) == 0) {
-            return 1;
+    for (j = 0; j < words->count; j++) {
+        size_t size = strlen(words->items[j]);
+
+        for (i = 0; i + size <= length; i++) {
+            if (memcmp(text + i, words->items[j], size) == 0) {
+                return 1;
+            }
         }
     }
 
@@ -519,28 +563,54 @@ include_listed(const struct language *lang, const char *name, size_t length)
 }
 
 
+/* The length of the longest word of the list which the text starts with, or
+ * zero when none is. */
+static size_t
+listed_prefix(const struct lang_words *words, const char *text, size_t length)
+{
+    size_t best = 0;
+    size_t i;
+
+    for (i = 0; i < words->count; i++) {
+        size_t size = strlen(words->items[i]);
+
+        if (size > best && length >= size &&
+            memcmp(text, words->items[i], size) == 0) {
+            best = size;
+        }
+    }
+
+    return best;
+}
+
+
 int
 lang_is_listed_include(const struct language *lang, const char *text,
                        size_t length)
 {
     size_t i = 0;
     size_t start;
+    size_t size;
     char close;
 
     while (i < length && is_blank(text[i]) != 0) {
         i++;
     }
-    if (i == length || text[i] != '#') {
+    size = listed_prefix(&lang->first_line[FIRST_INCLUDE_START], text + i,
+                         length - i);
+    if (size == 0) {
         return 0;
     }
-    i++;
+    i += size;
     while (i < length && is_blank(text[i]) != 0) {
         i++;
     }
-    if (length - i < 7 || strncmp(text + i, "include", 7) != 0) {
+    size = listed_prefix(&lang->first_line[FIRST_INCLUDE_WORD], text + i,
+                         length - i);
+    if (size == 0) {
         return 0;
     }
-    i += 7;
+    i += size;
     while (i < length && is_blank(text[i]) != 0) {
         i++;
     }
@@ -561,39 +631,53 @@ lang_is_listed_include(const struct language *lang, const char *text,
 }
 
 
+/* Whether the line is a line of the language, by its first line: a comment
+ * word (a "%" followed by a blank, by another "%" or by nothing), a start
+ * word (":-" and so on), a quote byte or a letter in front of a mark, or a
+ * fact which ends in a clause end and holds no stop byte.  The words are
+ * the first-line directives of the language (clause-start and so on). */
 int
-lang_is_clause_line(const char *text, size_t length)
+lang_is_clause_line(const struct language *lang, const char *text,
+                    size_t length)
 {
+    const struct lang_words *comments = &lang->first_line[FIRST_CLAUSE_COMMENT];
+    const struct lang_words *marks = &lang->first_line[FIRST_CLAUSE_MARK];
+    size_t i;
+
     while (length > 0 && (text[length - 1] == '\r' ||
                           is_blank(text[length - 1]) != 0)) {
         length--;
     }
-    if (length == 0 || holds_any(text, length, "$@") != 0) {
+    if (length == 0 ||
+        holds_listed_byte(text, length,
+                          &lang->first_line[FIRST_CLAUSE_EXCLUDE]) != 0) {
         return 0;
     }
-    if (length > 1 && text[0] == '%' &&
-        (text[1] == '%' || is_blank(text[1]) != 0)) {
-        return 1;
+    for (i = 0; i < comments->count; i++) {
+        size_t size = strlen(comments->items[i]);
+
+        if (length >= size && memcmp(text, comments->items[i], size) == 0 &&
+            (length == size || text[size] == comments->items[i][0] ||
+             is_blank(text[size]) != 0)) {
+            return 1;
+        }
     }
-    if (length == 1 && text[0] == '%') {
-        return 1;
-    }
-    if (length > 1 && ((text[0] == ':' && text[1] == '-') ||
-                       (text[0] == '?' && text[1] == '-') ||
-                       (text[0] == '/' && text[1] == '*'))) {
+    if (starts_listed(&lang->first_line[FIRST_CLAUSE_START], text,
+                      length) != 0) {
         return 1;
     }
     if (text[0] < 'a' || text[0] > 'z') {
-        return text[0] == '\'' && (holds_mark(text, length, ":-") != 0 ||
-                                   holds_mark(text, length, "-->") != 0);
+        return byte_listed(&lang->first_line[FIRST_CLAUSE_QUOTE], text[0]) !=
+            0 && holds_listed_mark(text, length, marks) != 0;
     }
-    if (holds_mark(text, length, ":-") != 0 ||
-        holds_mark(text, length, "-->") != 0) {
+    if (holds_listed_mark(text, length, marks) != 0) {
         return 1;
     }
 
-    return text[length - 1] == '.' &&
-        holds_any(text, length, ";{}\"") == 0;
+    return byte_listed(&lang->first_line[FIRST_CLAUSE_END],
+                       text[length - 1]) != 0 &&
+        holds_listed_byte(text, length,
+                          &lang->first_line[FIRST_CLAUSE_STOP]) == 0;
 }
 
 
@@ -635,7 +719,7 @@ lang_registry_by_first_line(const struct lang_set *set, const char *path,
                            strlen(extension), 0) == 0) {
             continue;
         }
-        if (lang_is_clause_line(text, length) != 0) {
+        if (lang_is_clause_line(lang, text, length) != 0) {
             return lang;
         }
         if (lang_interpreter(buffer, name, sizeof name) != 0 &&

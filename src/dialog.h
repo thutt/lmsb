@@ -181,7 +181,8 @@ enum dialog_role {
     DIALOG_ROLE_TEXT,
     DIALOG_ROLE_FOCUS,
     DIALOG_ROLE_HOT,
-    DIALOG_ROLE_ERROR
+    DIALOG_ROLE_ERROR,
+    DIALOG_ROLE_MARK
 };
 
 /*
@@ -240,6 +241,27 @@ dialog_paint_colors(const struct dialog *dialog, const char *name, int x,
 int
 dialog_paint(const struct dialog *dialog, const char *name, int x, int y,
              const char *text, enum dialog_role role);
+
+/*
+ * The number of items of a control, which is zero when the control has none
+ * or does not exist.
+ */
+size_t
+dialog_item_count(const struct dialog *dialog, const char *name);
+
+/*
+ * The item of a control with the given index, or NULL when there is none.
+ */
+const char *
+dialog_item_text(const struct dialog *dialog, const char *name, size_t index);
+
+/*
+ * The width and the height of a control in cells.  Returns zero, or nonzero
+ * if there is no such control.
+ */
+int
+dialog_control_size(const struct dialog *dialog, const char *name, int *width,
+                    int *height);
 
 /*
  * The int state of a control (zero when it is made).  Returns zero, or

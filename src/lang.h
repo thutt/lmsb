@@ -319,6 +319,23 @@ extern const char *const lang_class_names[LANG_CLASS_COUNT];
 #define LANG_SAMPLE_WIDTH 64
 
 
+/* The kinds of the words of the first line which a language takes: see the
+ * first-line directive in docs/LANGUAGE-DATA.txt. */
+enum first_line_kind {
+    FIRST_MAKE_STOP,
+    FIRST_MAKE_COMMENT,
+    FIRST_CLAUSE_START,
+    FIRST_CLAUSE_COMMENT,
+    FIRST_CLAUSE_MARK,
+    FIRST_CLAUSE_EXCLUDE,
+    FIRST_CLAUSE_QUOTE,
+    FIRST_CLAUSE_STOP,
+    FIRST_CLAUSE_END,
+    FIRST_INCLUDE_START,
+    FIRST_INCLUDE_WORD,
+    FIRST_KINDS
+};
+
 struct language {
     char name[LANG_NAME];
     char *title;
@@ -410,6 +427,8 @@ struct language {
     /* The headers (names, or directories which end with a slash) one of whose
      * includes the first lines must hold, for this language. */
     struct lang_words include_names;
+    /* The words of the first line, by kind (first_line_kind). */
+    struct lang_words first_line[FIRST_KINDS];
     /* Forms of lang_forms.c (docs/LANGUAGE-DATA.txt). */
     int quote_multiline;
     int regex_after_word;
