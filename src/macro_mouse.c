@@ -25,6 +25,8 @@
 #include "conv.h"
 
 #include <limits.h>
+#include <stdio.h>
+#include <string.h>
 
 
 static struct macro_editor *
@@ -61,6 +63,32 @@ prim_inq_mouse(struct macro_call *call)
     }
 
     return macro_return_bool(call, mouse->seen != 0);
+}
+
+
+/* inq_mouse_state (out down, out dragging, out column, out row, out clicks,
+ * out mods): the state of the click machine.  down is the button which is
+ * held (1 to 3) or 0; dragging is 1 while a button is held and the pointer
+ * has left the cell of the press; column and row (from one) are the cell of the press, clicks its
+ * number (1 to 3) and mods its modifiers (1 Shift, 2 Ctrl, 4 Alt).  Returns 1
+ * while a button is held, else 0; the place, the number and the modifiers of
+ * the last press stay after the release. */
+static int
+prim_inq_mouse_state(struct macro_call *call)
+{
+    const struct mouse *mouse = editor_of(call)->mouse;
+
+    if (macro_out_int(call, 0, mouse->down) != 0 ||
+        macro_out_int(call, 1,
+                      mouse->down != 0 && mouse->dragging != 0) != 0 ||
+        macro_out_int(call, 2, mouse->press_column + 1) != 0 ||
+        macro_out_int(call, 3, mouse->press_row + 1) != 0 ||
+        macro_out_int(call, 4, mouse->press_clicks) != 0 ||
+        macro_out_int(call, 5, mouse->press_mods) != 0) {
+        return 1;
+    }
+
+    return macro_return_int(call, mouse->down != 0);
 }
 
 
@@ -200,8 +228,126 @@ prim_mouse_cell(struct macro_call *call)
 }
 
 
+/* mouse_default (kind, command): the command which handles a mouse event when
+ * no key is assigned to it: kind 1 a press (single, double or triple), 2 a
+ * drag, 3 a release.  An empty command takes the default away.  Returns 1, or
+ * 0 for a kind which is not 1 to 3 or a command which is too long. */
+static int
+prim_mouse_default(struct macro_call *call)
+{
+    struct mouse *mouse = editor_of(call)->mouse;
+    int64_t kind = macro_arg_int(call, 0);
+    const char *command = macro_arg_string(call, 1);
+
+    if (kind < 1 || kind > MOUSE_DEFAULT_KINDS ||
+        strlen(command) >= MOUSE_COMMAND) {
+        return macro_return_int(call, 0);
+    }
+    snprintf(mouse->defaults[kind - 1], MOUSE_COMMAND, "%s", command);
+
+    return macro_return_int(call, 1);
+}
+
+
+/* mouse_place (): the window under the last event becomes current and the
+ * cursor goes there; a mark which the mouse made stays.  Returns 1 if the
+ * event was on a window. */
+static int
+prim_mouse_place(struct macro_call *call)
+{
+    struct macro_editor *me = editor_of(call);
+
+    return macro_return_int(call, mouse_do_place(me, me->mouse->column,
+                                                 me->mouse->row) != 0);
+}
+
+
+/* mouse_made (): 1 if the mark is one which the mouse made. */
+static int
+prim_mouse_made(struct macro_call *call)
+{
+    return macro_return_int(call, editor_of(call)->mouse->made != 0);
+}
+
+
+/* mouse_title (): the number of the window whose title row is under the last
+ * event, when a press there takes the window (to drag its buffer to another
+ * window); else 0. */
+static int
+prim_mouse_title(struct macro_call *call)
+{
+    struct macro_editor *me = editor_of(call);
+
+    return macro_return_int(call, mouse_do_title(me, me->mouse->column,
+                                                 me->mouse->row));
+}
+
+
+/* mouse_edge_split (): split a window at the edge under the last event (the
+ * double click on an edge).  Returns 1 if it did, 2 if the window would have
+ * been too small (with the message), and 0 if the event is not on an edge. */
+static int
+prim_mouse_edge_split(struct macro_call *call)
+{
+    struct macro_editor *me = editor_of(call);
+    int result = mouse_do_edge_split(me, me->mouse->column, me->mouse->row);
+
+    if (result == 2) {
+        macro_call_message(call, 0, "Window would be too small.");
+    }
+
+    return macro_return_int(call, result);
+}
+
+
+/* mouse_grab (window): a title row was pressed: no edge is dragged and the
+ * window becomes current.  Returns 1. */
+static int
+prim_mouse_grab(struct macro_call *call)
+{
+    mouse_do_grab(editor_of(call), conv_int(macro_arg_int(call, 0)));
+
+    return macro_return_int(call, 1);
+}
+
+
+/* mouse_edge (move): 1 if the press was on an edge between windows, which a
+ * drag moves; with move not 0 the edge goes to the last event.  Else 0. */
+static int
+prim_mouse_edge(struct macro_call *call)
+{
+    struct macro_editor *me = editor_of(call);
+
+    return macro_return_int(call, mouse_do_edge(me,
+                                                macro_arg_int(call, 0) != 0,
+                                                me->mouse->column,
+                                                me->mouse->row));
+}
+
+
+/* mouse_drop (window): the button was released: no edge is dragged any more,
+ * and when window is not 0 its buffer is dropped at the last event (shown by
+ * the window there, or in a new window made at its title row or border).
+ * Returns 1, or 0 when a window would have been too small (with the
+ * message). */
+static int
+prim_mouse_drop(struct macro_call *call)
+{
+    struct macro_editor *me = editor_of(call);
+    int too_small = mouse_do_drop(me, conv_int(macro_arg_int(call, 0)),
+                                  me->mouse->column, me->mouse->row);
+
+    if (too_small != 0) {
+        macro_call_message(call, 0, "Window would be too small.");
+    }
+
+    return macro_return_int(call, too_small == 0);
+}
+
+
 static const struct macro_primitive primitives[] = {
     { "inq_mouse", "IIIII", prim_inq_mouse },
+    { "inq_mouse_state", "IIIIII", prim_inq_mouse_state },
     { "inq_mouse_text", "II", prim_inq_mouse_text },
     { "mouse_goto", "", prim_mouse_goto },
     { "mouse_extend", "", prim_mouse_extend },
@@ -210,7 +356,15 @@ static const struct macro_primitive primitives[] = {
     { "mouse_drag", "i", prim_mouse_drag },
     { "mouse_paste", "i", prim_mouse_paste },
     { "mouse_primary", "", prim_mouse_primary },
-    { "mouse_cell", "ii", prim_mouse_cell }
+    { "mouse_cell", "ii", prim_mouse_cell },
+    { "mouse_default", "is", prim_mouse_default },
+    { "mouse_place", "", prim_mouse_place },
+    { "mouse_made", "", prim_mouse_made },
+    { "mouse_title", "", prim_mouse_title },
+    { "mouse_edge_split", "", prim_mouse_edge_split },
+    { "mouse_grab", "i", prim_mouse_grab },
+    { "mouse_edge", "i", prim_mouse_edge },
+    { "mouse_drop", "i", prim_mouse_drop }
 };
 
 

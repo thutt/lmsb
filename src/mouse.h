@@ -48,6 +48,14 @@
 #define MOUSE_NAME 48
 #define MOUSE_DOUBLE_DEFAULT_MS 400
 
+/* The commands which handle a press, a drag and a release when no key is
+ * assigned to them (mouse_default). */
+#define MOUSE_DEFAULT_PRESS 0
+#define MOUSE_DEFAULT_DRAG 1
+#define MOUSE_DEFAULT_RELEASE 2
+#define MOUSE_DEFAULT_KINDS 3
+#define MOUSE_COMMAND 128
+
 /* The most bytes of a selection which is given to other programs (no INCR). */
 #define MOUSE_SELECTION_MAX 256000ul
 
@@ -138,10 +146,10 @@ struct mouse {
     size_t word_last;
     int made;                   /* The mark is one which the mouse made. */
     struct window *edge;        /* The edge which is being dragged. */
-    int title_id;               /* The window whose title row was pressed. */
 
     struct mouse_hooks hooks;
     int enabled;
+    char defaults[MOUSE_DEFAULT_KINDS][MOUSE_COMMAND];
 
     /* The scrap as it was when the clipboard was last given out. */
     char *clip;

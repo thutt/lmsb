@@ -444,18 +444,40 @@ title_handle(struct windows *windows, const struct window *window,
 }
 
 
+int
+mouse_do_title(struct macro_editor *me, int column, int row)
+{
+    struct windows *windows = me->windows;
+    struct mouse_place place;
+    struct window *edge;
+    struct window *window;
+
+    if (windows == NULL) {
+        return 0;
+    }
+    mouse_locate(me, column, row, &place);
+    edge = windows_edge_at(windows, column, row);
+    window = windows_window_at(windows, column, row);
+    if (place.area != MOUSE_AREA_TITLE || window == NULL ||
+        title_handle(windows, window, edge, column) == 0) {
+        return 0;
+    }
+
+    return window->id;
+}
+
+
 /* A double click on an edge splits a window at the cell, the way the
  * original did: on the edge between side by side windows it splits the
  * window at the left into an upper and a lower one at that row, and on the
  * edge between stacked windows it splits the window below into a left and a
  * right one at that column.  When the cell leaves less than a minimum window
  * to one side (the cell of the title row always does), the halves are equal.
- */
-static void
-split_at_edge(struct editor *editor, const struct window *edge, int column,
+ * Returns nonzero if the window would be too small. */
+static int
+split_at_edge(struct windows *windows, const struct window *edge, int column,
               int row)
 {
-    struct windows *windows = &editor->windows;
     struct window *window = windows_window_at(windows, column, row);
     struct window *added;
     int first;
@@ -463,7 +485,7 @@ split_at_edge(struct editor *editor, const struct window *edge, int column,
     int at;
 
     if (window == NULL || window->term != 0) {
-        return;
+        return 0;
     }
     if (edge->split == WINDOW_SIDE_BY_SIDE) {
         first = row - window->y;
@@ -478,44 +500,104 @@ split_at_edge(struct editor *editor, const struct window *edge, int column,
     added = windows_split(windows, window, edge->split == WINDOW_SIDE_BY_SIDE ?
                           WINDOW_STACKED : WINDOW_SIDE_BY_SIDE);
     if (added == NULL) {
-        editor_message(editor, 0, "Window would be too small.");
-
-        return;
+        return 1;
     }
     if (first >= at && whole - first >= at) {
         windows_edge_set(windows, window->parent, first);
     }
+
+    return 0;
+}
+
+
+int
+mouse_do_edge_split(struct macro_editor *me, int column, int row)
+{
+    struct windows *windows = me->windows;
+    struct window *edge;
+
+    if (windows == NULL) {
+        return 0;
+    }
+    edge = windows_edge_at(windows, column, row);
+    if (edge == NULL || mouse_do_title(me, column, row) != 0) {
+        return 0;
+    }
+
+    return split_at_edge(windows, edge, column, row) != 0 ? 2 : 1;
+}
+
+
+void
+mouse_do_grab(struct macro_editor *me, int id)
+{
+    struct window *window;
+
+    me->mouse->edge = NULL;
+    if (me->windows == NULL) {
+        return;
+    }
+    window = windows_find(me->windows, id);
+    if (window != NULL) {
+        windows_focus(me->windows, window);
+    }
+}
+
+
+int
+mouse_do_edge(struct macro_editor *me, int move, int column, int row)
+{
+    if (me->mouse->edge == NULL || me->windows == NULL) {
+        return 0;
+    }
+    if (move != 0) {
+        windows_mouse_move(me->windows, me->mouse->edge, column, row);
+    }
+
+    return 1;
+}
+
+
+int
+mouse_do_place(struct macro_editor *me, int column, int row)
+{
+    int result = place_cursor(me, column, row);
+
+    me->mouse->edge = NULL;
+
+    return result;
 }
 
 
 /* A title row was dragged and the button released at a cell: another window
  * shows the buffer of the first (on its text), or is split to make room for
  * it (on its title row, the new window is below it; on its border column,
- * the new window is at the right).  The first window keeps its buffer. */
-static void
-title_drop(struct editor *editor, int id, int column, int row)
+ * the new window is at the right).  The first window keeps its buffer.
+ * Returns nonzero if the window would be too small. */
+static int
+title_drop(struct macro_editor *me, int id, int column, int row)
 {
-    struct windows *windows = &editor->windows;
+    struct windows *windows = me->windows;
     struct window *source = windows_find(windows, id);
     struct mouse_place place;
     struct window *target;
     struct bufent *entry;
 
     if (source == NULL || windows->zoomed != NULL) {
-        return;
+        return 0;
     }
-    mouse_locate(&editor->macros, column, row, &place);
+    mouse_locate(me, column, row, &place);
     target = place.window;
     if (target == NULL || target == source || target->term != 0 ||
         source->term != 0) {
-        return;
+        return 0;
     }
     entry = source->entry;
     windows_focus(windows, target);
     if (place.area == MOUSE_AREA_TEXT) {
         windows_attach(windows, target, entry);
 
-        return;
+        return 0;
     }
     if (place.area == MOUSE_AREA_TITLE || place.area == MOUSE_AREA_BORDER ||
         place.area == MOUSE_AREA_BAR) {
@@ -524,82 +606,37 @@ title_drop(struct editor *editor, int id, int column, int row)
             WINDOW_SIDE_BY_SIDE);
 
         if (added == NULL) {
-            editor_message(editor, 0, "Window would be too small.");
-
-            return;
+            return 1;
         }
         windows_attach(windows, added, entry);
         windows_focus(windows, added);
     }
+
+    return 0;
 }
 
 
-static void
-default_press(struct editor *editor, const struct mouse_step *step)
+int
+mouse_do_drop(struct macro_editor *me, int id, int column, int row)
 {
-    struct macro_editor *me = &editor->macros;
-    struct mouse *mouse = &editor->mouse;
-    int shift = (step->mods & MOD_SHIFT) != 0;
-    struct window *edge;
-    struct window *window;
-    int handle;
+    me->mouse->edge = NULL;
+    if (id == 0 || me->windows == NULL) {
+        return 0;
+    }
 
-    if (step->button == 3) {
-        editor_command(editor, "popup::open");
+    return title_drop(me, id, column, row);
+}
 
-        return;
-    }
-    if (step->button == 2) {
-        if (mouse->area == MOUSE_AREA_TEXT) {
-            place_cursor(me, step->column, step->row);
-            mouse->edge = NULL;
-            if (mouse_do_paste(me, MOUSE_PRIMARY) != 0) {
-                editor_message(editor, 0, "Nothing is selected.");
-            }
-        }
 
-        return;
-    }
-    mouse->title_id = 0;
-    if (mouse->area == MOUSE_AREA_STATUS) {
-        if (step->clicks == 1) {
-            editor_command(editor, "execute::prompt_key");
-        }
+/* Run the command which a kind of event has when no key is assigned to it
+ * (the command that mouse_default gave). */
+static void
+run_default(struct editor *editor, int kind)
+{
+    const char *command = editor->mouse.defaults[kind];
 
-        return;
-    }
-    edge = windows_edge_at(&editor->windows, step->column, step->row);
-    window = windows_window_at(&editor->windows, step->column, step->row);
-    handle = mouse->area == MOUSE_AREA_TITLE && window != NULL &&
-        title_handle(&editor->windows, window, edge, step->column) != 0;
-    if (step->clicks == 2 && edge != NULL && handle == 0) {
-        split_at_edge(editor, edge, step->column, step->row);
-
-        return;
-    }
-    if (step->clicks == 2 && mouse->area == MOUSE_AREA_TITLE) {
-        windows_zoom(&editor->windows, editor->windows.zoomed == NULL);
-
-        return;
-    }
-    if (shift != 0 && mouse->area == MOUSE_AREA_TEXT) {
-        mouse_do_extend(me, step->column, step->row);
-
-        return;
-    }
-    mouse_do_goto(me, step->column, step->row);
-    if (handle != 0 && step->clicks == 1) {
-        mouse->edge = NULL;
-        windows_focus(&editor->windows, window);
-        mouse->title_id = window->id;
-    }
-    if (mouse->area != MOUSE_AREA_TEXT || mouse->edge != NULL) {
-        return;
-    }
-    if (step->clicks == 2) {
-        mouse_do_word(me);
-    } else if (step->clicks == 3) {
-        mouse_do_line(me);
+    if (command[0] != '\0') {
+        editor_command(editor, command);
     }
 }
 
@@ -637,32 +674,20 @@ mouse_handle(struct editor *editor, const struct mouse_event *event)
         if (assigned(editor, step.name, command, sizeof command) != 0) {
             editor_command(editor, command);
         } else {
-            default_press(editor, &step);
+            run_default(editor, MOUSE_DEFAULT_PRESS);
         }
 
         return 1;
     case MOUSE_STEP_DRAG:
         if (assigned(editor, step.name, command, sizeof command) != 0) {
             editor_command(editor, command);
-        } else if (step.button == 1 && mouse->edge != NULL) {
-            windows_mouse_move(&editor->windows, mouse->edge, step.column,
-                               step.row);
-        } else if (step.button == 1 && mouse->area == MOUSE_AREA_TEXT) {
-            mouse_do_drag(me, step.column, step.row, 0);
+        } else {
+            run_default(editor, MOUSE_DEFAULT_DRAG);
         }
 
         return 1;
     case MOUSE_STEP_RELEASE:
-        mouse->edge = NULL;
-        if (step.button == 1 && mouse->title_id != 0) {
-            int id = mouse->title_id;
-
-            mouse->title_id = 0;
-            title_drop(editor, id, step.column, step.row);
-        }
-        if (step.button == 1 && mouse->made != 0) {
-            mouse_do_publish(me);
-        }
+        run_default(editor, MOUSE_DEFAULT_RELEASE);
 
         return 1;
     default:

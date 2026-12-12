@@ -3481,12 +3481,18 @@ C215 done    [R1 p1] Follow-up of C209: a directory name on the command line
              (C207, C209, C211, C212 and their verify runs) are closed and merged.
              S.
 
-C216 open    [R1 p1] Verify the mouse.  The mouse branch
+C216 done    [R1 p1] Verify the mouse.  The mouse branch
              development-1-macro-redesign-mouse (commits 3d61d7a and fc4e18c,
              held under C198) has never been verified.  Verify it on its own
              and show that the mouse works in text, in the title rows, in the
              edges and in the dialogs, with tests and window scripts.  Merge only
              after the verify passes.  Owner, 2026-12-11.
+             Done 2026-12-12 on c216-farm: verify of 04603a7 exit 0;
+             test_mouse, xmouse, xdialogwheel and xwheeloff exit 0.
+             Gap (owner decision 2026-12-12): the pop-up menu of
+             button 3 has no automated check.  A missing popup.txt
+             cannot be simulated without unbinding the popup module,
+             and the menu is modal.  No test hook was added.
 
 C217 open    [R1 p1] Make sure the new primitives are used, and remove the C
              code.  The mouse commits add inq_mouse_state and mouse_default; the
