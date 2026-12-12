@@ -257,7 +257,8 @@ module mouse {
         }
         goto_here();
         if (handle != 0 && clicks == 1) {
-            mouse_grab(handle);
+            mouse_clear_edge();
+            window_focus(handle);
             title_id = handle;
         }
         if (area != 1 || mouse_edge(0) != 0) {

@@ -393,17 +393,6 @@ prim_window_edge_set(struct macro_call *call)
 }
 
 
-/* mouse_grab (window): a title row was pressed: no edge is dragged and the
- * window becomes current.  Returns 1. */
-static int
-prim_mouse_grab(struct macro_call *call)
-{
-    mouse_do_grab(editor_of(call), conv_int(macro_arg_int(call, 0)));
-
-    return macro_return_int(call, 1);
-}
-
-
 /* mouse_edge (move): 1 if the press was on an edge between windows, which a
  * drag moves; with move not 0 the edge goes to the last event.  Else 0. */
 static int
@@ -483,7 +472,6 @@ static const struct macro_primitive primitives[] = {
     { "window_title_length", "i", prim_window_title_length },
     { "inq_window_minimum", "II", prim_inq_window_minimum },
     { "window_edge_set", "ii", prim_window_edge_set },
-    { "mouse_grab", "i", prim_mouse_grab },
     { "mouse_edge", "i", prim_mouse_edge }
 };
 

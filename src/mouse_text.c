@@ -245,22 +245,6 @@ assigned(struct editor *editor, const char *name, char *command, size_t size)
 }
 
 
-void
-mouse_do_grab(struct macro_editor *me, int id)
-{
-    struct window *window;
-
-    me->mouse->edge = NULL;
-    if (me->windows == NULL) {
-        return;
-    }
-    window = windows_find(me->windows, id);
-    if (window != NULL) {
-        windows_focus(me->windows, window);
-    }
-}
-
-
 int
 mouse_do_edge(struct macro_editor *me, int move, int column, int row)
 {

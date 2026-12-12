@@ -206,23 +206,6 @@ Result: The kind, 0, 1 or 2.
 Messages: none.
 Related: {c:mouse_edge}, {x:prog-primitives-mouse-mouse-edge}.
 
-.h3 mouse_grab [prog-primitives-mouse-mouse-grab]
-A title row was pressed.
-.code
-mouse_grab (int window)
-.end
-No edge is dragged and the window with that number becomes current; the
-release of the button then drops its buffer, as the module {c:mouse}
-does.
-Arguments:
-.table 18 43
-Argument | Type
-{c:window} | an int
-.end
-Result: 1.
-Messages: none.
-Related: {c:mouse_title}, {x:prog-primitives-mouse-mouse-title}.
-
 .h3 mouse_made [prog-primitives-mouse-mouse-made]
 Whether the mark is one which the mouse made.
 .code
@@ -336,7 +319,7 @@ and {c:window_title_length}.
 Arguments: none.
 Result: The number of the window, or 0 when the event is not on a title row.
 Messages: none.
-Related: {c:mouse_grab}, {x:prog-primitives-mouse-mouse-grab}.
+Related: {c:window_focus}, {x:prog-primitives-windows-window-focus}.
 
 .h3 mouse_view_at [prog-primitives-mouse-mouse-view-at]
 Puts the cursor and the view at a place of the window, as a drag does.

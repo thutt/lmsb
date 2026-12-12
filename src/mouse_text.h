@@ -94,12 +94,6 @@ void
 mouse_do_publish(struct macro_editor *me);
 
 
-/* A title row was pressed: no edge is dragged, and the window with the number
- * becomes current. */
-void
-mouse_do_grab(struct macro_editor *me, int id);
-
-
 /* Whether an edge is being dragged (the press was on it).  With "move" not
  * zero the edge also goes to the cell. */
 int
