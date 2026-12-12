@@ -2966,8 +2966,21 @@ C183 open    [R1 p2] Extensibility without changing the source (owner,
              socket, a run stops at one million steps (about 200000 loop
              turns).  The moves are the items C184 to C203 (C184 to C187
              and C182 give the means, p2; C188 to C203 move the features,
-             p3).  Open: part 2, the moves, which wait for the owner's
-             order for the first one.
+             p3).  Part 2, the moves (job C183 on the farm, 2026-12-12).  The
+             owner ordered the first move, and it is done: the start-up opening
+             of the command line names (src/main.c open_names, open_directory,
+             is_directory) is now the macro startup::open_names in
+             macros/startup.cb, on the primitive inq_message_error (commit
+             c354a09 on the job branch).  The features named first already had
+             their macro parts: dired (C192), the help (C194) and the buffer
+             list (macros/buffers.cb).  What is left of them in C is primitives
+             (macro_dir.c, macro_help.c, bufferlist.c), which stay in C.  Done:
+             C184 to C197, C199, C200a to C200c and C202.  Open: C198 (mouse in
+             text) and C201 (language rules, partly done), which other jobs are
+             changing, and C203 (the review).  The C that stays: the core
+             (buffer, screen, file layer, macro engine and its primitives,
+             window system, front ends), the indent and pattern engines, and the
+             primitives of the features above.
 
 C184 done     [R1 p2] Engine: lists and strings by reference with copy on write
              [M].  The macro engine copies a whole list or string at each read,
