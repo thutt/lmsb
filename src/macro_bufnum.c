@@ -963,6 +963,21 @@ prim_buffer_open(struct macro_call *call)
 }
 
 
+/* inq_message_error (): whether the last message of the editor is an error.
+ * Returns: true, or false for a message which is not an error. */
+static int
+prim_inq_message_error(struct macro_call *call)
+{
+    struct editor *editor = host_of(call);
+
+    if (editor == NULL) {
+        return macro_return_bool(call, false);
+    }
+
+    return macro_return_bool(call, editor->message_is_error != 0);
+}
+
+
 /* file_read_status (path, out message): read a file into the current
  * buffer as edit_file does, and tell how it went (0 done, 1 new, 2 pending,
  * 3 error). */
@@ -1256,6 +1271,7 @@ static const struct macro_primitive primitives[] = {
     { "file_read_status", "sS", prim_file_read_status },
     { "buffer_save", "iiS", prim_buffer_save },
     { "command_run", "sSI", prim_command_run },
+    { "inq_message_error", "", prim_inq_message_error },
     { "window_list", "", prim_window_list },
     { "window_info", "iL", prim_window_info },
     { "window_attach", "ii", prim_window_attach },
