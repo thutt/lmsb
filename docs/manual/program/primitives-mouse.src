@@ -292,6 +292,18 @@ Result: 1.
 Messages: none.
 Related: {c:mouse_press}, {x:prog-primitives-mouse-mouse-press}.
 
+.h3 mouse_drag_text [prog-primitives-mouse-mouse-drag-text]
+Gives the text place of the last event while a drag goes on.
+.code
+mouse_drag_text (out int line, out int column)
+.end
+The window scrolls when the pointer is beyond its edge, as it does for a
+drag of the mouse.
+Arguments: {c:line} and {c:column}, the place from one.
+Result: 1, or 0 when there is no window.
+Messages: none.
+Related: {c:mouse_press}, {x:prog-primitives-mouse-mouse-press}.
+
 .h3 mouse_press [prog-primitives-mouse-mouse-press]
 Puts the cursor at the cell of the last event, as a press does.
 .code

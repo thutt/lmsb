@@ -9594,6 +9594,11 @@ none, and mouse_paste returns 0.
       No edge is dragged any more, as after a press which extends a mark.
       Returns 1.
 
+  mouse_drag_text (out int line, out int column)
+      The text place (from one) of the last event while a drag goes on, as
+      the drag of the mouse finds it; the window scrolls when the pointer
+      is beyond its edge.  Returns 1, or 0 when there is no window.
+
   mouse_press ()
       Puts the cursor at the cell of the last event, in its window, which
       becomes current, as a press does; the edge under the cell is kept
@@ -11638,6 +11643,7 @@ names, with the place where each is described.
   mouse_place                        9.23
   mouse_raise_made                   9.23
   mouse_clear_edge                   9.23
+  mouse_drag_text                    9.23
   mouse_press                        9.23
   mouse_set_made                     9.23
   mouse_set_word                     9.23

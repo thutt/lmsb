@@ -177,4 +177,11 @@ place_cursor(struct macro_editor *me, int column, int row);
 void
 note_press(struct macro_editor *me);
 
+/* The text place (from zero) of a cell of the current window while a
+ * drag goes on, scrolling the window when the pointer is beyond its top
+ * or bottom edge. */
+void
+drag_place(struct macro_editor *me, int column, int row, size_t *line,
+           size_t *text_column);
+
 #endif

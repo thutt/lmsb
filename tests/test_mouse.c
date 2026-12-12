@@ -154,6 +154,16 @@ static const char *const probe_module =
     "    }\n"
     "\n"
     "    void by_drag(void) { mouse_drag(2); }\n"
+    "    void by_drag_text(void)\n"
+    "    {\n"
+    "        int line;\n"
+    "        int column;\n"
+    "        string text;\n"
+    "\n"
+    "        mouse_drag_text(line, column);\n"
+    "        sprintf(text, \"%d,%d;\", line, column);\n"
+    "        insert(text);\n"
+    "    }\n"
     "    void by_extend(void) { mouse::extend_here(); }\n"
     "    void by_paste(void) { mouse_paste(1); }\n"
     "    void by_bad(void) { insert(mouse_paste(5) ? \"y\" : \"n\"); }\n"
@@ -1436,6 +1446,25 @@ test_mouse_defaults(void)
 }
 
 
+/* The text place of a drag, as the probe finds it from the last event. */
+static void
+test_drag_text(void)
+{
+    char text[512];
+    int x;
+    int y;
+
+    start(sample);
+    cell_of(1, 3, &x, &y);
+    send(MOUSE_PRESS, 1, x, y, 0, 1);
+    CHECK(editor_command(&editor, "mt::by_drag_text") == 0);
+    send(MOUSE_RELEASE, 1, x, y, 0, 1);
+    buffer_text(text, sizeof text);
+    CHECK(strstr(text, "2,4;") != NULL);
+    stop();
+}
+
+
 /* The state of the click machine, as a macro reads it. */
 static void
 test_mouse_state(void)
@@ -1615,6 +1644,7 @@ main(void)
     test_keys_and_primitives();
     test_mouse_state();
     test_mouse_defaults();
+    test_drag_text();
     test_status_and_disable();
     test_key_sequence();
     test_wheel_off();

@@ -71,10 +71,10 @@ prim_inq_mouse(struct macro_call *call)
  * out mods): the state of the click machine.  down is the button which is
  * held (1 to 3) or 0; dragging is 1 while a button is held and the pointer
  * has left the cell of the press; column and row (from one) are the cell
- * of the press, clicks its
- * number (1 to 3) and mods its modifiers (1 Shift, 2 Ctrl, 4 Alt).  Returns 1
- * while a button is held, else 0; the place, the number and the modifiers of
- * the last press stay after the release. */
+ * of the press, clicks its number (1 to 3) and mods its modifiers (1
+ * Shift, 2 Ctrl, 4 Alt).  Returns 1 while a button is held, else 0; the
+ * place, the number and the modifiers of the last press stay after the
+ * release. */
 static int
 prim_inq_mouse_state(struct macro_call *call)
 {
@@ -380,6 +380,31 @@ prim_mouse_set_word(struct macro_call *call)
 }
 
 
+/* mouse_drag_text (out line, out column): the text place (from one) of the
+ * last event while a drag goes on, as the drag of the mouse finds it; the
+ * window scrolls when the pointer is beyond its edge.  Returns 1, or 0 when
+ * there is no window. */
+static int
+prim_mouse_drag_text(struct macro_call *call)
+{
+    struct macro_editor *me = editor_of(call);
+    size_t line = 0;
+    size_t text_column = 0;
+
+    if (me->windows == NULL || me->windows->current == NULL) {
+        return macro_return_bool(call, false);
+    }
+    drag_place(me, me->mouse->column, me->mouse->row, &line,
+               &text_column);
+    if (macro_out_int(call, 0, conv_i64(line + 1)) != 0 ||
+        macro_out_int(call, 1, conv_i64(text_column + 1)) != 0) {
+        return 1;
+    }
+
+    return macro_return_bool(call, true);
+}
+
+
 static const struct macro_primitive primitives[] = {
     { "inq_mouse", "IIIII", prim_inq_mouse },
     { "inq_mouse_state", "IIIIII", prim_inq_mouse_state },
@@ -388,6 +413,7 @@ static const struct macro_primitive primitives[] = {
     { "mouse_press", "", prim_mouse_press },
     { "mouse_note_press", "", prim_mouse_note_press },
     { "mouse_clear_edge", "", prim_mouse_clear_edge },
+    { "mouse_drag_text", "II", prim_mouse_drag_text },
     { "mouse_drag", "i", prim_mouse_drag },
     { "mouse_paste", "i", prim_mouse_paste },
     { "mouse_primary", "", prim_mouse_primary },

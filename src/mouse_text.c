@@ -183,7 +183,7 @@ word_at(struct macro_editor *me, size_t line, size_t column, size_t *first,
 
 /* The text place of a cell of the current window while dragging, scrolling
  * when the pointer is beyond the top or the bottom. */
-static void
+void
 drag_place(struct macro_editor *me, int column, int row, size_t *line,
            size_t *text_column)
 {
