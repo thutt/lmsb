@@ -3477,12 +3477,18 @@ C216 done    [R1 p1] Verify the mouse.  The mouse branch
              cannot be simulated without unbinding the popup module,
              and the menu is modal.  No test hook was added.
 
-C217 open    [R1 p1] Make sure the new primitives are used, and remove the C
+C217 done    [R1 p1] Make sure the new primitives are used, and remove the C
              code.  The mouse commits add inq_mouse_state and mouse_default; the
              module macros/mouse.cb must use them, and the C code they replace
              must be removed from src/mouse_text.c and related files.  Done when
              every new primitive has a caller in the macro files and no C path
              runs the removed code.  Owner, 2026-12-11.
+             Done 2026-12-12 on c216-farm at d7eb806: full verify exit 0;
+             xmouse, xdialogwheel, xwheeloff and xterm_demo exit 0.  The
+             mouse_do_* bodies which remain in src/mouse_text.c (paste,
+             publish, place, title, edge split, grab, edge, drop) are the
+             implementations of the primitives of the same names, which
+             the macros call; they are not default code.
 
 C218 open    [R1 p5] The tramp-like file system still has C code.  Move
              what can move into macros, after the ssh design is settled.
