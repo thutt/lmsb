@@ -108,7 +108,8 @@ static const char *const probe_module =
     "        string text;\n"
     "        int held = inq_mouse_state(d, g, c, r, n, m);\n"
     "\n"
-    "        sprintf(text, \"s%d:%d,%d,%d,%d,%d,%d;\", held, d, g, c, r, n, m);\n"
+    "        sprintf(text, \"s%d:%d,%d,%d,%d,%d,%d;\", held, d, g, c, r,\n"
+    "            n, m);\n"
     "        insert(text);\n"
     "    }\n"
     "\n"
@@ -141,21 +142,57 @@ static const char *const probe_module =
     "\n"
     "    void by_hand(void)\n"
     "    {\n"
-    "        mouse_goto();\n"
-    "        mouse_word();\n"
+    "        mouse::goto_here();\n"
+    "        mouse::select_word();\n"
     "    }\n"
     "\n"
     "    void by_line(void)\n"
     "    {\n"
-    "        mouse_goto();\n"
-    "        mouse_line();\n"
+    "        mouse::goto_here();\n"
+    "        drop_anchor(3);\n"
+    "        mouse_set_made(1);\n"
+    "        mouse_primary();\n"
     "    }\n"
     "\n"
-    "    void by_drag(void) { mouse_drag(2); }\n"
-    "    void by_extend(void) { mouse_extend(); }\n"
+    "    void by_drag(void) { mouse::drag_by(2); }\n"
+    "    void by_drag_text(void)\n"
+    "    {\n"
+    "        string text;\n"
+    "\n"
+    "        mouse::drag_place();\n"
+    "        sprintf(text, \"%d,%d;\", mouse::drag_text_line,\n"
+    "                mouse::drag_text_column);\n"
+    "        insert(text);\n"
+    "    }\n"
+    "    void by_view_at(void)\n"
+    "    {\n"
+    "        int line;\n"
+    "        int column;\n"
+    "        string text;\n"
+    "\n"
+    "        mouse_view_at(2, 40);\n"
+    "        inq_position(line, column);\n"
+    "        sprintf(text, \"%d,%d;\", line, column);\n"
+    "        insert(text);\n"
+    "    }\n"
+    "    void by_extend(void) { mouse::extend_here(); }\n"
     "    void by_paste(void) { mouse_paste(1); }\n"
     "    void by_bad(void) { insert(mouse_paste(5) ? \"y\" : \"n\"); }\n"
     "    void by_primary(void) { mouse_primary(); }\n"
+    "    int seen_id;\n"
+    "    int seen_term;\n"
+    "    void note_here(void)\n"
+    "    {\n"
+    "        seen_id = inq_mouse_window();\n"
+    "        seen_term = bool_to_int(window_terminal(seen_id));\n"
+    "    }\n"
+    "    int seen_edge;\n"
+    "    int seen_title;\n"
+    "    void note_edge(void)\n"
+    "    {\n"
+    "        seen_edge = mouse_edge_at();\n"
+    "        seen_title = window_title_length(inq_mouse_window());\n"
+    "    }\n"
     "    void seq_setup(void)\n"
     "    {\n"
     "        assign_to_key(\"<Ctrl-Alt-F10><Ctrl-Alt-F11>\", \"mt::seq\");\n"
@@ -297,6 +334,18 @@ title_id_now(void)
 {
     const struct macro_value *value = macro_variable(editor.engine,
                                                      "mouse::title_id");
+
+    CHECK(value != NULL);
+
+    return value != NULL ? value->i : -1;
+}
+
+
+/* The value of an int variable of the module mt, or -1. */
+static int64_t
+probe_int_now(const char *name)
+{
+    const struct macro_value *value = macro_variable(editor.engine, name);
 
     CHECK(value != NULL);
 
@@ -1199,6 +1248,14 @@ test_title_drag(void)
     CHECK(ws->current == second);
     CHECK(shown_count(other) == 0);
 
+    /* The window under the last event is the window of its cell, and it is
+     * not a terminal. */
+    send(MOUSE_PRESS, 1, x + 3, y + 2, 0, 1);
+    send(MOUSE_RELEASE, 1, x + 3, y + 2, 0, 1);
+    CHECK(editor_command(&editor, "mt::note_here") == 0);
+    CHECK(probe_int_now("mt::seen_id") == second->id);
+    CHECK(probe_int_now("mt::seen_term") == 0);
+
     /* The drag of the title row of the second window onto the title row of
      * the first makes a new window below the first one. */
     windows_attach(ws, second, other);
@@ -1263,6 +1320,8 @@ test_edge_split(void)
     send(MOUSE_PRESS, 1, edge_column, 10, 0, 1);
     send(MOUSE_RELEASE, 1, edge_column, 10, 0, 1);
     CHECK(windows_count(ws) == 2);
+    CHECK(editor_command(&editor, "mt::note_edge") == 0);
+    CHECK(probe_int_now("mt::seen_edge") == 1);
     send(MOUSE_PRESS, 1, edge_column, 10, 0, 2);
     send(MOUSE_RELEASE, 1, edge_column, 10, 0, 2);
     CHECK(windows_count(ws) == 3);
@@ -1285,6 +1344,11 @@ test_edge_split(void)
     lower = windows_split(ws, first, WINDOW_STACKED);
     CHECK(lower != NULL);
     windows_layout(ws);
+    send(MOUSE_PRESS, 1, lower->x + 40, lower->y, 0, 1);
+    send(MOUSE_RELEASE, 1, lower->x + 40, lower->y, 0, 1);
+    CHECK(editor_command(&editor, "mt::note_edge") == 0);
+    CHECK(probe_int_now("mt::seen_edge") == 2);
+    CHECK(probe_int_now("mt::seen_title") > 0);
     send(MOUSE_PRESS, 1, lower->x + 40, lower->y, 0, 2);
     send(MOUSE_RELEASE, 1, lower->x + 40, lower->y, 0, 2);
     CHECK(windows_count(ws) == 3);
@@ -1430,6 +1494,38 @@ test_mouse_defaults(void)
     send(MOUSE_PRESS, 1, x, y, 0, 1);
     send(MOUSE_RELEASE, 1, x, y, 0, 1);
     CHECK(editor.view.column == 6);
+    stop();
+}
+
+
+/* The text place of a drag, as the probe finds it from the last event. */
+static void
+test_view_at(void)
+{
+    char text[512];
+
+    start(sample);
+    CHECK(editor_command(&editor, "mt::by_view_at") == 0);
+    buffer_text(text, sizeof text);
+    CHECK(strstr(text, "2,40;") != NULL);
+    stop();
+}
+
+
+static void
+test_drag_text(void)
+{
+    char text[512];
+    int x;
+    int y;
+
+    start(sample);
+    cell_of(1, 3, &x, &y);
+    send(MOUSE_PRESS, 1, x, y, 0, 1);
+    CHECK(editor_command(&editor, "mt::by_drag_text") == 0);
+    send(MOUSE_RELEASE, 1, x, y, 0, 1);
+    buffer_text(text, sizeof text);
+    CHECK(strstr(text, "2,4;") != NULL);
     stop();
 }
 
@@ -1613,6 +1709,8 @@ main(void)
     test_keys_and_primitives();
     test_mouse_state();
     test_mouse_defaults();
+    test_drag_text();
+    test_view_at();
     test_status_and_disable();
     test_key_sequence();
     test_wheel_off();

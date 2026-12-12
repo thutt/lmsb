@@ -68,7 +68,8 @@ language, or with the indent mode {c:none}, the command only breaks the line.
 In the mode {c:regular} the new line takes the indent of the nearest line
 above which is not blank; in the mode {c:smart} the rules of the language
 decide (the open brackets, the control words, the continuation of a
-statement).
+statement).  The work is made of the primitives {c:break_line},
+{c:line_electric}, {c:calc_indent} and {c:set_indent}.
 
 .h3 indent::electric [mac-indent-electric]
 The command types the character of its key, then, if the character is one
@@ -76,7 +77,9 @@ of the electric characters of the language and the line is one whose indent
 depends on its text, gives the line its indent.  The default key table gives
 the command to {k:{{}, {k:}}}, {k:)}, {k:]} and {k::}; the language says which
 of them are electric.  In a C file a {c:}}} typed on a line of its own moves
-to the column of the line that opened the block.
+to the column of the line that opened the block.  The function
+{c:indent::fix_electric} does the second part alone: it takes the typed text
+and returns true if the indent of the line changed.
 
 .h3 indent::slide_in_key and indent::slide_out_key [mac-indent-slide]
 The commands move the indent of each line that is not blank to the next tab
@@ -127,7 +130,8 @@ The module has also functions which other macros call: {c:indent::indent_lines},
 the first and the last line; {c:indent::indent_current} indents the cursor
 line; {c:indent::block_is_marked} tells whether a block is marked and
 {c:indent::detect} chooses the language of the buffer by its file name.  They
-use the primitives {c:indent_line}, {c:slide_in} and {c:slide_out}.
+use the primitives {c:indent_line}, {c:set_indent}, {c:indent_step},
+{c:line_facts} and {c:line_keeps_indent}.
 {c:indent::comment_lines} and {c:indent::uncomment_lines} call the macros
 {c:lang_comment::block} and {c:lang_comment::unblock} of the file
 {c:macros/lang_comment.cb}, which are written over the lines of the buffer

@@ -139,9 +139,6 @@ struct mouse {
     int mods;
     enum mouse_area area;
 
-    /* The text place of the press, for the marks which the mouse makes. */
-    size_t press_line;
-    size_t press_text_column;
     size_t word_first;          /* The columns of the word of a double click. */
     size_t word_last;
     int made;                   /* The mark is one which the mouse made. */

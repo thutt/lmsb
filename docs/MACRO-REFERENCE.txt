@@ -2770,6 +2770,10 @@ format".
   inq_message (out string text)
       The last message which was shown goes into text.  Returns true if there is
       one, else false.  A message which the level kept back is not it.
+  inq_message_error ()
+      Tells whether the last message of the editor is an error.
+      Returns: true, or false for a message which is not an error.
+
 
   set_msg_level (int level)
       0 shows only errors; 1 to 3 show every message (3 is the start value).
@@ -3334,6 +3338,12 @@ outside the buffer stops at its edge.
   inq_buffer_size (int id)
       The size in bytes of the text of the buffer with that number, or -1 if
       there is no such buffer.
+
+  break_line ()
+      Breaks the line at the cursor, as the Enter key does in plain text: the
+      rest of the line goes to a new line below and the cursor to the start of
+      it.  Nothing is indented and the line is not padded when the cursor is
+      past its end.  Returns true; false when the buffer is read only.
 
   self_insert ()
       Types the text of the key which is being handled: a character, a tab
@@ -4264,6 +4274,17 @@ time; it follows the text and is kept in the state file of the session.
       The text area of the current window, in columns and lines.  Returns
       true.
 
+  inq_window_text (out int left, out int top, out int width, out int height)
+      The text area of the current window: its left and top cell on the
+      screen, counted from one, and its size in cells.  Returns 1, or 0
+      when there is no current window.
+
+  view_scroll (int lines)
+      Scrolls the text of the current window by the lines, down for a
+      positive number and up for a negative one, as the scroll commands
+      do: the cursor stays on its line when that line is still shown.
+      Returns 1.
+
   inq_screen_size (out int rows, out int columns)
       The size of the screen: the rows of the windows and the row of
       messages below them, and the columns.  Returns true.
@@ -4897,6 +4918,21 @@ time; it follows the text and is kept in the state file of the session.
   window_split (int window, int how)
       Splits a window (how 0 side by side, 1 stacked).  Returns: the new
       window, or 0.
+
+  window_terminal (int window)
+      Returns true if the window shows a terminal, else false (also for no
+      such window).
+
+  window_title_length (int window)
+      The number of bytes of the title row of the window, or 0 for no such
+      window.  Returns that number.
+
+  window_edge_set (int window, int cells)
+      The edge of the split which holds the window goes to a position of cells
+      from the start of that split.  Returns 1, or 0 for no such window.
+
+  inq_window_minimum (out int width, out int height)
+      The smallest size of a window, in columns and rows.  Returns 1.
 
 
 9.10  Dialogs, menus and prompts
@@ -6106,16 +6142,9 @@ and columns here count from 1; a width of indent is in columns.
 
   set_indent (int line, int width)
       Gives the line that indent (tabs as far as the tab stops go if the
-      language wants them, then spaces).  Returns true, or false if there is no
+      language wants them, then spaces).  The line after the last is allowed
+      (it gets a line of its own).  Returns true, or false if there is no
       language, no such line or the width is negative.
-
-  slide_in (int first, int last)
-      Moves the indent of each line which is not blank in the range to the
-      next tab stop (a line which starts inside a string stays).  Returns the
-      number of lines changed.
-
-  slide_out (int first, int last)
-      The same to the stop before; an indent of 0 stays.
 
   line_facts (int line, out int indent, out int first, out int code)
       The facts of a line which the rules of a language need and a macro
@@ -6132,23 +6161,27 @@ and columns here count from 1; a width of indent is in columns.
 
   indent_step (int width, int steps)
       The column of the indent level which is the given number of steps
-      deeper than the column width.
+      deeper than the column width; a negative number of steps gives the
+      level less deep (never a column before the start of the code area).
 
-  lang_enter ()
-      The Enter key with indent: a line which starts with a closing word is
-      put in place, the line is broken, the new line gets its indent, and a
-      line which was only blank becomes empty.  Returns 1.
+  line_keeps_indent (int line)
+      True if a block move (indent::slide_lines_in and
+      indent::slide_lines_out) leaves the indent of the line alone: the line
+      is blank, a comment line of column 1 or of the fixed form, or it starts
+      inside a string.  Also true for a line which does not exist and for a
+      buffer with no language.
+
+  line_electric (int line)
+      True if the indent of the line depends on its text by the rules of the
+      language (it starts with a closing bracket or word, an opening block
+      bracket, or a word which outdents or aligns).  False for a line which
+      does not exist and for a buffer with no language.
 
   lang_brace_lines (string style, list lines, out list braced)
       Replaces the list braced with the lines, each with the brace style
       applied: default, knr, allman or whitesmiths, as the lines of a template
       are given.  Returns how many lines there are.  An error for a style which
       is not known.
-
-  lang_electric (string typed)
-      After a key made its text: if it is one of the "electric" bytes of the
-      language and the line is one whose indent depends on its text, the line
-      gets its indent. Returns true if the indent changed.
 
   match_bracket (int line, int column, out int match_line,
                  out int match_column)
@@ -6356,12 +6389,12 @@ and columns here count from 1; a width of indent is in columns.
               return text;
           }
 
-          // slide_in and slide_out move the indent of lines by one tab stop.
+          // The slide moves the indent of lines by one tab stop.
           void sliding(void)
           {
               set_language("c");
-              slide_in(2, 3);
-              slide_out(3, 3);
+              indent::slide_lines_in(2, 3);
+              indent::slide_lines_out(3, 3);
           }
 
           void setting(void)
@@ -6433,7 +6466,7 @@ and columns here count from 1; a width of indent is in columns.
           {
               set_language("c");
               end_of_line();
-              lang_enter();
+              indent::enter_key();
           }
 
           int template(void)
@@ -6448,7 +6481,7 @@ and columns here count from 1; a width of indent is in columns.
               set_language("c");
               end_of_buffer();
               insert("}");
-              return lang_electric("}");
+              return indent::fix_electric("}");
           }
       }
   [lang_enter.expect]
@@ -6953,6 +6986,7 @@ buffer; "void" macros return nothing.)
       (Ctrl-N), previous (Ctrl-P) and first error.
   indent::enter_key ()
   indent::electric (string typed)
+  indent::fix_electric (string typed)
   indent::indent_current ()
   indent::indent_lines (int first, int last)
   indent::paste_key ()
@@ -9613,36 +9647,14 @@ none, and mouse_paste returns 0.
       was not on text.  Returns what it hit: 0 nothing, 1 text, 2 a title
       row, 3 a border, 4 a scroll bar, 5 the status row.
 
+  inq_mouse_window ()
+      The number of the window under the last event, or 0 when there is none
+      or a zoom shows one window only.
+
   mouse_cell (int column, int row)
       What lies under a cell (counted from one), as inq_mouse_text returns it.
       A cell below the windows is the status row.  Returns 0 for a number which
       is not a cell.
-
-  mouse_goto ()
-      Makes the window under the last event current and moves its cursor
-      there; a mark which the mouse made is removed. Returns true if the event
-      was on a window or an edge, else false.
-
-  mouse_extend ()
-      Extends the mark to the last event, or starts a non-inclusive mark at
-      the cursor.  Returns 1.
-
-  mouse_word ()
-      Marks the word (or the blanks, or the run of one other character) under
-      the cursor, inclusive, and makes it the primary selection. Returns true,
-      or false when the cursor is past the end of the line.
-
-  mouse_line ()
-      Marks the line of the cursor as a line mark and makes it the primary
-      selection.  Returns 1.
-
-  mouse_drag (int kind)
-      Carries the mark to the cell of the last event, scrolling when it is
-      beyond the window.  If the mouse has no mark of this press yet, one is
-      started at the place of the press, of the kind 1 inclusive, 2 column, 3
-      line or 4 non-inclusive; 0 takes a column mark when Ctrl or Alt was down
-      at the press and a non-inclusive mark otherwise.  Returns true, or false
-      for any other kind.
 
   mouse_paste (int which)
       Inserts the primary selection (1) or the clipboard (2) at the cursor as
@@ -9659,38 +9671,47 @@ none, and mouse_paste returns 0.
       empty command takes the default away.  Returns 1, or 0 for another kind or
       a command of 128 bytes or more.
 
-  mouse_drop (int window)
-      A button was released: no edge is dragged any more and, when window is not
-      0, its buffer is dropped at the last event (shown by the window there, or
-      in a window made at its title row or border).  Returns 1, or 0 when a
-      window would have been too small (with the message).
-
   mouse_edge (int move)
       Whether the press was on an edge between windows, which a drag moves; with
       move not 0 the edge goes to the last event.  Returns 1 if an edge is
       dragged, else 0.
 
-  mouse_edge_split ()
-      Splits a window at the edge under the last event (the double click on an
-      edge).  Returns 1 if it did, 2 if the window would have been too small
-      (with the message), 0 if the event is not on an edge.
-
-  mouse_grab (int window)
-      A title row was pressed: no edge is dragged and the window becomes
-      current.  Returns 1.
-
   mouse_made ()
       Whether the mark is one which the mouse made.  Returns 1 or 0.
 
-  mouse_place ()
-      Puts the cursor at the last event in its window, which becomes current; a
-      mark which the mouse made stays.  Returns 1 if the event was on a window,
-      else 0.
+  mouse_raise_made ()
+      Removes the mark when the mouse made it, as a press does before it puts
+      the cursor.  Returns 1.
+
+  mouse_clear_edge ()
+      No edge is dragged any more, as after a press which extends a mark.
+      Returns 1.
+
+  mouse_view_at (int line, int column)
+      Puts the cursor and the view at a place (from one) of the window, as a
+      drag does.  The column is not moved to the end of a short line or to
+      the start of a tab, so that a column mark keeps the cells of the place.
+      Returns 1, or 0 when there is no window or the place is below one.
+
+  mouse_press ()
+      Puts the cursor at the cell of the last event, in its window, which
+      becomes current, as a press does; the edge under the cell is kept
+      for a drag.  Returns 1 if the event was on a window, else 0.
+
+  mouse_set_made (int made)
+      Says whether the mark is one which the mouse made, as mouse_made
+      reads it.  Returns 1.
 
   mouse_title ()
-      The number of the window whose title row is under the last event when a
-      press there takes the window (to drag its buffer to another window), else
-      0.
+      The number of the window whose title row is under the last event, or 0.
+      Whether a press there takes the window (to drag its buffer to another
+      window) is for the macros to say, with mouse_edge_at and
+      window_title_length.
+
+  mouse_edge_at ()
+      The kind of the edge under the last event: none, an edge between side
+      by side windows, or an edge between stacked windows.  The kinds are
+      the numbers zero, one and two in that order.  Returns that kind.
 
   [mouse_demo.cb]
       module mouse_demo {
@@ -9711,8 +9732,7 @@ none, and mouse_paste returns 0.
           // With no selection and no kind of that number, these return 0.
           int refused(void)
           {
-              return bool_to_int(mouse_paste(1)) + bool_to_int(mouse_paste(7)) +
-                  bool_to_int(mouse_drag(9));
+              return bool_to_int(mouse_paste(1)) + bool_to_int(mouse_paste(7));
           }
       }
   [mouse_demo.expect]
@@ -11238,6 +11258,7 @@ names, with the place where each is described.
   autosave::on                       9.14
   beep                               9.25
   bool_to_int                        9.1
+  break_line                         9.6
   buffer_append_hex                  9.27
   buffer_cursor                      9.9
   buffer_end                         9.9
@@ -11337,6 +11358,7 @@ names, with the place where each is described.
   inq_mouse                          9.23
   inq_mouse_state                    9.23
   inq_mouse_text                     9.23
+  inq_mouse_window                   9.23
   inq_pid                            9.25
   inq_system                         9.9
   inq_uid                            9.25
@@ -11592,6 +11614,7 @@ names, with the place where each is described.
   indent::detect                     9.14
   indent::electric                   9.14
   indent::enter_key                  9.14
+  indent::fix_electric               9.14
   indent::indent_current             9.14
   indent::indent_lines               9.14
   indent::reindent_key               9.14
@@ -11625,6 +11648,7 @@ names, with the place where each is described.
   inq_mark_size                      9.8
   inq_marked                         9.8
   inq_message                        9.3
+  inq_message_error                  9.3
   inq_modified                       9.6
   inq_msg_level                      9.3
   inq_names                          9.7
@@ -11647,6 +11671,9 @@ names, with the place where each is described.
   inq_window_id                      9.9
   inq_window_info                    9.9
   inq_window_size                    9.9
+  inq_window_minimum                 9.9
+  inq_window_text                    9.9
+  view_scroll                        9.9
   insert                             9.6
   insert_mode                        9.15
   int                                3
@@ -11666,14 +11693,14 @@ names, with the place where each is described.
   keyboard_typeables                 9.15
   keys::edit                         9.14
   keys::style                        9.14
-  lang_electric                      9.12
-  lang_enter                         9.12
   language_for_extension             9.12
   language_names                     9.12
   language_setting                   9.12
   left                               9.6
+  line_electric                      9.12
   line_facts                         9.12
   line_indent                        9.12
+  line_keeps_indent                  9.12
   line_roles                         9.12
   list                               3
   list_append                        9.2
@@ -11711,21 +11738,18 @@ names, with the place where each is described.
   message                            9.3
   module                             4.1
   mouse_cell                         9.23
-  mouse_drag                         9.23
-  mouse_extend                       9.23
-  mouse_goto                         9.23
-  mouse_line                         9.23
   mouse_paste                        9.23
   mouse_primary                      9.23
   mouse_default                      9.23
-  mouse_drop                         9.23
   mouse_edge                         9.23
-  mouse_edge_split                   9.23
-  mouse_grab                         9.23
+  mouse_edge_at                      9.23
   mouse_made                         9.23
-  mouse_place                        9.23
+  mouse_raise_made                   9.23
+  mouse_clear_edge                   9.23
+  mouse_view_at                      9.23
+  mouse_press                        9.23
+  mouse_set_made                     9.23
   mouse_title                        9.23
-  mouse_word                         9.23
   move_abs                           9.6
   move_edge                          9.9
   move_rel                           9.6
@@ -11878,8 +11902,6 @@ names, with the place where each is described.
   set_translate_command              9.17
   set_undo_limit                     9.8
   set_window                         9.9
-  slide_in                           9.12
-  slide_out                          9.12
   socket_close                       9.26
   socket_connect                     9.26
   socket_list                        9.26
@@ -11984,6 +12006,9 @@ names, with the place where each is described.
   window_info                        9.9
   window_list                        9.9
   window_split                       9.9
+  window_edge_set                    9.9
+  window_terminal                    9.9
+  window_title_length                9.9
   windows::create                    9.14
   windows::create_key                9.14
   windows::delete_key                9.14

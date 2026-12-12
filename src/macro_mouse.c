@@ -22,7 +22,10 @@
 
 #include "macro_edit.h"
 #include "mouse_text.h"
+#include "marks.h"
 #include "conv.h"
+#include "cursor.h"
+#include "windraw.h"
 
 #include <limits.h>
 #include <stdio.h>
@@ -69,10 +72,11 @@ prim_inq_mouse(struct macro_call *call)
 /* inq_mouse_state (out down, out dragging, out column, out row, out clicks,
  * out mods): the state of the click machine.  down is the button which is
  * held (1 to 3) or 0; dragging is 1 while a button is held and the pointer
- * has left the cell of the press; column and row (from one) are the cell of the press, clicks its
- * number (1 to 3) and mods its modifiers (1 Shift, 2 Ctrl, 4 Alt).  Returns 1
- * while a button is held, else 0; the place, the number and the modifiers of
- * the last press stay after the release. */
+ * has left the cell of the press; column and row (from one) are the cell
+ * of the press, clicks its number (1 to 3) and mods its modifiers (1
+ * Shift, 2 Ctrl, 4 Alt).  Returns 1 while a button is held, else 0; the
+ * place, the number and the modifiers of the last press stay after the
+ * release. */
 static int
 prim_inq_mouse_state(struct macro_call *call)
 {
@@ -117,67 +121,74 @@ prim_inq_mouse_text(struct macro_call *call)
 }
 
 
-/* mouse_goto (): the window under the last event becomes current and the
- * cursor goes there; a mark which the mouse made is removed.  Returns 1 if
- * the event was on a window. */
+/* The primitive inq_mouse_window () gives the number of the window under the
+ * last event, or 0 when there is none or a zoom shows one window only. */
 static int
-prim_mouse_goto(struct macro_call *call)
+prim_inq_mouse_window(struct macro_call *call)
+{
+    struct macro_editor *me = editor_of(call);
+    struct mouse_place place;
+
+    if (me->windows == NULL || me->windows->zoomed != NULL) {
+        return macro_return_int(call, 0);
+    }
+    mouse_locate(me, me->mouse->column, me->mouse->row, &place);
+    if (place.window == NULL) {
+        return macro_return_int(call, 0);
+    }
+
+    return macro_return_int(call, place.window->id);
+}
+
+
+/* mouse_raise_made (): remove the mark when the mouse made it, as a press
+ * does before it puts the cursor.  Returns 1. */
+static int
+prim_mouse_raise_made(struct macro_call *call)
 {
     struct macro_editor *me = editor_of(call);
 
-    return macro_return_bool(call, mouse_do_goto(me, me->mouse->column,
+    if (me->mouse->made != 0) {
+        marks_raise(&me->marks->marks);
+        me->mouse->made = 0;
+    }
+
+    return macro_return_int(call, 1);
+}
+
+
+/* mouse_clear_edge (): no edge is dragged any more, as after a press which
+ * extends a mark.  Returns 1. */
+static int
+prim_mouse_clear_edge(struct macro_call *call)
+{
+    editor_of(call)->mouse->edge = NULL;
+
+    return macro_return_int(call, 1);
+}
+
+
+/* mouse_press (): put the cursor at the cell of the last event, in its
+ * window, which becomes current, as a press does; the edge under the cell
+ * is kept for a drag.  Returns 1 if the event was on a window, else 0. */
+static int
+prim_mouse_press(struct macro_call *call)
+{
+    struct macro_editor *me = editor_of(call);
+
+    return macro_return_bool(call, place_cursor(me, me->mouse->column,
                                                 me->mouse->row) != 0);
 }
 
 
-/* mouse_extend (): extend the mark to the last event, or start one at the
- * cursor.  Returns 1. */
+/* mouse_set_made (made): say whether the mark is one which the mouse
+ * made.  Returns 1. */
 static int
-prim_mouse_extend(struct macro_call *call)
+prim_mouse_set_made(struct macro_call *call)
 {
-    struct macro_editor *me = editor_of(call);
-
-    mouse_do_extend(me, me->mouse->column, me->mouse->row);
+    editor_of(call)->mouse->made = conv_int(macro_arg_int(call, 0)) != 0;
 
     return macro_return_int(call, 1);
-}
-
-
-/* mouse_word (): mark the word under the cursor.  Returns 1, or 0 when the
- * cursor is past the end of the line. */
-static int
-prim_mouse_word(struct macro_call *call)
-{
-    return macro_return_bool(call, mouse_do_word(editor_of(call)) == 0);
-}
-
-
-/* mouse_line (): mark the line of the cursor.  Returns 1. */
-static int
-prim_mouse_line(struct macro_call *call)
-{
-    mouse_do_line(editor_of(call));
-
-    return macro_return_int(call, 1);
-}
-
-
-/* mouse_drag (kind): carry the mark to the last event, starting it at the
- * place of the press with the kind (1 inclusive, 2 column, 3 line, 4
- * non-inclusive; 0 chooses as the default does).  Returns 1, or 0 when the
- * kind is not valid. */
-static int
-prim_mouse_drag(struct macro_call *call)
-{
-    struct macro_editor *me = editor_of(call);
-    int64_t kind = macro_arg_int(call, 0);
-
-    if (kind < 0 || kind > 4) {
-        return macro_return_bool(call, false);
-    }
-    mouse_do_drag(me, me->mouse->column, me->mouse->row, conv_int(kind));
-
-    return macro_return_bool(call, true);
 }
 
 
@@ -249,19 +260,6 @@ prim_mouse_default(struct macro_call *call)
 }
 
 
-/* mouse_place (): the window under the last event becomes current and the
- * cursor goes there; a mark which the mouse made stays.  Returns 1 if the
- * event was on a window. */
-static int
-prim_mouse_place(struct macro_call *call)
-{
-    struct macro_editor *me = editor_of(call);
-
-    return macro_return_int(call, mouse_do_place(me, me->mouse->column,
-                                                 me->mouse->row) != 0);
-}
-
-
 /* mouse_made (): 1 if the mark is one which the mouse made. */
 static int
 prim_mouse_made(struct macro_call *call)
@@ -271,41 +269,102 @@ prim_mouse_made(struct macro_call *call)
 
 
 /* mouse_title (): the number of the window whose title row is under the last
- * event, when a press there takes the window (to drag its buffer to another
- * window); else 0. */
+ * event, or 0.  The rule of the handle is for the macros to apply, with
+ * mouse_edge_at and window_title_length.  Returns that number. */
 static int
 prim_mouse_title(struct macro_call *call)
 {
     struct macro_editor *me = editor_of(call);
+    struct mouse_place place;
 
-    return macro_return_int(call, mouse_do_title(me, me->mouse->column,
-                                                 me->mouse->row));
-}
-
-
-/* mouse_edge_split (): split a window at the edge under the last event (the
- * double click on an edge).  Returns 1 if it did, 2 if the window would have
- * been too small (with the message), and 0 if the event is not on an edge. */
-static int
-prim_mouse_edge_split(struct macro_call *call)
-{
-    struct macro_editor *me = editor_of(call);
-    int result = mouse_do_edge_split(me, me->mouse->column, me->mouse->row);
-
-    if (result == 2) {
-        macro_call_message(call, 0, "Window would be too small.");
+    if (me->windows == NULL) {
+        return macro_return_int(call, 0);
+    }
+    mouse_locate(me, me->mouse->column, me->mouse->row, &place);
+    if (place.area != MOUSE_AREA_TITLE || place.window == NULL) {
+        return macro_return_int(call, 0);
     }
 
-    return macro_return_int(call, result);
+    return macro_return_int(call, place.window->id);
 }
 
 
-/* mouse_grab (window): a title row was pressed: no edge is dragged and the
- * window becomes current.  Returns 1. */
+/* mouse_edge_at (): the kind of the edge under the last event: 0 for none, 1
+ * for an edge between side by side windows (a vertical edge), 2 for an edge
+ * between stacked windows (a horizontal edge).  Returns that kind. */
 static int
-prim_mouse_grab(struct macro_call *call)
+prim_mouse_edge_at(struct macro_call *call)
 {
-    mouse_do_grab(editor_of(call), conv_int(macro_arg_int(call, 0)));
+    struct macro_editor *me = editor_of(call);
+    struct window *edge;
+
+    if (me->windows == NULL) {
+        return macro_return_int(call, 0);
+    }
+    edge = windows_edge_at(me->windows, me->mouse->column, me->mouse->row);
+    if (edge == NULL) {
+        return macro_return_int(call, 0);
+    }
+
+    return macro_return_int(call, edge->split == WINDOW_STACKED ? 2 : 1);
+}
+
+
+/* window_title_length (window): the number of bytes of the title row of a
+ * window, or 0 for no such window.  Returns that number. */
+static int
+prim_window_title_length(struct macro_call *call)
+{
+    struct macro_editor *me = editor_of(call);
+    struct window *window = NULL;
+    char title[PATH_MAX + 64];
+
+    if (me->windows != NULL) {
+        window = windows_find(me->windows,
+                              conv_int(macro_arg_int(call, 0)));
+    }
+    if (window == NULL) {
+        return macro_return_int(call, 0);
+    }
+    windraw_title(me->windows, window, title, sizeof title);
+
+    return macro_return_int(call, conv_uint_to_int(strlen(title)));
+}
+
+
+/* inq_window_minimum (out width, out height): the smallest size of a window,
+ * in columns and rows.  Returns 1. */
+static int
+prim_inq_window_minimum(struct macro_call *call)
+{
+    if (macro_out_int(call, 0, WINDOW_MIN_WIDTH) != 0 ||
+        macro_out_int(call, 1, WINDOW_MIN_HEIGHT) != 0) {
+        return 1;
+    }
+
+    return macro_return_int(call, 1);
+}
+
+
+/* window_edge_set (window, cells): the edge of the window's parent split goes
+ * to a position of cells from the start of that split (the way a drag moves
+ * it).  Returns 1, or 0 for no such window. */
+static int
+prim_window_edge_set(struct macro_call *call)
+{
+    struct macro_editor *me = editor_of(call);
+    struct window *window = NULL;
+    int64_t cells = macro_arg_int(call, 1);
+
+    if (me->windows != NULL) {
+        window = windows_find(me->windows,
+                              conv_int(macro_arg_int(call, 0)));
+    }
+    if (window == NULL || window->parent == NULL || cells < 0 ||
+        cells > INT_MAX) {
+        return macro_return_int(call, 0);
+    }
+    windows_edge_set(me->windows, window->parent, conv_int(cells));
 
     return macro_return_int(call, 1);
 }
@@ -325,23 +384,73 @@ prim_mouse_edge(struct macro_call *call)
 }
 
 
-/* mouse_drop (window): the button was released: no edge is dragged any more,
- * and when window is not 0 its buffer is dropped at the last event (shown by
- * the window there, or in a new window made at its title row or border).
- * Returns 1, or 0 when a window would have been too small (with the
- * message). */
+/* inq_window_text (out left, out top, out width, out height): the text area
+ * of the current window, its left and top cell counted from one, and its
+ * size in cells.  Returns 1, or 0 when there is no current window. */
 static int
-prim_mouse_drop(struct macro_call *call)
+prim_inq_window_text(struct macro_call *call)
 {
     struct macro_editor *me = editor_of(call);
-    int too_small = mouse_do_drop(me, conv_int(macro_arg_int(call, 0)),
-                                  me->mouse->column, me->mouse->row);
+    int x;
+    int y;
+    int width;
+    int height;
 
-    if (too_small != 0) {
-        macro_call_message(call, 0, "Window would be too small.");
+    if (me->windows == NULL || me->windows->current == NULL) {
+        return macro_return_int(call, 0);
+    }
+    windows_text_rect(me->windows, me->windows->current, &x, &y, &width,
+                      &height);
+    if (macro_out_int(call, 0, x + 1) != 0 ||
+        macro_out_int(call, 1, y + 1) != 0 ||
+        macro_out_int(call, 2, width) != 0 ||
+        macro_out_int(call, 3, height) != 0) {
+        return 1;
     }
 
-    return macro_return_int(call, too_small == 0);
+    return macro_return_int(call, 1);
+}
+
+
+/* view_scroll (lines): scroll the text of the current window by lines, down
+ * for a positive number and up for a negative one, as the scroll commands
+ * do: the cursor stays on its line when that line is still shown.  Returns
+ * 1. */
+static int
+prim_view_scroll(struct macro_call *call)
+{
+    struct macro_editor *me = editor_of(call);
+    int64_t lines = macro_arg_int(call, 0);
+
+    if (lines > INT_MAX) {
+        lines = INT_MAX;
+    } else if (lines < -INT_MAX) {
+        lines = -INT_MAX;
+    }
+    if (lines < 0) {
+        view_scroll_up(me->marks->view, conv_size(-lines));
+    } else if (lines > 0) {
+        view_scroll_down(me->marks->view, conv_size(lines));
+    }
+
+    return macro_return_int(call, 1);
+}
+
+
+static int
+prim_mouse_view_at(struct macro_call *call)
+{
+    struct macro_editor *me = editor_of(call);
+    int64_t line = macro_arg_int(call, 0);
+    int64_t column = macro_arg_int(call, 1);
+
+    if (me->windows == NULL || me->windows->current == NULL ||
+        line < 1 || column < 1) {
+        return macro_return_bool(call, false);
+    }
+    view_goto(me->marks->view, conv_size(line - 1), conv_size(column - 1));
+
+    return macro_return_bool(call, true);
 }
 
 
@@ -349,22 +458,25 @@ static const struct macro_primitive primitives[] = {
     { "inq_mouse", "IIIII", prim_inq_mouse },
     { "inq_mouse_state", "IIIIII", prim_inq_mouse_state },
     { "inq_mouse_text", "II", prim_inq_mouse_text },
-    { "mouse_goto", "", prim_mouse_goto },
-    { "mouse_extend", "", prim_mouse_extend },
-    { "mouse_word", "", prim_mouse_word },
-    { "mouse_line", "", prim_mouse_line },
-    { "mouse_drag", "i", prim_mouse_drag },
+    { "inq_mouse_window", "", prim_inq_mouse_window },
+    { "mouse_raise_made", "", prim_mouse_raise_made },
+    { "mouse_press", "", prim_mouse_press },
+    { "mouse_clear_edge", "", prim_mouse_clear_edge },
+    { "inq_window_text", "IIII", prim_inq_window_text },
+    { "view_scroll", "i", prim_view_scroll },
+    { "mouse_view_at", "ii", prim_mouse_view_at },
     { "mouse_paste", "i", prim_mouse_paste },
     { "mouse_primary", "", prim_mouse_primary },
     { "mouse_cell", "ii", prim_mouse_cell },
     { "mouse_default", "is", prim_mouse_default },
-    { "mouse_place", "", prim_mouse_place },
     { "mouse_made", "", prim_mouse_made },
+    { "mouse_set_made", "i", prim_mouse_set_made },
     { "mouse_title", "", prim_mouse_title },
-    { "mouse_edge_split", "", prim_mouse_edge_split },
-    { "mouse_grab", "i", prim_mouse_grab },
-    { "mouse_edge", "i", prim_mouse_edge },
-    { "mouse_drop", "i", prim_mouse_drop }
+    { "mouse_edge_at", "", prim_mouse_edge_at },
+    { "window_title_length", "i", prim_window_title_length },
+    { "inq_window_minimum", "II", prim_inq_window_minimum },
+    { "window_edge_set", "ii", prim_window_edge_set },
+    { "mouse_edge", "i", prim_mouse_edge }
 };
 
 

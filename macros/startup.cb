@@ -223,4 +223,68 @@ module startup {
         error("%s", text);
         return 1;
     }
+
+
+    /* Open the names which the command line gives, in order.  The first name
+     * which can be opened is shown in the window: a file is read into it, and
+     * a directory is shown by dired.  Each of the others gets a buffer of its
+     * own which is not shown: a file, read only when read_only is true, or a
+     * dired buffer for a directory.  A name which cannot be opened gives its
+     * message as an error, and the others are still opened.  The result is the
+     * kind of what is shown (0 nothing, 1 a file, 2 a new file, 3 dired) plus
+     * 4 when a name could not be opened. */
+    int open_names(list names, bool read_only)
+    {
+        int count = list_count(names);
+        int kind = 0;
+        int failed = 0;
+        int i = 1;
+        int id = 0;
+        int existing = 0;
+        int status = 0;
+        int old = 0;
+        string name = "";
+        string text = "";
+        list fields;
+
+        while (i <= count) {
+            name = list_get(names, i);
+            if (file_stat(name, fields) && list_get(fields, 8) == "d") {
+                message("");
+                dired::open_named(name, kind == 0);
+                if (inq_message_error()) {
+                    failed = 1;
+                } else if (kind == 0) {
+                    kind = 3;
+                }
+            } else if (kind == 0) {
+                status = file_read_status(name, text);
+                if (status == 3) {
+                    error("%s", text);
+                    failed = 1;
+                } else if (status == 1) {
+                    kind = 2;
+                } else {
+                    kind = 1;
+                }
+            } else {
+                status = buffer_open(name, 0, id, text, existing);
+                if (status == 3) {
+                    error("%s", text);
+                    failed = 1;
+                } else if (read_only) {
+                    old = inq_buffer();
+                    set_buffer(id);
+                    set_read_only(1);
+                    set_buffer(old);
+                }
+            }
+            i++;
+        }
+        if (failed != 0) {
+            return kind + 4;
+        }
+
+        return kind;
+    }
 }

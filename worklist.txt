@@ -2966,8 +2966,21 @@ C183 open    [R1 p2] Extensibility without changing the source (owner,
              socket, a run stops at one million steps (about 200000 loop
              turns).  The moves are the items C184 to C203 (C184 to C187
              and C182 give the means, p2; C188 to C203 move the features,
-             p3).  Open: part 2, the moves, which wait for the owner's
-             order for the first one.
+             p3).  Part 2, the moves (job C183 on the farm, 2026-12-12).  The
+             owner ordered the first move, and it is done: the start-up opening
+             of the command line names (src/main.c open_names, open_directory,
+             is_directory) is now the macro startup::open_names in
+             macros/startup.cb, on the primitive inq_message_error (commit
+             c354a09 on the job branch).  The features named first already had
+             their macro parts: dired (C192), the help (C194) and the buffer
+             list (macros/buffers.cb).  What is left of them in C is primitives
+             (macro_dir.c, macro_help.c, bufferlist.c), which stay in C.  Done:
+             C184 to C197, C199, C200a to C200c and C202.  Open: C198 (mouse in
+             text) and C201 (language rules, partly done), which other jobs are
+             changing, and C203 (the review).  The C that stays: the core
+             (buffer, screen, file layer, macro engine and its primitives,
+             window system, front ends), the indent and pattern engines, and the
+             primitives of the features above.
 
 C184 done     [R1 p2] Engine: lists and strings by reference with copy on write
              [M].  The macro engine copies a whole list or string at each read,
@@ -3094,9 +3107,29 @@ C197 done     [R1 p3] Move isearch and the translate prompts into macros [M].
 
              Partly done 2026-12-09: the isearch is a layer in macros (input job); the translate prompts are with the misc job.
              All done 2026-12-10: the translate prompts are the macro search::translate_choice (misc job).
-C198 open    [R1 p3] Move the mouse in text into macros [M].  mouse_text.c
+C198 done    [R1 p3] Move the mouse in text into macros [M].  mouse_text.c
              (about 950 lines) on the mouse event; the click state machine of
-             mouse.c stays.
+             mouse.c stays.  Done on c198-work in four commits after 5385452b:
+             0845900d (title_drop is a function of macros/mouse.cb; the
+             primitives inq_mouse_window and window_terminal are new),
+             93cfe4eb (title_handle_here and edge_split_here in macros/mouse.cb;
+             the primitives mouse_edge_at, window_title_length,
+             inq_window_minimum and window_edge_set are new), c75f92ce (the
+             title grab: mouse_grab and mouse_do_grab are removed),
+             4915c753 (the place and the note of a press: mouse_place,
+             mouse_note_press, mouse_do_place, note_press and the fields
+             press_line and press_text_column are removed), fca8ef18 (the drag
+             place: drag_place is a macro, with the primitives inq_window_text
+             and view_scroll; mouse_drag_text is removed).
+             Stays in C, and why: mouse_locate, place_cursor and mouse_do_edge
+             (the window under a cell and the edge pointer, struct window
+             *edge in struct mouse, which a macro cannot hold);
+             mouse_do_paste and mouse_do_publish (the selection and the scrap
+             of the editor); assigned, run_default, mouse_handle and
+             mouse_before_key (the event dispatch and the key lookup, which the
+             macro language does not receive); mouse_wheel_override,
+             mouse_wheel_off, mouse_sync_clipboard and mouse_clipboard_taken
+             (the wheel and clipboard hooks of the editor).
 
 C199 done    [R1 p3] Move the build and the error list into macros [L].  Done
              2026-12-09 on the branch development-1-macro-redesign-build: the
@@ -3105,10 +3138,11 @@ C199 done    [R1 p3] Move the build and the error list into macros [L].  Done
              build.c, buildkeys.c, errors.c and macro_build.c (about 3770 lines)
              on jobs and string patterns; the rules stay data in macros/tools.
 
-C200 split [R1 p3] Control types of the dialog by name; language
+C200 done    [R1 p3] Control types of the dialog by name; language
              detection as data [M].  Split on 2026-12-11 into C200a, C200b and
              C200c, which are done in that order, each only after the one before
-             is done and verified.  Owner, 2026-12-11: "Make the split, start
+             is done and verified.  All three are done (C200a on 456c68d, C200b
+             on c800891, C200c on 6845653); this parent is closed on 2026-12-12.  Owner, 2026-12-11: "Make the split, start
              the 200a, followed by 200b and 200c when each is finished
              successfully."  The "(P14)" reference was wrong and is dropped.
 
@@ -3141,17 +3175,38 @@ C200c done   [R1 p3] Delete the C code that the moves of C200a and C200b replace
              xdialogwheel, xlangcfg and xlangall exit 0; lmsb-build verify
              exit 0 on 6845653.
 
-C201 partly  [R1 p3] Move the language rules into macros [L].  Comment blocks,
+C201 done    [R1 p3] Move the language rules into macros [L].  Comment blocks,
              templates, brackets and the routine list of lang_edit.c and
              macro_lang.c (about 1800 lines) over bulk text and line_roles.  The
              indent engine (about 4500 lines) stays in C behind calc_indent.
-             Done on development-1-macro-redesign-lang: the comment blocks
-             (lang_comment::block and unblock) and the templates
-             (template::expand) are macros and their C is removed.  Left in C,
-             and why: the bracket and tag matching (a pass over the structure
-             roles of the whole buffer, too many steps for a macro), the
-             routine list (behind routine_scan_lines), slide, the Enter key
-             and the electric keys (they use the view and the engine facts).
+             Moved to macros: the comment blocks (lang_comment::block and
+             unblock), the templates (template::expand), the slide of blocks
+             (indent::slide_lines_in and slide_lines_out over line_facts,
+             indent_step, set_indent and the new primitive line_keeps_indent),
+             the Enter key (indent::enter_key over break_line, line_electric,
+             calc_indent and set_indent) and the electric keys
+             (indent::fix_electric over line_electric).  Their C is removed
+             (lang_slide, prim_lang_enter, prim_lang_electric and the
+             primitives slide_in, slide_out, lang_enter, lang_electric).
+             Stays in C, measured in a release build on 20000 lines (a macro
+             written for the test, one bracket pair around 20000 lines of
+             code): the bracket match takes 61 ms in C (cold analysis) and 527
+             ms in a macro (line_roles and a loop over the bytes, 26 us a
+             line), and a macro would still lack the bracket pairs and the tag
+             rules of the language; lang_match_bracket is also called by the
+             indent engine (the control-word test of the statement start, and
+             the routine words), so the C stays and a macro copy would double
+             the rules.  The routine list: the rules, their parse and the
+             slices are macros (routine_scan); the match of the rules against
+             the lines needs the masks of comments and strings and the count of
+             braces, the same loop over the bytes, and a macro for the match of
+             only three rules, with no masks, takes 91 ms against 126 ms for
+             the whole scan in C, so the whole in a macro costs at least five
+             times as much (30 us a line against 6) and the scan of a large
+             file would no longer fit the slices of the idle task; the
+             primitive routine_scan_lines stays, small and general, as the
+             decision "The symbol list" of docs/DECISIONS.txt says.  The routine
+             words (routine_list) are the same engine.  Done in c201-112.
 
 C202 done    [R1 p3] Move the control server into macros [H].  ide.c and its
              glue (about 3080 lines) over sockets, fd events and JSON text (P15,
@@ -3159,9 +3214,15 @@ C202 done    [R1 p3] Move the control server into macros [H].  ide.c and its
              primitives for buffers and windows by number, buffer_watch and
              event_post; src/ide.c and src/macro_ide.c are removed.
 
-C203 open    [R1 p3] Review after the moves [S].  Count again, make
+C203 waiting [R1 p3] Review after the moves [S].  Count again, make
              docs/ARCHITECTURE-MACROS.txt right, list the C which is left, and
-             ask the owner what a majority means.
+             ask the owner what a majority means.  Waiting for the owner since
+             2026-12-12 (branch c203-work).  Section 11 of the document has the
+             counts (C 107656 lines; macro 26618 lines in 68 .cb files), the
+             C left by file (12944 feature lines in 15 names), and the moves
+             C184 to C218.  Open question, not closed: the owner must define
+             "majority" as lines, as a count of features or as a count of
+             commands.  The review recommends the count of features.
 
 C204 done     [R1 p3] Core hooks for the small leftovers of C190 (coordinator,
              2026-12-09, from the report of the autosave job): the bookmarks of
@@ -3506,12 +3567,18 @@ C216 done    [R1 p1] Verify the mouse.  The mouse branch
              cannot be simulated without unbinding the popup module,
              and the menu is modal.  No test hook was added.
 
-C217 open    [R1 p1] Make sure the new primitives are used, and remove the C
+C217 done    [R1 p1] Make sure the new primitives are used, and remove the C
              code.  The mouse commits add inq_mouse_state and mouse_default; the
              module macros/mouse.cb must use them, and the C code they replace
              must be removed from src/mouse_text.c and related files.  Done when
              every new primitive has a caller in the macro files and no C path
              runs the removed code.  Owner, 2026-12-11.
+             Done 2026-12-12 on c216-farm at d7eb806: full verify exit 0;
+             xmouse, xdialogwheel, xwheeloff and xterm_demo exit 0.  The
+             mouse_do_* bodies which remain in src/mouse_text.c (paste,
+             publish, place, title, edge split, grab, edge, drop) are the
+             implementations of the primitives of the same names, which
+             the macros call; they are not default code.
 
 C218 open    [R1 p5] The tramp-like file system still has C code.  Move
              what can move into macros, after the ssh design is settled.
@@ -3548,6 +3615,40 @@ C218 open    [R1 p5] The tramp-like file system still has C code.  Move
              calls to remname.h.  Test names of the list (test_remote,
              test_remname) do not exist; the tests are test_remdir,
              test_remstand, test_askpass, test_askdialog, test_dircache.
+
+C218a open   [R1 p7] The ssh password and host-key service (askpass.c,
+             askpass.h, askpass_main.c, macro_askpass.c) stays in C.  Decided
+             2026-12-09 (docs/DECISIONS.txt): it is the question service of the
+             core, and ssh runs the lmsb-askpass program as its askpass helper.
+             Open: check whether any part of it (the choice of the question,
+             the text of the prompt) can be a macro, and move that part only.
+
+C218b open   [R1 p7] The question dialog (askdialog.c, askdialog.h) stays in
+             C.  It is the dialog that the question service gives to the
+             questions.  Open: check whether the dialog's text and layout can
+             come from the macro control types (C200a), leaving C only the
+             primitive that draws it.
+
+C218c open   [R1 p7] The remote name predicates (src/remname.c, remname.h)
+             stay in C.  The string predicates (is the name remote, its host,
+             its path) are still called from C paths that cannot wait for a
+             macro: the dired and file dialog paths and the file open path.
+             Open: decide whether those C callers may call the macro module
+             (each call is a macro call in a hot path), and if so, move the
+             predicates.  Owner decision needed on the cost.
+
+C218d open   [R1 p7] The directory cache (src/dircache.c, dircache.h) stays
+             in C, read by C code that cannot wait for a macro.  Open: check
+             whether the cache is general (it is not tied to remote names); if
+             it is, make it a macro module over a primitive that holds the
+             table; if not, record why it stays.
+
+C218e open   [R1 p7] The files that refer to remote names (files.h,
+             filewatch.h, macro_dir.c, macro_files.c, macro_build.c,
+             macro_windows.c, editor.c, main.c, xfront.c and others) keep
+             their hooks in C.  Open: list each C function that still tests or
+             splits a remote name, and move each one that a macro can do,
+             leaving only the hook that calls the macro.
 
 Modules to reimplement (details in the module notes)
 ------------------------------------------------------

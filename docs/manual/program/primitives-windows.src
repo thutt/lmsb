@@ -863,6 +863,21 @@ Result: 0 for a window which a zoom hides (and 1 otherwise).
 Messages: none.
 Related: {c:inq_window_id}, {x:prog-primitives-windows-inq-window-id}.
 
+.h3 inq_window_minimum [prog-primitives-windows-inq-window-minimum]
+Gives the smallest size of a window.
+.code
+inq_window_minimum (out int width, out int height)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:width} | a variable of type int, set by the primitive
+{c:height} | a variable of type int, set by the primitive
+.end
+Result: 1.
+Messages: none.
+Related: {c:split_window}, {x:prog-primitives-windows-split-window}.
+
 .h3 inq_window_size [prog-primitives-windows-inq-window-size]
 Returns the text area of the current window, in columns and lines.
 .code
@@ -877,6 +892,24 @@ Argument | Type
 Result: The text area of the current window, in columns and lines.
 Messages: none.
 Related: {c:inq_window_info}, {x:prog-primitives-windows-inq-window-info}.
+
+.h3 inq_window_text [prog-primitives-windows-inq-window-text]
+Returns the text area of the current window on the screen.
+.code
+inq_window_text (out int left, out int top, out int width, out int height)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:left} | a variable of type int, set by the primitive
+{c:top} | a variable of type int, set by the primitive
+{c:width} | a variable of type int, set by the primitive
+{c:height} | a variable of type int, set by the primitive
+.end
+The left and top cell are counted from one.  The size is in cells.
+Result: 1, or 0 when there is no current window.
+Messages: none.
+Related: {c:inq_window_size}, {x:prog-primitives-windows-inq-window-size}.
 
 .h3 move_edge [prog-primitives-windows-move-edge]
 Moves the edge of the current window on that side by that many cells in that
@@ -1111,6 +1144,19 @@ Result: true, or false with a message.
 Messages: A message is written in the cases named above.
 Related: {c:create_buffer}, {x:prog-primitives-windows-create-buffer}.
 
+.h3 view_scroll [prog-primitives-windows-view-scroll]
+Scrolls the text of the current window by lines.
+.code
+view_scroll (int lines)
+.end
+A positive number scrolls down and a negative number scrolls up.  The cursor
+stays on its line when that line is still in the window, and goes to the edge
+of the window if not, as it does for the scroll commands.
+Arguments: {c:lines}, the number of lines.
+Result: 1.
+Messages: none.
+Related: {c:set_top_left}, {x:prog-primitives-windows-set-top-left}.
+
 .h3 window_attach [prog-primitives-windows-window-attach]
 Shows a buffer in a window.
 .code
@@ -1161,6 +1207,23 @@ The old color, minus one for none.
 Messages: A message is written in the cases named above.
 Related: {c:inq_window_color},
 {x:prog-primitives-windows-inq-window-color}.
+
+.h3 window_edge_set [prog-primitives-windows-window-edge-set]
+Moves the edge of the split which holds a window.
+.code
+window_edge_set (int window, int cells)
+.end
+The edge goes to the position of {c:cells} from the start of that split, as a
+drag of the edge does.
+Arguments:
+.table 18 43
+Argument | Type
+{c:window} | an int, the number of a window
+{c:cells} | an int, the position of the edge
+.end
+Result: 1, or 0 for no such window.
+Messages: none.
+Related: {c:window_split}, {x:prog-primitives-windows-window-split}.
 
 .h3 window_focus [prog-primitives-windows-window-focus]
 Makes a window the current one.
@@ -1220,6 +1283,35 @@ Argument | Type
 Result: The number of the new window, or 0 when the halves would be too small.
 Messages: none.
 Related: {c:window_close}, {x:prog-primitives-windows-window-close}.
+
+.h3 window_terminal [prog-primitives-windows-window-terminal]
+Tells whether a window shows a terminal.
+.code
+window_terminal (int window)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:window} | an int, the number of a window
+.end
+Result: true if the window shows a terminal, else false (also for a window
+which does not exist).
+Messages: none.
+Related: {c:window_split}, {x:prog-primitives-windows-window-split}.
+
+.h3 window_title_length [prog-primitives-windows-window-title-length]
+Gives the length of the title row of a window.
+.code
+window_title_length (int window)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:window} | an int, the number of a window
+.end
+Result: the number of bytes of the title row, or 0 for no such window.
+Messages: none.
+Related: {c:mouse_title}, {x:prog-primitives-mouse-mouse-title}.
 
 .h3 zoom_window [prog-primitives-windows-zoom-window]
 Zooms the current window to the whole screen, or ends the zoom.  A split or a

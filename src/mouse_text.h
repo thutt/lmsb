@@ -68,34 +68,14 @@ mouse_locate(struct macro_editor *me, int column, int row,
              struct mouse_place *place);
 
 
-/* Press of button 1: the drag of an edge, or the current window and the
- * cursor.  A mark which the mouse made is removed.  Returns nonzero if the
- * press was on an edge, a window or a cell of text. */
-int
-mouse_do_goto(struct macro_editor *me, int column, int row);
-
-
-/* Shift and a press: extend the mark, or start one at the cursor. */
-void
-mouse_do_extend(struct macro_editor *me, int column, int row);
 
 
 /* Mark the word under the cursor.  Returns zero, or nonzero if the cursor is
  * beyond the end of the line. */
-int
-mouse_do_word(struct macro_editor *me);
-
-
-/* Mark the line of the cursor. */
-void
-mouse_do_line(struct macro_editor *me);
 
 
 /* A drag: the pointer is at a cell.  "kind" is the kind of mark to start (the
  * numbers of marks.h; zero takes the one of the press). */
-void
-mouse_do_drag(struct macro_editor *me, int column, int row, int kind);
-
 
 /* Paste a selection (MOUSE_PRIMARY or MOUSE_CLIPBOARD) at the cursor.
  * Returns zero, or nonzero if there was none. */
@@ -108,42 +88,10 @@ void
 mouse_do_publish(struct macro_editor *me);
 
 
-/* The window whose title row is at the cell and which a press there takes (a
- * handle for dragging its buffer to another window), or zero. */
-int
-mouse_do_title(struct macro_editor *me, int column, int row);
-
-
-/* A double click on an edge between windows: split a window there.  Returns
- * zero if the cell is not on an edge (or is the handle of a title), 1 if the
- * window was split, and 2 if it would have been too small. */
-int
-mouse_do_edge_split(struct macro_editor *me, int column, int row);
-
-
-/* A title row was pressed: no edge is dragged, and the window with the number
- * becomes current. */
-void
-mouse_do_grab(struct macro_editor *me, int id);
-
-
 /* Whether an edge is being dragged (the press was on it).  With "move" not
  * zero the edge also goes to the cell. */
 int
 mouse_do_edge(struct macro_editor *me, int move, int column, int row);
-
-
-/* Put the cursor at the cell without removing the mark which the mouse made
- * and without dragging an edge.  Returns nonzero if a window was hit. */
-int
-mouse_do_place(struct macro_editor *me, int column, int row);
-
-
-/* The button was released at a cell: no edge is dragged any more, and when
- * "id" is not zero the buffer of the window with that number is dropped
- * there.  Returns nonzero if a window would have been too small. */
-int
-mouse_do_drop(struct macro_editor *me, int id, int column, int row);
 
 
 /* The handler of an event.  Returns nonzero if it was used. */
@@ -178,5 +126,10 @@ mouse_before_key(struct editor *editor, const char *name);
 /* Another program took the clipboard: its text becomes the scrap. */
 void
 mouse_clipboard_taken(struct editor *editor);
+
+/* Put the cursor at the cell of a press, in its window, and keep the edge under
+ * the cell for a drag.  Returns 1 if the cell is in a window, else 0. */
+int
+place_cursor(struct macro_editor *me, int column, int row);
 
 #endif

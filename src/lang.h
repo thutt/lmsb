@@ -816,12 +816,11 @@ lang_set_line_indent(struct buffer *buffer, const struct language *lang,
                      size_t line, size_t width);
 
 
-/* Move the indent of lines "first" to "last" to the next tab stop of the
- * language (in) or the stop before (out).  Blank lines and the lines inside
- * a string stay.  Returns the number of lines changed. */
-size_t
-lang_slide(struct lang_an *an, struct buffer *buffer, size_t first,
-           size_t last, int out);
+/* Whether a block move (slide) leaves the indent of the line alone: the line
+ * is blank, a comment line of column 1 or one which starts inside a string.
+ * Also true for a line which does not exist. */
+int
+lang_slide_stays(struct lang_an *an, size_t line);
 
 
 /* ---- Indent steps ---- */
@@ -829,6 +828,12 @@ lang_slide(struct lang_an *an, struct buffer *buffer, size_t first,
 /* The indent column which is one step deeper than the column width. */
 size_t
 lang_step_up(const struct language *lang, size_t width);
+
+
+/* The indent column which is one step less deep than the column width: the
+ * stop before it, and never less than the start of the code area. */
+size_t
+lang_step_down(const struct language *lang, size_t width);
 
 
 /* ---- Brackets ---- */

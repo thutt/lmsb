@@ -104,6 +104,19 @@ bar, 5 the status row.
 Messages: none.
 Related: {c:inq_mouse}, {x:prog-primitives-mouse-inq-mouse}.
 
+.h3 inq_mouse_window [prog-primitives-mouse-inq-mouse-window]
+Gives the number of the window under the last event.
+.code
+inq_mouse_window ()
+.end
+The window is the one which the cell of the last event lies in, its title row
+and border included.  While a window is zoomed, or when the cell is not in a
+window, the result is 0.
+Arguments: none.
+Result: The number of the window, or 0.
+Messages: none.
+Related: {c:inq_mouse_text}, {x:prog-primitives-mouse-inq-mouse-text}.
+
 .h3 mouse_cell [prog-primitives-mouse-mouse-cell]
 What lies under a cell (counted from one), as {c:inq_mouse_text}.  A cell
 below the windows is the status row.
@@ -119,6 +132,18 @@ Argument | Type
 Result: It. 0 for a number which is not a cell.
 Messages: none.
 Related: {c:inq_mouse_text}, {x:prog-primitives-mouse-inq-mouse-text}.
+
+.h3 mouse_clear_edge [prog-primitives-mouse-mouse-clear-edge]
+No edge is dragged any more.
+.code
+mouse_clear_edge ()
+.end
+The macro module mouse calls this primitive from {c:extend_here}, after a
+press which extends a mark.
+Arguments: none.
+Result: 1.
+Messages: none.
+Related: {c:mouse_press}, {x:prog-primitives-mouse-mouse-press}.
 
 .h3 mouse_default [prog-primitives-mouse-mouse-default]
 The command which handles a mouse event when no key is assigned to it.
@@ -138,45 +163,7 @@ Argument | Type
 Result: 1, or 0 for a kind which is not 1 to 3 or a command of 128 bytes or
 more.
 Messages: none.
-Related: {c:mouse_place}, {x:prog-primitives-mouse-mouse-place}.
-
-.h3 mouse_drag [prog-primitives-mouse-mouse-drag]
-Carries the mark to the cell of the last event, scrolling when it is beyond
-the window.  If the mouse has no mark of this press yet, one is started at the
-place of the press, of the kind 1 inclusive, 2 column, 3 line or 4
-non-inclusive; 0 takes a column mark when Ctrl or Alt was down at the press
-and a non-inclusive mark otherwise.
-.code
-mouse_drag (int kind)
-.end
-Arguments:
-.table 18 43
-Argument | Type
-{c:kind} | an int
-.end
-Result: true, or false for any other kind.
-Messages: none.
-Related: {c:mouse_cell}, {x:prog-primitives-mouse-mouse-cell}.
-
-.h3 mouse_drop [prog-primitives-mouse-mouse-drop]
-A button was released: let go of an edge and drop a title row.
-.code
-mouse_drop (int window)
-.end
-No edge is dragged any more.  When {c:window} is not 0, its buffer is dropped
-at the place of the last event: the window there shows it when the event is on
-its text, and a window is made for it at the title row (below) or at the
-border column (at the right).  Nothing happens while a window is zoomed or
-when the source is the window under the event.
-Arguments:
-.table 18 43
-Argument | Type
-{c:window} | an int
-.end
-Result: 1, or 0 when a window would have been too small (the message "Window
-would be too small." is shown).
-Messages: none.
-Related: {c:mouse_grab}, {x:prog-primitives-mouse-mouse-grab}.
+Related: {c:mouse_press}, {x:prog-primitives-mouse-mouse-press}.
 
 .h3 mouse_edge [prog-primitives-mouse-mouse-edge]
 Whether the press was on an edge between windows.
@@ -192,73 +179,21 @@ Argument | Type
 .end
 Result: 1 if an edge is being dragged, else 0.
 Messages: none.
-Related: {c:mouse_edge_split}, {x:prog-primitives-mouse-mouse-edge-split}.
+Related: {c:mouse_edge_at}, {x:prog-primitives-mouse-mouse-edge-at}.
 
-.h3 mouse_edge_split [prog-primitives-mouse-mouse-edge-split]
-Splits a window at the edge under the last event.
+.h3 mouse_edge_at [prog-primitives-mouse-mouse-edge-at]
+The kind of the edge under the last event.
 .code
-mouse_edge_split ()
+mouse_edge_at ()
 .end
-A double click on an edge splits a window: between side by side windows the
-window at the left is split into an upper and a lower one at that row, and
-between stacked windows the window below is split into a left and a right one
-at that column.  The title row of a window which the press takes as a handle
-is not an edge.
+The kind is none, an edge between side by side windows (a vertical edge), or
+an edge between stacked windows (a horizontal edge).  The kinds are the
+numbers zero, one and two in that order.
+The module {c:mouse} splits a window at a double click on an edge with it.
 Arguments: none.
-Result: 1 if it split a window, 2 if the window would have been too small
-(with the message "Window would be too small."), 0 if the event is not
-on an edge.
+Result: The kind, 0, 1 or 2.
 Messages: none.
 Related: {c:mouse_edge}, {x:prog-primitives-mouse-mouse-edge}.
-
-.h3 mouse_extend [prog-primitives-mouse-mouse-extend]
-Extends the mark to the last event, or starts a non-inclusive mark at the
-cursor.
-.code
-mouse_extend ()
-.end
-Arguments: none.
-Result: 1.
-Messages: none.
-Related: {c:mouse_drag}, {x:prog-primitives-mouse-mouse-drag}.
-
-.h3 mouse_goto [prog-primitives-mouse-mouse-goto]
-Makes the window under the last event current and moves its cursor there; a
-mark which the mouse made is removed.
-.code
-mouse_goto ()
-.end
-Arguments: none.
-Result: true if the event was on a window or an edge, else false.
-Messages: none.
-Related: {c:mouse_extend}, {x:prog-primitives-mouse-mouse-extend}.
-
-.h3 mouse_grab [prog-primitives-mouse-mouse-grab]
-A title row was pressed.
-.code
-mouse_grab (int window)
-.end
-No edge is dragged and the window with that number becomes current; the
-release of the button then drops its buffer (see {c:mouse_drop}).
-Arguments:
-.table 18 43
-Argument | Type
-{c:window} | an int
-.end
-Result: 1.
-Messages: none.
-Related: {c:mouse_title}, {x:prog-primitives-mouse-mouse-title}.
-
-.h3 mouse_line [prog-primitives-mouse-mouse-line]
-Marks the line of the cursor as a line mark and makes it the primary
-selection.
-.code
-mouse_line ()
-.end
-Arguments: none.
-Result: 1.
-Messages: none.
-Related: {c:mouse_goto}, {x:prog-primitives-mouse-mouse-goto}.
 
 .h3 mouse_made [prog-primitives-mouse-mouse-made]
 Whether the mark is one which the mouse made.
@@ -286,20 +221,19 @@ Argument | Type
 .end
 Result: true, or false if there is no such selection.
 Messages: none.
-Related: {c:mouse_line}, {x:prog-primitives-mouse-mouse-line}.
+Related: {c:mouse_primary}, {x:prog-primitives-mouse-mouse-primary}.
 
-.h3 mouse_place [prog-primitives-mouse-mouse-place]
-Puts the cursor at the last event and keeps the mark.
+.h3 mouse_press [prog-primitives-mouse-mouse-press]
+Puts the cursor at the cell of the last event, as a press does.
 .code
-mouse_place ()
+mouse_press ()
 .end
-The window under the last event becomes current and its cursor goes there, as
-for {c:mouse_goto}, but a mark which the mouse made stays, and no edge is
-dragged.  The middle button uses it before it pastes.
+The macro module mouse calls this primitive from {c:goto_here}, which also
+drops the mark which the mouse made.
 Arguments: none.
 Result: 1 if the event was on a window, else 0.
 Messages: none.
-Related: {c:mouse_goto}, {x:prog-primitives-mouse-mouse-goto}.
+Related: {c:mouse_edge}, {x:prog-primitives-mouse-mouse-edge}.
 
 .h3 mouse_primary [prog-primitives-mouse-mouse-primary]
 Makes the marked block the primary selection of the X Window System, as the
@@ -312,27 +246,55 @@ Result: 1.
 Messages: none.
 Related: {c:mouse_paste}, {x:prog-primitives-mouse-mouse-paste}.
 
+.h3 mouse_raise_made [prog-primitives-mouse-mouse-raise-made]
+Removes the mark which the mouse made.
+.code
+mouse_raise_made ()
+.end
+A press of the mouse removes a mark which the mouse made, and keeps a
+mark of the keyboard.  The macro module mouse calls this primitive from
+{c:goto_here}.
+Arguments: none.
+Result: 1.
+Messages: none.
+Related: {c:mouse_press}, {x:prog-primitives-mouse-mouse-press}.
+
+.h3 mouse_set_made [prog-primitives-mouse-mouse-set-made]
+Says whether the mark is one which the mouse made.
+.code
+mouse_set_made (int made)
+.end
+The macro module mouse marks a line with {c:drop_anchor} and then calls
+this primitive and {c:mouse_primary}, as a triple click does.
+Arguments: {c:made}, an int: 1 for a mark which the mouse made, else 0.
+Result: 1.
+Messages: none.
+Related: {c:mouse_made}, {x:prog-primitives-mouse-mouse-made}.
+
 .h3 mouse_title [prog-primitives-mouse-mouse-title]
 The window whose title row is under the last event.
 .code
 mouse_title ()
 .end
 A press on the title row takes the window, to drag its buffer to another
-window.  The title row of a window below another is the edge between the two,
-so only the name of the buffer is the handle there; the rest of the row is the
-edge.
+window.  Whether it does is for the macros to say: the title row of a window
+below another is the edge between the two, so only the name of the buffer is
+the handle there, which the module {c:mouse} works out with {c:mouse_edge_at}
+and {c:window_title_length}.
 Arguments: none.
-Result: The number of the window, or 0 when the event is not on a handle.
+Result: The number of the window, or 0 when the event is not on a title row.
 Messages: none.
-Related: {c:mouse_grab}, {x:prog-primitives-mouse-mouse-grab}.
+Related: {c:window_focus}, {x:prog-primitives-windows-window-focus}.
 
-.h3 mouse_word [prog-primitives-mouse-mouse-word]
-Marks the word (or the blanks, or the run of one other character) under the
-cursor, inclusive, and makes it the primary selection.
+.h3 mouse_view_at [prog-primitives-mouse-mouse-view-at]
+Puts the cursor and the view at a place of the window, as a drag does.
 .code
-mouse_word ()
+mouse_view_at (int line, int column)
 .end
-Arguments: none.
-Result: true, or false when the cursor is past the end of the line.
+The place is from one.  The column is not moved to the end of a short line or
+to the start of a tab, so that a column mark keeps the cells of the place.
+Arguments: {c:line} and {c:column}, the place from one.
+Result: 1, or 0 when there is no window or the place is below one.
 Messages: none.
-Related: {c:mouse_primary}, {x:prog-primitives-mouse-mouse-primary}.
+Related: {c:inq_window_text}, {x:prog-primitives-windows-inq-window-text}.
+

@@ -221,14 +221,15 @@ Decided
       buffer and is current.  A drop on the same window, on a window which
       shows a terminal, while zoomed, or on nothing does nothing; a split
       which is too small says "Window would be too small.".  Reverse:
-      title_handle and title_drop in src/mouse_text.c.
+      title_handle and title_drop in macros/mouse.cb.
   Q16 A double click on an edge splits as the original did: on the edge
       between side by side windows the window at the left is split at that
       row, on the edge between stacked windows the window below is split at
       that column, so that the new edge lies where the click was.  When that
       leaves less than a minimum window (the cell of the title row of the
       border column always does) the halves are equal.  A double click on the
-      name in a title row zooms, as before.  Reverse: split_at_edge.
+      name in a title row zooms, as before.  Reverse: edge_split_here in
+      macros/mouse.cb.
 
 Open
 ----

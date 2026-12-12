@@ -19,7 +19,7 @@ module lang_enter {
     {
         set_language("c");
         end_of_line();
-        lang_enter();
+        indent::enter_key();
     }
 
     int template(void)
@@ -34,6 +34,6 @@ module lang_enter {
         set_language("c");
         end_of_buffer();
         insert("}");
-        return lang_electric("}");
+        return indent::fix_electric("}");
     }
 }
