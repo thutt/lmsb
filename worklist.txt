@@ -3478,6 +3478,18 @@ C217 open    [R1 p1] Make sure the new primitives are used, and remove the C
              every new primitive has a caller in the macro files and no C path
              runs the removed code.  Owner, 2026-12-11.
 
+C218 open    [R1 p5] The tramp-like file system still has C code.  Move
+             what can move into macros, after the ssh design is settled.
+             The ssh password and host-key service is about 1,500 lines:
+             src/askpass.c, askpass.h, askpass_main.c (the lmsb-askpass
+             program), askdialog.c, askdialog.h and macro_askpass.c.  The
+             remote names are in src/remname.c and remname.h; dircache.c
+             and dircache.h hold the directory cache (check whether it is
+             general).  Files that refer to remote names (files.h,
+             filewatch.h, macro_dir.c, macro_files.c, macro_build.c,
+             macro_windows.c, editor.c, main.c, xfront.c and others) keep
+             only the hooks.  Owner, 2026-12-11: punt for now, priority 5.
+
 Modules to reimplement (details in the module notes)
 ------------------------------------------------------
 "Probe" is how far the original has been observed.  Status is the state of
