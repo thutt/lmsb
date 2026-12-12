@@ -3112,11 +3112,13 @@ C200 split [R1 p3] Control types of the dialog by name; language
              the 200a, followed by 200b and 200c when each is finished
              successfully."  The "(P14)" reference was wrong and is dropped.
 
-C200a open   [R1 p3] Register a control type of the dialog engine by name, with
+C200a done   [R1 p3] Register a control type of the dialog engine by name, with
              draw, key, click and hover commands, and move the colour grid and
              swatch onto it (src/dialog.c, colorcmd, rolepick.c).  The macro
              files decide what a control is.  Tests: test_dialog and the window
-             scripts xcolorgrid, xroles and xdialogwheel.
+             scripts xcolorgrid, xroles and xdialogwheel.  Done 2026-12-11 on
+             the branch c200a-farm: palette and swatch are macros, the C grid
+             and swatch are removed; lmsb-build verify exit 0 on 456c68d.
 
 C200b open   [R1 p3] Move the sample and role list onto the control type of C200a,
              then move the detection heuristics of src/langreg.c (make rules,
