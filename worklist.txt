@@ -3096,7 +3096,26 @@ C197 done     [R1 p3] Move isearch and the translate prompts into macros [M].
              All done 2026-12-10: the translate prompts are the macro search::translate_choice (misc job).
 C198 open    [R1 p3] Move the mouse in text into macros [M].  mouse_text.c
              (about 950 lines) on the mouse event; the click state machine of
-             mouse.c stays.
+             mouse.c stays.  Part 1 done 2026-12-12 on c198-work (commit
+             0845900d, fixed by 56a3b2e6 and ac8cdad0): title_drop is a
+             function of macros/mouse.cb; the primitives inq_mouse_window and
+             window_terminal are new; mouse_drop and mouse_do_drop are removed.
+             verify of ac8cdad0 passed (tree guard untouched); test_mouse,
+             xmouse, xdialogwheel and xwheeloff pass.
+             Stays in C, and why: mouse_do_title and title_handle (the bodies
+             of the primitive mouse_title; the handle rule needs the title
+             width and the kind of the edge, which no primitive gives yet);
+             split_at_edge and mouse_do_edge_split (the edge split needs the
+             minimum window sizes and the edge of the parent, which no
+             primitive gives yet); mouse_do_grab, mouse_do_edge, mouse_do_place,
+             mouse_do_paste, mouse_do_publish and drag_place (bodies of the
+             primitives of C217); mouse_handle, mouse_wheel_override,
+             mouse_wheel_off, assigned and run_default (the event dispatch and
+             the key lookup, which a macro cannot receive);
+             mouse_sync_clipboard, mouse_before_key and mouse_clipboard_taken
+             (the clipboard hooks).
+             Still open: title_handle and split_at_edge as macros, with the
+             primitives they need.
 
 C199 done    [R1 p3] Move the build and the error list into macros [L].  Done
              2026-12-09 on the branch development-1-macro-redesign-build: the
