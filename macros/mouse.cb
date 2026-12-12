@@ -40,6 +40,8 @@ module mouse {
     int press_column;   // The text column (from one) of the last press.
     int word_first;     // The first column (from one) of a double click word.
     int word_last;      // The last column (from one) of that word.
+    int drag_text_line;     // The line (from one) of the last drag place.
+    int drag_text_column;   // The column (from one) of that place.
 
     /* Register the default commands of the mouse. */
     void start(void)
@@ -497,6 +499,55 @@ module mouse {
     }
 
 
+    /* The text place (from one) of the last event while a drag goes on, as
+     * drag_text_line and drag_text_column.  The window scrolls when the
+     * pointer is beyond its top or bottom edge, and the place stays in the
+     * window at the sides.  Returns 1, or 0 when there is no current window. */
+    int drag_place(void)
+    {
+        int x;
+        int y;
+        int width;
+        int height;
+        int column;
+        int row;
+        int button;
+        int clicks;
+        int mods;
+        int top;
+        int left;
+        int beyond;
+
+        if (inq_window_text(x, y, width, height) == 0) {
+            return 0;
+        }
+        x = x - 1;
+        y = y - 1;
+        inq_mouse(column, row, button, clicks, mods);
+        column = column - 1;
+        row = row - 1;
+        if (row < y) {
+            beyond = y - row;
+            view_scroll(-beyond);
+            row = y;
+        } else if (row >= y + height) {
+            beyond = row - (y + height) + 1;
+            view_scroll(beyond);
+            row = y + height - 1;
+        }
+        if (column < x) {
+            column = x;
+        } else if (column >= x + width) {
+            column = x + width - 1;
+        }
+        inq_top_left(top, left);
+        drag_text_line = top + row - y;
+        drag_text_column = left + column - x;
+
+        return 1;
+    }
+
+
     /* Drag the mark to the last event.  After a double click the drag goes on
      * by words.  A mark which the press starts is of the kind asked for, or
      * of the kind of the modifiers (column with Ctrl or Alt, else
@@ -524,9 +575,11 @@ module mouse {
         inq_mouse_state(down, dragging, press_col, press_row, clicks, mods);
         buffer = inq_buffer();
         if (clicks == 2 && mouse_made() != 0) {
-            if (!mouse_drag_text(line, column)) {
+            if (drag_place() == 0) {
                 return;
             }
+            line = drag_text_line;
+            column = drag_text_column;
             first = word_run(buffer, line, column, 1);
             last = word_run(buffer, line, column, 2);
             first_column = column;
@@ -559,10 +612,10 @@ module mouse {
             drop_anchor(kind);
             mouse_set_made(1);
         }
-        if (!mouse_drag_text(line, column)) {
+        if (drag_place() == 0) {
             return;
         }
-        mouse_view_at(line, column);
+        mouse_view_at(drag_text_line, drag_text_column);
     }
 
 
@@ -604,7 +657,7 @@ module mouse {
 
 
     /* Drag a line mark to the mouse. */
-    void drag_line(void)
+    void place_line(void)
     {
         drag_by(3);
     }

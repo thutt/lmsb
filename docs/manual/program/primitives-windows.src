@@ -893,6 +893,24 @@ Result: The text area of the current window, in columns and lines.
 Messages: none.
 Related: {c:inq_window_info}, {x:prog-primitives-windows-inq-window-info}.
 
+.h3 inq_window_text [prog-primitives-windows-inq-window-text]
+Returns the text area of the current window on the screen.
+.code
+inq_window_text (out int left, out int top, out int width, out int height)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:left} | a variable of type int, set by the primitive
+{c:top} | a variable of type int, set by the primitive
+{c:width} | a variable of type int, set by the primitive
+{c:height} | a variable of type int, set by the primitive
+.end
+The left and top cell are counted from one.  The size is in cells.
+Result: 1, or 0 when there is no current window.
+Messages: none.
+Related: {c:inq_window_size}, {x:prog-primitives-windows-inq-window-size}.
+
 .h3 move_edge [prog-primitives-windows-move-edge]
 Moves the edge of the current window on that side by that many cells in that
 direction (negative: back); it stops at the minimum sizes.
@@ -1125,6 +1143,19 @@ Argument | Type
 Result: true, or false with a message.
 Messages: A message is written in the cases named above.
 Related: {c:create_buffer}, {x:prog-primitives-windows-create-buffer}.
+
+.h3 view_scroll [prog-primitives-windows-view-scroll]
+Scrolls the text of the current window by lines.
+.code
+view_scroll (int lines)
+.end
+A positive number scrolls down and a negative number scrolls up.  The cursor
+stays on its line when that line is still in the window, and goes to the edge
+of the window if not, as it does for the scroll commands.
+Arguments: {c:lines}, the number of lines.
+Result: 1.
+Messages: none.
+Related: {c:set_top_left}, {x:prog-primitives-windows-set-top-left}.
 
 .h3 window_attach [prog-primitives-windows-window-attach]
 Shows a buffer in a window.

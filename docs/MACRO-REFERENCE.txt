@@ -4264,6 +4264,17 @@ time; it follows the text and is kept in the state file of the session.
       The text area of the current window, in columns and lines.  Returns
       true.
 
+  inq_window_text (out int left, out int top, out int width, out int height)
+      The text area of the current window: its left and top cell on the
+      screen, counted from one, and its size in cells.  Returns 1, or 0
+      when there is no current window.
+
+  view_scroll (int lines)
+      Scrolls the text of the current window by the lines, down for a
+      positive number and up for a negative one, as the scroll commands
+      do: the cursor stays on its line when that line is still shown.
+      Returns 1.
+
   inq_screen_size (out int rows, out int columns)
       The size of the screen: the rows of the windows and the row of
       messages below them, and the columns.  Returns true.
@@ -9668,11 +9679,6 @@ none, and mouse_paste returns 0.
       No edge is dragged any more, as after a press which extends a mark.
       Returns 1.
 
-  mouse_drag_text (out int line, out int column)
-      The text place (from one) of the last event while a drag goes on, as
-      the drag of the mouse finds it; the window scrolls when the pointer
-      is beyond its edge.  Returns 1, or 0 when there is no window.
-
   mouse_view_at (int line, int column)
       Puts the cursor and the view at a place (from one) of the window, as a
       drag does.  The column is not moved to the end of a short line or to
@@ -11655,6 +11661,8 @@ names, with the place where each is described.
   inq_window_info                    9.9
   inq_window_size                    9.9
   inq_window_minimum                 9.9
+  inq_window_text                    9.9
+  view_scroll                        9.9
   insert                             9.6
   insert_mode                        9.15
   int                                3
@@ -11727,7 +11735,6 @@ names, with the place where each is described.
   mouse_made                         9.23
   mouse_raise_made                   9.23
   mouse_clear_edge                   9.23
-  mouse_drag_text                    9.23
   mouse_view_at                      9.23
   mouse_press                        9.23
   mouse_set_made                     9.23

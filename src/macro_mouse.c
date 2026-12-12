@@ -24,6 +24,7 @@
 #include "mouse_text.h"
 #include "marks.h"
 #include "conv.h"
+#include "cursor.h"
 #include "windraw.h"
 
 #include <limits.h>
@@ -383,28 +384,56 @@ prim_mouse_edge(struct macro_call *call)
 }
 
 
-/* mouse_drag_text (out line, out column): the text place (from one) of the
- * last event while a drag goes on, as the drag of the mouse finds it; the
- * window scrolls when the pointer is beyond its edge.  Returns 1, or 0 when
- * there is no window. */
+/* inq_window_text (out left, out top, out width, out height): the text area
+ * of the current window, its left and top cell counted from one, and its
+ * size in cells.  Returns 1, or 0 when there is no current window. */
 static int
-prim_mouse_drag_text(struct macro_call *call)
+prim_inq_window_text(struct macro_call *call)
 {
     struct macro_editor *me = editor_of(call);
-    size_t line = 0;
-    size_t text_column = 0;
+    int x;
+    int y;
+    int width;
+    int height;
 
     if (me->windows == NULL || me->windows->current == NULL) {
-        return macro_return_bool(call, false);
+        return macro_return_int(call, 0);
     }
-    drag_place(me, me->mouse->column, me->mouse->row, &line,
-               &text_column);
-    if (macro_out_int(call, 0, conv_i64(line + 1)) != 0 ||
-        macro_out_int(call, 1, conv_i64(text_column + 1)) != 0) {
+    windows_text_rect(me->windows, me->windows->current, &x, &y, &width,
+                      &height);
+    if (macro_out_int(call, 0, x + 1) != 0 ||
+        macro_out_int(call, 1, y + 1) != 0 ||
+        macro_out_int(call, 2, width) != 0 ||
+        macro_out_int(call, 3, height) != 0) {
         return 1;
     }
 
-    return macro_return_bool(call, true);
+    return macro_return_int(call, 1);
+}
+
+
+/* view_scroll (lines): scroll the text of the current window by lines, down
+ * for a positive number and up for a negative one, as the scroll commands
+ * do: the cursor stays on its line when that line is still shown.  Returns
+ * 1. */
+static int
+prim_view_scroll(struct macro_call *call)
+{
+    struct macro_editor *me = editor_of(call);
+    int64_t lines = macro_arg_int(call, 0);
+
+    if (lines > INT_MAX) {
+        lines = INT_MAX;
+    } else if (lines < -INT_MAX) {
+        lines = -INT_MAX;
+    }
+    if (lines < 0) {
+        view_scroll_up(me->marks->view, conv_size(-lines));
+    } else if (lines > 0) {
+        view_scroll_down(me->marks->view, conv_size(lines));
+    }
+
+    return macro_return_int(call, 1);
 }
 
 
@@ -433,7 +462,8 @@ static const struct macro_primitive primitives[] = {
     { "mouse_raise_made", "", prim_mouse_raise_made },
     { "mouse_press", "", prim_mouse_press },
     { "mouse_clear_edge", "", prim_mouse_clear_edge },
-    { "mouse_drag_text", "II", prim_mouse_drag_text },
+    { "inq_window_text", "IIII", prim_inq_window_text },
+    { "view_scroll", "i", prim_view_scroll },
     { "mouse_view_at", "ii", prim_mouse_view_at },
     { "mouse_paste", "i", prim_mouse_paste },
     { "mouse_primary", "", prim_mouse_primary },

@@ -68,12 +68,6 @@ mouse_locate(struct macro_editor *me, int column, int row,
              struct mouse_place *place);
 
 
-/* Press of button 1: the drag of an edge, or the current window and the
- * cursor.  A mark which the mouse made is removed.  Returns nonzero if the
- * press was on an edge, a window or a cell of text. */
-int
-mouse_do_goto(struct macro_editor *me, int column, int row);
-
 
 
 /* Mark the word under the cursor.  Returns zero, or nonzero if the cursor is
@@ -137,12 +131,5 @@ mouse_clipboard_taken(struct editor *editor);
  * the cell for a drag.  Returns 1 if the cell is in a window, else 0. */
 int
 place_cursor(struct macro_editor *me, int column, int row);
-
-/* The text place (from zero) of a cell of the current window while a
- * drag goes on, scrolling the window when the pointer is beyond its top
- * or bottom edge. */
-void
-drag_place(struct macro_editor *me, int column, int row, size_t *line,
-           size_t *text_column);
 
 #endif

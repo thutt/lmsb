@@ -109,40 +109,6 @@ place_cursor(struct macro_editor *me, int column, int row)
 }
 
 
-/* The text place of a cell of the current window while dragging, scrolling
- * when the pointer is beyond the top or the bottom. */
-void
-drag_place(struct macro_editor *me, int column, int row, size_t *line,
-           size_t *text_column)
-{
-    struct windows *windows = me->windows;
-    struct view *view = me->marks->view;
-    int x;
-    int y;
-    int width;
-    int height;
-    int beyond;
-
-    windows_text_rect(windows, windows->current, &x, &y, &width, &height);
-    if (row < y) {
-        beyond = y - row;
-        view_scroll_up(view, to_size(beyond));
-        row = y;
-    } else if (row >= y + height) {
-        beyond = row - (y + height) + 1;
-        view_scroll_down(view, to_size(beyond));
-        row = y + height - 1;
-    }
-    if (column < x) {
-        column = x;
-    } else if (column >= x + width) {
-        column = x + width - 1;
-    }
-    *line = view->top + to_size(row - y);
-    *text_column = view->left + to_size(column - x);
-}
-
-
 void
 mouse_do_publish(struct macro_editor *me)
 {
