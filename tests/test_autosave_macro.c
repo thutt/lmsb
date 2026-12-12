@@ -89,6 +89,19 @@ answer_no(void *context, const char *question, const char *choices)
 }
 
 
+/* The answer of the person to a question of the editor: Esc, which leaves the
+ * question for later. */
+static int
+answer_esc(void *context, const char *question, const char *choices)
+{
+    LMSB_UNUSED(context);
+    LMSB_UNUSED(question);
+    LMSB_UNUSED(choices);
+
+    return 0;
+}
+
+
 static long
 key_clock(void *context)
 {
@@ -774,6 +787,28 @@ test_shutdown(void)
     macro_core_fire(&editor.core, EV_SHUTDOWN, "");
     macro_core_deliver(&editor.core, 1000);
     CHECK(helper_exists(recovery) == 0);
+    teardown();
+
+    /* A recovery file which was offered at the start and left by Esc, not
+     * recovered, is removed by a normal exit too. */
+    setup(text);
+    macro_core_fire(&editor.core, EV_STARTUP, "");
+    macro_core_deliver(&editor.core, 1000);
+    helper_path(project, "offered.txt", original, sizeof original);
+    CHECK(helper_put(original, "o\n", 2) == 0);
+    recovery_of(original, recovery);
+    CHECK(helper_put(recovery, "o\nmore\n", 8) == 0);
+    set_mtime(original, 1000);
+    set_mtime(recovery, 2000);
+    editor.macros.ask = answer_esc;
+    open_file("offered.txt", NULL, original);
+    pending();
+    CHECK_TEXT(text_result, recovery);
+    CHECK(helper_exists(recovery) != 0);
+    macro_core_fire(&editor.core, EV_SHUTDOWN, "");
+    macro_core_deliver(&editor.core, 1000);
+    CHECK(helper_exists(recovery) == 0);
+    CHECK(helper_file_is(original, "o\n", 2));
     teardown();
 }
 
