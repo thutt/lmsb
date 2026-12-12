@@ -94,19 +94,6 @@ void
 mouse_do_publish(struct macro_editor *me);
 
 
-/* The window whose title row is at the cell and which a press there takes (a
- * handle for dragging its buffer to another window), or zero. */
-int
-mouse_do_title(struct macro_editor *me, int column, int row);
-
-
-/* A double click on an edge between windows: split a window there.  Returns
- * zero if the cell is not on an edge (or is the handle of a title), 1 if the
- * window was split, and 2 if it would have been too small. */
-int
-mouse_do_edge_split(struct macro_editor *me, int column, int row);
-
-
 /* A title row was pressed: no edge is dragged, and the window with the number
  * becomes current. */
 void

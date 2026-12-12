@@ -24,6 +24,7 @@
 #include "mouse_text.h"
 #include "marks.h"
 #include "conv.h"
+#include "windraw.h"
 
 #include <limits.h>
 #include <stdio.h>
@@ -291,32 +292,104 @@ prim_mouse_made(struct macro_call *call)
 
 
 /* mouse_title (): the number of the window whose title row is under the last
- * event, when a press there takes the window (to drag its buffer to another
- * window); else 0. */
+ * event, or 0.  The rule of the handle is for the macros to apply, with
+ * mouse_edge_at and window_title_length.  Returns that number. */
 static int
 prim_mouse_title(struct macro_call *call)
 {
     struct macro_editor *me = editor_of(call);
+    struct mouse_place place;
 
-    return macro_return_int(call, mouse_do_title(me, me->mouse->column,
-                                                 me->mouse->row));
+    if (me->windows == NULL) {
+        return macro_return_int(call, 0);
+    }
+    mouse_locate(me, me->mouse->column, me->mouse->row, &place);
+    if (place.area != MOUSE_AREA_TITLE || place.window == NULL) {
+        return macro_return_int(call, 0);
+    }
+
+    return macro_return_int(call, place.window->id);
 }
 
 
-/* mouse_edge_split (): split a window at the edge under the last event (the
- * double click on an edge).  Returns 1 if it did, 2 if the window would have
- * been too small (with the message), and 0 if the event is not on an edge. */
+/* mouse_edge_at (): the kind of the edge under the last event: 0 for none, 1
+ * for an edge between side by side windows (a vertical edge), 2 for an edge
+ * between stacked windows (a horizontal edge).  Returns that kind. */
 static int
-prim_mouse_edge_split(struct macro_call *call)
+prim_mouse_edge_at(struct macro_call *call)
 {
     struct macro_editor *me = editor_of(call);
-    int result = mouse_do_edge_split(me, me->mouse->column, me->mouse->row);
+    struct window *edge;
 
-    if (result == 2) {
-        macro_call_message(call, 0, "Window would be too small.");
+    if (me->windows == NULL) {
+        return macro_return_int(call, 0);
+    }
+    edge = windows_edge_at(me->windows, me->mouse->column, me->mouse->row);
+    if (edge == NULL) {
+        return macro_return_int(call, 0);
     }
 
-    return macro_return_int(call, result);
+    return macro_return_int(call, edge->split == WINDOW_STACKED ? 2 : 1);
+}
+
+
+/* window_title_length (window): the number of bytes of the title row of a
+ * window, or 0 for no such window.  Returns that number. */
+static int
+prim_window_title_length(struct macro_call *call)
+{
+    struct macro_editor *me = editor_of(call);
+    struct window *window = NULL;
+    char title[PATH_MAX + 64];
+
+    if (me->windows != NULL) {
+        window = windows_find(me->windows,
+                              conv_int(macro_arg_int(call, 0)));
+    }
+    if (window == NULL) {
+        return macro_return_int(call, 0);
+    }
+    windraw_title(me->windows, window, title, sizeof title);
+
+    return macro_return_int(call, conv_uint_to_int(strlen(title)));
+}
+
+
+/* inq_window_minimum (out width, out height): the smallest size of a window,
+ * in columns and rows.  Returns 1. */
+static int
+prim_inq_window_minimum(struct macro_call *call)
+{
+    if (macro_out_int(call, 0, WINDOW_MIN_WIDTH) != 0 ||
+        macro_out_int(call, 1, WINDOW_MIN_HEIGHT) != 0) {
+        return 1;
+    }
+
+    return macro_return_int(call, 1);
+}
+
+
+/* window_edge_set (window, cells): the edge of the window's parent split goes
+ * to a position of cells from the start of that split (the way a drag moves
+ * it).  Returns 1, or 0 for no such window. */
+static int
+prim_window_edge_set(struct macro_call *call)
+{
+    struct macro_editor *me = editor_of(call);
+    struct window *window = NULL;
+    int64_t cells = macro_arg_int(call, 1);
+
+    if (me->windows != NULL) {
+        window = windows_find(me->windows,
+                              conv_int(macro_arg_int(call, 0)));
+    }
+    if (window == NULL || window->parent == NULL || cells < 0 ||
+        cells > INT_MAX) {
+        return macro_return_int(call, 0);
+    }
+    windows_edge_set(me->windows, window->parent, conv_int(cells));
+
+    return macro_return_int(call, 1);
 }
 
 
@@ -406,7 +479,10 @@ static const struct macro_primitive primitives[] = {
     { "mouse_made", "", prim_mouse_made },
     { "mouse_set_made", "i", prim_mouse_set_made },
     { "mouse_title", "", prim_mouse_title },
-    { "mouse_edge_split", "", prim_mouse_edge_split },
+    { "mouse_edge_at", "", prim_mouse_edge_at },
+    { "window_title_length", "i", prim_window_title_length },
+    { "inq_window_minimum", "II", prim_inq_window_minimum },
+    { "window_edge_set", "ii", prim_window_edge_set },
     { "mouse_grab", "i", prim_mouse_grab },
     { "mouse_edge", "i", prim_mouse_edge }
 };

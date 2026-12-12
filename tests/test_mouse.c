@@ -187,6 +187,13 @@ static const char *const probe_module =
     "        seen_id = inq_mouse_window();\n"
     "        seen_term = bool_to_int(window_terminal(seen_id));\n"
     "    }\n"
+    "    int seen_edge;\n"
+    "    int seen_title;\n"
+    "    void note_edge(void)\n"
+    "    {\n"
+    "        seen_edge = mouse_edge_at();\n"
+    "        seen_title = window_title_length(inq_mouse_window());\n"
+    "    }\n"
     "    void seq_setup(void)\n"
     "    {\n"
     "        assign_to_key(\"<Ctrl-Alt-F10><Ctrl-Alt-F11>\", \"mt::seq\");\n"
@@ -1314,6 +1321,8 @@ test_edge_split(void)
     send(MOUSE_PRESS, 1, edge_column, 10, 0, 1);
     send(MOUSE_RELEASE, 1, edge_column, 10, 0, 1);
     CHECK(windows_count(ws) == 2);
+    CHECK(editor_command(&editor, "mt::note_edge") == 0);
+    CHECK(probe_int_now("mt::seen_edge") == 1);
     send(MOUSE_PRESS, 1, edge_column, 10, 0, 2);
     send(MOUSE_RELEASE, 1, edge_column, 10, 0, 2);
     CHECK(windows_count(ws) == 3);
@@ -1336,6 +1345,11 @@ test_edge_split(void)
     lower = windows_split(ws, first, WINDOW_STACKED);
     CHECK(lower != NULL);
     windows_layout(ws);
+    send(MOUSE_PRESS, 1, lower->x + 40, lower->y, 0, 1);
+    send(MOUSE_RELEASE, 1, lower->x + 40, lower->y, 0, 1);
+    CHECK(editor_command(&editor, "mt::note_edge") == 0);
+    CHECK(probe_int_now("mt::seen_edge") == 2);
+    CHECK(probe_int_now("mt::seen_title") > 0);
     send(MOUSE_PRESS, 1, lower->x + 40, lower->y, 0, 2);
     send(MOUSE_RELEASE, 1, lower->x + 40, lower->y, 0, 2);
     CHECK(windows_count(ws) == 3);

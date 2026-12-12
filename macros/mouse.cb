@@ -95,6 +95,114 @@ module mouse {
     }
 
 
+    /* The window whose title row is pressed and takes the press (to drag its
+     * buffer to another window), or 0.  A title row which is not an edge is
+     * all a handle; the title row of a window below another is the edge
+     * between them, so only the name of the buffer is the handle there.  The
+     * border column of a side by side split is always the edge. */
+    int title_handle_here(void)
+    {
+        int id;
+        int edge;
+        int column;
+        int row;
+        int button;
+        int clicks;
+        int mods;
+        list info;
+
+        id = mouse_title();
+        if (id == 0) {
+            return 0;
+        }
+        edge = mouse_edge_at();
+        if (edge == 0) {
+            return id;
+        }
+        if (edge == 1) {
+            return 0;
+        }
+        inq_mouse(column, row, button, clicks, mods);
+        window_info(id, info);
+
+        /* The column is counted from one and the x of a window from zero. */
+        if (column - 1 - list_get(info, 8) < window_title_length(id)) {
+            return id;
+        }
+
+        return 0;
+    }
+
+
+    /* A double click on an edge splits a window at the cell, the way the
+     * original did: on the edge between side by side windows it splits the
+     * window at the left into an upper and a lower one at that row, and on the
+     * edge between stacked windows it splits the window below into a left and
+     * a right one at that column.  When the cell leaves less than a minimum
+     * window to one side (the cell of the title row always does), the halves
+     * are equal.  Returns 0 if the cell is not on an edge (or is the handle of
+     * a title), 1 if the window was split or is a terminal, and 2 if the
+     * window would have been too small (with the message). */
+    int edge_split_here(void)
+    {
+        int edge;
+        int window;
+        int column;
+        int row;
+        int button;
+        int clicks;
+        int mods;
+        int x;
+        int y;
+        int width;
+        int height;
+        int first;
+        int whole;
+        int minimum_width;
+        int minimum_height;
+        int minimum;
+        int added;
+        list info;
+
+        edge = mouse_edge_at();
+        if (edge == 0 || title_handle_here() != 0) {
+            return 0;
+        }
+        window = inq_mouse_window();
+        if (window == 0 || window_terminal(window)) {
+            return 1;
+        }
+        inq_mouse(column, row, button, clicks, mods);
+        window_info(window, info);
+        x = list_get(info, 8);
+        y = list_get(info, 9);
+        width = list_get(info, 10);
+        height = list_get(info, 11);
+        inq_window_minimum(minimum_width, minimum_height);
+        if (edge == 1) {
+            first = row - 1 - y;
+            whole = height;
+            minimum = minimum_height;
+        } else {
+            first = column - x;
+            whole = width;
+            minimum = minimum_width;
+        }
+        window_focus(window);
+        added = window_split(window, edge == 1 ? 1 : 0);
+        if (added == 0) {
+            message("Window would be too small.");
+
+            return 2;
+        }
+        if (first >= minimum && whole - first >= minimum) {
+            window_edge_set(window, first);
+        }
+
+        return 1;
+    }
+
+
     /* The default for a press of any button, single, double or triple. */
     void default_press(void)
     {
@@ -133,8 +241,8 @@ module mouse {
 
             return;
         }
-        handle = mouse_title();
-        if (clicks == 2 && mouse_edge_split() != 0) {
+        handle = title_handle_here();
+        if (clicks == 2 && edge_split_here() != 0) {
             return;
         }
         if (clicks == 2 && area == 2) {

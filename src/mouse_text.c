@@ -24,7 +24,6 @@
 #include "macro_dir.h"
 #include "scrap.h"
 #include "conv.h"
-#include "windraw.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -243,116 +242,6 @@ assigned(struct editor *editor, const char *name, char *command, size_t size)
     editor->keys.table.local = saved_local;
 
     return found;
-}
-
-
-/* Whether a press of a title row takes the window (to drag its buffer to
- * another window).  A title row which is not an edge is all a handle; the
- * title row of a window below another is the edge between them, so only the
- * name of the buffer is the handle there and the rest of the row is the edge
- * (a drag of it resizes, a double click splits).  The border column of a
- * side by side split is always the edge. */
-static int
-title_handle(struct windows *windows, const struct window *window,
-             const struct window *edge, int column)
-{
-    char title[PATH_MAX + 64];
-    int used;
-
-    if (edge == NULL) {
-        return 1;
-    }
-    if (edge->split != WINDOW_STACKED) {
-        return 0;
-    }
-    windraw_title(windows, window, title, sizeof title);
-    used = conv_uint_to_int(strlen(title));
-
-    return column - window->x < used;
-}
-
-
-int
-mouse_do_title(struct macro_editor *me, int column, int row)
-{
-    struct windows *windows = me->windows;
-    struct mouse_place place;
-    struct window *edge;
-    struct window *window;
-
-    if (windows == NULL) {
-        return 0;
-    }
-    mouse_locate(me, column, row, &place);
-    edge = windows_edge_at(windows, column, row);
-    window = windows_window_at(windows, column, row);
-    if (place.area != MOUSE_AREA_TITLE || window == NULL ||
-        title_handle(windows, window, edge, column) == 0) {
-        return 0;
-    }
-
-    return window->id;
-}
-
-
-/* A double click on an edge splits a window at the cell, the way the
- * original did: on the edge between side by side windows it splits the
- * window at the left into an upper and a lower one at that row, and on the
- * edge between stacked windows it splits the window below into a left and a
- * right one at that column.  When the cell leaves less than a minimum window
- * to one side (the cell of the title row always does), the halves are equal.
- * Returns nonzero if the window would be too small. */
-static int
-split_at_edge(struct windows *windows, const struct window *edge, int column,
-              int row)
-{
-    struct window *window = windows_window_at(windows, column, row);
-    struct window *added;
-    int first;
-    int whole;
-    int at;
-
-    if (window == NULL || window->term != 0) {
-        return 0;
-    }
-    if (edge->split == WINDOW_SIDE_BY_SIDE) {
-        first = row - window->y;
-        whole = window->height;
-        at = WINDOW_MIN_HEIGHT;
-    } else {
-        first = column - window->x + 1;
-        whole = window->width;
-        at = WINDOW_MIN_WIDTH;
-    }
-    windows_focus(windows, window);
-    added = windows_split(windows, window, edge->split == WINDOW_SIDE_BY_SIDE ?
-                          WINDOW_STACKED : WINDOW_SIDE_BY_SIDE);
-    if (added == NULL) {
-        return 1;
-    }
-    if (first >= at && whole - first >= at) {
-        windows_edge_set(windows, window->parent, first);
-    }
-
-    return 0;
-}
-
-
-int
-mouse_do_edge_split(struct macro_editor *me, int column, int row)
-{
-    struct windows *windows = me->windows;
-    struct window *edge;
-
-    if (windows == NULL) {
-        return 0;
-    }
-    edge = windows_edge_at(windows, column, row);
-    if (edge == NULL || mouse_do_title(me, column, row) != 0) {
-        return 0;
-    }
-
-    return split_at_edge(windows, edge, column, row) != 0 ? 2 : 1;
 }
 
 

@@ -191,22 +191,18 @@ Argument | Type
 .end
 Result: 1 if an edge is being dragged, else 0.
 Messages: none.
-Related: {c:mouse_edge_split}, {x:prog-primitives-mouse-mouse-edge-split}.
+Related: {c:mouse_edge_at}, {x:prog-primitives-mouse-mouse-edge-at}.
 
-.h3 mouse_edge_split [prog-primitives-mouse-mouse-edge-split]
-Splits a window at the edge under the last event.
+.h3 mouse_edge_at [prog-primitives-mouse-mouse-edge-at]
+The kind of the edge under the last event.
 .code
-mouse_edge_split ()
+mouse_edge_at ()
 .end
-A double click on an edge splits a window: between side by side windows the
-window at the left is split into an upper and a lower one at that row, and
-between stacked windows the window below is split into a left and a right one
-at that column.  The title row of a window which the press takes as a handle
-is not an edge.
+The kind is 0 for no edge, 1 for an edge between side by side windows (a
+vertical edge) and 2 for an edge between stacked windows (a horizontal edge).
+The module {c:mouse} splits a window at a double click on an edge with it.
 Arguments: none.
-Result: 1 if it split a window, 2 if the window would have been too small
-(with the message "Window would be too small."), 0 if the event is not
-on an edge.
+Result: The kind, 0, 1 or 2.
 Messages: none.
 Related: {c:mouse_edge}, {x:prog-primitives-mouse-mouse-edge}.
 
@@ -333,11 +329,12 @@ The window whose title row is under the last event.
 mouse_title ()
 .end
 A press on the title row takes the window, to drag its buffer to another
-window.  The title row of a window below another is the edge between the two,
-so only the name of the buffer is the handle there; the rest of the row is the
-edge.
+window.  Whether it does is for the macros to say: the title row of a window
+below another is the edge between the two, so only the name of the buffer is
+the handle there, which the module {c:mouse} works out with {c:mouse_edge_at}
+and {c:window_title_length}.
 Arguments: none.
-Result: The number of the window, or 0 when the event is not on a handle.
+Result: The number of the window, or 0 when the event is not on a title row.
 Messages: none.
 Related: {c:mouse_grab}, {x:prog-primitives-mouse-mouse-grab}.
 
