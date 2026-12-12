@@ -1,0 +1,43 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module colorcmd.
+
+# The manual of the module palette.
+.doc The palette module
+.h1 The palette module [mac-palette]
+.ix palette module
+.ix Color grid
+.ix Control types
+The module {c:palette} defines the control type palette of the dialogs: the
+grid of the 256 colors which the dialog Color, the dialog of the roles and the
+dialog of the languages show.  The module decides what the grid does; the C
+code only paints its cells (the primitive {c:dialog_palette}).  The command
+{c:palette::define_type} defines the type before a dialog with the palette is
+made, with the description keyword {c:control palette NAME X Y W H}.
+
+The arrow keys, {k:Home}, {k:End}, {k:PgUp}, {k:PgDn}, {k:Ctrl-Home} and
+{k:Ctrl-End} move the cursor.  {k:Enter} and the space bar set the field which
+the palette sets: the int or color field which has the focus, or which had it
+last.  {k:Tab} leaves the palette for that field.  A click on a cell puts the
+cursor there and sets the field, and the pointer over a cell names its color
+under the grid.  When a color field gets the focus, the cursor goes to its
+color.
+
+.h2 Commands [mac-palette-commands]
+.table 24 16 20
+Command | Key | What it does
+{c:palette::define_type} | | Defines the control type palette.
+.end

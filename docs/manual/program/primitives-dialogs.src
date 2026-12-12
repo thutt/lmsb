@@ -43,7 +43,7 @@ Line | Meaning
 {c:button NAME X Y "Label" [default] [cancel]} | A button.
 {c:list NAME X Y WIDTH HEIGHT ["item" ...]} | A list box.
 {c:control TYPE NAME X Y WIDTH HEIGHT} | A control of a type which a macro
- | defines (control_type_define).
+ | defines {c:control_type_define}.
 {c:color NAME X Y WIDTH [VALUE]} | A field that shows a color.
 .end
 Places are in cells from the top left of the inside of the dialog.  A name has
@@ -102,7 +102,7 @@ Related: {c:menu_run}, {x:prog-primitives-dialogs-menu-run}.
 .h3 control_type_define [prog-primitives-dialogs-control-type-define]
 Defines a control type by name, or replaces the commands of a type of that
 name.  A control of the type is made by the description keyword control (see
-dialog_create).  An empty command is none; a control whose type has an
+{c:dialog_create}).  An empty command is none; a control whose type has an
 empty focus command cannot take the focus.  The commands are called as:
 draw (int handle, string name); key (int handle, string name, string key),
 which returns true if the command took the key (the engine then does nothing
@@ -111,8 +111,9 @@ click and hover (int handle, string name, int column, int row), with the
 place counted from the top left of the control; and focus (int handle, string
 name, string focused, int kind), which every control of a defined type gets
 when the focus moves, with the name of the control which has it and its kind
-(1 for a color field, 2 for an int field, 0 for any other control).  A click
-does not move the focus; the click command may do it with dialog_set_focus.
+(a color field is kind 1, an int field kind 2, any other control kind 0).
+A click does not move the focus; the click command may do it with
+{c:dialog_set_focus}.
 A hover command gets every pointer move of the dialog, also those outside it.
 .code
 control_type_define (string name, string draw, string key, string click,
@@ -180,8 +181,8 @@ Messages: none.
 Related: {c:dialog_focus}, {x:prog-primitives-dialogs-dialog-focus}.
 
 .h3 dialog_field_kind [prog-primitives-dialogs-dialog-field-kind]
-The kind of a control which a palette may set: 1 for a color field, 2 for
-an int field, 0 for any other control.
+The kind of a control which a palette may set: a color field is kind 1, an
+int field kind 2, and any other control kind 0.
 .code
 dialog_field_kind (int handle, string name)
 .end
@@ -265,8 +266,8 @@ Related: {c:dialog_set_int}, {x:prog-primitives-dialogs-dialog-set-int}.
 .h3 dialog_paint [prog-primitives-dialogs-dialog-paint]
 Paints a text in a control of a defined type, from a place counted from the
 top left of the control.  The text is cut at the right edge of the control.
-The role is 0 for the text of the dialog, 1 for the focus, 2 for a hot key and
-3 for an error.  The cells change at once; a draw command paints them again
+The roles are the text of the dialog (0), the focus (1), a hot key (2) and an
+error (3).  The cells change at once; a draw command paints them again
 each time the dialog is drawn.
 .code
 dialog_paint (int handle, string name, int column, int row, string text,
