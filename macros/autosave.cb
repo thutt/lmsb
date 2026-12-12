@@ -255,7 +255,7 @@ module autosave {
         int scratch;
         int views;
 
-        if (inq_buffer_info(id, name, file, modified, scratch, views) == 0) {
+        if (!inq_buffer_info(id, name, file, modified, scratch, views)) {
             return;
         }
         path = recovery_of(id, file);
