@@ -242,8 +242,8 @@ Says whether the mark is one which the mouse made.
 .code
 mouse_set_made (int made)
 .end
-The macro module mouse marks a line with drop_anchor and then calls
-this primitive and mouse_primary, as a triple click does.
+The macro module mouse marks a line with {c:drop_anchor} and then calls
+this primitive and {c:mouse_primary}, as a triple click does.
 Arguments: {c:made}, an int: 1 for a mark which the mouse made, else 0.
 Result: 1.
 Messages: none.
@@ -256,7 +256,7 @@ mouse_raise_made ()
 .end
 A press of the mouse removes a mark which the mouse made, and keeps a
 mark of the keyboard.  The macro module mouse calls this primitive from
-goto_here.
+{c:goto_here}.
 Arguments: none.
 Result: 1.
 Messages: none.
@@ -291,7 +291,7 @@ Puts the cursor at the cell of the last event, as a press does.
 .code
 mouse_press ()
 .end
-The macro module mouse calls this primitive from goto_here, which also
+The macro module mouse calls this primitive from {c:goto_here}, which also
 drops the mark which the mouse made.
 Arguments: none.
 Result: 1 if the event was on a window, else 0.
@@ -314,7 +314,7 @@ No edge is dragged any more.
 .code
 mouse_clear_edge ()
 .end
-The macro module mouse calls this primitive from extend_here, after a
+The macro module mouse calls this primitive from {c:extend_here}, after a
 press which extends a mark.
 Arguments: none.
 Result: 1.
