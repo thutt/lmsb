@@ -1937,6 +1937,28 @@ prim_dialog_field_kind(struct macro_call *call)
 }
 
 
+/* dialog_has_control (handle, name): whether the dialog has a control of that
+ * name.  Returns true or false. */
+static int
+prim_dialog_has_control(struct macro_call *call)
+{
+    struct macro_dialog *state = state_of(call);
+    struct dialog *dialog;
+
+    if (state == NULL) {
+        return 1;
+    }
+    dialog = dialog_of(call, state, macro_arg_int(call, 0));
+    if (dialog == NULL) {
+        return 1;
+    }
+
+    return macro_return_bool(call, dialog_field_kind(dialog,
+                                                     macro_arg_string(call, 1))
+                             >= 0);
+}
+
+
 static const struct macro_primitive primitives[] = {
     { "control_type_define", "ssssss", prim_control_type_define },
     { "dialog_paint", "isiisi", prim_dialog_paint },
@@ -1948,6 +1970,7 @@ static const struct macro_primitive primitives[] = {
     { "dialog_caption", "isS", prim_dialog_caption },
     { "dialog_color_of", "is", prim_dialog_color_of },
     { "dialog_field_kind", "is", prim_dialog_field_kind },
+    { "dialog_has_control", "is", prim_dialog_has_control },
     { "dialog_create", "s", prim_dialog_create },
     { "dialog_run", "iS", prim_dialog_run },
     { "dialog_get", "isS", prim_dialog_get },

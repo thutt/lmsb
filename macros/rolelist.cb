@@ -105,10 +105,10 @@ module rolelist {
 
         chosen = chosen_of(dialog_state_get(handle, name));
         if (color_role_list(chosen, role)) {
-            if (dialog_field_kind(handle, "fg") >= 0) {
+            if (dialog_has_control(handle, "fg")) {
                 dialog_set_int(handle, "fg", color_role_entry(role, 0));
             }
-            if (dialog_field_kind(handle, "bg") >= 0) {
+            if (dialog_has_control(handle, "bg")) {
                 dialog_set_int(handle, "bg", color_role_entry(role, 1));
             }
         }

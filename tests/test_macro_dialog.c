@@ -1395,6 +1395,8 @@ test_sample_primitives(void)
               "if (!dialog_control_size(h, \"items\", w, hh)) { return 103; }"
               "if (w < 1 || hh < 1) { return 104; }"
               "if (dialog_items(h, \"nothing\", got) != 0) { return 105; }"
+              "if (!dialog_has_control(h, \"items\")) { return 106; }"
+              "if (dialog_has_control(h, \"nothing\")) { return 107; }"
               "return 7;") == 7);
     CHECK(run(&fx, "list braced; list lines; int n;"
               "lines = [\"if (x)\", \"{\"];"

@@ -79,7 +79,7 @@ module sample {
         string field;
 
         field = "c_" + cls;
-        if (dialog_field_kind(handle, field) < 0) {
+        if (!dialog_has_control(handle, field)) {
             return -1;
         }
 
@@ -109,7 +109,7 @@ module sample {
     {
         int number;
 
-        if (dialog_field_kind(handle, field) < 0) {
+        if (!dialog_has_control(handle, field)) {
             return fallback;
         }
         number = dialog_get_int(handle, field);
@@ -128,7 +128,7 @@ module sample {
         string style;
 
         style = "default";
-        if (dialog_field_kind(handle, "style") >= 0) {
+        if (dialog_has_control(handle, "style")) {
             dialog_get(handle, "style", style);
         }
         if (style != "knr" && style != "allman" && style != "whitesmiths") {
