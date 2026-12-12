@@ -5011,14 +5011,14 @@ primitive which waits for the person returns 0.
       Returns true, or an error if there is no such control or the place is
       not in it.
 
-  dialog_control_size (int handle, string name, int width, int height)
+  dialog_control_size (int handle, string name, out int width, out int height)
       Gives the size of a control in cells, in the two outputs.  Returns true,
       or an error if there is no such control.
 
   dialog_has_control (int handle, string name)
       Whether the dialog has a control of that name.  Returns true or false.
 
-  dialog_items (int handle, string name, list items)
+  dialog_items (int handle, string name, out list items)
       Replaces the list items with the items of a control, and returns how
       many there are.  A control with no items, or no control of that name,
       has none.
@@ -6139,7 +6139,7 @@ and columns here count from 1; a width of indent is in columns.
       put in place, the line is broken, the new line gets its indent, and a
       line which was only blank becomes empty.  Returns 1.
 
-  lang_brace_lines (string style, list lines, list braced)
+  lang_brace_lines (string style, list lines, out list braced)
       Replaces the list braced with the lines, each with the brace style
       applied: default, knr, allman or whitesmiths, as the lines of a template
       are given.  Returns how many lines there are.  An error for a style which
