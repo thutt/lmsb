@@ -1964,18 +1964,20 @@ prim_dialog_has_control(struct macro_call *call)
  * dialog_parse reads it.  Returns zero and the text in "text", or nonzero if
  * the macro fails, gives no string, or the text does not fit in "size". */
 int
-macro_describe_question(int kind, int from_macro, const char *prompt,
-                        char *text, size_t size)
+macro_describe_question(enum askpass_kind kind, int from_macro,
+                        const char *prompt, char *text, size_t size)
 {
     struct macro_value args[3];
     struct macro_value result;
+    const char *name = kind == ASKPASS_SECRET ? "secret" :
+                       kind == ASKPASS_YESNO ? "yesno" : "info";
     int rc = 0;
 
     memset(args, 0, sizeof args);
     memset(&result, 0, sizeof result);
-    macro_value_set_int(&args[0], kind);
     macro_value_set_bool(&args[1], from_macro != 0);
-    if (macro_value_set_string(&args[2], prompt) != 0) {
+    if (macro_value_set_string(&args[0], name) != 0 ||
+        macro_value_set_string(&args[2], prompt) != 0) {
         rc = 1;
     } else if (service_run("askdialog::describe", args, 3, &result) != 0) {
         rc = 1;

@@ -42,10 +42,10 @@
 typedef void (*askdialog_answer_fn)(void *context, int id, const char *answer);
 
 /* Describes the dialog of a question as the text which dialog_parse reads, in
- * "text" of "size" bytes.  The kind is the enum askpass_kind of the question
- * and "from_macro" is nonzero for a question of a macro.  Returns nonzero if
- * the description cannot be made. */
-typedef int (*askdialog_describe_fn)(int kind, int from_macro,
+ * "text" of "size" bytes.  The kind is the kind of the question and
+ * "from_macro" is nonzero for a question of a macro.  Returns nonzero if the
+ * description cannot be made. */
+typedef int (*askdialog_describe_fn)(enum askpass_kind kind, int from_macro,
                                      const char *prompt, char *text,
                                      size_t size);
 

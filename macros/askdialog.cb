@@ -23,8 +23,8 @@
  * which a description cannot take (a control byte, a byte from 128 on) becomes
  * a question mark, and a double quote and a backslash become an apostrophe and
  * a slash.  A question with no text is "A question.".  The kinds are the
- * numbers of enum askpass_kind: 0 a secret, 1 a question with the answers yes
- * and no, and 2 a message.  The layout numbers are the ones of the dialogs of
+ * words "secret" (a password), "yesno" (a question with the answers yes and no)
+ * and "info" (a message).  The layout numbers are the ones of the dialogs of
  * ssh, and they must stay as they are.
  */
 
@@ -32,8 +32,6 @@ module askdialog {
     static int width = 68;
     static int line_max = 64;
     static int lines_max = 10;
-    static int kind_secret = 0;
-    static int kind_yesno = 1;
 
 
     /* The text of one line of the dialog, at row "row" from zero, of the
@@ -67,9 +65,9 @@ module askdialog {
 
     /* The description of the dialog of a question: the title, the size, the
      * lines of the text and the buttons or the edit field.  The kind is one
-     * of the numbers above; "from_macro" is true for a question of a macro
-     * and false for one of ssh. */
-    string describe(int kind, bool from_macro, string prompt)
+     * of the words above; "from_macro" is true for a question of a macro and
+     * false for one of ssh. */
+    string describe(string kind, bool from_macro, string prompt)
     {
         string body = "";
         string rest = prompt;
@@ -108,24 +106,24 @@ module askdialog {
             rows = 1;
         }
         below = rows + 1;
-        if (kind == kind_secret) {
+        if (kind == "secret") {
             title = "Password";
             height = rows + 5;
         } else {
             height = rows + 3;
-            if (kind == kind_yesno) {
+            if (kind == "yesno") {
                 title = from_macro ? "Question" : "Question of ssh";
             } else {
                 title = from_macro ? "Message" : "Message of ssh";
             }
         }
         sprintf(head, "dialog %d %d \"%s\"\n", width, height, title);
-        if (kind == kind_secret) {
+        if (kind == "secret") {
             sprintf(text, "%s%sedit answer 1 %d %d password \"\"\n" +
                     "button ok %d %d \"OK\" default\n" +
                     "button cancel %d %d \"Cancel\" cancel\n", head, body,
                     below, width - 2, mid - 12, below + 2, mid + 2, below + 2);
-        } else if (kind == kind_yesno) {
+        } else if (kind == "yesno") {
             sprintf(text, "%s%sbutton yes %d %d \"&Yes\" default\n" +
                     "button no %d %d \"&No\" cancel\n", head, body,
                     mid - 10, below, mid + 2, below);

@@ -43,6 +43,7 @@
 #ifndef MACRO_DIALOG_H
 #define MACRO_DIALOG_H
 
+#include "askpass.h"
 #include "layer.h"
 #include "macro.h"
 #include "prompt.h"
@@ -94,8 +95,8 @@ macro_dialog_register(struct macro_engine *engine);
  * macro command askdialog::describe.  Returns zero and the text of the dialog
  * in "text", or nonzero if the description cannot be made. */
 int
-macro_describe_question(int kind, int from_macro, const char *prompt,
-                        char *text, size_t size);
+macro_describe_question(enum askpass_kind kind, int from_macro,
+                        const char *prompt, char *text, size_t size);
 
 
 /* The hooks of macro_edit.h.  The prompt keeps the history of what was typed
