@@ -2918,7 +2918,7 @@ C182 done     [R1 p1] Give the macro language what tramp needs, then write the
              refactor with new primitives, and waits for the owner's order.
 
              Done 2026-12-09 (branch development-1-macro-redesign): file handlers, jobs, secrets, remote files as macros, C removed; the question service of ssh stays in C by decision.
-C183 open    [R1 p2] Extensibility without changing the source (owner,
+C183 done    [R1 p2] Extensibility without changing the source (owner,
              2026-12-09: "I want lmsb to be extensible without having to
              modify the source code.  Therefore, I want the majority of the
              functionality implemented IN the macro files, not in the core
@@ -3580,7 +3580,7 @@ C217 done    [R1 p1] Make sure the new primitives are used, and remove the C
              implementations of the primitives of the same names, which
              the macros call; they are not default code.
 
-C218 open    [R1 p5] The tramp-like file system still has C code.  Move
+C218 done    [R1 p5] The tramp-like file system still has C code.  Move
              what can move into macros, after the ssh design is settled.
              The ssh password and host-key service is about 1,500 lines:
              src/askpass.c, askpass.h, askpass_main.c (the lmsb-askpass
@@ -3616,7 +3616,7 @@ C218 open    [R1 p5] The tramp-like file system still has C code.  Move
              test_remname) do not exist; the tests are test_remdir,
              test_remstand, test_askpass, test_askdialog, test_dircache.
 
-C218a open   [R1 p7] The ssh password and host-key service (askpass.c,
+C218a done   [R1 p7] The ssh password and host-key service (askpass.c,
              askpass.h, askpass_main.c, macro_askpass.c) stays in C.  Decided
              2026-12-09 (docs/DECISIONS.txt): it is the question service of the
              core, and ssh runs the lmsb-askpass program as its askpass helper.
@@ -3646,7 +3646,7 @@ C218c done   [R1 p7] The remote name predicates (src/remname.c, remname.h)
              (each call is a macro call in a hot path), and if so, move the
              predicates.  Owner decision needed on the cost.
 
-C218d open   [R1 p7] The directory cache (src/dircache.c, dircache.h) stays
+C218d done   [R1 p7] The directory cache (src/dircache.c, dircache.h) stays
              in C.  Decided 2026-12-12 (C218 on lmsb-c218-1): the cache is not
              general in its present form.  Its keys (dircache_key, parent_slash
              and dircache_stat) use the host prefix of a remote name
@@ -3656,7 +3656,7 @@ C218d open   [R1 p7] The directory cache (src/dircache.c, dircache.h) stays
              module over a primitive would put a macro call in each of those
              paths.  Reopen after the owner rules on C218c.
 
-C218e open   [R1 p7] The files that refer to remote names (files.h,
+C218e done   [R1 p7] The files that refer to remote names (files.h,
              filewatch.h, macro_dir.c, macro_files.c, macro_build.c,
              macro_windows.c, editor.c, main.c, xfront.c and others) keep
              their hooks in C.  Done 2026-12-12 (C218 on lmsb-c218-1): the
