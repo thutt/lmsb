@@ -2174,3 +2174,12 @@ C207 (round 2), decisions made by the job:
     remote name, so local terminals do not need the remote module.
   - The remote name tests in remote_line (macro_build.c) stay in C for the
     same reason: a local command must not need the remote module.
+
+2026-12-28  C218b: the description of the question dialog is a macro
+  - The text, the title, the buttons and the layout numbers of the dialog of a
+    question are built by the macro askdialog::describe (macros/askdialog.cb).
+    C calls it through macro_describe_question and keeps dialog_parse, the
+    answer handling, the layer and the service of ssh.  Why: the owner chose
+    option a of C218b (D208): the text and the layout are for macros, C keeps
+    only what a macro cannot do.  Reverse: restore the C function describe in
+    src/askdialog.c from the commit before this one.

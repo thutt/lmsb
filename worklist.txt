@@ -3623,11 +3623,20 @@ C218a open   [R1 p7] The ssh password and host-key service (askpass.c,
              Open: check whether any part of it (the choice of the question,
              the text of the prompt) can be a macro, and move that part only.
 
-C218b open   [R1 p7] The question dialog (askdialog.c, askdialog.h) stays in
-             C.  It is the dialog that the question service gives to the
-             questions.  Open: check whether the dialog's text and layout can
-             come from the macro control types (C200a), leaving C only the
-             primitive that draws it.
+C218b done   [R1 p7] The question dialog (src/askdialog.c, src/askdialog.h)
+             stays in C.  Decided 2026-12-28 (D208, option a): the description
+             of the dialog moved to the macro askdialog::describe
+             (macros/askdialog.cb).  It builds the text that dialog_parse
+             reads: the title by kind, the wrapping of the prompt at 64
+             bytes, the replacement of control bytes, the double quote and
+             the backslash, the fallback "A question.", the button labels and
+             hot keys, the width 68 and the positions.  C calls it through the
+             hook macro_describe_question (src/macro_dialog.c) which
+             askdialog_set_describe installs.  Stays in C: dialog_parse, the
+             answer handling (finish_question), the layer stack and the
+             service of ssh (src/askpass.c, unchanged), because they are the
+             dialog itself and the questions of the service.  The output is
+             the same text for every sample in tests/test_askdialog_describe.c.
 
 C218c done   [R1 p7] The remote name predicates (src/remname.c, remname.h)
              stay in C.  The string predicates (is the name remote, its host,

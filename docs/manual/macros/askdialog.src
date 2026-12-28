@@ -1,0 +1,56 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module askdialog.
+.doc The askdialog module
+.h1 The askdialog module [mac-askdialog]
+.ix askdialog module
+.ix Questions, dialog
+.ix Dialog of a question
+The module {c:askdialog} gives the description of the dialog of a question:
+the question of {c:ssh} (the host key, a passphrase, a password) and the
+question or the message of a macro.  The program shows the dialog in the
+editor and answers the question with what the person gives.  The dialog is
+built in C from the description which this module gives, so the title, the
+text, the buttons and the size of the dialog are the ones of this module.  A
+person does not run the module: it has no command and no key.
+
+.h2 Commands [mac-askdialog-commands]
+No key runs the module and a person does not run a function of it by name.
+The function below is called by the program only.
+
+.h3 askdialog::describe [mac-askdialog-describe]
+{c:askdialog::describe(kind, from_macro, prompt)} returns the description of
+the dialog of a question, as the text which the program reads to make the
+dialog.  The kind is 0 for a secret (a password, a passphrase: a field which
+draws stars), 1 for a question with the answers yes and no, and 2 for a
+message (the answer is empty).  The bool {c:from_macro} is true for a question
+of a macro and false for one of {c:ssh}; it selects the title: Password;
+Question or Question of {c:ssh}; Message or Message of {c:ssh}.
+
+The text of the question is cut into lines of at most 64 bytes, and a line of
+the prompt which is longer goes on in the next line.  A new line in the prompt
+ends a line, and an empty line at the end of the prompt is not shown.  At most
+10 lines are shown.  A byte which a description cannot take (a control byte or
+a byte from 128 on) becomes a question mark; a double quote becomes an
+apostrophe and a backslash becomes a slash.  A prompt with no text shows
+{c:A question.}.
+
+The dialog is 68 columns wide.  Its height is the number of lines of the text
+plus 5 for a secret and plus 3 for the other kinds.  The buttons are OK and
+Cancel for a secret (the edit field is above them), Yes and No for a question
+(Yes is the default), and OK alone for a message.  The result is the text of
+the dialog, in the form which the description of a dialog takes.  The
+primitives of dialogs are in {x:prog-primitives-dialogs-list}.
