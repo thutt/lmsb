@@ -126,8 +126,6 @@ WARNINGS_GCC_HAZARD := -Wvla -Walloca -Wtrampolines -Wpacked \
 #                                 addition is reported (thousands); that is
 #                                 how C is written.
 #   -Wno-padded                   Reports the layout of every structure.
-#   -Wno-implicit-void-ptr-cast, -Wno-implicit-int-enum-cast, -Wno-c++-keyword,
-#   -Wno-nrvo                     Compatibility with C++, which lmsb is not.
 #   -Wno-covered-switch-default   The opposite of -Wswitch-default, which the
 #                                 gcc build has on.
 #   -Wno-declaration-after-statement  C99 allows declarations anywhere.
@@ -144,8 +142,7 @@ WARNINGS_GCC_HAZARD := -Wvla -Walloca -Wtrampolines -Wpacked \
 #                                 the release type (_FORTIFY_SOURCE) are
 #                                 marked unused in the headers.
 WARNINGS_CLANG := -Weverything -Wno-unsafe-buffer-usage -Wno-padded \
-	-Wno-implicit-void-ptr-cast -Wno-implicit-int-enum-cast \
-	-Wno-c++-keyword -Wno-nrvo -Wno-covered-switch-default \
+	-Wno-covered-switch-default \
 	-Wno-declaration-after-statement -Wno-disabled-macro-expansion \
 	-Wno-reserved-macro-identifier -Wno-missing-noreturn \
 	-Wno-format-nonliteral -Wno-unreachable-code \
