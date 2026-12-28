@@ -682,7 +682,7 @@ module dired {
     /* Whether a name is one on another computer. */
     static bool is_remote(string path)
     {
-        return substr(path, 1, 5) == "/ssh:";
+        return is_remote_name(path);
     }
 
 
@@ -715,7 +715,7 @@ module dired {
         int at;
 
         /* A name on another computer (/ssh:HOST:/DIR) keeps its prefix. */
-        if (substr(path, 1, 5) == "/ssh:") {
+        if (is_remote_name(path)) {
             return dir_absolute(path + "/..");
         }
         at = rindex(path, "/");

@@ -1924,11 +1924,23 @@ prim_dircache_miss(struct macro_call *call)
 }
 
 
+/* is_remote_name (path): true when the name is a remote name, that is, it
+ * starts with "/ssh:" and has a second colon.  The macros of the remote files
+ * use it; the C callers of remote_is_name are not changed. */
+static int
+prim_is_remote_name(struct macro_call *call)
+{
+    return macro_return_bool(call, remote_is_name(macro_arg_string(call, 0)) !=
+                             0);
+}
+
+
 static const struct macro_primitive primitives[] = {
     { "dircache_put", "ss", prim_dircache_put },
     { "dircache_miss", "s", prim_dircache_miss },
     { "dircache_forget", "s", prim_dircache_forget },
     { "dircache_has", "s", prim_dircache_has },
+    { "is_remote_name", "s", prim_is_remote_name },
     { "dircache_want", "s", prim_dircache_want },
     { "dir_list", "sLLLLLi", prim_dir_list },
     { "dir_names", "sLi", prim_dir_names },

@@ -350,6 +350,22 @@ Result: 1 if there is a reason, else 0.
 Messages: none.
 Related: {c:dir_list}, {x:prog-primitives-directories-dir-list}.
 
+.h3 is_remote_name [prog-primitives-directories-is-remote-name]
+Tells whether a name is a remote name: it starts with "/ssh:" and has a second
+colon, as in /ssh:USER@HOST:/PATH.  The name is not looked at any further, and
+no computer is asked.
+.code
+is_remote_name (string path)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:path} | a string, the whole name of a file or a directory
+.end
+Result: true if the name is a remote name, else false.
+Messages: none.
+Related: {c:dircache_has}, {x:prog-primitives-directories-dircache-has}.
+
 .h3 make_directory [prog-primitives-directories-make-directory]
 Makes a directory (mode 0777 less the umask).
 .code

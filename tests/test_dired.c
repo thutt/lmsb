@@ -34,6 +34,7 @@
 #include "events.h"
 #include "macro_dialog.h"
 #include "macro_dir.h"
+#include "remname.h"
 #include "test_tmp.h"
 #include "conv.h"
 #include "unused.h"
@@ -1153,6 +1154,26 @@ test_file_stat(void)
     CHECK_TEXT(scall("th::absolute \"sub\""), pth("sub"));
     CHECK_TEXT(scall("th::absolute \"sub/../a.txt\""), pth("a.txt"));
     CHECK(chdir("/") == 0);
+}
+
+
+/* The primitive is_remote_name, which the macros of the remote files use,
+ * agrees with the C test remote_is_name. */
+static void
+test_remote_name(void)
+{
+    CHECK(call("is_remote_name \"/ssh:host:/a\"") == 1);
+    CHECK(call("is_remote_name \"/ssh:user@host:/a/b\"") == 1);
+    CHECK(call("is_remote_name \"/ssh:host:\"") == 1);
+    CHECK(call("is_remote_name \"/ssh:host\"") == 0);
+    CHECK(call("is_remote_name \"/ssh:\"") == 0);
+    CHECK(call("is_remote_name \"/SSH:host:/a\"") == 0);
+    CHECK(call("is_remote_name \"/a/ssh:host:/b\"") == 0);
+    CHECK(call("is_remote_name \"\"") == 0);
+    CHECK(call("is_remote_name \"/ssh:host:/a\"") ==
+          remote_is_name("/ssh:host:/a"));
+    CHECK(call("is_remote_name \"/ssh:host\"") ==
+          remote_is_name("/ssh:host"));
 }
 
 
@@ -3516,6 +3537,7 @@ main(void)
     test_dir_list();
     test_file_stat();
     test_match();
+    test_remote_name();
     test_make_directory();
     test_chmod();
     test_delete();

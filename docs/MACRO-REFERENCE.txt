@@ -9298,6 +9298,11 @@ is "YYYY-MM-DD HH:MM" in the local time of the file.
       text: the path, a colon and a sentence, or "" if the last one worked.
       Returns true if there is a reason, else false.
 
+  is_remote_name (string path)
+      Whether the name is a remote name: it starts with "/ssh:" and has a
+      second colon.  The name is not looked at any further.  Returns true
+      or false.
+
   rename_file (string from, string to)
       Renames or moves a file or directory.  A target which exists is an error
       (nothing is replaced).  Between two file systems the tree is copied and
@@ -11362,6 +11367,7 @@ names, with the place where each is described.
   inq_pid                            9.25
   inq_system                         9.9
   inq_uid                            9.25
+  is_remote_name                     9.22
   job_busy                           9.26
   job_close_input                    9.26
   job_kill                           9.26

@@ -916,8 +916,7 @@ module build {
     /* Whether a name is the one of a file on another computer. */
     static bool is_remote(string name)
     {
-        return substr(name, 1, 5) == "/ssh:" &&
-            index(substr(name, 6, strlen(name)), ":") != 0;
+        return is_remote_name(name);
     }
 
 

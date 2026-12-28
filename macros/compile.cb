@@ -70,7 +70,7 @@ module compile {
         string short_name;
 
         inq_names(full, extension, short_name);
-        if (command == "" && substr(full, 1, 5) == "/ssh:") {
+        if (command == "" && is_remote_name(full)) {
             message("Testing the build table on the other computer.");
             remote::build_probe(full, "compile::probed", command);
             return;

@@ -54,13 +54,10 @@ module complete {
     {
         int colon;
 
-        if (substr(text, 1, 5) != "/ssh:") {
+        if (!is_remote_name(text)) {
             return 0;
         }
         colon = index(substr(text, 6, strlen(text)), ":");
-        if (colon == 0) {
-            return 0;
-        }
 
         return 5 + colon;
     }

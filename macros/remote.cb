@@ -154,8 +154,7 @@ module remote {
     /* Whether the name is one of a remote file. */
     static bool is_name(string name)
     {
-        return substr(name, 1, 5) == "/ssh:" &&
-            index(substr(name, 6, strlen(name)), ":") != 0;
+        return is_remote_name(name);
     }
 
 

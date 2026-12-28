@@ -555,7 +555,7 @@ module autosave {
 
         started = 1;
         inq_buffer_info(inq_buffer(), name, file, modified, scratch, views);
-        if (substr(file, 1, 5) != "/ssh:") {
+        if (!is_remote_name(file)) {
             offer(inq_buffer());
         }
     }
