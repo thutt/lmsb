@@ -907,6 +907,7 @@ askpass_begin(struct state *state, const char *program)
     macro_core_set_layers(&state->editor.core, &state->layers);
     macro_core_set_host(&state->editor.core, &state->host);
     askdialog_set_answer(&state->askdialog, macro_answer, state);
+    askdialog_set_describe(&state->askdialog, macro_describe_question);
     askpass_helper_path(program, helper, sizeof helper);
     macro_core_set_helper(&state->editor.core, helper);
 }

@@ -1,0 +1,139 @@
+/* Copyright (c) 2026 Logic Magicians Software */
+/*
+ * lmsb is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your option)
+ * any later version.
+ *
+ * lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * The dialog of a question of ssh or of a macro (askdialog.c, C167).  The C
+ * code asks for the description of the dialog of a question, and this module
+ * gives it as the text which dialog_parse reads: the title, the size, the
+ * text of the question in lines of at most 64 bytes, and the buttons or the
+ * edit field.  A line of the text may hold any byte of the question; a byte
+ * which a description cannot take (a control byte, a byte from 128 on) becomes
+ * a question mark, and a double quote and a backslash become an apostrophe and
+ * a slash.  A question with no text is "A question.".  The kinds are the
+ * numbers of enum askpass_kind: 0 a secret, 1 a question with the answers yes
+ * and no, and 2 a message.  The layout numbers are the ones of the dialogs of
+ * ssh, and they must stay as they are.
+ */
+
+module askdialog {
+    static int width = 68;
+    static int line_max = 64;
+    static int lines_max = 10;
+    static int kind_secret = 0;
+    static int kind_yesno = 1;
+
+
+    /* The text of one line of the dialog, at row "row" from zero, of the
+     * bytes of "piece" with the replacements that a description needs. */
+    static string line(int row, string piece)
+    {
+        string text = "";
+        string ch;
+        string out = "";
+        int at = 1;
+        int count = strlen(piece);
+
+        while (at <= count) {
+            ch = substr(piece, at, 1);
+            if (ch == "\"") {
+                out += "'";
+            } else if (ch == "\\") {
+                out += "/";
+            } else if (ch >= " " && ch <= "~") {
+                out += ch;
+            } else {
+                out += "?";
+            }
+            at += 1;
+        }
+        sprintf(text, "text 1 %d \"%s\"\n", row, out);
+
+        return text;
+    }
+
+
+    /* The description of the dialog of a question: the title, the size, the
+     * lines of the text and the buttons or the edit field.  The kind is one
+     * of the numbers above; "from_macro" is true for a question of a macro
+     * and false for one of ssh. */
+    string describe(int kind, bool from_macro, string prompt)
+    {
+        string body = "";
+        string rest = prompt;
+        string title;
+        string head;
+        string text;
+        int rows = 0;
+        int length;
+        int nl;
+        int below;
+        int height;
+        int mid = width / 2;
+        bool ends;
+
+        while (strlen(rest) > 0 && rows < lines_max) {
+            nl = index(rest, "\n");
+            ends = nl > 0;
+            length = ends ? nl - 1 : strlen(rest);
+            while (length > line_max && rows < lines_max) {
+                body += line(rows, substr(rest, 1, line_max));
+                rest = substr(rest, line_max + 1, strlen(rest));
+                length -= line_max;
+                rows += 1;
+            }
+            if (rows < lines_max && (length > 0 || ends)) {
+                body += line(rows, substr(rest, 1, length));
+                rows += 1;
+            }
+            rest = substr(rest, length + 1, strlen(rest));
+            if (substr(rest, 1, 1) == "\n") {
+                rest = substr(rest, 2, strlen(rest));
+            }
+        }
+        if (rows == 0) {
+            body = line(0, "A question.");
+            rows = 1;
+        }
+        below = rows + 1;
+        if (kind == kind_secret) {
+            title = "Password";
+            height = rows + 5;
+        } else {
+            height = rows + 3;
+            if (kind == kind_yesno) {
+                title = from_macro ? "Question" : "Question of ssh";
+            } else {
+                title = from_macro ? "Message" : "Message of ssh";
+            }
+        }
+        sprintf(head, "dialog %d %d \"%s\"\n", width, height, title);
+        if (kind == kind_secret) {
+            sprintf(text, "%s%sedit answer 1 %d %d password \"\"\n" +
+                    "button ok %d %d \"OK\" default\n" +
+                    "button cancel %d %d \"Cancel\" cancel\n", head, body,
+                    below, width - 2, mid - 12, below + 2, mid + 2, below + 2);
+        } else if (kind == kind_yesno) {
+            sprintf(text, "%s%sbutton yes %d %d \"&Yes\" default\n" +
+                    "button no %d %d \"&No\" cancel\n", head, body,
+                    mid - 10, below, mid + 2, below);
+        } else {
+            sprintf(text, "%s%sbutton ok %d %d \"OK\" default cancel\n", head,
+                    body, mid - 4, below);
+        }
+
+        return text;
+    }
+}

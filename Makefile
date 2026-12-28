@@ -299,6 +299,7 @@ TESTS = test_screen test_keynames test_boxdraw test_buffer test_cursor \
 	test_mailserver \
 	test_askpass \
 	test_askdialog \
+	test_askdialog_describe \
 	test_sshd \
 	test_remdir \
 	test_remstand \

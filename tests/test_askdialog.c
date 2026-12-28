@@ -32,6 +32,8 @@
 #include "unused.h"
 #include "keynames.h"
 #include "layer.h"
+#include "macro.h"
+#include "macro_dialog.h"
 #include "screen.h"
 #include "test_tmp.h"
 
@@ -47,6 +49,41 @@ static struct askdialog ad;
 static struct layer_stack stack;
 static struct screen *screen;
 static char drawn[COLUMNS * ROWS * 4 + ROWS + 1];
+static struct macro_engine *engine;
+
+
+/* The macro files come from the source tree: the description of a dialog is
+ * the macro askdialog::describe. */
+static int
+load_macro(void *context, const char *name, int system, char **text,
+           size_t *length)
+{
+    char path[PATH_MAX * 2];
+    FILE *stream;
+    char *block;
+    size_t got;
+
+    LMSB_UNUSED(context);
+    LMSB_UNUSED(system);
+    snprintf(path, sizeof path, "%s/%s", LMSB_MACROS_SOURCE, name);
+    stream = fopen(path, "rb");
+    if (stream == NULL) {
+        return 1;
+    }
+    block = malloc(65536);
+    if (block == NULL) {
+        fclose(stream);
+
+        return 1;
+    }
+    got = fread(block, 1, 65535, stream);
+    fclose(stream);
+    block[got] = '\0';
+    *text = block;
+    *length = got;
+
+    return 0;
+}
 
 
 /* What the dialog draws now, row by row. */
@@ -238,6 +275,12 @@ main(void)
     CHECK(screen != NULL);
     layer_stack_init(&stack);
     askdialog_init(&ad, &ap, &stack);
+    engine = macro_engine_new();
+    CHECK(engine != NULL);
+    CHECK(macro_lib_register(engine) == 0);
+    CHECK(macro_dialog_register(engine) == 0);
+    macro_set_loader(engine, load_macro, NULL);
+    askdialog_set_describe(&ad, macro_describe_question);
     CHECK(askpass_start(&ap, base, askdialog_ask, &ad, message,
                         sizeof message) == 0);
 
@@ -319,6 +362,7 @@ main(void)
     askdialog_free(&ad);
     askpass_stop(&ap);
     screen_free(screen);
+    macro_engine_free(engine);
 
     if (failures != 0) {
         printf("%d checks failed\n", failures);

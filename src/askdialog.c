@@ -19,16 +19,10 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "askdialog.h"
-#include "conv.h"
 #include "prompt.h"
 
 #include <stdio.h>
 #include <string.h>
-
-#define WIDTH 68
-#define LINE_MAX_TEXT 64
-#define LINES_MAX 10
-
 
 void
 askdialog_init(struct askdialog *ad, struct askpass *askpass,
@@ -64,6 +58,13 @@ askdialog_set_answer(struct askdialog *ad, askdialog_answer_fn answer,
 {
     ad->answer = answer;
     ad->answer_context = context;
+}
+
+
+void
+askdialog_set_describe(struct askdialog *ad, askdialog_describe_fn describe)
+{
+    ad->describe = describe;
 }
 
 
@@ -130,113 +131,20 @@ askdialog_ask(void *context, const struct askpass_question *question)
 }
 
 
-/* Append a piece of the question to the text of the dialog as a static text
- * line.  The text of ssh may hold anything; what the description of a dialog
- * cannot take is replaced. */
-static void
-add_line(char *text, size_t size, int row, const char *piece, size_t length)
-{
-    char clean[LINE_MAX_TEXT + 1];
-    size_t used = strlen(text);
-    size_t i;
-
-    if (length > LINE_MAX_TEXT) {
-        length = LINE_MAX_TEXT;
-    }
-    for (i = 0; i < length; i++) {
-        unsigned char c = conv_uchar(piece[i]);
-
-        if (c < 0x20 || c >= 0x7f) {
-            clean[i] = '?';
-        } else if (c == '"') {
-            clean[i] = '\'';
-        } else if (c == '\\') {
-            clean[i] = '/';
-        } else {
-            clean[i] = piece[i];
-        }
-    }
-    clean[length] = '\0';
-    snprintf(text + used, size - used, "text 1 %d \"%s\"\n", row, clean);
-}
-
-
-/* Make the description of the dialog of a question.  Returns the number of
- * rows which the text takes. */
-static int
-describe(const struct askpass_question *question, char *text, size_t size)
-{
-    const char *at = question->prompt;
-    int row = 0;
-    int rows;
-
-    while (*at != '\0' && row < LINES_MAX) {
-        const char *end = strchr(at, '\n');
-        size_t length = end != NULL ? conv_size(end - at) : strlen(at);
-
-        while (length > LINE_MAX_TEXT && row < LINES_MAX) {
-            add_line(text, size, row, at, LINE_MAX_TEXT);
-            at += LINE_MAX_TEXT;
-            length -= LINE_MAX_TEXT;
-            row++;
-        }
-        if (row < LINES_MAX && (length > 0 || end != NULL)) {
-            add_line(text, size, row, at, length);
-            row++;
-        }
-        at += length;
-        if (*at == '\n') {
-            at++;
-        }
-    }
-    if (row == 0) {
-        add_line(text, size, 0, "A question.", 11);
-        row = 1;
-    }
-    rows = row;
-
-    return rows;
-}
-
-
 static void
 open_question(struct askdialog *ad, int columns, int rows)
 {
     const struct askpass_question *question = &ad->current;
     char text[ASKPASS_TEXT * 2];
-    char head[128];
-    char body[1024];
     char error[128];
-    int lines;
-    int below;
-    int mid = WIDTH / 2;
+    int from_macro = question->id >= ASKPASS_MACRO_ID;
 
-    body[0] = '\0';
-    lines = describe(question, body, sizeof body);
-    below = lines + 1;
-    snprintf(head, sizeof head, "dialog %d %d \"%s\"\n", WIDTH,
-             lines + (question->kind == ASKPASS_SECRET ? 5 : 3),
-             question->kind == ASKPASS_SECRET ? "Password" :
-             question->kind == ASKPASS_YESNO ?
-             (question->id >= ASKPASS_MACRO_ID ? "Question" :
-              "Question of ssh") :
-             question->id >= ASKPASS_MACRO_ID ? "Message" : "Message of ssh");
-    if (question->kind == ASKPASS_SECRET) {
-        snprintf(text, sizeof text, "%s%sedit answer 1 %d %d password \"\"\n"
-                 "button ok %d %d \"OK\" default\n"
-                 "button cancel %d %d \"Cancel\" cancel\n", head, body,
-                 below, WIDTH - 2, mid - 12, below + 2, mid + 2, below + 2);
-    } else if (question->kind == ASKPASS_YESNO) {
-        snprintf(text, sizeof text, "%s%sbutton yes %d %d \"&Yes\" default\n"
-                 "button no %d %d \"&No\" cancel\n", head, body, mid - 10,
-                 below, mid + 2, below);
-    } else {
-        snprintf(text, sizeof text, "%s%sbutton ok %d %d \"OK\" default "
-                 "cancel\n", head, body, mid - 4, below);
-    }
     ad->dialog = NULL;
     ad->layer = NULL;
-    if (dialog_parse(text, &ad->dialog, error, sizeof error) != 0) {
+    if (ad->describe == NULL ||
+        ad->describe(question->kind, from_macro, question->prompt, text,
+                     sizeof text) != 0 ||
+        dialog_parse(text, &ad->dialog, error, sizeof error) != 0) {
         give(ad, question->id, NULL);
         ad->active = 0;
 

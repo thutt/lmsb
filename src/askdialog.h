@@ -23,7 +23,9 @@
  * loop goes on (the jobs, the check of the files, the drawing), and
  * askdialog_step, called at every turn of the loop, opens the next question
  * and answers the one which was finished.  Esc is a cancel.  The answer is
- * given to the job and kept nowhere else; the dialog is freed at once.
+ * given to the job and kept nowhere else; the dialog is freed at once.  The
+ * text, the title, the buttons and the size of the dialog come from the macro
+ * askdialog::describe (macros/askdialog.cb, C218b).
  */
 
 #ifndef ASKDIALOG_H
@@ -39,9 +41,18 @@
  * ASKPASS_MACRO_ID); a NULL answer is a cancel. */
 typedef void (*askdialog_answer_fn)(void *context, int id, const char *answer);
 
+/* Describes the dialog of a question as the text which dialog_parse reads, in
+ * "text" of "size" bytes.  The kind is the enum askpass_kind of the question
+ * and "from_macro" is nonzero for a question of a macro.  Returns nonzero if
+ * the description cannot be made. */
+typedef int (*askdialog_describe_fn)(int kind, int from_macro,
+                                     const char *prompt, char *text,
+                                     size_t size);
+
 struct askdialog {
     askdialog_answer_fn answer;
     void *answer_context;
+    askdialog_describe_fn describe;
     struct askpass *askpass;
     struct layer_stack *stack;
     struct askpass_question queue[ASKDIALOG_QUEUE];
@@ -63,6 +74,11 @@ askdialog_init(struct askdialog *ad, struct askpass *askpass,
 void
 askdialog_set_answer(struct askdialog *ad, askdialog_answer_fn answer,
                      void *context);
+
+
+/* Give the description of the dialogs to a function. */
+void
+askdialog_set_describe(struct askdialog *ad, askdialog_describe_fn describe);
 
 
 /* Add a question of a macro; returns nonzero if the queue is full. */

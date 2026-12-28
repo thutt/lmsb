@@ -90,6 +90,14 @@ int
 macro_dialog_register(struct macro_engine *engine);
 
 
+/* Describe the dialog of a question of ssh or of a macro (askdialog.h) by the
+ * macro command askdialog::describe.  Returns zero and the text of the dialog
+ * in "text", or nonzero if the description cannot be made. */
+int
+macro_describe_question(int kind, int from_macro, const char *prompt,
+                        char *text, size_t size);
+
+
 /* The hooks of macro_edit.h.  The prompt keeps the history of what was typed
  * under the text of the prompt, and completes file names when the text of the
  * prompt has the word "file" in it. */
