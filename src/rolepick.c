@@ -15,35 +15,16 @@
  */
 
 /*
- * The choice of the colors of the language roles.  See rolepick.h.
+ * The measures of the colors of the language roles, which the choice of the
+ * roles needs and the drawing uses.  See rolepick.h.  The choice itself is
+ * in the macro module rolepick.
  */
 
 #include "rolepick.h"
 
-#define DOS_COLORS 16
-#define PREFERRED_MAX 8
-
-struct preference {
-    const char *name;
-    int colors[PREFERRED_MAX];  /* Preferred colors, ended by minus one. */
-};
-
-/* What each role likes, first choice first: comments are green or cyan,
- * strings brown or yellow, keywords bright cyan or bright white, numbers
- * bright magenta, characters bright green, the preprocessor magenta.  The
- * last colors of a list are dark ones, for a light background. */
-static const struct preference preferences[ROLEPICK_COUNT] = {
-    { "comment", { 2, 3, 10, 11, 6, 8, -1, -1 } },
-    { "string", { 6, 14, 10, 11, 12, 4, -1, -1 } },
-    { "keyword", { 11, 15, 14, 9, 1, 3, -1, -1 } },
-    { "number", { 13, 12, 14, 15, 5, 4, -1, -1 } },
-    { "character", { 10, 11, 14, 12, 2, 3, -1, -1 } },
-    { "preprocessor", { 5, 13, 12, 9, 4, 1, -1, -1 } }
-};
-
-/* Tried after the preferred colors, in this order. */
-static const int fallback[DOS_COLORS] = {
-    15, 14, 11, 10, 13, 12, 9, 7, 6, 5, 4, 3, 2, 1, 0, 8
+/* The names of the roles, in the order of enum rolepick_role. */
+static const char *const names[ROLEPICK_COUNT] = {
+    "comment", "string", "keyword", "number", "character", "preprocessor"
 };
 
 
@@ -99,56 +80,5 @@ rolepick_name(int role)
         return "";
     }
 
-    return preferences[role].name;
-}
-
-
-/* Whether the color may be given to the role with the colors so far. */
-static int
-allowed(int color, int background, int text, const int *chosen, int count)
-{
-    int i;
-
-    if (color == text || rolepick_contrast(color, background) == 0) {
-        return 0;
-    }
-    for (i = 0; i < count; i++) {
-        if (chosen[i] == color) {
-            return 0;
-        }
-    }
-
-    return 1;
-}
-
-
-int
-rolepick_choose(int background, int text, int chosen[ROLEPICK_COUNT])
-{
-    int role;
-
-    if (background < 0 || background >= DOS_COLORS || text < 0 ||
-        text >= DOS_COLORS) {
-        return -1;
-    }
-    for (role = 0; role < ROLEPICK_COUNT; role++) {
-        int pick = -1;
-        int i;
-
-        for (i = 0; i < PREFERRED_MAX && pick < 0 &&
-                 preferences[role].colors[i] >= 0; i++) {
-            if (allowed(preferences[role].colors[i], background, text,
-                        chosen, role) != 0) {
-                pick = preferences[role].colors[i];
-            }
-        }
-        for (i = 0; i < DOS_COLORS && pick < 0; i++) {
-            if (allowed(fallback[i], background, text, chosen, role) != 0) {
-                pick = fallback[i];
-            }
-        }
-        chosen[role] = pick;
-    }
-
-    return 0;
+    return names[role];
 }

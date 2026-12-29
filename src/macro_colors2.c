@@ -39,6 +39,7 @@
 #define KEY_PREFIX_LENGTH (sizeof KEY_PREFIX - 1)
 #define DOS_COLORS 16
 #define COLOR_LIMIT 256
+#define DOS_LIMIT 16
 
 
 static void
@@ -400,9 +401,9 @@ prim_color_table(struct macro_call *call)
 /* The DOS color (0 to 15) of the scheme which is nearest to a palette number
  * (0 to 255), by the squared distance of the channels. */
 static int
-nearest_dos(const struct session_env *env, int64_t number, int table)
+nearest_dos(const struct session_env *env, int64_t number, bool table)
 {
-    struct rgb wanted = table != 0 ?
+    struct rgb wanted = table ?
         colors_table_rgb(&env->scheme, conv_uint(number)) :
         colors_rgb(&env->scheme, conv_uint(number));
     long best_distance = -1;
@@ -426,68 +427,91 @@ nearest_dos(const struct session_env *env, int64_t number, int table)
 }
 
 
-/* color_syntax_roles (background, text): choose the colors of the roles of
- * the languages (comment, string, keyword, number, character, preprocessor)
- * for a text with this palette background (0 to 255) and text color: each
- * differs from the background, from the text, from the roles before it, and
- * can be read on the background (src/rolepick.h).  The roles get the
- * background and are kept in the configuration like the others.  Returns 1,
- * or 0 with a message for a number outside 0 to 15. */
+/* color_contrast (color, background): true when the DOS color (0 to 15) can
+ * be read on the DOS background (0 to 15), that is, the two differ and one is
+ * light and the other dark (src/rolepick.h).  Returns false for a number
+ * outside 0 to 15.  The macro module rolepick chooses the colors of the roles
+ * with it. */
 static int
-syntax_roles(struct macro_call *call, int table)
+prim_color_contrast(struct macro_call *call)
+{
+    int64_t color = macro_arg_int(call, 0);
+    int64_t background = macro_arg_int(call, 1);
+
+    if (color < 0 || color >= DOS_LIMIT || background < 0 ||
+        background >= DOS_LIMIT) {
+        return macro_return_bool(call, false);
+    }
+
+    return macro_return_bool(call, rolepick_contrast(conv_int(color),
+                                                     conv_int(background)) !=
+                             0);
+}
+
+
+/* color_dos_nearest (number, table): the DOS color (0 to 15) of the scheme
+ * which is nearest to a palette number (table false) or to an entry of the
+ * color table (table true), both 0 to 255.  Returns -1 with a message for a
+ * number outside 0 to 255, and -1 without a message when there is no
+ * configuration. */
+static int
+prim_color_dos_nearest(struct macro_call *call)
 {
     struct session_env *env = need_env(call);
-    int64_t background = macro_arg_int(call, 0);
-    int64_t text = macro_arg_int(call, 1);
-    int chosen[ROLEPICK_COUNT];
-    struct rgb background_color;
-    int i;
+    int64_t number = macro_arg_int(call, 0);
+    bool table = macro_arg_bool(call, 1);
 
     if (env == NULL) {
-        return macro_return_int(call, 0);
+        return macro_return_int(call, -1);
     }
-    if (background < 0 || background >= COLOR_LIMIT || text < 0 ||
-        text >= COLOR_LIMIT) {
+    if (number < 0 || number >= COLOR_LIMIT) {
         complain(call, "Invalid color: must be 0-255");
 
-        return macro_return_int(call, 0);
+        return macro_return_int(call, -1);
     }
-    if (rolepick_choose(nearest_dos(env, background, table),
-                        nearest_dos(env, text, table),
-                        chosen) != 0) {
-        return macro_return_int(call, 0);
+
+    return macro_return_int(call, nearest_dos(env, number, table));
+}
+
+
+/* color_syntax_role (role, text, background, table): give a role the DOS
+ * color text (0 to 15) and the background of the numbers background (0 to
+ * 255, of the palette, or of the color table when table is true).  The choice
+ * is kept in the configuration and drawn again, as color_set_role does.
+ * Returns true, or false with a message for a role which does not exist or a
+ * number outside its range, and false without a message when there is no
+ * configuration. */
+static int
+prim_color_syntax_role(struct macro_call *call)
+{
+    struct session_env *env = need_env(call);
+    int role;
+    int64_t text = macro_arg_int(call, 1);
+    int64_t background = macro_arg_int(call, 2);
+    bool table = macro_arg_bool(call, 3);
+    struct rgb foreground;
+    struct rgb background_color;
+
+    if (env == NULL) {
+        return macro_return_bool(call, false);
     }
-    background_color = table != 0 ?
+    role = role_arg(call, 0);
+    if (role < 0) {
+        return macro_return_bool(call, false);
+    }
+    if (text < 0 || text >= DOS_LIMIT || background < 0 ||
+        background >= COLOR_LIMIT) {
+        complain(call, "Invalid color: must be 0-255");
+
+        return macro_return_bool(call, false);
+    }
+    foreground = colors_rgb(&env->scheme, conv_uint(text));
+    background_color = table ?
         colors_table_rgb(&env->scheme, conv_uint(background)) :
         colors_rgb(&env->scheme, conv_uint(background));
-    for (i = 0; i < ROLEPICK_COUNT; i++) {
-        int role = colors_role_find(rolepick_name(i));
+    set_rgb_role(env, role, &foreground, &background_color);
 
-        if (role >= 0) {
-            struct rgb text_color = colors_rgb(&env->scheme,
-                                               conv_uint(chosen[i]));
-
-            set_rgb_role(env, role, &text_color, &background_color);
-        }
-    }
-
-    return macro_return_int(call, 1);
-}
-
-
-static int
-prim_color_syntax_roles(struct macro_call *call)
-{
-    return syntax_roles(call, 0);
-}
-
-
-/* color_syntax_table (background, text): as color_syntax_roles, with entries
- * of the color table (0 to 255) for the background and the text color. */
-static int
-prim_color_syntax_table(struct macro_call *call)
-{
-    return syntax_roles(call, 1);
+    return macro_return_bool(call, true);
 }
 
 
@@ -667,8 +691,9 @@ static const struct macro_primitive primitives[] = {
     { "color_role_entry", "si", prim_color_role_entry },
     { "color_role_list", "iS", prim_color_role_list },
     { "color_set_role", "sii", prim_color_set_role },
-    { "color_syntax_roles", "ii", prim_color_syntax_roles },
-    { "color_syntax_table", "ii", prim_color_syntax_table },
+    { "color_contrast", "ii", prim_color_contrast },
+    { "color_dos_nearest", "it", prim_color_dos_nearest },
+    { "color_syntax_role", "siit", prim_color_syntax_role },
     { "color_table_set", "is", prim_color_table_set },
     { "color_role_set", "sii", prim_color_role_set },
     { "color_table", "iS", prim_color_table },

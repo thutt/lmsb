@@ -755,7 +755,47 @@ C39  done    Syntax colors follow the Color command (owner, 2026-12-03: the
              of background and text color of the DOS table gives roles which
              are all visible and different.
              Done: src/rolepick.[ch], the primitive color_syntax_roles, the
-             pass colordraw_fix_roles; tests/test_syntaxcolors.c.
+             pass colordraw_fix_roles; tests/test_syntaxcolors.c.  The choice
+             moved to macros/rolepick.cb by C39a.
+
+C39a done   [R1 p1] The choice of the language role colors moves into a macro
+             module (owner order D213, 2026-12-29: "Move it to macros.").  The
+             module macros/rolepick.cb has the table of preferred colors (eight
+             for each role), the fallback order, allowed() and the greedy
+             choice (choose, and choice for one role), and gives the roles
+             their colors through the new primitive color_syntax_role.  The
+             commands syntax_roles and syntax_table replace the primitives
+             color_syntax_roles and color_syntax_table, which are removed; the
+             command Color calls rolepick::syntax_table.  Removed from C: the
+             table, allowed() and rolepick_choose in src/rolepick.c.  Reason
+             for the move: the choice is data and rules with no speed or
+             memory need; owner: speed is not a valid reason (measured 0.04 to
+             0.2 us per call).
+             Stays in C, each as a primitive or measure the macro calls:
+             - color_contrast (src/macro_colors2.c, rolepick_contrast in
+               src/rolepick.c): the contrast test, asked for each candidate;
+               one definition shared with the C measures.
+             - color_dos_nearest (nearest_dos): the DOS color nearest to a
+               palette number needs the colors of the scheme, which only the
+               C side holds.
+             - color_syntax_role (set_rgb_role, the path of color_set_role): it
+               sets a role with the entries of the color table, which the
+               macro language cannot name, and keeps the choice in the
+               configuration.
+             - rolepick_ratio and luminance (src/rolepick.c): the ratio of
+               contrast is used per cell by the drawing (src/termwin.c
+               terms_readable_fg and src/layer.c layer_highlight); per-cell use
+               is the valid reason (speed, and a macro call per cell is not
+               possible).
+             - rolepick_is_light: the basis of rolepick_contrast.
+             - rolepick_name: the names of the roles in C, used by the tests
+               only; the macro keeps its own list of names.
+             Tests: tests/test_syntaxcolors.c.  test_table compares the macro
+             with the C chooser for all 256 pairs of DOS colors (the table
+             choice_table, made from the C chooser before it was removed),
+             role by role; test_choice and test_preferences run the macro.
+             tests/reference/color_syntax.cb calls rolepick::syntax_roles.
+
 C40  done    [R1 p8]  Syntax highlighting for Lazarus Pascal, Oberon-2, Ada and
              Rust (owner, 2026-12-03).  Language data and a scanner test for
              each: (a) Lazarus (Free Pascal, mode objfpc and delphi; its own

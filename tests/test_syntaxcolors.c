@@ -16,10 +16,13 @@
 
 /*
  * Unit test of the syntax colors which follow the command Color (worklist
- * item C39): the choice of src/rolepick.c for every pair of background and
- * text color (the six roles are different from each other, from the
- * background and from the text, and can be read on the background), the
- * primitive color_syntax_roles, the command Color which calls it, the text
+ * item C39): the choice of the macro module rolepick (macros/rolepick.cb) for
+ * every pair of background and text color (the six roles are different from
+ * each other, from the background and from the text, and can be read on the
+ * background), the same choice for all 256 pairs as the table of the C
+ * chooser which was removed (choice_table), the macro rolepick::syntax_roles
+ * and the primitive color_syntax_role which sets a role, the command Color
+ * which calls it, the text
  * of a C file in a window (at least four colors for comment, string, keyword
  * and number, none the color of the background), and the pass
  * colordraw_fix_roles which never draws a role in the color of the
@@ -87,6 +90,295 @@ run(const char *command)
 
     return status;
 }
+
+
+/* The DOS color (0 to 15) of a role for a background and a text color, from
+ * the macro module rolepick, or -1 when there is no choice. */
+static int
+choice(int background, int text, int role)
+{
+    char command[96];
+
+    snprintf(command, sizeof command, "rolepick::choice %d %d %d",
+             background, text, role);
+    CHECK(run(command) == 0);
+
+    return conv_int(result_int);
+}
+
+
+/* The colors of all six roles for a background and a text color. */
+static void
+choose_all(int background, int text, int chosen[ROLEPICK_COUNT])
+{
+    int role;
+
+    for (role = 0; role < ROLEPICK_COUNT; role++) {
+        chosen[role] = choice(background, text, role);
+    }
+}
+
+
+/* The choice of the C chooser for each pair of DOS colors (background * 16 +
+ * text), before it was moved to the macro module: the six roles in order. */
+static const int choice_table[256][ROLEPICK_COUNT] = {
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 15 },
+    { 11, 14, 15, 13, 12, 9 },
+    { 10, 14, 15, 13, 12, 9 },
+    { 10, 14, 11, 13, 15, 9 },
+    { 10, 14, 11, 12, 15, 9 },
+    { 10, 11, 15, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 15 },
+    { 11, 14, 15, 13, 12, 9 },
+    { 10, 14, 15, 13, 12, 9 },
+    { 10, 14, 11, 13, 15, 9 },
+    { 10, 14, 11, 12, 15, 9 },
+    { 10, 11, 15, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 15 },
+    { 11, 14, 15, 13, 12, 9 },
+    { 10, 14, 15, 13, 12, 9 },
+    { 10, 14, 11, 13, 15, 9 },
+    { 10, 14, 11, 12, 15, 9 },
+    { 10, 11, 15, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 15 },
+    { 11, 14, 15, 13, 12, 9 },
+    { 10, 14, 15, 13, 12, 9 },
+    { 10, 14, 11, 13, 15, 9 },
+    { 10, 14, 11, 12, 15, 9 },
+    { 10, 11, 15, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 15 },
+    { 11, 14, 15, 13, 12, 9 },
+    { 10, 14, 15, 13, 12, 9 },
+    { 10, 14, 11, 13, 15, 9 },
+    { 10, 14, 11, 12, 15, 9 },
+    { 10, 11, 15, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 15 },
+    { 11, 14, 15, 13, 12, 9 },
+    { 10, 14, 15, 13, 12, 9 },
+    { 10, 14, 11, 13, 15, 9 },
+    { 10, 14, 11, 12, 15, 9 },
+    { 10, 11, 15, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 15 },
+    { 11, 14, 15, 13, 12, 9 },
+    { 10, 14, 15, 13, 12, 9 },
+    { 10, 14, 11, 13, 15, 9 },
+    { 10, 14, 11, 12, 15, 9 },
+    { 10, 11, 15, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 3, 5, 4, 0 },
+    { 3, 6, 1, 5, 4, 0 },
+    { 2, 6, 1, 5, 4, 0 },
+    { 2, 6, 1, 5, 3, 0 },
+    { 2, 6, 1, 4, 3, 0 },
+    { 2, 4, 1, 5, 3, 0 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 15 },
+    { 11, 14, 15, 13, 12, 9 },
+    { 10, 14, 15, 13, 12, 9 },
+    { 10, 14, 11, 13, 15, 9 },
+    { 10, 14, 11, 12, 15, 9 },
+    { 10, 11, 15, 13, 12, 9 },
+    { 10, 14, 11, 13, 12, 9 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 3, 5, 4, 0 },
+    { 3, 6, 1, 5, 4, 0 },
+    { 2, 6, 1, 5, 4, 0 },
+    { 2, 6, 1, 5, 3, 0 },
+    { 2, 6, 1, 4, 3, 0 },
+    { 2, 4, 1, 5, 3, 0 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 3, 5, 4, 0 },
+    { 3, 6, 1, 5, 4, 0 },
+    { 2, 6, 1, 5, 4, 0 },
+    { 2, 6, 1, 5, 3, 0 },
+    { 2, 6, 1, 4, 3, 0 },
+    { 2, 4, 1, 5, 3, 0 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 3, 5, 4, 0 },
+    { 3, 6, 1, 5, 4, 0 },
+    { 2, 6, 1, 5, 4, 0 },
+    { 2, 6, 1, 5, 3, 0 },
+    { 2, 6, 1, 4, 3, 0 },
+    { 2, 4, 1, 5, 3, 0 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 3, 5, 4, 0 },
+    { 3, 6, 1, 5, 4, 0 },
+    { 2, 6, 1, 5, 4, 0 },
+    { 2, 6, 1, 5, 3, 0 },
+    { 2, 6, 1, 4, 3, 0 },
+    { 2, 4, 1, 5, 3, 0 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 3, 5, 4, 0 },
+    { 3, 6, 1, 5, 4, 0 },
+    { 2, 6, 1, 5, 4, 0 },
+    { 2, 6, 1, 5, 3, 0 },
+    { 2, 6, 1, 4, 3, 0 },
+    { 2, 4, 1, 5, 3, 0 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 3, 5, 4, 0 },
+    { 3, 6, 1, 5, 4, 0 },
+    { 2, 6, 1, 5, 4, 0 },
+    { 2, 6, 1, 5, 3, 0 },
+    { 2, 6, 1, 4, 3, 0 },
+    { 2, 4, 1, 5, 3, 0 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 3, 5, 4, 0 },
+    { 3, 6, 1, 5, 4, 0 },
+    { 2, 6, 1, 5, 4, 0 },
+    { 2, 6, 1, 5, 3, 0 },
+    { 2, 6, 1, 4, 3, 0 },
+    { 2, 4, 1, 5, 3, 0 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 },
+    { 2, 6, 1, 5, 3, 4 }
+};
 
 
 static void
@@ -166,6 +458,7 @@ test_choice(void)
     int text;
     int pairs = 0;
 
+    setup();
     for (background = 0; background < 16; background++) {
         for (text = 0; text < 16; text++) {
             int chosen[ROLEPICK_COUNT];
@@ -176,7 +469,7 @@ test_choice(void)
                 continue;
             }
             pairs++;
-            CHECK(rolepick_choose(background, text, chosen) == 0);
+            choose_all(background, text, chosen);
             for (a = 0; a < ROLEPICK_COUNT; a++) {
                 CHECK(chosen[a] >= 0 && chosen[a] < 16);
                 CHECK(chosen[a] != background);
@@ -191,15 +484,36 @@ test_choice(void)
     CHECK(pairs == 16 * 15);
 
     /* Not a DOS color: nothing is chosen. */
-    {
-        int chosen[ROLEPICK_COUNT] = { -7, -7, -7, -7, -7, -7 };
+    CHECK(choice(-1, 7, 0) == -1);
+    CHECK(choice(16, 7, 0) == -1);
+    CHECK(choice(0, -1, 0) == -1);
+    CHECK(choice(0, 16, 0) == -1);
+    teardown();
+}
 
-        CHECK(rolepick_choose(-1, 7, chosen) != 0);
-        CHECK(rolepick_choose(16, 7, chosen) != 0);
-        CHECK(rolepick_choose(0, -1, chosen) != 0);
-        CHECK(rolepick_choose(0, 16, chosen) != 0);
-        CHECK(chosen[0] == -7);
+
+/* The macro gives the choice of the C chooser for all 256 pairs of DOS
+ * colors, role by role. */
+static void
+test_table(void)
+{
+    int background;
+    int text;
+
+    setup();
+    for (background = 0; background < 16; background++) {
+        for (text = 0; text < 16; text++) {
+            int chosen[ROLEPICK_COUNT];
+            int role;
+
+            choose_all(background, text, chosen);
+            for (role = 0; role < ROLEPICK_COUNT; role++) {
+                CHECK(chosen[role] ==
+                      choice_table[background * 16 + text][role]);
+            }
+        }
     }
+    teardown();
 }
 
 
@@ -208,9 +522,10 @@ test_preferences(void)
 {
     int chosen[ROLEPICK_COUNT];
 
+    setup();
     /* Light text on a black background: the first choices where they have
      * contrast (green is dark on a dark background, so the bright form). */
-    CHECK(rolepick_choose(0, 7, chosen) == 0);
+    choose_all(0, 7, chosen);
     CHECK(chosen[ROLEPICK_COMMENT] == 10);
     CHECK(chosen[ROLEPICK_STRING] == 14);
     CHECK(chosen[ROLEPICK_KEYWORD] == 11);
@@ -219,7 +534,7 @@ test_preferences(void)
     CHECK(chosen[ROLEPICK_PREPROCESSOR] == 9);
 
     /* Dark text on a white background: comments are green, strings brown. */
-    CHECK(rolepick_choose(7, 0, chosen) == 0);
+    choose_all(7, 0, chosen);
     CHECK(chosen[ROLEPICK_COMMENT] == 2);
     CHECK(chosen[ROLEPICK_STRING] == 6);
     CHECK(chosen[ROLEPICK_KEYWORD] == 1);
@@ -228,7 +543,7 @@ test_preferences(void)
     CHECK(chosen[ROLEPICK_PREPROCESSOR] == 4);
 
     /* The case of the owner: yellow on blue. */
-    CHECK(rolepick_choose(1, 14, chosen) == 0);
+    choose_all(1, 14, chosen);
     CHECK(chosen[ROLEPICK_COMMENT] == 10);
     CHECK(chosen[ROLEPICK_STRING] != 14);
     CHECK(chosen[ROLEPICK_STRING] != 1);
@@ -248,6 +563,7 @@ test_preferences(void)
     CHECK_TEXT(rolepick_name(ROLEPICK_PREPROCESSOR), "preprocessor");
     CHECK_TEXT(rolepick_name(-1), "");
     CHECK_TEXT(rolepick_name(ROLEPICK_COUNT), "");
+    teardown();
 }
 
 
@@ -375,8 +691,8 @@ test_primitive(void)
 
     /* The roles have the colors of the choice and are kept as the other
      * four are. */
-    CHECK(run("color_syntax_roles 1 14") == 0 && result_int == 1);
-    CHECK(rolepick_choose(1, 14, chosen) == 0);
+    CHECK(run("rolepick::syntax_roles 1 14") == 0 && result_int == 1);
+    choose_all(1, 14, chosen);
     for (i = 0; i < ROLEPICK_COUNT; i++) {
         struct rgb fg;
         struct rgb bg;
@@ -402,13 +718,23 @@ test_primitive(void)
         CHECK_TEXT(config_get(&env->config, key), value);
     }
 
+    /* The same with entries of the color table. */
+    CHECK(run("rolepick::syntax_table 1 14") == 0 && result_int == 1);
+    {
+        struct rgb fg;
+        struct rgb bg;
+
+        colors_get_role(&env->scheme, ROLE_COMMENT, &fg, &bg);
+        CHECK(same_color(bg, colors_table_rgb(&env->scheme, 1)));
+    }
+
     /* A number which is no palette color changes nothing. */
-    snprintf(command, sizeof command, "color_syntax_roles 256 7");
+    snprintf(command, sizeof command, "rolepick::syntax_roles 256 7");
     CHECK(run(command) == 0 && result_int == 0);
     CHECK(strstr(editor.message, "Invalid color: must be 0-255") != NULL);
-    CHECK(run("color_syntax_roles 1 -1") == 0 && result_int == 0);
-    CHECK(run("color_syntax_roles -1 1") == 0 && result_int == 0);
-    CHECK(run("color_syntax_roles 1 256") == 0 && result_int == 0);
+    CHECK(run("rolepick::syntax_roles 1 -1") == 0 && result_int == 0);
+    CHECK(run("rolepick::syntax_roles -1 1") == 0 && result_int == 0);
+    CHECK(run("rolepick::syntax_roles 1 256") == 0 && result_int == 0);
     CHECK(strstr(editor.message, "Invalid color: must be 0-255") != NULL);
     {
         struct rgb fg;
@@ -492,6 +818,7 @@ main(void)
     CHECK(helper_make_root(root, sizeof root, "syntaxcolors") == 0);
     helper_path(root, "config", config_path, sizeof config_path);
     test_choice();
+    test_table();
     test_preferences();
     test_primitive();
     test_fix_roles();

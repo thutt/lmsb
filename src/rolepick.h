@@ -15,13 +15,13 @@
  */
 
 /*
- * The colors of the language roles after the command Color.  The roles
- * comment, string, keyword, number, character and preprocessor are drawn over
- * the background of the text, so each needs a DOS color (0 to 15) which can
- * be read on that background and which is not the color of the text or of
- * another role.  This code makes the choice from a list of preferred colors
- * for each role.  It knows nothing of the scheme or the display, so that every
- * pair of background and text color can be tested.
+ * The measures of the colors of the language roles after the command Color.
+ * The roles comment, string, keyword, number, character and preprocessor are
+ * drawn over the background of the text, so each needs a DOS color (0 to 15)
+ * which can be read on that background.  The choice of the color of each role
+ * is made by the macro module rolepick (macros/rolepick.cb), which asks these
+ * measures.  The measures are in C because the drawing uses them for each
+ * cell (the ratio, in src/termwin.c and src/layer.c).
  *
  * A DOS color is light when it is 7 (white, the light grey of the PC) or 9 to
  * 15, and dark when it is 0 to 6 or 8.  A color has enough contrast with the
@@ -35,8 +35,8 @@
 
 #define ROLEPICK_COUNT 6
 
-/* The index of each role in the result of rolepick_choose, in the order in
- * which the roles choose (a role never takes a color of an earlier one). */
+/* The index of each role in the lists of the macro module and in
+ * rolepick_name, in the order in which the roles choose. */
 enum rolepick_role {
     ROLEPICK_COMMENT,
     ROLEPICK_STRING,
@@ -73,16 +73,5 @@ rolepick_ratio(const struct rgb *first, const struct rgb *second);
 /* The name of a role as the scheme files write it ("comment"). */
 const char *
 rolepick_name(int role);
-
-
-/*
- * Choose a color for each of the six roles for this background and text
- * color (both 0 to 15).  Each chosen color differs from the background, from
- * the text and from the colors chosen before it, and has enough contrast with
- * the background.  Returns zero, or nonzero (and nothing is chosen) when the
- * background or the text is not a DOS color.
- */
-int
-rolepick_choose(int background, int text, int chosen[ROLEPICK_COUNT]);
 
 #endif

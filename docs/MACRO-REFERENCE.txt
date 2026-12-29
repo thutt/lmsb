@@ -5612,10 +5612,6 @@ docs/STATE-FORMAT.txt.
       the roles of the color selector.  Returns true, or false when there is
       none.
 
-  color_syntax_table (int background, int text)
-      As color_syntax_roles, with entries of the color table for the background
-      and the text color.  Returns 1, or 0 with a message.
-
   color_scheme (string name)
       Uses the scheme NAME.scheme of the macro path, or the built-in default,
       remembers it in the configuration and draws again. Returns true; false,
@@ -5651,23 +5647,26 @@ docs/STATE-FORMAT.txt.
       first, then the files NAME.scheme of the macro path in order.  Returns
       1, or 0 past the last.
 
-  color_syntax_roles (int background, int text)
-      Chooses the colors of the roles of the languages (comment, string,
-      keyword, number, character, preprocessor) for a text with this
-      background and this text color, both palette numbers 0 to 255 (a
-      number above 15 is replaced by the nearest of the 16 DOS colors for the
-      choice), as the command Color does after its answer.  Each role gets a
-      color which is not the background, not the text color and not the color
-      of a role before it, and which can be read on the background: one of the
-      two is light (7 and 9 to 15) and the other dark (0 to 6 and 8).  Each
-      role has a list of colors it likes (comments green or cyan, strings
-      brown or yellow, keywords bright cyan or bright white, numbers bright
-      magenta, characters bright green, the preprocessor magenta, and then
-      dark ones for a light background); the first which is allowed is used,
-      and then any other which is.  The roles get the background, and are
-      kept in the configuration (colors::role::NAME) as color_set_role keeps
-      them.  Returns 1; 0, with the message "Invalid color: must be 0-255",
-      for a number outside 0 to 255.
+  color_syntax_role (string role, int text, int background, bool table)
+      Gives a language role the DOS color text (0 to 15) and the background
+      of the palette number background (0 to 255, or of the color table when
+      table is true).  The choice is kept in the configuration and drawn
+      again, as color_set_role does.  The macro module rolepick chooses the
+      colors with it.  Returns true; false, with the message "Invalid color:
+      must be 0-255" for a number outside its range, and false for a role
+      which does not exist.
+
+  color_contrast (int color, int background)
+      Whether a DOS color (0 to 15) can be read on a DOS background (0 to 15):
+      the two differ and one is light (7 and 9 to 15) and the other dark (0 to
+      6 and 8).  Returns true, or false for a number outside 0 to 15.
+
+  color_dos_nearest (int number, bool table)
+      The DOS color (0 to 15) of the scheme nearest to a palette number (table
+      false) or to an entry of the color table (table true), 0 to 255.
+      Returns the color, or -1 with the message "Invalid color: must be
+      0-255" for a number outside 0 to 255, or without a message when there is
+      no configuration.
 
 The tests of the examples start a session of their own (the line "session" of
 an .expect file) with its files in a directory made for the test.
@@ -6011,14 +6010,14 @@ an .expect file) with its files in a directory made for the test.
               return text;
           }
 
-          // color_syntax_roles gives the roles of the languages colors for a
+          // syntax_roles gives the roles of the languages colors for a
           // text with this background and text color: here a comment on blue
           // with yellow text is bright green (green would be dark on dark).
           string comment(void)
           {
               string foreground, background;
 
-              color_syntax_roles(1, 14);
+              rolepick::syntax_roles(1, 14);
               color_get("comment", foreground, background);
               return foreground + " " + background;
           }
@@ -6029,7 +6028,7 @@ an .expect file) with its files in a directory made for the test.
           {
               string text, comment, string_color, keyword, number_color, other;
 
-              color_syntax_roles(0, 7);
+              rolepick::syntax_roles(0, 7);
               color_get("text", text, other);
               color_get("comment", comment, other);
               color_get("string", string_color, other);
@@ -6044,7 +6043,7 @@ an .expect file) with its files in a directory made for the test.
           // A number outside 0 to 255 is refused with a message.
           int refused(void)
           {
-              return color_syntax_roles(256, 7);
+              return rolepick::syntax_roles(256, 7);
           }
       }
   [color_syntax.expect]
@@ -11486,7 +11485,7 @@ names, with the place where each is described.
   color_role_set                     9.11
   color_role_entry                   9.11
   color_role_list                    9.11
-  color_syntax_table                 9.11
+  color_syntax_role                  9.11
   color_table                        9.11
   color_table_set                    9.11
   color_scheme                       9.11
@@ -11495,7 +11494,8 @@ names, with the place where each is described.
   color_set                          9.11
   color_style                        9.11
   color_style_get                    9.11
-  color_syntax_roles                 9.11
+  color_contrast                     9.11
+  color_dos_nearest                  9.11
   colorcmd::apply                    9.14
   colorcmd::color                    9.14
   colorcmd::problem                  9.14

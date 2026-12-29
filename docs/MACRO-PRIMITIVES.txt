@@ -641,16 +641,15 @@ module macros/autosave.cb does the work on the events of the core.)
                          #rrggbb) and draw again.  Returns 1; 0, with
                          "Invalid color: must be 0-255" or a message about
                          the role.  Item C24 (src/macro_colors2.c).
-  color_syntax_roles     done.  C39.  color_syntax_roles (background, text):
-                         choose the colors of the roles of the languages
-                         (comment, string, keyword, number, character,
-                         preprocessor) for this background and text color
-                         (src/rolepick.c): none is the background, the text or
-                         an earlier role, and each can be read on the
-                         background (one light, one dark).  They get the
-                         background and are kept as colors::role::NAME.  Returns
-                         1; 0, with "Invalid color: must be 0-255", for a number
-                         outside 0 to 255.
+  color_syntax_roles     moved.  C39.  Now the macro module rolepick
+                         (rolepick::syntax_roles and rolepick::syntax_table):
+                         the choice of the colors of the roles of the
+                         languages is made in the macro language, from the
+                         preferred colors of each role; the primitives
+                         color_contrast, color_dos_nearest and color_syntax_role
+                         give the measures and set a role.  The choice is the
+                         same as the C chooser for all 256 pairs of DOS
+                         colors (test_syntaxcolors).
   color_overrides_clear  done.  color_overrides_clear (): set every key
                          colors::role::NAME to none.  Returns how many.
   color_style            done.  color_style (role, style): the style words of

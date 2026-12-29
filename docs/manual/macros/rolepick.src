@@ -1,0 +1,60 @@
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+
+# The manual of the module rolepick.
+.doc The rolepick module
+.h1 The rolepick module [mac-rolepick]
+.ix rolepick module
+.ix Language roles
+.ix Syntax colors
+The module {c:rolepick} chooses the colors of the language roles (comment,
+string, keyword, number, character and preprocessor) after the command Color,
+so that a role can be read on the background of the text and differs from the
+text and from the other roles.  The command {c:colorcmd::color} calls it.
+
+.h2 Commands [mac-rolepick-commands]
+.table 24 16 20
+Command | Key | What it does
+{c:rolepick::syntax_roles} | | Gives the six roles the colors for a
+ | | background and a text color (palette numbers).
+{c:rolepick::syntax_table} | | As syntax_roles, with entries of the color
+ | | table.
+{c:rolepick::choice} | | The DOS color of one role for two DOS colors.
+.end
+
+.h3 rolepick::syntax_roles [mac-rolepick-syntax-roles]
+The macro takes a background and a text color, both palette numbers 0 to 255,
+and gives the roles the colors which the choice makes for the nearest DOS
+colors of the scheme.  A number outside 0 to 255 is refused with the message
+"Invalid color: must be 0-255".  Each role gets a color which differs from the
+background, from the text and from the roles before it, and which can be read
+on the background: one of the two is light (7 and 9 to 15) and the other dark
+(0 to 6 and 8).  Each role has a list of preferred colors, first choice first,
+and the first which is allowed is used; if none is, the first allowed color of
+the fallback list is used.  The roles are kept in the configuration as
+{c:color_set_role} keeps them.
+
+.h3 rolepick::syntax_table [mac-rolepick-syntax-table]
+As {c:rolepick::syntax_roles}, with entries of the color table for the
+background and the text color.
+
+.h3 rolepick::choice [mac-rolepick-choice]
+The DOS color (0 to 15) which the role with this index (0 to 5, in the order
+comment, string, keyword, number, character, preprocessor) has for a
+background and a text color, both DOS colors.  It is -1 when the choice has
+none, and for a number which is not a DOS color.  The choice is made in the
+macro language only; the primitives {c:color_contrast} (the test of
+contrast) and {c:color_dos_nearest} (the DOS color nearest to a palette
+number) are the measures it uses.  The design is in docs/COLOR-DESIGN.txt.

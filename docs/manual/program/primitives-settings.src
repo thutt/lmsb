@@ -25,6 +25,43 @@ The primitives work on the session of the program.  When there is no session,
 each of them says so with a message and returns 0.
 
 .h2 The primitives [prog-primitives-settings-list]
+.h3 color_contrast [prog-primitives-settings-color-contrast]
+Tells whether a DOS color (0 to 15) can be read on a DOS background (0 to 15):
+the two differ and one is light (7 and 9 to 15) and the other dark (0 to 6 and
+8).  The macro module {c:rolepick} asks it for each choice of a role.
+.code
+color_contrast (int color, int background)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:color} | an int, a DOS color 0 to 15
+{c:background} | an int, a DOS color 0 to 15
+.end
+Result: true if the color can be read on the background, else false (also
+for a number outside 0 to 15).
+Messages: none.
+Related: {c:color_dos_nearest}, {x:prog-primitives-settings-color-dos-nearest}.
+
+.h3 color_dos_nearest [prog-primitives-settings-color-dos-nearest]
+The DOS color (0 to 15) of the scheme which is nearest to a palette number
+(table false) or to an entry of the color table (table true), by the squared
+distance of the channels of the colors.  The macro module {c:rolepick} uses it
+to find the DOS colors of the background and of the text.
+.code
+color_dos_nearest (int number, bool table)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:number} | an int, 0 to 255
+{c:table} | a bool: false for the palette, true for the color table
+.end
+Result: the DOS color, 0 to 15; -1 for a number outside 0 to 255 (with the
+message below) or when there is no configuration.
+Messages: "Invalid color: must be 0-255"
+Related: {c:color_contrast}, {x:prog-primitives-settings-color-contrast}.
+
 .h3 color_get [prog-primitives-settings-color-get]
 The colors of a role as #rrggbb.
 .code
@@ -254,51 +291,29 @@ Result: true, or false for a role which does not exist.
 Messages: none.
 Related: {c:color_style}, {x:prog-primitives-settings-color-style}.
 
-.h3 color_syntax_roles [prog-primitives-settings-color-syntax-roles]
-Chooses the colors of the roles of the languages (comment, string, keyword,
-number, character, preprocessor) for a text with this background and this text
-color, both palette numbers 0 to 255 (a number above 15 is replaced by the
-nearest of the 16 first colors of the palette for the choice), as the command
-Color does after its answer.  Each role gets a color which is not the
-background, not the text color and not the color of a role before it, and
-which can be read on the background: one of the two is light (7 and 9 to 15)
-and the other dark (0 to 6 and 8).  Each role has a list of preferred colors
-(comments green or cyan, strings brown or yellow, keywords bright cyan or
-bright white, numbers bright magenta, characters bright green, the
-preprocessor magenta, and then dark ones for a light background); the first
-which is allowed is used, and then any other which is.  The roles get the
-background, and are kept in the configuration ({c:colors::role}::NAME) as
-{c:color_set_role} keeps them.
+.h3 color_syntax_role [prog-primitives-settings-color-syntax-role]
+Gives a language role (comment, string, keyword, number, character,
+preprocessor) the color of a DOS color text, 0 to 15, and the background of a
+palette number or of a color table entry, 0 to 255.  The choice is kept in the
+configuration ({c:colors::role}::NAME) and drawn again, as {c:color_set_role}
+does.  The macro module {c:rolepick} chooses the colors with it: it is the
+only caller, and the roles are the same as the command Color gives.
 .code
-color_syntax_roles (int background, int text)
+color_syntax_role (string role, int text, int background, bool table)
 .end
 Arguments:
 .table 18 43
 Argument | Type
-{c:background} | an int
-{c:text} | an int
+{c:role} | a string, the name of a language role
+{c:text} | an int, a DOS color 0 to 15
+{c:background} | an int, 0 to 255
+{c:table} | a bool: false for the palette, true for the color table
 .end
-Result: 1; 0, with the message "Invalid color: must be 0-255", for a number
-outside 0 to 255.
-Messages: "Invalid color: must be 0-255"
+Result: true; false, with the message "Invalid color: must be 0-255", for a
+number outside its range; false, with a message, for a role which does not
+exist; false without a message when there is no configuration.
+Messages: "Invalid color: must be 0-255", "'NAME' is not a color role."
 Related: {c:color_set_role}, {x:prog-primitives-settings-color-set-role}.
-
-.h3 color_syntax_table [prog-primitives-settings-color-syntax-table]
-As {c:color_syntax_roles}, with entries of the color table for the background
-and the text color.
-.code
-color_syntax_table (int background, int text)
-.end
-Arguments:
-.table 18 43
-Argument | Type
-{c:background} | an int
-{c:text} | an int
-.end
-Result: 1, or 0 with a message.
-Messages: "Invalid color: must be 0-255".
-Related: {c:color_syntax_roles},
-{x:prog-primitives-settings-color-syntax-roles}.
 
 .h3 color_table [prog-primitives-settings-color-table]
 The color of entry 0 to 255 of the color table of the scheme as #rrggbb.  The

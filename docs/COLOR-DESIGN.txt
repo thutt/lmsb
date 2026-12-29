@@ -51,7 +51,7 @@ scheme file lines palette.0 to palette.15; the order is the old one, 0 black,
 numbers 16 to 255 are the entries of the table nearest to the usual xterm cube
 and greys; a 24 bit color is the nearest entry.  The DOS colors as such are
 gone.  window_color (0 to 7), color_palette, color_set_role and
-color_syntax_roles keep their names and take the numbers of the terminal
+rolepick::syntax_roles keep their names and take the numbers of the terminal
 palette; everything of the color selector (the Color dialog, color_role_set,
 color_table, color_table_set, color_role_entry) takes entries of the table.
 
@@ -191,14 +191,15 @@ does nothing (the cursor moves).  The code is the control "grid" of
 src/dialog.c; the macro (macros/colorcmd.cb) only describes the dialog and
 reads the five fields after OK.
 
-Syntax colors (C39).  After the answer the command calls color_syntax_roles
+Syntax colors (C39).  After the answer the command calls rolepick::syntax_table
 (background, foreground): the six roles of the languages (comment, string,
 keyword, number, character, preprocessor) get colors chosen again for the new
-background and text (src/rolepick.c; macro_colors2.c has the primitive, which
-keeps them as colors::role::NAME like the other four, so choosing a scheme
-forgets them).  A DOS color is light when it is 7 or 9 to 15 and dark when it
-is 0 to 6 or 8; a color has enough contrast when it differs from the
-background and one of the two is light and the other dark.  Each role has a
+background and text (the macro module macros/rolepick.cb; the primitive
+color_syntax_role keeps them as colors::role::NAME like the other four, so
+choosing a scheme forgets them). A DOS color is light when it is 7 or 9 to 15
+and dark when it is 0 to 6 or 8; a color has enough contrast when it differs
+from the background and one of the two is light and the other
+dark.  Each role has a
 list of colors it likes: comment green, cyan, bright green, bright cyan, brown,
 dark grey; string brown, yellow, bright green, bright cyan, bright red, red;
 keyword bright cyan, bright white, yellow, bright blue, blue, cyan; number
@@ -400,8 +401,8 @@ grey, DOS 70).
     line of the description, but it scrolls.
  9. The command Color chooses the colors of the language roles again at every
     answer (C39), also when the old colors would be good, so the result does
-    not depend on what was set before.  Reverse: call color_syntax_roles only
-    when a role has the color of the background or the text.
+    not depend on what was set before.  Reverse: call rolepick::syntax_roles
+    only when a role has the color of the background or the text.
 10. The front end keeps a picture of the window off screen and copies from it
     when it is exposed (C37), so a move or an uncovering draws no cell.
     The counters of the drawing are written to the file named by
