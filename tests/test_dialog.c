@@ -1517,6 +1517,7 @@ test_list_wheel_off(void)
     mouse_set_wheel_enabled(1);
     mouse(&fx, LAYER_PRESS, 5, CELL_X(5), CELL_Y(9));
     CHECK(row_has(&fx, 9, "three"));
+    close_fixture(&fx);
 }
 
 
