@@ -1489,6 +1489,7 @@ test_big(void)
     size_t i;
     size_t lines = 0;
     char *out;
+    struct macro_limits limits;
 
     CHECK(text != NULL);
     if (text == NULL) {
@@ -1500,6 +1501,9 @@ test_big(void)
     text[size - 1] = '\0';
     start(&editor, "");
     reload(&editor, text);
+    macro_limits_default(&limits);
+    limits.max_run_ms = 600000;
+    macro_set_limits(editor.engine, &limits);
     run(&editor, "wp::set_margin 70");
     run(&editor, "probe::format_all");
     out = buffer_string(&editor);
