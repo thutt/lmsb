@@ -108,6 +108,10 @@ static const char *const test_module =
     "    {\n"
     "        assign_to_key(\"<Ctrl-F11>\", \"th::where\");\n"
     "    }\n"
+    "    void assign_sequence(void)\n"
+    "    {\n"
+    "        assign_to_key(\"<Alt-F7><Alt-F8>\", \"left\");\n"
+    "    }\n"
     "    int fill(void)\n"
     "    {\n"
     "        int made;\n"
@@ -184,6 +188,7 @@ start(const char *directory)
     char dirs[EDITOR_DIRS][PATH_MAX];
     char message[EDITOR_MESSAGE];
     struct macro_error error;
+    struct macro_value result;
     char detail[300];
 
     tmp_path(user_path, sizeof user_path, "", "keys.txt");
@@ -206,6 +211,13 @@ start(const char *directory)
         macro_error_format(&error, detail, sizeof detail);
         printf("FAILED: help.cb: %s\n", detail);
         failures++;
+    }
+    if (macro_execute(editor.engine, "help::start", &result, &error) != 0) {
+        macro_error_format(&error, detail, sizeof detail);
+        printf("FAILED: help::start: %s\n", detail);
+        failures++;
+    } else {
+        macro_value_clear(&result);
     }
     if (macro_load_string(editor.engine, "th.cb", test_module,
                           strlen(test_module), &error) != 0) {
@@ -508,6 +520,36 @@ test_context(void)
     press("<Shift-Ctrl-F2>");
     CHECK(strncmp(text_start(), "buffers::next_key\n", 18) == 0);
     CHECK(strstr(text_start(), "  <Alt-n>") != NULL);
+    finish();
+}
+
+
+/*
+ * The prior command is the command which ran before the one which runs now.
+ * A key which only starts a sequence is not a command, so the command before
+ * the sequence is the prior command of the command which the sequence runs.
+ */
+static void
+test_prior_sequence(void)
+{
+    start(help_dir);
+    run("th::assign_sequence");
+    editor.macros.repeat = 0;
+
+    /* Right runs; the first key of the sequence only waits, so it is not a
+     * command; the second key runs left.  The context key then finds left,
+     * the command before it. */
+    press("<Right>");
+    press("<Alt-F7>");
+    press("<Alt-F8>");
+    press("<Shift-Ctrl-F2>");
+    CHECK(page_starts("left"));
+
+    /* A command which is typed again, after the sequence. */
+    press("<Down>");
+    press("<Down>");
+    press("<Shift-Ctrl-F2>");
+    CHECK(page_starts("down"));
     finish();
 }
 
@@ -1208,6 +1250,7 @@ main(void)
     test_primitives();
     test_every_key_and_primitive();
     test_context();
+    test_prior_sequence();
     test_key_lookup();
     test_manual();
     test_manual_list();

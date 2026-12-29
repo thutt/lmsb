@@ -36,7 +36,7 @@
 static const char *const names[EV_COUNT] = {
     "startup", "shutdown", "file_opened", "file_saved", "file_closed",
     "buffer_created", "buffer_deleted", "buffer_changed", "language_set",
-    "idle", "key", "mouse", "resize", "key_filter"
+    "idle", "key", "mouse", "resize", "key_filter", "command"
 };
 
 
@@ -218,6 +218,44 @@ macro_core_key_filter(struct macro_core *core, const char *name,
     macro_value_clear(&args[1]);
 
     return consumed;
+}
+
+
+void
+macro_core_command(struct macro_core *core, const char *command)
+{
+    struct macro_value args[1];
+    size_t i;
+
+    if (core->ev_count[EV_COMMAND] == 0 || core->commanding != 0) {
+        return;
+    }
+    memset(args, 0, sizeof args);
+    if (macro_value_set_string(&args[0], command) != 0) {
+        macro_value_clear(&args[0]);
+
+        return;
+    }
+    core->commanding = 1;
+    for (i = 0; i < core->ev_count[EV_COMMAND]; i++) {
+        struct macro_value result;
+        struct macro_error error;
+
+        memset(&result, 0, sizeof result);
+        macro_set_run_budget(core->engine, CORE_SLICE_MS);
+        if (macro_execute_args(core->engine, core->ev[EV_COMMAND][i].module,
+                               core->ev[EV_COMMAND][i].command, args, 1,
+                               &result, &error) != 0) {
+            char message[sizeof error + 64];
+
+            macro_error_format(&error, message, sizeof message);
+            macro_engine_message(core->engine, 1, message);
+        }
+        macro_set_run_budget(core->engine, 0);
+        macro_value_clear(&result);
+    }
+    core->commanding = 0;
+    macro_value_clear(&args[0]);
 }
 
 

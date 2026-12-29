@@ -232,8 +232,7 @@ PROGRAM_OBJECTS = main args charwidth screen boxdraw ctldraw keynames buffer \
 	macro_mouse \
 	idle \
 	macro_routines \
-	session_prims \
-	macro_help
+	session_prims
 TESTS = test_screen test_keynames test_boxdraw test_buffer test_cursor \
 	test_macro test_macro_core test_args test_files \
 	test_macro_files test_prompt test_editor \
@@ -501,8 +500,7 @@ CORE_OBJECTS = args charwidth screen keynames boxdraw ctldraw buffer cursor \
 	macro_mouse \
 	idle \
 	macro_routines \
-	session_prims \
-	macro_help
+	session_prims
 
 $(O)/tests/%: $(OBJ)/%.o $(CORE_OBJECTS:%=$(OBJ)/%.o)
 	@mkdir -p $(O)/tests

@@ -27,6 +27,35 @@ module help {
     static int keys_map;
     static int manuals_map;
     static list manual_entries;
+    static string last_command;
+    static string prior_command;
+
+
+    /*
+     * Register the handler of the event command, which keeps the command
+     * which runs now and the command before it.  The program calls it at the
+     * start, from lmsb::user_keys.
+     */
+    void start(void)
+    {
+        last_command = "";
+        prior_command = "";
+        event_register("command", "help::on_command");
+    }
+
+
+    /*
+     * The event command: the command which runs now.  A command which is
+     * typed again keeps the prior command, so the prior command is always
+     * the command which ran before the current one.
+     */
+    void on_command(string command)
+    {
+        if (command != last_command) {
+            prior_command = last_command;
+            last_command = command;
+        }
+    }
 
 
     /* Load the topics once. */
@@ -246,7 +275,7 @@ module help {
         int topic;
 
         ensure();
-        command = inq_prior_command();
+        command = prior_command;
         topic = 0;
         if (command != "") {
             topic = helpdata::for_command(command);

@@ -39,7 +39,6 @@
 #include "macro_windows.h"
 #include "macro_search.h"
 #include "macro_system.h"
-#include "macro_help.h"
 #include "macro_text.h"
 #include "macro_mouse.h"
 #include "macro_routines.h"
@@ -401,7 +400,6 @@ editor_init(struct editor *editor, size_t width, size_t height)
         macro_text_register(editor->engine) != 0 ||
         macro_routines_register(editor->engine) != 0 ||
         idle_register(editor->engine) != 0 ||
-        macro_help_register(editor->engine) != 0 ||
         macro_ui_register(editor->engine) != 0 ||
         macro_term_register(editor->engine) != 0 ||
         macro_mouse_register(editor->engine) != 0 ||
@@ -998,10 +996,10 @@ handle_key(struct editor *editor, const char *name, const char *text,
     if (command == NULL) {
         return 1;
     }
+    macro_core_command(&editor->core, command);
     if (strcmp(command, editor->macros.last_command) == 0) {
         editor->macros.repeat++;
     } else {
-        macro_help_set_prior(editor->macros.last_command);
         snprintf(editor->macros.last_command,
                  sizeof editor->macros.last_command, "%s", command);
         editor->macros.repeat = 1;

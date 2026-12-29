@@ -327,6 +327,7 @@ enum core_event_id {
     EV_MOUSE,
     EV_RESIZE,
     EV_KEY_FILTER,
+    EV_COMMAND,
     EV_COUNT
 };
 
@@ -381,6 +382,7 @@ struct macro_core {
     char error[200];            /* The reason of the last failure. */
     int delivering;             /* A command of an event is running. */
     int filtering;              /* A key filter command is running. */
+    int commanding;             /* A command event command is running. */
     int modal;                  /* Events may run while a primitive waits. */
     struct core_timer timer[TIMER_MAX];
     int next_timer;
@@ -650,6 +652,14 @@ macro_core_note_change(struct macro_core *core, int buffer, int kind,
 int
 macro_core_key_filter(struct macro_core *core, const char *name,
                       const char *text);
+
+
+/* Run the commands of the event command for a command which is about to
+ * run, at once, with the text of the command.  A command which fails is
+ * reported.  While these commands run, the event is not fired again, so a
+ * command which runs another command does not start a second event. */
+void
+macro_core_command(struct macro_core *core, const char *command);
 
 
 /* Queue the event of the changes which were noted. */
