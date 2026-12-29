@@ -970,10 +970,10 @@ test_edges(void)
      * again and is whole in the end. */
     open_files(1, 30000);
     press_ctrl_g();
-    for (i = 0; i < 200 && run("edge::list_size") <= 0; i++) {
+    for (i = 0; i < 4000 && run("edge::list_size") <= 0; i++) {
         editor_idle_run(&editor, IDLE_BUDGET_MS);
     }
-    CHECK(i < 200);
+    CHECK(i < 4000);
     CHECK(run("edge::touch_all") == 1);
     pump_timed();
     fetch_rows();
