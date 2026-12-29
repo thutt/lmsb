@@ -3254,15 +3254,19 @@ C202 done    [R1 p3] Move the control server into macros [H].  ide.c and its
              primitives for buffers and windows by number, buffer_watch and
              event_post; src/ide.c and src/macro_ide.c are removed.
 
-C203 waiting [R1 p3] Review after the moves [S].  Count again, make
+C203 done    [R1 p3] Review after the moves [S].  Count again, make
              docs/ARCHITECTURE-MACROS.txt right, list the C which is left, and
-             ask the owner what a majority means.  Waiting for the owner since
-             2026-12-12 (branch c203-work).  Section 11 of the document has the
-             counts (C 107656 lines; macro 26618 lines in 68 .cb files), the
-             C left by file (12944 feature lines in 15 names), and the moves
-             C184 to C218.  Open question, not closed: the owner must define
-             "majority" as lines, as a count of features or as a count of
-             commands.  The review recommends the count of features.
+             define "majority".  Done 2026-12-29.  The owner defined majority
+             (D212): functionality that cannot move into a macro for a valid
+             reason (speed, memory, OS or hardware coupling, tight coupling to
+             internal data) is left out of the count, so every feature still
+             in C must have a valid reason.  Rulings: session primitives valid
+             (D214), lists and completion valid (D215), picklist has no C
+             (D216), mouse in text valid (D217).  Every feature with C code
+             now has a valid reason.  Counts of 2026-12-29 in section 11.2 to
+             11.4: C 107545 lines in 187 files (core 93 names, feature 14);
+             macro 27020 lines in 70 files.  The 2026-12-12 counts are kept
+             for comparison.
 
 C204 done     [R1 p3] Core hooks for the small leftovers of C190 (coordinator,
              2026-12-09, from the report of the autosave job): the bookmarks of

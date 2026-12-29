@@ -290,7 +290,7 @@ Contents
   netbuf               234     54  feature remote files
   oserr                  0     38  core    X11 front end, common headers
   pattern             2696    175  core    pattern engine, buffer search
-  picklist               0      0  feature lists and completion
+  picklist             458    109  feature lists and completion
   prompt              1278    359  core    prompt line
       of which 333 lines are feature: history and completion of prompt
   pty                  458    126  core    terminal emulation
@@ -383,7 +383,7 @@ can take it today, apart from the speed of lists and strings.
   History and completion of      P1, P9 (map), P10 sort,        M
   the prompt (333), lists and    P11 (key layer); the widget
   completion (complete.c,        itself stays core
-  picklist.c moved to macros/picklist.cb)
+  picklist.c: 1358)
   Help (2027)                    P1, P7 (bulk lines), P5        M
                                  (patterns), P9 (map for the
                                  index); links are a property
@@ -1044,7 +1044,7 @@ gives the figures after the moves of C184 to C218.
     C lines:       cat src/*.c src/*.h | wc -l
     C files:       ls src/*.c src/*.h | wc -l
     macro lines:   cat macros/*.cb | wc -l
-                   (68 files, all directly in macros/)
+                   (70 files, all directly in macros/)
     macro count:   cat macros/*.cb | grep -cE "$pattern1"
                    pattern1 is a definition: a return type, a name and
                    an open bracket.  It is the four lines below, joined
@@ -1079,29 +1079,37 @@ gives the figures after the moves of C184 to C218.
 
 11.2  Counts
 
-  Quantity                      2026-12-09    2026-12-12     Change
-  --------------------------    ----------    ----------     -------
-  C lines (src .c and .h)           111949        107656      -4293
-  C files                              199           189        -10
-  macro lines (.cb, 68 files)        10332         26618     +16286
-  macros (definitions)                 447          1064       +617
-  macros not static                    278           506       +228
-  lang data (.lang, 40 files)         5278          5291        +13
-  other data                          2191          2233        +42
-  primitives (C table entries)         425           532       +107
-  docs/*.txt lines (not counted)         -         31556          -
+  Quantity                      2026-12-09    2026-12-12    2026-12-29
+  --------------------------    ----------    ----------    ----------
+  C lines (src .c and .h)           111949        107656        107545
+  C files                              199           189           187
+  macro lines (.cb, 70 files)        10332         26618         27020
+  macros (definitions)                 447          1064          1076
+  macros not static                    278           506           515
+  lang data (.lang, 40 files)         5278          5291          5291
+  other data (53 files)               2191          2233          2233
+  primitives (C table entries)         425           532           533
+  docs/*.txt lines (not counted)         -         31556         32012
 
-  The counts were made on 2026-12-12 on the head of the branch, which was
-  ea34b984 at the start.  The sum of the file lines in section 11.4 equals
-  the C total above.
+  The counts of 2026-12-12 were made on the head of the branch, which was
+  ea34b984 at the start.  The 2026-12-29 counts are made on 99da9973.  The
+  sum of the file lines in section 11.4 for 2026-12-12 was 107552, which is
+  104 lines less than the total of 107656 printed above.  The table of
+  2026-12-29 (section 11.4) sums to the C total.
+
 
 11.3  The C that is left, by class
 
   Class      Names   Files   Lines (.c and .h)   Share of the C lines
   ---------  -----   -----   -----------------   --------------------
-  core          93     161               94712                 88.0%
-  feature       15      28               12944                 12.0%
-  total        108     189              107656                100.0%
+  core          93     161               94840                 88.2%
+  feature       14      26               12705                 11.8%
+  total        107     187              107545                100.0%
+
+  The counts of 2026-12-29 are measured on the head 99da9973 (the same
+  method as section 11.1).  The class table of 2026-12-12 gave 108 names,
+  but its file list has 107.  Its feature count of 15 included picklist,
+  which has no C now (its C was moved to macros/picklist.cb).
 
   Names are the file names without .c and .h.  Each file has one class:
   the class of its main function.  The audit of 2026-12-09 split the mixed
@@ -1109,7 +1117,7 @@ gives the figures after the moves of C184 to C218.
   C190 to C200c removed most of the feature functions of those files (their
   C is removed by the items of section 11.5), but the remaining feature
   functions of the mixed core files were not measured again.  So the share
-  of 12.0 percent is a file figure and is not comparable with the 30.5
+  of 11.8 percent is a file figure and is not comparable with the 30.5
   percent of the audit, which was a function figure.  Known open case: the
   names of moved features still occur in some core files (translate_* in
   src/macro_search.c, the history and completion words in src/prompt.c, the
@@ -1118,122 +1126,122 @@ gives the figures after the moves of C184 to C218.
 
 11.4  The C that is left, by file
 
-  Every file of src/ with its lines.  The group is the group of section 3.1,
-  or the group of the moved feature for a new file.  The reason for each
-  feature file to stay is in section 11.5.  The core files stay because they
-  are the buffer, the screen, the file layer, the macro engine, the window
-  system, the front ends and the primitives which the macros call (rule 11
-  of RULES-LMSB.txt: the new C is only a primitive, a hook, an event or a
-  back end).
+  Every file of src/ with its lines, as of 2026-12-29.  The group is the
+  group of section 3.1, or the group of the moved feature for a new file.
+  The reason for each feature file to stay is in section 11.5.  The core files
+  stay because they are the buffer, the screen, the file layer, the macro
+  engine, the window system, the front ends and the primitives which the
+  macros call (rule 11 of RULES-LMSB.txt: the new C is only a primitive, a
+  hook, an event or a back end).
 
   name                   c     h class   group
-  args                 125    75 core    editor loop, start-up
-  askdialog            336    95 feature remote files
-  askpass              419   150 feature remote files
-  askpass_main         122     0 feature remote files
-  boxdraw              333    45 core    screen
-  buffer              1891   511 core    buffer
-  bufferlist           500   228 core    window system, input, jobs
-  buildtype              0    53 core    X11 front end, common headers
-  charwidth            236    34 core    screen
-  colordraw            241    77 core    screen
-  colors              1488   447 core    color schemes
-  complete             259    90 feature lists and completion
-  config              1363   276 core    file layer, config, state
-  conv                   0   226 core    X11 front end, common headers
-  ctldraw              495    62 core    screen
-  cursor               691   229 core    buffer
-  damage               219   127 core    screen
-  dialog              3544   325 core    dialog engine
-  dircache             450   144 feature remote files
-  editor              1080   251 core    editor loop, start-up
-  filebuf              264    55 core    file layer, config, state
-  files               1000   325 core    file layer, config, state
-  filewatch            262    93 core    file layer, config, state
-  fontface              37    42 core    screen
-  frontend               0   194 core    X11 front end, common headers
-  highlight            451   177 core    language data and scanner
-  idle                 259   112 core    window system, input, jobs
-  jobs                 927   230 core    window system, input, jobs
-  keynames             162    55 core    X11 front end, common headers
-  keystroke            127    83 core    window system, input, jobs
-  keytable            1225   296 core    window system, input, jobs
-  lang                5187   923 core    language data and scanner
-  lang_edit           4789     0 feature language rules
-  lang_forms          1101   117 core    language data and scanner
-  langreg             1546   249 feature language rules
-  layer                426   271 core    window system, input, jobs
-  lmsbcb               280     0 core    macro engine
-  macro                  0   720 core    macro engine
-  macro_askpass        474     0 core    primitives (question service)
-  macro_bufnum        1305    43 core    primitives (buffers by number)
-  macro_build          457    53 feature build and error list
-  macro_bulk           613     0 core    primitives (bulk text)
-  macro_check          914     0 core    macro engine (static types)
-  macro_colors2        688    73 core    primitives
-  macro_config        1564   166 core    primitives
-  macro_core           534   781 core    macro engine (events, registry)
-  macro_dialog        2006   117 core    dialog primitives
-  macro_dir           1954   112 core    file system primitives
-  macro_edit          1143   154 core    primitives
-  macro_events         381     0 core    primitives (events)
-  macro_filehandler   1400     0 core    primitives (file back end)
-  macro_files          560    41 core    primitives
-  macro_highlight      194    40 core    primitives
-  macro_jobs          1017     0 core    primitives (jobs)
-  macro_json          1478     0 core    primitives (JSON text)
-  macro_keys          1316   179 core    primitives
-  macro_lang          1438   104 feature language rules
-  macro_layers         534     0 core    primitives (key layer)
-  macro_lex           1375   209 core    macro engine
-  macro_lib           1579     0 core    macro engine
-  macro_maps           432     0 core    primitives (maps)
-  macro_marks          801   100 core    primitives
-  macro_mouse          488    37 core    primitives
-  macro_parse         1801   248 core    macro engine
-  macro_path           128    39 core    primitives
-  macro_routines       786    42 feature session: routines, scrap ring, lock
-  macro_search         985    57 core    primitives
-  macro_socket        1136     0 core    primitives (sockets)
-  macro_strings        884     0 core    primitives (strings, lists)
-  macro_system         814    45 core    primitives
-  macro_term           402    39 core    primitives
-  macro_text           108    34 core    primitives (text width, errors)
-  macro_timers         244     0 core    primitives (timers)
-  macro_ui             415    89 core    primitives
-  macro_value          357     0 core    macro engine
-  macro_vm            3485   249 core    macro engine
-  macro_windows       2176    86 core    primitives
-  main                1245     0 core    editor loop, start-up
-  marks                444   192 core    buffer
-  matchmark            122    92 core    screen
-  menu                 936   136 core    window system, input, jobs
-  mouse                248   215 core    window system, input, jobs
-  mouse_text           422   135 feature mouse in text
-  oserr                  0    38 core    X11 front end, common headers
-  pattern             2706   176 core    pattern engine, buffer search
-  prompt              1165   359 core    prompt line
-  pty                  458   126 core    terminal emulation
-  remname              129    64 feature remote files
-  rolepick             154    88 feature color commands
-  scrap                617   166 core    buffer
-  screen               409   268 core    screen
-  scrollbar            494   181 core    screen
-  search              1008   164 core    pattern engine, buffer search
-  session_prims        239    80 feature session: routines, scrap ring, lock
-  state               2091   369 core    file layer, config, state
-  statedir            1448   217 core    file layer, config, state
-  statusrow            123    65 core    screen
-  term                1915   288 core    terminal emulation
-  termkeys             328     0 core    terminal emulation
-  termwin             1232   282 core    terminal emulation
-  undo                 710   168 core    buffer
-  unused                 0    29 core    X11 front end, common headers
-  version                0    24 core    X11 front end, common headers
-  window               986   335 core    window system, input, jobs
-  windraw              447    61 core    screen
-  x11colors            687    63 core    screen
-  xfront              1683     0 core    X11 front end, common headers
+  args                  125    75 core    editor loop, start-up
+  askdialog             244   111 feature remote files
+  askpass               419   150 feature remote files
+  askpass_main          122     0 feature remote files
+  boxdraw               333    45 core    screen
+  buffer               1891   511 core    buffer
+  bufferlist            500   228 core    window system, input, jobs
+  buildtype               0    53 core    X11 front end, common headers
+  charwidth             236    34 core    screen
+  colordraw             241    77 core    screen
+  colors               1488   447 core    color schemes
+  complete              259    90 feature lists and completion
+  config               1363   276 core    file layer, config, state
+  conv                    0   226 core    X11 front end, common headers
+  ctldraw               495    62 core    screen
+  cursor                691   229 core    buffer
+  damage                219   127 core    screen
+  dialog               3544   325 core    dialog engine
+  dircache              450   144 feature remote files
+  editor               1078   251 core    editor loop, start-up
+  filebuf               264    55 core    file layer, config, state
+  files                1000   325 core    file layer, config, state
+  filewatch             262    93 core    file layer, config, state
+  fontface               37    42 core    screen
+  frontend                0   194 core    X11 front end, common headers
+  highlight             451   177 core    language data and scanner
+  idle                  259   112 core    window system, input, jobs
+  jobs                  927   230 core    window system, input, jobs
+  keynames              162    55 core    X11 front end, common headers
+  keystroke             127    83 core    window system, input, jobs
+  keytable             1225   296 core    window system, input, jobs
+  lang                 5187   923 core    language data and scanner
+  lang_edit            4789     0 feature language rules
+  lang_forms           1101   117 core    language data and scanner
+  langreg              1546   249 feature language rules
+  layer                 426   271 core    window system, input, jobs
+  lmsbcb                280     0 core    macro engine
+  macro                   0   720 core    macro engine
+  macro_askpass         474     0 core    primitives (question service)
+  macro_bufnum         1305    43 core    primitives (buffers by number)
+  macro_build           478    54 feature build and error list
+  macro_bulk            613     0 core    primitives (bulk text)
+  macro_check           916     0 core    macro engine (static types)
+  macro_colors2         713    73 core    primitives
+  macro_config         1564   166 core    primitives
+  macro_core            534   791 core    macro engine (events, registry)
+  macro_dialog         2042   126 core    dialog primitives
+  macro_dir            1966   112 core    file system primitives
+  macro_edit           1143   154 core    primitives
+  macro_events          419     0 core    primitives (events)
+  macro_filehandler    1400     0 core    primitives (file back end)
+  macro_files           560    41 core    primitives
+  macro_highlight       194    40 core    primitives
+  macro_jobs           1017     0 core    primitives (jobs)
+  macro_json           1478     0 core    primitives (JSON text)
+  macro_keys           1316   179 core    primitives
+  macro_lang           1438   104 feature language rules
+  macro_layers          534     0 core    primitives (key layer)
+  macro_lex            1375   209 core    macro engine
+  macro_lib            1579     0 core    macro engine
+  macro_maps            432     0 core    primitives (maps)
+  macro_marks           801   100 core    primitives
+  macro_mouse           488    37 core    primitives
+  macro_parse          1801   248 core    macro engine
+  macro_path            128    39 core    primitives
+  macro_routines        786    42 feature session: routines, scrap ring, lock
+  macro_search          985    57 core    primitives
+  macro_socket         1136     0 core    primitives (sockets)
+  macro_strings         884     0 core    primitives (strings, lists)
+  macro_system          814    45 core    primitives
+  macro_term            399    39 core    primitives
+  macro_text            108    34 core    primitives (text width, errors)
+  macro_timers          244     0 core    primitives (timers)
+  macro_ui              415    89 core    primitives
+  macro_value           357     0 core    macro engine
+  macro_vm             3485   249 core    macro engine
+  macro_windows        2176    86 core    primitives
+  main                 1246     0 core    editor loop, start-up
+  marks                 444   192 core    buffer
+  matchmark             122    92 core    screen
+  menu                  936   136 core    window system, input, jobs
+  mouse                 248   215 core    window system, input, jobs
+  mouse_text            422   135 feature mouse in text
+  oserr                   0    38 core    X11 front end, common headers
+  pattern              2706   176 core    pattern engine, buffer search
+  prompt               1165   359 core    prompt line
+  pty                   458   126 core    terminal emulation
+  remname               129    64 feature remote files
+  rolepick               84    77 feature color commands
+  scrap                 617   166 core    buffer
+  screen                409   268 core    screen
+  scrollbar             494   181 core    screen
+  search               1008   164 core    pattern engine, buffer search
+  session_prims         239    80 feature session: routines, scrap ring, lock
+  state                2091   369 core    file layer, config, state
+  statedir             1448   217 core    file layer, config, state
+  statusrow             123    65 core    screen
+  term                 1915   288 core    terminal emulation
+  termkeys              328     0 core    terminal emulation
+  termwin              1232   282 core    terminal emulation
+  undo                  710   168 core    buffer
+  unused                  0    29 core    X11 front end, common headers
+  version                 0    24 core    X11 front end, common headers
+  window                986   335 core    window system, input, jobs
+  windraw               447    61 core    screen
+  x11colors             687    63 core    screen
+  xfront               1683     0 core    X11 front end, common headers
 
   Gone since 2026-12-09 (the C of these names is removed; their .c and .h
   files are not in src/): autosave, build, buildkeys, errors, help, ide,
