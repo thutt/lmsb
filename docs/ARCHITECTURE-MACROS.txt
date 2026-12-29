@@ -290,7 +290,7 @@ Contents
   netbuf               234     54  feature remote files
   oserr                  0     38  core    X11 front end, common headers
   pattern             2696    175  core    pattern engine, buffer search
-  picklist             458    109  feature lists and completion
+  picklist               0      0  feature lists and completion
   prompt              1278    359  core    prompt line
       of which 333 lines are feature: history and completion of prompt
   pty                  458    126  core    terminal emulation
@@ -383,7 +383,7 @@ can take it today, apart from the speed of lists and strings.
   History and completion of      P1, P9 (map), P10 sort,        M
   the prompt (333), lists and    P11 (key layer); the widget
   completion (complete.c,        itself stays core
-  picklist.c: 1358)
+  picklist.c moved to macros/picklist.cb)
   Help (2027)                    P1, P7 (bulk lines), P5        M
                                  (patterns), P9 (map for the
                                  index); links are a property
@@ -1400,16 +1400,20 @@ gives the figures after the moves of C184 to C218.
       macro takes at least five times as long, too slow for the idle slices
       on a big file (docs/DECISIONS.txt, the entry on the symbol list).
 
-  Session: primitives.  No valid reason.  The recent files, the prompt
-      histories and the scrap are written into the structures of the state
-      of the session.  A macro needs a primitive that gives it the state.
-      That primitive is not written yet (docs/DECISIONS.txt, the entry of
-      2026-12-09 on the ring, the lock note and the symbol list).  It is the
-      open item of this feature.
+  Session: primitives.  Valid: atomic writes and the time budget (D214).
+      state_save writes the whole session state in one C step (the current
+      file and place, then the window and session hooks, then write_state in
+      src/macro_config.c).  Writing the recent files, the histories and the
+      scrap from separate macro calls could leave a partial state or one taken
+      at different moments.  The shutdown handlers get 200 ms.  The backup
+      policy (session_backup_policy) runs in main.c before any macro loads.
 
-  Lists and completion.  Not yet judged.  The completion state of the prompt
-      widget (struct completion in complete.c) stays in C because the widget
-      needs it.  Whether that is a valid reason is open.
+  Lists and completion.  Valid: the path expansion of the primitives and
+      the status row (D215).  complete_expand (src/complete.c) expands ~ and
+      variables for the primitives in src/macro_path.c and src/macro_system.c.
+      complete_status_name gives the buffer name for the status row, which the
+      core draws on every refresh.  The choices are in macros/complete.cb.
+      Picklist is in macros/picklist.cb; it has no C (D216).
 
   Build and error list.  Valid: operating system coupling.  Only four
       primitives stay in C: run_command and dos start a process, inq_environment
@@ -1442,8 +1446,7 @@ gives the figures after the moves of C184 to C218.
       C219, and the colour roles) are in the worklist and are not counted
       again here.
 
-  Status: with this measure, the features with C code that has no valid
-      reason are session primitives (no reason yet; a state primitive is
-      needed), and possibly lists and completion and mouse in text, until
-      those are judged.  All the other features in C have a valid reason.
-      The owner decides the open cases.
+  Status: with this measure, the features with C code all have a valid
+      reason, except mouse in text, which is not yet judged.  Session
+      primitives (D214) and lists and completion (D215) are valid.  Picklist
+      has no C (D216).  The owner decides mouse in text.
