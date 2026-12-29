@@ -1420,10 +1420,12 @@ gives the figures after the moves of C184 to C218.
       reads a variable, inq_cmd_line gives the command line (C199).  The
       parsing of the messages is in macros/build.cb and macros/tools.
 
-  Mouse in text.  Not yet judged.  The primitives that the macros call (paste,
-      publish, place, title, edge split, grab, edge and drop, C217) and the
-      click machine of mouse.c (C198) stay in C.  Whether these are valid
-      reasons is open.
+  Mouse in text.  Valid: tight coupling to internal data structures (D217).
+      mouse_locate (the window under a cell), place_cursor and mouse_do_edge
+      (the edge pointer in struct mouse) need struct window, which a macro
+      cannot hold.  The primitives that the macros call (paste, publish, place,
+      title, edge split, grab, edge and drop, C217) and the click machine of
+      mouse.c (C198) stay in C.
 
   Color commands.  Valid: per-cell drawing.  The contrast ratio
       (rolepick_ratio) is used for every cell by terms_readable_fg and
@@ -1446,7 +1448,7 @@ gives the figures after the moves of C184 to C218.
       C219, and the colour roles) are in the worklist and are not counted
       again here.
 
-  Status: with this measure, the features with C code all have a valid
-      reason, except mouse in text, which is not yet judged.  Session
-      primitives (D214) and lists and completion (D215) are valid.  Picklist
-      has no C (D216).  The owner decides mouse in text.
+  Status: with this measure, every feature with C code has a valid reason.
+      Session primitives (D214), lists and completion (D215) and mouse in
+      text (D217) are valid.  Picklist has no C (D216).  No open ruling is
+      left in this section.
