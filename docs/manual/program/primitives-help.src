@@ -17,23 +17,7 @@
 .doc Primitives for help
 .h1 Primitives for help [prog-primitives-help]
 .ix primitives, help
-The help has one primitive, which a macro cannot do for itself: it gives the
-command which ran before the help key.  The topics, the search, the pages, the
-links and the history are the macro module helpdata, described with
-{x:mac-help}; the module {x:mac-help} is written on both.
-
-.h2 The primitives [prog-primitives-help-list]
-.h3 inq_prior_command [prog-primitives-help-inq-prior-command]
-Returns the command which ran before the command which runs now, as it was
-assigned (with its arguments), or "" at the start; a key which repeats the
-command of the key before keeps it.  The help key uses it to know the command
-it is asked about.
-.code
-inq_prior_command ()
-.end
-Arguments: none.
-Result: The command which ran before the command which runs now, as it was
-assigned (with its arguments), or "" at the start; a key which repeats the
-command of the key before keeps it.
-Messages: none.
-Related: {c:inq_command}, {x:prog-primitives-keys-inq-command}.
+The help has no primitive.  The command which ran before the help key is kept
+by the macros of the module help, from the event {c:command}; the topics, the
+search, the pages, the links and the history are the macro module helpdata,
+described with {x:mac-help}; the module {x:mac-help} is written on both.

@@ -3638,6 +3638,19 @@ C218b done   [R1 p7] The question dialog (src/askdialog.c, src/askdialog.h)
              dialog itself and the questions of the service.  The output is
              the same text for every sample in tests/test_askdialog_describe.c.
 
+C219 done    [R1 p3] Make the command event.  Owner order (D209): a "command"
+             event fires in src/editor.c once a key has resolved to a command
+             and before it runs, with the text of the command.  macros/help.cb
+             keeps the command which ran before in its own variables (the
+             handler help::on_command, registered by help::start from
+             lmsb::user_keys) and help::context reads them.  Removed from C:
+             src/macro_help.c and src/macro_help.h, macro_help_set_prior, the
+             primitive inq_prior_command and its registration.  The repeat
+             count stays in C (editor->macros.repeat, read by key_repeat);
+             editor->macros.last_command stays in C for that count.  Tests:
+             test_macro_help (a prefix key which only starts a sequence is
+             not a command).  Reason: the prior command is a macro concern.
+
 C218c done   [R1 p7] The remote name predicates (src/remname.c, remname.h)
              stay in C.  The string predicates (is the name remote, its host,
              its path) are still called from C paths that cannot wait for a

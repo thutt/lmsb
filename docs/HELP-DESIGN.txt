@@ -55,7 +55,6 @@ The parts
   macros/helpdata.cb      The data: reading help files, topics, lookup, the
                           filter, links in a line, the history.  A macro
                           module over maps and lists; no display.
-  src/macro_help.[ch]     The primitive inq_prior_command.
   macros/help.cb          The module help: the screen of it, the keys of the
                           Help buffer.
   macros/help/files.txt   The list of the help files.
@@ -264,7 +263,8 @@ Going back and forward move the place and show the topic there.
 
 Context help. The editor keeps the command of the last key and, since this
 package, the command before it: when a key starts another command than the key
-before, the command of the key before is kept (inq_prior_command). Shift-Ctrl-F2
+before, the command of the key before is kept by help::on_command, the handler
+of the event command (no primitive). Shift-Ctrl-F2
 asks for that command: the topic of helpdata::for_command, or the topic Help
 when there is none. A key which repeats the command keeps the one before it, so
 Shift-Ctrl-F2 twice shows the same topic.

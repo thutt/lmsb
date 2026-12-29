@@ -9862,14 +9862,15 @@ are not brackets.
       The place of the current topic in the history, from 1, or 0 when it is
       empty.
 
-  inq_prior_command ()
-      The command which ran before the command which runs now, as it was
-      assigned (with its arguments), or "" at the start; a key which repeats
-      the command of the key before keeps it.  The help key uses it to know
-      the command it is asked about.
-
 The macros of the module help follow; the keys are in the program reference.
 
+  help::start ()
+      Registers help::on_command for the event command.  lmsb::user_keys
+      calls it at the start.
+  help::on_command (command)
+      The handler of the event command: keeps the command which runs now and
+      the command which ran before it, a command which is typed again keeping
+      the one before.
   help::context ()
       Ctrl-F4: shows the topic of the command which ran before, or Help.
   help::topics ()
@@ -11437,7 +11438,6 @@ names, with the place where each is described.
   helpdata::text                   9.24
   helpdata::title                  9.24
   helpdata::visit                  9.24
-  inq_prior_command                  9.24
   layer_fill                         9.30
   layer_mouse                        9.30
   layer_pop                          9.30

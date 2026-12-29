@@ -41,6 +41,7 @@ Event | Arguments
 {c:mouse} | "press", "release" or "move", the row, the column and the button
 {c:resize} | the rows and the columns of the screen
 {c:key_filter} | the name of the key and its text; the command runs at once
+{c:command} | the text of the command which is about to run; it runs at once
 .end
 
 The arguments of {c:buffer_changed} are the buffer, the kind, the line and the
@@ -66,6 +67,13 @@ are handled, so a filter which pushes the key which it consumed must not
 consume it again.  Keys which a layer gets (a dialog, {c:layer_push}) do not
 pass the filter.  The commands run in the order of registration, and the first
 one which consumes the key ends the run.
+
+The event {c:command} is fired once a key has resolved to a command, before the
+command runs, and not for a key which only starts a sequence or for a key
+which runs nothing.  The command gets the text of the command, as it is
+assigned.  Its commands run at once, in the order of registration, and are
+not fired again while they run, so a command which runs another command does
+not start a second event. 
 
 .h2 The primitives [prog-primitives-events-list]
 .h3 event_post [prog-primitives-events-event-post]
