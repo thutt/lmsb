@@ -1372,42 +1372,78 @@ gives the figures after the moves of C184 to C218.
                (commit 7a4ec70, 2026-12-12); the rest stays, see C218a
                to C218e, all open.
 
-11.7  Open question for the owner
+11.7  The measure of "majority"
 
   The owner's order of 2026-12-09 is: "I want the majority of the
   functionality implemented IN the macro files, not in the core editor."
-  The word "majority" has no measure yet.  This review does not define it.
-  The owner is asked to choose one of the three measures below, or another.
+  The owner defined "majority" on 2026-12-29 (docs/DECISIONS.txt, and
+  claude-interchange/macro-redesign-dossier.txt, D212) as follows:
 
-  (a) Lines.  Feature code in C is 12944 lines of 107656 (12.0 percent,
-      section 11.3).  The macro and data files hold 34142 lines (26618 of
-      macro and 7524 of data) of 141798 lines in all (24.1 percent).  A
-      majority by lines means that more than half of all lines of the
-      editor's code are in the macro and data files.
+    The majority is the functionality that is in macros, where the
+    functionality that cannot move into a macro for a valid reason is left
+    out of the count.  Valid reasons are speed, memory use, tight coupling
+    to the operating system, coupling to the hardware, and the like.
 
-  (b) Count of features.  Of the 16 feature rows of section 4, 8 still
-      have feature code in C (remote files, help, lists and completion,
-      mouse in text, session, build and error list, language rules, color
-      commands) and 8 have none.  A majority by this count means 9 or more
-      of the 16 rows with no feature code in C.
+  So the measure is: every piece of functionality that is still in C must
+  have a valid reason to be there.  Functionality with no valid reason to be
+  in C must be in macros.  The majority holds when the functionality that is
+  left in C is only the functionality with a valid reason.
 
-  (c) Count of commands.  The number of commands a person can run (the
-      non-static macro functions: 506 today) against the commands that
-      are still implemented in C.  The second number is not counted here:
-      the 532 primitives are means and not commands.  A command must be
-      defined (a bound key, a menu entry or a macro name) before it can be
-      counted.
+  The features that are still in C, with the reason for each (section 4 has
+  the feature rows; these are the feature rows that still have C code):
 
-  Recommendation: (b), the count of features with feature code in C.  The
-  reasons are these.  The owner's aim, written in the introduction, is that a
-  feature can be added or changed without a change of the source code, and
-  a feature with no feature code in C is the direct test of that aim.  The
-  lines (a) are dominated by the core and by the engines which the rules
-  keep in C (the indent engine of lang_edit.c is 4789 lines alone), so the
-  share would show the size of the core, not the place of the features.  A
-  command (c) can be one line or 300 lines and the count changes with
-  every new command, so it does not measure the work of the moves.  The
-  features of (b) are the fixed rows of section 4.  A weakness of (b): one
-  small primitive in C makes a feature count as having C code, so a
-  threshold (for example, feature code under 10 percent of the feature's
-  lines) may be wanted.  The owner decides; no definition is written here.
+  Language rules.  Valid: speed.  The indent engine and the bracket match
+      stay in C.  A macro bracket match took 527 ms against 61 ms in C on
+      20000 lines (C201).
+
+  Session: routines.  Valid: speed.  The routine-rule scan stays in C.  A
+      macro takes at least five times as long, too slow for the idle slices
+      on a big file (docs/DECISIONS.txt, the entry on the symbol list).
+
+  Session: primitives.  No valid reason.  The recent files, the prompt
+      histories and the scrap are written into the structures of the state
+      of the session.  A macro needs a primitive that gives it the state.
+      That primitive is not written yet (docs/DECISIONS.txt, the entry of
+      2026-12-09 on the ring, the lock note and the symbol list).  It is the
+      open item of this feature.
+
+  Lists and completion.  Not yet judged.  The completion state of the prompt
+      widget (struct completion in complete.c) stays in C because the widget
+      needs it.  Whether that is a valid reason is open.
+
+  Build and error list.  Valid: operating system coupling.  Only four
+      primitives stay in C: run_command and dos start a process, inq_environment
+      reads a variable, inq_cmd_line gives the command line (C199).  The
+      parsing of the messages is in macros/build.cb and macros/tools.
+
+  Mouse in text.  Not yet judged.  The primitives that the macros call (paste,
+      publish, place, title, edge split, grab, edge and drop, C217) and the
+      click machine of mouse.c (C198) stay in C.  Whether these are valid
+      reasons is open.
+
+  Color commands.  Valid: per-cell drawing.  The contrast ratio
+      (rolepick_ratio) is used for every cell by terms_readable_fg and
+      layer_highlight.  The choice of the language role colours moved to
+      macros (macros/rolepick.cb, the item for the colour roles).  The
+      primitive rolepick_name has no production caller; it is kept only
+      because the worklist lists it.
+
+  Remote files.  Valid: operating system and helper program coupling, and
+      speed.  The ssh question service and its helper program (askpass.c,
+      askpass_main.c, askdialog.c) stay in C by decision of 2026-12-09.  The
+      directory cache (dircache.c) is read by C code that cannot wait for a
+      macro.  The remote name test is the primitive is_remote_name (C218c).
+
+  Help.  No C code left for the feature.  inq_prior_command was removed by
+      the command event (C219).
+
+  The counts of sections 11.2 to 11.4 are those of 2026-12-12.  The moves
+      of section 11.6 run to C218.  The later moves (C218b to C218e,
+      C219, and the colour roles) are in the worklist and are not counted
+      again here.
+
+  Status: with this measure, the features with C code that has no valid
+      reason are session primitives (no reason yet; a state primitive is
+      needed), and possibly lists and completion and mouse in text, until
+      those are judged.  All the other features in C have a valid reason.
+      The owner decides the open cases.
