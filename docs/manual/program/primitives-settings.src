@@ -26,28 +26,28 @@ each of them says so with a message and returns 0.
 
 .h2 The primitives [prog-primitives-settings-list]
 .h3 color_contrast [prog-primitives-settings-color-contrast]
-Tells whether a DOS color (0 to 15) can be read on a DOS background (0 to 15):
-the two differ and one is light (7 and 9 to 15) and the other dark (0 to 6 and
-8).  The macro module {c:rolepick} asks it for each choice of a role.
+Tells whether a basic color (0 to 15) can be read on a basic background (0 to
+15): the two differ and one is light (7 and 9 to 15) and the other dark (0 to 6
+and 8).  The macro module {c:rolepick} asks it for each choice of a role.
 .code
 color_contrast (int color, int background)
 .end
 Arguments:
 .table 18 43
 Argument | Type
-{c:color} | an int, a DOS color 0 to 15
-{c:background} | an int, a DOS color 0 to 15
+{c:color} | an int, a basic color 0 to 15
+{c:background} | an int, a basic color 0 to 15
 .end
 Result: true if the color can be read on the background, else false (also
 for a number outside 0 to 15).
 Messages: none.
-Related: {c:color_dos_nearest}, {x:prog-primitives-settings-color-dos-nearest}.
+Related: {c:color_dos_nearest}, {x:prog-primitives-settings-color-nearest}.
 
-.h3 color_dos_nearest [prog-primitives-settings-color-dos-nearest]
-The DOS color (0 to 15) of the scheme which is nearest to a palette number
+.h3 color_dos_nearest [prog-primitives-settings-color-nearest]
+The basic color (0 to 15) of the scheme which is nearest to a palette number
 (table false) or to an entry of the color table (table true), by the squared
 distance of the channels of the colors.  The macro module {c:rolepick} uses it
-to find the DOS colors of the background and of the text.
+to find the basic colors of the background and of the text.
 .code
 color_dos_nearest (int number, bool table)
 .end
@@ -57,7 +57,7 @@ Argument | Type
 {c:number} | an int, 0 to 255
 {c:table} | a bool: false for the palette, true for the color table
 .end
-Result: the DOS color, 0 to 15; -1 for a number outside 0 to 255 (with the
+Result: the basic color, 0 to 15; -1 for a number outside 0 to 255 (with the
 message below) or when there is no configuration.
 Messages: "Invalid color: must be 0-255"
 Related: {c:color_contrast}, {x:prog-primitives-settings-color-contrast}.
@@ -293,7 +293,7 @@ Related: {c:color_style}, {x:prog-primitives-settings-color-style}.
 
 .h3 color_syntax_role [prog-primitives-settings-color-syntax-role]
 Gives a language role (comment, string, keyword, number, character,
-preprocessor) the color of a DOS color text, 0 to 15, and the background of a
+preprocessor) the color of a basic color text, 0 to 15, and the background of a
 palette number or of a color table entry, 0 to 255.  The choice is kept in the
 configuration ({c:colors::role}::NAME) and drawn again, as {c:color_set_role}
 does.  The macro module {c:rolepick} chooses the colors with it: it is the
@@ -305,7 +305,7 @@ Arguments:
 .table 18 43
 Argument | Type
 {c:role} | a string, the name of a language role
-{c:text} | an int, a DOS color 0 to 15
+{c:text} | an int, a basic color 0 to 15
 {c:background} | an int, 0 to 255
 {c:table} | a bool: false for the palette, true for the color table
 .end
