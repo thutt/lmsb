@@ -241,6 +241,8 @@ adopt(struct macro_core *core, struct file *file, const char *path,
     }
     free(file->path);
     file->path = copy;
+    free(file->requested);
+    file->requested = NULL;
     file->identity = *identity;
     file->saved_once = 0;
     file->backend = backend_table();
@@ -295,6 +297,14 @@ backend_open(void *context, struct file *file, const char *path,
         snprintf(message, size, "%s: out of memory.", path);
 
         return FILES_ERROR;
+    }
+
+    /* A buffer which has no name yet is found by the name which was asked
+     * for until the read ends (bufferlist_find_path), so that a second open
+     * of the file shows it.  Without the memory it is only not found. */
+    if (file->path == NULL) {
+        free(file->requested);
+        file->requested = copy_text(path);
     }
     snprintf(message, size, "Reading %s in the background.", path);
 

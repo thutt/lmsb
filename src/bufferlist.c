@@ -349,12 +349,18 @@ bufferlist_find_path(const struct bufferlist *list, const char *path)
     whole_path(path, wanted, sizeof wanted);
     for (i = 0; i < list->count; i++) {
         struct file *file = bufferlist_file(list, list->entries[i]);
+        const char *name = file->path;
         char have[PATH_MAX * 2];
 
-        if (file->path == NULL) {
+        /* A buffer whose read is still in flight has no path yet: it is
+         * found by the name which the read was started for. */
+        if (name == NULL) {
+            name = file->requested;
+        }
+        if (name == NULL) {
             continue;
         }
-        whole_path(file->path, have, sizeof have);
+        whole_path(name, have, sizeof have);
         if (strcmp(have, wanted) == 0) {
             return list->entries[i];
         }

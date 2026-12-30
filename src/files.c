@@ -123,6 +123,8 @@ file_release(struct file *file)
 {
     free(file->path);
     file->path = NULL;
+    free(file->requested);
+    file->requested = NULL;
 }
 
 

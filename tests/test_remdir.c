@@ -1354,6 +1354,66 @@ test_place(void)
 }
 
 
+/* Run the editor until no remote operation is left and the cursor of the
+ * current window is at the given place, or until a minute has passed.
+ * Returns 1 if the place was reached. */
+static int
+wait_place(int64_t line, int64_t column)
+{
+    time_t end = time(NULL) + 60;
+
+    while (time(NULL) < end) {
+        struct timespec pause = { 0, 2000000 };
+
+        editor_poll(&ed);
+        editor_events_run(&ed, 20);
+        editor_idle_run(&ed, 20);
+        answer_ask();
+        if (run("remote::pending") == 0 && pending_ask == 0 &&
+            run("rprobe::line") == line && run("rprobe::column") == column) {
+            return 1;
+        }
+        nanosleep(&pause, NULL);
+    }
+
+    return 0;
+}
+
+
+/* A second open of a remote file whose read is still in flight shows the
+ * buffer of the first open: there is one buffer, and the place which was
+ * asked for before the first read is where the cursor is once it ends. */
+static void
+test_open_pending(void)
+{
+    char path[PATH_MAX];
+    char name[PATH_MAX];
+    char command[PATH_MAX * 2];
+    size_t before = bufferlist_count(&ed.buffers);
+    struct bufent *first;
+
+    path_in(path, sizeof path, data, "pending.txt");
+    write_file(path, "one\ntwo\nthree\nfour\n", 19);
+    remote_name(name, sizeof name, "kplain", path);
+    snprintf(command, sizeof command, "file_place_cursor \"%s\" 3 4", name);
+    run(command);
+    open_buffer(name);
+    CHECK(bufferlist_count(&ed.buffers) == before + 1);
+    first = ed.buffers.active;
+    CHECK(ed.file.path == NULL);
+
+    /* The read of the first open has not ended: the second open finds its
+     * buffer by the name which was asked for. */
+    open_buffer(name);
+    CHECK(bufferlist_count(&ed.buffers) == before + 1);
+    CHECK(ed.buffers.active == first);
+    CHECK(wait_place(3, 4) == 1);
+    CHECK(text_is("one\ntwo\nthree\nfour\n"));
+    CHECK(bufferlist_count(&ed.buffers) == before + 1);
+    CHECK(bufferlist_find_path(&ed.buffers, name) == first);
+}
+
+
 /* The changes which dired makes, on the other end. */
 static void
 test_changes(void)
@@ -2442,6 +2502,7 @@ main(void)
     test_browse();
     test_tilde();
     test_place();
+    test_open_pending();
     test_changes();
     test_dired_changes();
     test_dired_remote_gaps();

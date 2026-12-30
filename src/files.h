@@ -184,6 +184,8 @@ file_set_macro_backend_hook(file_backend_select select, void *context);
 struct file {
     struct buffer *buffer;
     char *path;
+    char *requested;        /* The name which a read in the background was
+                             * started for while path is NULL, else NULL. */
     struct file_identity identity;
     int backup;
     int saved_once;
