@@ -531,12 +531,22 @@ module remote {
         while (i <= list_count(now)) {
             n = list_get(now, i);
             if (why == "") {
-                launch(n);
+                idle_task("remote::start_waiting " + str(n));
             } else {
                 fail(n, why);
             }
             i++;
         }
+    }
+
+
+    /* Start one operation which waited for its host.  The release of a host
+     * calls this from an idle task, so that each start has its own time slice;
+     * started inside one slice, the starts of many operations could run out of
+     * the slice and leave the rest waiting. */
+    static void start_waiting(int n)
+    {
+        launch(n);
     }
 
 
