@@ -785,17 +785,17 @@ roles_after(const char *name, int background, int text,
 
 /* Whether the old name and the new name of a call left the same. */
 static int
-same_roles(const struct roles_state *old, const struct roles_state *new)
+same_roles(const struct roles_state *old, const struct roles_state *current)
 {
     int i;
 
-    if (old->result != new->result ||
-        strcmp(old->message, new->message) != 0) {
+    if (old->result != current->result ||
+        strcmp(old->message, current->message) != 0) {
         return 0;
     }
     for (i = 0; i < ROLEPICK_COUNT; i++) {
-        if (!same_color(old->fg[i], new->fg[i]) ||
-            !same_color(old->bg[i], new->bg[i])) {
+        if (!same_color(old->fg[i], current->fg[i]) ||
+            !same_color(old->bg[i], current->bg[i])) {
             return 0;
         }
     }
@@ -820,7 +820,7 @@ test_aliases(void)
         { 256, 7 }, { 1, -1 }, { -1, 1 }, { 1, 256 }
     };
     struct roles_state old;
-    struct roles_state new;
+    struct roles_state current;
     int pair;
     int differ;
     size_t n;
@@ -831,8 +831,8 @@ test_aliases(void)
         differ = 0;
         for (pair = 0; pair < 256; pair++) {
             roles_after(names[n][0], pair / 16, pair % 16, &old);
-            roles_after(names[n][1], pair / 16, pair % 16, &new);
-            if (old.result != 1 || !same_roles(&old, &new)) {
+            roles_after(names[n][1], pair / 16, pair % 16, &current);
+            if (old.result != 1 || !same_roles(&old, &current)) {
                 printf("FAILED: %s %d %d differs from %s\n", names[n][0],
                        pair / 16, pair % 16, names[n][1]);
                 differ++;
@@ -841,11 +841,11 @@ test_aliases(void)
         CHECK(differ == 0);
         for (i = 0; i < 4; i++) {
             roles_after(names[n][0], refused[i][0], refused[i][1], &old);
-            roles_after(names[n][1], refused[i][0], refused[i][1], &new);
+            roles_after(names[n][1], refused[i][0], refused[i][1], &current);
             CHECK(old.result == 0);
             CHECK(strstr(old.message, "Invalid color: must be 0-255") !=
                   NULL);
-            CHECK(same_roles(&old, &new));
+            CHECK(same_roles(&old, &current));
         }
     }
     teardown();
