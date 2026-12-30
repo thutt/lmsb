@@ -3739,6 +3739,22 @@ C218e done   [R1 p7] The files that refer to remote names (files.h,
                rules of C218c.
              - editor.c editor_init, editor_free, main.c layer_next_event,
                macro_dir.c prim_dircache_*: the hooks of the dircache.
+C220 open    [R1 p3] Standardize on one clang version.  The Makefile
+             adds -Wno-implicit-void-ptr-cast only when CLANG_MAJOR is 21,
+             because clang 21 adds that warning to -Weverything and clang 19
+             does not know the option (Makefile, scripts/lmsb-build).  Choose
+             the clang that the release gate uses (maude has clang 19, alien
+             clang 21), make lmsb-build verify use only that one, and remove
+             the $(if) test and the version lookup in scripts/lmsb-build.  The
+             other clang 21 warnings (-Wc++-keyword, -Wnrvo and
+             -Wimplicit-int-enum-cast) must be settled by then as well.
+C221 open    [R1 p3] Remove as many casts as possible.  A cast is a code
+             smell: fix the types instead, as the coding rules say.  The
+             clang 21 warning -Wimplicit-void-ptr-cast (about 500 places in
+             about 80 files) is a first measure: each place assigns a void
+             pointer to a typed pointer without a cast, which C allows.
+             Count the casts per file first, then remove them file by file,
+             running the test suites after each group of files.
 
 Modules to reimplement (details in the module notes)
 ------------------------------------------------------

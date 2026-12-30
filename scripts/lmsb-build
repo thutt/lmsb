@@ -136,13 +136,17 @@ function verify_clang
 
         return 0;
     fi;
-    echo "== clang: build";
-    CC=clang LMSB_BUILD_TYPE=debug \
+    local clang_major;
+
+    clang_major="$(clang --version \
+        | sed -n 's/.*version \([0-9][0-9]*\).*/\1/p' | head -n 1)";
+    echo "== clang: build (major version ${clang_major})";
+    CC=clang CLANG_MAJOR="${clang_major}" LMSB_BUILD_TYPE=debug \
         LMSB_BUILD_DIR="${LMSB_BUILD_ROOT}/clang" \
         make --no-print-directory --output-sync=target -j "${jobs}" \
         -C "${source_tree}" all;
     echo "== clang: test";
-    CC=clang LMSB_BUILD_TYPE=debug \
+    CC=clang CLANG_MAJOR="${clang_major}" LMSB_BUILD_TYPE=debug \
         LMSB_BUILD_DIR="${LMSB_BUILD_ROOT}/clang" \
         make --no-print-directory --output-sync=target -j "${jobs}" \
         -C "${source_tree}" test;

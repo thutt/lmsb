@@ -154,7 +154,17 @@ WARNINGS_COMPILER := $(WARNINGS_GCC_FLOW) $(WARNINGS_GCC_DATA) \
 else
 WARNINGS_COMPILER := $(WARNINGS_CLANG)
 endif
-WARNINGS := $(WARNINGS_BASE) $(WARNINGS_COMPILER) -Werror
+# The major version of clang comes from the caller (scripts/lmsb-build sets
+# CLANG_MAJOR from clang --version); it is empty for the other compilers.
+# Clang 21 adds -Wimplicit-void-ptr-cast to -Weverything, as a C++
+# compatibility warning, and -Werror makes it fail the build.  Clang 19 does
+# not know that option, so the option is given only for clang 21.  Item C220
+# in worklist.txt standardizes on one clang version, which removes this test.
+CLANG_MAJOR ?=
+CLANG21_WARNINGS := -Wno-implicit-void-ptr-cast
+WARNINGS_CLANG_VERSION := $(if $(filter 21,$(CLANG_MAJOR)),$(CLANG21_WARNINGS))
+WARNINGS := $(WARNINGS_BASE) $(WARNINGS_COMPILER) $(WARNINGS_CLANG_VERSION) \
+	-Werror
 CFLAGS_ALL = -std=c99 $(TYPE_FLAGS) $(HARDEN_COMPILE) $(WARNINGS) -MMD -Isrc \
 	-DLMSB_MACROS_SOURCE='"$(SRCROOT)/macros"' \
 	$(shell pkg-config --cflags $(PACKAGES))
