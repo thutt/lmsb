@@ -22,6 +22,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "macro_colors2.h"
+#include "macro_vm.h"
 
 #include "colors.h"
 #include "config.h"
@@ -515,6 +516,61 @@ prim_color_syntax_role(struct macro_call *call)
 }
 
 
+/* Run the macro "name" of the module rolepick with the two int arguments of
+ * the call, and give its result as the result of the call.  The messages
+ * are those of the macro, and an error of the macro is an error of the call.
+ * Returns nonzero after an error. */
+static int
+call_rolepick(struct macro_call *call, const char *name)
+{
+    struct macro_arg args[2];
+    struct macro_value result;
+    int rc;
+    size_t i;
+
+    memset(args, 0, sizeof args);
+    memset(&result, 0, sizeof result);
+    for (i = 0; i < 2; i++) {
+        macro_value_set_int(&args[i].value, macro_arg_int(call, i));
+        args[i].present = 1;
+    }
+    rc = macro_run_command(call->engine, call->node, NULL, name, args, 2,
+                           &result);
+    for (i = 0; i < 2; i++) {
+        macro_value_clear(&args[i].value);
+    }
+    if (rc != 0) {
+        macro_value_clear(&result);
+
+        return 1;
+    }
+    rc = macro_return_value(call, &result);
+    macro_value_clear(&result);
+
+    return rc;
+}
+
+
+/* color_syntax_roles (background, text): the old name of the macro
+ * rolepick::syntax_roles, kept so that the macros, scripts and files which
+ * call it still work.  It has the arguments, the result and the messages of
+ * the macro: 1, or 0 with a message for a number outside 0 to 255. */
+static int
+prim_color_syntax_roles(struct macro_call *call)
+{
+    return call_rolepick(call, "rolepick::syntax_roles");
+}
+
+
+/* color_syntax_table (background, text): the old name of the macro
+ * rolepick::syntax_table, as color_syntax_roles is of syntax_roles. */
+static int
+prim_color_syntax_table(struct macro_call *call)
+{
+    return call_rolepick(call, "rolepick::syntax_table");
+}
+
+
 /* color_overrides_clear (): forget the choices of the command Color; the
  * roles have the colors of the scheme file after the scheme is read again
  * (color_scheme (color_scheme_name)).  Returns how many were forgotten. */
@@ -694,6 +750,8 @@ static const struct macro_primitive primitives[] = {
     { "color_contrast", "ii", prim_color_contrast },
     { "color_dos_nearest", "it", prim_color_dos_nearest },
     { "color_syntax_role", "siit", prim_color_syntax_role },
+    { "color_syntax_roles", "ii", prim_color_syntax_roles },
+    { "color_syntax_table", "ii", prim_color_syntax_table },
     { "color_table_set", "is", prim_color_table_set },
     { "color_role_set", "sii", prim_color_role_set },
     { "color_table", "iS", prim_color_table },

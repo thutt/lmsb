@@ -649,7 +649,11 @@ module macros/autosave.cb does the work on the events of the core.)
                          color_contrast, color_dos_nearest and color_syntax_role
                          give the measures and set a role.  The choice is the
                          same as the C chooser for all 256 pairs of DOS
-                         colors (test_syntaxcolors).
+                         colors (test_syntaxcolors).  The old names
+                         color_syntax_roles and color_syntax_table are
+                         primitives again, as aliases which call the macros
+                         (same arguments, result and messages), so that no
+                         caller breaks.
   color_overrides_clear  done.  color_overrides_clear (): set every key
                          colors::role::NAME to none.  Returns how many.
   color_style            done.  color_style (role, style): the style words of

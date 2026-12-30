@@ -315,6 +315,43 @@ exist; false without a message when there is no configuration.
 Messages: "Invalid color: must be 0-255", "'NAME' is not a color role."
 Related: {c:color_set_role}, {x:prog-primitives-settings-color-set-role}.
 
+.h3 color_syntax_roles [prog-primitives-settings-color-syntax-roles]
+An alias of the macro {c:rolepick::syntax_roles}: the old name of the
+primitive, kept so that macros, scripts and files which call it still work.
+It has the same arguments, result and messages as the macro, which gives the
+roles of the languages the colors of the choice for a text with this
+background and this text color, both palette numbers 0 to 255.
+.code
+color_syntax_roles (int background, int text)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:background} | an int, 0 to 255
+{c:text} | an int, 0 to 255
+.end
+Result: 1; 0, with the message "Invalid color: must be 0-255", for a number
+outside 0 to 255.
+Messages: "Invalid color: must be 0-255"
+Related: {c:rolepick::syntax_roles}, {x:mac-rolepick-syntax-roles}.
+
+.h3 color_syntax_table [prog-primitives-settings-color-syntax-table]
+An alias of the macro {c:rolepick::syntax_table}, as {c:color_syntax_roles}
+is of {c:rolepick::syntax_roles}: entries of the color table for the
+background and the text color.
+.code
+color_syntax_table (int background, int text)
+.end
+Arguments:
+.table 18 43
+Argument | Type
+{c:background} | an int, 0 to 255
+{c:text} | an int, 0 to 255
+.end
+Result: 1, or 0 with a message.
+Messages: "Invalid color: must be 0-255"
+Related: {c:rolepick::syntax_table}, {x:mac-rolepick-syntax-table}.
+
 .h3 color_table [prog-primitives-settings-color-table]
 The color of entry 0 to 255 of the color table of the scheme as #rrggbb.  The
 table has 256 different colors, ordered by hue and lightness.

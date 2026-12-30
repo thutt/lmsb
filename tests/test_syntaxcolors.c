@@ -21,10 +21,11 @@
  * each other, from the background and from the text, and can be read on the
  * background), the same choice for all 256 pairs as the table of the C
  * chooser which was removed (choice_table), the macro rolepick::syntax_roles
- * and the primitive color_syntax_role which sets a role, the command Color
- * which calls it, the text
- * of a C file in a window (at least four colors for comment, string, keyword
- * and number, none the color of the background), and the pass
+ * and the primitive color_syntax_role which sets a role, the old names
+ * color_syntax_roles and color_syntax_table which are aliases of the macros,
+ * the command Color which calls it, the text of a C file in a window (at
+ * least four colors for comment, string, keyword and number, none the color
+ * of the background), and the pass
  * colordraw_fix_roles which never draws a role in the color of the
  * background of its cell.  No display is needed.
  */
@@ -752,6 +753,105 @@ test_primitive(void)
 }
 
 
+/* What a call which sets the roles leaves: its result, its message and the
+ * two colors of each of the six roles. */
+struct roles_state {
+    int64_t result;
+    char message[EDITOR_MESSAGE];
+    struct rgb fg[ROLEPICK_COUNT];
+    struct rgb bg[ROLEPICK_COUNT];
+};
+
+
+/* Run "name background text" after the roles were given the colors of the
+ * scheme again, and keep what it leaves. */
+static void
+roles_after(const char *name, int background, int text,
+            struct roles_state *state)
+{
+    char command[96];
+    int i;
+
+    CHECK(run("color_scheme dark") == 0 && result_int == 1);
+    snprintf(command, sizeof command, "%s %d %d", name, background, text);
+    CHECK(run(command) == 0);
+    state->result = result_int;
+    snprintf(state->message, sizeof state->message, "%s", editor.message);
+    for (i = 0; i < ROLEPICK_COUNT; i++) {
+        colors_get_role(&env->scheme, roles[i], &state->fg[i], &state->bg[i]);
+    }
+}
+
+
+/* Whether the old name and the new name of a call left the same. */
+static int
+same_roles(const struct roles_state *old, const struct roles_state *new)
+{
+    int i;
+
+    if (old->result != new->result ||
+        strcmp(old->message, new->message) != 0) {
+        return 0;
+    }
+    for (i = 0; i < ROLEPICK_COUNT; i++) {
+        if (!same_color(old->fg[i], new->fg[i]) ||
+            !same_color(old->bg[i], new->bg[i])) {
+            return 0;
+        }
+    }
+
+    return 1;
+}
+
+
+/* The old primitive names color_syntax_roles and color_syntax_table are
+ * aliases of the macros rolepick::syntax_roles and rolepick::syntax_table:
+ * for each of the 256 pairs of a DOS background and a DOS text color (the
+ * pairs of choice_table), and for numbers outside 0 to 255, both names give
+ * the same result and message and leave the roles with the same colors. */
+static void
+test_aliases(void)
+{
+    static const char *const names[2][2] = {
+        { "color_syntax_roles", "rolepick::syntax_roles" },
+        { "color_syntax_table", "rolepick::syntax_table" }
+    };
+    static const int refused[4][2] = {
+        { 256, 7 }, { 1, -1 }, { -1, 1 }, { 1, 256 }
+    };
+    struct roles_state old;
+    struct roles_state new;
+    int pair;
+    int differ;
+    size_t n;
+    int i;
+
+    setup();
+    for (n = 0; n < 2; n++) {
+        differ = 0;
+        for (pair = 0; pair < 256; pair++) {
+            roles_after(names[n][0], pair / 16, pair % 16, &old);
+            roles_after(names[n][1], pair / 16, pair % 16, &new);
+            if (old.result != 1 || !same_roles(&old, &new)) {
+                printf("FAILED: %s %d %d differs from %s\n", names[n][0],
+                       pair / 16, pair % 16, names[n][1]);
+                differ++;
+            }
+        }
+        CHECK(differ == 0);
+        for (i = 0; i < 4; i++) {
+            roles_after(names[n][0], refused[i][0], refused[i][1], &old);
+            roles_after(names[n][1], refused[i][0], refused[i][1], &new);
+            CHECK(old.result == 0);
+            CHECK(strstr(old.message, "Invalid color: must be 0-255") !=
+                  NULL);
+            CHECK(same_roles(&old, &new));
+        }
+    }
+    teardown();
+}
+
+
 /* ---- The pass which never draws a role in the background color ---- */
 
 static void
@@ -821,6 +921,7 @@ main(void)
     test_table();
     test_preferences();
     test_primitive();
+    test_aliases();
     test_fix_roles();
     test_every_pair();
     helper_remove_tree(root);

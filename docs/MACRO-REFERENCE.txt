@@ -5668,6 +5668,19 @@ docs/STATE-FORMAT.txt.
       0-255" for a number outside 0 to 255, or without a message when there is
       no configuration.
 
+  color_syntax_roles (int background, int text)
+      An alias of the macro rolepick::syntax_roles, kept so that macros,
+      scripts and files which call the old name still work.  It has the same
+      arguments, result and messages: gives the roles of the languages the
+      colors of the choice for a text with this background and text color,
+      palette numbers 0 to 255.  Returns 1, or 0 with the message "Invalid
+      color: must be 0-255" for a number outside 0 to 255.
+
+  color_syntax_table (int background, int text)
+      An alias of the macro rolepick::syntax_table, as color_syntax_roles is
+      of rolepick::syntax_roles: entries of the color table for the background
+      and the text color.  Returns 1, or 0 with a message.
+
 The tests of the examples start a session of their own (the line "session" of
 an .expect file) with its files in a directory made for the test.
 
@@ -11496,6 +11509,8 @@ names, with the place where each is described.
   color_style_get                    9.11
   color_contrast                     9.11
   color_dos_nearest                  9.11
+  color_syntax_roles                 9.11
+  color_syntax_table                 9.11
   colorcmd::apply                    9.14
   colorcmd::color                    9.14
   colorcmd::problem                  9.14
