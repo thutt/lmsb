@@ -1,0 +1,45 @@
+#!/bin/bash
+# Copyright (c) 2026 Logic Magicians Software
+#
+# Installs lmsb into a temporary folder with make install, then runs the
+# installed programs.  The source tree is not changed.  The release build type
+# must be set up in the environment first (source scripts/setup -b release
+# BUILD_DIR).
+#
+# Usage: scripts/check-install TREE
+#
+set -o pipefail;
+set -o nounset;
+set -o errexit;
+
+tree="${1:-}";
+dest="";
+
+function cleanup
+{
+    if [[ -n "${dest}" && -d "${dest}" ]]; then
+        rm -rf "${dest}";
+    fi;
+}
+
+if [[ -z "${tree}" ]]; then
+    echo "usage: scripts/check-install TREE" >&2;
+    exit 2;
+fi;
+
+trap cleanup EXIT;
+dest="$(mktemp -d)";
+make --no-print-directory -C "${tree}" install DESTDIR="${dest}" \
+    PREFIX=/usr/local;
+
+prefix="${dest}/usr/local";
+for program in lmsb lmsbcb lmsb-askpass; do
+    if [[ ! -x "${prefix}/bin/${program}" ]]; then
+        echo "check-install: ${program} was not installed" >&2;
+        exit 1;
+    fi;
+done;
+
+"${prefix}/bin/lmsb" --help > /dev/null;
+"${prefix}/bin/lmsbcb" "${prefix}/share/lmsb/macros/lmsb.cb";
+echo "check-install: passed";

@@ -368,7 +368,7 @@ REMOVE_OLD_MACROS = rm -f $(OLD_MACRO_FILES); \
 		if [ -d $$d ]; then rmdir --ignore-fail-on-non-empty $$d; fi; \
 	done
 
-.PHONY: all test help clean analyze macro-files docs install-docs
+.PHONY: all test help clean analyze macro-files docs install install-docs
 
 # Keep the objects of the tests, so that a second run is fast.
 .SECONDARY:
@@ -401,6 +401,16 @@ install-docs: docs
 		d=$${f%%/*}; \
 		cp $(O)/docs/$$f $(DESTDIR)$(PREFIX)/share/lmsb/$$d/; \
 	done
+
+# The install of the program (worklist C225).  The programs go to PREFIX/bin
+# and the macro files to PREFIX/share/lmsb/macros, where the program finds
+# them beside its own folder (src/editor.c, macro_dirs).  The build type of
+# the install is the release type: the debug type writes to the terminal.
+install: all
+	install -d $(DESTDIR)$(PREFIX)/bin $(DESTDIR)$(PREFIX)/share/lmsb/macros
+	install -m 755 $(O)/lmsb $(O)/lmsbcb $(O)/lmsb-askpass \
+		$(DESTDIR)$(PREFIX)/bin/
+	cp -R $(O)/macros/. $(DESTDIR)$(PREFIX)/share/lmsb/macros/
 
 macro-files: $(MACRO_FILES)
 	@$(REMOVE_OLD_MACROS)
@@ -622,6 +632,7 @@ help:
 	@echo "analyze Run the static analyzer of gcc (-fanalyzer) over the sources."
 	@echo "docs   Make the manuals: Strata documents and PDF files (not in"
 	@echo "       all; strprint of Strata must be in the PATH)."
+	@echo "install      Copy the programs and the macro files to PREFIX."
 	@echo "install-docs Copy the documents and the PDF files to PREFIX."
 	@echo "clean  Remove what the build made in the build directory."
 	@echo "help   Show this list."
