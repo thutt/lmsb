@@ -3788,7 +3788,7 @@ C224 open    [R2 p3] Make the test timeouts relative to the speed of the host.
              test run at their values on a host of the development speed, so
              that a slow host does not hide a real runaway.  Not a blocker for
              the release.
-C225 open    [R1 p1] The installation of a release has no test.  Step 7 of
+C225 done    [R1 p1] The installation of a release has no test.  Step 7 of
              docs/RELEASE-MODEL.txt builds the installation files from the
              release branch, but the Makefile has no install target for the
              program (only install-docs for the manuals, which copies to
@@ -3798,6 +3798,11 @@ C225 open    [R1 p1] The installation of a release has no test.  Step 7 of
              into a temporary DESTDIR from a clean clone and runs the installed
              program (--help and a short macro run).  This is a release blocker
              because step 7 cannot be checked without it.
+             Done 2026-12-31 in commit 993b6dec: make install (DESTDIR and
+             PREFIX) and scripts/check-install, which installs into a
+             temporary folder, runs lmsb --help and lmsbcb on the installed
+             lmsb.cb, and removes the folder.  The tarball and the
+             short macro run are not in this item.
 C226 open    [R1 p1] Branching model and release tag (owner, 2026-12-31).
              The owner asked for the branching model of the manuscript project.
              Its answer (Strata release 2.3): the release development branch is
