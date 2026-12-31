@@ -3799,10 +3799,19 @@ C225 open    [R1 p1] The installation of a release has no test.  Step 7 of
              program (--help and a short macro run).  This is a release blocker
              because step 7 cannot be checked without it.
 C226 open    [R1 p1] Branching model and release tag (owner, 2026-12-31).
-             Use the branching model of the manuscript project, as the owner
-             asked; the question was sent to the manuscript session, and the
-             answer decides the branch names and the rules of docs/RELEASE-MODEL.txt.
-             The release SHA is tagged, and the tag is never moved.
+             The owner asked for the branching model of the manuscript project.
+             Its answer (Strata release 2.3): the release development branch is
+             development-REL (lmsb: development-1); feature work goes on
+             development-REL-FEATURE branches, merged only on the owner's order;
+             the release is cut from the development branch at the commit to
+             release; the tag vREL is annotated; the tag moves only on the owner's
+             order.  Tools: scripts/strata-release (annotated tag and source
+             tarball), scripts/strata-release-images (per-system install
+             tarballs on builder VMs).  The manuscript session did not confirm
+             defect-branch or separate release-branch names: the rules of
+             docs/RELEASE-MODEL.txt for them stay until the owner decides.
+             Update docs/RELEASE-MODEL.txt to the confirmed parts.  The release
+             SHA is tagged, and the tag is never moved without the owner's order.
 C227 open    [R1 p1] Documentation as PDF files for upload (owner, 2026-12-31).
              The manuals are produced as PDF files, ready to upload with the
              release.  lmsb-build docs makes them from the release branch
