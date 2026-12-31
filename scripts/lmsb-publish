@@ -1,0 +1,239 @@
+#!/bin/bash
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+#
+# Collect what is to be published for a release into one new folder, which
+# the owner copies to the machine that pushes, and fetches from there.
+# Usage:
+#
+#     lmsb-publish VERSION --to DIRECTORY [--release-dir DIRECTORY]
+#
+# The new folder DIRECTORY holds:
+#   lmsb-all.bundle      a git bundle of every branch and tag of this
+#                        repository (git bundle create --branches --tags);
+#   lmsb-VERSION.tar.xz  the archive of the release, and lmsb-VERSION.sha256
+#                        its checksum, copied from the release directory
+#                        (default LMSB_BUILD_ROOT/release, made by
+#                        lmsb-release);
+#   PUBLISH-VERSION.txt  the commit, the tag, the branches and the checksums.
+# Nothing is pushed, and no other machine is contacted.  The tag vVERSION must
+# exist, and it must be made by lmsb-release.  The folder must not exist.
+#
+set -o pipefail;
+set -o nounset;
+set -o errexit;
+
+here="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")";
+readonly here;
+
+version="";
+dest="";
+release_dir="";
+repo="";
+commit="";
+finished=0;
+
+
+function usage
+{
+    echo "usage: lmsb-publish VERSION --to DIRECTORY" \
+        "[--release-dir DIRECTORY]" >&2;
+}
+
+
+function die
+{
+    echo "lmsb-publish: ${*}" >&2;
+    exit 1;
+}
+
+
+# Remove the new folder when a run failed after it was made.
+function on_exit
+{
+    local status="${?}";
+
+    if (( finished == 0 && status != 0 )); then
+        echo "lmsb-publish: the publish failed; removing the new folder." >&2;
+        if [[ -n "${dest}" && -d "${dest}" ]]; then
+            rm -rf "${dest}";
+        fi;
+    fi;
+}
+
+
+function check_tools
+{
+    local tool;
+
+    for tool in git sha256sum cp; do
+        if ! command -v "${tool}" > /dev/null 2>&1; then
+            die "${tool} is not in the PATH"
+        fi;
+    done;
+}
+
+
+function check_inputs
+{
+    local root;
+    local archive;
+    local sha;
+
+    if [[ ! "${version}" =~ ^[0-9]+\.[0-9]+\.0$ ]]; then
+        die "VERSION must be X.Y.0 with digits, for example 1.0.0"
+    fi;
+    if [[ -z "${dest}" ]]; then
+        die "--to DIRECTORY is required"
+    fi;
+    if [[ -e "${dest}" ]]; then
+        die "${dest} exists already: nothing was changed"
+    fi;
+
+    repo="$(git -C "${here}/.." rev-parse --show-toplevel)";
+    if ! git -C "${repo}" rev-parse -q --verify \
+        "refs/tags/v${version}" > /dev/null; then
+        die "the tag v${version} does not exist"
+    fi;
+    commit="$(git -C "${repo}" rev-parse --verify "v${version}^{commit}")";
+
+    if [[ -z "${release_dir}" ]]; then
+        root="${LMSB_BUILD_ROOT-}";
+        if [[ -z "${root}" ]]; then
+            die "LMSB_BUILD_ROOT is not set: give --release-dir"
+        fi;
+        release_dir="${root}/release";
+    fi;
+    archive="${release_dir}/lmsb-${version}.tar.xz";
+    sha="${release_dir}/lmsb-${version}.sha256";
+    if [[ ! -f "${archive}" || ! -f "${sha}" ]]; then
+        die "the archive or its checksum is missing in ${release_dir}"
+    fi;
+    (
+        cd "${release_dir}";
+        sha256sum -c "lmsb-${version}.sha256" > /dev/null;
+    ) || die "the checksum of the archive does not match";
+}
+
+
+function make_bundle
+{
+    git -C "${repo}" bundle create "${dest}/lmsb-all.bundle" \
+        --branches --tags > /dev/null;
+    git -C "${repo}" bundle verify "${dest}/lmsb-all.bundle" > /dev/null;
+}
+
+
+function copy_release
+{
+    cp "${release_dir}/lmsb-${version}.tar.xz" "${dest}/";
+    cp "${release_dir}/lmsb-${version}.sha256" "${dest}/";
+    (
+        cd "${dest}";
+        sha256sum -c "lmsb-${version}.sha256" > /dev/null;
+    ) || die "the copied archive does not match its checksum"
+}
+
+
+function write_report
+{
+    local report="${dest}/PUBLISH-VERSION.txt";
+
+    {
+        echo "lmsb ${version}";
+        echo "";
+        echo "commit:   ${commit}";
+        echo "tag:      v${version} (annotated)";
+        echo "branches:";
+        git -C "${repo}" for-each-ref --format='  %(refname:short)' \
+            refs/heads;
+        echo "tags:";
+        git -C "${repo}" for-each-ref --format='  %(refname:short)' \
+            refs/tags;
+        echo "";
+        echo "files:";
+        (
+            cd "${dest}";
+            sha256sum lmsb-all.bundle lmsb-"${version}".tar.xz \
+                lmsb-"${version}".sha256;
+        );
+        echo "";
+        echo "Nothing was pushed.  On the machine that pushes, fetch the";
+        echo "bundle with:  git fetch lmsb-all.bundle \\";
+        echo "                '+refs/heads/*:refs/heads/*' \\";
+        echo "                '+refs/tags/*:refs/tags/*'";
+        echo "then push the branches and tags.";
+    } > "${report}";
+}
+
+
+function print_result
+{
+    echo "lmsb-publish: ${version} collected in ${dest}.";
+    echo "  commit:   ${commit}";
+    echo "  nothing was pushed.";
+}
+
+
+function main
+{
+    local argument;
+
+    while (( ${#} > 0 )); do
+        argument="${1}";
+        case "${argument}" in
+            --to)
+                if (( ${#} < 2 )); then
+                    usage;
+                    exit 2;
+                fi;
+                dest="${2}";
+                shift;;
+            --release-dir)
+                if (( ${#} < 2 )); then
+                    usage;
+                    exit 2;
+                fi;
+                release_dir="${2}";
+                shift;;
+            -h | --help) usage; exit 0;;
+            -*) usage; exit 2;;
+            *)
+                if [[ -n "${version}" ]]; then
+                    usage;
+                    exit 2;
+                fi;
+                version="${argument}";;
+        esac;
+        shift;
+    done;
+    if [[ -z "${version}" ]]; then
+        usage;
+        exit 2;
+    fi;
+
+    check_tools;
+    check_inputs;
+    trap on_exit EXIT;
+    mkdir "${dest}";
+    make_bundle;
+    copy_release;
+    write_report;
+    finished=1;
+    print_result;
+}
+
+
+main "${@}";
