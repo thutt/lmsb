@@ -29,6 +29,7 @@
 #include "args.h"
 #include "dircache.h"
 #include "session_prims.h"
+#include "version.h"
 #include "buffer.h"
 #include "askdialog.h"
 #include "remname.h"
@@ -1012,6 +1013,11 @@ main(int argc, char **argv)
     }
     if (args.help != 0) {
         fputs(args_help_text(), stdout);
+
+        return 0;
+    }
+    if (args.version != 0) {
+        printf("lmsb %s\n", LMSB_VERSION);
 
         return 0;
     }

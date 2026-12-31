@@ -97,8 +97,10 @@ than 1.9.0.  Versions are compared only when x is the same.
 The version of a program is the name of the branch that it was built from
 (scripts/strata-version of Strata derives it with git).  A build from any other
 branch is named by the branch and the short SHA.  The version of a build from
-a checkout of the tag vx.y.0 is x.y.0.  The program does not yet print its
-version; see section 6.
+a checkout of the tag vx.y.0 is x.y.0.  The program prints it with --version.
+The build writes it from scripts/lmsb-version into the build folder, and
+scripts/lmsb-release sets it to the release number while it builds the
+release.
 
 The title page of the manuals shows the number for a release, a defect branch
 or a checkout of a release tag, and the word development for any other
@@ -153,6 +155,4 @@ owner pulls and pushes.  A tool never moves or deletes a tag.
 6. Open items
 -------------
 
-  1. The program does not yet print its version (the way Strata does with
-     --version).  The version is 1.0.0 (section 5); a tool or a build step
-     that writes it into the program is to be written.
+  None.

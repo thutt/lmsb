@@ -59,6 +59,7 @@ test_good(void)
     char *one[] = {text("lmsb"), text("notes.txt")};
     char *help[] = {text("lmsb"), text("--help")};
     char *shorthand[] = {text("lmsb"), text("-h")};
+    char *version[] = {text("lmsb"), text("--version")};
     char *both[] = {text("lmsb"), text("-h"), text("notes.txt")};
     char *dash[] = {text("lmsb"), text("-")};
     char *ended[] = {text("lmsb"), text("--"), text("-x")};
@@ -74,6 +75,11 @@ test_good(void)
 
     CHECK(parse(2, help, &args, error) == 0);
     CHECK(args.help == 1);
+    CHECK(args.file_count == 0);
+
+    CHECK(parse(2, version, &args, error) == 0);
+    CHECK(args.version == 1);
+    CHECK(args.help == 0);
     CHECK(args.file_count == 0);
 
     CHECK(parse(2, shorthand, &args, error) == 0);

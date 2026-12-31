@@ -216,6 +216,7 @@ function build_release
 
     (
         cd "${tree}";
+        export LMSB_VERSION="${version}";
         source scripts/setup -b release "${build}" > /dev/null;
         make --no-print-directory -j "${jobs}" all;
         scripts/lmsb-build docs;

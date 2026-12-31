@@ -166,6 +166,7 @@ WARNINGS_CLANG_VERSION := $(if $(filter 21,$(CLANG_MAJOR)),$(CLANG21_WARNINGS))
 WARNINGS := $(WARNINGS_BASE) $(WARNINGS_COMPILER) $(WARNINGS_CLANG_VERSION) \
 	-Werror
 CFLAGS_ALL = -std=c99 $(TYPE_FLAGS) $(HARDEN_COMPILE) $(WARNINGS) -MMD -Isrc \
+	-I$(O) \
 	-DLMSB_MACROS_SOURCE='"$(SRCROOT)/macros"' \
 	$(shell pkg-config --cflags $(PACKAGES))
 LIBS := $(shell pkg-config --libs $(PACKAGES))
@@ -465,6 +466,20 @@ $(filter-out $(O)/macros/help/manual-program.hlp,$(MANUAL_TEXT_FILES)): \
 $(O)/lmsb: $(PROGRAM_OBJECTS:%=$(OBJ)/%.o)
 	$(CC) $(LDFLAGS_ALL) -o $@ $^ $(LIBS)
 
+# The version of the program (scripts/lmsb-version, or LMSB_VERSION when it
+# is set).  The header is written only when its text changes, so that the
+# objects which include it are not built again without a change.
+LMSB_VERSION ?= $(shell $(SRCROOT)/scripts/lmsb-version)
+$(O)/version.h: FORCE
+	@mkdir -p $(O)
+	@printf '#define LMSB_VERSION "%s"\n' '$(LMSB_VERSION)' > $@.new
+	@if cmp -s $@.new $@; then rm -f $@.new; else mv $@.new $@; fi
+
+.PHONY: FORCE
+FORCE:
+
+$(OBJ)/main.o: $(O)/version.h
+
 $(OBJ)/%.o: %.c
 	@mkdir -p $(OBJ)
 	$(CC) $(CFLAGS_ALL) -c -o $@ $<
@@ -621,10 +636,10 @@ ANALYZE_SKIP_macro_value := -Wno-analyzer-malloc-leak
 ANALYZE_SOURCES := $(sort $(PROGRAM_OBJECTS) $(CORE_OBJECTS) lmsbcb \
 	askpass_main)
 
-$(O)/analyze/%.ok: %.c
+$(O)/analyze/%.ok: %.c | $(O)/version.h
 	@mkdir -p $(O)/analyze
 	$(CC) -std=c99 -O1 -fanalyzer -Werror -MMD -MF $(O)/analyze/$*.d \
-		-Isrc -DLMSB_RELEASE \
+		-Isrc -I$(O) -DLMSB_RELEASE \
 		-DLMSB_MACROS_SOURCE='"$(SRCROOT)/macros"' \
 		$(shell pkg-config --cflags $(PACKAGES)) \
 		$(ANALYZE_SKIP_$*) -c -o /dev/null $<

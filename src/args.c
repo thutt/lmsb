@@ -29,6 +29,7 @@ static const char help_text[] =
     "\n"
     "Options:\n"
     "  -h, --help    Print this text on standard output and exit.\n"
+    "  --version     Print the version of lmsb and exit.\n"
     "  -R, --read-only\n"
     "                Show every FILE read only: the text cannot be changed.\n"
     "  --default-size\n"
@@ -75,6 +76,7 @@ args_parse(int argc, char **argv, struct args *args, char *error,
     int options_done = 0;
 
     args->help = 0;
+    args->version = 0;
     args->default_size = 0;
     args->read_only = 0;
     args->ide = 0;
@@ -93,6 +95,8 @@ args_parse(int argc, char **argv, struct args *args, char *error,
                    (strcmp(argument, "--help") == 0 ||
                     strcmp(argument, "-h") == 0)) {
             args->help = 1;
+        } else if (options_done == 0 && strcmp(argument, "--version") == 0) {
+            args->version = 1;
         } else if (options_done == 0 &&
                    (strcmp(argument, "--read-only") == 0 ||
                     strcmp(argument, "-R") == 0)) {

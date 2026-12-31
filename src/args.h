@@ -31,6 +31,7 @@
 
 struct args {
     int help;               /* Nonzero when --help or -h was given. */
+    int version;            /* Nonzero when --version was given. */
     int default_size;       /* Nonzero when --default-size was given. */
     int read_only;          /* Nonzero when --read-only or -R was given. */
     int ide;                /* Nonzero when --ide was given. */
