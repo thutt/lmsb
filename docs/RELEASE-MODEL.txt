@@ -98,7 +98,7 @@ The version of a program is the name of the branch that it was built from
 (scripts/strata-version of Strata derives it with git).  A build from any other
 branch is named by the branch and the short SHA.  The version of a build from
 a checkout of the tag vx.y.0 is x.y.0.  The program does not yet print its
-version; see section 5.
+version; see section 6.
 
 The title page of the manuals shows the number for a release, a defect branch
 or a checkout of a release tag, and the word development for any other
@@ -131,27 +131,28 @@ branch unless a step says otherwise.
      annotated, with the message "lmsb x.y.0 (release X)", where X is the
      major version.  The tag is made without the option -f of git, so that
      git refuses a tag that already exists.
-  6. The installation files are built from the tag in a scratch checkout, and
-     the PDF files of the manuals are made with "lmsb-build docs" from the same
-     tag.  The PDF files are attached to the release for upload; they are not
-     kept in the repository.
-  7. The result is checked: the installation files, their checksums, and
-     scripts/check-install.
+  6. The documentation is built from the tag in a scratch checkout: the
+     document files and the PDF files of the manuals ("lmsb-build docs").  The
+     archive lmsb-x.y.0.tar.xz holds the folders doc and pdf, and nothing
+     else.  The program and its macro files are not in the archive: they come
+     from the git repository of the tag when lmsb is installed.
+  7. The result is checked: the archive, its checksum file, and
+     scripts/check-install on the built tree.  scripts/lmsb-release makes the
+     tag, the branch, the archive and the checks of steps 5 to 7.
 
 Nothing is pushed by the person or the program that makes the release; the
 owner pulls and pushes.  A tool never moves or deletes a tag.
 
-5. Open items
+5. Decisions
+------------
+
+  1. The program version of the first release is 1.0.0.
+  2. lmsb has no file format version.  Its files are text files, and they
+     carry no version number.
+
+6. Open items
 -------------
 
   1. The program does not yet print its version (the way Strata does with
-     --version).  A tool that derives the version from the name of the branch,
-     as scripts/strata-version does in Strata, is to be written.
-  2. The tool which makes the tag and the installation files (steps 5 to 7)
-     is to be written, after the model of scripts/strata-release of Strata.
-     Until then the steps are done by hand.
-  3. The check of step 3 is tests/check_original.py; it is written with the
-     scan of the repository.
-  4. Whether lmsb needs a file format version of its own, as Strata has (the
-     number of the first record of a file), is the owner's decision.  The
-     state file and the macro files have none yet.
+     --version).  The version is 1.0.0 (section 5); a tool or a build step
+     that writes it into the program is to be written.
