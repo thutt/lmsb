@@ -3788,6 +3788,16 @@ C224 open    [R2 p3] Make the test timeouts relative to the speed of the host.
              test run at their values on a host of the development speed, so
              that a slow host does not hide a real runaway.  Not a blocker for
              the release.
+C225 open    [R1 p1] The installation of a release has no test.  Step 7 of
+             docs/RELEASE-MODEL.txt builds the installation files from the
+             release branch, but the Makefile has no install target for the
+             program (only install-docs for the manuals, which copies to
+             PREFIX/share/lmsb/), and there is no tarball (docs/BUILD.txt lists
+             both as future work).  Add: a make install target with DESTDIR and
+             PREFIX, a tarball or equivalent package, and a test which installs
+             into a temporary DESTDIR from a clean clone and runs the installed
+             program (--help and a short macro run).  This is a release blocker
+             because step 7 cannot be checked without it.
 
 Modules to reimplement (details in the module notes)
 ------------------------------------------------------
