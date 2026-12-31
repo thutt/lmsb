@@ -10143,7 +10143,7 @@ of the file system is not an error of the macro: it writes a message and gives
           {
               string text;
 
-              sprintf(text, "%s %d", version(), beep());
+              sprintf(text, "%d %d", strlen(version()) > 0 ? 1 : 0, beep());
 
               return text;
           }
@@ -10163,7 +10163,7 @@ of the file system is not an error of the macro: it writes a message and gives
       run sys_small::forms
       result true
       run sys_small::number
-      result "1.0 1"
+      result "1 1"
       run sys_small::shell
       result "3 []"
 

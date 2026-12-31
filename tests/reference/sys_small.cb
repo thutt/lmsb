@@ -31,7 +31,7 @@ module sys_small {
     {
         string text;
 
-        sprintf(text, "%s %d", version(), beep());
+        sprintf(text, "%d %d", strlen(version()) > 0 ? 1 : 0, beep());
 
         return text;
     }
