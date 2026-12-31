@@ -14,42 +14,46 @@
 # You should have received a copy of the GNU General Public License along
 # with lmsb.  If not, see <https://www.gnu.org/licenses/>.
 #
-# Collect what is to be published for a release into one new folder, which
-# the owner copies to the machine that pushes, and fetches from there.
+# Update a repository of lmsb from the repository of the release machine, and
+# copy the artifacts of a release.  This tool runs on the machine that pushes:
+# the tool is copied there, and it reads the repository of the release machine
+# (it never writes to it).  Nothing is pushed.
+#
 # Usage:
 #
-#     lmsb-publish VERSION --to DIRECTORY [--release-dir DIRECTORY]
+#     lmsb-publish --repo DIRECTORY --from SOURCE
+#         [--version VERSION --artifacts SOURCE --to DIRECTORY]
 #
-# The new folder DIRECTORY holds:
-#   lmsb-all.bundle      a git bundle of every branch and tag of this
-#                        repository (git bundle create --branches --tags);
-#   lmsb-VERSION.tar.xz  the archive of the release, and lmsb-VERSION.sha256
-#                        its checksum, copied from the release directory
-#                        (default LMSB_BUILD_ROOT/release, made by
-#                        lmsb-release);
-#   PUBLISH-VERSION.txt  the commit, the tag, the branches and the checksums.
-# Nothing is pushed, and no other machine is contacted.  The tag vVERSION must
-# exist, and it must be made by lmsb-release.  The folder must not exist.
+# DIRECTORY is the repository on this machine.  SOURCE is a git address of the
+# repository of the release machine (for example a ssh address), and it is
+# fetched into DIRECTORY.  Every branch of SOURCE is added to DIRECTORY, or
+# moved forward when the branch here is an ancestor of it.  A branch which has
+# diverged is refused, and nothing is moved when any branch is refused.  Every
+# tag of SOURCE is added.  A tag which exists here with another commit is
+# refused by git, and no tag is ever moved.
+#
+# With --version, the tag vVERSION must exist here.  The release archive
+# lmsb-VERSION.tar.xz and its checksum file lmsb-VERSION.sha256 are copied
+# from --artifacts (a local folder, or a ssh address HOST:FOLDER) into the
+# folder --to, which is created when it does not exist.  The copies are checked
+# with their checksum file.
 #
 set -o pipefail;
 set -o nounset;
 set -o errexit;
 
-here="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")";
-readonly here;
-
-version="";
-dest="";
-release_dir="";
 repo="";
-commit="";
-finished=0;
+source_repo="";
+version="";
+artifacts="";
+dest="";
+plan="";
 
 
 function usage
 {
-    echo "usage: lmsb-publish VERSION --to DIRECTORY" \
-        "[--release-dir DIRECTORY]" >&2;
+    echo "usage: lmsb-publish --repo DIRECTORY --from SOURCE" \
+        "[--version VERSION --artifacts SOURCE --to DIRECTORY]" >&2;
 }
 
 
@@ -57,20 +61,6 @@ function die
 {
     echo "lmsb-publish: ${*}" >&2;
     exit 1;
-}
-
-
-# Remove the new folder when a run failed after it was made.
-function on_exit
-{
-    local status="${?}";
-
-    if (( finished == 0 && status != 0 )); then
-        echo "lmsb-publish: the publish failed; removing the new folder." >&2;
-        if [[ -n "${dest}" && -d "${dest}" ]]; then
-            rm -rf "${dest}";
-        fi;
-    fi;
 }
 
 
@@ -83,107 +73,160 @@ function check_tools
             die "${tool} is not in the PATH"
         fi;
     done;
+    if [[ "${artifacts}" == *:* ]] && ! command -v scp > /dev/null 2>&1; then
+        die "scp is not in the PATH"
+    fi;
 }
 
 
-function check_inputs
+function check_arguments
 {
-    local root;
-    local archive;
-    local sha;
+    local status;
+    local changes;
 
-    if [[ ! "${version}" =~ ^[0-9]+\.[0-9]+\.0$ ]]; then
-        die "VERSION must be X.Y.0 with digits, for example 1.0.0"
+    if [[ -z "${repo}" || -z "${source_repo}" ]]; then
+        usage;
+        exit 2;
     fi;
-    if [[ -z "${dest}" ]]; then
-        die "--to DIRECTORY is required"
-    fi;
-    if [[ -e "${dest}" ]]; then
-        die "${dest} exists already: nothing was changed"
-    fi;
-
-    repo="$(git -C "${here}/.." rev-parse --show-toplevel)";
-    if ! git -C "${repo}" rev-parse -q --verify \
-        "refs/tags/v${version}" > /dev/null; then
-        die "the tag v${version} does not exist"
-    fi;
-    commit="$(git -C "${repo}" rev-parse --verify "v${version}^{commit}")";
-
-    if [[ -z "${release_dir}" ]]; then
-        root="${LMSB_BUILD_ROOT-}";
-        if [[ -z "${root}" ]]; then
-            die "LMSB_BUILD_ROOT is not set: give --release-dir"
+    if [[ -n "${version}" ]]; then
+        if [[ ! "${version}" =~ ^[0-9]+\.[0-9]+\.0$ ]]; then
+            die "VERSION must be X.Y.0 with digits, for example 1.0.0"
         fi;
-        release_dir="${root}/release";
+        if [[ -z "${artifacts}" || -z "${dest}" ]]; then
+            die "--version needs --artifacts and --to"
+        fi;
     fi;
-    archive="${release_dir}/lmsb-${version}.tar.xz";
-    sha="${release_dir}/lmsb-${version}.sha256";
-    if [[ ! -f "${archive}" || ! -f "${sha}" ]]; then
-        die "the archive or its checksum is missing in ${release_dir}"
+    if [[ ! -d "${repo}" ]]; then
+        die "${repo} is not a directory"
     fi;
-    (
-        cd "${release_dir}";
-        sha256sum -c "lmsb-${version}.sha256" > /dev/null;
-    ) || die "the checksum of the archive does not match";
+    status=0;
+    git -C "${repo}" rev-parse --git-dir > /dev/null 2>&1 || status=1;
+    if (( status != 0 )); then
+        die "${repo} is not a git repository"
+    fi;
+    changes="$(git -C "${repo}" status --porcelain --untracked-files=no)";
+    if [[ -n "${changes}" ]]; then
+        die "a tracked file in ${repo} is modified or staged: commit or stash"
+    fi;
 }
 
 
-function make_bundle
+# Fetch the branches of the source into refs/remotes/lmsb-source, and its
+# tags into refs/tags.  The refspec of the tags has no plus sign, so git
+# refuses a tag which exists here with another commit.
+function fetch_source
 {
-    git -C "${repo}" bundle create "${dest}/lmsb-all.bundle" \
-        --branches --tags > /dev/null;
-    git -C "${repo}" bundle verify "${dest}/lmsb-all.bundle" > /dev/null;
+    if ! git -C "${repo}" fetch --quiet "${source_repo}" \
+        '+refs/heads/*:refs/remotes/lmsb-source/*' \
+        'refs/tags/*:refs/tags/*'; then
+        die "the fetch from the source failed; no branch was moved"
+    fi;
+}
+
+
+# Decide for every branch of the source what is done.  The result is one line
+# for each branch in the variable plan: the name, the action and the commit.
+# Nothing is changed here, so a refused branch changes nothing.
+function plan_branches
+{
+    local ref;
+    local name;
+    local here;
+    local there;
+
+    plan="";
+    while read -r ref; do
+        name="${ref#refs/remotes/lmsb-source/}";
+        there="$(git -C "${repo}" rev-parse "${ref}")";
+        here="$(git -C "${repo}" rev-parse -q --verify \
+            "refs/heads/${name}" || true)";
+        if [[ -z "${here}" ]]; then
+            plan="${plan}${name} create ${there}"$'\n';
+        elif [[ "${here}" == "${there}" ]]; then
+            plan="${plan}${name} same ${there}"$'\n';
+        elif git -C "${repo}" merge-base --is-ancestor "${here}" \
+            "${there}"; then
+            plan="${plan}${name} forward ${there}"$'\n';
+        else
+            die "branch ${name} here is not an ancestor of the source: no branch was moved"
+        fi;
+    done < <(git -C "${repo}" for-each-ref --format='%(refname)' \
+        refs/remotes/lmsb-source);
+}
+
+
+# Apply the plan.  A branch which is checked out here is moved with a fast
+# forward of the working tree; the other branches are moved with update-ref,
+# which checks the old value.
+function apply_branches
+{
+    local name;
+    local action;
+    local sha;
+    local current;
+    local old;
+
+    current="$(git -C "${repo}" symbolic-ref -q --short HEAD || true)";
+    while read -r name action sha; do
+        if [[ -z "${name}" ]]; then
+            continue;
+        fi;
+        case "${action}" in
+            create)
+                git -C "${repo}" update-ref "refs/heads/${name}" "${sha}";;
+            forward)
+                if [[ "${name}" == "${current}" ]]; then
+                    git -C "${repo}" merge --ff-only --quiet "${sha}";
+                else
+                    old="$(git -C "${repo}" rev-parse "refs/heads/${name}")";
+                    git -C "${repo}" update-ref "refs/heads/${name}" "${sha}" \
+                        "${old}";
+                fi;;
+            *) ;;
+        esac;
+    done <<< "${plan}";
+}
+
+
+# Copy one file of the release from the artifacts source into the folder dest.
+function copy_artifact
+{
+    local name="${1}";
+
+    if [[ "${artifacts}" == *:* ]]; then
+        scp -q "${artifacts%%:*}:${artifacts#*:}/${name}" "${dest}/";
+    else
+        cp "${artifacts}/${name}" "${dest}/";
+    fi;
 }
 
 
 function copy_release
 {
-    cp "${release_dir}/lmsb-${version}.tar.xz" "${dest}/";
-    cp "${release_dir}/lmsb-${version}.sha256" "${dest}/";
-    (
+    local archive="lmsb-${version}.tar.xz";
+    local sha="lmsb-${version}.sha256";
+
+    if [[ -e "${dest}/${archive}" || -e "${dest}/${sha}" ]]; then
+        die "${dest} holds the release already: nothing was copied"
+    fi;
+    mkdir -p "${dest}";
+    copy_artifact "${archive}";
+    copy_artifact "${sha}";
+    if ! (
         cd "${dest}";
-        sha256sum -c "lmsb-${version}.sha256" > /dev/null;
-    ) || die "the copied archive does not match its checksum"
+        sha256sum -c "${sha}" > /dev/null;
+    ); then
+        die "the copied archive does not match its checksum"
+    fi;
 }
 
 
-function write_report
+function check_tag
 {
-    local report="${dest}/PUBLISH-VERSION.txt";
-
-    {
-        echo "lmsb ${version}";
-        echo "";
-        echo "commit:   ${commit}";
-        echo "tag:      v${version} (annotated)";
-        echo "branches:";
-        git -C "${repo}" for-each-ref --format='  %(refname:short)' \
-            refs/heads;
-        echo "tags:";
-        git -C "${repo}" for-each-ref --format='  %(refname:short)' \
-            refs/tags;
-        echo "";
-        echo "files:";
-        (
-            cd "${dest}";
-            sha256sum lmsb-all.bundle lmsb-"${version}".tar.xz \
-                lmsb-"${version}".sha256;
-        );
-        echo "";
-        echo "Nothing was pushed.  On the machine that pushes, fetch the";
-        echo "bundle with:  git fetch lmsb-all.bundle \\";
-        echo "                '+refs/heads/*:refs/heads/*' \\";
-        echo "                '+refs/tags/*:refs/tags/*'";
-        echo "then push the branches and tags.";
-    } > "${report}";
-}
-
-
-function print_result
-{
-    echo "lmsb-publish: ${version} collected in ${dest}.";
-    echo "  commit:   ${commit}";
-    echo "  nothing was pushed.";
+    if ! git -C "${repo}" rev-parse -q --verify "refs/tags/v${version}" \
+        > /dev/null; then
+        die "the tag v${version} is not in ${repo}"
+    fi;
 }
 
 
@@ -194,45 +237,36 @@ function main
     while (( ${#} > 0 )); do
         argument="${1}";
         case "${argument}" in
-            --to)
+            --repo | --from | --version | --artifacts | --to)
                 if (( ${#} < 2 )); then
                     usage;
                     exit 2;
                 fi;
-                dest="${2}";
-                shift;;
-            --release-dir)
-                if (( ${#} < 2 )); then
-                    usage;
-                    exit 2;
-                fi;
-                release_dir="${2}";
+                case "${argument}" in
+                    --repo) repo="${2}";;
+                    --from) source_repo="${2}";;
+                    --version) version="${2}";;
+                    --artifacts) artifacts="${2}";;
+                    --to) dest="${2}";;
+                esac;
                 shift;;
             -h | --help) usage; exit 0;;
-            -*) usage; exit 2;;
-            *)
-                if [[ -n "${version}" ]]; then
-                    usage;
-                    exit 2;
-                fi;
-                version="${argument}";;
+            *) usage; exit 2;;
         esac;
         shift;
     done;
-    if [[ -z "${version}" ]]; then
-        usage;
-        exit 2;
-    fi;
 
     check_tools;
-    check_inputs;
-    trap on_exit EXIT;
-    mkdir "${dest}";
-    make_bundle;
-    copy_release;
-    write_report;
-    finished=1;
-    print_result;
+    check_arguments;
+    fetch_source;
+    plan_branches;
+    apply_branches;
+    echo "lmsb-publish: branches and tags of the source are in ${repo}.";
+    if [[ -n "${version}" ]]; then
+        check_tag;
+        copy_release;
+        echo "lmsb-publish: release ${version} copied to ${dest}.";
+    fi;
 }
 
 
