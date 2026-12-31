@@ -18,8 +18,9 @@ THE RELEASE MODEL OF LMSB
 =========================
 
 This document defines the branches, the tags and the version numbers of lmsb
-and the steps of a release.  It follows the model of Strata (docs/VERSIONING.txt
-of that project) with the names changed.  The decisions are the owner's.
+and the steps of a release.  It follows the model of Strata
+(docs/VERSIONING.txt and docs/INSTALL-POLICY.txt, section "Making a release",
+of that project).  The decisions are the owner's.
 
 1. Where the truth is
 ---------------------
@@ -32,30 +33,40 @@ clone and pushes it to github.  There is no branch named main.
 2. The branches
 ---------------
 
-The name of a branch is the version; there is no version file in the source
-tree.
+The name of a branch is the version: the source tree holds no version file.
 
   development-<x>   The development branch of major line x (development-1).
                     All development work on that line is done here, unless
                     specified.  No development occurs on a release branch.
-  <x>.<y>.0         A release branch (for example 1.2.0).
-  v<x>.<y>.0        The tag of a release (for example v1.2.0).  It names the
-                    release commit and is never moved or deleted.
+  <x>.<y>.0         A release branch (for example 1.2.0).  It is created at
+                    the top of the development branch of the same major line
+                    when a release is made.  It is not changed afterwards: no
+                    commit is added to it and no development occurs on it.
+  v<x>.<y>.0        The tag of a release (for example v1.2.0).  It is an
+                    annotated tag which names the release commit.  It is never
+                    moved or deleted by a tool.  A tag that was never pushed
+                    may be deleted by the owner by hand, to make the release
+                    again.
   <x>.<y>.<z>       A defect branch (for example 1.2.57).  It holds the fix of
                     one defect and nothing else.  The number z is the number
                     of the defect ticket on github.
 
-When a release is made, a release branch is created at the top of the
-development branch of that major line and the release is tagged at once.  A
-release branch is not changed after it is created: no commit is added to it.
-A defect is reproduced at the tag of the release, fixed on a defect branch
-that starts at that tag, and the fix is then cherry-picked into the
-development branch of the same major line.  No release is made from a defect
-branch.
+A release is made from the development branch and from no other branch.  No
+build of a development branch or of a defect branch is a release.  A commit
+carries one release tag only.
 
-The branches of work which a coordinator or a job makes (for example a branch
-for one item of the worklist) are short lived, are named after the item and
-are merged into the development branch; they are never released.
+A defect is reproduced at the commit that the tag of the release names.  A
+branch named <x>.<y>.<z> is created from that tag and the defect is fixed on
+it.  The fix of one defect is disjoint from the fix of another, because each
+fix is taken at the tag of the release.  When the fix is verified, it is
+cherry-picked into the development branch of the same major line.  No release
+is made from a defect branch.  A defect in an older major line is fixed in the
+same way, on a branch from the release of that line; the fix is not
+necessarily ported to the other major lines.
+
+The work which a coordinator or a job makes for one item of the worklist is
+done on a short-lived branch named after the item and is merged into the
+development branch.  Such a branch is never released.
 
 The tags B1, B2 and so on of the old repository name the builds which were
 installed before the new repository was made.  They are not part of the
@@ -64,22 +75,42 @@ release model and are not carried into the new repository.
 3. The version number
 ---------------------
 
-A version is a triplet x.y.z.
+A version is a triplet x.y.z (for example 1.0.9).
 
-  x   The major version.  It changes only when a change breaks compatibility
-      with the older version: an incompatible change of the format of the
-      state file or of the configuration, or of the default keys.  A new
-      major version is a line of development of its own.
+  x   The major version.  It changes only when a change of the program
+      behavior breaks compatibility with the immediately older version: an
+      incompatible change of the file format, or a change of the settings of
+      the hot keys.  A new major version is a line of development of its own,
+      with its own development branch and its own releases.  When a new major
+      version is created, y and z reset to 0.
   y   The minor version.  It is normally changed with each release.  A new
-      release has all the fixes of its major line.
-  z   The defect number: the number of the github ticket.  It is never
-      reused.  A release always has 0 as z.
+      release incorporates all existing fixes for defects on the same major
+      line.
+  z   The defect number: the number of the github ticket of the defect.  The
+      numbers are not consecutive (github numbers defects, other issues and
+      pull requests in one sequence) and a number is never reused.  A defect
+      that needs a fix in two major lines has the same number in both.
+
+A release always has 0 as z.  The numbers are integers, so 1.10.0 is newer
+than 1.9.0.  Versions are compared only when x is the same.
+
+The version of a program is the name of the branch that it was built from
+(scripts/strata-version of Strata derives it with git).  A build from any other
+branch is named by the branch and the short SHA.  The version of a build from
+a checkout of the tag vx.y.0 is x.y.0.  The program does not yet print its
+version; see section 5.
+
+The title page of the manuals shows the number for a release, a defect branch
+or a checkout of a release tag, and the word development for any other
+branch.  The manuals are committed documents: they must not carry the name of
+a branch or a SHA, or every commit would make them stale.
 
 4. The steps of a release
 -------------------------
 
-A release is a point where the software meets the quality standards.  The
-steps, in this order, are done on the development branch:
+A release is a point where the software meets the quality standards and is
+ready to give to users.  The steps, in this order, are done on the development
+branch unless a step says otherwise.
 
   1. Every item of the worklist which belongs to the release is done or
      moved to a later release.
@@ -89,30 +120,38 @@ steps, in this order, are done on the development branch:
      tests/check_notices.py passes.  The notices are committed on the
      development branch BEFORE the release branch is made, because nothing is
      committed to a release branch.
-  3. The check for material of the original program passes (item 6 of the
-     plan for the repository; the check is tests/check_original.py).
+  3. The check for material of the original program passes (the check is
+     tests/check_original.py).
   4. "lmsb-build verify" and the window scripts pass from a clean clone of the
      development branch.  The verify includes tests/check_strata_docs.py: the
      Strata documents kept in docs/strata are the ones which the manual
      sources make (scripts/keep-docs makes them again).
-  5. The release branch x.y.0 is made at the tip of the development branch and
-     the tag vx.y.0 on the same commit.  The tag message names the release.
-  6. The PDF files of the manuals are made from the release branch with
-     "lmsb-build docs", which prints the Strata documents of docs/strata with
-     the Printer of Strata.  The PDF files are made only here: they are
-     attached to the release and are not kept in the repository.
-  7. The installation files are built from the release branch.
+  5. The release branch x.y.0 is created at the top of the development branch,
+     and nothing is committed to it.  The tag vx.y.0 is made on that commit,
+     annotated, with the message "lmsb x.y.0 (release X)", where X is the
+     major version.  The tag is made without the option -f of git, so that
+     git refuses a tag that already exists.
+  6. The installation files are built from the tag in a scratch checkout, and
+     the PDF files of the manuals are made with "lmsb-build docs" from the same
+     tag.  The PDF files are attached to the release for upload; they are not
+     kept in the repository.
+  7. The result is checked: the installation files, their checksums, and
+     scripts/check-install.
 
 Nothing is pushed by the person or the program that makes the release; the
-owner pulls and pushes.
+owner pulls and pushes.  A tool never moves or deletes a tag.
 
 5. Open items
 -------------
 
   1. The program does not yet print its version (the way Strata does with
-     --version).  A tool that derives the version from the name of the branch
-     is to be written.
-  2. The tool which makes the release branch and the tag (steps 5 and 6) is
-     to be written.
-  3. The tests/check_original.py of step 3 is written with the scan of the
-     repository.
+     --version).  A tool that derives the version from the name of the branch,
+     as scripts/strata-version does in Strata, is to be written.
+  2. The tool which makes the tag and the installation files (steps 5 to 7)
+     is to be written, after the model of scripts/strata-release of Strata.
+     Until then the steps are done by hand.
+  3. The check of step 3 is tests/check_original.py; it is written with the
+     scan of the repository.
+  4. Whether lmsb needs a file format version of its own, as Strata has (the
+     number of the first record of a file), is the owner's decision.  The
+     state file and the macro files have none yet.
