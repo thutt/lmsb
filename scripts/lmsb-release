@@ -1,0 +1,337 @@
+#!/bin/bash
+# Copyright (c) 2026 Logic Magicians Software
+#
+# lmsb is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option)
+# any later version.
+#
+# lmsb is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
+#
+# You should have received a copy of the GNU General Public License along
+# with lmsb.  If not, see <https://www.gnu.org/licenses/>.
+#
+# Make a release of lmsb: steps 5 to 7 of docs/RELEASE-MODEL.txt.
+# Usage:
+#
+#     lmsb-release VERSION [--commit REV] [--dry-run]
+#
+# VERSION is X.Y.0 with digits for X and Y.  The release is made at the top of
+# the development branch development-X: the branch X.Y.0 and the annotated tag
+# vX.Y.0 are made on that commit.  Then the installation archive is made from
+# the tag in a scratch folder, it is checked, and it is written with its
+# checksum file to LMSB_BUILD_ROOT/release.  The archive holds only the
+# documentation: the document files (doc) and the PDF files of the manuals
+# (pdf).  The program and its macro files are not in it: they come from the
+# git repository of the tag when lmsb is installed.  No source archive is
+# made, because the git repository is the way that the source is distributed.
+# Nothing is pushed.  No tag is moved or deleted, except a tag which this run
+# made and which failed later.  The variable LMSB_BUILD_ROOT is set by source
+# scripts/setup BUILD_ROOT, and it must lie outside the source tree.  --dry-run
+# checks everything and prints the plan, and changes nothing.
+#
+set -o pipefail;
+set -o nounset;
+set -o errexit;
+
+here="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")";
+readonly here;
+
+version="";
+commit="HEAD";
+dry_run=0;
+repo="";
+major="";
+release_dir="";
+scratch="";
+builddir="";
+made_branch=0;
+made_tag=0;
+finished=0;
+
+
+function usage
+{
+    echo "usage: lmsb-release VERSION [--commit REV] [--dry-run]" >&2;
+}
+
+
+function die
+{
+    echo "lmsb-release: ${*}" >&2;
+    exit 1;
+}
+
+
+# Remove what a failed run made.  The tag and the branch are removed only
+# when this run made them, and the scratch folder is always removed.
+function on_exit
+{
+    local status="${?}";
+
+    if (( finished == 0 && status != 0 )); then
+        echo "lmsb-release: the release failed; removing what it made." >&2;
+        if (( made_tag != 0 )); then
+            git -C "${repo}" tag -d "v${version}" > /dev/null;
+        fi;
+        if (( made_branch != 0 )); then
+            git -C "${repo}" branch -D "${version}" > /dev/null;
+        fi;
+        rm -f "${release_dir}/lmsb-${version}.tar.xz" \
+            "${release_dir}/lmsb-${version}.sha256";
+    fi;
+    if [[ -n "${scratch}" && -d "${scratch}" ]]; then
+        rm -rf "${scratch}";
+    fi;
+    if [[ -n "${builddir}" && -d "${builddir}" ]]; then
+        rm -rf "${builddir}";
+    fi;
+}
+
+
+# Check that every program the release needs is in the PATH.
+function check_tools
+{
+    local tool;
+
+    for tool in git tar xz sha256sum make nproc strprint; do
+        if ! command -v "${tool}" > /dev/null 2>&1; then
+            die "${tool} is not in the PATH (it prints the manuals)"
+        fi;
+    done;
+}
+
+
+# Check the arguments and the repository, and find the commit to release.
+function check_release
+{
+    local root;
+    local top;
+    local dev;
+    local dev_tip;
+    local rev;
+    local tag;
+    local dirty;
+
+    if [[ ! "${version}" =~ ^[0-9]+\.[0-9]+\.0$ ]]; then
+        die "VERSION must be X.Y.0 with digits, for example 1.0.0"
+    fi;
+    major="${version%%.*}";
+
+    if [[ -z "${LMSB_BUILD_ROOT-}" ]]; then
+        die "LMSB_BUILD_ROOT is not set: source scripts/setup BUILD_ROOT"
+    fi;
+    root="${LMSB_BUILD_ROOT}";
+    if [[ "${root}" != /* ]]; then
+        die "LMSB_BUILD_ROOT must be an absolute path"
+    fi;
+
+    repo="$(git -C "${here}/.." rev-parse --show-toplevel)";
+    top="$(cd "${here}/.." && pwd -P)";
+    if [[ "${repo}" != "${top}" ]]; then
+        die "the scripts are not in the top of the repository"
+    fi;
+    case "${root}" in
+        "${repo}" | "${repo}"/*)
+            die "LMSB_BUILD_ROOT is inside the source tree";;
+    esac;
+
+    dirty="$(git -C "${repo}" status --porcelain --untracked-files=no)";
+    if [[ -n "${dirty}" ]]; then
+        die "a tracked file is modified or staged: commit or stash it first"
+    fi;
+
+    if git -C "${repo}" rev-parse -q --verify "refs/tags/v${version}" \
+        > /dev/null; then
+        die "the tag v${version} exists already: nothing was changed"
+    fi;
+    if git -C "${repo}" rev-parse -q --verify "refs/heads/${version}" \
+        > /dev/null; then
+        die "the branch ${version} exists already: nothing was changed"
+    fi;
+
+    rev="$(git -C "${repo}" rev-parse --verify "${commit}^{commit}")";
+    dev="development-${major}";
+    dev_tip="$(git -C "${repo}" rev-parse --verify -q "refs/heads/${dev}")" \
+        || die "the branch ${dev} does not exist";
+    if [[ "${rev}" != "${dev_tip}" ]]; then
+        die "the commit ${rev} is not the top of ${dev}"
+    fi;
+
+    while read -r tag; do
+        if [[ "${tag}" =~ ^v[0-9]+\.[0-9]+\.0$ ]]; then
+            die "the commit already carries the release tag ${tag}"
+        fi;
+    done < <(git -C "${repo}" tag --points-at "${rev}");
+
+    release_dir="${root}/release";
+    if [[ -e "${release_dir}/lmsb-${version}.tar.xz" ]]; then
+        die "${release_dir}/lmsb-${version}.tar.xz exists already"
+    fi;
+    commit="${rev}";
+}
+
+
+function print_plan
+{
+    echo "lmsb-release: plan for version ${version}";
+    echo "  commit:    ${commit}";
+    echo "  branch:    ${version}";
+    echo "  tag:       v${version} (annotated, release ${major})";
+    echo "  archive:   ${release_dir}/lmsb-${version}.tar.xz";
+    echo "  checksum:  ${release_dir}/lmsb-${version}.sha256";
+}
+
+
+# Make the release branch and the annotated tag on the commit.  The tag is
+# made without git -f, so git refuses a tag which appeared in the meantime.
+function make_branch_and_tag
+{
+    git -C "${repo}" branch "${version}" "${commit}";
+    made_branch=1;
+    git -C "${repo}" tag -a "v${version}" \
+        -m "lmsb ${version} (release ${major})" "${commit}";
+    made_tag=1;
+}
+
+
+# Build the program and the manuals from the tag, in the scratch folder, and
+# check them.  The installation archive is made here.  The build folder is
+# outside the scratch folder, because setup refuses a build folder inside the
+# source tree.
+function build_release
+{
+    local tree="${scratch}/src";
+    local build="${builddir}";
+    local stage="${scratch}/stage";
+    local install_root="${scratch}/lmsb-${version}";
+    local jobs;
+
+    jobs="$(nproc)";
+    mkdir -p "${tree}" "${stage}";
+    git -C "${repo}" archive --format=tar "v${version}" | tar -x -C "${tree}";
+
+    (
+        cd "${tree}";
+        source scripts/setup -b release "${build}" > /dev/null;
+        make --no-print-directory -j "${jobs}" all;
+        scripts/lmsb-build docs;
+        make --no-print-directory install DESTDIR="${stage}" PREFIX=/usr;
+        make --no-print-directory install-docs DESTDIR="${stage}" PREFIX=/usr;
+        scripts/check-install .;
+    );
+
+    mkdir -p "${install_root}";
+    mv "${stage}/usr/share/lmsb/doc" "${install_root}/doc";
+    mv "${stage}/usr/share/lmsb/pdf" "${install_root}/pdf";
+    tar -C "${scratch}" -cJf "${release_dir}/lmsb-${version}.tar.xz" \
+        "lmsb-${version}";
+    (
+        cd "${release_dir}";
+        sha256sum "lmsb-${version}.tar.xz" > "lmsb-${version}.sha256";
+    );
+}
+
+
+# Check the archives: the checksums, the one top folder, the programs and
+# the PDF files of the manuals.  This is step 7 of the release.
+function check_archives
+{
+    local listing;
+    local member;
+    local tops;
+    local pdfs;
+    local other;
+
+    (
+        cd "${release_dir}";
+        sha256sum -c "lmsb-${version}.sha256" > /dev/null;
+    );
+
+    listing="$(tar -tJf "${release_dir}/lmsb-${version}.tar.xz")";
+    tops="$(cut -d/ -f1 <<< "${listing}" | sort -u)";
+    if [[ "${tops}" != "lmsb-${version}" ]]; then
+        die "the installation archive does not hold one folder lmsb-${version}"
+    fi;
+    other="$(grep -v -E "^lmsb-${version}/((doc|pdf)/)?$" <<< "${listing}" \
+        | grep -v -E "^lmsb-${version}/doc/[^/]+$" \
+        | grep -v -E "^lmsb-${version}/pdf/[^/]+[.]pdf$" || true)";
+    if [[ -n "${other}" ]]; then
+        die "the installation archive holds other files: ${other}"
+    fi;
+    pdfs="$(grep -c -E "^lmsb-${version}/pdf/[^/]+[.]pdf$" <<< "${listing}" \
+        || true)";
+    if (( pdfs == 0 )); then
+        die "the installation archive holds no PDF file of the manuals"
+    fi;
+}
+
+
+function print_result
+{
+    echo "lmsb-release: release ${version} made.";
+    echo "  commit:    ${commit}";
+    echo "  tag:       v${version}";
+    echo "  branch:    ${version}";
+    sha256sum "${release_dir}/lmsb-${version}.tar.xz";
+    echo "  next:      the owner pulls the branch and the tag, then pushes";
+    echo "             them.  Nothing was pushed by this tool.";
+}
+
+
+function main
+{
+    local argument;
+
+    while (( ${#} > 0 )); do
+        argument="${1}";
+        case "${argument}" in
+            --commit)
+                if (( ${#} < 2 )); then
+                    usage;
+                    exit 2;
+                fi;
+                commit="${2}";
+                shift;;
+            --dry-run) dry_run=1;;
+            -h | --help) usage; exit 0;;
+            -*) usage; exit 2;;
+            *)
+                if [[ -n "${version}" ]]; then
+                    usage;
+                    exit 2;
+                fi;
+                version="${argument}";;
+        esac;
+        shift;
+    done;
+    if [[ -z "${version}" ]]; then
+        usage;
+        exit 2;
+    fi;
+
+    check_tools;
+    check_release;
+    if (( dry_run != 0 )); then
+        print_plan;
+        echo "lmsb-release: dry run; nothing was changed.";
+        finished=1;
+        exit 0;
+    fi;
+
+    trap on_exit EXIT;
+    mkdir -p "${release_dir}";
+    scratch="$(mktemp -d "${LMSB_BUILD_ROOT}/release-work.XXXXXX")";
+    builddir="$(mktemp -d "${LMSB_BUILD_ROOT}/release-build.XXXXXX")";
+    make_branch_and_tag;
+    build_release;
+    check_archives;
+    finished=1;
+    print_result;
+}
+
+
+main "${@}";
