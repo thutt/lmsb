@@ -102,5 +102,13 @@ removes the folder.  It changes nothing else.
 Uninstall
 ---------
 
-There is no uninstall target yet.  Remove the files that make install
-copied: the three programs in the bin folder, and the folder share/lmsb.
+Use the same build directory and the same PREFIX as the install.  The
+uninstall removes the files which make install and make install-docs copied,
+and the folders which become empty:
+
+    source scripts/setup -b release /tmp/lmsb-build
+    make uninstall PREFIX=$HOME/.local        (for the local user)
+    sudo make uninstall PREFIX=/usr           (for the whole system)
+
+The folders bin and share of PREFIX are kept, because other programs use
+them.

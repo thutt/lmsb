@@ -368,7 +368,8 @@ REMOVE_OLD_MACROS = rm -f $(OLD_MACRO_FILES); \
 		if [ -d $$d ]; then rmdir --ignore-fail-on-non-empty $$d; fi; \
 	done
 
-.PHONY: all test help clean analyze macro-files docs install install-docs
+.PHONY: all test help clean analyze macro-files docs install install-docs \
+	uninstall
 
 # Keep the objects of the tests, so that a second run is fast.
 .SECONDARY:
@@ -411,6 +412,25 @@ install: all
 	install -m 755 $(O)/lmsb $(O)/lmsbcb $(O)/lmsb-askpass \
 		$(DESTDIR)$(PREFIX)/bin/
 	cp -R $(O)/macros/. $(DESTDIR)$(PREFIX)/share/lmsb/macros/
+
+# The removal of what install and install-docs copied (worklist C230).  The
+# files are taken from the build directory, so the same build directory and
+# PREFIX must be given as at the install.  Only those files are removed,
+# and the folders which become empty; no folder is removed by force.
+uninstall:
+	for f in lmsb lmsbcb lmsb-askpass; do \
+		rm -f $(DESTDIR)$(PREFIX)/bin/$$f; \
+	done
+	find $(O)/macros -type f -printf '%P\n' | while read f; do \
+		rm -f "$(DESTDIR)$(PREFIX)/share/lmsb/macros/$$f"; \
+	done
+	if [ -f $(O)/docs/docs.list ]; then \
+		for f in `cat $(O)/docs/docs.list`; do \
+			rm -f $(DESTDIR)$(PREFIX)/share/lmsb/$$f; \
+		done; \
+	fi
+	find $(DESTDIR)$(PREFIX)/share/lmsb -depth -type d \
+		-exec rmdir {} \; 2> /dev/null || true
 
 macro-files: $(MACRO_FILES)
 	@$(REMOVE_OLD_MACROS)
@@ -634,6 +654,7 @@ help:
 	@echo "       all; strprint of Strata must be in the PATH)."
 	@echo "install      Copy the programs and the macro files to PREFIX."
 	@echo "install-docs Copy the documents and the PDF files to PREFIX."
+	@echo "uninstall  Remove the files that install and install-docs copied."
 	@echo "clean  Remove what the build made in the build directory."
 	@echo "help   Show this list."
 	@echo "Use scripts/lmsb-build; it also has verify and check-tools."
