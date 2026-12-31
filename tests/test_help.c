@@ -121,6 +121,7 @@ start(const char *directory)
 {
     char dirs[EDITOR_DIRS][PATH_MAX];
     char message[EDITOR_MESSAGE];
+    struct macro_limits limits;
 
     tmp_path(user_path, sizeof user_path, "", "keys.txt");
     CHECK(editor_init(&editor, 80, 24) == 0);
@@ -132,6 +133,14 @@ start(const char *directory)
     CHECK(editor_startup(&editor, message, sizeof message) == 0);
     load_tree_file("macros/helpdata.cb");
     load_tree_file("tests/macros/help_data.cb");
+
+    /* The help files are read by macros, and a loaded host or a sanitizer
+     * build runs them several times slower than the usual 10 seconds, which
+     * the default limit allows.  The limit is raised, as test_macro_wp does,
+     * so that a slow run is not taken for a runaway macro. */
+    macro_limits_default(&limits);
+    limits.max_run_ms = 60000;
+    macro_set_limits(editor.engine, &limits);
 }
 
 
