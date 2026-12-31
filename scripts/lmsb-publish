@@ -148,7 +148,8 @@ function plan_branches
             "${there}"; then
             plan="${plan}${name} forward ${there}"$'\n';
         else
-            die "branch ${name} here is not an ancestor of the source: no branch was moved"
+            die "branch ${name} here is not an ancestor of the source;" \
+                "no branch was moved"
         fi;
     done < <(git -C "${repo}" for-each-ref --format='%(refname)' \
         refs/remotes/lmsb-source);
