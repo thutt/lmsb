@@ -154,6 +154,11 @@ cell_differs(const struct cell *cell, const struct cell *shown)
 {
     int i;
 
+    /* A forgotten cell has no marks, so it differs without comparing them. */
+    if (shown->ch == NOT_SHOWN) {
+        return 1;
+    }
+
     for (i = 0; i < SCREEN_MARKS; i++) {
         if (cell->mark[i] != shown->mark[i]) {
             return 1;
