@@ -1,3 +1,5 @@
+Copyright (c) 2026 Logic Magicians Software
+
 lmsb
 ====
 
@@ -5,8 +7,6 @@ lmsb is a text editor for programmers.  It is a development tool: it is built
 from source, and the same source tree is used to change it.  Its macro
 language is written in macro files (macros/*.cb), which the program reads at
 start-up.
-
-Copyright (c) 2026 Logic Magicians Software
 
 lmsb is free software: you can redistribute it and/or modify it under the
 terms of the GNU General Public License as published by the Free Software
