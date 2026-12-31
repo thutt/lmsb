@@ -3773,6 +3773,21 @@ C223 open    [R2 p3] Test complete timing under load.  In the release test,
              budget or the code is at fault, fix it, and check that the test
              passes with 32 busy loops on the host.  Not a blocker for the
              release.
+C224 open    [R2 p3] Make the test timeouts relative to the speed of the host.
+             The limits of the tests are fixed numbers: the watchdogs of the
+             tests (alarm, WATCHDOG_SECONDS, 120, 240 and 300 seconds), the
+             run-time limit of the macro engine (max_run_ms, 10 seconds by
+             default and 60 or 600 seconds where a test raises it), and the
+             per-test limit that the alien job uses (900 seconds).  A test
+             that passes on maude but times out on alien (a smaller and
+             slower machine: task 117, test_highlight and test_askpass) fails
+             only because of these numbers.  Measure the speed of the host
+             with a fixed workload (in the test library, run once per test
+             run), and scale each limit by the ratio of that measurement to
+             the one on the development host.  Keep the limits of the release
+             test run at their values on a host of the development speed, so
+             that a slow host does not hide a real runaway.  Not a blocker for
+             the release.
 
 Modules to reimplement (details in the module notes)
 ------------------------------------------------------
