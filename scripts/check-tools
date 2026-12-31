@@ -17,7 +17,7 @@
 # Report which programs, libraries and fonts which lmsb needs are present.
 # Usage:
 #
-#     check-tools [--build] [--tests] [--run] [--quiet]
+#     check-tools [--build] [--tests] [--run] [--quiet] [--install]
 #
 # The groups are build (to compile lmsb), tests (to run the tests) and run (to
 # use lmsb).  With none of them named, all are checked.  The list is in
@@ -26,6 +26,9 @@
 # installs nothing and changes nothing, so it is safe to run twice.  The
 # exit status is zero when no required item is missing; a missing item which
 # is not required is reported and does not change the status.
+#
+# With --install, the missing packages are installed with apt-get (through
+# sudo) on a Debian family system.  Without that option nothing is installed.
 #
 set -o pipefail;
 set -o nounset;
@@ -37,7 +40,8 @@ readonly here;
 
 function usage
 {
-    echo "usage: check-tools [--build] [--tests] [--run] [--quiet]" >&2;
+    echo "usage: check-tools [--build] [--tests] [--run] [--quiet]" \
+        "[--install]" >&2;
 }
 
 
@@ -70,10 +74,25 @@ function present
 }
 
 
+# Succeed if the system is of the Debian family (Debian, Ubuntu and their
+# derivatives), by the ID and ID_LIKE fields of /etc/os-release.
+function debian_family
+{
+    local ids;
+
+    if [[ ! -r /etc/os-release ]]; then
+        return 1;
+    fi;
+    ids="$(. /etc/os-release; echo "${ID:-} ${ID_LIKE:-}")";
+    [[ " ${ids} " == *" debian "* ]];
+}
+
+
 function main
 {
     local groups=();
     local quiet=0;
+    local install=0;
     local missing_required=0;
     local missing_packages=();
     local argument;
@@ -92,6 +111,7 @@ function main
             --tests) groups+=("tests");;
             --run)   groups+=("run");;
             --quiet) quiet=1;;
+            --install) install=1;;
             *)       usage; exit 2;;
         esac;
     done;
@@ -138,6 +158,18 @@ function main
         echo "To install what is missing:";
         echo "  sudo apt-get install -y --no-install-recommends" \
             "${missing_packages[*]}";
+    fi;
+    if (( install != 0 && ${#missing_packages[@]} != 0 )); then
+        if ! debian_family; then
+            echo "check-tools: --install works only on the Debian family;" \
+                "install the packages above by hand." >&2;
+            exit 1;
+        fi;
+        echo "check-tools: installing ${missing_packages[*]}";
+        sudo apt-get install -y --no-install-recommends \
+            "${missing_packages[@]}";
+        echo "check-tools: run it again to confirm the install.";
+        exit 0;
     fi;
     if (( missing_required != 0 )); then
         echo "check-tools: something required is missing." >&2;
