@@ -3759,6 +3759,20 @@ C221 open    [R1 p3] Remove as many casts as possible.  A cast is a code
              pointer to a typed pointer without a cast, which C allows.
              Count the casts per file first, then remove them file by file,
              running the test suites after each group of files.
+C222 open    [R2 p3] Test macro_core timing under load.  In the release test,
+             "string += x, 100000 bytes is too slow" fails when the host is
+             loaded (alien, task 115: test_macro_core failed in a run with other
+             jobs on the host, and passed when run alone).  Measure the time of
+             the check on an idle and a loaded host, decide whether the limit or
+             the code is at fault, and fix it so that the test passes with 32
+             busy loops on the host.  Not a blocker for the release.
+C223 open    [R2 p3] Test complete timing under load.  In the release test,
+             tests/test_complete.c:906 ("spent < budget") fails when the host is
+             loaded (alien, task 115: it passed alone, 5 of 5).  Same work as
+             C222: measure on an idle and a loaded host, decide whether the
+             budget or the code is at fault, fix it, and check that the test
+             passes with 32 busy loops on the host.  Not a blocker for the
+             release.
 
 Modules to reimplement (details in the module notes)
 ------------------------------------------------------
