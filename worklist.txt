@@ -3798,6 +3798,28 @@ C225 open    [R1 p1] The installation of a release has no test.  Step 7 of
              into a temporary DESTDIR from a clean clone and runs the installed
              program (--help and a short macro run).  This is a release blocker
              because step 7 cannot be checked without it.
+C226 open    [R1 p1] Branching model and release tag (owner, 2026-12-31).
+             Use the branching model of the manuscript project, as the owner
+             asked; the question was sent to the manuscript session, and the
+             answer decides the branch names and the rules of docs/RELEASE-MODEL.txt.
+             The release SHA is tagged, and the tag is never moved.
+C227 open    [R1 p1] Documentation as PDF files for upload (owner, 2026-12-31).
+             The manuals are produced as PDF files, ready to upload with the
+             release.  lmsb-build docs makes them from the release branch
+             (Strata is needed for the printer, see docs/BUILD.txt).
+C228 open    [R1 p1] Initial support for Debian-style systems only (owner,
+             2026-12-31).  The program is a development tool: people build it
+             from source.  The supported system is Debian and its derivatives
+             (Ubuntu), and the documentation says so.
+C229 open    [R1 p1] A tool which lists the missing prerequisite packages
+             (owner, 2026-12-31).  It investigates the system against
+             scripts/prereqs.list and lists every missing package.  It can
+             install them all, or list the commands to install them by hand.
+C230 open    [R1 p1] The README describes the build and the installation
+             (owner, 2026-12-31).  It says how to build from source, and how to
+             install for the local user (under the home folder, ~) and for the
+             whole system (under /).  Depends on C225 (the install target and
+             its test).
 
 Modules to reimplement (details in the module notes)
 ------------------------------------------------------
