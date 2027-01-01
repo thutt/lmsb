@@ -46,7 +46,7 @@ LMSB_BUILD_TYPE ?= debug
 ifeq ($(shell id -u),0)
 PREFIX ?= /usr/local
 else
-PREFIX ?= $(HOME)/.local
+PREFIX ?= $(HOME)/usr
 endif
 CC ?= cc
 CC_IS_CLANG := $(shell $(CC) --version 2>/dev/null | grep -c clang)
