@@ -65,14 +65,17 @@ other commands:
 Install for the local user
 --------------------------
 
-The program is installed under your home folder, in ~/.local:
+A user who is not root installs under the home folder, in ~/.local.  This is
+the default for make install, so no PREFIX is needed:
 
     source scripts/setup -b release /tmp/lmsb-build
     make -j8
-    make install PREFIX=$HOME/.local
+    make install
 
 This puts lmsb, lmsbcb and lmsb-askpass in ~/.local/bin, and the macro files
 in ~/.local/share/lmsb/macros.  The folder ~/.local/bin must be in your PATH.
+A user who is not root cannot install anywhere else: make install refuses a
+PREFIX outside the home folder.
 The program finds its macro files beside its own folder, so no setting is
 needed.
 
@@ -80,14 +83,17 @@ needed.
 Install for the whole system
 ----------------------------
 
-The program is installed under /usr, for all users.  Build it first, as a
-user, and then install it as the administrator:
+Only root can install for the system.  Build it first, as a user, and then
+install it as the administrator.  The default prefix for root is /usr/local;
+to install under /usr, give it:
 
     source scripts/setup -b release /tmp/lmsb-build
     make -j8
     sudo make install PREFIX=/usr
 
-The programs go to /usr/bin and the macro files to /usr/share/lmsb/macros.
+With PREFIX=/usr the programs go to /usr/bin and the macro files to
+/usr/share/lmsb/macros.  With the default, they go to /usr/local/bin and
+/usr/local/share/lmsb/macros.
 
 
 Check an install
