@@ -65,15 +65,15 @@ other commands:
 Install for the local user
 --------------------------
 
-A user who is not root installs under the home folder, in ~/.local.  This is
+A user who is not root installs under the home folder, in ~/usr.  This is
 the default for make install, so no PREFIX is needed:
 
     source scripts/setup -b release /tmp/lmsb-build
     make -j8
     make install
 
-This puts lmsb, lmsbcb and lmsb-askpass in ~/.local/bin, and the macro files
-in ~/.local/share/lmsb/macros.  The folder ~/.local/bin must be in your PATH.
+This puts lmsb, lmsbcb and lmsb-askpass in ~/usr/bin, and the macro files
+in ~/usr/share/lmsb/macros.  The folder ~/usr/bin must be in your PATH.
 A user who is not root cannot install anywhere else: make install refuses a
 PREFIX outside the home folder.
 The program finds its macro files beside its own folder, so no setting is
@@ -113,7 +113,7 @@ uninstall removes the files which make install and make install-docs copied,
 and the folders which become empty:
 
     source scripts/setup -b release /tmp/lmsb-build
-    make uninstall PREFIX=$HOME/.local        (for the local user)
+    make uninstall PREFIX=$HOME/usr           (for the local user)
     sudo make uninstall PREFIX=/usr           (for the whole system)
 
 The folders bin and share of PREFIX are kept, because other programs use
