@@ -4084,3 +4084,13 @@ is settled.  P01 and M27's menu are left out of these jobs.
 
 Suggested order: G1 and G2 first (the base of the rest), then G4 and G3, then
 G5, G6 and G7.
+C231 open    Size of lmsb if it is statically linked.  Build the release
+             program as a static executable, as far as the libraries allow
+             (X11, Xft and fontconfig, and the C library), and measure it:
+             the size stripped and unstripped, and the size with the macros
+             and the documents.  Check first which static libraries are
+             installed (the .a files of the development packages).  Find how
+             small the program can be: what each library adds, the effect of
+             -Os and of leaving out unused code, and any part which can be
+             removed without losing a feature.  Report the sizes in a table,
+             with the steps between them.  Not a release blocker.
