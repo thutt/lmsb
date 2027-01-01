@@ -40,7 +40,14 @@ endif
 endif
 
 LMSB_BUILD_TYPE ?= debug
+# The default prefix depends on who installs: root installs for the system
+# under /usr/local, and any other user installs under the home folder.  The
+# prefix can still be given on the command line.
+ifeq ($(shell id -u),0)
 PREFIX ?= /usr/local
+else
+PREFIX ?= $(HOME)/.local
+endif
 CC ?= cc
 CC_IS_CLANG := $(shell $(CC) --version 2>/dev/null | grep -c clang)
 
@@ -397,6 +404,12 @@ $(O)/docs/docs.stamp: $(MANUAL_SOURCES) $(MANUAL_TOOLS)
 # The install system (not there yet) takes the files that docs.list names, in
 # the folder docs of the build directory, to PREFIX/share/lmsb/.
 install-docs: docs
+	@case "$$(id -u)" in 0) ;; *) \
+	    [ -n "$(DESTDIR)" ] || case "$(PREFIX)" in "$(HOME)"/*) ;; \
+	    *) echo "install-docs: a user who is not root installs under" \
+	        "$(HOME) only; PREFIX is $(PREFIX)" >&2; exit 1;; \
+	    esac;; \
+	esac
 	@mkdir -p $(DESTDIR)$(PREFIX)/share/lmsb/doc \
 		$(DESTDIR)$(PREFIX)/share/lmsb/pdf
 	@for f in `cat $(O)/docs/docs.list`; do \
@@ -409,6 +422,12 @@ install-docs: docs
 # them beside its own folder (src/editor.c, macro_dirs).  The build type of
 # the install is the release type: the debug type writes to the terminal.
 install: all
+	@case "$$(id -u)" in 0) ;; *) \
+	    [ -n "$(DESTDIR)" ] || case "$(PREFIX)" in "$(HOME)"/*) ;; \
+	    *) echo "install: a user who is not root installs under" \
+	        "$(HOME) only; PREFIX is $(PREFIX)" >&2; exit 1;; \
+	    esac;; \
+	esac
 	install -d $(DESTDIR)$(PREFIX)/bin $(DESTDIR)$(PREFIX)/share/lmsb/macros
 	install -m 755 $(O)/lmsb $(O)/lmsbcb $(O)/lmsb-askpass \
 		$(DESTDIR)$(PREFIX)/bin/
