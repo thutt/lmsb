@@ -44,9 +44,11 @@ The name of a branch is the version: the source tree holds no version file.
                     commit is added to it and no development occurs on it.
   v<x>.<y>.0        The tag of a release (for example v1.2.0).  It is an
                     annotated tag which names the release commit.  It is never
-                    moved or deleted by a tool.  A tag that was never pushed
-                    may be deleted by the owner by hand, to make the release
-                    again.
+                    deleted by a tool, and scripts/lmsb-release never moves
+                    it.  A tag that was never pushed may be deleted by the
+                    owner by hand, to make the release again.  The tool that
+                    copies a release to the machine that pushes may move such
+                    a tag to the commit of the release machine.
   v<x>.<y>.<z>      A defect branch (for example v1.2.57).  It holds the fix of
                     one defect and nothing else.  The number z is the number
                     of the defect ticket on github.
@@ -143,7 +145,9 @@ branch unless a step says otherwise.
      tag, the branch, the archive and the checks of steps 5 to 7.
 
 Nothing is pushed by the person or the program that makes the release; the
-owner pulls and pushes.  A tool never moves or deletes a tag.
+owner pulls and pushes.  scripts/lmsb-release never moves or deletes a tag.
+The tool that copies a release to the machine that pushes may move a tag to the
+commit that the release machine has for it.
 
 5. Decisions
 ------------
