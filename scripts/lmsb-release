@@ -20,7 +20,7 @@
 #     lmsb-release VERSION [--commit REV] [--dry-run]
 #
 # VERSION is X.Y.0 with digits for X and Y.  The release is made at the top of
-# the development branch development-X: the branch X.Y.0 and the annotated tag
+# the development branch development-X: the branch vX.Y.0 and the annotated tag
 # vX.Y.0 are made on that commit.  Then the installation archive is made from
 # the tag in a scratch folder, it is checked, and it is written with its
 # checksum file to LMSB_BUILD_ROOT/release.  The archive holds only the
@@ -78,7 +78,7 @@ function on_exit
             git -C "${repo}" tag -d "v${version}" > /dev/null;
         fi;
         if (( made_branch != 0 )); then
-            git -C "${repo}" branch -D "${version}" > /dev/null;
+            git -C "${repo}" branch -D "v${version}" > /dev/null;
         fi;
         rm -f "${release_dir}/lmsb-${version}.tar.xz" \
             "${release_dir}/lmsb-${version}.sha256";
@@ -148,9 +148,9 @@ function check_release
         > /dev/null; then
         die "the tag v${version} exists already: nothing was changed"
     fi;
-    if git -C "${repo}" rev-parse -q --verify "refs/heads/${version}" \
+    if git -C "${repo}" rev-parse -q --verify "refs/heads/v${version}" \
         > /dev/null; then
-        die "the branch ${version} exists already: nothing was changed"
+        die "the branch v${version} exists already: nothing was changed"
     fi;
 
     rev="$(git -C "${repo}" rev-parse --verify "${commit}^{commit}")";
@@ -179,7 +179,7 @@ function print_plan
 {
     echo "lmsb-release: plan for version ${version}";
     echo "  commit:    ${commit}";
-    echo "  branch:    ${version}";
+    echo "  branch:    v${version}";
     echo "  tag:       v${version} (annotated, release ${major})";
     echo "  archive:   ${release_dir}/lmsb-${version}.tar.xz";
     echo "  checksum:  ${release_dir}/lmsb-${version}.sha256";
@@ -190,7 +190,7 @@ function print_plan
 # made without git -f, so git refuses a tag which appeared in the meantime.
 function make_branch_and_tag
 {
-    git -C "${repo}" branch "${version}" "${commit}";
+    git -C "${repo}" branch "v${version}" "${commit}";
     made_branch=1;
     git -C "${repo}" tag -a "v${version}" \
         -m "lmsb ${version} (release ${major})" "${commit}";
@@ -276,7 +276,7 @@ function print_result
     echo "lmsb-release: release ${version} made.";
     echo "  commit:    ${commit}";
     echo "  tag:       v${version}";
-    echo "  branch:    ${version}";
+    echo "  branch:    v${version}";
     sha256sum "${release_dir}/lmsb-${version}.tar.xz";
     echo "  next:      the owner pulls the branch and the tag, then pushes";
     echo "             them.  Nothing was pushed by this tool.";

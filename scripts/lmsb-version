@@ -15,7 +15,7 @@
 # with lmsb.  If not, see <https://www.gnu.org/licenses/>.
 #
 # Print the version of lmsb, derived from the git repository as the release
-# model says (docs/RELEASE-MODEL.txt, section 3).  A branch named X.Y.Z gives
+# model says (docs/RELEASE-MODEL.txt, section 3).  A branch named vX.Y.Z gives
 # X.Y.Z.  Any other branch gives its name and the short SHA.  A detached
 # checkout of the tag vX.Y.0 gives X.Y.0.  Otherwise, or without git, the
 # version is "unknown".  The make of the program uses this unless the
@@ -40,10 +40,11 @@ function main
         return 0;
     fi;
 
-    branch="$(git -C "${here}/.." symbolic-ref -q --short HEAD || true)";
+    branch="$(git -C "${here}/.." symbolic-ref -q HEAD || true)";
+    branch="${branch#refs/heads/}";
     if [[ -n "${branch}" ]]; then
-        if [[ "${branch}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "${branch}";
+        if [[ "${branch}" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            echo "${BASH_REMATCH[1]}";
         else
             sha="$(git -C "${here}/.." rev-parse --short HEAD)";
             echo "${branch} ${sha}";

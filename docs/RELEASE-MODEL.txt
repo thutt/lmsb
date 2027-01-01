@@ -38,7 +38,7 @@ The name of a branch is the version: the source tree holds no version file.
   development-<x>   The development branch of major line x (development-1).
                     All development work on that line is done here, unless
                     specified.  No development occurs on a release branch.
-  <x>.<y>.0         A release branch (for example 1.2.0).  It is created at
+  v<x>.<y>.0        A release branch (for example v1.2.0).  It is created at
                     the top of the development branch of the same major line
                     when a release is made.  It is not changed afterwards: no
                     commit is added to it and no development occurs on it.
@@ -47,7 +47,7 @@ The name of a branch is the version: the source tree holds no version file.
                     moved or deleted by a tool.  A tag that was never pushed
                     may be deleted by the owner by hand, to make the release
                     again.
-  <x>.<y>.<z>       A defect branch (for example 1.2.57).  It holds the fix of
+  v<x>.<y>.<z>      A defect branch (for example v1.2.57).  It holds the fix of
                     one defect and nothing else.  The number z is the number
                     of the defect ticket on github.
 
@@ -56,7 +56,7 @@ build of a development branch or of a defect branch is a release.  A commit
 carries one release tag only.
 
 A defect is reproduced at the commit that the tag of the release names.  A
-branch named <x>.<y>.<z> is created from that tag and the defect is fixed on
+branch named v<x>.<y>.<z> is created from that tag and the defect is fixed on
 it.  The fix of one defect is disjoint from the fix of another, because each
 fix is taken at the tag of the release.  When the fix is verified, it is
 cherry-picked into the development branch of the same major line.  No release
@@ -94,10 +94,10 @@ A version is a triplet x.y.z (for example 1.0.9).
 A release always has 0 as z.  The numbers are integers, so 1.10.0 is newer
 than 1.9.0.  Versions are compared only when x is the same.
 
-The version of a program is the name of the branch that it was built from
-(scripts/strata-version of Strata derives it with git).  A build from any other
-branch is named by the branch and the short SHA.  The version of a build from
-a checkout of the tag vx.y.0 is x.y.0.  The program prints it with --version.
+The version of a program is derived from git by scripts/lmsb-version.  A build
+from a branch named vx.y.z is version x.y.z.  A build from any other branch is
+named by the branch and the short SHA.  The version of a build from a checkout
+of the tag vx.y.0 is x.y.0.  The program prints it with --version.
 The build writes it from scripts/lmsb-version into the build folder, and
 scripts/lmsb-release sets it to the release number while it builds the
 release.
@@ -128,7 +128,7 @@ branch unless a step says otherwise.
      development branch.  The verify includes tests/check_strata_docs.py: the
      Strata documents kept in docs/strata are the ones which the manual
      sources make (scripts/keep-docs makes them again).
-  5. The release branch x.y.0 is created at the top of the development branch,
+  5. The release branch vx.y.0 is created at the top of the development branch,
      and nothing is committed to it.  The tag vx.y.0 is made on that commit,
      annotated, with the message "lmsb x.y.0 (release X)", where X is the
      major version.  The tag is made without the option -f of git, so that
