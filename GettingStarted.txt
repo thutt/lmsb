@@ -1,0 +1,164 @@
+Copyright (c) 2026 Logic Magicians Software
+
+Getting started with lmsb
+=========================
+
+lmsb is a text editor with a macro language.  It runs in an X11 window.  This
+text tells you how to start it, how to leave it, how to do the basic things
+with text, how to search, and how to find the keys and the help.
+
+The keys named here are the ones of the default key table.  The manuals have
+the full list.
+
+
+1. Starting lmsb
+----------------
+
+Start lmsb from a terminal, with the names of the files you want to edit:
+
+    lmsb notes.txt
+    lmsb first.c second.c
+
+Each file is opened in a buffer of its own, in the order given.  The first
+file is shown in the window.  The other files are in the buffer list (see
+section 4).
+
+Start lmsb without a file:
+
+    lmsb
+
+You get an empty buffer named untitled.  lmsb also restores the files of the
+last session for the directory you are in.
+
+Two options are useful at first:
+
+    lmsb --help          print the usage and the options, then stop
+    lmsb --version       print the version, then stop
+
+The option -R (or --read-only) shows every file read only, so that no command
+can change the text.
+
+A name which is a directory opens the directory editor, dired.
+
+
+2. Leaving lmsb
+---------------
+
+Press Alt-x to leave the editor.  If a buffer has changes that are not saved,
+lmsb asks you what to do before it leaves.  Save the buffer first, with Alt-w,
+if you want to keep the changes.
+
+
+3. Basic editing
+----------------
+
+Move the cursor with the arrow keys.  Type to insert text.  Press Ins to
+switch between insert and overwrite mode.  Press Del to delete the character
+or block under the cursor.
+
+Save the buffer to its file:
+
+    Alt-w       write the buffer to its file
+
+Open another file, by name:
+
+    Alt-e       ask for a file name and edit the file
+
+Undo and redo:
+
+    Alt-u       undo the last change
+    Ctrl-u      redo the change which was undone
+
+Mark and move text:
+
+    Alt-m       mark characters
+    Keypad-plus copy the marked block to the scrap
+    Keypad-minus cut the marked block to the scrap
+    Keypad-Ins  insert (paste) the scrap at the cursor
+
+Switch between buffers:
+
+    Alt-b       list the buffers; choose one to show it
+    Alt-n       show the next buffer
+
+Windows:
+
+    F1          go to the next window
+    Ctrl-F1     go to the previous window
+    Ctrl-z      zoom the window, or go back to the size before
+
+A terminal window with your shell:
+
+    Alt-F9      open a terminal window with the shell
+
+
+4. Searching
+------------
+
+    F5          search forward: asks for the text
+    Alt-s       search forward
+    Alt-p       search backward
+    Shift-F5    search again, in the same direction
+    Alt-.       search again forward
+    Alt-,       search again backward
+    Ctrl-F5     toggle case sensitivity
+    Alt-q       toggle the search inside the marked block
+
+To replace text, press F6 or Alt-t.  It asks for the text to find and the
+text to put in its place.
+
+
+5. Finding the keys
+-------------------
+
+Press Shift-F1 to show the key bindings.  lmsb opens a read only buffer named
+"Key bindings".  It lists the keys in groups: Cursor movement, Editing,
+Search and replace, Windows and buffers, Files, and so on.
+
+Press Shift-Ctrl-F1 to see the same buffer in full: each key with its command
+and a description.
+
+To find the key for a command, press Shift-Ctrl-F5.  It asks for the command
+name (the prompt completes with Tab).  It shows the keys of the command in the
+status line, and the help topic of the command.
+
+To find what a key does, press Shift-Ctrl-F4 and then the key.  The key is not
+run; its help topic is shown.  If the key has no command, lmsb says so.
+
+Press Shift-Ctrl-F3 to see the list of all help topics.  Type letters to narrow
+the list.  Press Enter to show a topic, and Esc to leave the list.
+
+
+6. Help and the internal documentation
+--------------------------------------
+
+lmsb does not have Unix manual pages.  Its help is a set of topics instead.
+There is a topic for every command that a key runs, for every primitive and
+macro of the library, for every setting, and for the general subjects.
+
+    Shift-Ctrl-F2   show the help of the command that ran just before this key.
+                    Press Left, then Shift-Ctrl-F2, to read about Left.
+
+A topic is shown in a read only buffer named Help.  In the Help buffer:
+
+    Enter         follow the link under the cursor
+    Tab           move to the next link; Shift-Tab moves to the previous one
+    Backspace     go back to the topic before
+    f             go forward again
+    h             list the topics you have seen
+    i             show the topic list
+    q             leave the help
+
+The Help buffer is a normal buffer, so you can search it with the search keys
+in section 4, and copy text from it.
+
+The manuals are the full reference.  They are in the release archive as
+documents and as PDF files.
+
+
+7. Where to go next
+-------------------
+
+    README.txt                 building from source, installing, uninstalling
+    docs/manual/program/       the program manual (start with "Starting lmsb")
+    docs/MACRO-REFERENCE.txt   the macro language reference
